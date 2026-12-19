@@ -34,14 +34,24 @@
 //! `DetectAndHandleDisconnectedView` re-anchors far jumps, `Generate` unlinks containers that
 //! left the window and reuses them, and arrange publishes the visible/cache indices.
 //!
-//! Not ported yet: the bring-into-view commands (`ScrollRectIntoView`, `ScrollItemIntoView`,
-//! `GenerateAnchorForItem`, `ScrollGroupHeaderIntoView`, `DoScrollItemIntoView`,
-//! `PlaceWindowAroundElementRect` and the `m_estimationCorrectionPending` they set, `:1369-1474`,
-//! `:1962-2226`, `:2291-2826`) and `CoerceWindowToExtent` (`:3054-3095`, used only by them)
-//! have no caller until ListViewBase's ScrollIntoView and keyboard navigation (08-04);
-//! viewport tracking (`BeginTracking*`, the `ViewportManagement` file) lands with 07-27, so
-//! `DoProcessOrientation` does not keep the first visible element in place yet and
-//! `DetermineWindowAndAnchors` has no refresh tracking; the grouped branches land with 08-04.
+//! Ported in 07-27, for collection resets and viewport tracking: `ScrollItemIntoView` without
+//! animation (`:2009-2116`), `DoScrollItemIntoView` without grouping or sticky headers
+//! (`:2292-2568`), `GenerateAnchorForItem` without grouping (`:1428-1475`),
+//! `PlaceWindowAroundElementRect` (`:2754-2826`) and `m_estimationCorrectionPending`;
+//! `DoProcessOrientation` tracks the first visible element (`BeginTrackingOnOrientationChange`),
+//! `DetermineWindowAndAnchors` runs `BeginTrackingOnRefresh` and `TrackLastElement`'s command,
+//! `OnScrollViewChanged`/`PrimeVisibleWindow` start viewport-size tracking, and the tracking
+//! guards of `DetectAndHandleDisconnectedView`, `GenerateAnchorsForWindow` and
+//! `CorrectForEstimationErrors`; `RecycleAllContainersAndHeaders` protects focused and
+//! non-recyclable containers. The coerced window lands short when the managed ScrollViewer's
+//! scrollable size lags this pass's measure (it refreshes after its own arrange); the hand-back
+//! is retried once after the next dispatcher turn.
+//!
+//! Not ported yet: `ScrollRectIntoView`, `ScrollGroupHeaderIntoView`, `GenerateAnchorForGroup`,
+//! the animated `DoScrollItemIntoView`, `FlushWindowStateCommand`, `GetFocusCandidate`
+//! (`:1369-1427`, `:1962-2008`, `:2118-2226`, `:2570-2752`) and `CoerceWindowToExtent`
+//! (`:3054-3095`) have no caller until ListViewBase's ScrollIntoView and keyboard navigation
+//! (08-04); the grouped branches land with 08-04.
 //! `CanIncreaseCacheLength`'s manipulation, tree-builder and budget checks have no source here
 //! (there is no tree-builder registration or budget manager) and pass.
 
@@ -62,26 +72,44 @@ use crate::scrolling::ScrollViewer;
 use crate::ui_element::UIElement;
 use crate::virtualization::layout_strategy_base::{
     EstimationReference, LayoutReference, Orientation, ReferenceIdentity, RelativePosition,
-    get_rect_point_v, get_rect_size_v, point_v, reference_direction_from_window, rect_point_v, rect_size_v,
+    get_rect_point_v, get_rect_size_v, get_size_v, point_v, reference_direction_from_window, rect_point_v, rect_size_v,
 };
 use crate::virtualization::modern_collection_base_panel::{
-    direction, element_key, get_bounds_from_element, items_host, link_ctx, panel_for, set_bounds_for_element,
+    direction, ensure_recycle_container_candidate, element_key, get_bounds_from_element, items_host, link_ctx, panel_for, set_bounds_for_element,
     set_index_properties, total_item_count, with_state,
 };
-use crate::virtualization::modern_collection_base_panel_container_mapper::{self as container_mapper};
+use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+use crate::virtualization::modern_collection_base_panel_container_mapper::{self as container_mapper, ElementType};
 use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
+use crate::virtualization::modern_collection_base_panel_viewport_management as viewport_management;
 
 /// `CacheBufferPerSideInflationPixelDelta` (`ModernCollectionBasePanel_Partial.cpp:27`).
 pub(crate) const CACHE_BUFFER_PER_SIDE_INFLATION_PIXEL_DELTA: f64 = 40.0;
 
 /// A pending window command (`WindowState::m_command`), a function pointer per command kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WindowCommand {
     /// `ProcessOrientationChange`'s deferred `DoProcessOrientation` (`:1909-1917`).
     ProcessOrientation,
     /// `CorrectForEstimationErrors`'s no-op command (`:1806-1814`): returns the visible window
     /// so another pass generates up to the edge after the elements shifted.
     KeepVisibleWindow,
+    /// `TrackLastElement`'s command (ViewportManagement `:743-760`): the visible window moves by
+    /// the extent's growth in the virtualizing direction.
+    ShiftVisibleWindow(f32),
+    /// `ScrollItemIntoView`'s command (`:2084-2096`): `DoScrollItemIntoView` without animation.
+    ScrollItemIntoView {
+        index: i32,
+        alignment: ScrollIntoViewAlignment,
+        offset: f64,
+    },
+}
+
+/// `xaml_controls::ScrollIntoViewAlignment`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollIntoViewAlignment {
+    Default,
+    Leading,
 }
 
 /// `ModernCollectionBasePanel::WindowState` (`ModernCollectionBasePanel_Partial.h`, `:303-394`).
@@ -103,6 +131,12 @@ pub(crate) struct WindowState {
     /// following input); `CanIncreaseCacheLength` declines then, so the cache only grows in
     /// the idle BuildTree passes. Cleared when the measure completes.
     pub(crate) scroll_requested_measure: bool,
+    /// `m_estimationCorrectionPending`: a scroll into view anchored without a reference, so the
+    /// next correction re-estimates even when the first container looks in place.
+    pub(crate) estimation_correction_pending: bool,
+    /// The coerced window's hand-back to the ScrollViewer was deferred once
+    /// (`retry_coerced_window_after_layout`).
+    pub(crate) coerced_window_retried: bool,
 }
 
 impl WindowState {
@@ -123,6 +157,8 @@ impl WindowState {
             command: None,
             last_effective_viewport: None,
             scroll_requested_measure: false,
+            estimation_correction_pending: false,
+            coerced_window_retried: false,
         }
     }
 
@@ -182,7 +218,7 @@ impl WindowState {
 }
 
 /// `DoubleUtil::AreClose` on `f32` window components.
-fn are_close(a: f32, b: f32) -> bool {
+pub(crate) fn are_close(a: f32, b: f32) -> bool {
     if a == b {
         return true;
     }
@@ -292,7 +328,7 @@ pub(crate) fn attach_panel_components(panel: &Strong<DependencyObject>) {
         false,
     );
     with_state(panel, |state| state.effective_viewport_token = Some(token));
-    prime_visible_window(panel);
+    prime_visible_window(panel, false);
     set_realization_window_from_visible_window(panel, false);
     UIElement::invalidate_measure(panel);
 }
@@ -303,9 +339,9 @@ pub(crate) fn is_attached(panel: &DependencyObject) -> bool {
 }
 
 /// `PrimeVisibleWindow` (`:705-769`): the window from the latest scroll state, or a window of
-/// 0 in the virtualizing direction (and an invalid calculation) before there is one.
-/// Viewport-size tracking (`BeginTrackingOnViewportSizeChange`) is 07-27's.
-pub(crate) fn prime_visible_window(panel: &Strong<DependencyObject>) {
+/// 0 in the virtualizing direction (and an invalid calculation) before there is one; with
+/// `allow_tracking_on_viewport_size_change`, a viewport size change starts tracking.
+pub(crate) fn prime_visible_window(panel: &Strong<DependencyObject>, allow_tracking_on_viewport_size_change: bool) {
     let viewport = with_state(panel, |state| state.window_state.last_effective_viewport).flatten();
     let window = match viewport {
         Some(viewport) => {
@@ -329,6 +365,10 @@ pub(crate) fn prime_visible_window(panel: &Strong<DependencyObject>) {
             }
         }
     };
+    if allow_tracking_on_viewport_size_change {
+        let previous = with_state(panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
+        viewport_management::begin_tracking_on_viewport_size_change(panel, previous, window);
+    }
     with_state(panel, |state| state.window_state.set_scroll_state_visible_window(window));
 }
 
@@ -350,6 +390,9 @@ extern "C" fn on_effective_viewport_changed(
         width: payload.effective_viewport.width as f32,
         height: payload.effective_viewport.height as f32,
     };
+    // The first effective viewport replaces the 0-length window primed before there was one:
+    // not a viewport size change.
+    let had_viewport = with_state(&panel, |state| state.window_state.last_effective_viewport.is_some()).unwrap_or(false);
     with_state(&panel, |state| {
         state.window_state.last_effective_viewport = Some(viewport);
         // `CalculateVisibleWindowFromScrollPoint` (`:59-88`) marks the calculation valid.
@@ -357,6 +400,13 @@ extern "C" fn on_effective_viewport_changed(
     });
     let visible_window = calculate_visible_window_from_effective_viewport(&panel, viewport);
     let orientation = direction(&panel);
+    let previous_window = with_state(&panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
+    // `OnScrollViewChanging`'s `UpdateViewportOffsetDelta` and `OnScrollViewChanged`'s
+    // `BeginTrackingOnViewportSizeChange`: both run off the same effective viewport here.
+    if had_viewport {
+        viewport_management::update_viewport_offset_delta(&panel, previous_window, visible_window);
+        viewport_management::begin_tracking_on_viewport_size_change(&panel, previous_window, visible_window);
+    }
     let should_invalidate = with_state(&panel, |state| {
         state.window_state.set_scroll_state_visible_window(visible_window)
     })
@@ -387,6 +437,11 @@ pub(crate) fn reset_cache_buffers(panel: &Strong<DependencyObject>) {
 /// overlaps the realization window, recycle everything and anchor a new container estimated
 /// from the closest realized one (or from the position of the first element).
 pub(crate) fn detect_and_handle_disconnected_view(panel: &Strong<DependencyObject>) {
+    // A tracked element moves the viewport with it: the view cannot be disconnected
+    // (`:814-864`; the group-header gap repair is grouping's, 08-04).
+    if with_state(panel, |state| state.viewport_behavior.is_tracking).unwrap_or(false) {
+        return;
+    }
     let window_to_fill = with_state(panel, |state| state.window_state.get_realization_window()).unwrap_or_default();
     let (count, first, last, first_index, last_index) = with_state(panel, |state| {
         let cm = &state.container_manager;
@@ -443,6 +498,8 @@ pub(crate) fn generate_anchors_for_window(
     container_reference: Option<EstimationReference>,
 ) {
     let resolved_container_reference = container_reference.unwrap_or_default();
+    // No particular element is tracked in this case.
+    with_state(panel, |state| state.viewport_behavior.reset());
     let total = total_item_count(panel);
     if total <= 0 {
         return;
@@ -555,7 +612,7 @@ pub(crate) fn estimate_panel_extent(panel: &DependencyObject) -> SizeF {
 /// exactly at the start. With `adjust_window`, the window follows the shift (coercing the
 /// visible window, handed to the ScrollViewer in arrange) when the shift is allowed, else a
 /// no-op command runs another pass so generation reaches the edge. `m_estimationCorrectionPending`
-/// is only set by `DoScrollItemIntoView`, which is not ported (see the header).
+/// (set by `DoScrollItemIntoView`) forces the re-estimation.
 pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, adjust_window: bool) {
     let orientation = direction(panel);
     let first = with_state(panel, |state| {
@@ -581,7 +638,9 @@ pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, ad
                 let mut position_of_first_element = state.strategy.get_position_of_first_element();
                 if get_rect_point_v(orientation, first_container_rect)
                     < *point_v(orientation, &mut position_of_first_element)
+                    || state.window_state.estimation_correction_pending
                 {
+                    state.window_state.estimation_correction_pending = false;
                     let container_reference = EstimationReference {
                         element_index: realized_item_index,
                         element_bounds: first_container_rect,
@@ -617,6 +676,11 @@ pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, ad
                     info.bounds.y += correction.y;
                 }
             }
+            // The tracked bounds move with them.
+            if state.viewport_behavior.is_tracking {
+                state.viewport_behavior.element_bounds.x += correction.x;
+                state.viewport_behavior.element_bounds.y += correction.y;
+            }
             if adjust_window {
                 let ws = &mut state.window_state;
                 if ws.allow_window_shift_on_estimation_error_correction {
@@ -639,25 +703,85 @@ pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, ad
 /// ancestor (`m_wrScrollViewer`) so the visible window becomes `target_rect` in the
 /// virtualizing direction. The visible window from the scroll state is the effective viewport,
 /// so the new offset is the current one moved by the difference (`m_originFromItemsPresenter`
-/// cancels out; zoom is 1). Returns whether a ScrollViewer took the request.
+/// cancels out; zoom is 1). Returns whether the request is done: the ScrollViewer landed on the
+/// target, or there is no ScrollViewer, or the target is outside the panel's extent.
+///
+/// WinUI's ScrollContentPresenter clamps against the extent its `MeasureOverride` stored, so a
+/// window inside an extent that grew in this measure is reachable at once. The managed
+/// ScrollViewer refreshes its scrollable size after its own arrange (and its content's desired
+/// size may only catch up in the next layout pass), so a target past the stale scrollable size
+/// lands short: the caller keeps the coerced window and retries on the next arrange.
 pub(crate) fn set_scroll_viewer_offsets_to(panel: &Strong<DependencyObject>, target_rect: RectF) -> bool {
-    let mut current = panel.parent();
-    let scroll_viewer = loop {
-        match current {
-            Some(node) if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), node.type_index()) => break node,
-            Some(node) => current = node.parent(),
-            None => return false,
-        }
+    let Some(scroll_viewer) = scroll_viewer_of(panel) else {
+        return true;
     };
     let orientation = direction(panel);
     let from_scroll_state =
         with_state(panel, |state| state.window_state.visible_window_from_scroll_state).unwrap_or_default();
     let delta = f64::from(get_rect_point_v(orientation, target_rect) - get_rect_point_v(orientation, from_scroll_state));
-    let (horizontal, vertical) = match orientation {
-        Orientation::Horizontal => (Some(ScrollViewer::horizontal_offset(&scroll_viewer) + delta), None),
-        Orientation::Vertical => (None, Some(ScrollViewer::vertical_offset(&scroll_viewer) + delta)),
+    let current = match orientation {
+        Orientation::Horizontal => ScrollViewer::horizontal_offset(&scroll_viewer),
+        Orientation::Vertical => ScrollViewer::vertical_offset(&scroll_viewer),
     };
-    ScrollViewer::change_view_with_animation(&scroll_viewer, horizontal, vertical, None, true).is_ok()
+    let target = current + delta;
+    let (horizontal, vertical) = match orientation {
+        Orientation::Horizontal => (Some(target), None),
+        Orientation::Vertical => (None, Some(target)),
+    };
+    if ScrollViewer::change_view_with_animation(&scroll_viewer, horizontal, vertical, None, true).is_err() {
+        return true;
+    }
+    let landed = match orientation {
+        Orientation::Horizontal => ScrollViewer::horizontal_offset(&scroll_viewer),
+        Orientation::Vertical => ScrollViewer::vertical_offset(&scroll_viewer),
+    };
+    if (landed - target).abs() < 0.5 {
+        return true;
+    }
+    // Short of the target: worth a retry only while the target lies within the panel's extent.
+    let extent = f64::from(get_size_v(orientation, UIElement::desired_size(panel)));
+    let viewport = f64::from(get_rect_size_v(orientation, from_scroll_state));
+    !(target >= 0.0 && target <= extent - viewport + 0.5)
+}
+
+/// The coerced window landed short because the ScrollViewer's extent lags this layout pass:
+/// keep it and arrange again after the dispatcher's next turn, once the ScrollViewer caught up.
+pub(crate) fn retry_coerced_window_after_layout(panel: &Strong<DependencyObject>) {
+    let Some(link) = with_state(panel, |state| {
+        state.window_state.coerced_window_retried = true;
+        state.link
+    }) else {
+        return;
+    };
+    if let Some(queue) = DispatcherQueue::get_for_current_thread() {
+        queue.try_enqueue(DispatcherQueuePriority::Normal, retry_coerced_window, link_ctx(link));
+    }
+}
+
+extern "C" fn retry_coerced_window(ctx: *mut c_void) {
+    if let Some(panel) = panel_for(ctx) {
+        UIElement::invalidate_arrange(&panel);
+    }
+}
+
+/// `m_wrScrollViewer`: the nearest ScrollViewer ancestor.
+fn scroll_viewer_of(panel: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let mut current = panel.parent();
+    while let Some(node) = current {
+        if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), node.type_index()) {
+            return Some(node);
+        }
+        current = node.parent();
+    }
+    None
+}
+
+/// `OnCollectionReset`'s fallback (`IICG2_Partial.cpp:2178-2197`): the ScrollViewer goes back to
+/// offsets (0, 0) without animation.
+pub(crate) fn scroll_to_origin(panel: &DependencyObject) {
+    if let Some(scroll_viewer) = scroll_viewer_of(panel) {
+        let _ = ScrollViewer::change_view_with_animation(&scroll_viewer, Some(0.0), Some(0.0), None, true);
+    }
 }
 
 /// `ProcessOrientationChange` (`:1887-1960`): invalidates the window, queues
@@ -688,12 +812,25 @@ pub(crate) fn process_orientation_change(panel: &Strong<DependencyObject>) {
 pub(crate) fn determine_window_and_anchors(panel: &Strong<DependencyObject>) {
     let command = with_state(panel, |state| state.window_state.command.take()).flatten();
     let new_visible_window = match command {
-        Some(WindowCommand::ProcessOrientation) => do_process_orientation(panel),
+        Some(WindowCommand::ProcessOrientation) => Some(do_process_orientation(panel)),
         Some(WindowCommand::KeepVisibleWindow) => with_state(panel, |state| {
             state.window_state.allow_window_shift_on_estimation_error_correction = false;
             state.window_state.get_visible_window()
         }),
-        None => None,
+        Some(WindowCommand::ShiftVisibleWindow(shift)) => with_state(panel, |state| {
+            let orientation = state.strategy.get_virtualization_direction();
+            let mut window = state.window_state.get_visible_window();
+            *rect_point_v(orientation, &mut window) += shift;
+            window
+        }),
+        Some(WindowCommand::ScrollItemIntoView { index, alignment, offset }) => {
+            with_state(panel, |state| state.is_scroll_into_view_pending = false);
+            let window = do_scroll_item_into_view(panel, index, alignment, offset);
+            // The stored focused container is kept only while it is still valid.
+            iicg2::verify_stored_focused_container(panel);
+            window
+        }
+        None => viewport_management::begin_tracking_on_refresh(panel),
     };
     if let Some(window) = new_visible_window {
         with_state(panel, |state| state.window_state.set_coerced_visible_window(window));
@@ -702,16 +839,252 @@ pub(crate) fn determine_window_and_anchors(panel: &Strong<DependencyObject>) {
     detect_and_handle_disconnected_view(panel);
 }
 
-/// `DoProcessOrientation` (`:2278-2289`): `BeginTrackingOnOrientationChange` (07-27) would
-/// compute a window keeping the first visible element in place; the cache is reset.
-fn do_process_orientation(panel: &Strong<DependencyObject>) -> Option<RectF> {
+/// `DoProcessOrientation` (`:2278-2289`): a window keeping the first visible element in place,
+/// and the cache is reset.
+fn do_process_orientation(panel: &Strong<DependencyObject>) -> RectF {
+    let window = viewport_management::begin_tracking_on_orientation_change(panel);
     reset_cache_buffers(panel);
-    None
+    window
 }
 
-/// `RecycleAllContainersAndHeaders` (`:2828-2906`) without grouping. Pinning focused or
-/// non-recyclable containers first (`:2836-2881`) is 07-27's focus work.
+/// `ScrollItemIntoView` (`:2009-2116`) without animation: unless layout is running or a
+/// focused container is stored, the target's container becomes the stored focused container
+/// (generated now when not connected), then a window command runs `DoScrollItemIntoView` in the
+/// next measure. `FlushWindowStateCommand`'s synchronous layout is not needed: commands run in
+/// order within one measure here.
+pub(crate) fn scroll_item_into_view(
+    panel: &Strong<DependencyObject>,
+    index: i32,
+    alignment: ScrollIntoViewAlignment,
+    offset: f64,
+) {
+    let (layout_in_progress, has_focused) = with_state(panel, |state| {
+        (state.layout_in_progress, state.container_manager.has_focused_container())
+    })
+    .unwrap_or((true, true));
+    if crate::live_tree::is_live(panel) && items_host(panel).is_some() && !has_focused && !layout_in_progress {
+        // Nothing focused: the target is the focus candidate.
+        let connected = with_state(panel, |state| {
+            let cm = &state.container_manager;
+            cm.is_item_connected(index).then(|| cm.get_container_at_item_index(index)).flatten()
+        })
+        .flatten();
+        let container = match connected {
+            Some(container) => Some(container),
+            None if index >= 0 && index < total_item_count(panel) => {
+                // Try on both sides.
+                ensure_recycle_container_candidate(panel, index, false);
+                ensure_recycle_container_candidate(panel, index, true);
+                if with_state(panel, |state| state.container_manager.has_focused_container()).unwrap_or(false) {
+                    // Whatever is focused now does not matter: the scrolled item gets focus.
+                    iicg2::release_stored_focused_container(panel);
+                }
+                let container = iicg2::generate_container_at_index(panel, index);
+                if let Some(container) = &container {
+                    container_mapper::place_in_garbage_region_if_not_in_children(panel, container);
+                    iicg2::prepare_container_via_items_host(panel, index, container);
+                }
+                container
+            }
+            None => None,
+        };
+        if let Some(container) = container {
+            container_mapper::set_focused_container(panel, index, Some(&container));
+        }
+    }
+    with_state(panel, |state| {
+        state.window_state.command = Some(WindowCommand::ScrollItemIntoView { index, alignment, offset });
+        state.is_scroll_into_view_pending = true;
+    });
+    UIElement::invalidate_measure(panel);
+}
+
+/// `DoScrollItemIntoView` (`:2292-2568`) without grouping, sticky headers or animation: the
+/// visible window placed around the item's container, realized first (re-anchoring every
+/// container on it) when it is not connected. `None` for an index outside the items, or a
+/// connected item already in view with `Default` alignment.
+pub(crate) fn do_scroll_item_into_view(
+    panel: &Strong<DependencyObject>,
+    item_index: i32,
+    alignment: ScrollIntoViewAlignment,
+    offset: f64,
+) -> Option<RectF> {
+    if item_index < 0 || item_index >= total_item_count(panel) {
+        return None;
+    }
+    let window_to_fill = with_state(panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
+    let connected = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        cm.is_item_connected(item_index).then(|| cm.get_container_at_item_index(item_index)).flatten()
+    })
+    .flatten();
+    let container_bounds = match connected {
+        Some(container) => {
+            let bounds = get_bounds_from_element(panel, &container);
+            let visible = window_to_fill;
+            if alignment == ScrollIntoViewAlignment::Default
+                && visible.x <= bounds.x
+                && bounds.x + bounds.width <= visible.x + visible.width
+                && visible.y <= bounds.y
+                && bounds.y + bounds.height <= visible.y + visible.height
+            {
+                return None;
+            }
+            reset_cache_buffers(panel);
+            bounds
+        }
+        None => {
+            // The closest realized container is the estimation reference.
+            let (container_reference, need_re_estimation) = with_state(panel, |state| {
+                let cm = &state.container_manager;
+                let count = cm.get_valid_container_count();
+                if count > 0 {
+                    let first = cm.get_item_index_from_valid_index(0);
+                    let last = cm.get_item_index_from_valid_index(count - 1);
+                    let reference = if last < item_index { last } else { first };
+                    (Some((reference, cm.get_container_at_item_index(reference))), false)
+                } else {
+                    (None, true)
+                }
+            })
+            .unwrap_or((None, true));
+            let container_reference = match container_reference {
+                Some((index, element)) => EstimationReference {
+                    element_index: index,
+                    element_bounds: element.map(|e| get_bounds_from_element(panel, &e)).unwrap_or_default(),
+                },
+                None => EstimationReference::default(),
+            };
+            recycle_all_containers_and_headers(panel);
+            generate_anchor_for_item(panel, item_index, container_reference);
+            let container =
+                with_state(panel, |state| state.container_manager.get_container_at_item_index(item_index)).flatten()?;
+            let reference = LayoutReference {
+                reference_is_header: false,
+                relative_location: ReferenceIdentity::Myself,
+                reference_bounds: get_bounds_from_element(panel, &container),
+                ..LayoutReference::default()
+            };
+            UIElement::measure(
+                &container,
+                SizeF {
+                    width: f32::INFINITY,
+                    height: f32::INFINITY,
+                },
+            );
+            let desired = UIElement::desired_size(&container);
+            let bounds = with_state(panel, |state| {
+                state.strategy.get_element_bounds(item_index, desired, reference, window_to_fill)
+            })
+            .unwrap_or_default();
+            set_bounds_for_element(panel, &container, bounds);
+            with_state(panel, |state| state.window_state.estimation_correction_pending = need_re_estimation);
+            bounds
+        }
+    };
+    let window = with_state(panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
+    let computed = place_window_around_element_rect(panel, window, container_bounds, alignment, offset);
+    with_state(panel, |state| {
+        state.window_state.allow_window_shift_on_estimation_error_correction = true;
+        state.viewport_behavior.reset();
+    });
+    Some(computed)
+}
+
+/// `GenerateAnchorForItem` (`:1428-1475`) without grouping: the item's container generated as
+/// the only valid one at its estimated bounds, then corrected for estimation errors.
+fn generate_anchor_for_item(panel: &Strong<DependencyObject>, item_index: i32, container_reference: EstimationReference) {
+    let Some((measure_size, container_rect)) = with_state(panel, |state| {
+        let window = state.window_state.get_realization_window();
+        (
+            state.strategy.get_element_measure_size(item_index, window),
+            state
+                .strategy
+                .estimate_element_bounds(item_index, EstimationReference::default(), container_reference, window),
+        )
+    }) else {
+        return;
+    };
+    let _ = measure_size;
+    let Some(container) = iicg2::generate_container_at_index(panel, item_index) else {
+        return;
+    };
+    container_mapper::place_in_valid_elements(panel, ElementType::ItemContainer, item_index, Some(&container));
+    iicg2::prepare_container_via_items_host(panel, item_index, &container);
+    set_bounds_for_element(panel, &container, container_rect);
+    // The anchor must not land outside the valid bounds.
+    correct_for_estimation_errors(panel, false);
+}
+
+/// `PlaceWindowAroundElementRect` (`:2754-2826`).
+pub(crate) fn place_window_around_element_rect(
+    panel: &DependencyObject,
+    source_window_rect: RectF,
+    element_rect_to_align_to: RectF,
+    alignment: ScrollIntoViewAlignment,
+    offset: f64,
+) -> RectF {
+    let orientation = direction(panel);
+    let mut result = source_window_rect;
+    let source_point = get_rect_point_v(orientation, source_window_rect);
+    let source_size = get_rect_size_v(orientation, source_window_rect);
+    let element_point = get_rect_point_v(orientation, element_rect_to_align_to);
+    let element_size = get_rect_size_v(orientation, element_rect_to_align_to);
+    let point = rect_point_v(orientation, &mut result);
+    match alignment {
+        ScrollIntoViewAlignment::Leading => *point = element_point,
+        ScrollIntoViewAlignment::Default => {
+            // The far edge first; then the near edge if that pushed it out.
+            if source_point + source_size < element_point + element_size {
+                *point = element_point + element_size - source_size;
+            }
+            if element_point < *point {
+                *point = element_point;
+            }
+        }
+    }
+    *point += offset as f32;
+    result
+}
+
+/// `RecycleAllContainersAndHeaders` (`:2828-2906`) without grouping: the focused container moves
+/// to the focused slot and containers the host refuses to recycle are pinned first, so they
+/// survive.
 pub(crate) fn recycle_all_containers_and_headers(panel: &Strong<DependencyObject>) {
+    let host = items_host(panel);
+    let valid: Vec<(i32, Option<Strong<DependencyObject>>)> = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        (0..cm.get_valid_container_count())
+            .map(|valid_index| {
+                let data_index = cm.get_item_index_from_valid_index(valid_index);
+                let protected = cm.get_is_index_pinned(ElementType::ItemContainer, data_index)
+                    || cm.get_is_index_focused(ElementType::ItemContainer, data_index);
+                (data_index, if protected { None } else { cm.get_container_at_valid_index(valid_index) })
+            })
+            .collect()
+    })
+    .unwrap_or_default();
+    for (data_index, element) in valid {
+        let Some(element) = element else {
+            continue;
+        };
+        if cache_manager::is_focused_child(panel, &element) {
+            if with_state(panel, |state| state.container_manager.has_focused_container()).unwrap_or(false) {
+                // A stored focused container from a scroll into view that never got focus.
+                iicg2::release_stored_focused_container(panel);
+            }
+            container_mapper::set_focused_container(panel, data_index, Some(&element));
+        } else if host
+            .as_ref()
+            .is_some_and(|host| !crate::items_control::ItemsControl::can_recycle_container(host, &element))
+        {
+            with_state(panel, |state| {
+                state
+                    .container_manager
+                    .register_pinned_element(ElementType::ItemContainer, data_index, &element);
+            });
+        }
+    }
     iicg2::recycle_all_containers(panel);
     container_mapper::remove_all_valid_containers(panel);
     reset_cache_buffers(panel);

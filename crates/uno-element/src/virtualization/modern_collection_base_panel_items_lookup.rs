@@ -1,6 +1,7 @@
 //! `ModernCollectionBasePanel`'s paginated-panel queries: the last item in the viewport and the
-//! average items per page that page-wise navigation moves by (LAYT-03), plus the panel's
-//! `IItemContainerMapping` index lookup.
+//! average items per page that page-wise navigation moves by (LAYT-03). The panel's
+//! `IItemContainerMapping` index lookup moved to `modern_collection_base_panel_iicm.rs` in
+//! 07-27.
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_IItemsLookupAndIPaginatedPanel.cpp
@@ -12,10 +13,10 @@
 //! (`CalculateVisibleWindowFromScrollData`); here that is the panel's scroll-state visible
 //! window, which the effective viewport keeps equal to it
 //! (`modern_collection_base_panel_window_management.rs`). The grouped branch (last visible
-//! group) lands with grouping in 08-04; the preparation holding area and the focused container
-//! slot that `Interface_IndexFromElement` also checks land with ContainerContentChanging
-//! (08-04) and focus (07-27); the fanning-out search starts at the last found index as
-//! upstream.
+//! group) lands with grouping in 08-04; the preparation holding area that
+//! `Interface_IndexFromElement` also checks lands with ContainerContentChanging (08-04), and
+//! the focused container slot counts as pinned since 07-27; the fanning-out search starts at
+//! the last found index as upstream.
 
 use uno_props::DependencyObject;
 use uno_types::RectF;
@@ -25,7 +26,6 @@ use crate::virtualization::layout_strategy_base::{Orientation, get_rect_size_v, 
 use crate::virtualization::modern_collection_base_panel::{
     ModernCollectionBasePanel, direction, get_bounds_from_element, with_state,
 };
-use crate::virtualization::modern_collection_base_panel_container_mapper::ElementType;
 
 impl ModernCollectionBasePanel {
     /// `GetLastItemIndexInViewport` (`:14-128`) without grouping: walking the realized containers
@@ -64,13 +64,6 @@ impl ModernCollectionBasePanel {
     pub fn items_per_page(panel: &DependencyObject) -> f64 {
         let window = with_state(panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
         items_per_page_impl(panel, window)
-    }
-
-    /// `IItemContainerMapping::IndexFromContainer` (`Interface_IndexFromElement` for item
-    /// containers): the item index of a valid or pinned container, -1 for any other element.
-    pub fn index_from_container(panel: &DependencyObject, container: &DependencyObject) -> i32 {
-        with_state(panel, |state| state.container_manager.index_from_element(ElementType::ItemContainer, container))
-            .unwrap_or(-1)
     }
 }
 

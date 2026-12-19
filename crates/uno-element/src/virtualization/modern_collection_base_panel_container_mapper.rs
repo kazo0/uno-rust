@@ -19,12 +19,18 @@
 //! `UnregisterPinnedElement` `:1282-1325`, `FilterPinnedContainers` `:1327-1362`,
 //! `GetIsElementPinned` `:1364-1409`, `GetIsIndexPinned` `:1411-1422`), `IICM_ContainerFromIndex`
 //! from `Interface_IndexFromElement`'s family (`:911-1157`), and the index helpers of the header.
+//! Ported in 07-27: the focused-container slot (`SetFocusedContainer`/`GetFocusedContainer`/
+//! `ResetFocusedContainer`, `:1596-1659`), which counts as pinned, `Interface_DataItemFromElement`
+//! (`:883-908`) and `Interface_ElementFromDataItem` without the host suggestion and holding area
+//! (`:1046-1156`).
 //!
-//! Not ported yet: `Refresh`/`Reset` (`:34-241`), `IsItemConnected` (`:273-285`),
+//! Also in 07-27: `Reset` without headers (`:63-241`), `IsItemConnected` (`:273-285`),
 //! `UpdateDataIndexForFirstValidElement` (`:322-334`), `InsertSentinelElement` (`:427-438`),
-//! the data-change handlers `OnDataItemAdded`/
-//! `OnDataItemRemoved`/`OnDataItemReplaced` (`:1424-1594`) and the focused-container slots
-//! (`:1596-1716`) land with collection-change handling and recycling in 07-27; the
+//! `UnregisterPinnedElement` (`:1282-1325`) and the data-change handlers `OnDataItemAdded`/
+//! `OnDataItemRemoved`/`OnDataItemReplaced` (`:1440-1594`).
+//!
+//! Not ported yet: `Refresh`/`ClearPinAndFocus` (`:34-61`) with `RefreshImpl` (08-04); the
+//! focused-header slot (`:1661-1716`) with grouping in 08-04; the
 //! group-header lookups (`IsGroupHeaderConnected`/`IsGroupHeaderRealized`, `:287-320`,
 //! `Interface_GroupHeaderContainerFromItemContainerImpl` `:1158-1197`) land with grouping in
 //! 08-04; `HoldForPrepare`/`ResetAfterPrepare` (`:1721-1736`) with ContainerContentChanging in
@@ -35,9 +41,10 @@ use std::collections::VecDeque;
 use uno_base::{Strong, Weak};
 use uno_props::{DependencyObject, Value};
 
-use crate::panel::Panel;
 use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::modern_collection_base_panel::{element_key, with_state};
+use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
 
 /// `xaml_controls::ElementType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +67,9 @@ pub(crate) struct ContainerManager {
     indices_of_first_valid_element: [i32; 2],
     element_indices_for_children: [VecDeque<i32>; 2],
     pinned_elements: [Vec<PinnedElementInfo>; 2],
+    /// `m_focusedContainer`: a focused container kept out of recycling while it is outside the
+    /// valid range. It acts as pinned.
+    focused_container: Option<PinnedElementInfo>,
     /// `m_lastFoundIndexElements`: where `Interface_IndexFromElement` starts its search.
     last_found_index_elements: [i32; 2],
 }
@@ -182,6 +192,11 @@ impl ContainerManager {
         ty: ElementType,
         index: i32,
     ) -> Option<Strong<DependencyObject>> {
+        if ty == ElementType::ItemContainer
+            && let Some(focused) = self.focused_container.as_ref().filter(|info| info.index == index)
+        {
+            return focused.element.upgrade();
+        }
         self.pinned_elements[ty as usize]
             .iter()
             .find(|info| info.index == index)
@@ -210,11 +225,31 @@ impl ContainerManager {
     }
 
     /// `GetIsElementPinned` (`:1364-1409`): the pinned data index of `element`, if pinned.
+    /// The focused container counts as pinned.
     pub(crate) fn get_is_element_pinned(&self, ty: ElementType, element: &DependencyObject) -> Option<i32> {
-        self.pinned_elements[ty as usize]
-            .iter()
-            .find(|info| info.element.upgrade().is_some_and(|pinned| std::ptr::eq(&*pinned, element)))
-            .map(|info| info.index)
+        let is = |info: &&PinnedElementInfo| info.element.upgrade().is_some_and(|pinned| std::ptr::eq(&*pinned, element));
+        if ty == ElementType::ItemContainer
+            && let Some(focused) = self.focused_container.as_ref().filter(is)
+        {
+            return Some(focused.index);
+        }
+        self.pinned_elements[ty as usize].iter().find(is).map(|info| info.index)
+    }
+
+    /// `GetFocusedContainer` (`:1619-1636`): the focused slot's item index and container.
+    pub(crate) fn get_focused_container(&self) -> Option<(i32, Strong<DependencyObject>)> {
+        let info = self.focused_container.as_ref()?;
+        Some((info.index, info.element.upgrade()?))
+    }
+
+    /// `HasFocusedContainer`.
+    pub(crate) fn has_focused_container(&self) -> bool {
+        self.focused_container.is_some()
+    }
+
+    /// `GetIsIndexFocused`.
+    pub(crate) fn get_is_index_focused(&self, ty: ElementType, index: i32) -> bool {
+        ty == ElementType::ItemContainer && self.focused_container.as_ref().is_some_and(|info| info.index == index)
     }
 
     /// `Interface_IndexFromElement` (`:910-1011`) without the preparation holding area and the
@@ -262,9 +297,70 @@ impl ContainerManager {
         }
     }
 
+    /// `IsItemConnected` (`:273-285`): a realized container in the valid range for `index`.
+    pub(crate) fn is_item_connected(&self, index: i32) -> bool {
+        let count = self.get_valid_container_count();
+        count > 0
+            && index >= self.get_item_index_from_valid_index(0)
+            && index <= self.get_item_index_from_valid_index(count - 1)
+            && self.get_container_at_item_index(index).is_some()
+    }
+
+    /// `UpdateDataIndexForFirstValidElement` (`:322-334`): an insertion or removal before the
+    /// valid block moves its data indices.
+    pub(crate) fn update_data_index_for_first_valid_element(&mut self, ty: ElementType, data_index: i32) {
+        let t = ty as usize;
+        let difference = data_index - self.indices_of_first_valid_element[t];
+        self.indices_of_first_valid_element[t] = data_index;
+        for value in self.element_indices_for_children[t].iter_mut() {
+            *value += difference;
+        }
+    }
+
+    /// `InsertSentinelElement` (`:427-438`): a sentinel inside (or at the edge of) the valid block.
+    pub(crate) fn insert_sentinel_element(&mut self, ty: ElementType, data_index: i32) {
+        let valid_index = self.get_valid_element_index_from_data_index(ty, data_index);
+        self.valid_elements[ty as usize].insert(valid_index.max(0) as usize, None);
+    }
+
+    /// `OnDataItemAdded` (`:1440-1482`): indices at or after the insertion move up by one.
+    pub(crate) fn on_data_item_added(&mut self, ty: ElementType, index: i32) {
+        let t = ty as usize;
+        // An insertion in front of the valid block moves its first index.
+        if self.get_valid_element_count(ty) > 0 && index <= self.indices_of_first_valid_element[t] {
+            self.indices_of_first_valid_element[t] += 1;
+        }
+        for element in self.element_indices_for_children[t].iter_mut() {
+            if index <= *element {
+                *element += 1;
+            }
+        }
+        // The focused container acts as pinned.
+        if ty == ElementType::ItemContainer
+            && let Some(focused) = self.focused_container.as_mut()
+            && focused.index >= index
+        {
+            focused.index += 1;
+        }
+        for pinned in self.pinned_elements[t].iter_mut() {
+            if pinned.index >= index {
+                pinned.index += 1;
+            }
+        }
+    }
+
     /// `GetIsIndexPinned` (`:1411-1422`).
     pub(crate) fn get_is_index_pinned(&self, ty: ElementType, index: i32) -> bool {
         self.pinned_elements[ty as usize].iter().any(|info| info.index == index)
+    }
+
+    /// The pinned containers with their item indices (the input of `FilterPinnedContainers`'s
+    /// predicate).
+    pub(crate) fn get_pinned_containers(&self) -> Vec<(i32, Strong<DependencyObject>)> {
+        self.pinned_elements[ElementType::ItemContainer as usize]
+            .iter()
+            .filter_map(|info| Some((info.index, info.element.upgrade()?)))
+            .collect()
     }
 
     /// `FilterPinnedContainers` (`:1327-1362`), first half: removes the pinned containers the
@@ -311,7 +407,7 @@ fn set_element_is_realized(panel: &DependencyObject, element: &DependencyObject,
 }
 
 fn children(panel: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    Panel::children(panel)
+    cache_manager::get_children(panel)
 }
 
 fn index_in_children(children: &DependencyObject, element: &Strong<DependencyObject>) -> Option<u32> {
@@ -594,6 +690,224 @@ pub(crate) fn element_unpinned(
     set_element_is_realized(panel, element, false);
 }
 
+/// `SetFocusedContainer` (`:1598-1617`): `element` takes the focused slot for `item_index`
+/// (`None` with -1 clears it). The previous occupant is unpinned first.
+pub(crate) fn set_focused_container(
+    panel: &Strong<DependencyObject>,
+    item_index: i32,
+    element: Option<&Strong<DependencyObject>>,
+) {
+    reset_focused_container(panel, true);
+    if let Some(element) = element.filter(|_| item_index >= 0) {
+        with_state(panel, |state| {
+            state.container_manager.focused_container = Some(PinnedElementInfo {
+                element: element.downgrade(),
+                index: item_index,
+            });
+        });
+    }
+}
+
+/// `ResetFocusedContainer` (`:1638-1659`): clears the focused slot and unpins its container.
+pub(crate) fn reset_focused_container(panel: &Strong<DependencyObject>, remove_non_generated_container: bool) {
+    let previous = with_state(panel, |state| state.container_manager.focused_container.take()).flatten();
+    if let Some(previous) = previous
+        && let Some(element) = previous.element.upgrade()
+    {
+        element_unpinned(panel, ElementType::ItemContainer, previous.index, &element, remove_non_generated_container);
+    }
+}
+
+/// `UnregisterPinnedElement` (`:1282-1325`): unpins the element at `index`, if any.
+pub(crate) fn unregister_pinned_element(panel: &Strong<DependencyObject>, ty: ElementType, index: i32) {
+    let removed = with_state(panel, |state| {
+        let pinned = &mut state.container_manager.pinned_elements[ty as usize];
+        let position = pinned.iter().position(|info| info.index == index)?;
+        pinned.remove(position).element.upgrade()
+    })
+    .flatten();
+    if let Some(removed) = removed {
+        element_unpinned(panel, ty, index, &removed, true);
+    }
+}
+
+/// `OnDataItemRemoved` (`:1484-1531`): the pinned or focused element of the removed item goes,
+/// and later pinned indices move down by one.
+pub(crate) fn on_data_item_removed(panel: &Strong<DependencyObject>, ty: ElementType, index: i32) {
+    unregister_pinned_element(panel, ty, index);
+    if ty == ElementType::ItemContainer {
+        let focused_index =
+            with_state(panel, |state| state.container_manager.focused_container.as_ref().map(|info| info.index))
+                .flatten();
+        match focused_index {
+            Some(focused) if focused > index => with_state(panel, |state| {
+                if let Some(info) = state.container_manager.focused_container.as_mut() {
+                    info.index -= 1;
+                }
+            })
+            .unwrap_or(()),
+            // Unregistering a pin does not reset focus: the focused container may be pinned
+            // for another reason.
+            Some(focused) if focused == index => reset_focused_container(panel, true),
+            _ => {}
+        }
+    }
+    with_state(panel, |state| {
+        for pinned in state.container_manager.pinned_elements[ty as usize].iter_mut() {
+            if pinned.index > index {
+                pinned.index -= 1;
+            }
+        }
+    });
+}
+
+/// `OnDataItemReplaced` (`:1533-1594`): `new_element` takes the replaced element's valid slot
+/// and child position; the old one leaves for the garbage section (a non-generated container
+/// leaves the tree).
+pub(crate) fn on_data_item_replaced(
+    panel: &Strong<DependencyObject>,
+    ty: ElementType,
+    index: i32,
+    new_element: &Strong<DependencyObject>,
+) {
+    let Some(children) = children(panel) else {
+        return;
+    };
+    let old = with_state(panel, |state| {
+        let cm = &mut state.container_manager;
+        let valid_index = cm.get_valid_element_index_from_data_index(ty, index);
+        if !cm.is_valid_element_index_within_bounds(ty, valid_index) {
+            return (None, cm.start_of_garbage_section());
+        }
+        let old = cm.valid_elements[ty as usize][valid_index as usize]
+            .as_ref()
+            .and_then(Weak::upgrade);
+        cm.valid_elements[ty as usize][valid_index as usize] = Some(new_element.downgrade());
+        let position = match cm.element_indices_for_children[ty as usize].binary_search(&index) {
+            Ok(position) | Err(position) => position,
+        };
+        (old, cm.start_of_visual_section(ty) + position as i32)
+    });
+    let Some((old, mut child_index)) = old else {
+        return;
+    };
+    if let Some(old) = &old {
+        let garbage = with_state(panel, |state| state.container_manager.start_of_garbage_section()).unwrap_or(0);
+        if ty == ElementType::ItemContainer && !is_generated(panel, old) {
+            // A container that is its own item leaves the children (the remove transition).
+            let _ = UIElementCollection::remove_at(&children, child_index as u32);
+        } else {
+            // `MoveInternal(childIndex, StartOfGarbageSection())`: the section still counts the old
+            // element, so it moves to the section's last slot; the new element's insertion
+            // below makes that the first garbage slot.
+            UIElementCollection::move_internal(&children, child_index as u32, (garbage - 1).max(0) as u32);
+        }
+        set_element_is_realized(panel, old, false);
+    } else {
+        child_index = with_state(panel, |state| state.container_manager.start_of_garbage_section()).unwrap_or(0);
+    }
+    match index_in_children(&children, new_element) {
+        None => {
+            let _ = UIElementCollection::insert_at(&children, child_index as u32, Value::Object(new_element.clone()));
+        }
+        Some(found) => UIElementCollection::move_internal(&children, found, child_index as u32),
+    }
+    set_element_is_realized(panel, new_element, true);
+}
+
+/// `Reset` (`:63-241`) without headers: indices are no longer trusted, but the links between
+/// containers and items are. Each pinned (and the focused) container whose item is still in
+/// the collection is regenerated at the item's new index; the others are unpinned and recycled.
+pub(crate) fn reset(panel: &Strong<DependencyObject>) {
+    // The focused container is set aside so it does not count as pinned meanwhile.
+    let mut focused =
+        with_state(panel, |state| state.container_manager.focused_container.take()).flatten();
+    let pinned: Vec<PinnedElementInfo> = with_state(panel, |state| {
+        std::mem::take(&mut state.container_manager.pinned_elements[ElementType::ItemContainer as usize])
+    })
+    .unwrap_or_default();
+    let mut kept = Vec::new();
+    for info in pinned {
+        let Some(old_container) = info.element.upgrade() else {
+            continue;
+        };
+        let is_pinned_container_also_focused =
+            focused.as_ref().is_some_and(|f| f.element.upgrade().is_some_and(|e| e.ptr_eq(&old_container)));
+        if is_pinned_container_also_focused {
+            // Avoid a double reset of this container.
+            focused = None;
+        }
+        let item = interface_data_item_from_element(panel, &old_container);
+        match cache_manager::get_index(panel, &item) {
+            Some(new_item_index) => {
+                // Recycling does not work while pinned: it is out of the list here.
+                iicg2::recycle_container(panel, &old_container);
+                let Some(new_container) = iicg2::generate_container_at_index(panel, new_item_index) else {
+                    continue;
+                };
+                if !new_container.ptr_eq(&old_container) {
+                    // Items are measured in the tree, though not in the valid part.
+                    place_in_garbage_region_if_not_in_children(panel, &new_container);
+                }
+                iicg2::prepare_container_via_items_host(panel, new_item_index, &new_container);
+                let info = PinnedElementInfo {
+                    element: new_container.downgrade(),
+                    index: new_item_index,
+                };
+                if is_pinned_container_also_focused {
+                    with_state(panel, |state| state.container_manager.focused_container = Some(info.clone()));
+                }
+                kept.push(info);
+            }
+            None => {
+                // Not in the new collection.
+                element_unpinned(panel, ElementType::ItemContainer, info.index, &old_container, true);
+                iicg2::recycle_container(panel, &old_container);
+            }
+        }
+    }
+    with_state(panel, |state| {
+        let pinned = &mut state.container_manager.pinned_elements[ElementType::ItemContainer as usize];
+        kept.append(pinned);
+        *pinned = kept;
+    });
+
+    // The focused container acts as pinned without being in the pinned list.
+    let Some(focused) = focused else {
+        return;
+    };
+    let Some(container) = focused.element.upgrade() else {
+        return;
+    };
+    let item = interface_data_item_from_element(panel, &container);
+    match cache_manager::get_index(panel, &item) {
+        Some(new_item_index) => {
+            let mut info = focused.clone();
+            info.index = new_item_index;
+            let also_pinned = with_state(panel, |state| {
+                state
+                    .container_manager
+                    .get_is_element_pinned(ElementType::ItemContainer, &container)
+                    .is_some()
+            })
+            .unwrap_or(false);
+            if !also_pinned {
+                iicg2::recycle_linked_container(panel, &container);
+                if let Some(new_container) = iicg2::generate_container_at_index(panel, new_item_index) {
+                    if !new_container.ptr_eq(&container) {
+                        place_in_garbage_region_if_not_in_children(panel, &new_container);
+                        info.element = new_container.downgrade();
+                    }
+                    iicg2::prepare_container_via_items_host(panel, new_item_index, &new_container);
+                }
+            }
+            with_state(panel, |state| state.container_manager.focused_container = Some(info));
+        }
+        // Not in the new collection.
+        None => iicg2::recycle_linked_container(panel, &container),
+    }
+}
+
 /// `AddToVisualChildren` (`:802-864`): inserts `element` into its visual section in data
 /// order, moving it out of the garbage section when it is already a child.
 pub(crate) fn add_to_visual_children(
@@ -631,6 +945,47 @@ pub(crate) fn add_to_visual_children(
     with_state(panel, |state| {
         state.container_manager.element_indices_for_children[ty as usize].insert(position, index);
     });
+}
+
+/// `Interface_DataItemFromElement` (`:883-908`): the item linked to `element`, `Null` for an
+/// element the panel has nothing to do with.
+pub(crate) fn interface_data_item_from_element(panel: &DependencyObject, element: &DependencyObject) -> Value {
+    with_state(panel, |state| {
+        state
+            .virtualization_information
+            .get(&element_key(element))
+            .and_then(|info| info.item.clone())
+    })
+    .flatten()
+    .unwrap_or(Value::Null)
+}
+
+/// `Interface_ElementFromDataItem` (`:1046-1156`) without the host's suggestion and the
+/// preparation holding area (ListViewBase, 08-04): the valid element linked to `item`, else a
+/// pinned one, else the focused container.
+pub(crate) fn interface_element_from_data_item(
+    panel: &DependencyObject,
+    ty: ElementType,
+    item: &Value,
+) -> Option<Strong<DependencyObject>> {
+    let candidates = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        let mut candidates: Vec<Strong<DependencyObject>> = cm.valid_elements[ty as usize]
+            .iter()
+            .filter_map(|weak| weak.as_ref().and_then(Weak::upgrade))
+            .collect();
+        candidates.extend(cm.pinned_elements[ty as usize].iter().filter_map(|info| info.element.upgrade()));
+        if ty == ElementType::ItemContainer
+            && let Some((_, focused)) = cm.get_focused_container()
+        {
+            candidates.push(focused);
+        }
+        candidates
+    })
+    .unwrap_or_default();
+    candidates
+        .into_iter()
+        .find(|candidate| interface_data_item_from_element(panel, candidate) == *item)
 }
 
 /// `IICM_ContainerFromIndex`: the realized container for `index`, valid or pinned.

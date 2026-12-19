@@ -85,6 +85,7 @@ use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::item_container_generator::ItemContainerGenerator;
 use crate::virtualization::virtualizing_panel::VirtualizingPanel;
 use crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
+use crate::virtualization::modern_collection_base_panel_iicg2;
 
 /// `GetContainerForItemOverride()`.
 pub type GetContainerForItemOverrideFn =
@@ -455,12 +456,22 @@ extern "C" fn on_items_vector_changed(ctx: *mut c_void, change: CollectionChange
     let Some(control) = control_for(ctx) else {
         return;
     };
+    // `NotifyOfSourceChanged` -> `NotifyOfItemsChanging` on a ModernCollectionBasePanel host
+    // (ItemsControl_Partial.cpp:1031-1063), before the `OnItemsChanged` override.
+    let modern_host = items_host(&control).filter(|panel| ModernCollectionBasePanel::is_modern_collection_base_panel(panel));
+    if let Some(panel) = &modern_host {
+        modern_collection_base_panel_iicg2::notify_of_items_changing(panel, change, index as i32);
+    }
     if let Some(hook) = control
         .class()
         .overrides_chain::<ItemsControlOverrides>()
         .find_map(|table| table.on_items_changed)
     {
         hook(&control, change, index);
+    }
+    // The base `OnItemsChanged` (`:1066-1112`) -> `NotifyOfItemsChanged`.
+    if let Some(panel) = &modern_host {
+        modern_collection_base_panel_iicg2::notify_of_items_changed(panel, change, index as i32);
     }
     let mirroring = with_data(&control, |data| data.mirroring).unwrap_or(false);
     if !is_virtualizing_host(&control) {
@@ -1102,6 +1113,12 @@ impl ItemsControl {
 
     /// `ContainerFromItem`.
     pub fn container_from_item(control: &DependencyObject, item: &Value) -> Option<Strong<DependencyObject>> {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::container_from_item(&panel, item);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
             && let Some(container) = ItemContainerGenerator::container_from_item(&generator, item)
         {
@@ -1141,6 +1158,12 @@ impl ItemsControl {
 
     /// `ItemFromContainer`.
     pub fn item_from_container(control: &DependencyObject, container: &DependencyObject) -> Value {
+        // A ModernCollectionBasePanel host maps its own containers (`IItemContainerMapping`).
+        if let Some(panel) = items_host(control)
+            && ModernCollectionBasePanel::is_modern_collection_base_panel(&panel)
+        {
+            return ModernCollectionBasePanel::item_from_container(&panel, container);
+        }
         if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
             let item = ItemContainerGenerator::item_from_container(&generator, container);
             if item != Value::Null {
@@ -1164,6 +1187,13 @@ impl ItemsControl {
             .overrides_chain::<ItemsControlOverrides>()
             .find_map(|table| table.is_item_its_own_container_override)
             .is_some_and(|hook| hook(control, item))
+    }
+
+    /// `IGeneratorHost::CanRecycleContainer` (`ItemsControl_Partial.cpp:869-876`): an
+    /// ItemsControl lets every container recycle. ListViewBase's override (a container being
+    /// dragged) lands with 08-04.
+    pub(crate) fn can_recycle_container(_control: &Strong<DependencyObject>, _container: &DependencyObject) -> bool {
+        true
     }
 
     /// `GetContainerForItemOverride` through the class's overrides.

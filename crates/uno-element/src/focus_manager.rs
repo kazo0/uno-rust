@@ -559,6 +559,11 @@ pub fn focus_element(element: &Strong<DependencyObject>, state: FocusState) -> b
     set_focused_element(&root_state, movement).succeeded
 }
 
+/// `DependencyObject::GetFocusedElement`: the focused element of `element`'s content root.
+pub(crate) fn focused_element_for(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    root_state_for_element(element)?.focus_state().borrow().focused_element()
+}
+
 /// `UIElement.FocusState`: the element's current `FocusState` property (`Unfocused` when unset).
 pub fn focus_state_of(element: &DependencyObject) -> FocusState {
     match element.get_value(PropertyIndex(PROP_UIELEMENT_FOCUSSTATE)) {
