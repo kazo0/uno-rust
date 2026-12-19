@@ -1,0 +1,29 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.ToolTip",
+  "style_key": "DefaultToolTipStyle",
+  "framework_keys": [
+    "ToolTipBackgroundBrush",
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToolTip_themeresources.xaml:57"
+    }
+  ],
+  "states": [],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.MaxWidth",
+      "value": 320,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToolTip_themeresources.xaml:52"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.Controls.Control.FontSize",
+      "value": 12,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToolTip_themeresources.xaml:50"
+    }
+  ],
+  "notes": "ToolTip_Partial.cpp looks up the LayoutRoot ContentPresenter in OpenPopup (:637) to apply the elevation shadow, finds the Closed state's storyboard in OnApplyTemplate (:447) to finish closing when it completes, and goes to Opened/Closed in OnApplyTemplate (:511), PerformPlacement (:762-763) and ChangeVisualState (:2118, :2138); the Fluent template's OpenStates group (ToolTip_themeresources.xaml:59-70) holds Closed/Opened with FadeOutThemeAnimation/FadeInThemeAnimation on LayoutRoot. The states are not listed: the XAML loader rejects a theme animation as a Storyboard child (Children: InvalidArgument), so the corpus loads both storyboards empty and the suite's state-change assertion has no target (deferred-items.md, 07-09). ToolTipBackgroundBrush is AcrylicInAppFillColorDefaultBrush, an AcrylicBrush the corpus does not resolve yet. TemplateSettings (FromHorizontalOffset/FromVerticalOffset) is created in PrepareState but no longer filled (:1297-1307), so the template does not bind it."
+}

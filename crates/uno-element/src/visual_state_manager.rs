@@ -241,7 +241,7 @@ pub(crate) fn write_groups(element: &DependencyObject, groups: Value) -> Result<
 
 /// `StandardVisualStateManagerDataSource::TryGetVisualState`: the first state whose name equals
 /// `name` (ordinal, case-sensitive), searching the groups in order.
-fn find_state(
+pub(crate) fn find_state(
     root: &DependencyObject,
     name: &str,
 ) -> Option<(Strong<DependencyObject>, Strong<DependencyObject>)> {
