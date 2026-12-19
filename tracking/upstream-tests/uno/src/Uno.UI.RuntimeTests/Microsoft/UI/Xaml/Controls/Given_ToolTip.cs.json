@@ -21,7 +21,7 @@
       "name": "When_Closed_Handler_Throws_Then_Wrapper_Still_Gets_New_Value"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_Closed_Then_DataContext_Kept"
     },
     {
@@ -29,15 +29,15 @@
       "name": "When_Closed_Then_Parent_Cleared"
     },
     {
-      "disposition": "awaiting:07-09:ItemsControl container realization inside an open ToolTip awaits the ToolTip control pass and items controls",
+      "disposition": "ported",
       "name": "When_Content_Realizes_On_Load_Then_Measured_On_First_Open"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext binding across close and reopen awaits the ToolTip control pass",
+      "disposition": "n/a:uno-only (PlatformCondition excludes NativeWinUI): WinUI writes the owner's new DataContext over the tooltip's DataContext binding (FrameworkElement_partial.cpp:497-512), which this port follows",
       "name": "When_DataContext_Bound_Then_Bound_To_Owner_Across_Close"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_DataContext_Set_On_ToolTip_Owner"
     },
     {
@@ -53,7 +53,7 @@
       "name": "When_Element_ToolTip_Swapped_For_String_And_Back_Then_Wrapper_Reused"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip content hosting across open/close and ms-appx asset loading await the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_Image_Source_Loads_While_Open"
     },
     {
@@ -61,7 +61,7 @@
       "name": "When_Implicit_ToolTip_Set_As_Explicit_On_Second_Owner_Then_Change_On_One_Does_Not_Affect_The_Other"
     },
     {
-      "disposition": "awaiting:07-09:ToolTipService.KeyboardAcceleratorToolTip and Button owner await the control pass (plans 07-09/08-01)",
+      "disposition": "awaiting:08-01:ToolTipService.KeyboardAcceleratorToolTip on a Button owner needs the Phase 8 Button and keyboard-accelerator tooltip; the test also checks Uno-only implicit wrapper reuse (GetToolTipReference)",
       "name": "When_KeyboardAccelerator_ToolTip_Changes_Then_Wrapper_Reused_And_Public_ToolTip_Untouched"
     },
     {
@@ -69,11 +69,11 @@
       "name": "When_Keyboard_Focus_Shows_ToolTip_Above_Button"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_Local_DataContext_Cleared_After_Close_Then_Not_Kept"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_Moved_To_Another_Owner_While_Open_Then_Former_Owner_Not_Followed"
     },
     {
@@ -97,7 +97,7 @@
       "name": "When_PlacementTarget_Set_Between_Changes_Then_Reused_Wrapper_Takes_It"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip DataContext propagation from the owner awaits the ToolTip control pass",
+      "disposition": "ported",
       "name": "When_PlacementTarget_Then_DataContext_From_Owner"
     },
     {
@@ -137,15 +137,15 @@
       "name": "When_String_ToolTip_Set_To_Null"
     },
     {
-      "disposition": "awaiting:07-09:templated ToolTip visuals and Fluent default style await the ToolTip control pass (D-09, D-11)",
+      "disposition": "awaiting:phase8:AcrylicBrush: the Fluent ToolTipBackgroundBrush is AcrylicInAppFillColorDefaultBrush, an AcrylicBrush the corpus does not resolve, and the test reads AcrylicBrush.TintColor before and after the theme switch",
       "name": "When_Switch_Theme_Fluent"
     },
     {
-      "disposition": "awaiting:07-09:templated ToolTip visuals and UWP style await the ToolTip control pass (D-09, D-11)",
+      "disposition": "n/a:UWP styles (StyleHelper.UseUwpStyles) are not a ported mode",
       "name": "When_Switch_Theme_Uwp"
     },
     {
-      "disposition": "awaiting:07-09:ToolTip template application and implicit wrapper reuse await the ToolTip control pass",
+      "disposition": "n/a:uno-only implicit wrapper reuse (GetToolTipReference/IsImplicitToolTip); WinUI converts the value to a new ToolTip on each change (D-16)",
       "name": "When_Templated_Element_ToolTip_Moves_To_Second_Owner_Then_Change_On_First_Does_Not_Affect_Second"
     },
     {
@@ -165,7 +165,7 @@
       "name": "When_ToolTip_Dismissed_On_PointerCanceled"
     },
     {
-      "disposition": "awaiting:07-09:needs ToolTip theme forwarding from the owner subtree and ThemeResource resolution on the label (ToolTip popup does not inherit the owner's theme)",
+      "disposition": "n/a:uno-only (PlatformCondition excludes NativeWinUI): the owner-subtree theme override is Skia-only in Uno; WinUI resolves the tooltip against the app theme",
       "name": "When_ToolTip_Label_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {

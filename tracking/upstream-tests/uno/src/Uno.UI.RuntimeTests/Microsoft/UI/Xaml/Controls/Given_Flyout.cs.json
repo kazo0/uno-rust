@@ -53,7 +53,7 @@
       "name": "When_Button_Flyout_XamlRoot"
     },
     {
-      "disposition": "awaiting:07-09:needs PopupRoot.CloseLightDismissablePopups and Button automation Invoke",
+      "disposition": "awaiting:08-01:opens the flyout through Button.Flyout and the Button automation peer's Invoke, then calls the Uno-only PopupRoot.CloseLightDismissablePopups",
       "name": "When_CloseLightDismissablePopups"
     },
     {
