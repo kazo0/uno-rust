@@ -8,6 +8,8 @@
 
 use uno_types::{PointF, RectF, SizeF};
 
+use crate::routed_event_args::EffectiveViewportChangedEventArgs;
+
 /// Layout state kept per element, stored in the object's type-erased layout slot so every
 /// element carries it whatever its own class data is.
 #[derive(Clone, Debug)]
@@ -42,6 +44,10 @@ pub struct LayoutStorage {
     /// `LF_SIZE_CHANGED`: the element's render size changed and it is queued for the
     /// `SizeChanged` event (`uielement.h:1353`).
     pub size_changed: bool,
+    /// The effective-viewport values last reported for the element (WinUI's internal
+    /// `FrameworkElement_EffectiveViewport`/`MaxViewport`/`BringIntoViewDistanceX/Y`
+    /// properties): the pass raises `EffectiveViewportChanged` only when they change.
+    pub effective_viewport: EffectiveViewportChangedEventArgs,
 }
 
 impl Default for LayoutStorage {
@@ -63,6 +69,7 @@ impl Default for LayoutStorage {
             on_arrange_stack: false,
             needs_clip: false,
             size_changed: false,
+            effective_viewport: EffectiveViewportChangedEventArgs::default(),
         }
     }
 }

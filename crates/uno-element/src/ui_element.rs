@@ -1375,6 +1375,261 @@ pub(crate) fn is_self_or_ancestor(
     false
 }
 
+/// `CUIElement::UnidimensionalViewportInformation`: one viewport along one axis, in global
+/// (root) coordinates.
+#[derive(Clone, Copy)]
+struct Viewport1D {
+    offset: f32,
+    length: f32,
+}
+
+/// `ComputeUnidimensionalEffectiveViewport` (UIElementLayout.cpp:14-72): intersects the
+/// viewports from the outermost in. No visible part is `(inf, -inf)`.
+fn unidimensional_effective_viewport(viewports: &[Viewport1D]) -> (f32, f32) {
+    let empty = (f32::INFINITY, f32::NEG_INFINITY);
+    let Some(first) = viewports.first() else {
+        return empty;
+    };
+    let mut near = first.offset;
+    let mut far = first.offset + first.length;
+    let mut length = first.length;
+    for info in viewports {
+        let viewport_near = info.offset;
+        let viewport_far = viewport_near + info.length;
+        if !std::ptr::eq(info, first) {
+            length = 0.0f32.max(viewport_far.min(far) - viewport_near.max(near));
+            near = viewport_near.max(near);
+            far = near + length;
+        }
+        if length <= 0.0 {
+            break;
+        }
+    }
+    if length <= 0.0 { empty } else { (near, length) }
+}
+
+/// `ComputeUnidimensionalMaxViewport` (UIElementLayout.cpp:74-129): the largest window the
+/// element could be seen through, projected onto each smaller viewport in turn.
+fn unidimensional_max_viewport(viewports: &[Viewport1D]) -> (f32, f32) {
+    let Some(first) = viewports.first() else {
+        return (f32::INFINITY, f32::NEG_INFINITY);
+    };
+    let mut max_near = first.offset;
+    let mut max_far = first.offset + first.length;
+    let mut max_length = first.length;
+    for info in &viewports[1..] {
+        let viewport_near = info.offset;
+        let viewport_far = viewport_near + info.length;
+        if max_length >= info.length {
+            max_near = viewport_near;
+            max_far = viewport_far;
+            max_length = info.length;
+        } else {
+            let near_to_near = viewport_near - max_near;
+            let far_to_far = viewport_far - max_far;
+            if !(near_to_near <= 0.0 && far_to_far >= 0.0) {
+                if near_to_near.abs() < far_to_far.abs() {
+                    max_near = viewport_near;
+                    max_far = viewport_near + max_length;
+                } else {
+                    max_near = viewport_far - max_length;
+                    max_far = viewport_far;
+                }
+            }
+        }
+    }
+    (max_near, max_length)
+}
+
+/// `ComputeUnidimensionalBringIntoViewDistance` (UIElementLayout.cpp:131-185): how far the
+/// element (global offset and length) must move, summed from the innermost viewport out. An
+/// element whose edge touches a viewport edge is inside it (distance 0).
+fn unidimensional_bring_into_view_distance(
+    element_offset: f32,
+    element_length: f32,
+    viewports: &[Viewport1D],
+) -> f32 {
+    if viewports.is_empty() {
+        return f32::INFINITY;
+    }
+    let mut temp_offset = element_offset;
+    let mut temp_length = element_length;
+    let mut distance = 0.0f32;
+    for info in viewports.iter().rev() {
+        let viewport_near = info.offset;
+        let viewport_far = viewport_near + info.length;
+        let near_to_near = info.offset - temp_offset;
+        let far_to_far = info.offset + info.length - (temp_offset + temp_length);
+        temp_length = temp_length.min(info.length);
+        if near_to_near <= 0.0 && far_to_far >= 0.0 {
+            // Entirely within the viewport.
+        } else if near_to_near > 0.0 && far_to_far < 0.0 {
+            // Larger than the viewport, and the most possible is visible.
+            temp_offset = viewport_near;
+        } else if near_to_near.abs() <= far_to_far.abs() {
+            distance += near_to_near.abs();
+            temp_offset = viewport_near;
+        } else {
+            distance += far_to_far.abs();
+            temp_offset = viewport_far - temp_length;
+        }
+    }
+    distance
+}
+
+/// Bounds of `rect` mapped through the row-vector matrix `m` (`CGeneralTransform::TransformRect`).
+fn transform_rect_bounds(m: &[f32; 6], rect: RectF) -> RectF {
+    let corners = [
+        (rect.x, rect.y),
+        (rect.x + rect.width, rect.y),
+        (rect.x, rect.y + rect.height),
+        (rect.x + rect.width, rect.y + rect.height),
+    ];
+    let mut min = (f32::INFINITY, f32::INFINITY);
+    let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for (x, y) in corners {
+        let tx = x * m[0] + y * m[2] + m[4];
+        let ty = x * m[1] + y * m[3] + m[5];
+        min = (min.0.min(tx), min.1.min(ty));
+        max = (max.0.max(tx), max.1.max(ty));
+    }
+    RectF {
+        x: min.0,
+        y: min.1,
+        width: max.0 - min.0,
+        height: max.1 - min.1,
+    }
+}
+
+fn rect_f64(rect: RectF) -> uno_types::Rect {
+    uno_types::Rect {
+        x: f64::from(rect.x),
+        y: f64::from(rect.y),
+        width: f64::from(rect.width),
+        height: f64::from(rect.height),
+    }
+}
+
+/// `CUIElement::EffectiveViewportWalk` (UIElementLayout.cpp:381-470) with
+/// `EffectiveViewportWalkCore` and `ComputeEffectiveViewportChangedEventArgsAndNotifyLayoutManager`
+/// (uielement.cpp:4645-4745): for each listener, collect the root's arrange rect and the
+/// viewport of every scroller between the root and the element, in global coordinates, compute
+/// the effective viewport, max viewport and bring-into-view distances, and queue the element
+/// on the layout manager when they changed.
+///
+/// WinUI reaches the listeners by walking down the viewport-dirty paths; this port walks up
+/// from each listener instead (same viewports, same math), skipping elements that are not in
+/// `root`'s tree, have no layout storage, or sit under a collapsed element (`GetIsLayoutSuspended`).
+// ponytail: every listener is recomputed on each pass (O(listeners x depth)) instead of WinUI's
+// LF_VIEWPORT_DIRTY paths, and queue order is registration order rather than tree order; port
+// the dirty flags if listener counts make the pass show up in profiles.
+pub(crate) fn effective_viewport_walk(
+    root: &crate::content_root::ContentRoot,
+    arrange_rect: RectF,
+    listeners: &[Strong<DependencyObject>],
+) {
+    let Some(root_visual) = root.root_visual() else {
+        return;
+    };
+    for element in listeners {
+        if !is_framework_element(element) || element.layout_storage::<LayoutStorage, _>(|_| ()).is_none() {
+            continue;
+        }
+        // The element must be in this root's tree, with no collapsed element on the way up.
+        let mut top = element.clone();
+        let mut suspended = is_collapsed(element);
+        while let Some(parent) = top.parent() {
+            suspended |= is_collapsed(&parent);
+            top = parent;
+        }
+        if suspended || !(top.ptr_eq(&root_visual) || crate::popup::is_popup(&top)) {
+            continue;
+        }
+        compute_effective_viewport(element, arrange_rect);
+    }
+}
+
+/// `ComputeEffectiveViewportChangedEventArgsAndNotifyLayoutManager` (uielement.cpp:4673-4745)
+/// for one element.
+fn compute_effective_viewport(element: &Strong<DependencyObject>, arrange_rect: RectF) {
+    let chain = ancestor_chain(element);
+    // The root visual is not a viewport, but the original arrange rect clamps every effective
+    // viewport (LayoutManager.cpp:371-380).
+    let horizontal = vec![Viewport1D {
+        offset: arrange_rect.x,
+        length: arrange_rect.width,
+    }];
+    let vertical = vec![Viewport1D {
+        offset: arrange_rect.y,
+        length: arrange_rect.height,
+    }];
+
+    let to_global = product_up_to(&chain);
+    let from_global = invert_or_identity(&to_global);
+    let size = UIElement::render_size(element);
+    let rect = transform_rect_bounds(
+        &to_global,
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: size.width,
+            height: size.height,
+        },
+    );
+
+    let (ev_x, ev_width) = unidimensional_effective_viewport(&horizontal);
+    let (ev_y, ev_height) = unidimensional_effective_viewport(&vertical);
+    let ev = if ev_x != f32::INFINITY && ev_y != f32::INFINITY {
+        transform_rect_bounds(
+            &from_global,
+            RectF {
+                x: ev_x,
+                y: ev_y,
+                width: ev_width,
+                height: ev_height,
+            },
+        )
+    } else {
+        RectF {
+            x: f32::INFINITY,
+            y: f32::INFINITY,
+            width: f32::NEG_INFINITY,
+            height: f32::NEG_INFINITY,
+        }
+    };
+    let (mv_x, mv_width) = unidimensional_max_viewport(&horizontal);
+    let (mv_y, mv_height) = unidimensional_max_viewport(&vertical);
+    let mv = transform_rect_bounds(
+        &from_global,
+        RectF {
+            x: mv_x,
+            y: mv_y,
+            width: mv_width,
+            height: mv_height,
+        },
+    );
+    let dx = unidimensional_bring_into_view_distance(rect.x, rect.width, &horizontal);
+    let dy = unidimensional_bring_into_view_distance(rect.y, rect.height, &vertical);
+
+    let values = crate::routed_event_args::EffectiveViewportChangedEventArgs {
+        effective_viewport: rect_f64(ev),
+        max_viewport: rect_f64(mv),
+        bring_into_view_distance_x: f64::from(dx),
+        bring_into_view_distance_y: f64::from(dy),
+    };
+    let changed = element.with_layout_storage::<LayoutStorage, _>(|state| {
+        if state.effective_viewport == values {
+            false
+        } else {
+            state.effective_viewport = values;
+            true
+        }
+    });
+    if changed {
+        crate::layout_manager::enqueue_for_effective_viewport_changed(element, values);
+    }
+}
+
 #[cfg(test)]
 mod layout_round_tests {
     use super::*;
