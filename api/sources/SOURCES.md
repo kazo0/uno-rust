@@ -122,3 +122,16 @@ ProgressBar, NavigationView, TabView, ...). Those types reach the model as `over
 | Batch | Types | IDL (`src/controls/dev/`) |
 |-------|-------|---------------------------|
 | 08-01 Task 1 | `ProgressBar`, `ProgressBarTemplateSettings`, `ProgressBarAutomationPeer` | `ProgressBar/ProgressBar.idl` |
+| 08-01 Task 2 | `ProgressRing`, `ProgressRingTemplateSettings`, `ProgressRingAutomationPeer` | `ProgressRing/ProgressRing.idl` |
+| 08-01 Task 2 | `NumberBox`, `NumberBoxValueChangedEventArgs`, `NumberBoxSpinButtonPlacementMode`, `NumberBoxValidationMode`, `NumberBoxAutomationPeer` | `NumberBox/NumberBox.idl` |
+| 08-01 Task 2 | `CommandBarFlyout`, `TextCommandBarFlyout` | `CommandBarFlyout/CommandBarFlyout.idl` |
+| 08-01 Task 2 | `RadioMenuFlyoutItem` | `RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl` |
+| 08-01 Task 2 | `Expander`, `ExpanderTemplateSettings`, `ExpandDirection`, `ExpanderExpandingEventArgs`, `ExpanderCollapsedEventArgs`; `ExpanderAutomationPeer` | `Expander/Expander.idl`; `Expander/ExpanderAutomationPeer.idl` |
+| 08-01 Task 2 | `InfoBar`, `InfoBarSeverity`, `InfoBarCloseReason`, `InfoBarClosedEventArgs`, `InfoBarClosingEventArgs`, `InfoBarTemplateSettings`, `Primitives.InfoBarPanel`, `InfoBarAutomationPeer` | `InfoBar/InfoBar.idl` |
+| 08-01 Task 2 | `NavigationView`, `NavigationViewItem`, `NavigationViewItemBase`, `NavigationViewItemHeader`, `NavigationViewItemSeparator`, `NavigationViewTemplateSettings`, six enums, seven event-args types; `Primitives.NavigationViewItemPresenter`, `Primitives.NavigationViewItemPresenterTemplateSettings`; `NavigationViewAutomationPeer`, `NavigationViewItemAutomationPeer` | `NavigationView/NavigationView.idl`; `NavigationView/NavigationViewItemPresenter.idl`; `NavigationView/NavigationViewItemAutomationPeer.idl` |
+| 08-01 Task 2 | `TabView`, `TabViewItem`, `Primitives.TabViewListView`, `TabViewItemTemplateSettings`, `TabViewWidthMode`, `TabViewCloseButtonOverlayMode`, eight event-args types, `TabViewAutomationPeer`, `TabViewItemAutomationPeer` | `TabView/TabView.idl` |
+
+Not added: `HyperlinkAutomationPeer` and `SplitViewLightDismissAutomationPeer` are `internal class`
+in XamlOM at the pin (`XamlOM/Model/Microsoft.UI.Xaml.Automation.Peers.cs:718`, `:1367`) and in
+no public `.idl`, so they are not public API; their plans implement them as internal peers.
+`MenuBar`, `MenuBarItem`, `Pivot`, `PivotItem` are out of the Phase 8 plan list (D-11).

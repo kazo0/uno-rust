@@ -142,7 +142,7 @@ fn vtable_table_is_sorted_by_type_index() {
 #[test]
 fn family_vtable_slices_are_sorted_and_disjoint() {
     use uno_props::ClassVTable;
-    let slices: [(&str, &[&ClassVTable]); 9] = [
+    let slices: [(&str, &[&ClassVTable]); 16] = [
         ("VTABLES", VTABLES),
         ("automation", uno_element::automation::vtables()),
         ("scrolling", uno_element::scrolling::vtables()),
@@ -152,6 +152,13 @@ fn family_vtable_slices_are_sorted_and_disjoint() {
         ("icons", uno_element::icons::vtables()),
         ("documents", uno_element::documents::vtables()),
         ("range", uno_element::range::vtables()),
+        ("buttons", uno_element::buttons::vtables()),
+        ("text_editing", uno_element::text_editing::vtables()),
+        ("selectors", uno_element::selectors::vtables()),
+        ("dropdowns", uno_element::dropdowns::vtables()),
+        ("commands", uno_element::commands::vtables()),
+        ("layout_controls", uno_element::layout_controls::vtables()),
+        ("tabs", uno_element::tabs::vtables()),
     ];
     let mut seen: std::collections::HashMap<TypeIndex, &str> = std::collections::HashMap::new();
     for (name, slice) in slices {

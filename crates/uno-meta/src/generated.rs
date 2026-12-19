@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xce5d453759bef37c;
+pub const API_FINGERPRINT: u64 = 0x74ef1782a9c3b727;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6296,6 +6296,335 @@ pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEANIMATIONWELLPOSITION: u32 = 5
 pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEDIAMETER: u32 = 5133;
 pub const PROP_PROGRESSBARTEMPLATESETTINGS_ELLIPSEOFFSET: u32 = 5134;
 pub const PROP_PROGRESSBARTEMPLATESETTINGS_INDICATORLENGTHDELTA: u32 = 5135;
+pub const TYPE_EXPANDERAUTOMATIONPEER: u32 = 1056;
+pub const TYPE_INFOBARAUTOMATIONPEER: u32 = 1057;
+pub const TYPE_NAVIGATIONVIEWAUTOMATIONPEER: u32 = 1058;
+pub const TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER: u32 = 1059;
+pub const TYPE_NUMBERBOXAUTOMATIONPEER: u32 = 1060;
+pub const TYPE_PROGRESSRINGAUTOMATIONPEER: u32 = 1061;
+pub const TYPE_TABVIEWAUTOMATIONPEER: u32 = 1062;
+pub const TYPE_TABVIEWITEMAUTOMATIONPEER: u32 = 1063;
+pub const TYPE_COMMANDBARFLYOUT: u32 = 1064;
+pub const PROP_COMMANDBARFLYOUT_ALWAYSEXPANDED: u32 = 5136;
+pub const PROP_COMMANDBARFLYOUT_PRIMARYCOMMANDS: u32 = 5137;
+pub const PROP_COMMANDBARFLYOUT_SECONDARYCOMMANDS: u32 = 5138;
+pub const TYPE_EXPANDDIRECTION: u32 = 1065;
+pub const ENUM_EXPANDDIRECTION_DOWN: u32 = 5139;
+pub const ENUM_EXPANDDIRECTION_UP: u32 = 5140;
+pub const TYPE_EXPANDER: u32 = 1066;
+pub const PROP_EXPANDER_EXPANDDIRECTION: u32 = 5141;
+pub const PROP_EXPANDER_HEADER: u32 = 5142;
+pub const PROP_EXPANDER_HEADERTEMPLATE: u32 = 5143;
+pub const PROP_EXPANDER_HEADERTEMPLATESELECTOR: u32 = 5144;
+pub const PROP_EXPANDER_ISEXPANDED: u32 = 5145;
+pub const PROP_EXPANDER_TEMPLATESETTINGS: u32 = 5146;
+pub const EVENT_EXPANDER_COLLAPSED: u32 = 5147;
+pub const EVENT_EXPANDER_EXPANDING: u32 = 5148;
+pub const TYPE_EXPANDERCOLLAPSEDEVENTARGS: u32 = 1067;
+pub const TYPE_EXPANDEREXPANDINGEVENTARGS: u32 = 1068;
+pub const TYPE_EXPANDERTEMPLATESETTINGS: u32 = 1069;
+pub const PROP_EXPANDERTEMPLATESETTINGS_CONTENTHEIGHT: u32 = 5149;
+pub const PROP_EXPANDERTEMPLATESETTINGS_NEGATIVECONTENTHEIGHT: u32 = 5150;
+pub const TYPE_INFOBAR: u32 = 1070;
+pub const PROP_INFOBAR_ACTIONBUTTON: u32 = 5151;
+pub const PROP_INFOBAR_CLOSEBUTTONCOMMAND: u32 = 5152;
+pub const PROP_INFOBAR_CLOSEBUTTONCOMMANDPARAMETER: u32 = 5153;
+pub const PROP_INFOBAR_CLOSEBUTTONSTYLE: u32 = 5154;
+pub const PROP_INFOBAR_CONTENT: u32 = 5155;
+pub const PROP_INFOBAR_CONTENTTEMPLATE: u32 = 5156;
+pub const PROP_INFOBAR_ICONSOURCE: u32 = 5157;
+pub const PROP_INFOBAR_ISCLOSABLE: u32 = 5158;
+pub const PROP_INFOBAR_ISICONVISIBLE: u32 = 5159;
+pub const PROP_INFOBAR_ISOPEN: u32 = 5160;
+pub const PROP_INFOBAR_MESSAGE: u32 = 5161;
+pub const PROP_INFOBAR_SEVERITY: u32 = 5162;
+pub const PROP_INFOBAR_TEMPLATESETTINGS: u32 = 5163;
+pub const PROP_INFOBAR_TITLE: u32 = 5164;
+pub const EVENT_INFOBAR_CLOSEBUTTONCLICK: u32 = 5165;
+pub const EVENT_INFOBAR_CLOSED: u32 = 5166;
+pub const EVENT_INFOBAR_CLOSING: u32 = 5167;
+pub const TYPE_INFOBARCLOSEREASON: u32 = 1071;
+pub const ENUM_INFOBARCLOSEREASON_CLOSEBUTTON: u32 = 5168;
+pub const ENUM_INFOBARCLOSEREASON_PROGRAMMATIC: u32 = 5169;
+pub const TYPE_INFOBARCLOSEDEVENTARGS: u32 = 1072;
+pub const PROP_INFOBARCLOSEDEVENTARGS_REASON: u32 = 5170;
+pub const TYPE_INFOBARCLOSINGEVENTARGS: u32 = 1073;
+pub const PROP_INFOBARCLOSINGEVENTARGS_CANCEL: u32 = 5171;
+pub const PROP_INFOBARCLOSINGEVENTARGS_REASON: u32 = 5172;
+pub const TYPE_INFOBARSEVERITY: u32 = 1074;
+pub const ENUM_INFOBARSEVERITY_ERROR: u32 = 5173;
+pub const ENUM_INFOBARSEVERITY_INFORMATIONAL: u32 = 5174;
+pub const ENUM_INFOBARSEVERITY_SUCCESS: u32 = 5175;
+pub const ENUM_INFOBARSEVERITY_WARNING: u32 = 5176;
+pub const TYPE_INFOBARTEMPLATESETTINGS: u32 = 1075;
+pub const PROP_INFOBARTEMPLATESETTINGS_ICONELEMENT: u32 = 5177;
+pub const TYPE_NAVIGATIONVIEW: u32 = 1076;
+pub const PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER: u32 = 5178;
+pub const PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX: u32 = 5179;
+pub const PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH: u32 = 5180;
+pub const PROP_NAVIGATIONVIEW_COMPACTPANELENGTH: u32 = 5181;
+pub const PROP_NAVIGATIONVIEW_CONTENTOVERLAY: u32 = 5182;
+pub const PROP_NAVIGATIONVIEW_DISPLAYMODE: u32 = 5183;
+pub const PROP_NAVIGATIONVIEW_EXPANDEDMODETHRESHOLDWIDTH: u32 = 5184;
+pub const PROP_NAVIGATIONVIEW_FOOTERMENUITEMS: u32 = 5185;
+pub const PROP_NAVIGATIONVIEW_FOOTERMENUITEMSSOURCE: u32 = 5186;
+pub const PROP_NAVIGATIONVIEW_HEADER: u32 = 5187;
+pub const PROP_NAVIGATIONVIEW_HEADERTEMPLATE: u32 = 5188;
+pub const PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE: u32 = 5189;
+pub const PROP_NAVIGATIONVIEW_ISBACKENABLED: u32 = 5190;
+pub const PROP_NAVIGATIONVIEW_ISPANEOPEN: u32 = 5191;
+pub const PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE: u32 = 5192;
+pub const PROP_NAVIGATIONVIEW_ISPANEVISIBLE: u32 = 5193;
+pub const PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE: u32 = 5194;
+pub const PROP_NAVIGATIONVIEW_ISTITLEBARAUTOPADDINGENABLED: u32 = 5195;
+pub const PROP_NAVIGATIONVIEW_MENUITEMCONTAINERSTYLE: u32 = 5196;
+pub const PROP_NAVIGATIONVIEW_MENUITEMCONTAINERSTYLESELECTOR: u32 = 5197;
+pub const PROP_NAVIGATIONVIEW_MENUITEMTEMPLATE: u32 = 5198;
+pub const PROP_NAVIGATIONVIEW_MENUITEMTEMPLATESELECTOR: u32 = 5199;
+pub const PROP_NAVIGATIONVIEW_MENUITEMS: u32 = 5200;
+pub const PROP_NAVIGATIONVIEW_MENUITEMSSOURCE: u32 = 5201;
+pub const PROP_NAVIGATIONVIEW_OPENPANELENGTH: u32 = 5202;
+pub const PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE: u32 = 5203;
+pub const PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT: u32 = 5204;
+pub const PROP_NAVIGATIONVIEW_PANEDISPLAYMODE: u32 = 5205;
+pub const PROP_NAVIGATIONVIEW_PANEFOOTER: u32 = 5206;
+pub const PROP_NAVIGATIONVIEW_PANEHEADER: u32 = 5207;
+pub const PROP_NAVIGATIONVIEW_PANETITLE: u32 = 5208;
+pub const PROP_NAVIGATIONVIEW_PANETOGGLEBUTTONSTYLE: u32 = 5209;
+pub const PROP_NAVIGATIONVIEW_SELECTEDITEM: u32 = 5210;
+pub const PROP_NAVIGATIONVIEW_SELECTIONFOLLOWSFOCUS: u32 = 5211;
+pub const PROP_NAVIGATIONVIEW_SETTINGSITEM: u32 = 5212;
+pub const PROP_NAVIGATIONVIEW_SHOULDERNAVIGATIONENABLED: u32 = 5213;
+pub const PROP_NAVIGATIONVIEW_TEMPLATESETTINGS: u32 = 5214;
+pub const EVENT_NAVIGATIONVIEW_BACKREQUESTED: u32 = 5215;
+pub const EVENT_NAVIGATIONVIEW_COLLAPSED: u32 = 5216;
+pub const EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED: u32 = 5217;
+pub const EVENT_NAVIGATIONVIEW_EXPANDING: u32 = 5218;
+pub const EVENT_NAVIGATIONVIEW_ITEMINVOKED: u32 = 5219;
+pub const EVENT_NAVIGATIONVIEW_PANECLOSED: u32 = 5220;
+pub const EVENT_NAVIGATIONVIEW_PANECLOSING: u32 = 5221;
+pub const EVENT_NAVIGATIONVIEW_PANEOPENED: u32 = 5222;
+pub const EVENT_NAVIGATIONVIEW_PANEOPENING: u32 = 5223;
+pub const EVENT_NAVIGATIONVIEW_SELECTIONCHANGED: u32 = 5224;
+pub const METHOD_NAVIGATIONVIEW_COLLAPSE: u32 = 5225;
+pub const METHOD_NAVIGATIONVIEW_CONTAINERFROMMENUITEM: u32 = 5226;
+pub const METHOD_NAVIGATIONVIEW_EXPAND: u32 = 5227;
+pub const METHOD_NAVIGATIONVIEW_MENUITEMFROMCONTAINER: u32 = 5228;
+pub const TYPE_NAVIGATIONVIEWBACKBUTTONVISIBLE: u32 = 1077;
+pub const ENUM_NAVIGATIONVIEWBACKBUTTONVISIBLE_AUTO: u32 = 5229;
+pub const ENUM_NAVIGATIONVIEWBACKBUTTONVISIBLE_COLLAPSED: u32 = 5230;
+pub const ENUM_NAVIGATIONVIEWBACKBUTTONVISIBLE_VISIBLE: u32 = 5231;
+pub const TYPE_NAVIGATIONVIEWBACKREQUESTEDEVENTARGS: u32 = 1078;
+pub const TYPE_NAVIGATIONVIEWDISPLAYMODE: u32 = 1079;
+pub const ENUM_NAVIGATIONVIEWDISPLAYMODE_COMPACT: u32 = 5232;
+pub const ENUM_NAVIGATIONVIEWDISPLAYMODE_EXPANDED: u32 = 5233;
+pub const ENUM_NAVIGATIONVIEWDISPLAYMODE_MINIMAL: u32 = 5234;
+pub const TYPE_NAVIGATIONVIEWDISPLAYMODECHANGEDEVENTARGS: u32 = 1080;
+pub const PROP_NAVIGATIONVIEWDISPLAYMODECHANGEDEVENTARGS_DISPLAYMODE: u32 = 5235;
+pub const TYPE_NAVIGATIONVIEWITEM: u32 = 1081;
+pub const PROP_NAVIGATIONVIEWITEM_COMPACTPANELENGTH: u32 = 5236;
+pub const PROP_NAVIGATIONVIEWITEM_HASUNREALIZEDCHILDREN: u32 = 5237;
+pub const PROP_NAVIGATIONVIEWITEM_ICON: u32 = 5238;
+pub const PROP_NAVIGATIONVIEWITEM_INFOBADGE: u32 = 5239;
+pub const PROP_NAVIGATIONVIEWITEM_ISCHILDSELECTED: u32 = 5240;
+pub const PROP_NAVIGATIONVIEWITEM_ISEXPANDED: u32 = 5241;
+pub const PROP_NAVIGATIONVIEWITEM_MENUITEMS: u32 = 5242;
+pub const PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE: u32 = 5243;
+pub const PROP_NAVIGATIONVIEWITEM_SELECTSONINVOKED: u32 = 5244;
+pub const TYPE_NAVIGATIONVIEWITEMBASE: u32 = 1082;
+pub const PROP_NAVIGATIONVIEWITEMBASE_ISSELECTED: u32 = 5245;
+pub const TYPE_NAVIGATIONVIEWITEMCOLLAPSEDEVENTARGS: u32 = 1083;
+pub const PROP_NAVIGATIONVIEWITEMCOLLAPSEDEVENTARGS_COLLAPSEDITEM: u32 = 5246;
+pub const PROP_NAVIGATIONVIEWITEMCOLLAPSEDEVENTARGS_COLLAPSEDITEMCONTAINER: u32 = 5247;
+pub const TYPE_NAVIGATIONVIEWITEMEXPANDINGEVENTARGS: u32 = 1084;
+pub const PROP_NAVIGATIONVIEWITEMEXPANDINGEVENTARGS_EXPANDINGITEM: u32 = 5248;
+pub const PROP_NAVIGATIONVIEWITEMEXPANDINGEVENTARGS_EXPANDINGITEMCONTAINER: u32 = 5249;
+pub const TYPE_NAVIGATIONVIEWITEMHEADER: u32 = 1085;
+pub const TYPE_NAVIGATIONVIEWITEMINVOKEDEVENTARGS: u32 = 1086;
+pub const PROP_NAVIGATIONVIEWITEMINVOKEDEVENTARGS_INVOKEDITEM: u32 = 5250;
+pub const PROP_NAVIGATIONVIEWITEMINVOKEDEVENTARGS_INVOKEDITEMCONTAINER: u32 = 5251;
+pub const PROP_NAVIGATIONVIEWITEMINVOKEDEVENTARGS_ISSETTINGSINVOKED: u32 = 5252;
+pub const PROP_NAVIGATIONVIEWITEMINVOKEDEVENTARGS_RECOMMENDEDNAVIGATIONTRANSITIONINFO: u32 = 5253;
+pub const TYPE_NAVIGATIONVIEWITEMSEPARATOR: u32 = 1087;
+pub const TYPE_NAVIGATIONVIEWOVERFLOWLABELMODE: u32 = 1088;
+pub const ENUM_NAVIGATIONVIEWOVERFLOWLABELMODE_MORELABEL: u32 = 5254;
+pub const ENUM_NAVIGATIONVIEWOVERFLOWLABELMODE_NOLABEL: u32 = 5255;
+pub const TYPE_NAVIGATIONVIEWPANECLOSINGEVENTARGS: u32 = 1089;
+pub const PROP_NAVIGATIONVIEWPANECLOSINGEVENTARGS_CANCEL: u32 = 5256;
+pub const TYPE_NAVIGATIONVIEWPANEDISPLAYMODE: u32 = 1090;
+pub const ENUM_NAVIGATIONVIEWPANEDISPLAYMODE_AUTO: u32 = 5257;
+pub const ENUM_NAVIGATIONVIEWPANEDISPLAYMODE_LEFT: u32 = 5258;
+pub const ENUM_NAVIGATIONVIEWPANEDISPLAYMODE_LEFTCOMPACT: u32 = 5259;
+pub const ENUM_NAVIGATIONVIEWPANEDISPLAYMODE_LEFTMINIMAL: u32 = 5260;
+pub const ENUM_NAVIGATIONVIEWPANEDISPLAYMODE_TOP: u32 = 5261;
+pub const TYPE_NAVIGATIONVIEWSELECTIONCHANGEDEVENTARGS: u32 = 1091;
+pub const PROP_NAVIGATIONVIEWSELECTIONCHANGEDEVENTARGS_ISSETTINGSSELECTED: u32 = 5262;
+pub const PROP_NAVIGATIONVIEWSELECTIONCHANGEDEVENTARGS_RECOMMENDEDNAVIGATIONTRANSITIONINFO: u32 = 5263;
+pub const PROP_NAVIGATIONVIEWSELECTIONCHANGEDEVENTARGS_SELECTEDITEM: u32 = 5264;
+pub const PROP_NAVIGATIONVIEWSELECTIONCHANGEDEVENTARGS_SELECTEDITEMCONTAINER: u32 = 5265;
+pub const TYPE_NAVIGATIONVIEWSELECTIONFOLLOWSFOCUS: u32 = 1092;
+pub const ENUM_NAVIGATIONVIEWSELECTIONFOLLOWSFOCUS_DISABLED: u32 = 5266;
+pub const ENUM_NAVIGATIONVIEWSELECTIONFOLLOWSFOCUS_ENABLED: u32 = 5267;
+pub const TYPE_NAVIGATIONVIEWSHOULDERNAVIGATIONENABLED: u32 = 1093;
+pub const ENUM_NAVIGATIONVIEWSHOULDERNAVIGATIONENABLED_ALWAYS: u32 = 5268;
+pub const ENUM_NAVIGATIONVIEWSHOULDERNAVIGATIONENABLED_NEVER: u32 = 5269;
+pub const ENUM_NAVIGATIONVIEWSHOULDERNAVIGATIONENABLED_WHENSELECTIONFOLLOWSFOCUS: u32 = 5270;
+pub const TYPE_NAVIGATIONVIEWTEMPLATESETTINGS: u32 = 1094;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_BACKBUTTONVISIBILITY: u32 = 5271;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_LEFTPANEVISIBILITY: u32 = 5272;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_OPENPANELENGTH: u32 = 5273;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_OVERFLOWBUTTONVISIBILITY: u32 = 5274;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_PANETOGGLEBUTTONVISIBILITY: u32 = 5275;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_PANETOGGLEBUTTONWIDTH: u32 = 5276;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_SINGLESELECTIONFOLLOWSFOCUS: u32 = 5277;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_SMALLERPANETOGGLEBUTTONWIDTH: u32 = 5278;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_TOPPADDING: u32 = 5279;
+pub const PROP_NAVIGATIONVIEWTEMPLATESETTINGS_TOPPANEVISIBILITY: u32 = 5280;
+pub const TYPE_NUMBERBOX: u32 = 1095;
+pub const PROP_NUMBERBOX_ACCEPTSEXPRESSION: u32 = 5281;
+pub const PROP_NUMBERBOX_DESCRIPTION: u32 = 5282;
+pub const PROP_NUMBERBOX_HEADER: u32 = 5283;
+pub const PROP_NUMBERBOX_HEADERTEMPLATE: u32 = 5284;
+pub const PROP_NUMBERBOX_ISWRAPENABLED: u32 = 5285;
+pub const PROP_NUMBERBOX_LARGECHANGE: u32 = 5286;
+pub const PROP_NUMBERBOX_MAXIMUM: u32 = 5287;
+pub const PROP_NUMBERBOX_MINIMUM: u32 = 5288;
+pub const PROP_NUMBERBOX_NUMBERFORMATTER: u32 = 5289;
+pub const PROP_NUMBERBOX_PLACEHOLDERTEXT: u32 = 5290;
+pub const PROP_NUMBERBOX_PREVENTKEYBOARDDISPLAYONPROGRAMMATICFOCUS: u32 = 5291;
+pub const PROP_NUMBERBOX_SELECTIONFLYOUT: u32 = 5292;
+pub const PROP_NUMBERBOX_SELECTIONHIGHLIGHTCOLOR: u32 = 5293;
+pub const PROP_NUMBERBOX_SMALLCHANGE: u32 = 5294;
+pub const PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE: u32 = 5295;
+pub const PROP_NUMBERBOX_TEXT: u32 = 5296;
+pub const PROP_NUMBERBOX_TEXTREADINGORDER: u32 = 5297;
+pub const PROP_NUMBERBOX_VALIDATIONMODE: u32 = 5298;
+pub const PROP_NUMBERBOX_VALUE: u32 = 5299;
+pub const EVENT_NUMBERBOX_VALUECHANGED: u32 = 5300;
+pub const TYPE_NUMBERBOXSPINBUTTONPLACEMENTMODE: u32 = 1096;
+pub const ENUM_NUMBERBOXSPINBUTTONPLACEMENTMODE_COMPACT: u32 = 5301;
+pub const ENUM_NUMBERBOXSPINBUTTONPLACEMENTMODE_HIDDEN: u32 = 5302;
+pub const ENUM_NUMBERBOXSPINBUTTONPLACEMENTMODE_INLINE: u32 = 5303;
+pub const TYPE_NUMBERBOXVALIDATIONMODE: u32 = 1097;
+pub const ENUM_NUMBERBOXVALIDATIONMODE_DISABLED: u32 = 5304;
+pub const ENUM_NUMBERBOXVALIDATIONMODE_INVALIDINPUTOVERWRITTEN: u32 = 5305;
+pub const TYPE_NUMBERBOXVALUECHANGEDEVENTARGS: u32 = 1098;
+pub const PROP_NUMBERBOXVALUECHANGEDEVENTARGS_NEWVALUE: u32 = 5306;
+pub const PROP_NUMBERBOXVALUECHANGEDEVENTARGS_OLDVALUE: u32 = 5307;
+pub const TYPE_INFOBARPANEL: u32 = 1099;
+pub const PROP_INFOBARPANEL_HORIZONTALORIENTATIONMARGIN: u32 = 5308;
+pub const PROP_INFOBARPANEL_HORIZONTALORIENTATIONPADDING: u32 = 5309;
+pub const PROP_INFOBARPANEL_VERTICALORIENTATIONMARGIN: u32 = 5310;
+pub const PROP_INFOBARPANEL_VERTICALORIENTATIONPADDING: u32 = 5311;
+pub const TYPE_NAVIGATIONVIEWITEMPRESENTER: u32 = 1100;
+pub const PROP_NAVIGATIONVIEWITEMPRESENTER_ICON: u32 = 5312;
+pub const PROP_NAVIGATIONVIEWITEMPRESENTER_INFOBADGE: u32 = 5313;
+pub const PROP_NAVIGATIONVIEWITEMPRESENTER_TEMPLATESETTINGS: u32 = 5314;
+pub const TYPE_NAVIGATIONVIEWITEMPRESENTERTEMPLATESETTINGS: u32 = 1101;
+pub const PROP_NAVIGATIONVIEWITEMPRESENTERTEMPLATESETTINGS_ICONWIDTH: u32 = 5315;
+pub const PROP_NAVIGATIONVIEWITEMPRESENTERTEMPLATESETTINGS_SMALLERICONWIDTH: u32 = 5316;
+pub const TYPE_TABVIEWLISTVIEW: u32 = 1102;
+pub const TYPE_PROGRESSRING: u32 = 1103;
+pub const PROP_PROGRESSRING_ISACTIVE: u32 = 5317;
+pub const PROP_PROGRESSRING_ISINDETERMINATE: u32 = 5318;
+pub const PROP_PROGRESSRING_MAXIMUM: u32 = 5319;
+pub const PROP_PROGRESSRING_MINIMUM: u32 = 5320;
+pub const PROP_PROGRESSRING_TEMPLATESETTINGS: u32 = 5321;
+pub const PROP_PROGRESSRING_VALUE: u32 = 5322;
+pub const TYPE_PROGRESSRINGTEMPLATESETTINGS: u32 = 1104;
+pub const PROP_PROGRESSRINGTEMPLATESETTINGS_ELLIPSEDIAMETER: u32 = 5323;
+pub const PROP_PROGRESSRINGTEMPLATESETTINGS_ELLIPSEOFFSET: u32 = 5324;
+pub const PROP_PROGRESSRINGTEMPLATESETTINGS_MAXSIDELENGTH: u32 = 5325;
+pub const TYPE_RADIOMENUFLYOUTITEM: u32 = 1105;
+pub const PROP_RADIOMENUFLYOUTITEM_ARECHECKSTATESENABLED: u32 = 5326;
+pub const PROP_RADIOMENUFLYOUTITEM_GROUPNAME: u32 = 5327;
+pub const PROP_RADIOMENUFLYOUTITEM_ISCHECKED: u32 = 5328;
+pub const TYPE_TABVIEW: u32 = 1106;
+pub const PROP_TABVIEW_ADDTABBUTTONCOMMAND: u32 = 5329;
+pub const PROP_TABVIEW_ADDTABBUTTONCOMMANDPARAMETER: u32 = 5330;
+pub const PROP_TABVIEW_ALLOWDROPTABS: u32 = 5331;
+pub const PROP_TABVIEW_CANDRAGTABS: u32 = 5332;
+pub const PROP_TABVIEW_CANREORDERTABS: u32 = 5333;
+pub const PROP_TABVIEW_CANTEAROUTTABS: u32 = 5334;
+pub const PROP_TABVIEW_CLOSEBUTTONOVERLAYMODE: u32 = 5335;
+pub const PROP_TABVIEW_ISADDTABBUTTONVISIBLE: u32 = 5336;
+pub const PROP_TABVIEW_SELECTEDINDEX: u32 = 5337;
+pub const PROP_TABVIEW_SELECTEDITEM: u32 = 5338;
+pub const PROP_TABVIEW_TABITEMTEMPLATE: u32 = 5339;
+pub const PROP_TABVIEW_TABITEMTEMPLATESELECTOR: u32 = 5340;
+pub const PROP_TABVIEW_TABITEMS: u32 = 5341;
+pub const PROP_TABVIEW_TABITEMSSOURCE: u32 = 5342;
+pub const PROP_TABVIEW_TABSTRIPFOOTER: u32 = 5343;
+pub const PROP_TABVIEW_TABSTRIPFOOTERTEMPLATE: u32 = 5344;
+pub const PROP_TABVIEW_TABSTRIPHEADER: u32 = 5345;
+pub const PROP_TABVIEW_TABSTRIPHEADERTEMPLATE: u32 = 5346;
+pub const PROP_TABVIEW_TABWIDTHMODE: u32 = 5347;
+pub const EVENT_TABVIEW_ADDTABBUTTONCLICK: u32 = 5348;
+pub const EVENT_TABVIEW_EXTERNALTORNOUTTABSDROPPED: u32 = 5349;
+pub const EVENT_TABVIEW_EXTERNALTORNOUTTABSDROPPING: u32 = 5350;
+pub const EVENT_TABVIEW_SELECTIONCHANGED: u32 = 5351;
+pub const EVENT_TABVIEW_TABCLOSEREQUESTED: u32 = 5352;
+pub const EVENT_TABVIEW_TABDRAGCOMPLETED: u32 = 5353;
+pub const EVENT_TABVIEW_TABDRAGSTARTING: u32 = 5354;
+pub const EVENT_TABVIEW_TABDROPPEDOUTSIDE: u32 = 5355;
+pub const EVENT_TABVIEW_TABITEMSCHANGED: u32 = 5356;
+pub const EVENT_TABVIEW_TABSTRIPDRAGOVER: u32 = 5357;
+pub const EVENT_TABVIEW_TABSTRIPDROP: u32 = 5358;
+pub const EVENT_TABVIEW_TABTEAROUTREQUESTED: u32 = 5359;
+pub const EVENT_TABVIEW_TABTEAROUTWINDOWREQUESTED: u32 = 5360;
+pub const METHOD_TABVIEW_CONTAINERFROMINDEX: u32 = 5361;
+pub const METHOD_TABVIEW_CONTAINERFROMITEM: u32 = 5362;
+pub const TYPE_TABVIEWCLOSEBUTTONOVERLAYMODE: u32 = 1107;
+pub const ENUM_TABVIEWCLOSEBUTTONOVERLAYMODE_ALWAYS: u32 = 5363;
+pub const ENUM_TABVIEWCLOSEBUTTONOVERLAYMODE_AUTO: u32 = 5364;
+pub const ENUM_TABVIEWCLOSEBUTTONOVERLAYMODE_ONPOINTEROVER: u32 = 5365;
+pub const TYPE_TABVIEWEXTERNALTORNOUTTABSDROPPEDEVENTARGS: u32 = 1108;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPEDEVENTARGS_DROPINDEX: u32 = 5366;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPEDEVENTARGS_ITEMS: u32 = 5367;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPEDEVENTARGS_TABS: u32 = 5368;
+pub const TYPE_TABVIEWEXTERNALTORNOUTTABSDROPPINGEVENTARGS: u32 = 1109;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPINGEVENTARGS_ALLOWDROP: u32 = 5369;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPINGEVENTARGS_DROPINDEX: u32 = 5370;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPINGEVENTARGS_ITEMS: u32 = 5371;
+pub const PROP_TABVIEWEXTERNALTORNOUTTABSDROPPINGEVENTARGS_TABS: u32 = 5372;
+pub const TYPE_TABVIEWITEM: u32 = 1110;
+pub const PROP_TABVIEWITEM_HEADER: u32 = 5373;
+pub const PROP_TABVIEWITEM_HEADERTEMPLATE: u32 = 5374;
+pub const PROP_TABVIEWITEM_ICONSOURCE: u32 = 5375;
+pub const PROP_TABVIEWITEM_ISCLOSABLE: u32 = 5376;
+pub const PROP_TABVIEWITEM_TABVIEWTEMPLATESETTINGS: u32 = 5377;
+pub const EVENT_TABVIEWITEM_CLOSEREQUESTED: u32 = 5378;
+pub const TYPE_TABVIEWITEMTEMPLATESETTINGS: u32 = 1111;
+pub const PROP_TABVIEWITEMTEMPLATESETTINGS_ICONELEMENT: u32 = 5379;
+pub const PROP_TABVIEWITEMTEMPLATESETTINGS_TABGEOMETRY: u32 = 5380;
+pub const TYPE_TABVIEWTABCLOSEREQUESTEDEVENTARGS: u32 = 1112;
+pub const PROP_TABVIEWTABCLOSEREQUESTEDEVENTARGS_ITEM: u32 = 5381;
+pub const PROP_TABVIEWTABCLOSEREQUESTEDEVENTARGS_TAB: u32 = 5382;
+pub const TYPE_TABVIEWTABDRAGCOMPLETEDEVENTARGS: u32 = 1113;
+pub const PROP_TABVIEWTABDRAGCOMPLETEDEVENTARGS_DROPRESULT: u32 = 5383;
+pub const PROP_TABVIEWTABDRAGCOMPLETEDEVENTARGS_ITEM: u32 = 5384;
+pub const PROP_TABVIEWTABDRAGCOMPLETEDEVENTARGS_TAB: u32 = 5385;
+pub const TYPE_TABVIEWTABDRAGSTARTINGEVENTARGS: u32 = 1114;
+pub const PROP_TABVIEWTABDRAGSTARTINGEVENTARGS_CANCEL: u32 = 5386;
+pub const PROP_TABVIEWTABDRAGSTARTINGEVENTARGS_DATA: u32 = 5387;
+pub const PROP_TABVIEWTABDRAGSTARTINGEVENTARGS_ITEM: u32 = 5388;
+pub const PROP_TABVIEWTABDRAGSTARTINGEVENTARGS_TAB: u32 = 5389;
+pub const TYPE_TABVIEWTABDROPPEDOUTSIDEEVENTARGS: u32 = 1115;
+pub const PROP_TABVIEWTABDROPPEDOUTSIDEEVENTARGS_ITEM: u32 = 5390;
+pub const PROP_TABVIEWTABDROPPEDOUTSIDEEVENTARGS_TAB: u32 = 5391;
+pub const TYPE_TABVIEWTABTEAROUTREQUESTEDEVENTARGS: u32 = 1116;
+pub const PROP_TABVIEWTABTEAROUTREQUESTEDEVENTARGS_ITEMS: u32 = 5392;
+pub const PROP_TABVIEWTABTEAROUTREQUESTEDEVENTARGS_NEWWINDOWID: u32 = 5393;
+pub const PROP_TABVIEWTABTEAROUTREQUESTEDEVENTARGS_TABS: u32 = 5394;
+pub const TYPE_TABVIEWTABTEAROUTWINDOWREQUESTEDEVENTARGS: u32 = 1117;
+pub const PROP_TABVIEWTABTEAROUTWINDOWREQUESTEDEVENTARGS_ITEMS: u32 = 5395;
+pub const PROP_TABVIEWTABTEAROUTWINDOWREQUESTEDEVENTARGS_NEWWINDOWID: u32 = 5396;
+pub const PROP_TABVIEWTABTEAROUTWINDOWREQUESTEDEVENTARGS_TABS: u32 = 5397;
+pub const TYPE_TABVIEWWIDTHMODE: u32 = 1118;
+pub const ENUM_TABVIEWWIDTHMODE_COMPACT: u32 = 5398;
+pub const ENUM_TABVIEWWIDTHMODE_EQUAL: u32 = 5399;
+pub const ENUM_TABVIEWWIDTHMODE_SIZETOCONTENT: u32 = 5400;
+pub const TYPE_TEXTCOMMANDBARFLYOUT: u32 = 1119;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -28521,6 +28850,1353 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1056,
+        name: "Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1057,
+        name: "Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1058,
+        name: "Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1059,
+        name: "Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1060,
+        name: "Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1061,
+        name: "Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1062,
+        name: "Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer",
+        base: 90,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1063,
+        name: "Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer",
+        base: 109,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1064,
+        name: "Microsoft.UI.Xaml.Controls.CommandBarFlyout",
+        base: 371,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5136, name: "AlwaysExpanded", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5137, name: "PrimaryCommands", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5138, name: "SecondaryCommands", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1065,
+        name: "Microsoft.UI.Xaml.Controls.ExpandDirection",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5139, name: "Down", value: 0 },
+            EnumValueInfo { id: 5140, name: "Up", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1066,
+        name: "Microsoft.UI.Xaml.Controls.Expander",
+        base: 4,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5141, name: "ExpandDirection", value_kind: 9, value_type: 1065, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5142, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5143, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5144, name: "HeaderTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5145, name: "IsExpanded", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5146, name: "TemplateSettings", value_kind: 7, value_type: 1069, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5147, name: "Collapsed", handler: "Windows.Foundation.TypedEventHandler", args_type: 1067, routed: false },
+            EventInfo { id: 5148, name: "Expanding", handler: "Windows.Foundation.TypedEventHandler", args_type: 1068, routed: false },
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1067,
+        name: "Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1068,
+        name: "Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1069,
+        name: "Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5149, name: "ContentHeight", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5150, name: "NegativeContentHeight", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1070,
+        name: "Microsoft.UI.Xaml.Controls.InfoBar",
+        base: 5,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5151, name: "ActionButton", value_kind: 7, value_type: 11, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5152, name: "CloseButtonCommand", value_kind: 7, value_type: 609, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5153, name: "CloseButtonCommandParameter", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5154, name: "CloseButtonStyle", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5155, name: "Content", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5156, name: "ContentTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5157, name: "IconSource", value_kind: 7, value_type: 306, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5158, name: "IsClosable", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5159, name: "IsIconVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5160, name: "IsOpen", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5161, name: "Message", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5162, name: "Severity", value_kind: 9, value_type: 1074, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5163, name: "TemplateSettings", value_kind: 7, value_type: 1075, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5164, name: "Title", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5165, name: "CloseButtonClick", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5166, name: "Closed", handler: "Windows.Foundation.TypedEventHandler", args_type: 1072, routed: false },
+            EventInfo { id: 5167, name: "Closing", handler: "Windows.Foundation.TypedEventHandler", args_type: 1073, routed: false },
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1071,
+        name: "Microsoft.UI.Xaml.Controls.InfoBarCloseReason",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5168, name: "CloseButton", value: 0 },
+            EnumValueInfo { id: 5169, name: "Programmatic", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1072,
+        name: "Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 5170, name: "Reason", value_kind: 9, value_type: 1071, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1073,
+        name: "Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 5171, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5172, name: "Reason", value_kind: 9, value_type: 1071, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1074,
+        name: "Microsoft.UI.Xaml.Controls.InfoBarSeverity",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5173, name: "Error", value: 3 },
+            EnumValueInfo { id: 5174, name: "Informational", value: 0 },
+            EnumValueInfo { id: 5175, name: "Success", value: 1 },
+            EnumValueInfo { id: 5176, name: "Warning", value: 2 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1075,
+        name: "Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5177, name: "IconElement", value_kind: 7, value_type: 305, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1076,
+        name: "Microsoft.UI.Xaml.Controls.NavigationView",
+        base: 4,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5178, name: "AlwaysShowHeader", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5179, name: "AutoSuggestBox", value_kind: 7, value_type: 209, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5180, name: "CompactModeThresholdWidth", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5181, name: "CompactPaneLength", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5182, name: "ContentOverlay", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5183, name: "DisplayMode", value_kind: 9, value_type: 1079, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5184, name: "ExpandedModeThresholdWidth", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5185, name: "FooterMenuItems", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5186, name: "FooterMenuItemsSource", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5187, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5188, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5189, name: "IsBackButtonVisible", value_kind: 9, value_type: 1077, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5190, name: "IsBackEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5191, name: "IsPaneOpen", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5192, name: "IsPaneToggleButtonVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5193, name: "IsPaneVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5194, name: "IsSettingsVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5195, name: "IsTitleBarAutoPaddingEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5196, name: "MenuItemContainerStyle", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5197, name: "MenuItemContainerStyleSelector", value_kind: 7, value_type: 445, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5198, name: "MenuItemTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5199, name: "MenuItemTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5200, name: "MenuItems", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5201, name: "MenuItemsSource", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5202, name: "OpenPaneLength", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5203, name: "OverflowLabelMode", value_kind: 9, value_type: 1088, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5204, name: "PaneCustomContent", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5205, name: "PaneDisplayMode", value_kind: 9, value_type: 1090, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5206, name: "PaneFooter", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5207, name: "PaneHeader", value_kind: 7, value_type: 1, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5208, name: "PaneTitle", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5209, name: "PaneToggleButtonStyle", value_kind: 7, value_type: 21, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5210, name: "SelectedItem", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5211, name: "SelectionFollowsFocus", value_kind: 9, value_type: 1092, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5212, name: "SettingsItem", value_kind: 7, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5213, name: "ShoulderNavigationEnabled", value_kind: 9, value_type: 1093, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5214, name: "TemplateSettings", value_kind: 7, value_type: 1094, flags: 10, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5215, name: "BackRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1078, routed: false },
+            EventInfo { id: 5216, name: "Collapsed", handler: "Windows.Foundation.TypedEventHandler", args_type: 1083, routed: false },
+            EventInfo { id: 5217, name: "DisplayModeChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 1080, routed: false },
+            EventInfo { id: 5218, name: "Expanding", handler: "Windows.Foundation.TypedEventHandler", args_type: 1084, routed: false },
+            EventInfo { id: 5219, name: "ItemInvoked", handler: "Windows.Foundation.TypedEventHandler", args_type: 1086, routed: false },
+            EventInfo { id: 5220, name: "PaneClosed", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5221, name: "PaneClosing", handler: "Windows.Foundation.TypedEventHandler", args_type: 1089, routed: false },
+            EventInfo { id: 5222, name: "PaneOpened", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5223, name: "PaneOpening", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5224, name: "SelectionChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 1091, routed: false },
+        ],
+        methods: &[MemberInfo { id: 5225, name: "Collapse" }, MemberInfo { id: 5226, name: "ContainerFromMenuItem" }, MemberInfo { id: 5227, name: "Expand" }, MemberInfo { id: 5228, name: "MenuItemFromContainer" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1077,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5229, name: "Auto", value: 2 },
+            EnumValueInfo { id: 5230, name: "Collapsed", value: 0 },
+            EnumValueInfo { id: 5231, name: "Visible", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1078,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1079,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5232, name: "Compact", value: 1 },
+            EnumValueInfo { id: 5233, name: "Expanded", value: 2 },
+            EnumValueInfo { id: 5234, name: "Minimal", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1080,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5235, name: "DisplayMode", value_kind: 9, value_type: 1079, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1081,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItem",
+        base: 1082,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5236, name: "CompactPaneLength", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5237, name: "HasUnrealizedChildren", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5238, name: "Icon", value_kind: 7, value_type: 305, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5239, name: "InfoBadge", value_kind: 8, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5240, name: "IsChildSelected", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5241, name: "IsExpanded", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5242, name: "MenuItems", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5243, name: "MenuItemsSource", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5244, name: "SelectsOnInvoked", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1082,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemBase",
+        base: 4,
+        kind: TypeKind::Class,
+        flags: 0,
+        properties: &[
+            PropInfo { id: 5245, name: "IsSelected", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1083,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5246, name: "CollapsedItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5247, name: "CollapsedItemContainer", value_kind: 7, value_type: 1082, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1084,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5248, name: "ExpandingItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5249, name: "ExpandingItemContainer", value_kind: 7, value_type: 1082, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1085,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemHeader",
+        base: 1082,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1086,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 10,
+        properties: &[
+            PropInfo { id: 5250, name: "InvokedItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5251, name: "InvokedItemContainer", value_kind: 7, value_type: 1082, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5252, name: "IsSettingsInvoked", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5253, name: "RecommendedNavigationTransitionInfo", value_kind: 7, value_type: 726, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1087,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator",
+        base: 1082,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1088,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5254, name: "MoreLabel", value: 0 },
+            EnumValueInfo { id: 5255, name: "NoLabel", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1089,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5256, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1090,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5257, name: "Auto", value: 0 },
+            EnumValueInfo { id: 5258, name: "Left", value: 1 },
+            EnumValueInfo { id: 5259, name: "LeftCompact", value: 3 },
+            EnumValueInfo { id: 5260, name: "LeftMinimal", value: 4 },
+            EnumValueInfo { id: 5261, name: "Top", value: 2 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1091,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5262, name: "IsSettingsSelected", value_kind: 5, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5263, name: "RecommendedNavigationTransitionInfo", value_kind: 7, value_type: 726, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5264, name: "SelectedItem", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5265, name: "SelectedItemContainer", value_kind: 7, value_type: 1082, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1092,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5266, name: "Disabled", value: 0 },
+            EnumValueInfo { id: 5267, name: "Enabled", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1093,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5268, name: "Always", value: 1 },
+            EnumValueInfo { id: 5269, name: "Never", value: 2 },
+            EnumValueInfo { id: 5270, name: "WhenSelectionFollowsFocus", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1094,
+        name: "Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5271, name: "BackButtonVisibility", value_kind: 9, value_type: 909, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5272, name: "LeftPaneVisibility", value_kind: 9, value_type: 909, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5273, name: "OpenPaneLength", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5274, name: "OverflowButtonVisibility", value_kind: 9, value_type: 909, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5275, name: "PaneToggleButtonVisibility", value_kind: 9, value_type: 909, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5276, name: "PaneToggleButtonWidth", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5277, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5278, name: "SmallerPaneToggleButtonWidth", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5279, name: "TopPadding", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5280, name: "TopPaneVisibility", value_kind: 9, value_type: 909, flags: 10, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1095,
+        name: "Microsoft.UI.Xaml.Controls.NumberBox",
+        base: 5,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5281, name: "AcceptsExpression", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5282, name: "Description", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5283, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5284, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5285, name: "IsWrapEnabled", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5286, name: "LargeChange", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5287, name: "Maximum", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5288, name: "Minimum", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5289, name: "NumberFormatter", value_kind: 8, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5290, name: "PlaceholderText", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5291, name: "PreventKeyboardDisplayOnProgrammaticFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5292, name: "SelectionFlyout", value_kind: 7, value_type: 371, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5293, name: "SelectionHighlightColor", value_kind: 7, value_type: 840, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5294, name: "SmallChange", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5295, name: "SpinButtonPlacementMode", value_kind: 9, value_type: 1096, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5296, name: "Text", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5297, name: "TextReadingOrder", value_kind: 9, value_type: 894, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5298, name: "ValidationMode", value_kind: 9, value_type: 1097, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5299, name: "Value", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5300, name: "ValueChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 1098, routed: false },
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1096,
+        name: "Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5301, name: "Compact", value: 1 },
+            EnumValueInfo { id: 5302, name: "Hidden", value: 0 },
+            EnumValueInfo { id: 5303, name: "Inline", value: 2 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1097,
+        name: "Microsoft.UI.Xaml.Controls.NumberBoxValidationMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5304, name: "Disabled", value: 1 },
+            EnumValueInfo { id: 5305, name: "InvalidInputOverwritten", value: 0 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1098,
+        name: "Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5306, name: "NewValue", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5307, name: "OldValue", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1099,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel",
+        base: 10,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5308, name: "HorizontalOrientationMargin", value_kind: 10, value_type: 897, flags: 9, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 5309, name: "HorizontalOrientationPadding", value_kind: 10, value_type: 897, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5310, name: "VerticalOrientationMargin", value_kind: 10, value_type: 897, flags: 9, target_type: 15, default: DefaultValue::Zero },
+            PropInfo { id: 5311, name: "VerticalOrientationPadding", value_kind: 10, value_type: 897, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1100,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter",
+        base: 4,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5312, name: "Icon", value_kind: 7, value_type: 305, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5313, name: "InfoBadge", value_kind: 8, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5314, name: "TemplateSettings", value_kind: 7, value_type: 1101, flags: 10, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1101,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5315, name: "IconWidth", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5316, name: "SmallerIconWidth", value_kind: 1, value_type: 0, flags: 10, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1102,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.TabViewListView",
+        base: 331,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1103,
+        name: "Microsoft.UI.Xaml.Controls.ProgressRing",
+        base: 5,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5317, name: "IsActive", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5318, name: "IsIndeterminate", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5319, name: "Maximum", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5320, name: "Minimum", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5321, name: "TemplateSettings", value_kind: 7, value_type: 1104, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5322, name: "Value", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1104,
+        name: "Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5323, name: "EllipseDiameter", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5324, name: "EllipseOffset", value_kind: 10, value_type: 897, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5325, name: "MaxSideLength", value_kind: 1, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1105,
+        name: "Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem",
+        base: 344,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5326, name: "AreCheckStatesEnabled", value_kind: 5, value_type: 0, flags: 9, target_type: 348, default: DefaultValue::Zero },
+            PropInfo { id: 5327, name: "GroupName", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5328, name: "IsChecked", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1106,
+        name: "Microsoft.UI.Xaml.Controls.TabView",
+        base: 5,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5329, name: "AddTabButtonCommand", value_kind: 7, value_type: 609, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5330, name: "AddTabButtonCommandParameter", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5331, name: "AllowDropTabs", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5332, name: "CanDragTabs", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5333, name: "CanReorderTabs", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5334, name: "CanTearOutTabs", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5335, name: "CloseButtonOverlayMode", value_kind: 9, value_type: 1107, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5336, name: "IsAddTabButtonVisible", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5337, name: "SelectedIndex", value_kind: 3, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5338, name: "SelectedItem", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5339, name: "TabItemTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5340, name: "TabItemTemplateSelector", value_kind: 7, value_type: 263, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5341, name: "TabItems", value_kind: 8, value_type: 0, flags: 74, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5342, name: "TabItemsSource", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5343, name: "TabStripFooter", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5344, name: "TabStripFooterTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5345, name: "TabStripHeader", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5346, name: "TabStripHeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5347, name: "TabWidthMode", value_kind: 9, value_type: 1118, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5348, name: "AddTabButtonClick", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5349, name: "ExternalTornOutTabsDropped", handler: "Windows.Foundation.TypedEventHandler", args_type: 1108, routed: false },
+            EventInfo { id: 5350, name: "ExternalTornOutTabsDropping", handler: "Windows.Foundation.TypedEventHandler", args_type: 1109, routed: false },
+            EventInfo { id: 5351, name: "SelectionChanged", handler: "Microsoft.UI.Xaml.Controls.SelectionChangedEventHandler", args_type: 433, routed: false },
+            EventInfo { id: 5352, name: "TabCloseRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1112, routed: false },
+            EventInfo { id: 5353, name: "TabDragCompleted", handler: "Windows.Foundation.TypedEventHandler", args_type: 1113, routed: false },
+            EventInfo { id: 5354, name: "TabDragStarting", handler: "Windows.Foundation.TypedEventHandler", args_type: 1114, routed: false },
+            EventInfo { id: 5355, name: "TabDroppedOutside", handler: "Windows.Foundation.TypedEventHandler", args_type: 1115, routed: false },
+            EventInfo { id: 5356, name: "TabItemsChanged", handler: "Windows.Foundation.TypedEventHandler", args_type: 0, routed: false },
+            EventInfo { id: 5357, name: "TabStripDragOver", handler: "Microsoft.UI.Xaml.DragEventHandler", args_type: 537, routed: false },
+            EventInfo { id: 5358, name: "TabStripDrop", handler: "Microsoft.UI.Xaml.DragEventHandler", args_type: 537, routed: false },
+            EventInfo { id: 5359, name: "TabTearOutRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1116, routed: false },
+            EventInfo { id: 5360, name: "TabTearOutWindowRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1117, routed: false },
+        ],
+        methods: &[MemberInfo { id: 5361, name: "ContainerFromIndex" }, MemberInfo { id: 5362, name: "ContainerFromItem" }, ],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1107,
+        name: "Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5363, name: "Always", value: 2 },
+            EnumValueInfo { id: 5364, name: "Auto", value: 0 },
+            EnumValueInfo { id: 5365, name: "OnPointerOver", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1108,
+        name: "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5366, name: "DropIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5367, name: "Items", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5368, name: "Tabs", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1109,
+        name: "Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5369, name: "AllowDrop", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5370, name: "DropIndex", value_kind: 3, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5371, name: "Items", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5372, name: "Tabs", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1110,
+        name: "Microsoft.UI.Xaml.Controls.TabViewItem",
+        base: 335,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5373, name: "Header", value_kind: 7, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5374, name: "HeaderTemplate", value_kind: 7, value_type: 506, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5375, name: "IconSource", value_kind: 7, value_type: 306, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5376, name: "IsClosable", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5377, name: "TabViewTemplateSettings", value_kind: 7, value_type: 1111, flags: 10, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+            EventInfo { id: 5378, name: "CloseRequested", handler: "Windows.Foundation.TypedEventHandler", args_type: 1112, routed: false },
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1111,
+        name: "Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5379, name: "IconElement", value_kind: 7, value_type: 305, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5380, name: "TabGeometry", value_kind: 7, value_type: 781, flags: 8, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1112,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5381, name: "Item", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5382, name: "Tab", value_kind: 7, value_type: 1110, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1113,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5383, name: "DropResult", value_kind: 9, value_type: 926, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5384, name: "Item", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5385, name: "Tab", value_kind: 7, value_type: 1110, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1114,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5386, name: "Cancel", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5387, name: "Data", value_kind: 7, value_type: 994, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5388, name: "Item", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5389, name: "Tab", value_kind: 7, value_type: 1110, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1115,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5390, name: "Item", value_kind: 7, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5391, name: "Tab", value_kind: 7, value_type: 1110, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1116,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5392, name: "Items", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5393, name: "NewWindowId", value_kind: 10, value_type: 30, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5394, name: "Tabs", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1117,
+        name: "Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs",
+        base: 0,
+        kind: TypeKind::Class,
+        flags: 2,
+        properties: &[
+            PropInfo { id: 5395, name: "Items", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5396, name: "NewWindowId", value_kind: 10, value_type: 30, flags: 0, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5397, name: "Tabs", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1118,
+        name: "Microsoft.UI.Xaml.Controls.TabViewWidthMode",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5398, name: "Compact", value: 2 },
+            EnumValueInfo { id: 5399, name: "Equal", value: 0 },
+            EnumValueInfo { id: 5400, name: "SizeToContent", value: 1 },
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1119,
+        name: "Microsoft.UI.Xaml.Controls.TextCommandBarFlyout",
+        base: 1064,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -28619,6 +30295,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.ComboBoxItemAutomationPeer", 83),
     ("Microsoft.UI.Xaml.Automation.Peers.ComboBoxItemDataAutomationPeer", 84),
     ("Microsoft.UI.Xaml.Automation.Peers.DatePickerAutomationPeer", 85),
+    ("Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer", 1056),
     ("Microsoft.UI.Xaml.Automation.Peers.FlipViewAutomationPeer", 86),
     ("Microsoft.UI.Xaml.Automation.Peers.FlipViewItemAutomationPeer", 87),
     ("Microsoft.UI.Xaml.Automation.Peers.FlipViewItemDataAutomationPeer", 88),
@@ -28633,6 +30310,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.HubSectionAutomationPeer", 97),
     ("Microsoft.UI.Xaml.Automation.Peers.HyperlinkButtonAutomationPeer", 98),
     ("Microsoft.UI.Xaml.Automation.Peers.ImageAutomationPeer", 99),
+    ("Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer", 1057),
     ("Microsoft.UI.Xaml.Automation.Peers.ItemAutomationPeer", 100),
     ("Microsoft.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer", 101),
     ("Microsoft.UI.Xaml.Automation.Peers.ListBoxAutomationPeer", 102),
@@ -28648,9 +30326,13 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.MediaTransportControlsAutomationPeer", 112),
     ("Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer", 113),
     ("Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutPresenterAutomationPeer", 114),
+    ("Microsoft.UI.Xaml.Automation.Peers.NavigationViewAutomationPeer", 1058),
+    ("Microsoft.UI.Xaml.Automation.Peers.NavigationViewItemAutomationPeer", 1059),
+    ("Microsoft.UI.Xaml.Automation.Peers.NumberBoxAutomationPeer", 1060),
     ("Microsoft.UI.Xaml.Automation.Peers.PasswordBoxAutomationPeer", 115),
     ("Microsoft.UI.Xaml.Automation.Peers.PatternInterface", 116),
     ("Microsoft.UI.Xaml.Automation.Peers.ProgressBarAutomationPeer", 1053),
+    ("Microsoft.UI.Xaml.Automation.Peers.ProgressRingAutomationPeer", 1061),
     ("Microsoft.UI.Xaml.Automation.Peers.RadioButtonAutomationPeer", 117),
     ("Microsoft.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer", 118),
     ("Microsoft.UI.Xaml.Automation.Peers.RawElementProviderRuntimeId", 119),
@@ -28665,6 +30347,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Automation.Peers.SelectorItemAutomationPeer", 127),
     ("Microsoft.UI.Xaml.Automation.Peers.SemanticZoomAutomationPeer", 128),
     ("Microsoft.UI.Xaml.Automation.Peers.SliderAutomationPeer", 129),
+    ("Microsoft.UI.Xaml.Automation.Peers.TabViewAutomationPeer", 1062),
+    ("Microsoft.UI.Xaml.Automation.Peers.TabViewItemAutomationPeer", 1063),
     ("Microsoft.UI.Xaml.Automation.Peers.TextBlockAutomationPeer", 130),
     ("Microsoft.UI.Xaml.Automation.Peers.TextBoxAutomationPeer", 131),
     ("Microsoft.UI.Xaml.Automation.Peers.ThumbAutomationPeer", 132),
@@ -28780,6 +30464,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.CommandBar", 240),
     ("Microsoft.UI.Xaml.Controls.CommandBarDefaultLabelPosition", 241),
     ("Microsoft.UI.Xaml.Controls.CommandBarDynamicOverflowAction", 242),
+    ("Microsoft.UI.Xaml.Controls.CommandBarFlyout", 1064),
     ("Microsoft.UI.Xaml.Controls.CommandBarLabelPosition", 243),
     ("Microsoft.UI.Xaml.Controls.CommandBarOverflowButtonVisibility", 244),
     ("Microsoft.UI.Xaml.Controls.CommandBarOverflowPresenter", 245),
@@ -28814,6 +30499,11 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.ElementRealizationOptions", 1007),
     ("Microsoft.UI.Xaml.Controls.ElementType", 271),
     ("Microsoft.UI.Xaml.Controls.EstimationReference", 272),
+    ("Microsoft.UI.Xaml.Controls.ExpandDirection", 1065),
+    ("Microsoft.UI.Xaml.Controls.Expander", 1066),
+    ("Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs", 1067),
+    ("Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs", 1068),
+    ("Microsoft.UI.Xaml.Controls.ExpanderTemplateSettings", 1069),
     ("Microsoft.UI.Xaml.Controls.FlipView", 273),
     ("Microsoft.UI.Xaml.Controls.FlipViewItem", 274),
     ("Microsoft.UI.Xaml.Controls.FlowLayout", 1008),
@@ -28862,6 +30552,12 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.IndexBasedLayoutOrientation", 1014),
     ("Microsoft.UI.Xaml.Controls.IndexPath", 1015),
     ("Microsoft.UI.Xaml.Controls.IndexSearchHint", 309),
+    ("Microsoft.UI.Xaml.Controls.InfoBar", 1070),
+    ("Microsoft.UI.Xaml.Controls.InfoBarCloseReason", 1071),
+    ("Microsoft.UI.Xaml.Controls.InfoBarClosedEventArgs", 1072),
+    ("Microsoft.UI.Xaml.Controls.InfoBarClosingEventArgs", 1073),
+    ("Microsoft.UI.Xaml.Controls.InfoBarSeverity", 1074),
+    ("Microsoft.UI.Xaml.Controls.InfoBarTemplateSettings", 1075),
     ("Microsoft.UI.Xaml.Controls.InputValidationCommand", 310),
     ("Microsoft.UI.Xaml.Controls.InputValidationContext", 311),
     ("Microsoft.UI.Xaml.Controls.InputValidationError", 312),
@@ -28921,8 +30617,31 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter", 346),
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator", 347),
     ("Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem", 348),
+    ("Microsoft.UI.Xaml.Controls.NavigationView", 1076),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible", 1077),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewBackRequestedEventArgs", 1078),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewDisplayMode", 1079),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewDisplayModeChangedEventArgs", 1080),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItem", 1081),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemBase", 1082),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemCollapsedEventArgs", 1083),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemExpandingEventArgs", 1084),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemHeader", 1085),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs", 1086),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewItemSeparator", 1087),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewOverflowLabelMode", 1088),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewPaneClosingEventArgs", 1089),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewPaneDisplayMode", 1090),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs", 1091),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewSelectionFollowsFocus", 1092),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewShoulderNavigationEnabled", 1093),
+    ("Microsoft.UI.Xaml.Controls.NavigationViewTemplateSettings", 1094),
     ("Microsoft.UI.Xaml.Controls.NonVirtualizingLayout", 1034),
     ("Microsoft.UI.Xaml.Controls.NonVirtualizingLayoutContext", 1035),
+    ("Microsoft.UI.Xaml.Controls.NumberBox", 1095),
+    ("Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode", 1096),
+    ("Microsoft.UI.Xaml.Controls.NumberBoxValidationMode", 1097),
+    ("Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs", 1098),
     ("Microsoft.UI.Xaml.Controls.Orientation", 349),
     ("Microsoft.UI.Xaml.Controls.Page", 9),
     ("Microsoft.UI.Xaml.Controls.Panel", 10),
@@ -28959,6 +30678,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.GridViewItemTemplateSettings", 379),
     ("Microsoft.UI.Xaml.Controls.Primitives.GroupHeaderPlacement", 380),
     ("Microsoft.UI.Xaml.Controls.Primitives.IScrollSnapPointsInfo", 381),
+    ("Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel", 1099),
     ("Microsoft.UI.Xaml.Controls.Primitives.ItemsChangedEventArgs", 382),
     ("Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation", 383),
     ("Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter", 384),
@@ -28967,6 +30687,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.ListViewItemTemplateSettings", 387),
     ("Microsoft.UI.Xaml.Controls.Primitives.MenuFlyoutItemTemplateSettings", 388),
     ("Microsoft.UI.Xaml.Controls.Primitives.MenuFlyoutPresenterTemplateSettings", 389),
+    ("Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter", 1100),
+    ("Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenterTemplateSettings", 1101),
     ("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", 390),
     ("Microsoft.UI.Xaml.Controls.Primitives.PlacementMode", 391),
     ("Microsoft.UI.Xaml.Controls.Primitives.Popup", 392),
@@ -28983,6 +30705,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.SliderSnapsTo", 403),
     ("Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment", 404),
     ("Microsoft.UI.Xaml.Controls.Primitives.SplitViewTemplateSettings", 405),
+    ("Microsoft.UI.Xaml.Controls.Primitives.TabViewListView", 1102),
     ("Microsoft.UI.Xaml.Controls.Primitives.Thumb", 406),
     ("Microsoft.UI.Xaml.Controls.Primitives.TickBar", 407),
     ("Microsoft.UI.Xaml.Controls.Primitives.TickPlacement", 408),
@@ -28991,7 +30714,10 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.ToolTipTemplateSettings", 411),
     ("Microsoft.UI.Xaml.Controls.ProgressBar", 1054),
     ("Microsoft.UI.Xaml.Controls.ProgressBarTemplateSettings", 1055),
+    ("Microsoft.UI.Xaml.Controls.ProgressRing", 1103),
+    ("Microsoft.UI.Xaml.Controls.ProgressRingTemplateSettings", 1104),
     ("Microsoft.UI.Xaml.Controls.RadioButton", 412),
+    ("Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem", 1105),
     ("Microsoft.UI.Xaml.Controls.RecyclePool", 1036),
     ("Microsoft.UI.Xaml.Controls.RecyclingElementFactory", 1037),
     ("Microsoft.UI.Xaml.Controls.ReferenceIdentity", 413),
@@ -29039,12 +30765,26 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Symbol", 448),
     ("Microsoft.UI.Xaml.Controls.SymbolIcon", 449),
     ("Microsoft.UI.Xaml.Controls.SymbolIconSource", 450),
+    ("Microsoft.UI.Xaml.Controls.TabView", 1106),
+    ("Microsoft.UI.Xaml.Controls.TabViewCloseButtonOverlayMode", 1107),
+    ("Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppedEventArgs", 1108),
+    ("Microsoft.UI.Xaml.Controls.TabViewExternalTornOutTabsDroppingEventArgs", 1109),
+    ("Microsoft.UI.Xaml.Controls.TabViewItem", 1110),
+    ("Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings", 1111),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabCloseRequestedEventArgs", 1112),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabDragCompletedEventArgs", 1113),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabDragStartingEventArgs", 1114),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabDroppedOutsideEventArgs", 1115),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabTearOutRequestedEventArgs", 1116),
+    ("Microsoft.UI.Xaml.Controls.TabViewTabTearOutWindowRequestedEventArgs", 1117),
+    ("Microsoft.UI.Xaml.Controls.TabViewWidthMode", 1118),
     ("Microsoft.UI.Xaml.Controls.TextBlock", 13),
     ("Microsoft.UI.Xaml.Controls.TextBox", 451),
     ("Microsoft.UI.Xaml.Controls.TextBoxBeforeTextChangingEventArgs", 452),
     ("Microsoft.UI.Xaml.Controls.TextBoxSelectionChangingEventArgs", 453),
     ("Microsoft.UI.Xaml.Controls.TextBoxTextChangingEventArgs", 454),
     ("Microsoft.UI.Xaml.Controls.TextChangedEventArgs", 455),
+    ("Microsoft.UI.Xaml.Controls.TextCommandBarFlyout", 1119),
     ("Microsoft.UI.Xaml.Controls.TextCompositionChangedEventArgs", 456),
     ("Microsoft.UI.Xaml.Controls.TextCompositionEndedEventArgs", 457),
     ("Microsoft.UI.Xaml.Controls.TextCompositionStartedEventArgs", 458),
@@ -32167,6 +33907,198 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5133, 1055),
     (5134, 1055),
     (5135, 1055),
+    (5136, 1064),
+    (5137, 1064),
+    (5138, 1064),
+    (5141, 1066),
+    (5142, 1066),
+    (5143, 1066),
+    (5144, 1066),
+    (5145, 1066),
+    (5146, 1066),
+    (5149, 1069),
+    (5150, 1069),
+    (5151, 1070),
+    (5152, 1070),
+    (5153, 1070),
+    (5154, 1070),
+    (5155, 1070),
+    (5156, 1070),
+    (5157, 1070),
+    (5158, 1070),
+    (5159, 1070),
+    (5160, 1070),
+    (5161, 1070),
+    (5162, 1070),
+    (5163, 1070),
+    (5164, 1070),
+    (5170, 1072),
+    (5171, 1073),
+    (5172, 1073),
+    (5177, 1075),
+    (5178, 1076),
+    (5179, 1076),
+    (5180, 1076),
+    (5181, 1076),
+    (5182, 1076),
+    (5183, 1076),
+    (5184, 1076),
+    (5185, 1076),
+    (5186, 1076),
+    (5187, 1076),
+    (5188, 1076),
+    (5189, 1076),
+    (5190, 1076),
+    (5191, 1076),
+    (5192, 1076),
+    (5193, 1076),
+    (5194, 1076),
+    (5195, 1076),
+    (5196, 1076),
+    (5197, 1076),
+    (5198, 1076),
+    (5199, 1076),
+    (5200, 1076),
+    (5201, 1076),
+    (5202, 1076),
+    (5203, 1076),
+    (5204, 1076),
+    (5205, 1076),
+    (5206, 1076),
+    (5207, 1076),
+    (5208, 1076),
+    (5209, 1076),
+    (5210, 1076),
+    (5211, 1076),
+    (5212, 1076),
+    (5213, 1076),
+    (5214, 1076),
+    (5235, 1080),
+    (5236, 1081),
+    (5237, 1081),
+    (5238, 1081),
+    (5239, 1081),
+    (5240, 1081),
+    (5241, 1081),
+    (5242, 1081),
+    (5243, 1081),
+    (5244, 1081),
+    (5245, 1082),
+    (5246, 1083),
+    (5247, 1083),
+    (5248, 1084),
+    (5249, 1084),
+    (5250, 1086),
+    (5251, 1086),
+    (5252, 1086),
+    (5253, 1086),
+    (5256, 1089),
+    (5262, 1091),
+    (5263, 1091),
+    (5264, 1091),
+    (5265, 1091),
+    (5271, 1094),
+    (5272, 1094),
+    (5273, 1094),
+    (5274, 1094),
+    (5275, 1094),
+    (5276, 1094),
+    (5277, 1094),
+    (5278, 1094),
+    (5279, 1094),
+    (5280, 1094),
+    (5281, 1095),
+    (5282, 1095),
+    (5283, 1095),
+    (5284, 1095),
+    (5285, 1095),
+    (5286, 1095),
+    (5287, 1095),
+    (5288, 1095),
+    (5289, 1095),
+    (5290, 1095),
+    (5291, 1095),
+    (5292, 1095),
+    (5293, 1095),
+    (5294, 1095),
+    (5295, 1095),
+    (5296, 1095),
+    (5297, 1095),
+    (5298, 1095),
+    (5299, 1095),
+    (5306, 1098),
+    (5307, 1098),
+    (5308, 1099),
+    (5309, 1099),
+    (5310, 1099),
+    (5311, 1099),
+    (5312, 1100),
+    (5313, 1100),
+    (5314, 1100),
+    (5315, 1101),
+    (5316, 1101),
+    (5317, 1103),
+    (5318, 1103),
+    (5319, 1103),
+    (5320, 1103),
+    (5321, 1103),
+    (5322, 1103),
+    (5323, 1104),
+    (5324, 1104),
+    (5325, 1104),
+    (5326, 1105),
+    (5327, 1105),
+    (5328, 1105),
+    (5329, 1106),
+    (5330, 1106),
+    (5331, 1106),
+    (5332, 1106),
+    (5333, 1106),
+    (5334, 1106),
+    (5335, 1106),
+    (5336, 1106),
+    (5337, 1106),
+    (5338, 1106),
+    (5339, 1106),
+    (5340, 1106),
+    (5341, 1106),
+    (5342, 1106),
+    (5343, 1106),
+    (5344, 1106),
+    (5345, 1106),
+    (5346, 1106),
+    (5347, 1106),
+    (5366, 1108),
+    (5367, 1108),
+    (5368, 1108),
+    (5369, 1109),
+    (5370, 1109),
+    (5371, 1109),
+    (5372, 1109),
+    (5373, 1110),
+    (5374, 1110),
+    (5375, 1110),
+    (5376, 1110),
+    (5377, 1110),
+    (5379, 1111),
+    (5380, 1111),
+    (5381, 1112),
+    (5382, 1112),
+    (5383, 1113),
+    (5384, 1113),
+    (5385, 1113),
+    (5386, 1114),
+    (5387, 1114),
+    (5388, 1114),
+    (5389, 1114),
+    (5390, 1115),
+    (5391, 1115),
+    (5392, 1116),
+    (5393, 1116),
+    (5394, 1116),
+    (5395, 1117),
+    (5396, 1117),
+    (5397, 1117),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns
@@ -32229,6 +34161,9 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (1004, "ItemTemplate"),
     (1025, "ScrollViewer"),
     (1037, "Templates"),
+    (1064, "PrimaryCommands"),
+    (1070, "Content"),
+    (1106, "TabItems"),
 ];
 
 /// The content property a type declares itself (`[ContentProperty]`); callers walk the
