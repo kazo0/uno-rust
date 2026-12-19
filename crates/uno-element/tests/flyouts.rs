@@ -1559,3 +1559,34 @@ fn validate_text_box_in_content_dialog_receives_input() {
     assert!(!TextBox::text(&text_box).is_empty());
     ContentDialog::hide(&dialog);
 }
+
+extern "C" fn log_dialog_accelerator(_ctx: *mut c_void, _s: &DependencyObject, args: &mut RoutedEventArgs) {
+    log("dialog accelerator");
+    if let Some(payload) = args.payload_mut::<uno_element::KeyboardAcceleratorInvokedEventArgs>() {
+        payload.set_handled(true);
+    }
+}
+
+#[test]
+fn content_dialog_is_not_light_dismissed_and_its_own_accelerators_fire() {
+    let (root, background_button) = dialog_window();
+    let dialog = dialog_with(None, Value::Str("Body".into()), "OK", "", "");
+    let accelerator = KeyboardAccelerator::create();
+    KeyboardAccelerator::set_key(&accelerator, VK_A).expect("key");
+    KeyboardAccelerator::set_modifiers(&accelerator, CTRL).expect("modifiers");
+    Control::apply_template(&dialog).expect("ApplyTemplate");
+    let primary = dialog_part(&dialog, "PrimaryButton");
+    KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&primary), &accelerator).expect("add");
+    KeyboardAccelerator::add_invoked_handler(&accelerator, log_dialog_accelerator, std::ptr::null_mut(), None);
+    show(&root, &dialog);
+    take_log();
+    // A press on the smoke layer over the background neither dismisses nor reaches the page.
+    let (bx, by, _, _) = root_rect(&background_button);
+    press_at(&root, f64::from(bx) + 5.0, f64::from(by) + 5.0);
+    assert!(ContentDialog::is_showing(&dialog), "no light dismiss");
+    assert!(!focused(&root).is_some_and(|f| f.ptr_eq(&background_button)));
+    // Accelerators inside the dialog run while it is modal.
+    send_key_mod(&root, VK_A, CTRL);
+    assert_eq!(take_log(), vec!["dialog accelerator"]);
+    ContentDialog::hide(&dialog);
+}
