@@ -34,7 +34,8 @@ use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FONTICON_FONTFAMILY, PROP_FONTICON_FONTSIZE, PROP_FONTICON_FONTSTYLE,
-    PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH, PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT,
+    PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH, PROP_FONTICON_ISTEXTSCALEFACTORENABLED,
+    PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT,
     PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_TEXTBLOCK_FONTFAMILY,
     PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FONTSTYLE, PROP_TEXTBLOCK_FONTWEIGHT,
@@ -198,6 +199,9 @@ fn font_icon_property_changed(object: &DependencyObject, change: &PropertyChange
         PROP_FRAMEWORKELEMENT_FLOWDIRECTION | PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT => {
             apply_scale_transform_for_flow_direction(object);
         }
+        // The icon's own `IsTextScaleFactorEnabled` is read by its text formatting; the
+        // internal TextBlock keeps text scaling off (icon.cpp:780-781), so nothing is linked.
+        PROP_FONTICON_ISTEXTSCALEFACTORENABLED => {}
         _ => {}
     }
 }

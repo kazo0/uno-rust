@@ -1,0 +1,12 @@
+{
+  "blob": "c76715caaab36042f5499609c926b77785cf4d63",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Icons/Given_IconSourceElement.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Switch_Sources"
+    }
+  ]
+}

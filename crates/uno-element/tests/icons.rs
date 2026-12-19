@@ -16,9 +16,11 @@ use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_element::automation::FrameworkElementAutomationPeer;
 use uno_element::{
-    activate, composition_target, BitmapIcon, Border, ContentControl, EllipseGeometry, FontIcon,
-    GradientStop, GradientStopCollection, IconElement, Image, ImageIcon, LinearGradientBrush,
-    PathIcon, StackPanel, SymbolIcon, TextBlock, UIElement,
+    activate, composition_target, BitmapIcon, BitmapIconSource, Border, ContentControl,
+    EllipseGeometry, FontFamily, FontIcon, FontIconSource, GradientStop, GradientStopCollection,
+    IconElement, IconSource, IconSourceElement, Image, ImageIcon, ImageIconSource,
+    LinearGradientBrush, PathIcon, PathIconSource, RectangleGeometry, StackPanel, SymbolIcon,
+    SymbolIconSource, TextBlock, UIElement,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -28,17 +30,24 @@ use uno_imaging::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
+    PROP_BITMAPICON_SHOWASMONOCHROME, PROP_BITMAPICONSOURCE_SHOWASMONOCHROME,
     PROP_BORDER_BACKGROUND, PROP_CONTROL_FONTWEIGHT, PROP_FONTFAMILY_SOURCE,
     PROP_FONTICON_FONTFAMILY, PROP_FONTICON_FONTSIZE, PROP_FONTICON_FONTSTYLE,
     PROP_FONTICON_FONTWEIGHT, PROP_FONTICON_GLYPH, PROP_FONTICON_ISTEXTSCALEFACTORENABLED,
-    PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT, PROP_FONTICONSOURCE_FONTFAMILY,
+    PROP_FONTICONSOURCE_FONTSIZE, PROP_FONTICONSOURCE_FONTSTYLE, PROP_FONTICONSOURCE_FONTWEIGHT,
+    PROP_FONTICONSOURCE_GLYPH, PROP_FONTICONSOURCE_ISTEXTSCALEFACTORENABLED,
+    PROP_FONTICONSOURCE_MIRROREDWHENRIGHTTOLEFT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_STYLE,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRADIENTBRUSH_GRADIENTSTOPS, PROP_ICONELEMENT_FOREGROUND,
-    PROP_IMAGE_SOURCE, PROP_SCALETRANSFORM_SCALEX, PROP_SHAPE_FILL, PROP_SOLIDCOLORBRUSH_COLOR,
-    PROP_SYMBOLICON_SYMBOL, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTWEIGHT,
-    PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, PROP_TEXTBLOCK_TEXT,
-    PROP_UIELEMENT_RENDERTRANSFORM, TYPE_FONTICON, TYPE_SCALETRANSFORM, TYPE_SYMBOLICON,
+    PROP_IMAGE_SOURCE, PROP_IMAGEICON_SOURCE,
+    PROP_IMAGEICONSOURCE_IMAGESOURCE, PROP_PATH_DATA, PROP_PATHICON_DATA, PROP_PATHICONSOURCE_DATA,
+    PROP_SCALETRANSFORM_SCALEX, PROP_SHAPE_FILL, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_SYMBOLICON_SYMBOL, PROP_SYMBOLICONSOURCE_SYMBOL, PROP_TEXTBLOCK_FONTFAMILY,
+    PROP_TEXTBLOCK_FONTWEIGHT, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+    PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_RENDERTRANSFORM, TYPE_BITMAPICON, TYPE_FONTICON,
+    TYPE_IMAGEICON, TYPE_PATHICON, TYPE_SCALETRANSFORM, TYPE_SYMBOLICON,
 };
 use uno_props::{DependencyObject, LocalValue, SolidColorBrush, StructValue, Value};
 use uno_styling::{
@@ -118,12 +127,16 @@ fn font_family_source(element: &DependencyObject, property: u32) -> Option<Strin
     }
 }
 
-fn glyph_text(element: &DependencyObject) -> String {
-    match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
+fn string_value(element: &DependencyObject, property: u32) -> String {
+    match element.get_value(PropertyIndex(property)) {
         Value::Str(text) => text.to_string(),
         Value::Null => String::new(),
-        other => panic!("Text is not a string: {other:?}"),
+        other => panic!("property {property} is not a string: {other:?}"),
     }
+}
+
+fn glyph_text(element: &DependencyObject) -> String {
+    string_value(element, PROP_TEXTBLOCK_TEXT)
 }
 
 /// The colour of a `Value::Object` brush (a `SolidColorBrush`), for identity-free compares.
@@ -250,6 +263,7 @@ fn icon_types_have_no_automation_peer() {
         PathIcon::create(),
         BitmapIcon::create(),
         ImageIcon::create(),
+        IconSourceElement::create(),
     ];
     for icon in &icons {
         assert!(
@@ -947,4 +961,382 @@ fn image_icon_shows_its_source() {
     assert!(child_source.ptr_eq(&source), "the child Image uses ImageIcon.Source");
     let shot = Shot::take(&root, &factory, 100, 100);
     assert!(shot.has_color(ASSET_CORAL, 5), "the source image is drawn");
+}
+
+// --- Task 3: IconSource family and IconSourceElement ---------------------------------------
+
+fn object_of(element: &DependencyObject, property: u32) -> Option<Strong<DependencyObject>> {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Object(object) => Some(object),
+        _ => None,
+    }
+}
+
+mod given_icon_source_element {
+    use super::*;
+
+/// Uno `Given_IconSourceElement.When_Switch_Sources`: switching the source replaces the hosted
+/// element, and changing a source property updates the live element.
+#[test]
+fn when_switch_sources() {
+    let symbol_source = SymbolIconSource::create();
+    symbol_source
+        .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(57611))
+        .expect("Symbol.Accept");
+    let element = IconSourceElement::create();
+    IconSourceElement::set_icon_source(&element, Some(&symbol_source)).expect("IconSource");
+    let root = window(200.0, 200.0);
+    root.set_content(&element);
+    root.pump();
+    root.layout().expect("layout");
+
+    let symbol_icon = IconElement::child(&element).expect("SymbolIcon child");
+    assert_eq!(symbol_icon.type_index(), TypeIndex(TYPE_SYMBOLICON));
+    let symbol_text = IconElement::child(&symbol_icon).expect("TextBlock child");
+    assert_eq!(glyph_text(&symbol_text), "\u{E8FB}");
+    symbol_source
+        .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(57610))
+        .expect("Symbol.Cancel");
+    assert_eq!(glyph_text(&symbol_text), "\u{E711}");
+
+    // PathIconSource
+    let ellipse = EllipseGeometry::create();
+    let path_source = PathIconSource::create();
+    path_source
+        .set_value(PropertyIndex(PROP_PATHICONSOURCE_DATA), Value::Object(ellipse.clone()))
+        .expect("Data");
+    IconSourceElement::set_icon_source(&element, Some(&path_source)).expect("IconSource");
+    root.layout().expect("layout");
+    let path_icon = IconElement::child(&element).expect("PathIcon child");
+    assert_eq!(path_icon.type_index(), TypeIndex(TYPE_PATHICON));
+    let path_child = IconElement::child(&path_icon).expect("Path child");
+    let data = object_of(&path_child, PROP_PATH_DATA).expect("Path.Data");
+    assert!(data.ptr_eq(&ellipse));
+    let rectangle = RectangleGeometry::create();
+    path_source
+        .set_value(PropertyIndex(PROP_PATHICONSOURCE_DATA), Value::Object(rectangle.clone()))
+        .expect("Data");
+    let data = object_of(&path_child, PROP_PATH_DATA).expect("Path.Data");
+    assert!(data.ptr_eq(&rectangle));
+
+    // FontIconSource
+    let font_source = FontIconSource::create();
+    font_source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_GLYPH), Value::Str("\u{E909}".into()))
+        .expect("Glyph");
+    IconSourceElement::set_icon_source(&element, Some(&font_source)).expect("IconSource");
+    root.layout().expect("layout");
+    let font_icon = IconElement::child(&element).expect("FontIcon child");
+    let font_text = IconElement::child(&font_icon).expect("TextBlock child");
+    assert_eq!(glyph_text(&font_text), "\u{E909}");
+    font_source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_GLYPH), Value::Str("\u{E890}".into()))
+        .expect("Glyph");
+    assert_eq!(glyph_text(&font_text), "\u{E890}");
+
+    // BitmapIconSource
+    let bitmap_source = BitmapIconSource::create();
+    BitmapIconSource::set_uri_source_from_string(&bitmap_source, Some(ASSET_URI));
+    IconSourceElement::set_icon_source(&element, Some(&bitmap_source)).expect("IconSource");
+    root.layout().expect("layout");
+    let bitmap_icon = IconElement::child(&element).expect("BitmapIcon child");
+    let image = IconElement::child(&bitmap_icon).expect("Image child");
+    let previous = object_of(&image, PROP_IMAGE_SOURCE).expect("Image.Source");
+    BitmapIconSource::set_uri_source_from_string(
+        &bitmap_source,
+        Some("ms-appx:///Assets/square100.png"),
+    );
+    let current = object_of(&image, PROP_IMAGE_SOURCE).expect("Image.Source");
+    assert!(!previous.ptr_eq(&current), "a new UriSource creates a new BitmapImage");
+}
+}
+
+mod icon_source_api_tests {
+    use super::*;
+
+/// Uno `IconSourceApiTests.ImageIconSourceTest`.
+#[test]
+fn image_icon_source_test() {
+    install_default_text_brushes();
+    let source = ImageIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("ImageIcon");
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_IMAGEICON));
+    assert!(IconSource::foreground(&source).is_none());
+    assert_eq!(
+        source.get_value(PropertyIndex(PROP_IMAGEICONSOURCE_IMAGESOURCE)),
+        icon.get_value(PropertyIndex(PROP_IMAGEICON_SOURCE)),
+        "defaults match ImageIcon"
+    );
+    assert_eq!(
+        ImageIcon::create().get_value(PropertyIndex(PROP_IMAGEICON_SOURCE)),
+        source.get_value(PropertyIndex(PROP_IMAGEICONSOURCE_IMAGESOURCE))
+    );
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    let bitmap = BitmapImage::create();
+    BitmapImage::set_uri_source_from_string(&bitmap, Some(ASSET_URI));
+    source
+        .set_value(
+            PropertyIndex(PROP_IMAGEICONSOURCE_IMAGESOURCE),
+            Value::Object(bitmap.clone()),
+        )
+        .expect("ImageSource");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+        "Foreground propagates to the created ImageIcon"
+    );
+    let icon_source = object_of(&icon, PROP_IMAGEICON_SOURCE).expect("ImageIcon.Source");
+    assert!(icon_source.ptr_eq(&bitmap), "ImageSource propagates");
+}
+
+/// Uno `IconSourceApiTests.CreateIconElementReturnsCorrectTypeTest`.
+#[test]
+fn create_icon_element_returns_correct_type_test() {
+    let cases = [
+        (BitmapIconSource::create(), TYPE_BITMAPICON),
+        (FontIconSource::create(), TYPE_FONTICON),
+        (SymbolIconSource::create(), TYPE_SYMBOLICON),
+        (PathIconSource::create(), TYPE_PATHICON),
+        (ImageIconSource::create(), TYPE_IMAGEICON),
+    ];
+    for (source, expected) in cases {
+        let icon = IconSource::create_icon_element(&source).expect("icon element");
+        assert_eq!(icon.type_index(), TypeIndex(expected));
+    }
+}
+
+/// Uno `IconSourceApiTests.CreateIconElementForegroundTest`.
+#[test]
+fn create_icon_element_foreground_test() {
+    install_default_text_brushes();
+    let source1 = FontIconSource::create();
+    IconSource::set_foreground(&source1, Some(&solid(BLUE))).expect("Foreground");
+    let icon1 = IconSource::create_icon_element(&source1).expect("icon 1");
+    let source2 = FontIconSource::create();
+    let icon2 = IconSource::create_icon_element(&source2).expect("icon 2");
+    assert_eq!(
+        brush_color(&icon1.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 0, g: 0, b: 255 })
+    );
+    assert!(
+        matches!(
+            icon2.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+            Value::Object(_)
+        ),
+        "an unset source foreground leaves the theme default brush on the element"
+    );
+}
+
+/// Uno `IconSourceApiTests.PropertyChangePropagationToCreatedElements`.
+#[test]
+fn property_change_propagation_to_created_elements() {
+    install_default_text_brushes();
+    let source = FontIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("icon");
+    assert!(
+        matches!(
+            icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND)),
+            Value::Object(_)
+        ),
+        "the element has a default foreground before the source sets one"
+    );
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 }),
+        "Foreground propagates to the created element"
+    );
+}
+
+/// Uno `IconSourceApiTests.CreateIconElementPreservesIconSourceProperties`.
+#[test]
+fn create_icon_element_preserves_icon_source_properties() {
+    let source = FontIconSource::create();
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_GLYPH), Value::Str("\u{E001}".into()))
+        .expect("Glyph");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_FONTSIZE), Value::F64(24.0))
+        .expect("FontSize");
+    source
+        .set_value(
+            PropertyIndex(PROP_FONTICONSOURCE_FONTFAMILY),
+            Value::Object(FontFamily::create("Segoe UI Symbol")),
+        )
+        .expect("FontFamily");
+    IconSource::set_foreground(&source, Some(&solid(0xFF80_0080))).expect("Foreground");
+    let icon = IconSource::create_icon_element(&source).expect("icon");
+    assert_eq!(string_value(&icon, PROP_FONTICON_GLYPH), "\u{E001}");
+    assert_eq!(f64_value(&icon, PROP_FONTICON_FONTSIZE), 24.0);
+    assert_eq!(
+        font_family_source(&icon, PROP_FONTICON_FONTFAMILY).as_deref(),
+        Some("Segoe UI Symbol")
+    );
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 128, g: 0, b: 128 })
+    );
+}
+
+/// Uno `IconSourceApiTests.SymbolIconSourceTest`.
+#[test]
+fn symbol_icon_source_test() {
+    install_default_text_brushes();
+    let source = SymbolIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("SymbolIcon");
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_SYMBOLICON));
+    assert!(IconSource::foreground(&source).is_none());
+    assert_eq!(enum_value(&icon, PROP_SYMBOLICON_SYMBOL), 57629);
+    assert_eq!(enum_value(&source, PROP_SYMBOLICONSOURCE_SYMBOL), 57629);
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    source
+        .set_value(PropertyIndex(PROP_SYMBOLICONSOURCE_SYMBOL), Value::Enum(57655))
+        .expect("Symbol.HangUp");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 })
+    );
+    assert_eq!(enum_value(&source, PROP_SYMBOLICONSOURCE_SYMBOL), 57655);
+    assert_eq!(enum_value(&icon, PROP_SYMBOLICON_SYMBOL), 57655);
+}
+
+/// Uno `IconSourceApiTests.FontIconSourceTest`.
+#[test]
+fn font_icon_source_test() {
+    install_default_text_brushes();
+    let source = FontIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("FontIcon");
+    assert_eq_font_defaults(&source, &icon);
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_GLYPH), Value::Str("&#xE114;".into()))
+        .expect("Glyph");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_FONTSIZE), Value::F64(25.0))
+        .expect("FontSize");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_FONTSTYLE), Value::Enum(1))
+        .expect("FontStyle.Oblique");
+    source
+        .set_value(
+            PropertyIndex(PROP_FONTICONSOURCE_FONTWEIGHT),
+            Value::Struct(StructValue::FontWeight(FontWeight { weight: 250 })),
+        )
+        .expect("FontWeight");
+    source
+        .set_value(
+            PropertyIndex(PROP_FONTICONSOURCE_FONTFAMILY),
+            Value::Object(FontFamily::create("Segoe UI Symbol")),
+        )
+        .expect("FontFamily");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_ISTEXTSCALEFACTORENABLED), Value::Bool(true))
+        .expect("IsTextScaleFactorEnabled");
+    source
+        .set_value(PropertyIndex(PROP_FONTICONSOURCE_MIRROREDWHENRIGHTTOLEFT), Value::Bool(true))
+        .expect("MirroredWhenRightToLeft");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 })
+    );
+    assert_eq!(string_value(&icon, PROP_FONTICON_GLYPH), "&#xE114;");
+    assert_eq!(f64_value(&icon, PROP_FONTICON_FONTSIZE), 25.0);
+    assert_eq!(enum_value(&icon, PROP_FONTICON_FONTSTYLE), 1);
+    assert_eq!(font_weight(&icon, PROP_FONTICON_FONTWEIGHT), 250);
+    assert_eq!(
+        font_family_source(&icon, PROP_FONTICON_FONTFAMILY).as_deref(),
+        Some("Segoe UI Symbol")
+    );
+    assert!(bool_value(&icon, PROP_FONTICON_ISTEXTSCALEFACTORENABLED));
+    assert!(bool_value(&icon, PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT));
+}
+
+/// Compares the default font properties of a `FontIconSource` and its created `FontIcon`.
+fn assert_eq_font_defaults(source: &DependencyObject, icon: &DependencyObject) {
+    assert_eq!(
+        string_value(icon, PROP_FONTICON_GLYPH),
+        string_value(source, PROP_FONTICONSOURCE_GLYPH)
+    );
+    assert_eq!(
+        f64_value(icon, PROP_FONTICON_FONTSIZE),
+        f64_value(source, PROP_FONTICONSOURCE_FONTSIZE)
+    );
+    assert_eq!(
+        enum_value(icon, PROP_FONTICON_FONTSTYLE),
+        enum_value(source, PROP_FONTICONSOURCE_FONTSTYLE)
+    );
+    assert_eq!(
+        font_weight(icon, PROP_FONTICON_FONTWEIGHT),
+        font_weight(source, PROP_FONTICONSOURCE_FONTWEIGHT)
+    );
+    assert_eq!(
+        font_family_source(icon, PROP_FONTICON_FONTFAMILY),
+        font_family_source(source, PROP_FONTICONSOURCE_FONTFAMILY)
+    );
+    assert_eq!(
+        bool_value(icon, PROP_FONTICON_ISTEXTSCALEFACTORENABLED),
+        bool_value(source, PROP_FONTICONSOURCE_ISTEXTSCALEFACTORENABLED)
+    );
+    assert_eq!(
+        bool_value(icon, PROP_FONTICON_MIRROREDWHENRIGHTTOLEFT),
+        bool_value(source, PROP_FONTICONSOURCE_MIRROREDWHENRIGHTTOLEFT)
+    );
+}
+
+/// Uno `IconSourceApiTests.BitmapIconSourceTest`.
+#[test]
+fn bitmap_icon_source_test() {
+    install_default_text_brushes();
+    let source = BitmapIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("BitmapIcon");
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_BITMAPICON));
+    assert!(IconSource::foreground(&source).is_none());
+    assert!(BitmapIconSource::uri_source(&source).is_none());
+    assert!(BitmapIcon::uri_source(&icon).is_none());
+    assert_eq!(
+        bool_value(&icon, PROP_BITMAPICON_SHOWASMONOCHROME),
+        bool_value(&source, PROP_BITMAPICONSOURCE_SHOWASMONOCHROME)
+    );
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    let uri = uno_types::Uri::parse(ASSET_URI).expect("uri");
+    BitmapIconSource::set_uri_source(&source, Some(uri.clone()));
+    source
+        .set_value(PropertyIndex(PROP_BITMAPICONSOURCE_SHOWASMONOCHROME), Value::Bool(false))
+        .expect("ShowAsMonochrome");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 })
+    );
+    assert_eq!(BitmapIconSource::uri_source(&source), Some(uri.clone()));
+    assert_eq!(BitmapIcon::uri_source(&icon), Some(uri));
+    assert!(!bool_value(&source, PROP_BITMAPICONSOURCE_SHOWASMONOCHROME));
+    assert!(!bool_value(&icon, PROP_BITMAPICON_SHOWASMONOCHROME));
+}
+
+/// Uno `IconSourceApiTests.PathIconSourceTest`.
+#[test]
+fn path_icon_source_test() {
+    install_default_text_brushes();
+    let source = PathIconSource::create();
+    let icon = IconSource::create_icon_element(&source).expect("PathIcon");
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_PATHICON));
+    assert!(IconSource::foreground(&source).is_none());
+    assert_eq!(
+        source.get_value(PropertyIndex(PROP_PATHICONSOURCE_DATA)),
+        icon.get_value(PropertyIndex(PROP_PATHICON_DATA))
+    );
+    IconSource::set_foreground(&source, Some(&solid(RED))).expect("Foreground");
+    let rectangle = RectangleGeometry::create();
+    source
+        .set_value(PropertyIndex(PROP_PATHICONSOURCE_DATA), Value::Object(rectangle.clone()))
+        .expect("Data");
+    assert_eq!(
+        brush_color(&icon.get_value(PropertyIndex(PROP_ICONELEMENT_FOREGROUND))),
+        Some(Color { a: 255, r: 255, g: 0, b: 0 })
+    );
+    let source_data = object_of(&source, PROP_PATHICONSOURCE_DATA).expect("source Data");
+    let icon_data = object_of(&icon, PROP_PATHICON_DATA).expect("icon Data");
+    assert!(source_data.ptr_eq(&rectangle));
+    assert!(icon_data.ptr_eq(&rectangle));
+}
 }

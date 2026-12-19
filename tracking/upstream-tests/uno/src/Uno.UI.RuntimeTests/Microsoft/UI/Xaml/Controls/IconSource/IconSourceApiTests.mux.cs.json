@@ -1,0 +1,48 @@
+{
+  "blob": "0659cad05c76ebe2ba82cee2c815f75d25a8f7ff",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/IconSource/IconSourceApiTests.mux.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:phase8:needs-AnimatedIcon-and-AnimatedIconSource-(not-ported)",
+      "name": "AnimatedIconSourceTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "BitmapIconSourceTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "CreateIconElementForegroundTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "CreateIconElementPreservesIconSourceProperties"
+    },
+    {
+      "disposition": "ported",
+      "name": "CreateIconElementReturnsCorrectTypeTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "FontIconSourceTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "ImageIconSourceTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "PathIconSourceTest"
+    },
+    {
+      "disposition": "ported",
+      "name": "PropertyChangePropagationToCreatedElements"
+    },
+    {
+      "disposition": "ported",
+      "name": "SymbolIconSourceTest"
+    }
+  ]
+}

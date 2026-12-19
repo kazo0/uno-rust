@@ -4966,6 +4966,25 @@
         ]
       },
       "reason": "Not present in xamlom.json at winui@14364e6c: XamlOM declares the internal collection at src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs:893-912 (sealed, internal ctor, hidden from IDL), so the public extraction excluded it, while the model already types TextBlock.TextHighlighters and RichTextBlock.TextHighlighters with it (D-19). Added so the referenced collection type resolves."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ImageIconSource",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.ImageIconSource",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Controls.IconSource",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "ImageSource",
+            "value_type": "Microsoft.UI.Xaml.Media.ImageSource"
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.ImageIconSource is a public runtimeclass at winui@14364e6c src/controls/dev/IconSource/IconSource.idl:6 (members copied from that IDL block; static dependency-property fields are omitted as XamlOM omits them). D-08, D-16 (CTRL-01, plan 07-21)."
     }
   ]
 }
