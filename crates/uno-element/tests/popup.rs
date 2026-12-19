@@ -2062,3 +2062,152 @@ fn when_popup_root_skips_parented_popups() {
     );
     Popup::set_is_open(&popup, false).expect("close");
 }
+
+// ---------------------------------------------------------------------------------------------
+// 07-09: PopupAutomationPeer / PopupRootAutomationPeer (WinUI PopupAutomationPeer_Partial.cpp,
+// PopupRootAutomationPeer_Partial.cpp, CUIElement::GetAPPopupChildren uielement.cpp:5169).
+// ---------------------------------------------------------------------------------------------
+
+mod automation_peers {
+    use super::*;
+    use uno_element::automation::uia_pattern_provider::{
+        PATTERN_INVOKE, PATTERN_WINDOW, invoke, window,
+    };
+    use uno_element::automation::{
+        AutomationError, AutomationPeer, FrameworkElementAutomationPeer, window_root_children,
+    };
+
+    fn owner_of(peer: &DependencyObject) -> Strong<DependencyObject> {
+        FrameworkElementAutomationPeer::owner(peer).expect("owner alive")
+    }
+
+    fn class_name(peer: &Strong<DependencyObject>) -> String {
+        AutomationPeer::get_class_name(peer).expect("class name")
+    }
+
+    #[test]
+    fn tracer_open_popup_peer_has_window_pattern_whose_close_closes_it() {
+        let root = super::window(300.0, 300.0);
+        let content = sized_border(300.0, 300.0);
+        root.set_content(&content);
+        let child = sized_border(50.0, 50.0);
+        let popup = popup_with_child(&child, 10.0, 10.0, true);
+        Popup::set_is_open(&popup, true).expect("IsOpen");
+        root.layout().expect("layout");
+
+        let top = window_root_children(&root.content_root());
+        assert_eq!(top.len(), 2, "the open popup's peer, then the light-dismiss peer");
+        assert!(owner_of(&top[0]).ptr_eq(&popup));
+        assert_eq!(class_name(&top[0]), "Popup");
+        assert_eq!(AutomationPeer::get_automation_control_type(&top[0]), Ok(32));
+        assert_eq!(AutomationPeer::get_name(&top[0]).as_deref(), Ok("Popup"));
+        let light_dismiss = &top[1];
+        assert_eq!(class_name(light_dismiss), "PopupRoot");
+        assert_eq!(AutomationPeer::get_name(light_dismiss).as_deref(), Ok("Close"));
+        assert_eq!(
+            AutomationPeer::get_automation_id(light_dismiss).as_deref(),
+            Ok("Light Dismiss")
+        );
+        assert_eq!(AutomationPeer::get_automation_control_type(light_dismiss), Ok(0));
+        assert!(AutomationPeer::get_children(light_dismiss).expect("children").is_empty());
+        let flows = AutomationPeer::get_flows_to_core(light_dismiss).expect("flows to");
+        assert!(flows.len() == 1 && flows[0].ptr_eq(&top[0]));
+
+        // The popup peer's child is its Child (Popup::GetChildrenCount); Border has no peer, so
+        // the walk finds none beneath it.
+        assert!(AutomationPeer::get_children(&top[0]).expect("children").is_empty());
+
+        let provider = AutomationPeer::get_pattern(&top[0], PATTERN_WINDOW)
+            .expect("pattern")
+            .expect("a light-dismiss popup exposes the Window pattern");
+        assert_eq!(window::is_modal(&provider), Ok(true));
+        assert_eq!(window::is_topmost(&provider), Ok(true));
+        assert_eq!(window::interaction_state(&provider), Ok(0), "Running");
+        assert_eq!(window::maximizable(&provider), Ok(false));
+        assert_eq!(window::minimizable(&provider), Ok(false));
+        assert_eq!(window::visual_state(&provider), Ok(0));
+        assert_eq!(window::set_visual_state(&provider, 3), Err(AutomationError::InvalidArgument));
+        window::close(&provider).expect("Close");
+        assert!(!Popup::is_open(&popup), "Window.Close closes the popup");
+        assert_eq!(window::interaction_state(&provider), Ok(1), "Closing");
+        assert_eq!(
+            window::close(&provider),
+            Err(AutomationError::ElementNotAvailable),
+            "Close on a closed popup"
+        );
+
+        assert!(
+            window_root_children(&root.content_root()).is_empty(),
+            "the closed popup's peer is no longer reached"
+        );
+    }
+
+    #[test]
+    fn popup_without_light_dismiss_has_no_window_pattern_and_no_light_dismiss_peer() {
+        let root = super::window(300.0, 300.0);
+        root.set_content(&sized_border(300.0, 300.0));
+        let popup = popup_with_child(&sized_border(50.0, 50.0), 0.0, 0.0, false);
+        Popup::set_is_open(&popup, true).expect("IsOpen");
+        root.layout().expect("layout");
+
+        let top = window_root_children(&root.content_root());
+        assert_eq!(top.len(), 1, "only the popup's peer");
+        assert!(matches!(AutomationPeer::get_pattern(&top[0], PATTERN_WINDOW), Ok(None)));
+        Popup::set_is_open(&popup, false).expect("close");
+    }
+
+    #[test]
+    fn parented_popup_is_reached_through_the_content_walk_not_the_root() {
+        let root = super::window(300.0, 300.0);
+        let grid = Grid::create();
+        let popup = popup_with_child(&sized_border(50.0, 50.0), 0.0, 0.0, true);
+        support::append_child(&grid, &popup);
+        root.set_content(&grid);
+        Popup::set_is_open(&popup, true).expect("IsOpen");
+        root.layout().expect("layout");
+
+        let top = window_root_children(&root.content_root());
+        assert_eq!(top.len(), 1, "the popup's peer via the content walk; no root duplicate");
+        assert!(owner_of(&top[0]).ptr_eq(&popup));
+        Popup::set_is_open(&popup, false).expect("close");
+    }
+
+    #[test]
+    fn light_dismiss_peer_invoke_closes_the_topmost_popup() {
+        let root = super::window(300.0, 300.0);
+        root.set_content(&sized_border(300.0, 300.0));
+        let lower = popup_with_child(&sized_border(50.0, 50.0), 0.0, 0.0, true);
+        let upper = popup_with_child(&sized_border(50.0, 50.0), 0.0, 0.0, true);
+        Popup::set_is_open(&lower, true).expect("open");
+        Popup::set_is_open(&upper, true).expect("open");
+        root.layout().expect("layout");
+
+        let top = window_root_children(&root.content_root());
+        assert_eq!(top.len(), 3, "both popups in opening order, then the light-dismiss peer");
+        assert!(owner_of(&top[0]).ptr_eq(&lower) && owner_of(&top[1]).ptr_eq(&upper));
+        let provider = AutomationPeer::get_pattern(&top[2], PATTERN_INVOKE)
+            .expect("pattern")
+            .expect("Invoke while the chain holds");
+        invoke::invoke(&provider).expect("Invoke");
+        assert!(!Popup::is_open(&upper) && Popup::is_open(&lower), "topmost only");
+        Popup::set_is_open(&lower, false).expect("close");
+    }
+
+    #[test]
+    fn popup_peer_of_a_dropped_popup_is_not_available() {
+        let popup = popup_with_child(&sized_border(10.0, 10.0), 0.0, 0.0, true);
+        let peer = FrameworkElementAutomationPeer::from_element(&popup);
+        assert!(peer.is_none(), "a closed popup has no peer");
+        let root = super::window(100.0, 100.0);
+        root.set_content(&sized_border(100.0, 100.0));
+        Popup::set_is_open(&popup, true).expect("open");
+        let peer = FrameworkElementAutomationPeer::from_element(&popup).expect("peer");
+        let provider = AutomationPeer::get_pattern(&peer, PATTERN_WINDOW)
+            .expect("pattern")
+            .expect("window");
+        Popup::set_is_open(&popup, false).expect("close");
+        drop(popup);
+        assert_eq!(window::is_modal(&provider), Err(AutomationError::ElementNotAvailable));
+        assert_eq!(window::close(&provider), Err(AutomationError::ElementNotAvailable));
+    }
+}
