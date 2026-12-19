@@ -45,12 +45,13 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Ro
 use crate::automation::automation_event_sink::EVENT_INVOKE_PATTERN_ON_INVOKED;
 use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::button::{
-    BUTTON_BASE_VTABLE, ButtonBase, ButtonBaseOverrides, CLICK_MODE_PRESS, button_base_property_changed, is_enabled,
-    is_hover, on_pointer_capture_lost, on_pointer_entered, on_pointer_exited, on_pointer_pressed,
-    on_pointer_released, update_visual_state,
+    BUTTON_BASE_VTABLE, ButtonBase, ButtonBaseOverrides, CLICK_MODE_PRESS, button_base_drain_class_data,
+    button_base_property_changed,
+    init_button_data, is_enabled, is_hover, on_pointer_capture_lost, on_pointer_entered, on_pointer_exited,
+    on_pointer_pressed, on_pointer_released, update_visual_state, with_sub_data,
 };
 use crate::content_control::{content_control_for_each_child, content_control_validate_set};
-use crate::control::{ControlData, control_drain_class_data, create_control_with};
+use crate::control::create_control_with;
 use crate::event_manager::add_handler_record;
 use crate::focus_events::FocusState;
 use crate::keyboard::KeyRoutedEventArgs;
@@ -62,6 +63,7 @@ use crate::visual_state_manager::VisualStateManager;
 static REPEAT_BUTTON_OVERRIDES: ButtonBaseOverrides = ButtonBaseOverrides {
     on_click: Some(repeat_button_on_click),
     change_visual_state: Some(change_visual_state),
+    ..ButtonBaseOverrides::NONE
 };
 
 pub(crate) static REPEAT_BUTTON_VTABLE: ClassVTable = ClassVTable {
@@ -83,7 +85,8 @@ const VIRTUAL_KEY_SPACE: u32 = 32;
 /// 100-ns `TimeSpan` ticks per millisecond.
 const TICKS_PER_MS: i64 = 10_000;
 
-/// Per-button state (`RepeatButton` members, RepeatButton_Partial.h), in `ControlData::extra`.
+/// Per-button state (`RepeatButton` members, RepeatButton_Partial.h), the `ButtonBase` state's
+/// subclass slot.
 #[derive(Default)]
 struct RepeatButtonData {
     /// `m_keyboardCausingRepeat`.
@@ -104,21 +107,12 @@ thread_local! {
 }
 
 fn with_data<R>(button: &DependencyObject, f: impl FnOnce(&mut RepeatButtonData) -> R) -> Option<R> {
-    button
-        .class_data_mut::<ControlData, _>(|data| {
-            data.extra
-                .as_mut()
-                .and_then(|extra| extra.downcast_mut::<RepeatButtonData>())
-                .map(f)
-        })
-        .flatten()
+    with_sub_data::<RepeatButtonData, R>(button, f)
 }
 
 fn create_repeat_button(type_index: TypeIndex) -> Strong<DependencyObject> {
     let button = create_control_with(type_index, &REPEAT_BUTTON_VTABLE);
-    button.class_data_mut::<ControlData, _>(|data| {
-        data.extra = Some(Box::new(RepeatButtonData::default()));
-    });
+    init_button_data(&button, true, Some(Box::new(RepeatButtonData::default())));
     for (event, handler) in [
         (EVENT_UIELEMENT_POINTERENTERED, on_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_exited as RoutedEventHandlerFn),
@@ -138,7 +132,7 @@ fn create_repeat_button(type_index: TypeIndex) -> Strong<DependencyObject> {
 }
 
 fn repeat_button_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
-    control_drain_class_data(object, out);
+    button_base_drain_class_data(object, out);
     if let Some((Some(timer), key)) = with_data(object, |data| (data.timer.take(), data.timer_key)) {
         let _ = timer.stop();
         TIMER_OWNERS.with(|owners| owners.borrow_mut().remove(&key));

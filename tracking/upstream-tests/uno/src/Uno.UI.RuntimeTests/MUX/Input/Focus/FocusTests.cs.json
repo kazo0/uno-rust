@@ -17,7 +17,7 @@
       "name": "FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and synchronously completing TryFocusAsync not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs a synchronously completing TryFocusAsync",
       "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
     },
     {
@@ -117,27 +117,27 @@
       "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsync"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); templated StackPanel focusable control and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsyncForStackPanel"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); TextBlock templated focus and TryMoveFocusAsync event-order harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsyncForTextBlock"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); Button templated control and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsyncUnsuccessful"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); templated StackPanel focusable control and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
     },
     {
-      "disposition": "awaiting:08-02:element1 is a templated Button in every FocusAsyncValidation variant (FocusTests.cs FocusAsyncValidation); TextBlock templated focus and TryMoveFocusAsync cancellation harness not ported",
+      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
     }
   ]

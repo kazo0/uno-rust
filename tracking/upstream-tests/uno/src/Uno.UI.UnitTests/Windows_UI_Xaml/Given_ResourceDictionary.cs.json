@@ -277,7 +277,7 @@
       "name": "When_Theme_Dictionary_Is_Cached_Then_Add_And_Remove_Theme"
     },
     {
-      "disposition": "awaiting:08-02:asserts XamlControlsResources ContainsKey(typeof(Button)) with a Style value, the implicit Fluent Button style; Button lands in 08-02, and uno-xaml tests cannot build XamlControlsResources (uno-theme-fluent depends on uno-xaml)",
+      "disposition": "awaiting:08-21:Button exists (08-02); asserts XamlControlsResources ContainsKey(typeof(Button)) with the implicit Fluent Button style, which uno-xaml tests cannot build",
       "name": "When_XamlControlsResources"
     },
     {

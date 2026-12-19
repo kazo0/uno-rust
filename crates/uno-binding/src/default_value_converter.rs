@@ -95,11 +95,37 @@ fn value_to_string(value: &Value) -> Result<Value, ConversionFailed> {
     Ok(Value::Str(Rc::from(text)))
 }
 
-/// An enum value by member name (case-insensitive) or by its integer text.
+/// WinUI's flags enumerations (`CreateEnumerateHelper(..., /* IsFlagsEnumeration */ true)`,
+/// winui@14364e6c src/dxaml/xcp/core/core/elements/Enums.g.cpp): their string form is a
+/// comma-separated member list combined with OR.
+const FLAGS_ENUMS: [u32; 8] = [
+    uno_meta::tables::TYPE_APPLICATIONHIGHCONTRASTADJUSTMENT,
+    uno_meta::tables::TYPE_BITMAPCREATEOPTIONS,
+    uno_meta::tables::TYPE_DISABLEDFORMATTINGACCELERATORS,
+    uno_meta::tables::TYPE_ELEMENTHIGHCONTRASTADJUSTMENT,
+    uno_meta::tables::TYPE_MANIPULATIONMODES,
+    uno_meta::tables::TYPE_TEXTDECORATIONS,
+    uno_meta::tables::TYPE_VECTOR3TRANSITIONCOMPONENTS,
+    uno_meta::tables::TYPE_VIRTUALKEYMODIFIERS,
+];
+
+/// An enum value by member name (case-insensitive) or by its integer text. A flags enum takes
+/// a comma-separated list (`FlagsEnumerateFromString`, winui@14364e6c
+/// src/dxaml/xcp/components/xstring/StringConversions.cpp:1010-1095).
 fn enum_from_string(text: &str, value_type: u32) -> Result<Value, ConversionFailed> {
     let text = text.trim();
     if let Ok(number) = text.parse::<i64>() {
         return Ok(Value::Enum(number));
+    }
+    if FLAGS_ENUMS.contains(&value_type) && text.contains(',') {
+        let mut combined = 0;
+        for member in text.split(',') {
+            match enum_from_string(member, value_type)? {
+                Value::Enum(value) if !member.trim().is_empty() => combined |= value,
+                _ => return Err(ConversionFailed),
+            }
+        }
+        return Ok(Value::Enum(combined));
     }
     match type_info(TypeIndex(value_type)) {
         Some(TypeRef::Static(info)) => info

@@ -1,0 +1,76 @@
+{
+  "blob": "c2d7ea70cc7a9853417e9721173174c163b83a90",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleCheckBox.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_CheckBox_Checked_Then_AriaChecked_Is_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CheckBox_Created_Then_Has_CheckBox_ControlType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CheckBox_Has_AutomationName_Then_Name_Is_Exposed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CheckBox_Is_Unchecked_Then_ToggleState_Is_Off"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_CheckBox_Mapped_Then_PatternCapabilities_CanToggle_Is_True"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_CheckBox_Mapped_Then_SemanticElementType_Is_Checkbox"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Checkbox_Checked_Then_Dom_AriaChecked_Is_True"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Checkbox_Focused_Then_Checked_State_Exposed"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_Checkbox_Unchecked_Then_Dom_AriaChecked_Is_False"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_RadioButton_Checked_Then_AriaMapper_Checked_Is_True"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_RadioButton_Mapped_Then_SemanticElementType_Is_RadioButton"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RadioButton_Selected_Via_Peer_Then_IsChecked_And_Mapping_Update"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_RadioButton_Unchecked_Then_AriaMapper_Checked_Is_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Space_Pressed_Then_Checkbox_Toggles"
+    },
+    {
+      "disposition": "n/a:uno-only WebAssembly accessibility layer (AriaMapper and semantic DOM element attributes); no ARIA/DOM mapping exists in this port",
+      "name": "When_TriState_Checkbox_Then_Dom_AriaChecked_Is_Mixed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TriState_Then_AriaChecked_IsMixed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TriState_Toggle_Then_Cycles_Through_States"
+    }
+  ]
+}

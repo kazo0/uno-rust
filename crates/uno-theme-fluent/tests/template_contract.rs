@@ -33,6 +33,14 @@
 //!
 //! Contracts are curated locally with `cargo xtask template-contract --extract <Control>` and
 //! shape-checked in CI with `cargo xtask template-contract --check`.
+//!
+//! The Button and ToggleSwitch rows that need the real Fluent styles are ported here (08-02):
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleSwitch_Partial.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToggleSwitch.cs
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -850,6 +858,136 @@ fn button_pointer_input_drives_the_fluent_visual_states() {
     assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
 }
 
+/// The real Fluent ToggleButton (08-02 tracer): a click checks it and lands in the `Checked`
+/// storyboard's brush, a second click unchecks it; with `IsThreeState` the cycle passes
+/// through `Indeterminate`.
+#[test]
+fn toggle_button_click_drives_the_fluent_checked_states() {
+    use uno_element::buttons::ToggleButton;
+    let live = live(ToggleButton::create()).expect("live ToggleButton");
+    let button = &live.control;
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Normal"));
+    let presenter = Control::get_template_child(button, "ContentPresenter").expect("ContentPresenter");
+    let background = || brush_color(&presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_BACKGROUND)));
+
+    send(&live, InputKind::PointerMove, 60.0, 20.0, false);
+    send(&live, InputKind::PointerDown, 60.0, 20.0, true);
+    send(&live, InputKind::PointerUp, 60.0, 20.0, false);
+    assert_eq!(ToggleButton::is_checked(button), Some(true));
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("CheckedPointerOver"));
+    assert_eq!(background(), theme_brush_color("ToggleButtonBackgroundCheckedPointerOver"));
+
+    send(&live, InputKind::PointerMove, 190.0, 190.0, false);
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Checked"));
+    assert_eq!(background(), theme_brush_color("ToggleButtonBackgroundChecked"));
+
+    ToggleButton::set_is_checked(button, None).expect("IsChecked = null");
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("Indeterminate"));
+    send(&live, InputKind::PointerMove, 60.0, 20.0, false);
+    send(&live, InputKind::PointerDown, 60.0, 20.0, true);
+    send(&live, InputKind::PointerUp, 60.0, 20.0, false);
+    assert_eq!(ToggleButton::is_checked(button), Some(false), "indeterminate toggles to unchecked");
+    assert_eq!(current_state(button, "CommonStates").as_deref(), Some("PointerOver"));
+}
+
+/// The real Fluent ToggleSwitch (08-02): a tap on the `SwitchThumb` toggles it into the `On` and
+/// `OnContent` states (the `On` storyboard moves `KnobTranslateTransform.X` to 20), a drag of the
+/// knob back past half its range toggles it off, and the knob range reaches the TemplateSettings.
+#[test]
+fn toggle_switch_tap_and_drag_drive_the_fluent_states() {
+    use uno_element::buttons::{ToggleSwitch, ToggleSwitchTemplateSettings, toggle_switch_template_settings as settings};
+    use uno_meta::tables::PROP_TRANSLATETRANSFORM_X;
+    let live = live(ToggleSwitch::create()).expect("live ToggleSwitch");
+    let switch = &live.control;
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
+    assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OffContent"));
+    let template_settings = ToggleSwitch::template_settings(switch).expect("TemplateSettings");
+    assert_eq!(ToggleSwitchTemplateSettings::offset(&template_settings, settings::KNOB_OFF_TO_ON_OFFSET), -20.0);
+
+    let thumb = Control::get_template_child(switch, "SwitchThumb").expect("SwitchThumb");
+    let bounds = UIElement::render_size(&thumb);
+    let (x, y) = (f64::from(bounds.width) / 4.0, f64::from(bounds.height) / 2.0);
+    send(&live, InputKind::PointerMove, x, y, false);
+    send(&live, InputKind::PointerDown, x, y, true);
+    send(&live, InputKind::PointerUp, x, y, false);
+    assert!(ToggleSwitch::is_on(switch), "a tap on the thumb toggles");
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("On"));
+    assert_eq!(current_state(switch, "ContentStates").as_deref(), Some("OnContent"));
+    let knob = Control::get_template_child(switch, "KnobTranslateTransform").expect("KnobTranslateTransform");
+    assert_eq!(knob.get_value(PropertyIndex(PROP_TRANSLATETRANSFORM_X)), Value::F64(20.0));
+
+    // Drag the knob 20 px back: past half the range, so the switch turns off.
+    send(&live, InputKind::PointerDown, x, y, true);
+    send(&live, InputKind::PointerMove, x - 10.0, y, true);
+    assert!(ToggleSwitch::is_dragging(switch));
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Dragging"));
+    send(&live, InputKind::PointerMove, x - 20.0, y, true);
+    send(&live, InputKind::PointerUp, x - 20.0, y, false);
+    assert!(!ToggleSwitch::is_on(switch), "the drag past half the range toggles off");
+    assert_eq!(current_state(switch, "ToggleStates").as_deref(), Some("Off"));
+}
+
+/// Ported from uno@2644c82a6f Given_ToggleSwitch.cs `Knob_Translation`: a switch loaded on gets
+/// the knob range 0..20 from the Fluent knob (20 px) in its bounds (40 px).
+#[test]
+fn knob_translation() {
+    use uno_element::buttons::ToggleSwitch;
+    use uno_meta::tables::PROP_TOGGLESWITCH_ISON;
+    let switch = ToggleSwitch::create();
+    switch.set_value(PropertyIndex(PROP_TOGGLESWITCH_ISON), Value::Bool(true)).expect("IsOn");
+    let live = live(switch).expect("live ToggleSwitch");
+    assert_eq!(ToggleSwitch::knob_translation_range(&live.control), (0.0, 20.0));
+}
+
+/// A live tree whose root is a StackPanel holding `children` at their natural sizes.
+fn live_stack(children: &[Strong<DependencyObject>]) -> (DispatcherQueue, Rc<ContentRoot>) {
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme installs");
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    let queue =
+        DispatcherQueue::create_on_current_thread(HostCallbacks { ctx: std::ptr::null_mut(), wake: noop, request_frame: noop });
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 400.0 });
+    root.set_rasterization_scale(1.0);
+    let panel = uno_element::StackPanel::create();
+    let items = uno_element::Panel::children(&panel).expect("children");
+    for child in children {
+        uno_element::UIElementCollection::append(&items, Value::Object(child.clone())).expect("append");
+    }
+    root.set_root_visual(Some(panel)).expect("root visual");
+    update_layout(&root).expect("layout");
+    (queue, root)
+}
+
+fn set_style(element: &DependencyObject, style_key: &str) {
+    let style = lookup_style(style_key).expect("style");
+    element
+        .set_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
+        .expect("Style");
+}
+
+/// Ported from uno@2644c82a6f Given_Button.cs `When_AccentButtonStyle_Has_Same_Height_As_Default`.
+#[test]
+fn when_accent_button_style_has_same_height_as_default() {
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_PADDING};
+    let default_button = Button::create();
+    default_button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("Default".into())).expect("Content");
+    let accent_button = Button::create();
+    accent_button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("Accent".into())).expect("Content");
+    set_style(&accent_button, "AccentButtonStyle");
+    let (_queue, _root) = live_stack(&[default_button.clone(), accent_button.clone()]);
+    assert_eq!(
+        default_button.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        accent_button.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+        "Padding should match between default and AccentButtonStyle buttons"
+    );
+    let height = |button: &DependencyObject| UIElement::render_size(button).height;
+    assert!(height(&default_button) > 0.0);
+    assert_eq!(height(&default_button), height(&accent_button), "ActualHeight should match");
+}
+
 /// The real Fluent ScrollBar (07-17 tracer): a vertical 24x200 bar, 0..100 with ViewportSize 10,
 /// `IndicatorMode=MouseIndicator` (the state whose setters make `VerticalRoot` hit-testable).
 /// Dragging its thumb 50 px down changes `Value` and raises `Scroll(ThumbTrack)` then
@@ -981,3 +1119,4 @@ fn scroll_viewer_wheel_with_the_fluent_template_scrolls_by_a_share_of_the_viewpo
     let bar = Control::get_template_child(scroll_viewer, "VerticalScrollBar").expect("VerticalScrollBar");
     assert_eq!(RangeBase::value(&bar), 30.0, "Value is template-bound to VerticalOffset");
 }
+

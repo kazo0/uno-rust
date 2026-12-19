@@ -1550,6 +1550,20 @@ fn previous_tab_stop_internal(
     new_tab_stop
 }
 
+/// `CFocusManager::GetNextTabStop(element)` / `GetPreviousTabStop(element)` from an arbitrary
+/// element of a live root, for controls that walk tab stops themselves (RadioButton's arrow-key
+/// group navigation, RadioButton_Partial.cpp:602-692).
+pub(crate) fn tab_stop_from(element: &Strong<DependencyObject>, reverse: bool) -> Option<Strong<DependencyObject>> {
+    let root_state = crate::content_root::root_state_for_element(element)?;
+    let root_visual = root_state.root_visual()?;
+    let mut budget = begin_search(&root_visual);
+    if reverse {
+        previous_tab_stop(&root_visual, element, None, &mut budget)
+    } else {
+        next_tab_stop(&root_visual, element, None, false, &mut budget)
+    }
+}
+
 /// `CFocusManager::GetNextTabStop` (focusmgr.cpp:800), including the `Local` / `Cycle` /
 /// `Once` navigation-mode handling and the root-level `Cycle` workaround (focusmgr.cpp:536-550;
 /// `canTabOutOfPlugin` is false in this port so `internalCycleWorkaround` is always false).

@@ -2069,4 +2069,90 @@ mod given_tool_tip_control_pass {
         ToolTip::set_is_open(&sut, false).expect("close");
         uninstall();
     }
+    /// The Given_ToolTip ToggleButton rows (08-02): a ToggleButton owner whose tooltip content
+    /// binds `Text` to its DataContext.
+    fn toggle_button_owner(content: &Strong<DependencyObject>) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let toggle_button = uno_element::buttons::ToggleButton::create();
+        let sut = ToolTip::create();
+        let _ = ContentControl::set_content(&sut, Value::Object(content.clone()));
+        set_tool_tip(&toggle_button, Value::Object(sut.clone())).expect("SetToolTip");
+        let stack_panel = StackPanel::create();
+        support::append_child(&stack_panel, &toggle_button);
+        load(&root, &stack_panel);
+        (root, toggle_button, sut, stack_panel)
+    }
+
+    fn bound_text_block() -> Strong<DependencyObject> {
+        let text_block = TextBlock::create();
+        set_binding(&text_block, PropertyIndex(PROP_TEXTBLOCK_TEXT), &Binding::create());
+        text_block
+    }
+
+    #[test]
+    fn when_toggle_button_data_context_set_on_tool_tip_owner_after() {
+        let text_block = bound_text_block();
+        let (root, toggle_button, sut, stack_panel) = toggle_button_owner(&text_block);
+        set_dc(&stack_panel, "DataContext1");
+        assert_eq!(dc(&toggle_button), s("DataContext1"));
+        assert_eq!(dc(&sut), s("DataContext1"));
+        ToolTip::set_is_open(&sut, true).expect("open");
+        set_dc(&stack_panel, "DataContext2");
+        root.layout().expect("layout");
+        assert_eq!(dc(&toggle_button), s("DataContext2"));
+        assert_eq!(dc(&sut), s("DataContext2"));
+        assert_eq!(dc(&text_block), s("DataContext2"));
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+
+    #[test]
+    fn when_toggle_button_data_context_set_on_tool_tip_owner_before() {
+        let text_block = bound_text_block();
+        let (root, toggle_button, sut, stack_panel) = toggle_button_owner(&text_block);
+        set_dc(&stack_panel, "DataContext1");
+        assert_eq!(dc(&toggle_button), s("DataContext1"));
+        assert_eq!(dc(&sut), s("DataContext1"));
+        set_dc(&stack_panel, "DataContext2");
+        ToolTip::set_is_open(&sut, true).expect("open");
+        root.layout().expect("layout");
+        for object in [&toggle_button, &sut, &text_block] {
+            assert_eq!(dc(object), s("DataContext2"));
+        }
+        set_dc(&stack_panel, "DataContext3");
+        root.layout().expect("layout");
+        for object in [&toggle_button, &sut, &text_block] {
+            assert_eq!(dc(object), s("DataContext3"));
+        }
+        ToolTip::set_is_open(&sut, false).expect("close");
+        root.layout().expect("layout");
+        set_dc(&stack_panel, "DataContext4");
+        ToolTip::set_is_open(&sut, true).expect("reopen");
+        root.layout().expect("layout");
+        for object in [&toggle_button, &sut, &text_block] {
+            assert_eq!(dc(object), s("DataContext4"));
+        }
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+
+    #[test]
+    fn when_toggle_button_data_context_set_on_tool_tip_owner_nested() {
+        let text_block = bound_text_block();
+        let inner = StackPanel::create();
+        support::append_child(&inner, &text_block);
+        let (root, toggle_button, sut, stack_panel) = toggle_button_owner(&inner);
+        set_dc(&stack_panel, "DataContext1");
+        assert_eq!(dc(&toggle_button), s("DataContext1"));
+        assert_eq!(dc(&sut), s("DataContext1"));
+        ToolTip::set_is_open(&sut, true).expect("open");
+        set_dc(&stack_panel, "DataContext2");
+        root.layout().expect("layout");
+        for object in [&toggle_button, &sut, &text_block] {
+            assert_eq!(dc(object), s("DataContext2"));
+        }
+        ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
 }

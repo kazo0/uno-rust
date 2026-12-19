@@ -572,3 +572,17 @@ fn two_way_binding_loop_between_two_objects_terminates() {
     assert_eq!(a.get_value(my_int), Value::I32(6));
     assert_eq!(b.get_value(my_int), Value::I32(6));
 }
+
+#[test]
+fn flags_enum_strings_combine_comma_separated_members() {
+    use uno_binding::default_value_converter::convert;
+    use uno_meta::tables::{TYPE_HORIZONTALALIGNMENT, TYPE_MANIPULATIONMODES, VALUE_KIND_ENUM};
+    // `ManipulationModes.System` (0x10000) | `TranslateX` (1): the Fluent ToggleSwitch thumb.
+    assert_eq!(
+        convert(&Value::Str("System,TranslateX".into()), VALUE_KIND_ENUM, TYPE_MANIPULATIONMODES),
+        Ok(Value::Enum(0x10001))
+    );
+    assert_eq!(convert(&Value::Str("TranslateX, TranslateY".into()), VALUE_KIND_ENUM, TYPE_MANIPULATIONMODES), Ok(Value::Enum(3)));
+    assert!(convert(&Value::Str(",TranslateX".into()), VALUE_KIND_ENUM, TYPE_MANIPULATIONMODES).is_err());
+    assert!(convert(&Value::Str("Left,Right".into()), VALUE_KIND_ENUM, TYPE_HORIZONTALALIGNMENT).is_err(), "not a flags enum");
+}

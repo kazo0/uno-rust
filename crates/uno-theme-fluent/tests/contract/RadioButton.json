@@ -1,0 +1,59 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.RadioButton",
+  "style_key": "DefaultRadioButtonStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "CheckGlyph",
+      "type": "Microsoft.UI.Xaml.Shapes.Ellipse",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioButton_themeresources.xaml:375"
+    },
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioButton_themeresources.xaml:379"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:735"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:731"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:727"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:723"
+    },
+    {
+      "group": "CheckStates",
+      "name": "Checked",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:747"
+    },
+    {
+      "group": "CheckStates",
+      "name": "Unchecked",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/RadioButton_Partial.cpp:752"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioButton_themeresources.xaml:196"
+    }
+  ],
+  "notes": "RadioButton_Partial.cpp looks up no template part; CheckGlyph and ContentPresenter are the Fluent template's glyph and content. ChangeVisualState drives CommonStates and CheckStates; the template's Indeterminate state (:742) is empty, so it is not listed (the suite requires each listed state to change a value). The pinned template has no focus group (PointerFocused :760, Focused :764, Unfocused :769)."
+}

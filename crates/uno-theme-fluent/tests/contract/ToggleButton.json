@@ -1,0 +1,89 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Primitives.ToggleButton",
+  "style_key": "DefaultToggleButtonStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToggleButton_themeresources.xaml:199"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:152"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Checked",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:133"
+    },
+    {
+      "group": "CommonStates",
+      "name": "PointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:148"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedPointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:129"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Pressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:144"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedPressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:125"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:140"
+    },
+    {
+      "group": "CommonStates",
+      "name": "CheckedDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:121"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Indeterminate",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:114"
+    },
+    {
+      "group": "CommonStates",
+      "name": "IndeterminatePointerOver",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:110"
+    },
+    {
+      "group": "CommonStates",
+      "name": "IndeterminatePressed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:106"
+    },
+    {
+      "group": "CommonStates",
+      "name": "IndeterminateDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/ToggleButton_Partial.cpp:102"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToggleButton_themeresources.xaml:193"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/ToggleButton_themeresources.xaml:194"
+    }
+  ],
+  "notes": "ToggleButton_Partial.cpp drives one CommonStates group with twelve states (unchecked, checked and indeterminate, each Normal/PointerOver/Pressed/Disabled) and looks up no part; ContentPresenter is the template's only named element. The pinned Fluent template has no FocusStates group, so ChangeVisualState's PointerFocused (:161), Focused (:165) and Unfocused (:170) resolve to no state; focus visuals come from the UseSystemFocusVisuals and FocusVisualMargin setters."
+}

@@ -2,7 +2,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/UIAPatternProvider.cpp
-//! Implements: Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider, Microsoft.UI.Xaml.Automation.Provider.IToggleProvider, Microsoft.UI.Xaml.Automation.Provider.ISelectionProvider, Microsoft.UI.Xaml.Automation.Provider.IValueProvider, Microsoft.UI.Xaml.Automation.Provider.IRangeValueProvider, Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider, Microsoft.UI.Xaml.Automation.Provider.IScrollProvider, Microsoft.UI.Xaml.Automation.Provider.IGridProvider, Microsoft.UI.Xaml.Automation.Provider.IWindowProvider, Microsoft.UI.Xaml.Automation.Provider.ITextProvider
+//! Implements: Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider, Microsoft.UI.Xaml.Automation.Provider.IToggleProvider, Microsoft.UI.Xaml.Automation.Provider.ISelectionProvider, Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider, Microsoft.UI.Xaml.Automation.Provider.IValueProvider, Microsoft.UI.Xaml.Automation.Provider.IRangeValueProvider, Microsoft.UI.Xaml.Automation.Provider.IExpandCollapseProvider, Microsoft.UI.Xaml.Automation.Provider.IScrollProvider, Microsoft.UI.Xaml.Automation.Provider.IGridProvider, Microsoft.UI.Xaml.Automation.Provider.IWindowProvider, Microsoft.UI.Xaml.Automation.Provider.ITextProvider
 //!
 //! WinUI's core wraps every managed provider in a `CManaged*Provider` whose methods call
 //! `AutomationPeer_UIAPatternInvoke(object, pattern, method number, args)`. Here a provider
@@ -70,14 +70,14 @@ pub struct SelectionProviderFns {
     pub is_selection_required: fn(&Peer) -> R<bool>,
 }
 
-/// `ISelectionItemProvider` (`CManagedSelectionItemProvider`): a selectable item's
-/// selection container and state.
-/// `ISelectionItemProvider` (`CManagedSelectionItemProvider`, UIAPatternProvider.cpp:602-680).
+/// `ISelectionItemProvider` (`CManagedSelectionItemProvider`, UIAPatternProvider.cpp:602-680):
+/// RadioButton (08-02), the selector items and TabViewItem implement it.
 pub struct SelectionItemProviderFns {
     pub add_to_selection: fn(&Peer) -> R<()>,
     pub is_selected: fn(&Peer) -> R<bool>,
     pub remove_from_selection: fn(&Peer) -> R<()>,
     pub select: fn(&Peer) -> R<()>,
+    /// The selection container's provider, `None` when the item has none.
     pub selection_container: fn(&Peer) -> R<Option<Peer>>,
 }
 
@@ -209,7 +209,7 @@ fn fns<T: 'static>(
         .ok_or(AutomationError::NotSupported)
 }
 
-/// Whether `provider` implements `pattern`. A pattern outside the ten has no table here, so any
+/// Whether `provider` implements `pattern`. A pattern outside the eleven has no table here, so any
 /// provider passes.
 pub fn provides(provider: &Peer, pattern: i64) -> bool {
     match pattern {

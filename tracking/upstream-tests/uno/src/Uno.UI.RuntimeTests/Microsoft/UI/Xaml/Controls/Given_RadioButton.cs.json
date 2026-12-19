@@ -1,0 +1,60 @@
+{
+  "blob": "d6d0b98df8947465c8eb44a46084c95b3ec5df60",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RadioButton.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Toggle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Toggle_With_Command"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Custom"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Custom_Two_Containers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Default_Dependency_Property_Value"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Default_Property_Value"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Default_Two_Containers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Empty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GroupName_Empty_Two_Containers"
+    },
+    {
+      "disposition": "n/a:uno-only, excluded on NativeWinUI; Uno throws ArgumentNullException for a null GroupName where WinUI stores it",
+      "name": "When_GroupName_Set_Null"
+    },
+    {
+      "disposition": "awaiting:v2:radio-buttons-control:exercises the RadioButtons control (controls/dev RadioButtons with ColumnMajorUniformToLargestGridLayout), which is not in the v1 control list",
+      "name": "When_RadioButtons_Unload_SelectedIndex"
+    },
+    {
+      "disposition": "awaiting:v2:radio-buttons-control:exercises the RadioButtons control (controls/dev RadioButtons with ColumnMajorUniformToLargestGridLayout), which is not in the v1 control list",
+      "name": "When_RadioButtons_Unload_SelectedItem"
+    }
+  ]
+}

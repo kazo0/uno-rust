@@ -177,15 +177,15 @@
       "name": "When_AutomationPeer_Default_ShowContextMenu"
     },
     {
-      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon content",
+      "disposition": "ported",
       "name": "When_Button_With_PathIcon_Content_And_AutomationName"
     },
     {
-      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon content (icon content contributes no name)",
+      "disposition": "ported",
       "name": "When_Button_With_PathIcon_Content_Without_AutomationName"
     },
     {
-      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) (name from string content)",
+      "disposition": "ported",
       "name": "When_Button_With_String_Content_Then_GetName_Returns_Content"
     },
     {
@@ -209,7 +209,7 @@
       "name": "When_PartiallyClipped_FrameworkElementAutomationPeer_GetClickablePoint"
     },
     {
-      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon (a leaf peer with no PathIcon child)",
+      "disposition": "ported",
       "name": "When_PathIcon_Has_No_AutomationPeer"
     },
     {
@@ -225,7 +225,7 @@
       "name": "When_SelfClipped_FrameworkElementAutomationPeer_GetClickablePoint"
     },
     {
-      "disposition": "awaiting:08-02:needs ToggleSwitch and ToggleSwitchAutomationPeer (clickable point at the template Thumb)",
+      "disposition": "ported",
       "name": "When_ToggleSwitchAutomationPeer_GetClickablePoint"
     },
     {

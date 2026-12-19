@@ -61,7 +61,7 @@
       "name": "When_Implicit_ToolTip_Set_As_Explicit_On_Second_Owner_Then_Change_On_One_Does_Not_Affect_The_Other"
     },
     {
-      "disposition": "awaiting:08-02:ToolTipService.KeyboardAcceleratorToolTip on a Button owner needs the Phase 8 Button and keyboard-accelerator tooltip; the test also checks Uno-only implicit wrapper reuse (GetToolTipReference)",
+      "disposition": "awaiting:08-21:Button exists (08-02); still needs ToolTipService.KeyboardAcceleratorToolTip and the accelerator tooltip, and checks Uno-only implicit wrapper reuse",
       "name": "When_KeyboardAccelerator_ToolTip_Changes_Then_Wrapper_Reused_And_Public_ToolTip_Untouched"
     },
     {
@@ -149,15 +149,15 @@
       "name": "When_Templated_Element_ToolTip_Moves_To_Second_Owner_Then_Change_On_First_Does_Not_Affect_Second"
     },
     {
-      "disposition": "awaiting:08-02:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "disposition": "ported",
       "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_After"
     },
     {
-      "disposition": "awaiting:08-02:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "disposition": "ported",
       "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_Before"
     },
     {
-      "disposition": "awaiting:08-02:ToggleButton owner and ToolTip DataContext propagation await the controls pass",
+      "disposition": "ported",
       "name": "When_ToggleButton_DataContext_Set_On_ToolTip_Owner_Nested"
     },
     {

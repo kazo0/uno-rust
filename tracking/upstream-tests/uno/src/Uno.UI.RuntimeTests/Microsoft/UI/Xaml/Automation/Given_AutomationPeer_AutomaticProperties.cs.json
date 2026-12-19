@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and the Control IsEnabled-changed IsEnabledProperty raise (the raising hooks and sink exist since 07-15)",
+      "disposition": "awaiting:08-21:ButtonAutomationPeer exists (08-02); still needs the Control IsEnabled-changed IsEnabledProperty raise (Control::OnIsEnabledChanged -> automation property change)",
       "name": "When_Peer_Created_While_Owner_Disabled_Then_Reenabling_Raises_IsEnabled"
     }
   ]

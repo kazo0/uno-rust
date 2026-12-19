@@ -43,7 +43,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TIMELINE_BEGINTIME, PropInfo, VALUE_KIND_BOOL,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TIMELINE_BEGINTIME, PROP_TOGGLEBUTTON_ISCHECKED, PropInfo,
+    TypeKind, VALUE_KIND_BOOL,
     VALUE_KIND_ENUM, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64, VALUE_KIND_OBJECT,
     VALUE_KIND_STRUCT,
 };
@@ -205,9 +206,13 @@ fn value_matches_kind(value: &Value, info: &Resolved) -> bool {
     }
     match value {
         Value::Struct(s) if info.value_type != 0 => s.type_id() == info.value_type,
+        // An interface-typed property (`ButtonBase.Command` is an `ICommand`) takes any object:
+        // the model records no implemented-interface lists, so the consumer queries the
+        // interface at use, as WinUI's `do_query_interface` does.
         Value::Object(o) if info.value_type != 0 => {
             let expected = TypeIndex(info.value_type);
-            type_info(expected).is_none() || is_assignable_from(expected, o.type_index())
+            type_info(expected).is_none_or(|t| t.kind() == TypeKind::Interface)
+                || is_assignable_from(expected, o.type_index())
         }
         _ => true,
     }
@@ -217,7 +222,8 @@ fn value_matches_kind(value: &Value, info: &Resolved) -> bool {
 /// PropertySystem.cpp:1557); generated properties reject a null value for non-nullable value
 /// kinds (`ValueBuffer::RepackageValue_Null`, ValueBuffer.cpp:767-843). `Timeline.BeginTime` is
 /// a nullable `TimeSpan?` in WinUI and accepts null (research A1), as do the nullable
-/// `DoubleAnimation.From`/`To`/`By` (`CAnimation::SetValue`, `IsAnimationValueNull`).
+/// `DoubleAnimation.From`/`To`/`By` (`CAnimation::SetValue`, `IsAnimationValueNull`), and
+/// `ToggleButton.IsChecked` (an `IReference<bool>`: null is the indeterminate state).
 fn validate_for_set(
     property: PropertyIndex,
     value: &Value,
@@ -227,6 +233,7 @@ fn validate_for_set(
         if matches!(
             property.0,
             PROP_TIMELINE_BEGINTIME
+                | PROP_TOGGLEBUTTON_ISCHECKED
                 | PROP_DOUBLEANIMATION_FROM
                 | PROP_DOUBLEANIMATION_TO
                 | PROP_DOUBLEANIMATION_BY

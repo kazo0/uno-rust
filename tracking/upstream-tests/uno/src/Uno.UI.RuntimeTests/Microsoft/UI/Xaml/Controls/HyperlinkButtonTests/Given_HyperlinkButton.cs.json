@@ -1,0 +1,16 @@
+{
+  "blob": "c48dbc03b1d036ab6a44dbdca68293dedc9f99a2",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/HyperlinkButtonTests/Given_HyperlinkButton.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_HyperlinkUnderlineVisible_Is_False_Implicit_Content_Should_Not_Be_Underlined"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_HyperlinkUnderlineVisible_Is_True_Implicit_Content_Should_Be_Underlined"
+    }
+  ]
+}

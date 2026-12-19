@@ -21,7 +21,7 @@
       "name": "ValidateEqualsKeyCanBeAKeyboardAccelerator"
     },
     {
-      "disposition": "awaiting:08-02:Button.Click automation action not ported",
+      "disposition": "awaiting:08-21:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern)",
       "name": "ValidateHandlingKeyboardAcceleratorsCanPreventAutomationAction"
     },
     {
@@ -37,7 +37,7 @@
       "name": "ValidateKeyboardAcceleratorBehaviorWithNoModifiers"
     },
     {
-      "disposition": "awaiting:08-02:Button.Click automation action not ported",
+      "disposition": "awaiting:08-21:Button exists (08-02); needs the accelerator-invokes-automation-action path",
       "name": "ValidateKeyboardAcceleratorEventInvoked"
     },
     {
@@ -57,15 +57,15 @@
       "name": "ValidateKeyboardAcceleratorPlacementMode"
     },
     {
-      "disposition": "awaiting:08-02:KeyboardAcceleratorPlacementMode and control templates not ported",
+      "disposition": "awaiting:08-21:needs KeyboardAcceleratorPlacementMode on control templates",
       "name": "ValidateKeyboardAcceleratorPlacementModeInheritedByChildren"
     },
     {
-      "disposition": "awaiting:08-02:KeyboardAcceleratorPlacementMode and control templates not ported",
+      "disposition": "awaiting:08-21:needs KeyboardAcceleratorPlacementMode on control templates",
       "name": "ValidateKeyboardAcceleratorPlacementModeInheritedProperty"
     },
     {
-      "disposition": "awaiting:08-02:accelerator tooltips not ported",
+      "disposition": "awaiting:08-21:needs the keyboard-accelerator tooltips",
       "name": "ValidateKeyboardAcceleratorToolTips"
     },
     {
@@ -81,7 +81,7 @@
       "name": "ValidateKeyboardAcceleratorsCanBeScoped"
     },
     {
-      "disposition": "awaiting:08-02:Button automation action and OnProcessKeyboardAccelerators override not ported",
+      "disposition": "awaiting:08-21:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern)",
       "name": "ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction"
     },
     {
@@ -101,15 +101,15 @@
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
     },
     {
-      "disposition": "awaiting:08-02:Button and OnProcessKeyboardAccelerators override not ported",
+      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrdering"
     },
     {
-      "disposition": "awaiting:08-02:Button and OnProcessKeyboardAccelerators override not ported",
+      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrderingWhenHandlingArgs"
     },
     {
-      "disposition": "awaiting:08-02:Button and OnProcessKeyboardAccelerators override not ported",
+      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
       "name": "ValidateOrderOfAcceleratorOperations"
     },
     {
@@ -129,7 +129,7 @@
       "name": "ValidateTextInputAndKeyboardAccelerator"
     },
     {
-      "disposition": "awaiting:08-02:accelerator tooltips not ported",
+      "disposition": "awaiting:08-21:needs the keyboard-accelerator tooltips",
       "name": "ValidateToolTipForAcceleratorDefinedInCode"
     },
     {
@@ -161,7 +161,7 @@
       "name": "VerifyAllVirtualKeysAccountedForInKeyboardAcceleratorStringRepresentations"
     },
     {
-      "disposition": "awaiting:08-02:needs XAML load and Button.ContextFlyout",
+      "disposition": "awaiting:08-11:needs a XAML-loaded page, Button.ContextFlyout and FlyoutBase.TryInvokeKeyboardAccelerator",
       "name": "VerifyButtonContextFlyoutWithFlyoutCanInvokeAcceleratorDefinedOnFlyoutContent"
     },
     {
@@ -169,11 +169,11 @@
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:08-02:needs XAML load and Button.Flyout",
+      "disposition": "awaiting:08-11:Button.Flyout exists (08-02); needs a XAML-loaded page and FlyoutBase.TryInvokeKeyboardAccelerator (Button::OnProcessKeyboardAcceleratorsImplLocal)",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:08-02:needs XAML load and Button.ContextFlyout",
+      "disposition": "awaiting:08-11:needs a XAML-loaded page, Button.ContextFlyout and FlyoutBase.TryInvokeKeyboardAccelerator",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
