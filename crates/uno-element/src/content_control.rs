@@ -160,10 +160,16 @@ pub(crate) fn sync_content_parent(
         old.set_parent(None);
     }
     // A content the host's template presenter already took (the base hook pushed the
-    // TemplateBinding first) keeps the presenter as its parent.
+    // TemplateBinding first) keeps the presenter as its parent. The other way round, a template
+    // part that takes its templated parent's content (`<Border Child="{TemplateBinding
+    // Content}"/>` in SplitView's template) becomes its parent, as `validate_content` allows:
+    // the layout dirty path follows the parent, so it must be the visual one.
     if let Value::Object(new) = &change.new_value
         && is_ui_element(new)
-        && new.parent().is_none_or(|parent| parent.ptr_eq(&host))
+        && new.parent().is_none_or(|parent| {
+            parent.ptr_eq(&host)
+                || uno_props::namescope::templated_parent(&host).is_some_and(|tp| tp.ptr_eq(&parent))
+        })
     {
         new.set_parent(Some(&host));
         if is_live(&host) {
