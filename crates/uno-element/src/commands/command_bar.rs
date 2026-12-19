@@ -131,6 +131,7 @@ pub(crate) static COMMAND_BAR_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_COMMANDBAR),
     base: Some(&APP_BAR_VTABLE),
     create: Some(create_command_bar),
+    default_value: Some(command_bar_default_value),
     validate_set: Some(content_control_validate_set),
     on_property_changed: Some(command_bar_property_changed),
     for_each_child: Some(content_control_for_each_child),
@@ -251,6 +252,17 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
     let settings = CommandBarTemplateSettings::create();
     let _ = bar.set_value_internal(PropertyIndex(PROP_COMMANDBAR_COMMANDBARTEMPLATESETTINGS), Value::Object(settings));
     bar
+}
+
+/// The get-only `PrimaryCommands`/`SecondaryCommands` vectors: reads return the collections the
+/// bar was created with, so `<CommandBar.PrimaryCommands>` (and content, the XAML content
+/// property) in XAML adds to them.
+fn command_bar_default_value(bar: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    match property.0 {
+        PROP_COMMANDBAR_PRIMARYCOMMANDS => primary_commands(bar).map(Value::Object),
+        PROP_COMMANDBAR_SECONDARYCOMMANDS => secondary_commands(bar).map(Value::Object),
+        _ => None,
+    }
 }
 
 fn primary_commands(bar: &DependencyObject) -> Option<Strong<DependencyObject>> {
