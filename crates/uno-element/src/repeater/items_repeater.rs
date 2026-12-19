@@ -105,6 +105,7 @@ use crate::repeater::item_collection_transition_provider::ItemCollectionTransiti
 use crate::repeater::items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 use crate::repeater::items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
 use crate::repeater::items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
+use crate::repeater::phaser;
 use crate::repeater::items_source_view::{
     ItemsSourceView, NotifyCollectionChangedAction, NotifyCollectionChangedArgs,
     is_items_source_view,
@@ -113,6 +114,8 @@ use crate::repeater::layout::{Layout, is_layout, is_virtualizing_layout};
 use crate::repeater::layout_context::LayoutContext;
 use crate::repeater::repeater_layout_context;
 use crate::repeater::stack_layout::StackLayout;
+use crate::repeater::children_in_tab_focus_order_iterable;
+use crate::repeater::repeater_automation_peer;
 use crate::repeater::transition_manager::{self, TransitionManager};
 use crate::repeater::viewport_manager_with_platform_features::{self as viewport_manager, ViewportManagerState};
 use crate::repeater::view_manager::{self, ViewManagerState};
@@ -210,6 +213,8 @@ pub(crate) struct ItemsRepeaterData {
     /// unload/reload that skipped an Unloaded.
     pub(crate) loaded_counter: u64,
     pub(crate) unloaded_counter: u64,
+    /// `ViewManager::m_phaser`: the pending x:Phase elements.
+    pub(crate) phaser: phaser::PhaserState,
 }
 
 thread_local! {
@@ -276,7 +281,21 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         transition: TransitionManager::default(),
         loaded_counter: 0,
         unloaded_counter: 0,
+        phaser: phaser::PhaserState::default(),
     });
+    // ItemsRepeater.cpp:34-36: AccessibilityView Raw, TabFocusNavigation Once, XY focus enabled.
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW),
+        Value::Enum(0),
+    );
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_UIELEMENT_TABFOCUSNAVIGATION),
+        Value::Enum(2),
+    );
+    let _ = object.set_value(
+        PropertyIndex(uno_meta::tables::PROP_UIELEMENT_XYFOCUSKEYBOARDNAVIGATION),
+        Value::Enum(1),
+    );
     // The `LayoutUpdated` subscription (ItemsRepeater.cpp:40). `OnLoaded`/`OnUnloaded`
     // (ItemsRepeater.cpp:38-39) are the live-tree enter/leave hooks below: subscribing them as
     // `Loaded`/`Unloaded` event handlers made an unpumped Unloaded raise retain the repeater.
@@ -302,6 +321,10 @@ pub(crate) static ITEMS_REPEATER_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(items_repeater_measure),
     arrange_override: Some(items_repeater_arrange),
     on_bring_into_view_requested: Some(items_repeater_bring_into_view_requested),
+    on_create_automation_peer: Some(repeater_automation_peer::on_create_automation_peer),
+    children_in_tab_focus_order: Some(
+        children_in_tab_focus_order_iterable::children_in_tab_focus_order,
+    ),
     ..ClassVTable::EMPTY
 };
 
@@ -376,6 +399,8 @@ fn items_repeater_drain_class_data(
         out.push(provider);
     }
     object.class_data_mut::<ItemsRepeaterData, _>(|data| {
+        data.phaser.pending.clear();
+        data.phaser.registered_for_callback = false;
         out.push(data.children.clone());
         out.extend(data.view.records.drain(..).map(|record| record.element));
         out.extend(data.deferred_changes.drain(..).map(|(view, _)| view));

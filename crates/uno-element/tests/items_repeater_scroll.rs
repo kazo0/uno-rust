@@ -286,3 +286,431 @@ fn scrolling_keeps_the_anchor_element_in_place_when_content_grows_above_it() {
         ScrollViewer::vertical_offset(&sv)
     );
 }
+
+// --- Task 2: ScrollHost, phasing, automation peer and tab order ---
+
+use std::any::Any;
+use std::rc::Rc;
+
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::repeater::{
+    DataTemplateComponent, ItemsRepeaterScrollHost, PHASE_REACHED_END, VirtualizingLayout,
+    VirtualizingLayoutContext, VirtualizingLayoutOverrides, set_data_template_component,
+};
+use uno_element::scrolling::IScrollAnchorProvider;
+use uno_element::{
+    FindNextElementOptions, FocusManager, FocusNavigationDirection, FocusState,
+};
+use uno_meta::tables::{
+    PROP_UIELEMENT_TABFOCUSNAVIGATION, TYPE_REPEATERAUTOMATIONPEER, TYPE_VIRTUALIZINGLAYOUT,
+};
+use uno_types::RectF;
+
+/// A test layout that realizes the items in the order stored in its context (then any
+/// remaining indices ascending), so the repeater's children order differs from data-index order.
+fn ordered_measure(
+    layout: &DependencyObject,
+    context: &Strong<DependencyObject>,
+    available: SizeF,
+) -> SizeF {
+    let order = VirtualizingLayout::ctx(layout)
+        .and_then(|ctx| ctx.downcast_ref::<Vec<i32>>().cloned())
+        .unwrap_or_default();
+    let count = VirtualizingLayoutContext::item_count(context);
+    for index in order.into_iter().chain(0..count) {
+        if let Some(element) = VirtualizingLayoutContext::get_or_create_element_at(context, index) {
+            UIElement::measure(
+                &element,
+                SizeF {
+                    width: available.width,
+                    height: 40.0,
+                },
+            );
+        }
+    }
+    SizeF {
+        width: available.width,
+        height: 40.0 * count as f32,
+    }
+}
+
+fn ordered_arrange(
+    _layout: &DependencyObject,
+    context: &Strong<DependencyObject>,
+    final_size: SizeF,
+) -> SizeF {
+    let count = VirtualizingLayoutContext::item_count(context);
+    for index in 0..count {
+        if let Some(element) = VirtualizingLayoutContext::get_or_create_element_at(context, index) {
+            UIElement::arrange(
+                &element,
+                RectF {
+                    x: 0.0,
+                    y: 40.0 * index as f32,
+                    width: final_size.width,
+                    height: 40.0,
+                },
+            );
+        }
+    }
+    final_size
+}
+
+static ORDERED_OVERRIDES: VirtualizingLayoutOverrides = VirtualizingLayoutOverrides {
+    measure_override: Some(ordered_measure),
+    arrange_override: Some(ordered_arrange),
+    ..VirtualizingLayoutOverrides::NONE
+};
+
+static ORDERED_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+    base: Some(VirtualizingLayout::class_vtable()),
+    overrides: Some(&ORDERED_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn ordered_layout(order: Vec<i32>) -> Strong<DependencyObject> {
+    let ctx: Rc<dyn Any> = Rc::new(order);
+    VirtualizingLayout::create_derived(TypeIndex(TYPE_VIRTUALIZINGLAYOUT), &ORDERED_VTABLE, Some(ctx))
+}
+
+/// An ElementFactory producing focusable `ContentControl`s (for tab order) or `TextBlock`s
+/// (for the automation peer test: TextBlock ships its peer, ContentControl has none yet).
+fn element_get(
+    factory: &DependencyObject,
+    data: &Value,
+    _parent: Option<&Strong<DependencyObject>>,
+) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
+    let text = ElementFactory::ctx(factory)
+        .and_then(|ctx| ctx.downcast_ref::<bool>().copied())
+        .unwrap_or(false);
+    let element = if text {
+        let block = uno_element::TextBlock::create();
+        let label = match data {
+            Value::I32(value) => format!("Item #{value}"),
+            _ => String::new(),
+        };
+        uno_element::TextBlock::set_text(&block, Value::Str(label.into())).expect("text");
+        block
+    } else {
+        let control = uno_element::ContentControl::create();
+        uno_element::ContentControl::set_content(&control, data.clone()).expect("content");
+        control
+    };
+    size(&element, 100.0, 40.0);
+    Ok(Some(element))
+}
+
+fn element_recycle(
+    _factory: &DependencyObject,
+    _element: &Strong<DependencyObject>,
+    _parent: Option<&Strong<DependencyObject>>,
+) -> Result<(), ElementFactoryError> {
+    Ok(())
+}
+
+static ELEMENT_FACTORY_OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
+    get_element_core: Some(element_get),
+    recycle_element_core: Some(element_recycle),
+};
+
+static ELEMENT_FACTORY_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+    base: Some(ElementFactory::class_vtable()),
+    overrides: Some(&ELEMENT_FACTORY_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn element_factory(text_blocks: bool) -> Strong<DependencyObject> {
+    let ctx: Rc<dyn Any> = Rc::new(text_blocks);
+    ElementFactory::create_derived(TypeIndex(TYPE_ELEMENTFACTORY), &ELEMENT_FACTORY_VTABLE, Some(ctx))
+}
+
+fn addr(element: &DependencyObject) -> usize {
+    element as *const DependencyObject as usize
+}
+
+#[test]
+fn tab_order_follows_data_index_when_children_are_realized_out_of_order() {
+    let collection = collection_of(3);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&element_factory(false))).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&ordered_layout(vec![1, 0, 2]))).expect("Layout");
+    // WinUI's ItemsRepeater ctor sets TabFocusNavigation = Once; the upstream focus test
+    // switches it to Local to walk every child.
+    set(&repeater, PROP_UIELEMENT_TABFOCUSNAVIGATION, Value::Enum(0));
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    root.set_content(&repeater);
+    idle(&root);
+
+    let item = |index: i32| ItemsRepeater::try_get_element(&repeater, index).expect("realised");
+    let (zero, one, two) = (item(0), item(1), item(2));
+    // Children were realized in order 1, 0, 2 (so the raw children order is not index order).
+    let children = ItemsRepeater::children(&repeater).expect("children");
+    let first_child = match uno_element::UIElementCollection::get_at(&children, 0).expect("child") {
+        Value::Object(child) => child,
+        _ => panic!("child is an object"),
+    };
+    assert!(first_child.ptr_eq(&one), "children order is the realization order");
+
+    let search = FindNextElementOptions::with_search_root(
+        root.content_root().root_visual().expect("root visual"),
+    );
+    UIElement::focus(&two, FocusState::Keyboard);
+    let next = FocusManager::find_next_element(FocusNavigationDirection::Next, Some(&search)).expect("next");
+    assert!(next.ptr_eq(&zero), "Tab from index 2 goes to index 0, not the next child");
+    UIElement::focus(&next, FocusState::Keyboard);
+    let next = FocusManager::find_next_element(FocusNavigationDirection::Next, Some(&search)).expect("next");
+    assert!(next.ptr_eq(&one), "Tab from index 0 goes to index 1");
+    UIElement::focus(&next, FocusState::Keyboard);
+    let next = FocusManager::find_next_element(FocusNavigationDirection::Next, Some(&search)).expect("next");
+    assert!(next.ptr_eq(&two), "Tab from index 1 goes to index 2");
+
+    UIElement::focus(&zero, FocusState::Keyboard);
+    let previous =
+        FocusManager::find_next_element(FocusNavigationDirection::Previous, Some(&search)).expect("previous");
+    assert!(previous.ptr_eq(&two), "Shift+Tab from index 0 wraps to index 2");
+}
+
+#[test]
+fn automation_peer_children_are_sorted_by_element_index() {
+    let collection = collection_of(3);
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&element_factory(true))).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&ordered_layout(vec![1, 0, 2]))).expect("Layout");
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    root.set_content(&repeater);
+    idle(&root);
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&repeater).expect("peer");
+    assert_eq!(peer.type_index(), TypeIndex(TYPE_REPEATERAUTOMATIONPEER));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 26, "Group");
+
+    let children = AutomationPeer::get_children(&peer).expect("children");
+    let owners: Vec<usize> = children
+        .iter()
+        .map(|child| {
+            let owner = FrameworkElementAutomationPeer::owner(child).expect("owner");
+            addr(&owner)
+        })
+        .collect();
+    let expected: Vec<usize> = (0..3)
+        .map(|index| addr(&ItemsRepeater::try_get_element(&repeater, index).expect("realised")))
+        .collect();
+    assert_eq!(owners, expected, "peer children are ordered by data index");
+}
+
+/// A `DataTemplateComponent` that records every `ProcessBindings` call and advances one phase
+/// per call until `num_phases - 1`.
+struct TestPhasing {
+    num_phases: i32,
+    calls: RefCell<Vec<(i32, i32)>>,
+}
+
+impl DataTemplateComponent for TestPhasing {
+    fn process_bindings(&self, item: &Value, _item_index: i32, phase: i32) -> i32 {
+        let data = match item {
+            Value::I32(value) => *value,
+            _ => -1,
+        };
+        self.calls.borrow_mut().push((data, phase));
+        if phase >= self.num_phases - 1 {
+            PHASE_REACHED_END
+        } else {
+            phase + 1
+        }
+    }
+
+    fn recycle(&self) {}
+}
+
+thread_local! {
+    static PHASING_COMPONENTS: RefCell<Vec<Rc<TestPhasing>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn phasing_factory(num_phases: i32) -> Strong<DependencyObject> {
+    fn get(
+        factory: &DependencyObject,
+        _data: &Value,
+        _parent: Option<&Strong<DependencyObject>>,
+    ) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
+        let num_phases = ElementFactory::ctx(factory)
+            .and_then(|ctx| ctx.downcast_ref::<i32>().copied())
+            .unwrap_or(1);
+        let border = Border::create();
+        size(&border, VIEWPORT_SIZE, ITEM_HEIGHT);
+        let component = Rc::new(TestPhasing {
+            num_phases,
+            calls: RefCell::new(Vec::new()),
+        });
+        PHASING_COMPONENTS.with(|components| components.borrow_mut().push(Rc::clone(&component)));
+        let _ = &component;
+        set_data_template_component(
+            &border,
+            Some(Rc::clone(&component) as Rc<dyn DataTemplateComponent>),
+        );
+        Ok(Some(border))
+    }
+    fn recycle(
+        _factory: &DependencyObject,
+        _element: &Strong<DependencyObject>,
+        _parent: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), ElementFactoryError> {
+        Ok(())
+    }
+    static OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
+        get_element_core: Some(get),
+        recycle_element_core: Some(recycle),
+    };
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+        base: Some(ElementFactory::class_vtable()),
+        overrides: Some(&OVERRIDES),
+        ..ClassVTable::EMPTY
+    };
+    PHASING_COMPONENTS.with(|components| components.borrow_mut().clear());
+    let ctx: Rc<dyn Any> = Rc::new(num_phases);
+    ElementFactory::create_derived(TypeIndex(TYPE_ELEMENTFACTORY), &VTABLE, Some(ctx))
+}
+
+#[test]
+fn phased_elements_prepare_over_several_frames_within_the_budget() {
+    const ITEMS: usize = 10;
+    const PHASES: i32 = 6;
+    let collection = collection_of(ITEMS);
+    let layout = StackLayout::create();
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&phasing_factory(PHASES))).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    let sv = vertical_scroll_viewer(VIEWPORT_SIZE, 1000.0, &repeater);
+    let root = load(&sv);
+
+    // Phase 0 ran when the elements were prepared.
+    let calls = |from: usize| -> Vec<(i32, i32)> {
+        PHASING_COMPONENTS.with(|components| {
+            components
+                .borrow()
+                .iter()
+                .flat_map(|component| component.calls.borrow()[from..].to_vec())
+                .collect()
+        })
+    };
+    let initial = calls(0);
+    for index in 0..ITEMS as i32 {
+        assert!(
+            initial.contains(&(index, 0)),
+            "phase 0 ran for item {index}: {initial:?}"
+        );
+    }
+
+    // Drain the phased work through prepare_frame: each frame has a 40 ms budget and 40 work
+    // items are charged 1 ms each, so 50 phase steps take at least two frames.
+    let mut frames = Vec::new();
+    let mut now_ns = 16_000_000;
+    for _ in 0..20 {
+        let before = PHASING_COMPONENTS.with(|components| {
+            components
+                .borrow()
+                .iter()
+                .map(|component| component.calls.borrow().len())
+                .sum::<usize>()
+        });
+        let needs_frame = uno_element::prepare_frame(&root.content_root(), now_ns).expect("frame");
+        let after = PHASING_COMPONENTS.with(|components| {
+            components
+                .borrow()
+                .iter()
+                .map(|component| component.calls.borrow().len())
+                .sum::<usize>()
+        });
+        frames.push(after - before);
+        now_ns += 16_000_000;
+        if !needs_frame {
+            break;
+        }
+    }
+    assert!(frames.len() >= 2, "phased work spans several frames: {frames:?}");
+    assert!(
+        frames.iter().all(|&count| count <= 40),
+        "each frame stays within the 40 ms budget: {frames:?}"
+    );
+
+    // Every item that stayed realized ran each phase in order (a discarded early element
+    // leaves a component with only phase 0).
+    let expected: Vec<i32> = (0..PHASES).collect();
+    let mut complete: Vec<i32> = PHASING_COMPONENTS.with(|components| {
+        components
+            .borrow()
+            .iter()
+            .filter_map(|component| {
+                let calls = component.calls.borrow();
+                let phases: Vec<i32> = calls.iter().map(|(_, phase)| *phase).collect();
+                (phases == expected).then(|| calls[0].0)
+            })
+            .collect()
+    });
+    complete.sort_unstable();
+    complete.dedup();
+    assert_eq!(
+        complete,
+        (0..ITEMS as i32).collect::<Vec<_>>(),
+        "every item ran phases 0..{PHASES} in order"
+    );
+}
+
+#[test]
+fn scroll_host_hosts_scroll_viewer_and_provides_anchoring() {
+    let collection = collection_of(1000);
+    let (factory, _state) = counting_factory();
+    let layout = StackLayout::create();
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(collection)).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    let sv = vertical_scroll_viewer(VIEWPORT_SIZE, VIEWPORT_SIZE, &repeater);
+    let host = ItemsRepeaterScrollHost::create();
+    size(&host, 300.0, 300.0);
+    set(&host, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&host, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    ItemsRepeaterScrollHost::set_scroll_viewer(&host, Some(&sv)).expect("ScrollViewer");
+    // Upstream uses HorizontalAnchorRatio for the vertical edge (`GetAnchorElement`).
+    ItemsRepeaterScrollHost::set_horizontal_anchor_ratio(&host, 0.5).expect("ratio");
+    let root = load(&host);
+
+    assert!(ItemsRepeaterScrollHost::scroll_viewer(&host).expect("hosted").ptr_eq(&sv));
+    assert_eq!(
+        UIElement::layout_slot(&sv).expect("arranged"),
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 300.0
+        },
+        "the host measures and arranges its ScrollViewer at its final size"
+    );
+
+    scroll_to(&root, &sv, 15_000.0);
+    for index in 148..=154 {
+        if let Some(element) = ItemsRepeater::try_get_element(&repeater, index) {
+            IScrollAnchorProvider::register_anchor_candidate(&host, &element);
+        }
+    }
+    let anchor = IScrollAnchorProvider::current_anchor(&host).expect("anchor");
+    let anchor_index = (0..1000)
+        .find(|&index| {
+            ItemsRepeater::try_get_element(&repeater, index).is_some_and(|e| e.ptr_eq(&anchor))
+        })
+        .expect("anchor is a realised element");
+    assert_eq!(anchor_index, 151, "the anchor is the element at the viewport centre");
+    assert!(
+        ItemsRepeaterScrollHost::current_anchor(&host).is_some_and(|a| a.ptr_eq(&anchor)),
+        "CurrentAnchor matches the provider's anchor"
+    );
+
+    IScrollAnchorProvider::unregister_anchor_candidate(&host, &anchor);
+    let next = IScrollAnchorProvider::current_anchor(&host).expect("next anchor");
+    assert!(!next.ptr_eq(&anchor), "an unregistered candidate is not selected");
+}

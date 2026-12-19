@@ -9,6 +9,8 @@
 
 use uno_props::ClassVTable;
 
+pub mod build_tree_scheduler;
+pub mod children_in_tab_focus_order_iterable;
 pub mod element_factory;
 pub mod element_manager;
 pub mod flow_layout;
@@ -26,6 +28,7 @@ pub mod items_repeater;
 pub mod items_repeater_element_clearing_event_args;
 pub mod items_repeater_element_index_changed_event_args;
 pub mod items_repeater_element_prepared_event_args;
+pub mod items_repeater_scroll_host;
 pub mod items_source_view;
 pub mod layout;
 pub mod layout_context;
@@ -37,9 +40,11 @@ pub(crate) mod layout_context_adapter;
 pub mod non_virtualizing_layout;
 pub mod non_virtualizing_layout_context;
 pub mod orientation_based_measures;
+pub mod phaser;
 pub mod recycle_pool;
 pub(crate) mod recycle_pool_factory;
 pub mod recycling_element_factory;
+pub mod repeater_automation_peer;
 pub mod repeater_layout_context;
 pub mod select_template_event_args;
 pub mod selected_items;
@@ -86,6 +91,11 @@ pub use item_collection_transition_provider::{
     ShouldAnimateCoreFn, StartTransitionsFn,
 };
 pub use items_repeater::ItemsRepeater;
+pub use items_repeater_scroll_host::ItemsRepeaterScrollHost;
+pub use phaser::{
+    DataTemplateComponent, PHASE_NOT_SPECIFIED, PHASE_REACHED_END, get_data_template_component,
+    set_data_template_component,
+};
 pub use items_repeater_element_clearing_event_args::ItemsRepeaterElementClearingEventArgs;
 pub use items_repeater_element_index_changed_event_args::ItemsRepeaterElementIndexChangedEventArgs;
 pub use items_repeater_element_prepared_event_args::ItemsRepeaterElementPreparedEventArgs;
@@ -136,8 +146,9 @@ pub use virtualizing_layout_context::{
 ///
 /// The internal `RepeaterLayoutContext`, `VirtualLayoutContextAdapter`, `LayoutContextAdapter`
 /// and `InspectingDataSource` borrow a public base `TypeIndex` and are not registered here.
-static REPEATER_VTABLES: [&ClassVTable; 32] = [
+static REPEATER_VTABLES: [&ClassVTable; 34] = [
     ItemsRepeater::class_vtable(),                              // 1004
+    repeater_automation_peer::class_vtable(),                   // 1005
     ElementFactory::class_vtable(),                             // 1006
     FlowLayout::class_vtable(),                                 // 1008
     FlowLayoutState::class_vtable(),                            // 1011
@@ -149,6 +160,7 @@ static REPEATER_VTABLES: [&ClassVTable; 32] = [
     ItemsRepeaterElementClearingEventArgs::class_vtable(),      // 1022
     ItemsRepeaterElementIndexChangedEventArgs::class_vtable(),  // 1023
     ItemsRepeaterElementPreparedEventArgs::class_vtable(),      // 1024
+    items_repeater_scroll_host::class_vtable(),                 // 1025
     ItemsSourceView::class_vtable(),               // 1026
     Layout::class_vtable(),                        // 1027
     LayoutContext::class_vtable(),                 // 1028

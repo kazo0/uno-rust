@@ -617,7 +617,7 @@ fn public_repeater_types_activate_by_name() {
         assert_eq!(object.type_index(), TypeIndex(expected), "{name}");
     }
     let vtables = uno_element::repeater::vtables();
-    assert_eq!(vtables.len(), 32);
+    assert_eq!(vtables.len(), 34);
     assert!(
         vtables
             .windows(2)

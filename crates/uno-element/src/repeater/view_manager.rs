@@ -180,6 +180,15 @@ fn items_source_view(repeater: &DependencyObject) -> Option<Strong<DependencyObj
 }
 
 /// `ViewManager::GetElement` (ViewManager.cpp:22-96).
+/// Sets `element`'s phasing phase in `repeater`'s view records (`VirtualizationInfo::Phase`).
+pub(crate) fn update_phase(repeater: &DependencyObject, element: &DependencyObject, phase: i32) {
+    with_repeater_data(repeater, |data| {
+        if let Some(info) = data.view.info_mut(element) {
+            info.set_phase(phase);
+        }
+    });
+}
+
 pub(crate) fn get_element(
     repeater: &Strong<DependencyObject>,
     index: i32,
@@ -345,8 +354,13 @@ fn get_element_from_element_factory(
     let element = element_from_factory(repeater, &data)?;
     let data_is_element = matches!(&data, Value::Object(object) if object.ptr_eq(&element));
 
+    // `GetDataTemplateComponent` (ViewManager.cpp:797-808): a template root with x:Bind /
+    // x:Phase runs phase 0 before DataContext is set and takes no DataContext.
+    let component = (!data_is_element)
+        .then(|| crate::repeater::phaser::get_data_template_component(&element))
+        .flatten();
     // The DataContext the element takes when it is not the item itself (:803-831).
-    let data_context = (!data_is_element && is_framework_element(&element)).then(|| match &data {
+    let data_context = (component.is_none() && !data_is_element && is_framework_element(&element)).then(|| match &data {
         Value::Object(object) if is_framework_element(object) => {
             match object.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)) {
                 Value::Null => data.clone(),
@@ -384,6 +398,12 @@ fn get_element_from_element_factory(
             }
         }
     });
+    if let Some(component) = &component {
+        // Clear out old data and run phase 0.
+        component.recycle();
+        let next_phase = component.process_bindings(&data, index, 0);
+        with_info(repeater, &element, |info| info.set_phase(next_phase));
+    }
     with_info(repeater, &element, |info| {
         info.set_must_clear_data_context(data_context.is_some());
     });
@@ -397,6 +417,9 @@ fn get_element_from_element_factory(
     }
     transition_manager::on_element_prepared(repeater, &element);
     on_element_prepared(repeater, &element, index);
+    if !data_is_element {
+        crate::repeater::phaser::phase_element(repeater, &element);
+    }
     with_repeater_data(repeater, |data| data.view.include_realized_index(index));
     Some(element)
 }
@@ -416,6 +439,7 @@ pub(crate) fn clear_element(
     if !cleared {
         clear_element_to_element_factory(repeater, element);
     }
+    crate::repeater::phaser::stop_phasing(repeater, element);
     with_repeater_data(repeater, |data| {
         let view = &mut data.view;
         let first = view.first_realized_element_index_held_by_layout;
