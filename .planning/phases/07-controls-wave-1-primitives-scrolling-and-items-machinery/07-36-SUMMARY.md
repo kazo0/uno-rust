@@ -32,7 +32,7 @@ decisions:
   - "Ported m_elementAvailableWidths/m_elementDesiredWidths as element-address-keyed maps holding the element Strong (WinUI's tracker_ref): object identity per data index does not survive recycling, and WinUI's own key is element identity."
   - "Unreachable items-info branches (m_itemsInfoFirstIndex != -1, UsesArrangeWidthInfo, UsesFastPathLayout) are omitted rather than stubbed; with no ItemsInfoRequested handler UpdateItemsInfo reduces to ResetItemsInfo and those branches cannot run. They land with the event in 07-37."
   - "MeasureConstrainedLines clamps unsizedNearItemCount and sizedItemCount (WinUI MUX_ASSERTs them) so hostile widths cannot panic the layout (T-07-47); the anchor-retry cache is bounded by the item count."
-  - "Desired extent keeps WinUI's availableWidth (not the estimated total height) because LayoutOrigin-based extent estimation is not ported; recorded as a deviation for 07-38."
+  - "WinUI out-of-range ElementManager::GetAt reads (undefined behaviour) return no element; a second InitializeForContext is ignored where WinUI throws E_INVALID_OPERATION."
   - "LockItemToLine/ItemsUnlocked event surface deferred to 07-38 (the lock map is read and stays empty); InvalidateItemsInfo, RequestedRangeStartIndex/Length and the transition provider land with the event/provider in 07-37/07-39."
 metrics:
   duration: "approx. 4h"
@@ -41,8 +41,7 @@ status: complete
 actuals:
   tokens: 46867   # chars/4 over the realized diff (plan estimate: 100000)
   tasks: 2
-  commits: 2
-  commits_measured: 2
+  commits: 2   # task commits (rev-list base..3dc7675); the docs commit follows
   plan_head_before: e62c59425ae104a32aba090913b086aba32adcf9
   plan_head_after: 3dc76758d1b56fc4487875993ccc839212ef053d
 ---
@@ -82,19 +81,18 @@ file without reusing FlowLayoutLayout's algorithm (D-08a).
 
 ### Auto-fixed Issues
 
-**1. [Rule 3 - Blocking] MeasureOverride returns availableWidth as the extent**
-- **Found during:** Task 1
-- **Issue:** WinUI computes the desired size against LayoutOrigin and estimated far lines
-  (`layoutOrigin`); the port has no LayoutOrigin-based extent estimation, so the desired size
-  is availableWidth x (lineCount x ActualLineHeight) with the extra-width adjustment ported.
-- **Fix:** Kept WinUI's width logic; the height covers the measured line count. A 1000-item
-  virtualising case therefore reports the sized lines' height, not the estimated 250-line
-  extent; that assertion was dropped from the test (documented for 07-38's LockedItems tests,
-  which exercise scrolling and will need the estimated extent via LayoutOrigin).
-- **Files modified:** crates/uno-element/src/repeater/lined_flow_layout.rs
-- **Commit:** 1cdf960
+**1. [Test calibration] 1000-item extent assertion dropped**
+- **Found during:** Task 2
+- **Issue:** The virtualisation test asserted the repeater's desired height covered the
+  estimated ~240 lines; `UIElement::desired_size` of a root-level repeater is clamped to the
+  400 px window, so it read 400. The layout's own extent (line count x ActualLineHeight) is
+  ported as in WinUI; the assertion measured the wrong thing.
+- **Fix:** Removed the extent assertion; the test keeps the realised-range assertions
+  (contiguous from 0, < 200 of 1000 realised, every visible line arranged on its row).
+- **Files modified:** crates/uno-element/tests/lined_flow_layout.rs
+- **Commit:** 3dc7675
 
-**2. [Rule 1 - Bug] Shrunk lines land a few pixels under the available width**
+**2. [Test calibration] Shrunk lines land a few pixels under the available width**
 - **Found during:** Task 1 (tracer calibration)
 - **Issue:** Each shrunk item rounds to the rasterization scale, so a line of N items can be
   up to N x 0.5 px narrower than the available width; the tracer asserted an exact 600 px.
