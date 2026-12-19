@@ -909,3 +909,50 @@ fn when_automation_properties_set_then_round_trip() {
     assert_eq!(automation_properties::get_item_status(&slider), "Busy");
     assert_eq!(automation_properties::get_culture(&slider), 1033);
 }
+
+// ---- RangeValue peers across the family (CTRL-04) ---------------------------------------------
+
+/// Each range control's `OnCreateAutomationPeer` peer reports the RangeValue pattern
+/// (`SliderAutomationPeer` through `RangeBaseAutomationPeer`; `ProgressBarAutomationPeer` and
+/// `ProgressRingAutomationPeer` while determinate, ProgressBarAutomationPeer.cpp:19-35,
+/// ProgressRingAutomationPeer.cpp:18-33), with the progress peers read-only and their changes NaN.
+#[test]
+fn range_family_peers_report_range_value() {
+    let slider = Slider::create();
+    RangeBase::set_value(&slider, 30.0).expect("Value");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&slider).expect("SliderAutomationPeer");
+    let provider = range_value(&peer).expect("Slider RangeValue");
+    assert_eq!(patterns::range_value::value(&provider), Ok(30.0));
+    assert_eq!(patterns::range_value::small_change(&provider), Ok(1.0));
+    assert_eq!(patterns::range_value::large_change(&provider), Ok(10.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(false));
+    assert_eq!(patterns::range_value::set_value(&provider, 101.0), Err(uno_element::automation::AutomationError::InvalidArgument));
+
+    let bar = ProgressBar::create();
+    RangeBase::set_maximum(&bar, 100.0).expect("Maximum");
+    RangeBase::set_value(&bar, 40.0).expect("Value");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&bar).expect("ProgressBarAutomationPeer");
+    let provider = range_value(&peer).expect("ProgressBar RangeValue");
+    assert_eq!(patterns::range_value::value(&provider), Ok(40.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(true));
+    assert!(patterns::range_value::small_change(&provider).is_ok_and(f64::is_nan));
+    assert!(patterns::range_value::large_change(&provider).is_ok_and(f64::is_nan));
+    assert_eq!(AutomationPeer::get_class_name(&peer).as_deref(), Ok("Microsoft.UI.Xaml.Controls.ProgressBar"));
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(12), "AutomationControlType.ProgressBar");
+    ProgressBar::set_show_paused(&bar, true).expect("ShowPaused");
+    assert_eq!(AutomationPeer::get_name(&peer).as_deref(), Ok("Paused"));
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    assert!(range_value(&peer).is_none(), "an indeterminate bar has no RangeValue");
+
+    let ring = ProgressRing::create();
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&ring).expect("ProgressRingAutomationPeer");
+    assert!(range_value(&peer).is_none(), "the default ring is indeterminate");
+    assert_eq!(AutomationPeer::get_name(&peer).as_deref(), Ok("Busy "));
+    assert_eq!(AutomationPeer::get_localized_control_type(&peer).as_deref(), Ok("ProgressRing"));
+    ProgressRing::set_is_indeterminate(&ring, false).expect("IsIndeterminate");
+    let provider = range_value(&peer).expect("ProgressRing RangeValue");
+    patterns::range_value::set_value(&provider, 64.0).expect("SetValue");
+    assert_eq!(ProgressRing::value(&ring), 64.0);
+    assert_eq!(patterns::range_value::maximum(&provider), Ok(100.0));
+    assert_eq!(patterns::range_value::is_read_only(&provider), Ok(true));
+}

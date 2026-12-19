@@ -1,0 +1,44 @@
+{
+  "blob": "ab3d40759d5f5ae522bd0d0ff91b8300d3ebfdc6",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ProgressRing.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs the ProgressRing LottiePlayer (AnimatedVisualPlayer, REND-05) and its generated ProgressRing visuals, which are not in milestone 1 (tracking/deviations/08-03-progress-ring-lottie.md)",
+      "name": "When_Background_Brush_Colour_Mutated"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: Uno-only check that a custom AnimatedVisuals.ProgressRingIndeterminate source keeps its colours; needs the Lottie source types (REND-05)",
+      "name": "When_Custom_Source_Keeps_Its_Colours"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs the ProgressRing LottiePlayer (AnimatedVisualPlayer, REND-05) and its generated ProgressRing visuals, which are not in milestone 1 (tracking/deviations/08-03-progress-ring-lottie.md)",
+      "name": "When_Foreground_Brush_Colour_Mutated"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs the ProgressRing LottiePlayer (AnimatedVisualPlayer, REND-05) and its generated ProgressRing visuals, which are not in milestone 1 (tracking/deviations/08-03-progress-ring-lottie.md)",
+      "name": "When_HalfProgress_IsIndeterminate_Toggle"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs the ProgressRing LottiePlayer (AnimatedVisualPlayer, REND-05) and its generated ProgressRing visuals, which are not in milestone 1 (tracking/deviations/08-03-progress-ring-lottie.md)",
+      "name": "When_NoProgress_IsIndeterminate_Toggle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Peer_ClassName_Is_Fully_Qualified"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ProgressRing_Collapsed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Sized_TemplateSettings_Follow_Width"
+    },
+    {
+      "disposition": "awaiting:v2:rend-05-lottie: needs the ProgressRing LottiePlayer (AnimatedVisualPlayer, REND-05) and its generated ProgressRing visuals, which are not in milestone 1 (tracking/deviations/08-03-progress-ring-lottie.md)",
+      "name": "When_Stretch_Fill"
+    }
+  ]
+}

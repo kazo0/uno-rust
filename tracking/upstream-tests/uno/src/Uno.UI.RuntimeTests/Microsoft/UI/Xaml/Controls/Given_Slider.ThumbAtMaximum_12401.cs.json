@@ -1,0 +1,12 @@
+{
+  "blob": "6e15f82aa1b1b119fb85b7cebbb6a9ba5b9737b4",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Slider.ThumbAtMaximum_12401.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Value_At_Maximum_One_Thumb_Reaches_End_12401"
+    }
+  ]
+}

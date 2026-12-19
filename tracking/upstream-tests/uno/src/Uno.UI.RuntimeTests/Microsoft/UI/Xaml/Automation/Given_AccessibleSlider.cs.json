@@ -1,0 +1,76 @@
+{
+  "blob": "b8595a18c539d8675bc2a311c91395d109820c3f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleSlider.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ArrowKey_Pressed_Then_Value_Changes"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM semantic DOM aria-level is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_AutomationLevel_Set_Then_Dom_AriaLevel_Is_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationProperties_Set_Then_RoundTrip"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM semantic DOM aria-busy/lang is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_ItemStatus_And_Culture_Set_Then_Dom_AriaBusy_And_Lang_Are_Set"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Created_Then_Has_Slider_ControlType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Focused_Then_Value_MinMax_Exposed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Has_AutomationName_Then_Name_Is_Exposed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Has_Custom_Range_Then_Values_Are_Correct"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Is_Disabled_Then_IsReadOnly"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM semantic DOM aria-orientation is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Is_Vertical_Then_Dom_AriaOrientation_Is_Vertical"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM AriaMapper role mapping is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Mapped_Then_AriaRole_Is_Slider"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM AriaMapper pattern capabilities is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Mapped_Then_PatternCapabilities_CanRangeValue_Is_True"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM AriaMapper semantic element type is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Mapped_Then_SemanticElementType_Is_Slider"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: mobile native range details (Skia Android/iOS accessibility bridge) is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_On_Mobile_Then_Native_Range_Details_Match_Provider"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM semantic DOM input[type=range] aria-valuenow/min/max is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Then_Dom_ValueNow_Min_Max_Are_Set"
+    },
+    {
+      "disposition": "awaiting:v2:a11y-03-platform-bridge: host-bridge accessibility row: WASM semantic DOM aria-valuenow live sync is not ported (the managed SliderAutomationPeer RangeValue side is covered by the ported Given_AccessibleSlider rows)",
+      "name": "When_Slider_Value_Changes_Then_Dom_ValueNow_Live_Syncs"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Changes_Then_AriaValueNow_Updates"
+    }
+  ]
+}

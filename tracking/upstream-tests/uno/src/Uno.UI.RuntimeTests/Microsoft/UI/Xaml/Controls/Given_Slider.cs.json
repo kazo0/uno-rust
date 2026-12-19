@@ -1,0 +1,36 @@
+{
+  "blob": "8f51a2df26a0c0ce99aeda958c73b1ecff5e7a52",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Slider.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Reloaded_With_Value_Binding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Constrained_Horizontal"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Constrained_Vertical"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Dragged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Slider_Pressed_With_RenderTransform"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_At_Maximum"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Value_Decimal"
+    }
+  ]
+}

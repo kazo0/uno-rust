@@ -1,0 +1,40 @@
+{
+  "blob": "6bc1e9cc0e8cd9fad897320650c2fe7447ef6fe6",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ProgressBar.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "ProgressBarLayoutUpdate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_SetValue_Then_Value_Updated"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_BorderThickness_Then_Determinate_Indicator_Fits_Inside_Border"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_BorderThickness_Then_Indeterminate_Indicators_Use_Inner_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_CustomTemplate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_DefaultProgressBarStyle_Then_Default_Template_Applies"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indeterminate_And_Paused_Or_Error_Then_Second_Indicator_Spans_Full_Width"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indeterminate_Collapsed_Then_Determinate_State"
+    }
+  ]
+}
