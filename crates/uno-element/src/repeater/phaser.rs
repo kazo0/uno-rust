@@ -241,6 +241,20 @@ fn sort_elements(repeater: &DependencyObject, visible_window: RectF, pending: &m
     });
 }
 
+/// Writes the callback's remaining elements back into the repeater's pending list. Merges
+/// rather than overwrites: `process_bindings` and `measure` may have phased new elements into
+/// `queued` while the callback ran (WinUI mutates `m_pendingElements` in place). Those newly
+/// queued entries stay first; an element queued again is not kept twice.
+fn merge_pending(queued: &mut Vec<Weak<DependencyObject>>, remaining: &[Strong<DependencyObject>]) {
+    let added: Vec<Strong<DependencyObject>> = queued.iter().filter_map(|element| element.upgrade()).collect();
+    queued.extend(
+        remaining
+            .iter()
+            .filter(|element| !added.iter().any(|queued| queued.ptr_eq(element)))
+            .map(|element| element.downgrade()),
+    );
+}
+
 /// `Phaser::DoPhasedWorkCallback` (`Phaser.cpp:97-172`).
 fn do_phased_work_callback(repeater: &Strong<DependencyObject>) {
     mark_callback_received(repeater);
@@ -348,11 +362,27 @@ fn do_phased_work_callback(repeater: &Strong<DependencyObject>) {
         }
     }
 
-    with_repeater_data(repeater, |data| {
-        data.phaser.pending = pending.into_iter().map(|element| element.downgrade()).collect();
-    });
+    with_repeater_data(repeater, |data| merge_pending(&mut data.phaser.pending, &pending));
     let has_pending = with_repeater_data(repeater, |data| !data.phaser.pending.is_empty()).unwrap_or(false);
     if has_pending {
         register_for_callback(repeater);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::border::Border;
+
+    /// WR-03 regression: elements phased while the callback ran survive the write-back.
+    #[test]
+    fn merge_pending_keeps_elements_queued_during_the_callback() {
+        let (a, b, c) = (Border::create(), Border::create(), Border::create());
+        // `c` was phased by `process_bindings`/`measure` mid-callback; `b` was re-phased.
+        let mut queued = vec![c.downgrade(), b.downgrade()];
+        merge_pending(&mut queued, &[a.clone(), b.clone()]);
+        let merged: Vec<Strong<DependencyObject>> = queued.iter().filter_map(|element| element.upgrade()).collect();
+        assert_eq!(merged.len(), 3, "nothing lost, nothing duplicated");
+        assert!(merged[0].ptr_eq(&c) && merged[1].ptr_eq(&b) && merged[2].ptr_eq(&a));
     }
 }
