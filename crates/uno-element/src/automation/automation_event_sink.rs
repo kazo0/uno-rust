@@ -27,6 +27,7 @@ type Peer = Strong<DependencyObject>;
 pub const EVENT_INVOKE_PATTERN_ON_INVOKED: i64 = 5;
 pub const EVENT_PROPERTY_CHANGED: i64 = 13;
 pub const EVENT_STRUCTURE_CHANGED: i64 = 14;
+pub const EVENT_LAYOUT_INVALIDATED: i64 = 29;
 
 /// `AutomationStructureChangeType` values.
 pub const STRUCTURE_CHILD_ADDED: i64 = 0;

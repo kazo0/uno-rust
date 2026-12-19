@@ -221,7 +221,17 @@ impl TextBoxSelectionChangingEventArgs {
 
 /// `Microsoft.UI.Xaml.Controls.TextChangedEventArgs` payload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TextChangedEventArgs;
+pub struct TextChangedEventArgs {
+    is_user_modifying_text: bool,
+}
+
+impl TextChangedEventArgs {
+    /// `IsUserModifyingText`: true when the change came from user editing (typing, key
+    /// commands, paste, IME commit) rather than a programmatic `Text` write.
+    pub fn is_user_modifying_text(&self) -> bool {
+        self.is_user_modifying_text
+    }
+}
 
 /// `Microsoft.UI.Xaml.Controls.TextControlPasteEventArgs` payload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -514,7 +524,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
                 data.model.set_text(&new_text, accepts, max);
                 data.pending_high = None;
             });
-            raise_text_events(&text_box, true);
+            raise_text_events(&text_box, true, false);
             text_box_automation_peer::raise_value_changed(&text_box, &change.old_value, &change.new_value);
             let _ = old_text;
             sync_selection_dps(&text_box);
@@ -660,7 +670,11 @@ fn raise_before_text_changing(text_box: &DependencyObject, new_text: &str) -> bo
         .is_some_and(TextBoxBeforeTextChangingEventArgs::cancel)
 }
 
-fn raise_text_events(text_box: &Strong<DependencyObject>, is_content_changing: bool) {
+fn raise_text_events(
+    text_box: &Strong<DependencyObject>,
+    is_content_changing: bool,
+    is_user_modifying_text: bool,
+) {
     let mut args = RoutedEventArgs::new();
     args.set_payload(TextBoxTextChangingEventArgs {
         is_content_changing,
@@ -669,7 +683,9 @@ fn raise_text_events(text_box: &Strong<DependencyObject>, is_content_changing: b
 
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(text_box.clone()));
-    args.set_payload(TextChangedEventArgs);
+    args.set_payload(TextChangedEventArgs {
+        is_user_modifying_text,
+    });
     crate::event_manager::raise_routed_event(text_box, EventIndex(EVENT_TEXTBOX_TEXTCHANGED), &mut args);
 }
 
@@ -768,7 +784,7 @@ fn apply_model_op(
             Value::Str(new_text.as_str().into()),
         );
         with_data(text_box, |data| data.syncing = false);
-        raise_text_events(text_box, true);
+        raise_text_events(text_box, true, true);
         text_box_automation_peer::raise_value_changed(
             text_box,
             &Value::Str(old_text.as_str().into()),

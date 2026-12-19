@@ -1160,3 +1160,1070 @@ fn combo_box_selection_updates_content_presenter_and_text() {
     assert_eq!(ComboBox::selection_box_item(&combo), text("Two"));
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// AutoSuggestBox (08-10): embedded TextBox, in-window suggestion list, events, peer, contract.
+// ---------------------------------------------------------------------------------------------
+
+mod auto_suggest_box {
+    use super::*;
+    use uno_element::automation::uia_pattern_provider::{
+        self as patterns, PATTERN_INVOKE, PATTERN_VALUE,
+    };
+    use uno_element::automation::AutomationPeer;
+    use uno_element::dropdowns::auto_suggest_box::{
+        AutoSuggestBox, AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE,
+        AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN,
+        AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT, AutoSuggestBoxQuerySubmittedEventArgs,
+        AutoSuggestBoxSuggestionChosenEventArgs, AutoSuggestBoxTextChangedEventArgs,
+    };
+    use uno_appmodel::clipboard::Clipboard;
+    use uno_appmodel::data_package::DataPackage;
+    use uno_element::automation::automation_event_sink::{
+        AutomationEventSinkFns, EVENT_LAYOUT_INVALIDATED, register_automation_event_sink,
+        unregister_automation_event_sink,
+    };
+    use uno_element::selectors::list_view::ListView;
+    use uno_element::selectors::selector;
+    use uno_element::text_editing::TextBox;
+    use uno_element::ItemCollection;
+    use uno_meta::tables::{
+        EVENT_AUTOSUGGESTBOX_QUERYSUBMITTED, EVENT_AUTOSUGGESTBOX_SUGGESTIONCHOSEN,
+        EVENT_AUTOSUGGESTBOX_TEXTCHANGED, EVENT_UIELEMENT_KEYDOWN,
+        PROP_AUTOSUGGESTBOX_MAXSUGGESTIONLISTHEIGHT, PROP_ITEMSCONTROL_DISPLAYMEMBERPATH,
+        PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE, PROP_ITEMSCONTROL_ITEMTEMPLATE,
+        PROP_LISTVIEWBASE_ISITEMCLICKENABLED, PROP_TEXTBLOCK_TEXT, TYPE_AUTOSUGGESTBOX,
+        TYPE_LISTVIEW, TYPE_LISTVIEWITEM, TYPE_TEXTBOX,
+    };
+
+    /// The embedded TextBox's template (the parts 08-04's TextBox looks up).
+    fn asb_text_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Grid::create();
+        let content = ContentPresenter::create();
+        cx.register_name("ContentElement", &content).expect("ContentElement");
+        let placeholder = TextBlock::create();
+        cx.register_name("PlaceholderTextContentPresenter", &placeholder)
+            .expect("PlaceholderTextContentPresenter");
+        let delete = Button::create();
+        cx.register_name("DeleteButton", &delete).expect("DeleteButton");
+        for child in [&content, &placeholder, &delete] {
+            support::append_child(&root, child);
+        }
+        let common = VisualStateGroup::create_named("CommonStates");
+        for name in ["Normal", "PointerOver", "Focused", "Disabled"] {
+            VisualStateGroup::add_state(&common, &VisualState::create_named(name)).expect(name);
+        }
+        let buttons = VisualStateGroup::create_named("ButtonStates");
+        for name in ["ButtonVisible", "ButtonCollapsed"] {
+            VisualStateGroup::add_state(&buttons, &VisualState::create_named(name)).expect(name);
+        }
+        VisualStateManager::set_visual_state_groups(&root, &[common, buttons]).expect("groups");
+        root
+    }
+
+    /// The suggestions ListView's template: an ItemsPresenter that attaches the ListView's
+    /// virtualising ItemsStackPanel.
+    fn asb_list_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Grid::create();
+        let presenter = ItemsPresenter::create();
+        cx.register_name("ItemsPresenter", &presenter).expect("ItemsPresenter");
+        support::append_child(&root, &presenter);
+        root
+    }
+
+    /// A ListViewItem template: a 20px Border with a ContentPresenter.
+    fn asb_item_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        support::set_f64(&root, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+        cx.register_name("LayoutRoot", &root).expect("LayoutRoot");
+        let presenter = ContentPresenter::create();
+        cx.register_name("ContentPresenter", &presenter).expect("ContentPresenter");
+        Border::set_child(&root, Some(&presenter)).expect("child");
+        root
+    }
+
+    /// The Fluent AutoSuggestBox template shape: `LayoutRoot` Grid holding the `TextBox`, and
+    /// the `SuggestionsPopup` → `SuggestionsContainer` Border → `SuggestionsList` ListView.
+    fn asb_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Grid::create();
+        cx.register_name("LayoutRoot", &root).expect("LayoutRoot");
+
+        let text_box = TextBox::create();
+        let tb_template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_TEXTBOX),
+            TemplateFactory::new(asb_text_box_template),
+        );
+        Control::set_template(&text_box, Some(&tb_template)).expect("TextBox template");
+        cx.register_name("TextBox", &text_box).expect("TextBox");
+        support::append_child(&root, &text_box);
+
+        let list = ListView::create();
+        let list_template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_LISTVIEW),
+            TemplateFactory::new(asb_list_template),
+        );
+        Control::set_template(&list, Some(&list_template)).expect("ListView template");
+        let style = item_style(TypeIndex(TYPE_LISTVIEWITEM), asb_item_template);
+        ItemsControl::set_item_container_style(&list, Some(&style)).expect("ItemContainerStyle");
+        // The Fluent template binds these three properties from the AutoSuggestBox to the
+        // SuggestionsList; the code-built template mirrors that.
+        if let Some(parent) = cx.templated_parent() {
+            if let Value::Object(style) =
+                parent.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE))
+            {
+                ItemsControl::set_item_container_style(&list, Some(&style))
+                    .expect("ItemContainerStyle");
+            }
+            if let Value::Object(template) =
+                parent.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMTEMPLATE))
+            {
+                ItemsControl::set_item_template(&list, Some(&template)).expect("ItemTemplate");
+            }
+            if let Value::Str(path) = parent.get_value(PropertyIndex(PROP_ITEMSCONTROL_DISPLAYMEMBERPATH)) {
+                let _ = ItemsControl::set_display_member_path(&list, &path);
+            }
+        }
+        list.set_value(PropertyIndex(PROP_LISTVIEWBASE_ISITEMCLICKENABLED), Value::Bool(true))
+            .expect("IsItemClickEnabled");
+        cx.register_name("SuggestionsList", &list).expect("SuggestionsList");
+
+        let container = Border::create();
+        cx.register_name("SuggestionsContainer", &container).expect("SuggestionsContainer");
+        Border::set_child(&container, Some(&list)).expect("SuggestionsContainer child");
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(&container)).expect("Popup child");
+        cx.register_name("SuggestionsPopup", &popup).expect("SuggestionsPopup");
+        support::append_child(&root, &popup);
+        root
+    }
+
+    /// An AutoSuggestBox with the code-built Fluent-shaped template and inline items.
+    fn asb_new(items: &[&str]) -> Strong<DependencyObject> {
+        let asb = AutoSuggestBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_AUTOSUGGESTBOX),
+            TemplateFactory::new(asb_template),
+        );
+        Control::set_template(&asb, Some(&template)).expect("template");
+        for item in items {
+            ItemCollection::append(&ItemsControl::items(&asb), text(item));
+        }
+        set_size(&asb, 200.0, 32.0);
+        set_top_left(&asb);
+        asb
+    }
+
+    fn asb_load(asb: &Strong<DependencyObject>) -> TestRoot {
+        let root = window();
+        root.set_content(asb);
+        root.layout().expect("layout");
+        root
+    }
+
+    fn asb_text_box(asb: &DependencyObject) -> Strong<DependencyObject> {
+        Control::get_template_child(asb, "TextBox").expect("TextBox part")
+    }
+
+    fn asb_list(asb: &DependencyObject) -> Strong<DependencyObject> {
+        Control::get_template_child(asb, "SuggestionsList").expect("SuggestionsList part")
+    }
+
+    fn asb_popup(asb: &DependencyObject) -> Strong<DependencyObject> {
+        Control::get_template_child(asb, "SuggestionsPopup").expect("SuggestionsPopup part")
+    }
+
+    fn asb_focus(asb: &DependencyObject) {
+        let text_box = asb_text_box(asb);
+        assert!(UIElement::focus(&text_box, FocusState::Programmatic));
+    }
+
+    thread_local! {
+        static TEXT_CHANGES: RefCell<Vec<(i64, String)>> = const { RefCell::new(Vec::new()) };
+        static SUGGESTION_CHOSEN: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+        static QUERY_SUBMITTED: RefCell<Vec<(Value, String)>> = const { RefCell::new(Vec::new()) };
+        static KEY_HANDLED: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn clear_logs() {
+        TEXT_CHANGES.with(|log| log.borrow_mut().clear());
+        SUGGESTION_CHOSEN.with(|log| log.borrow_mut().clear());
+        QUERY_SUBMITTED.with(|log| log.borrow_mut().clear());
+        KEY_HANDLED.with(|log| log.borrow_mut().clear());
+    }
+
+    fn text_changes() -> Vec<(i64, String)> {
+        TEXT_CHANGES.with(|log| log.borrow().clone())
+    }
+
+    fn suggestion_chosen() -> Vec<Value> {
+        SUGGESTION_CHOSEN.with(|log| log.borrow().clone())
+    }
+
+    fn query_submitted() -> Vec<(Value, String)> {
+        QUERY_SUBMITTED.with(|log| log.borrow().clone())
+    }
+
+    fn key_handled() -> Vec<bool> {
+        KEY_HANDLED.with(|log| log.borrow().clone())
+    }
+
+    extern "C" fn record_text_changed(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(event_args) = args.payload::<AutoSuggestBoxTextChangedEventArgs>() {
+            TEXT_CHANGES.with(|log| {
+                log.borrow_mut()
+                    .push((event_args.reason(), AutoSuggestBox::text(_sender)))
+            });
+        }
+    }
+
+    extern "C" fn record_suggestion_chosen(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(event_args) = args.payload::<AutoSuggestBoxSuggestionChosenEventArgs>() {
+            SUGGESTION_CHOSEN.with(|log| log.borrow_mut().push(event_args.selected_item()));
+        }
+    }
+
+    extern "C" fn record_query_submitted(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        if let Some(event_args) = args.payload::<AutoSuggestBoxQuerySubmittedEventArgs>() {
+            QUERY_SUBMITTED.with(|log| {
+                log.borrow_mut().push((
+                    event_args.chosen_suggestion(),
+                    event_args.query_text().to_owned(),
+                ))
+            });
+        }
+    }
+
+    extern "C" fn record_key_handled(
+        _ctx: *mut c_void,
+        _sender: &DependencyObject,
+        args: &mut RoutedEventArgs,
+    ) {
+        KEY_HANDLED.with(|log| log.borrow_mut().push(args.handled()));
+    }
+
+    fn watch_asb(asb: &Strong<DependencyObject>) {
+        watch(asb, EVENT_AUTOSUGGESTBOX_TEXTCHANGED, record_text_changed);
+        watch(asb, EVENT_AUTOSUGGESTBOX_SUGGESTIONCHOSEN, record_suggestion_chosen);
+        watch(asb, EVENT_AUTOSUGGESTBOX_QUERYSUBMITTED, record_query_submitted);
+    }
+
+    // ---- Tracer (Task 1): AutoSuggestBox end to end ----
+
+    #[test]
+    fn auto_suggest_box_edits_through_its_text_box_shows_and_selects_suggestions_and_raises_events() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        clear_logs();
+        watch_asb(&asb);
+
+        // Text mirrors into the embedded TextBox as a programmatic change.
+        AutoSuggestBox::set_text(&asb, "New text..").expect("Text");
+        assert_eq!(TextBox::text(&text_box), "New text..");
+        assert_eq!(
+            text_changes(),
+            vec![(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE, "New text..".to_owned())]
+        );
+
+        // Typing in the embedded TextBox raises UserInput and opens the suggestion list.
+        clear_logs();
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert_eq!(TextBox::text(&text_box), "New text..a");
+        assert_eq!(AutoSuggestBox::text(&asb), "New text..a");
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT)
+        );
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "typing opens the suggestion list");
+        let popup = asb_popup(&asb);
+        assert!(Popup::is_open(&popup), "the template Popup opened in-window");
+        let list = asb_list(&asb);
+        assert_eq!(ItemCollection::size(&ItemsControl::items(&list)), 3, "the suggestions mirror Items");
+
+        // Choosing a suggestion updates Text with reason SuggestionChosen and raises SuggestionChosen.
+        clear_logs();
+        AutoSuggestBox::choose_item(&asb, text("abc"));
+        assert_eq!(TextBox::text(&text_box), "abc");
+        assert_eq!(AutoSuggestBox::text(&asb), "abc");
+        assert_eq!(suggestion_chosen(), vec![text("abc")]);
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN)
+        );
+
+        // Enter submits the query with the selected suggestion and closes the list.
+        clear_logs();
+        selector::set_selected_index(&list, 1).expect("SelectedIndex");
+        asb_focus(&asb);
+        press_key(&root, VK_ENTER, 0);
+        assert_eq!(
+            query_submitted(),
+            vec![(text("abc"), "abc".to_owned())],
+            "Enter submits the selected suggestion"
+        );
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "submitting closes the list");
+        assert!(!Popup::is_open(&popup), "the Popup closed");
+    }
+
+    #[test]
+    fn auto_suggest_box_automation_peer_reports_value_and_invoke() {
+        let asb = asb_new(&["ab", "abc"]);
+        let _root = asb_load(&asb);
+        AutoSuggestBox::set_text(&asb, "ab").expect("Text");
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&asb).expect("peer");
+        assert_eq!(AutomationPeer::get_class_name(&peer), Ok("AutoSuggestBox".to_owned()));
+        assert_eq!(
+            AutomationPeer::get_automation_control_type(&peer),
+            Ok(26),
+            "AutomationControlType.Group"
+        );
+
+        let value_provider = AutomationPeer::get_pattern(&peer, PATTERN_VALUE)
+            .expect("GetPattern")
+            .expect("Value pattern");
+        assert_eq!(patterns::value::value(&value_provider), Ok("ab".to_owned()));
+        patterns::value::set_value(&value_provider, "typed").expect("SetValue");
+        assert_eq!(AutoSuggestBox::text(&asb), "typed");
+        assert_eq!(TextBox::text(&asb_text_box(&asb)), "typed");
+
+        clear_logs();
+        watch_asb(&asb);
+        let invoke_provider = AutomationPeer::get_pattern(&peer, PATTERN_INVOKE)
+            .expect("GetPattern")
+            .expect("Invoke pattern");
+        patterns::invoke::invoke(&invoke_provider).expect("Invoke");
+        assert_eq!(
+            query_submitted(),
+            vec![(Value::Null, "typed".to_owned())],
+            "Invoke submits the current text"
+        );
+    }
+
+    #[test]
+    fn auto_suggest_box_suggestion_list_light_dismisses_on_focus_loss() {
+        let asb = asb_new(&["ab", "abc"]);
+        let button = Button::create();
+        let root = window();
+        let panel = StackPanel::create();
+        support::append_child(&panel, &asb);
+        support::append_child(&panel, &button);
+        root.set_content(&panel);
+        root.layout().expect("layout");
+
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "focused user input opens the list");
+
+        assert!(UIElement::focus(&button, FocusState::Programmatic));
+        assert!(
+            !AutoSuggestBox::is_suggestion_list_open(&asb),
+            "focus loss closes the suggestion list"
+        );
+    }
+
+    // ---- Ported rows: Given_AutoSuggestBox.cs (Task 1) ----
+
+    #[test]
+    fn when_text_changed_should_reflect_in_data_template_text_box() {
+        let asb = asb_new(&[]);
+        AutoSuggestBox::set_text(&asb, "New text..").expect("Text");
+        let _root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        assert_eq!(TextBox::text(&text_box), "New text..");
+    }
+
+    #[test]
+    fn when_text_changed_and_not_focused_should_not_open_suggestion_list() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let _root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        assert!(UIElement::focus_state(&text_box) == FocusState::Unfocused, "not focused");
+        AutoSuggestBox::set_text(&asb, "a").expect("Text");
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb));
+    }
+
+    #[test]
+    fn when_text_changed_and_focused_should_open_suggestion_list() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        asb_focus(&asb);
+        assert!(UIElement::focus_state(&text_box) != FocusState::Unfocused, "the TextBox is focused");
+        // The port follows WinUI's visibility rule: a user edit opens the list (a programmatic
+        // Text write does not; see auto_suggest_box_programmatic_text_change_does_not_reopen_list).
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+    }
+
+    #[test]
+    fn when_text_changed_user_input() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        type_text(&root, "something");
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT)
+        );
+        assert_eq!(AutoSuggestBox::text(&asb), "something");
+    }
+
+    #[test]
+    fn when_text_changed_programmatic() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let _root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        let _ = TextBox::set_text(&text_box, "stuff");
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE)
+        );
+        assert_eq!(AutoSuggestBox::text(&asb), "stuff");
+    }
+
+    #[test]
+    fn when_text_changed_suggestion_chosen() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let _root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        AutoSuggestBox::choose_item(&asb, text("ab"));
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN)
+        );
+    }
+
+    #[test]
+    fn when_choose_selection() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        let list = asb_list(&asb);
+        selector::set_selected_index(&list, 0).expect("SelectedIndex");
+        press_key(&root, VK_ENTER, 0);
+        let submitted = query_submitted();
+        assert_eq!(submitted.len(), 1);
+        assert_eq!(submitted[0].0, text("ab"), "QuerySubmitted carries the chosen suggestion");
+    }
+
+    #[test]
+    fn when_selecting_suggest_with_up_down_key() {
+        let asb = asb_new(&["a1", "a2"]);
+        let root = asb_load(&asb);
+        let text_box = asb_text_box(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "a1");
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "a2");
+        press_key(&root, VK_UP, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "a1");
+        press_key(&root, VK_UP, 0);
+        assert_eq!(TextBox::text(&text_box), "a", "wrapping past the first item restores the typed text");
+    }
+
+    // ---- Task 2: suggestion display, automation, virtualisation and ported rows ----
+
+    fn items_source(values: &[String]) -> Strong<DependencyObject> {
+        let source = ItemCollection::create();
+        for value in values {
+            ItemCollection::append(&source, text(value));
+        }
+        source
+    }
+
+    fn asb_with_items_source(values: &[String]) -> (TestRoot, Strong<DependencyObject>) {
+        let asb = asb_new(&[]);
+        ItemsControl::set_items_source(&asb, Value::Object(items_source(values))).expect("ItemsSource");
+        let root = asb_load(&asb);
+        (root, asb)
+    }
+
+    #[test]
+    fn auto_suggest_box_text_member_path_extracts_object_member() {
+        let asb = asb_new(&[]);
+        let item = TextBlock::create();
+        item.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), text("Alpha")).expect("Text");
+        ItemCollection::append(&ItemsControl::items(&asb), Value::Object(item.clone()));
+        AutoSuggestBox::set_text_member_path(&asb, "Text").expect("TextMemberPath");
+        let _root = asb_load(&asb);
+        assert_eq!(AutoSuggestBox::text_member_path(&asb), "Text");
+        AutoSuggestBox::choose_item(&asb, Value::Object(item));
+        assert_eq!(AutoSuggestBox::text(&asb), "Alpha", "TextMemberPath extracts the member");
+        assert_eq!(TextBox::text(&asb_text_box(&asb)), "Alpha");
+    }
+
+    #[test]
+    fn auto_suggest_box_update_text_on_select_false_leaves_text() {
+        let asb = asb_new(&["ab", "abc"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        AutoSuggestBox::set_update_text_on_select(&asb, false).expect("UpdateTextOnSelect");
+        assert!(!AutoSuggestBox::update_text_on_select(&asb));
+        clear_logs();
+        watch_asb(&asb);
+        AutoSuggestBox::choose_item(&asb, text("abc"));
+        assert_eq!(AutoSuggestBox::text(&asb), "a", "Text is left alone when UpdateTextOnSelect is false");
+        assert_eq!(suggestion_chosen(), vec![text("abc")], "SuggestionChosen still fires");
+        assert!(
+            text_changes().is_empty(),
+            "no TextChanged is raised when the text did not change"
+        );
+    }
+
+    #[test]
+    fn auto_suggest_box_max_suggestion_list_height_clamps_popup() {
+        let items: Vec<String> = (0..20).map(|index| format!("a{index}")).collect();
+        let (root, asb) = asb_with_items_source(&items);
+        AutoSuggestBox::set_max_suggestion_list_height(&asb, 60.0).expect("MaxSuggestionListHeight");
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        let container = Control::get_template_child(&asb, "SuggestionsContainer").expect("SuggestionsContainer");
+        assert_eq!(
+            container.get_value(PropertyIndex(PROP_AUTOSUGGESTBOX_MAXSUGGESTIONLISTHEIGHT)),
+            Value::Null,
+            "the property lives on the AutoSuggestBox, not the container"
+        );
+        assert_eq!(
+            container.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MAXHEIGHT)),
+            Value::F64(60.0),
+            "MaxSuggestionListHeight clamps the suggestions container"
+        );
+        let height = UIElement::render_size(&container).height;
+        assert!(height > 0.0 && height <= 60.5, "the popup child is at most 60px tall (got {height})");
+    }
+
+    #[test]
+    fn auto_suggest_box_is_suggestion_list_open_follows_focus_text_and_items() {
+        let asb = asb_new(&[]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "no items keeps the list closed");
+
+        ItemCollection::append(&ItemsControl::items(&asb), text("ab"));
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "items while focused open the list");
+
+        ItemCollection::clear(&ItemsControl::items(&asb));
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "clearing the items closes the list");
+
+        ItemCollection::append(&ItemsControl::items(&asb), text("ab"));
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        let button = Button::create();
+        let panel = StackPanel::create();
+        support::append_child(&panel, &asb);
+        support::append_child(&panel, &button);
+        root.set_content(&panel);
+        root.layout().expect("layout");
+        assert!(UIElement::focus(&button, FocusState::Programmatic));
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "focus loss closes the list");
+    }
+
+    #[test]
+    fn auto_suggest_box_empty_items_source_keeps_list_closed() {
+        let asb = asb_new(&[]);
+        ItemsControl::set_items_source(&asb, Value::Object(ItemCollection::create())).expect("ItemsSource");
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        assert!(
+            !AutoSuggestBox::is_suggestion_list_open(&asb),
+            "an empty ItemsSource keeps the suggestion list closed"
+        );
+    }
+
+    #[test]
+    fn auto_suggest_box_programmatic_text_change_does_not_reopen_list() {
+        let asb = asb_new(&["ab", "abc"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        press_key(&root, VK_ESCAPE, 0);
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "Escape closes the list");
+
+        clear_logs();
+        watch_asb(&asb);
+        AutoSuggestBox::set_text(&asb, "ab").expect("Text");
+        assert!(
+            !AutoSuggestBox::is_suggestion_list_open(&asb),
+            "a programmatic Text change does not reopen the closed list"
+        );
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE)
+        );
+    }
+
+    #[test]
+    fn auto_suggest_box_virtualises_large_items_source() {
+        let items: Vec<String> = (0..500).map(|index| format!("a{index}")).collect();
+        let (root, asb) = asb_with_items_source(&items);
+        AutoSuggestBox::set_max_suggestion_list_height(&asb, 100.0).expect("MaxSuggestionListHeight");
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        let list = asb_list(&asb);
+        assert_eq!(ItemCollection::size(&ItemsControl::items(&list)), 500, "the suggestions mirror all items");
+        assert!(ItemsControl::container_from_index(&list, 0).is_some(), "the first container is realised");
+        let realised = (0..500)
+            .filter(|index| ItemsControl::container_from_index(&list, *index).is_some())
+            .count();
+        assert!(
+            realised > 0 && realised < 100,
+            "only the visible viewport is realised (got {realised} of 500)"
+        );
+        assert!(
+            ItemsControl::container_from_index(&list, 499).is_none(),
+            "the far end of an unbounded ItemsSource is never realised"
+        );
+    }
+
+    #[test]
+    fn auto_suggest_box_click_selects_and_submits_suggestion() {
+        let asb = asb_new(&["ab", "abc"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        clear_logs();
+        watch_asb(&asb);
+
+        // The popup opens below the 32px-high AutoSuggestBox; the first 20px item spans 32..52.
+        tap(&root, 100.0, 42.0);
+        root.layout().expect("layout");
+        assert_eq!(AutoSuggestBox::text(&asb), "ab", "the clicked suggestion becomes Text");
+        assert_eq!(suggestion_chosen(), vec![text("ab")]);
+        assert_eq!(query_submitted(), vec![(text("ab"), "ab".to_owned())]);
+        assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "clicking submits and closes the list");
+    }
+
+    // ---- Ported rows: Given_AutoSuggestBox.cs (Task 2) ----
+
+    thread_local! {
+        static LAYOUT_EVENTS: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn sink_listener_exists(_ctx: usize, event: i64) -> bool {
+        event == EVENT_LAYOUT_INVALIDATED
+    }
+
+    fn sink_on_event(_ctx: usize, peer: &Strong<DependencyObject>, event: i64) {
+        if event == EVENT_LAYOUT_INVALIDATED {
+            LAYOUT_EVENTS.with(|log| log.borrow_mut().push(peer.clone()));
+        }
+    }
+
+    fn sink_no_property(
+        _ctx: usize,
+        _peer: &Strong<DependencyObject>,
+        _property: u8,
+        _old: &Value,
+        _new: &Value,
+    ) {
+    }
+
+    fn sink_no_structure(
+        _ctx: usize,
+        _peer: &Strong<DependencyObject>,
+        _change: i64,
+        _child: Option<&Strong<DependencyObject>>,
+    ) {
+    }
+
+    fn sink_no_invalidate(_ctx: usize, _peer: &Strong<DependencyObject>) {}
+
+    static LAYOUT_SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+        listener_exists: sink_listener_exists,
+        on_event: sink_on_event,
+        on_property_changed: sink_no_property,
+        on_structure_changed: sink_no_structure,
+        on_invalidate_peer: sink_no_invalidate,
+    };
+
+    #[test]
+    fn when_items_source_changes_then_suggestions_list_raises_layout_invalidated() {
+        let sink = register_automation_event_sink(&LAYOUT_SINK, 0);
+        LAYOUT_EVENTS.with(|log| log.borrow_mut().clear());
+        let source = items_source(&["first".to_owned()]);
+        let asb = asb_new(&[]);
+        ItemsControl::set_items_source(&asb, Value::Object(source.clone())).expect("ItemsSource");
+        ItemCollection::append(&source, text("before-template"));
+        assert_eq!(LAYOUT_EVENTS.with(|log| log.borrow().len()), 0, "no event before the list part exists");
+
+        let root = window();
+        root.set_content(&asb);
+        root.layout().expect("layout");
+        LAYOUT_EVENTS.with(|log| log.borrow_mut().clear());
+
+        ItemCollection::append(&source, text("after-template"));
+        let events = LAYOUT_EVENTS.with(|log| std::mem::take(&mut *log.borrow_mut()));
+        unregister_automation_event_sink(sink);
+        assert_eq!(events.len(), 1, "the suggestions list raises one layout invalidation");
+        let list = asb_list(&asb);
+        let expected = FrameworkElementAutomationPeer::create_peer_for_element(&list).expect("list peer");
+        assert!(events[0].ptr_eq(&expected), "the event comes from the SuggestionsList peer");
+    }
+
+    #[test]
+    fn when_text_changed_user_input_skia() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "typing opens the popup");
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT)
+        );
+    }
+
+    #[test]
+    fn when_size_changes_suggestions_list_size_also_changes() {
+        let root = window();
+        let asb = AutoSuggestBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_AUTOSUGGESTBOX),
+            TemplateFactory::new(asb_template),
+        );
+        Control::set_template(&asb, Some(&template)).expect("template");
+        for value in ["a0", "a1"] {
+            ItemCollection::append(&ItemsControl::items(&asb), text(value));
+        }
+        let border = Border::create();
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 32.0);
+        Border::set_child(&border, Some(&asb)).expect("Border child");
+        root.set_content(&border);
+        root.layout().expect("layout");
+
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        let container = Control::get_template_child(&asb, "SuggestionsContainer").expect("SuggestionsContainer");
+        let initial_width = UIElement::render_size(&container).width;
+        assert_eq!(initial_width, 40.0, "the suggestions container matches the AutoSuggestBox width");
+
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+        root.layout().expect("layout");
+        root.layout().expect("layout");
+        let new_width = UIElement::render_size(&container).width;
+        assert!(
+            new_width > initial_width && new_width == 100.0,
+            "the suggestions container follows the AutoSuggestBox width ({initial_width} -> {new_width})"
+        );
+    }
+
+    #[test]
+    fn when_user_input_paste() {
+        let asb = asb_new(&["ab", "abc"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+        asb_focus(&asb);
+        let mut package = DataPackage::new();
+        package.set_text("a");
+        Clipboard::set_content(&package);
+        let text_box = asb_text_box(&asb);
+        assert!(TextBox::paste_from_clipboard(&text_box));
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "pasting opens the popup");
+        assert_eq!(
+            text_changes().last().map(|(reason, _)| *reason),
+            Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT)
+        );
+        Clipboard::clear();
+    }
+
+    #[test]
+    fn when_text_changed_sequence() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        watch_asb(&asb);
+
+        asb_focus(&asb);
+        AutoSuggestBox::choose_item(&asb, text("ab"));
+        AutoSuggestBox::set_text(&asb, "other").expect("Text");
+        asb_focus(&asb);
+        type_text(&root, "manual");
+        AutoSuggestBox::choose_item(&asb, text("ab"));
+        asb_focus(&asb);
+        type_text(&root, "manual");
+        AutoSuggestBox::set_text(&asb, "other").expect("Text");
+        AutoSuggestBox::choose_item(&asb, text("ab"));
+
+        let mut reasons: Vec<i64> = text_changes().into_iter().map(|(reason, _)| reason).collect();
+        reasons.dedup_by(|a, b| {
+            *a == AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT
+                && *b == AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT
+        });
+        assert_eq!(
+            reasons,
+            vec![
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_PROGRAMMATIC_CHANGE,
+                AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_SUGGESTION_CHOSEN,
+            ]
+        );
+    }
+
+    #[test]
+    fn when_submitting_after_typing_text() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "abc");
+        root.layout().expect("layout");
+        clear_logs();
+        watch_asb(&asb);
+        press_key(&root, VK_ENTER, 0);
+        assert_eq!(
+            query_submitted(),
+            vec![(Value::Null, "abc".to_owned())],
+            "submitting typed text carries no chosen suggestion"
+        );
+    }
+
+    #[test]
+    fn when_using_custom_item_container_style() {
+        let asb = asb_new(&["a1", "a2", "b1", "b2"]);
+        let style = Style::create_for_target(TypeIndex(TYPE_LISTVIEWITEM));
+        let setter = Setter::create_with(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT),
+            Value::F64(24.0),
+        );
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+        ItemsControl::set_item_container_style(&asb, Some(&style)).expect("ItemContainerStyle");
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        let list = asb_list(&asb);
+        assert_eq!(ItemCollection::size(&ItemsControl::items(&list)), 4);
+        assert_eq!(ItemCollection::get_at(&ItemsControl::items(&list), 0).expect("item 0"), text("a1"));
+        assert_eq!(ItemCollection::get_at(&ItemsControl::items(&list), 1).expect("item 1"), text("a2"));
+        let container = ItemsControl::container_from_index(&list, 0).expect("container 0");
+        assert_eq!(
+            UIElement::render_size(&container).height,
+            24.0,
+            "the suggestions list applies the AutoSuggestBox's ItemContainerStyle"
+        );
+    }
+
+    #[test]
+    fn when_keyboard_handled() {
+        let asb = asb_new(&["A0", "A1", "A2"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        UIElement::add_handler(
+            &asb,
+            EventIndex(EVENT_UIELEMENT_KEYDOWN),
+            record_key_handled,
+            std::ptr::null_mut(),
+            None,
+            true,
+        );
+        asb_focus(&asb);
+        type_text(&root, "A");
+        root.layout().expect("layout");
+        let list = asb_list(&asb);
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        assert_eq!(selector::selected_index(&list), -1);
+
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(selector::selected_index(&list), 0);
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(selector::selected_index(&list), 1);
+        press_key(&root, 39, 0); // Right: caret already at the end, not handled
+        press_key(&root, 37, 0); // Left: handled by the TextBox
+        press_key(&root, VK_UP, 0);
+        assert_eq!(selector::selected_index(&list), 0);
+        assert_eq!(key_handled(), vec![true, true, false, true, true]);
+    }
+
+    #[test]
+    fn when_arrow_keys_handled() {
+        let asb = asb_new(&["A0", "A1", "A2"]);
+        let root = asb_load(&asb);
+        clear_logs();
+        UIElement::add_handler(
+            &asb,
+            EventIndex(EVENT_UIELEMENT_KEYDOWN),
+            record_key_handled,
+            std::ptr::null_mut(),
+            None,
+            true,
+        );
+        asb_focus(&asb);
+        type_text(&root, "A");
+        root.layout().expect("layout");
+        let list = asb_list(&asb);
+
+        press_key(&root, VK_DOWN, 0);
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(selector::selected_index(&list), 1);
+        press_key(&root, VK_ENTER, 0);
+        assert_eq!(key_handled(), vec![true, true, true]);
+    }
+
+    #[test]
+    fn when_enter_escape_handled() {
+        for escape in [false, true] {
+            let asb = asb_new(&["A0", "A1", "A2"]);
+            let root = asb_load(&asb);
+            clear_logs();
+            UIElement::add_handler(
+                &asb,
+                EventIndex(EVENT_UIELEMENT_KEYDOWN),
+                record_key_handled,
+                std::ptr::null_mut(),
+                None,
+                true,
+            );
+            asb_focus(&asb);
+            type_text(&root, "A");
+            root.layout().expect("layout");
+            let list = asb_list(&asb);
+
+            press_key(&root, VK_DOWN, 0);
+            press_key(&root, VK_DOWN, 0);
+            assert_eq!(selector::selected_index(&list), 1);
+            press_key(&root, if escape { VK_ESCAPE } else { VK_ENTER }, 0);
+            assert_eq!(key_handled(), vec![true, true, true], "escape={escape}");
+            assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "escape={escape}");
+        }
+    }
+
+    #[test]
+    fn when_suggestion_chosen_text_box_moves_to_the_end() {
+        let asb = asb_new(&["0", "01", "012", "0123"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        type_text(&root, "0");
+        root.layout().expect("layout");
+        let text_box = asb_text_box(&asb);
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "0");
+        assert_eq!(TextBox::selection_start(&text_box), 1, "caret moves to the end");
+        press_key(&root, VK_DOWN, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "01");
+        assert_eq!(TextBox::selection_start(&text_box), 2, "caret moves to the end");
+        press_key(&root, VK_UP, 0);
+        assert_eq!(AutoSuggestBox::text(&asb), "0");
+        assert_eq!(TextBox::selection_start(&text_box), 1, "caret moves to the end");
+    }
+
+    #[test]
+    fn when_typing_should_keep_focus() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        let text_box = asb_text_box(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        assert!(AutoSuggestBox::is_suggestion_list_open(&asb));
+        assert!(focused_is(&root, &text_box), "typing keeps focus on the embedded TextBox");
+    }
+
+    #[test]
+    fn when_popup_above() {
+        let root = window();
+        let canvas = Canvas::create();
+        set_size(&canvas, 400.0, 300.0);
+        let asb = asb_new(&["ab", "abc"]);
+        set_size(&asb, 200.0, 32.0);
+        asb.set_value(PropertyIndex(PROP_CANVAS_LEFT), Value::F64(0.0)).expect("Canvas.Left");
+        asb.set_value(PropertyIndex(PROP_CANVAS_TOP), Value::F64(255.0)).expect("Canvas.Top");
+        support::append_child(&canvas, &asb);
+        root.set_content(&canvas);
+        root.layout().expect("layout");
+
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        let popup = asb_popup(&asb);
+        let child = Popup::child(&popup).expect("popup child");
+        let matrix = UIElement::transform_to_visual(&child, None);
+        let size = UIElement::render_size(&child);
+        assert!(
+            matrix.offset_y as f32 + size.height <= 256.0,
+            "the suggestions popup flips above near the window bottom (y={}, h={})",
+            matrix.offset_y,
+            size.height
+        );
+    }
+
+    #[test]
+    fn when_popup_below() {
+        let root = window();
+        let canvas = Canvas::create();
+        set_size(&canvas, 400.0, 300.0);
+        let asb = asb_new(&["ab", "abc"]);
+        set_size(&asb, 200.0, 32.0);
+        asb.set_value(PropertyIndex(PROP_CANVAS_LEFT), Value::F64(0.0)).expect("Canvas.Left");
+        asb.set_value(PropertyIndex(PROP_CANVAS_TOP), Value::F64(0.0)).expect("Canvas.Top");
+        support::append_child(&canvas, &asb);
+        root.set_content(&canvas);
+        root.layout().expect("layout");
+
+        asb_focus(&asb);
+        type_text(&root, "a");
+        root.layout().expect("layout");
+        let popup = asb_popup(&asb);
+        let child = Popup::child(&popup).expect("popup child");
+        let matrix = UIElement::transform_to_visual(&child, None);
+        assert!(
+            matrix.offset_y >= 32.0,
+            "the suggestions popup opens below the AutoSuggestBox (y={})",
+            matrix.offset_y
+        );
+    }
+}

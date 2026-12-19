@@ -1,0 +1,35 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.AutoSuggestBox",
+  "style_key": "DefaultAutoSuggestBoxStyle",
+  "framework_keys": ["ContentControlThemeFontFamily"],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AutoSuggestBox_themeresources.xaml:269"
+    },
+    {
+      "name": "TextBox",
+      "type": "Microsoft.UI.Xaml.Controls.TextBox",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AutoSuggestBox_themeresources.xaml:282"
+    },
+    {
+      "name": "SuggestionsPopup",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Popup",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AutoSuggestBox_themeresources.xaml:283"
+    },
+    {
+      "name": "SuggestionsContainer",
+      "type": "Microsoft.UI.Xaml.Controls.Border",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AutoSuggestBox_themeresources.xaml:284"
+    },
+    {
+      "name": "SuggestionsList",
+      "type": "Microsoft.UI.Xaml.Controls.ListView",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/AutoSuggestBox_themeresources.xaml:287"
+    }
+  ],
+  "states": [],
+  "style_setters": [],
+  "notes": "OnApplyTemplate (AutoSuggestBox_Partial.cpp:165-358) looks up TextBox, SuggestionsPopup, SuggestionsContainer, SuggestionsList and LayoutRoot; the port wires the same parts. The Fluent template's Orientation group states (Landscape/Portrait) are empty VisualStates with no setter or storyboard value, so they are omitted from the contract (the suite's value-change check cannot distinguish them). The embedded TextBox's own template parts (BorderElement, ContentElement, PlaceholderTextContentPresenter, DeleteButton, QueryButton) belong to the AutoSuggestBoxTextBoxStyle ControlTemplate, not the AutoSuggestBox template namescope, and are not listed."
+}
