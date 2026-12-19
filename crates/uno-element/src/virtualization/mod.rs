@@ -7,9 +7,20 @@
 //! file. Internal types that borrow a public base's `TypeIndex` (the `popup_root.rs` precedent)
 //! are never registered here.
 
+pub mod item_container_generator;
+pub mod virtualizing_panel;
+
 use uno_props::ClassVTable;
 
+use self::item_container_generator::ItemContainerGenerator;
+use self::virtualizing_panel::VirtualizingPanel;
+
 /// Every class vtable owned by the virtualization family, sorted by `TypeIndex` for binary search.
+static VTABLES: [&ClassVTable; 2] = [
+    ItemContainerGenerator::class_vtable(), // 320 TYPE_ITEMCONTAINERGENERATOR
+    VirtualizingPanel::class_vtable(),      // 473 TYPE_VIRTUALIZINGPANEL
+];
+
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    &VTABLES
 }
