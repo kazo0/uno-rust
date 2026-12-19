@@ -13,8 +13,9 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::{
     Border, DirectManipulationHandlerFns, DmCompletedArgs, DmContact, DmDeltaArgs, DmHandlerId,
-    DmInertiaStartingArgs, Grid, ManipulationDelta, ManipulationModes, UIElement,
-    MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_X, PointerDeviceType,
+    DmInertiaStartingArgs, EventIndex, Grid, ManipulationDelta, ManipulationModes,
+    PointerDeviceType, PointerRoutedEventArgs, RoutedEventArgs, UIElement,
+    MANIPULATION_MODE_TRANSLATE_INERTIA, MANIPULATION_MODE_TRANSLATE_X,
     register_direct_manipulation_handler, unregister_direct_manipulation_handler, window_input,
 };
 use uno_host::input_event::{
@@ -26,9 +27,11 @@ use uno_host::services::{
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
+    EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+    EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERRELEASED, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::{Point, SizeF, Thickness};
@@ -66,6 +69,9 @@ thread_local! {
     /// the remainder (0 means consume everything).
     static INNER_CONSUME_LIMIT: Cell<f64> = const { Cell::new(0.0) };
     static FRAME_REQUESTS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static ROUTED_LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static CAPTURE_TARGET: RefCell<Option<Strong<DependencyObject>>> =
+        const { RefCell::new(None) };
 }
 
 fn reset() {
@@ -74,6 +80,8 @@ fn reset() {
     CLAIM_INERTIA.with(|claim| claim.set(false));
     INNER_CONSUME_LIMIT.with(|limit| limit.set(0.0));
     FRAME_REQUESTS.with(|frames| frames.borrow_mut().clear());
+    ROUTED_LOG.with(|log| log.borrow_mut().clear());
+    CAPTURE_TARGET.with(|target| *target.borrow_mut() = None);
 }
 
 fn events() -> Vec<Event> {
@@ -461,6 +469,149 @@ fn inner_handler_remainder_passes_to_outer_handler() {
             (2, translation(20.0, 0.0)),
         ],
         "the inner handler consumes 30 px and hands the 20 px remainder to the outer handler"
+    );
+}
+
+extern "C" fn on_routed_pressed(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    ROUTED_LOG.with(|log| log.borrow_mut().push("Pressed"));
+    let target = CAPTURE_TARGET.with(|target| target.borrow().clone());
+    if let Some(target) = target {
+        let pointer = args
+            .payload::<PointerRoutedEventArgs>()
+            .expect("PointerRoutedEventArgs payload")
+            .pointer();
+        UIElement::capture_pointer(&target, &pointer);
+    }
+}
+
+extern "C" fn on_routed_moved(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ROUTED_LOG.with(|log| log.borrow_mut().push("Moved"));
+}
+
+extern "C" fn on_routed_released(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ROUTED_LOG.with(|log| log.borrow_mut().push("Released"));
+}
+
+extern "C" fn on_routed_canceled(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ROUTED_LOG.with(|log| log.borrow_mut().push("Canceled"));
+}
+
+extern "C" fn on_routed_capture_lost(
+    _ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    ROUTED_LOG.with(|log| log.borrow_mut().push("CaptureLost"));
+}
+
+fn attach_routed(element: &Strong<DependencyObject>) {
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERPRESSED),
+        on_routed_pressed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERMOVED),
+        on_routed_moved,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERRELEASED),
+        on_routed_released,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERCANCELED),
+        on_routed_canceled,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    UIElement::add_handler(
+        element,
+        EventIndex(EVENT_UIELEMENT_POINTERCAPTURELOST),
+        on_routed_capture_lost,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+#[test]
+fn routed_pointer_canceled_and_capture_lost_when_manipulation_starts() {
+    reset();
+    let (root, border) = dm_root();
+    CAPTURE_TARGET.with(|target| *target.borrow_mut() = Some(border.clone()));
+    attach_routed(&border);
+    let _id = register_direct_manipulation_handler(&border, handler_fns(), 7);
+
+    send(&root, &touch(42, InputKind::PointerDown, 50.0, 50.0, 0));
+    // Crossing the start threshold steals the pointer: PointerCanceled and PointerCaptureLost
+    // are raised, and the move itself is no longer routed.
+    send(&root, &touch(42, InputKind::PointerMove, 60.0, 50.0, 8 * MS));
+    send(&root, &touch(42, InputKind::PointerMove, 110.0, 50.0, 16 * MS));
+    send(&root, &touch(42, InputKind::PointerUp, 110.0, 50.0, 24 * MS));
+
+    let log = ROUTED_LOG.with(|log| log.borrow().clone());
+    assert_eq!(
+        log,
+        vec!["Pressed", "Canceled", "CaptureLost"],
+        "the manipulation cancels the routed pointer and releases the capture; moves and the release are not routed"
+    );
+    assert_eq!(deltas(), vec![translation(50.0, 0.0)]);
+}
+
+#[test]
+fn routed_events_continue_while_manipulation_is_preparing() {
+    reset();
+    let (root, border) = dm_root();
+    attach_routed(&border);
+    let _id = register_direct_manipulation_handler(&border, handler_fns(), 7);
+
+    // A 5 px move stays below the 10 px start threshold: the manipulation is only preparing, so
+    // routed pointer events still reach the element.
+    send(&root, &touch(42, InputKind::PointerDown, 50.0, 50.0, 0));
+    send(&root, &touch(42, InputKind::PointerMove, 55.0, 50.0, 8 * MS));
+    send(&root, &touch(42, InputKind::PointerUp, 55.0, 50.0, 16 * MS));
+
+    let log = ROUTED_LOG.with(|log| log.borrow().clone());
+    assert_eq!(
+        log,
+        vec!["Pressed", "Moved", "Released"],
+        "routed pointer events still reach the element before the manipulation starts"
+    );
+    assert!(deltas().is_empty(), "no delta is delivered before the start threshold");
+    assert!(
+        !events()
+            .iter()
+            .any(|event| matches!(event, Event::Completed { .. })),
+        "a press that never started does not complete a manipulation"
     );
 }
 
