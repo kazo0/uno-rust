@@ -83,6 +83,14 @@ pub(crate) type PresenterCreator = fn(&Strong<DependencyObject>) -> Strong<Depen
 static PRESENTER_CREATORS: &[(u32, PresenterCreator)] = &[
     (TYPE_FLYOUT, crate::flyout::create_presenter),
     (TYPE_MENUFLYOUT, crate::menu_flyout::create_presenter),
+    (
+        uno_meta::tables::TYPE_COMMANDBARFLYOUT,
+        crate::text_editing::command_bar_flyout::create_presenter,
+    ),
+    (
+        uno_meta::tables::TYPE_TEXTCOMMANDBARFLYOUT,
+        crate::text_editing::command_bar_flyout::create_presenter,
+    ),
 ];
 
 thread_local! {
@@ -145,6 +153,9 @@ pub(crate) struct FlyoutBaseState {
     /// `MenuFlyout.Items` (a `MenuFlyoutItemBaseCollection` the API model does not carry as a
     /// type): owned by the flyout and released with it.
     menu_items: Option<Strong<DependencyObject>>,
+    /// `CommandBarFlyout.PrimaryCommands`/`SecondaryCommands` (`ICommandBarElement` vectors the
+    /// API model does not carry as a type): owned by the flyout and released with it.
+    command_collections: Option<[Strong<DependencyObject>; 2]>,
 }
 
 impl Default for FlyoutBaseState {
@@ -174,6 +185,7 @@ impl Default for FlyoutBaseState {
             xaml_root: None,
             attached_owner: None,
             menu_items: None,
+            command_collections: None,
         }
     }
 }
@@ -207,11 +219,17 @@ pub(crate) fn flyout_base_drain_class_data(
     object: &DependencyObject,
     out: &mut Vec<Strong<DependencyObject>>,
 ) {
-    let (popup, presenter, items) = object
+    let (popup, presenter, items, commands) = object
         .class_data_mut::<FlyoutBaseState, _>(|state| {
-            (state.popup.take(), state.presenter.take(), state.menu_items.take())
+            (
+                state.popup.take(),
+                state.presenter.take(),
+                state.menu_items.take(),
+                state.command_collections.take(),
+            )
         })
-        .unwrap_or((None, None, None));
+        .unwrap_or((None, None, None, None));
+    out.extend(commands.into_iter().flatten());
     if let Some(popup) = popup {
         out.push(popup);
     }
@@ -1004,6 +1022,16 @@ pub(crate) fn set_menu_items(
 /// `MenuFlyout.Items`, while the flyout is alive.
 pub(crate) fn menu_items(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
     state(flyout, |state| state.menu_items.clone()).flatten()
+}
+
+/// Sets `CommandBarFlyout.PrimaryCommands`/`SecondaryCommands` (the flyout owns them).
+pub(crate) fn set_command_collections(flyout: &DependencyObject, collections: [Strong<DependencyObject>; 2]) {
+    state_mut(flyout, |state| state.command_collections = Some(collections));
+}
+
+/// `CommandBarFlyout.PrimaryCommands` (`index` 0) or `SecondaryCommands` (1).
+pub(crate) fn command_collection(flyout: &DependencyObject, index: usize) -> Option<Strong<DependencyObject>> {
+    state(flyout, |state| state.command_collections.as_ref().map(|all| all[index].clone())).flatten()
 }
 
 /// `MenuFlyout.InputDeviceTypeUsedToOpen` (0 = None; no device tracking yet).

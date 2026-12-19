@@ -448,6 +448,10 @@ fn text_box_default_value(object: &DependencyObject, property: PropertyIndex) ->
         PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT => {
             Some(Value::Bool(TextBox::can_paste_clipboard_content(object)))
         }
+        // `TextBox::GetDefaultValue2`: a `TextCommandBarFlyout` for both text flyouts (08-06).
+        PROP_UIELEMENT_CONTEXTFLYOUT | uno_meta::tables::PROP_TEXTBOX_SELECTIONFLYOUT => Some(
+            super::text_command_bar_flyout::default_flyout(object, property.0),
+        ),
         _ => CONTROL_VTABLE.default_value.and_then(|base| base(object, property)),
     }
 }

@@ -3764,3 +3764,295 @@ fn hyperlink_click_keyboard_and_automation_peer() {
     Hyperlink::set_navigate_uri(&hyperlink, Some(uri.clone()));
     assert_eq!(Hyperlink::navigate_uri(&hyperlink), Some(uri));
 }
+
+// =============================================================================================
+// 08-06: TextCommandBarFlyout and CommandBarFlyout (CTRL-02)
+// =============================================================================================
+
+use uno_element::text_editing::text_command_bar_flyout::TextControlButton;
+use uno_element::text_editing::{CommandBarFlyout, TextCommandBarFlyout};
+use uno_element::FlyoutBase;
+use uno_meta::tables::{
+    PROP_PASSWORDBOX_SELECTIONFLYOUT, PROP_TEXTBLOCK_SELECTIONFLYOUT, PROP_TEXTBOX_SELECTIONFLYOUT,
+    PROP_UIELEMENT_CONTEXTFLYOUT,
+};
+
+/// The flyout a property holds, asserted to be a `TextCommandBarFlyout`.
+fn cf_flyout(owner: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    match owner.get_value(PropertyIndex(property)) {
+        TbValue::Object(flyout) => {
+            assert!(
+                TextCommandBarFlyout::is_text_command_bar_flyout(&flyout),
+                "the flyout is a TextCommandBarFlyout"
+            );
+            flyout
+        }
+        other => panic!("expected a TextCommandBarFlyout, got {other:?}"),
+    }
+}
+
+/// Upstream `GetAvailableCommands`/`GetAvailableTextBlockCommands`: (SelectAll, Cut, Copy,
+/// Paste) by the buttons' Ctrl+A/X/C/V accelerators.
+fn cf_commands(flyout: &DependencyObject) -> (bool, bool, bool, bool) {
+    (
+        TextCommandBarFlyout::has_command(flyout, TB_VK_A),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_X),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_C),
+        TextCommandBarFlyout::has_command(flyout, TB_VK_V),
+    )
+}
+
+/// `ShowAt(owner)` the owner's ContextFlyout and read its commands, then `Hide()`.
+fn cf_show_and_read(owner: &Strong<DependencyObject>) -> (bool, bool, bool, bool) {
+    let flyout = cf_flyout(owner, PROP_UIELEMENT_CONTEXTFLYOUT);
+    FlyoutBase::show_at(&flyout, owner).expect("ShowAt");
+    assert!(FlyoutBase::is_open(&flyout));
+    let commands = cf_commands(&flyout);
+    FlyoutBase::hide(&flyout);
+    commands
+}
+
+fn cf_text_block(text: &str, selection_enabled: bool) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, TbValue::Str(text.into())).expect("Text");
+    support::set_f64(&block, TS_WIDTH, 200.0);
+    block
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(selection_enabled))
+        .expect("IsTextSelectionEnabled");
+    block
+}
+
+fn cf_text_box(text: &str) -> (support::TestRoot, Strong<DependencyObject>) {
+    let (root, text_box) = tb_tree();
+    TextBox::set_text(&text_box, text).expect("Text");
+    support::set_f64(&text_box, TS_WIDTH, 200.0);
+    root.layout().expect("layout");
+    (root, text_box)
+}
+
+/// Given_TextBlock.When_TextBlock_ContextFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_block_context_flyout_is_text_command_bar_flyout() {
+    let block = cf_text_block("Hello world", true);
+    let _root = ts_load(&block);
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    // The default is created once per owner.
+    assert!(cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT).ptr_eq(&flyout));
+}
+
+/// Given_TextBlock.When_TextBlock_SelectionFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_block_selection_flyout_is_text_command_bar_flyout() {
+    let block = cf_text_block("Hello world", true);
+    let _root = ts_load(&block);
+    let selection = cf_flyout(&block, PROP_TEXTBLOCK_SELECTIONFLYOUT);
+    assert!(!selection.ptr_eq(&cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT)));
+}
+
+/// Given_TextBlock.When_TextBlock_FullText_Selected_Commands_Available.
+#[test]
+fn when_text_block_full_text_selected_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select_all(&block);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut, "Cut should NOT be available for TextBlock (read-only)");
+    assert!(copy, "Copy should be available when text is selected");
+    assert!(select_all, "Select All should be available");
+    assert!(!paste, "Paste should NOT be available for TextBlock (read-only)");
+}
+
+/// Given_TextBlock.When_TextBlock_IsTextSelectionDisabled_NoContextFlyout: the default
+/// ContextFlyout always exists, but a right tap on a non-selectable block does not open it.
+#[test]
+fn when_text_block_is_text_selection_disabled_no_context_flyout() {
+    let block = cf_text_block("Test content", false);
+    support::set_enum(&block, TS_HALIGN, 0);
+    support::set_enum(&block, TS_VALIGN, 0);
+    let root = ts_load(&block);
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    send(&root, &ts_mouse_right(InputKind::PointerDown, 20.0, 5.0, TS));
+    send(&root, &ts_mouse_right(InputKind::PointerUp, 20.0, 5.0, TS + TS_MS));
+    assert!(!FlyoutBase::is_open(&flyout), "not shown while IsTextSelectionEnabled is false");
+}
+
+/// Given_TextBlock.When_TextBlock_HasSelection_Commands_Available.
+#[test]
+fn when_text_block_has_selection_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 0, 4);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut);
+    assert!(copy, "Copy is available with a selection");
+    assert!(select_all);
+    assert!(!paste);
+}
+
+/// Given_TextBlock.When_TextBlock_NoSelection_Commands_Available.
+#[test]
+fn when_text_block_no_selection_commands_available() {
+    let block = cf_text_block("Test content", true);
+    let _root = ts_load(&block);
+    assert!(UIElement::focus(&block, FocusState::Programmatic));
+    text_selection::select(&block, 0, 0);
+    let (select_all, cut, copy, paste) = cf_show_and_read(&block);
+    assert!(!cut);
+    assert!(!copy, "Copy is not available without a selection");
+    assert!(select_all);
+    assert!(!paste);
+}
+
+/// Given_TextBlock.When_IsTextSelectionEnabled_ContextMenu_Copy: drag-select from the centre to
+/// the right edge, right-click to open the context menu, run Copy: the clipboard holds "world".
+#[test]
+fn when_is_text_selection_enabled_context_menu_copy() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    ts_seed_clipboard("dummy");
+    let size = UIElement::render_size(&block);
+    let (cx, cy) = (f64::from(size.width / 2.0), f64::from(size.height / 2.0));
+    send(&root, &ts_mouse(InputKind::PointerMove, cx, cy, TS));
+    send(&root, &ts_mouse(InputKind::PointerDown, cx, cy, TS + TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerMove, f64::from(size.width), cy, TS + 2 * TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerUp, f64::from(size.width), cy, TS + 3 * TS_MS));
+    assert_eq!(text_selection::selected_text(&block), "world");
+
+    send(&root, &ts_mouse_right(InputKind::PointerDown, cx, cy, TS + 600 * TS_MS));
+    send(&root, &ts_mouse_right(InputKind::PointerUp, cx, cy, TS + 601 * TS_MS));
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    assert!(FlyoutBase::is_open(&flyout), "the right tap opens the context menu");
+    assert!(TextCommandBarFlyout::has_command(&flyout, TB_VK_C), "Copy is offered");
+    assert_eq!(text_selection::selected_text(&block), "world", "the right tap keeps the selection");
+
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Copy);
+    assert_eq!(ts_clipboard_text(), "world");
+    assert!(!FlyoutBase::is_open(&flyout), "running a command closes the flyout");
+}
+
+/// Given_TextBox.When_TextBox_ContextFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_box_context_flyout_is_text_command_bar_flyout() {
+    let (_root, text_box) = tb_tree();
+    let flyout = cf_flyout(&text_box, PROP_UIELEMENT_CONTEXTFLYOUT);
+    assert!(TextCommandBarFlyout::is_text_command_bar_flyout(&flyout));
+}
+
+/// Given_TextBox.When_TextBox_SelectionFlyout_IsTextCommandBarFlyout.
+#[test]
+fn when_text_box_selection_flyout_is_text_command_bar_flyout() {
+    let (_root, text_box) = tb_tree();
+    let flyout = cf_flyout(&text_box, PROP_TEXTBOX_SELECTIONFLYOUT);
+    assert!(TextCommandBarFlyout::is_text_command_bar_flyout(&flyout));
+}
+
+/// Given_TextBox.When_TextBox_HasSelection_Commands_Available.
+#[test]
+fn when_text_box_has_selection_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    assert_eq!(cf_show_and_read(&text_box), (true, true, true, true));
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_NoSelection_Commands_Available.
+#[test]
+fn when_text_box_no_selection_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    let (select_all, cut, copy, paste) = cf_show_and_read(&text_box);
+    assert!(!cut && !copy, "no Cut/Copy without a selection");
+    assert!(select_all && paste);
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_Clipboard_Empty.
+#[test]
+fn when_text_box_clipboard_empty() {
+    Clipboard::clear();
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 0).expect("Select");
+    let (_, _, _, paste) = cf_show_and_read(&text_box);
+    assert!(!paste, "Paste should not be available if clipboard is empty");
+}
+
+/// Given_TextBox.When_TextBox_IsReadOnly_CutPaste_NotAvailable.
+#[test]
+fn when_text_box_is_read_only_cut_paste_not_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test Me");
+    tb_set_bool(&text_box, uno_meta::tables::PROP_TEXTBOX_ISREADONLY, true);
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 4).expect("Select");
+    let (select_all, cut, copy, paste) = cf_show_and_read(&text_box);
+    assert!(!cut, "Cut should NOT be available for ReadOnly TextBox");
+    assert!(!paste, "Paste should NOT be available for ReadOnly TextBox");
+    assert!(copy, "Copy should be available for ReadOnly TextBox with selection");
+    assert!(select_all, "Select All should be available for ReadOnly TextBox");
+    Clipboard::clear();
+}
+
+/// Given_TextBox.When_TextBox_Full_Text_Selected_Commands_Available.
+#[test]
+fn when_text_box_full_text_selected_commands_available() {
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    let (_root, text_box) = cf_text_box("Test content");
+    tb_focus(&text_box);
+    TextBox::select_all(&text_box);
+    assert_eq!(cf_show_and_read(&text_box), (true, true, true, true));
+    Clipboard::clear();
+}
+
+/// Given_TextBox.skia.When_PasswordBox_ContextFlyout_Commands_Available: never Cut or Copy.
+#[test]
+fn when_password_box_context_flyout_commands_available() {
+    let (_root, password_box) = pb_tree();
+    PasswordBox::set_password(&password_box, "secret pass").expect("Password");
+    ts_seed_clipboard("CLIPBOARD CONTENT");
+    assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    PasswordBox::select(&password_box, 0, 4).expect("Select");
+    let selection = cf_flyout(&password_box, PROP_PASSWORDBOX_SELECTIONFLYOUT);
+    assert!(!selection.ptr_eq(&cf_flyout(&password_box, PROP_UIELEMENT_CONTEXTFLYOUT)));
+    let (select_all, cut, copy, paste) = cf_show_and_read(&password_box);
+    assert!(!cut, "Cut should NOT be available for PasswordBox (security)");
+    assert!(!copy, "Copy should NOT be available for PasswordBox (security)");
+    assert!(paste, "Paste should be available for PasswordBox");
+    assert!(select_all, "Select All should be available for PasswordBox");
+    Clipboard::clear();
+}
+
+/// The command layout: Cut/Copy/Paste primary, Select All secondary; a command the target does
+/// not offer does nothing; a TextBox Cut runs through the TextBox; a bare CommandBarFlyout
+/// owns its two command collections.
+#[test]
+fn text_command_bar_flyout_layout_and_execution() {
+    assert!(TextControlButton::Cut.is_primary() && TextControlButton::Paste.is_primary());
+    assert!(!TextControlButton::SelectAll.is_primary());
+    Clipboard::clear();
+    let (_root, text_box) = cf_text_box("Cut me");
+    tb_focus(&text_box);
+    TextBox::select(&text_box, 0, 3).expect("Select");
+    let flyout = cf_flyout(&text_box, PROP_UIELEMENT_CONTEXTFLYOUT);
+    FlyoutBase::show_at(&flyout, &text_box).expect("ShowAt");
+    assert_eq!(
+        TextCommandBarFlyout::buttons(&flyout),
+        vec![TextControlButton::Cut, TextControlButton::Copy, TextControlButton::SelectAll]
+    );
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Paste);
+    assert_eq!(TextBox::text(&text_box), "Cut me", "Paste is not offered with an empty clipboard");
+    TextCommandBarFlyout::execute(&flyout, TextControlButton::Cut);
+    assert_eq!(TextBox::text(&text_box), " me");
+    assert_eq!(ts_clipboard_text(), "Cut");
+
+    let bare = CommandBarFlyout::create();
+    assert!(CommandBarFlyout::is_command_bar_flyout(&bare));
+    assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::primary_commands(&bare)), 0);
+    assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::secondary_commands(&bare)), 0);
+}

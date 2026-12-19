@@ -530,7 +530,7 @@
     },
     {
       "name": "When_PasswordBox_ContextFlyout_Commands_Available",
-      "disposition": "awaiting:08-06:asserts the TextCommandBarFlyout commands of a PasswordBox; the PasswordBox side (PasswordBox::command_bar_state, no Cut/Copy) is wired in 08-05"
+      "disposition": "ported"
     },
     {
       "name": "When_PasswordBox_Focus_Changes",

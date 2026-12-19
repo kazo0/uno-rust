@@ -317,7 +317,10 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
         select(&block, index, index);
     }
     args.set_handled(true);
-    UIElement::focus(&block, FocusState::Pointer);
+    // Don't take focus while the context flyout is open.
+    if !crate::text_editing::text_command_bar_flyout::is_open_flyout_of(&block) {
+        UIElement::focus(&block, FocusState::Pointer);
+    }
     UIElement::capture_pointer(&block, &pointer_args.pointer());
 }
 
@@ -467,7 +470,9 @@ fn extend_selection(block: &DependencyObject, key: u32) {
 extern "C" fn on_focus_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     // GotFocus clears the forced state; LostFocus keeps the highlight only while a text flyout
     // opened from the block is taking focus (`ShouldForceFocusedVisualState`).
-    state(sender, |s| s.force_focused = false);
+    let force = UIElement::focus_state(sender) == FocusState::Unfocused
+        && crate::text_editing::text_command_bar_flyout::is_open_flyout_of(sender);
+    state(sender, |s| s.force_focused = force);
     update_selection_rendering(sender);
 }
 

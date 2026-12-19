@@ -42,7 +42,8 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_PADDING, PROP_TEXTBLOCK_TEXT, PROP_TEXTBLOCK_TEXTALIGNMENT,
     PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTHIGHLIGHTERS,
     PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_ISTEXTTRIMMED,
-    PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBLOCK_TEXTLINEBOUNDS,
+    PROP_TEXTBLOCK_SELECTIONFLYOUT, PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR,
+    PROP_TEXTBLOCK_TEXTLINEBOUNDS, PROP_UIELEMENT_CONTEXTFLYOUT,
     PROP_TEXTBLOCK_TEXTTRIMMING, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_RUN_FLOWDIRECTION,
     PROP_TEXTELEMENT_CHARACTERSPACING,
     PROP_TEXTELEMENT_FONTFAMILY,
@@ -90,10 +91,14 @@ pub(crate) static TEXT_BLOCK_VTABLE: ClassVTable = ClassVTable {
 /// `GetDefaultInheritedPropertyValue` (xcpcore.cpp:1490-1499): an unset `Foreground` falls back
 /// to the theme's `DefaultTextForegroundThemeBrush`.
 fn text_block_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    if property == PropertyIndex(PROP_TEXTBLOCK_FOREGROUND) {
-        return crate::framework_element::default_text_foreground(object);
+    match property.0 {
+        PROP_TEXTBLOCK_FOREGROUND => crate::framework_element::default_text_foreground(object),
+        // `CTextBlock::GetDefaultValue2`: a `TextCommandBarFlyout` for both text flyouts.
+        PROP_UIELEMENT_CONTEXTFLYOUT | PROP_TEXTBLOCK_SELECTIONFLYOUT => Some(
+            crate::text_editing::text_command_bar_flyout::default_flyout(object, property.0),
+        ),
+        _ => None,
     }
-    None
 }
 
 /// `CTextBlock::HitTestLocalInternal` (TextBlock.cpp:2762-2774): the text block is hit inside
