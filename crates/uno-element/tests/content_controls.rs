@@ -7,10 +7,15 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ContentControl_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/Control.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/UserControl_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Control_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentPresenter.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ContentControl.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_UserControl.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/UserControlTests/Given_UserControl.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.RightTappedUnhandled.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_DependencyProperty.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
 //!
 //! Written from the WinUI sources first; ported Uno rows keep their names (snake_case). Uno's
 //! XAML test pages become code-built trees, `FindName` into a DataTemplate (an Uno-only walk)
@@ -30,6 +35,7 @@ use uno_element::automation::{FrameworkElementAutomationPeer, window_root_childr
 use uno_element::page::Page;
 use uno_element::{
     Border, Button, ContentControl, ContentControlOverrides, ContentPresenter, Control,
+    ControlOverrides,
     ControlTemplate, DataTemplate, Grid, Panel, StackPanel, TemplateContext,
     TemplateFactory, TextBlock, UIElement, UserControl, VisualTreeHelper,
 };
@@ -768,4 +774,324 @@ fn when_user_control_top_level_binding() {
     set(&page, PROP_FRAMEWORKELEMENT_DATACONTEXT, Value::I32(42));
     assert_eq!(MY_PROPERTY_CHANGED.with(Cell::get), 1);
     assert!(uc01.get_value(my_property) == Value::I32(42));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 3: Control carry-overs (OnRightTappedUnhandled, IsTabStop metadata).
+// ---------------------------------------------------------------------------------------------
+
+thread_local! {
+    /// (control, args) addresses of each OnRightTappedUnhandled call.
+    static UNHANDLED_CALLS: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn take_unhandled_calls() -> Vec<(usize, usize)> {
+    UNHANDLED_CALLS.with(|calls| std::mem::take(&mut *calls.borrow_mut()))
+}
+
+fn address(object: &DependencyObject) -> usize {
+    std::ptr::from_ref(object) as usize
+}
+
+fn record_unhandled(control: &Strong<DependencyObject>, args: &mut uno_element::RoutedEventArgs) {
+    let entry = (address(control), std::ptr::from_mut(args) as usize);
+    UNHANDLED_CALLS.with(|calls| calls.borrow_mut().push(entry));
+}
+
+/// `TestControl.OnRightTappedUnhandled`: records the call, then `base` (which does nothing).
+fn test_control_unhandled(control: &Strong<DependencyObject>, args: &mut uno_element::RoutedEventArgs) {
+    record_unhandled(control, args);
+}
+
+/// `HandlingTestControl.OnRightTappedUnhandled`: records the call and sets `Handled`.
+fn handling_control_unhandled(control: &Strong<DependencyObject>, args: &mut uno_element::RoutedEventArgs) {
+    record_unhandled(control, args);
+    args.set_handled(true);
+}
+
+static TEST_CONTROL_OVERRIDES: ControlOverrides = ControlOverrides {
+    on_right_tapped_unhandled: Some(test_control_unhandled),
+};
+
+static HANDLING_CONTROL_OVERRIDES: ControlOverrides = ControlOverrides {
+    on_right_tapped_unhandled: Some(handling_control_unhandled),
+};
+
+/// `TestControl : Button` (the 06-09 minimal Button, used only as a plain Control).
+static TEST_CONTROL: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_BUTTON),
+    base: Some(Button::class_vtable()),
+    validate_set: Button::class_vtable().validate_set,
+    for_each_child: Button::class_vtable().for_each_child,
+    overrides: Some(&TEST_CONTROL_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+/// `HandlingTestControl : Button`.
+static HANDLING_CONTROL: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_BUTTON),
+    base: Some(Button::class_vtable()),
+    validate_set: Button::class_vtable().validate_set,
+    for_each_child: Button::class_vtable().for_each_child,
+    overrides: Some(&HANDLING_CONTROL_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+/// A ContentControl overriding OnRightTappedUnhandled, for the input-driven rows: its default
+/// template hosts a hit-testable Border content.
+static GESTURE_CONTROL: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_CONTENTCONTROL),
+    base: Some(ContentControl::class_vtable()),
+    validate_set: ContentControl::class_vtable().validate_set,
+    for_each_child: ContentControl::class_vtable().for_each_child,
+    overrides: Some(&TEST_CONTROL_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn test_control(vtable: &'static ClassVTable) -> Strong<DependencyObject> {
+    let control = Control::create_derived(vtable.type_index, vtable);
+    sized(&control, 100.0, 100.0)
+}
+
+fn new_args() -> uno_element::RoutedEventArgs {
+    uno_element::RoutedEventArgs::new()
+}
+
+/// A loaded gesture control whose content is a 100x100 Border with a Background.
+fn loaded_gesture_control() -> (TestRoot, Strong<DependencyObject>) {
+    let control = test_control(&GESTURE_CONTROL);
+    let content = sized(&Border::create(), 100.0, 100.0);
+    set(
+        &content,
+        uno_meta::tables::PROP_BORDER_BACKGROUND,
+        Value::Object(uno_props::SolidColorBrush::from_string("Red").expect("brush")),
+    );
+    ContentControl::set_content(&control, Value::Object(content)).expect("Content");
+    set(&control, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+    set(&control, uno_meta::tables::PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    let root = load(&control);
+    (root, control)
+}
+
+fn right_click(root: &TestRoot, x: f64, y: f64) {
+    use uno_host::input_event::{
+        InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT,
+        UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
+    };
+    let base = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    for (kind, flags, ts) in [
+        (InputKind::PointerDown, base | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON, 0),
+        (InputKind::PointerUp, base, 1_000_000),
+    ] {
+        let event = InputEvent::new(kind, ts)
+            .with_pointer(1, PointerDeviceKind::Mouse, x, y)
+            .with_flags(flags);
+        uno_element::window_input(&root.content_root(), &event).expect("input");
+    }
+}
+
+extern "C" fn leave_right_tapped(_: *mut c_void, _: &DependencyObject, _: &mut uno_element::RoutedEventArgs) {}
+
+extern "C" fn handle_right_tapped(_: *mut c_void, _: &DependencyObject, args: &mut uno_element::RoutedEventArgs) {
+    args.set_handled(true);
+}
+
+const RIGHT_TAPPED: uno_element::EventIndex =
+    uno_element::EventIndex(uno_meta::tables::EVENT_UIELEMENT_RIGHTTAPPED);
+
+/// `When_RightTapped_Not_Handled_OnRightTappedUnhandled_Is_Called`: a right click whose
+/// RightTapped no handler handles reaches the control's OnRightTappedUnhandled
+/// (InputServices.cpp:2472-2475), with the RightTapped payload.
+#[test]
+fn when_right_tapped_not_handled_on_right_tapped_unhandled_is_called() {
+    take_unhandled_calls();
+    let (root, control) = loaded_gesture_control();
+    UIElement::add_handler(&control, RIGHT_TAPPED, leave_right_tapped, std::ptr::null_mut(), None, false);
+    right_click(&root, 50.0, 50.0);
+    let calls = take_unhandled_calls();
+    assert_eq!(calls.len(), 1, "OnRightTappedUnhandled runs once");
+    assert_eq!(calls[0].0, address(&control));
+}
+
+/// `When_RightTapped_Handled_OnRightTappedUnhandled_Not_Called`: a handled RightTapped raises
+/// no RightTappedUnhandled.
+#[test]
+fn when_right_tapped_handled_on_right_tapped_unhandled_not_called() {
+    take_unhandled_calls();
+    let (root, control) = loaded_gesture_control();
+    UIElement::add_handler(&control, RIGHT_TAPPED, handle_right_tapped, std::ptr::null_mut(), None, false);
+    right_click(&root, 50.0, 50.0);
+    assert!(take_unhandled_calls().is_empty(), "a handled RightTapped stops the Unhandled event");
+}
+
+/// `When_OnRightTappedUnhandled_Sets_Handled_Bubbling_Stops`.
+#[test]
+fn when_on_right_tapped_unhandled_sets_handled_bubbling_stops() {
+    take_unhandled_calls();
+    let inner = test_control(&HANDLING_CONTROL);
+    let outer = test_control(&TEST_CONTROL);
+    let border = Border::create();
+    Border::set_child(&border, Some(&inner)).expect("Child");
+    let outer_border = Border::create();
+    Border::set_child(&outer_border, Some(&border)).expect("Child");
+    let panel = StackPanel::create();
+    append(&panel, &outer);
+    append(&panel, &outer_border);
+    let _root = load(&panel);
+
+    let mut args = new_args();
+    Control::invoke_right_tapped_unhandled(&inner, &mut args);
+    let calls = take_unhandled_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, address(&inner), "inner control receives OnRightTappedUnhandled");
+    assert!(args.handled(), "inner control sets Handled = true");
+}
+
+/// `When_OnRightTappedUnhandled_Does_Not_Handle_Bubbles_To_Parent`.
+#[test]
+fn when_on_right_tapped_unhandled_does_not_handle_bubbles_to_parent() {
+    take_unhandled_calls();
+    let inner = test_control(&TEST_CONTROL);
+    let outer = test_control(&TEST_CONTROL);
+    let _inner_root = load(&inner);
+    let _outer_root = load(&outer);
+
+    let mut args = new_args();
+    Control::invoke_right_tapped_unhandled(&inner, &mut args);
+    assert!(!args.handled(), "inner control does not set Handled");
+    Control::invoke_right_tapped_unhandled(&outer, &mut args);
+    let calls: Vec<usize> = take_unhandled_calls().into_iter().map(|(control, _)| control).collect();
+    assert_eq!(calls, vec![address(&inner), address(&outer)]);
+}
+
+/// `When_InvokeRightTappedUnhandled_Called_Virtual_Method_Executes`.
+#[test]
+fn when_invoke_right_tapped_unhandled_called_virtual_method_executes() {
+    take_unhandled_calls();
+    let control = test_control(&TEST_CONTROL);
+    let _root = load(&control);
+    let mut args = new_args();
+    let args_address = std::ptr::from_mut(&mut args) as usize;
+    Control::invoke_right_tapped_unhandled(&control, &mut args);
+    assert_eq!(
+        take_unhandled_calls(),
+        vec![(address(&control), args_address)],
+        "the virtual method runs with the same args"
+    );
+}
+
+// Given_DependencyProperty.cs
+
+fn is_tab_stop_default(object: &DependencyObject) -> Value {
+    object.default_value_for(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_ISTABSTOP))
+}
+
+fn custom(name: &str, base: u32) -> Strong<DependencyObject> {
+    let type_index = register_type(
+        &format!("Uno.Element.ContentControlTests.{name}"),
+        TypeIndex(base),
+    )
+    .expect("custom type");
+    uno_element::activate_type(type_index).expect("instance")
+}
+
+/// `When_IsTabStop`: `IsTabStop` is true on a Control subclass, false on UserControl and its
+/// subclass, and `GetMetadata(type).DefaultValue` reports the same per class.
+#[test]
+fn when_is_tab_stop() {
+    let is_tab_stop = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_ISTABSTOP);
+    let custom_control = custom("CustomControl", TYPE_CONTROL);
+    assert!(custom_control.get_value(is_tab_stop) == Value::Bool(true));
+    let user_control = UserControl::create();
+    assert!(user_control.get_value(is_tab_stop) == Value::Bool(false));
+    let custom_user_control = custom("CustomUserControl", TYPE_USERCONTROL);
+    assert!(custom_user_control.get_value(is_tab_stop) == Value::Bool(false));
+
+    let ui_element = DependencyObject::with_type(TypeIndex(TYPE_UIELEMENT), UIElement::class_vtable());
+    let framework_element = DependencyObject::with_type(
+        TypeIndex(uno_meta::tables::TYPE_FRAMEWORKELEMENT),
+        uno_element::FrameworkElement::class_vtable(),
+    );
+    let custom_fe = custom("CustomFE", uno_meta::tables::TYPE_FRAMEWORKELEMENT);
+    let control = DependencyObject::with_type(TypeIndex(TYPE_CONTROL), Control::class_vtable());
+    for (object, expected, what) in [
+        (&ui_element, false, "UIElement"),
+        (&framework_element, false, "FrameworkElement"),
+        (&custom_fe, false, "CustomFE"),
+        (&control, true, "Control"),
+        (&custom_control, true, "CustomControl"),
+        (&user_control, false, "UserControl"),
+        (&custom_user_control, false, "CustomUserControl"),
+    ] {
+        assert!(is_tab_stop_default(object) == Value::Bool(expected), "{what} IsTabStop default");
+    }
+}
+
+thread_local! {
+    static VISIBILITY_CHANGES: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn count_visibility(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+    VISIBILITY_CHANGES.with(|count| count.set(count.get() + 1));
+}
+
+/// `When_Unsubscribe_From_PropertyChanges`: an unregistered callback stops firing.
+#[test]
+fn when_unsubscribe_from_property_changes() {
+    let element = UserControl::create();
+    let visibility = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY);
+    let token = element.register_property_changed_callback(visibility, count_visibility, std::ptr::null_mut());
+    element.unregister_property_changed_callback(visibility, token);
+    set(&element, uno_meta::tables::PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+    assert_eq!(VISIBILITY_CHANGES.with(Cell::get), 0);
+    assert!(element.get_value(visibility) == Value::Enum(1), "the element is collapsed");
+}
+
+// Given_VisualStateManager.cs rows hosted by a ContentControl / UserControl
+
+fn state_setter(target: &str, value: Value) -> Strong<DependencyObject> {
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(Value::Str(target.into()))).expect("Target");
+    uno_styling::Setter::set_value(&setter, value).expect("Value");
+    setter
+}
+
+/// `When_Setter_Value_Equals_Inherited_Value_Setter_Still_Wins`: an active state setter whose
+/// value is the very brush the target inherits keeps it after the inherited value changes.
+#[test]
+fn when_setter_value_equals_inherited_value_setter_still_wins() {
+    let shared = uno_props::SolidColorBrush::from_string("Red").expect("brush");
+    let host = UserControl::create();
+    set(&host, uno_meta::tables::PROP_CONTROL_FOREGROUND, Value::Object(shared.clone()));
+    let grid = Grid::create();
+    let target = ContentControl::create();
+    ContentControl::set_content(&target, text("Target")).expect("Content");
+    append(&grid, &target);
+    UserControl::set_content(&host, Value::Object(grid.clone())).expect("Content");
+    uno_props::namescope::register_name(&host, "target", &target).expect("x:Name");
+
+    let group = uno_element::VisualStateGroup::create();
+    let state = uno_element::VisualState::create_named("Active");
+    let trigger = uno_element::StateTrigger::create(false);
+    uno_element::VisualState::add_state_trigger(&state, &trigger);
+    uno_element::VisualState::add_setter(&state, &state_setter("target.Foreground", Value::Object(shared.clone())))
+        .expect("setter");
+    uno_element::VisualStateGroup::add_state(&group, &state).expect("state");
+    uno_element::VisualStateManager::set_visual_state_groups(&grid, &[group]).expect("groups");
+    let root = load(&host);
+
+    let foreground = PropertyIndex(uno_meta::tables::PROP_CONTROL_FOREGROUND);
+    assert!(same(&target.get_value(foreground), &shared), "the target inherits the shared brush");
+    uno_element::StateTrigger::set_is_active(&trigger, true).expect("IsActive");
+    root.pump();
+    set(
+        &host,
+        uno_meta::tables::PROP_CONTROL_FOREGROUND,
+        Value::Object(uno_props::SolidColorBrush::from_string("Blue").expect("brush")),
+    );
+    root.pump();
+    assert!(
+        same(&target.get_value(foreground), &shared),
+        "the active setter keeps its value over the inherited one"
+    );
 }

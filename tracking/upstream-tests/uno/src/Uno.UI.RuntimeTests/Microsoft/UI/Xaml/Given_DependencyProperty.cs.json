@@ -9,11 +9,11 @@
       "name": "When_CreateDefaultValueCallback"
     },
     {
-      "disposition": "awaiting:07-03:asserts per-class DependencyProperty.GetMetadata(TypeName) defaults for IsTabStop; 05-12 applies the Control/UserControl defaults in the focusability check and the property metadata table carries no per-type defaults",
+      "disposition": "ported",
       "name": "When_IsTabStop"
     },
     {
-      "disposition": "awaiting:07-03:creates only a UserControl and asserts UnregisterPropertyChangedCallback on Visibility stops the callback; needs UserControl from the content-control pass",
+      "disposition": "ported",
       "name": "When_Unsubscribe_From_PropertyChanges"
     }
   ]

@@ -157,7 +157,7 @@ pub use content_root::ContentRoot;
 pub use window::Window;
 pub use content_control::{ContentControl, ContentControlOverrides, OnContentPropertyChangedFn};
 pub use content_presenter::ContentPresenter;
-pub use control::Control;
+pub use control::{Control, ControlOverrides, OnRightTappedUnhandledFn};
 pub use control_template::ControlTemplate;
 pub use data_template::DataTemplate;
 pub use data_template_selector::{DataTemplateSelector, DataTemplateSelectorOverrides};

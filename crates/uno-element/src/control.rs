@@ -27,6 +27,10 @@
 //! `Control::apply_template` call. A `Template` change removes the template child so the next
 //! measure applies the new template.
 //!
+//! Plan 07-03 adds the [`ControlOverrides`] table (`OnRightTappedUnhandled`, raised after an
+//! unhandled `RightTapped` by [`raise_right_tapped_unhandled`]) and the per-class `IsTabStop`
+//! default through the `default_value` hook.
+//!
 //! `get_template_child` looks a name up in the control's template namescope
 //! (`CControl::GetTemplateChild`, Control.cpp:277-293): a missing or empty name returns `None`,
 //! and in strict mode records `TemplatePartMissing` (D-06).
@@ -34,8 +38,10 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_CONTROL_TEMPLATE, PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
+    PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
+    PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
 };
+use uno_props::events::RoutedEventArgs;
 use uno_props::diagnostics::{DiagnosticKind, record};
 use uno_props::namescope;
 use uno_props::{
@@ -76,8 +82,54 @@ pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
     arrange_override: Some(control_arrange),
     on_enter_tree: Some(control_enter_tree),
     for_each_child: Some(control_for_each_child),
+    default_value: Some(control_default_value),
     ..ClassVTable::EMPTY
 };
+
+/// `IsTabStop`'s per-class default (`CControl.h:212/352`, reported through the property
+/// metadata as `DependencyProperty.GetMetadata(type).DefaultValue`): true on `Control`, false on
+/// `UserControl` (and `UIElement`/`FrameworkElement`, the generated default).
+fn control_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    (property == PropertyIndex(PROP_UIELEMENT_ISTABSTOP)).then(|| {
+        Value::Bool(!is_assignable_from(TypeIndex(TYPE_USERCONTROL), object.type_index()))
+    })
+}
+
+/// `OnRightTappedUnhandled(e)`: called with the `RightTappedUnhandled` event's arguments.
+pub type OnRightTappedUnhandledFn = fn(control: &Strong<DependencyObject>, args: &mut RoutedEventArgs);
+
+/// The `Control` overridables that are not generic class-vtable hooks. A `None` slot inherits
+/// the base class's; WinUI's base `Control::OnRightTappedUnhandled` does nothing.
+pub struct ControlOverrides {
+    pub on_right_tapped_unhandled: Option<OnRightTappedUnhandledFn>,
+}
+
+impl ControlOverrides {
+    /// A table that overrides nothing.
+    pub const NONE: ControlOverrides = ControlOverrides {
+        on_right_tapped_unhandled: None,
+    };
+}
+
+/// `CInputServices::RaiseRightTappedUnhandledEvent` (InputServices.cpp:2507-2553): after an
+/// unhandled `RightTapped` on a right-tap-enabled `element`, the internal
+/// `RightTappedUnhandled` event bubbles from it; each `Control` on the route gets
+/// `OnRightTappedUnhandled` (Control_Partial.cpp:316-322) until one sets `Handled`.
+pub(crate) fn raise_right_tapped_unhandled(element: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
+    if !matches!(element.get_value(PropertyIndex(PROP_UIELEMENT_ISRIGHTTAPENABLED)), Value::Bool(true)) {
+        return;
+    }
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if is_control(&node) {
+            Control::invoke_right_tapped_unhandled(&node, args);
+            if args.handled() {
+                return;
+            }
+        }
+        current = node.parent();
+    }
+}
 
 /// The children the inherited-property and theme walks follow: a templated control's template
 /// root (its only visual child). Without this the theme walk could not reach instantiated
@@ -138,12 +190,18 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
         return;
     }
     // `CControl::SupportsBuiltInStyles`: UserControl does not get a built-in style.
-    if is_assignable_from(TypeIndex(TYPE_USERCONTROL), element.type_index()) {
-        return;
+    if !is_assignable_from(TypeIndex(TYPE_USERCONTROL), element.type_index())
+        && !uno_styling::Style::built_in_applied(element)
+    {
+        apply_built_in_style(element);
     }
-    if uno_styling::Style::built_in_applied(element) {
-        return;
-    }
+
+    // `CVisualStateManager2::InitializeStateTriggers(this, true /*forceUpdate*/)` (Control.cpp:357).
+    crate::visual_state_manager::initialize_state_triggers(element, true);
+}
+
+/// `CControl::ApplyBuiltInStyle`.
+fn apply_built_in_style(element: &Strong<DependencyObject>) {
     // `CControl::ApplyBuiltInStyle` sets the flag even when no style is found.
     uno_styling::Style::mark_built_in_applied(element);
     crate::content_control::ensure_framework_default_styles();
@@ -166,9 +224,6 @@ fn control_enter_tree(element: &Strong<DependencyObject>) {
     {
         crate::framework_element::attach_style_bindings(element, application);
     }
-
-    // `CVisualStateManager2::InitializeStateTriggers(this, true /*forceUpdate*/)` (Control.cpp:357).
-    crate::visual_state_manager::initialize_state_triggers(element, true);
 }
 
 /// `CControl::OnPropertyChanged` for `Template`: drop the old template child (the next
@@ -209,9 +264,9 @@ fn remove_template_child(control: &DependencyObject) {
     namescope::remove_template_name_scope(control);
 }
 
-/// The first visual child: the template root, or a `UserControl`'s `Content`
-/// (`CUserControl::GetContent` is `GetFirstChildNoAddRef`, Control.cpp:1247-1258).
-fn layout_child(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+/// The first visual child (`get_ImplementationRoot`): the template root, or a `UserControl`'s
+/// `Content` (`CUserControl::GetContent` is `GetFirstChildNoAddRef`, Control.cpp:1247-1258).
+pub(crate) fn implementation_root(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
     template_child(element).or_else(|| {
         if !is_assignable_from(TypeIndex(TYPE_USERCONTROL), element.type_index()) {
             return None;
@@ -226,7 +281,7 @@ fn layout_child(element: &DependencyObject) -> Option<Strong<DependencyObject>> 
 /// `CFrameworkElement::MeasureOverride` default: the first visual child (the template root)
 /// is measured with the available size and its desired size is returned.
 fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
-    match layout_child(element) {
+    match implementation_root(element) {
         Some(child) => {
             UIElement::measure(&child, available);
             UIElement::desired_size(&child)
@@ -237,7 +292,7 @@ fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
 
 /// `CFrameworkElement::ArrangeOverride` default: the template root fills the final rect.
 fn control_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
-    if let Some(child) = layout_child(element) {
+    if let Some(child) = implementation_root(element) {
         UIElement::arrange(
             &child,
             RectF {
@@ -401,6 +456,18 @@ impl Control {
             UIElement::invalidate_measure(control);
         }
         Ok(added)
+    }
+
+    /// `InvokeRightTappedUnhandled` (Uno's internal entry the tests call): runs the nearest
+    /// `ControlOverrides::on_right_tapped_unhandled` with `args`; the base does nothing.
+    pub fn invoke_right_tapped_unhandled(control: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
+        if let Some(hook) = control
+            .class()
+            .overrides_chain::<ControlOverrides>()
+            .find_map(|table| table.on_right_tapped_unhandled)
+        {
+            hook(control, args);
+        }
     }
 
     /// The template root, or `None` before the template is applied.

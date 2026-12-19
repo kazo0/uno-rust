@@ -12,9 +12,8 @@
 //! `is_focusable` is `CUIElement::IsFocusable` (uielement.cpp:6305): the element is live
 //! (`IsActive()`), visible, enabled (or its `FrameworkElement.AllowFocusWhenDisabled` is set),
 //! a tab stop (`IsTabStop`; true by default on `Control`, false on `UIElement` and
-//! `UserControl`, `CControl.h:212/352` — the metadata's `IsTabStop` default is `Computed`, so
-//! the Control default is applied here while the property still reports `BaseSource::Default`)
-//! and every ancestor is visible. Focus engagement (`IsFocusableForFocusEngagement`) needs
+//! `UserControl`, `CControl.h:212/352`, reported by Control's `default_value` hook) and every
+//! ancestor is visible. Focus engagement (`IsFocusableForFocusEngagement`) needs
 //! gamepad input, which is not tracked in this phase, so it contributes nothing.
 //!
 //! `first_focusable_element` / `last_focusable_element` are `GetFirstFocusableElement` /
@@ -28,7 +27,7 @@ use uno_meta::tables::{
     PROP_CONTROL_ISENABLED, PROP_CONTROL_TABNAVIGATION, PROP_FRAMEWORKELEMENT_ALLOWFOCUSONINTERACTION,
     PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED, PROP_UIELEMENT_ISTABSTOP,
     PROP_UIELEMENT_TABFOCUSNAVIGATION, PROP_UIELEMENT_TABINDEX, PROP_UIELEMENT_VISIBILITY,
-    TYPE_CONTROL, TYPE_FRAMEWORKELEMENT, TYPE_USERCONTROL,
+    TYPE_CONTROL, TYPE_FRAMEWORKELEMENT,
 };
 use uno_props::{BaseSource, DependencyObject, Value};
 
@@ -92,16 +91,10 @@ pub(crate) fn allow_focus_on_interaction(element: &DependencyObject) -> bool {
     }
 }
 
-/// `UIElement.IsTabStop` with the `Control`/`UserControl` defaults (CControl.h:212/352).
+/// `UIElement.IsTabStop`; the `Control`/`UserControl` defaults (CControl.h:212/352) come from
+/// Control's `default_value` hook (control.rs).
 fn is_tab_stop(element: &DependencyObject) -> bool {
-    let property = PropertyIndex(PROP_UIELEMENT_ISTABSTOP);
-    if element.base_value_source(property) == BaseSource::Default
-        && is_control(element)
-        && !is_assignable_from(TypeIndex(TYPE_USERCONTROL), element.type_index())
-    {
-        return true;
-    }
-    matches!(element.get_value(property), Value::Bool(true))
+    matches!(element.get_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP)), Value::Bool(true))
 }
 
 /// `CUIElement::IsFocusable` (uielement.cpp:6305). Focus engagement is never available in this
