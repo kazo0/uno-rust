@@ -21,9 +21,13 @@
 //!   `ValidateInputOffset` (:2567-2586): offsets clamp to `[0, extent - viewport]`; NaN is
 //!   treated as 0 (T-03-41; WinUI fails the set).
 //!
-//! Scrolling input, snap points, `IScrollInfo`/ScrollViewer coupling, `BringIntoView`,
-//! headers and zoom are LAYT-05 (Phase 7). This port is a standalone scroll client (WinUI's
-//! `IsScrollClient` is always true for a ScrollContentPresenter) with zoom 1.0 and no headers.
+//! This file is the WinUI layout half. Uno's managed scrolling half (offsets set by input, the
+//! wheel motion, the presenter-to-ScrollViewer notification) is
+//! `scrolling/scroll_content_presenter_managed.rs` (07-06, LAYT-05), which keeps its fields in
+//! [`ScrollState::managed`] and moves the content through the offsets here. Snap points and
+//! zoom (07-19), `BringIntoView` (07-18) and headers stay deferred; the presenter is a scroll
+//! client (WinUI's `IsScrollClient` is always true for a ScrollContentPresenter) with zoom 1.0
+//! and no headers.
 //! WinUI computes the negated offset for direct manipulation (`offsetX`/`offsetY`, :2258-2269)
 //! and Uno applies it to the content visual's `AnchorPoint` (`Managed.cs:495-507`); the port
 //! applies the negated offset to the child's arrange rect.
@@ -49,19 +53,22 @@ use crate::content_presenter::{
     content_presenter_extra_mut, content_presenter_for_each_child, content_presenter_validate_set,
     create_content_presenter_with, hosted_ui_element_content, set_content_presenter_extra,
 };
+use crate::scrolling::scroll_content_presenter_managed::ManagedScrollState;
 use crate::ui_element::{UIElement, is_framework_element};
 
 /// `ScrollData`'s layout state (`ScrollData.h:20-85`): viewport and extent are `XSIZEF`
 /// (`f32`); the requested and computed offsets are `DOUBLE` like WinUI's `m_Offset`/
 /// `m_ComputedOffset`.
 #[derive(Clone, Copy, Default)]
-struct ScrollState {
-    viewport: SizeF,
-    extent: SizeF,
-    offset_x: f64,
-    offset_y: f64,
+pub(crate) struct ScrollState {
+    pub(crate) viewport: SizeF,
+    pub(crate) extent: SizeF,
+    pub(crate) offset_x: f64,
+    pub(crate) offset_y: f64,
     computed_x: f64,
     computed_y: f64,
+    /// Uno's managed scrolling fields (`ScrollContentPresenter.Managed.cs:34-69`).
+    pub(crate) managed: ManagedScrollState,
 }
 
 pub(crate) static SCROLL_CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
@@ -84,12 +91,12 @@ fn create_scroll_content_presenter(type_index: TypeIndex) -> Strong<DependencyOb
     object
 }
 
-fn scroll_state<R>(element: &DependencyObject, f: impl FnOnce(&ScrollState) -> R) -> R {
+pub(crate) fn scroll_state<R>(element: &DependencyObject, f: impl FnOnce(&ScrollState) -> R) -> R {
     content_presenter_extra::<ScrollState, _>(element, f)
         .expect("ScrollContentPresenter has scroll state")
 }
 
-fn scroll_state_mut<R>(element: &DependencyObject, f: impl FnOnce(&mut ScrollState) -> R) -> R {
+pub(crate) fn scroll_state_mut<R>(element: &DependencyObject, f: impl FnOnce(&mut ScrollState) -> R) -> R {
     content_presenter_extra_mut::<ScrollState, _>(element, f)
         .expect("ScrollContentPresenter has scroll state")
 }
@@ -101,11 +108,11 @@ fn bool_property(element: &DependencyObject, property: u32) -> bool {
     )
 }
 
-fn can_horizontally_scroll(element: &DependencyObject) -> bool {
+pub(crate) fn can_horizontally_scroll(element: &DependencyObject) -> bool {
     bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANHORIZONTALLYSCROLL)
 }
 
-fn can_vertically_scroll(element: &DependencyObject) -> bool {
+pub(crate) fn can_vertically_scroll(element: &DependencyObject) -> bool {
     bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANVERTICALLYSCROLL)
 }
 
@@ -133,7 +140,7 @@ fn coerce_offset(offset: f64, extent: f64, viewport: f64) -> f64 {
 }
 
 /// `ScrollContentPresenter::ValidateInputOffset` (`ScrollContentPresenter_Partial.cpp:2567-2586`).
-fn validate_input_offset(offset: f64, min_offset: f64, max_offset: f64) -> f64 {
+pub(crate) fn validate_input_offset(offset: f64, min_offset: f64, max_offset: f64) -> f64 {
     if offset.is_nan() {
         // WinUI returns E_FAIL here; the port treats NaN as the minimum (T-03-41).
         return min_offset;

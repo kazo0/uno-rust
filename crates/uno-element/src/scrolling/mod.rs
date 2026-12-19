@@ -13,6 +13,9 @@ pub mod repeat_button;
 pub mod repeat_button_automation_peer;
 pub mod scroll_bar;
 pub mod scroll_bar_automation_peer;
+pub(crate) mod scroll_content_presenter_managed;
+pub mod scroll_viewer;
+pub(crate) mod scroll_wheel_simulation;
 pub mod thumb;
 pub mod thumb_automation_peer;
 
@@ -20,13 +23,20 @@ pub use range_base::{RangeBase, RangeBaseOverrides, RangeBaseValueChangedEventAr
 pub use range_base_automation_peer::RangeBaseAutomationPeer;
 pub use repeat_button::RepeatButton;
 pub use scroll_bar::{ScrollBar, ScrollEventArgs, ScrollEventType};
+pub use scroll_viewer::{ScrollViewer, ScrollViewerViewChangedEventArgs};
 pub use thumb::{DragCompletedEventArgs, DragDeltaEventArgs, DragStartedEventArgs, Thumb};
 
 use uno_props::ClassVTable;
 
-/// Sorted by `TypeIndex`: RangeBase 394, RepeatButton 396, ScrollBar 397, Thumb 406.
-static VTABLES: [&ClassVTable; 4] =
-    [RangeBase::class_vtable(), RepeatButton::class_vtable(), ScrollBar::class_vtable(), Thumb::class_vtable()];
+/// Sorted by `TypeIndex`: RangeBase 394, RepeatButton 396, ScrollBar 397, Thumb 406,
+/// ScrollViewer 428.
+static VTABLES: [&ClassVTable; 5] = [
+    RangeBase::class_vtable(),
+    RepeatButton::class_vtable(),
+    ScrollBar::class_vtable(),
+    Thumb::class_vtable(),
+    ScrollViewer::class_vtable(),
+];
 
 /// Every class vtable owned by the scrolling family, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
