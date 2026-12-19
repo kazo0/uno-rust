@@ -9,7 +9,7 @@
       "name": "GetArrangeClipPathInElementCoordinateSpace_NullParentAncestorClip_MapsToElementLocalSpace"
     },
     {
-      "disposition": "awaiting:07-20:layout-clip: renders a Canvas root whose ancestor layout clip is null; needs the panel layout-clip carry-over in the render walk",
+      "disposition": "ported",
       "name": "RenderRootVisual_NullParentAncestorClip_DoesNotThrow"
     },
     {

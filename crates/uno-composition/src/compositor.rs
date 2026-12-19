@@ -31,7 +31,7 @@ use crate::composition_shape::{
 };
 use crate::container_visual::ContainerVisual;
 use crate::damage_region::DamageRegion;
-use crate::frame_snapshot::{FrameSnapshot, SnapshotItem};
+use crate::frame_snapshot::{FrameSnapshot, SnapshotClip, SnapshotItem};
 use crate::shape_visual::ShapeVisual;
 use crate::sprite_visual::SpriteVisual;
 use crate::visual::{
@@ -215,12 +215,21 @@ impl Compositor {
                         let local = clip_local_bounds(clip_object, state.size, factory)?;
                         Some(transform_rect(&world, local).unwrap_or_default())
                     });
-                    let effective_clip = match (parent_clip, clip_world) {
-                        (Some(a), Some(b)) => Some(rect_intersect(a, b).unwrap_or_default()),
-                        (Some(a), None) => Some(a),
-                        (None, Some(b)) => Some(b),
-                        (None, None) => None,
-                    };
+                    // The layout clip: a local rect in the visual's space, or in its parent's
+                    // space when it is an ancestor clip (Panels).
+                    let layout_clip = state.layout_clip;
+                    let layout_clip_world = layout_clip.and_then(|clip| {
+                        let matrix = if clip.is_ancestor_clip {
+                            &parent_world
+                        } else {
+                            &world
+                        };
+                        Some(transform_rect(matrix, clip.rect).unwrap_or_default())
+                    });
+                    let effective_clip = intersect_clips(
+                        intersect_clips(parent_clip, clip_world),
+                        layout_clip_world,
+                    );
                     let clip_is_empty =
                         effective_clip.is_some_and(|rect| rect.width <= 0.0 || rect.height <= 0.0);
                     // A children-only clip (a rounded Border's inner corner clip) applies to this
@@ -294,6 +303,16 @@ impl Compositor {
                     };
 
                     if !suppressed {
+                        // An ancestor layout clip applies above this visual's own transform, in
+                        // parent coordinates (`ContainerVisual.ApplyPrePaintingClipping`).
+                        if let Some(clip) = layout_clip.filter(|clip| clip.is_ancestor_clip) {
+                            items.push(SnapshotItem::Push {
+                                matrix: IDENTITY_4X4,
+                                clip: Some(SnapshotClip::Rect(clip.rect)),
+                                opacity: 1.0,
+                            });
+                            stack.push(FrameAction::PopClip);
+                        }
                         let own_snapshot_clip = state
                             .clip
                             .as_ref()
@@ -303,10 +322,23 @@ impl Compositor {
                             clip: own_snapshot_clip,
                             opacity: state.opacity,
                         });
+                        let mut pops = 1;
+                        // A local layout clip applies in this visual's own coordinate space, to
+                        // its own paint and its descendants.
+                        if let Some(clip) = layout_clip.filter(|clip| !clip.is_ancestor_clip) {
+                            items.push(SnapshotItem::Push {
+                                matrix: IDENTITY_4X4,
+                                clip: Some(SnapshotClip::Rect(clip.rect)),
+                                opacity: 1.0,
+                            });
+                            pops += 1;
+                        }
                         if let Some(record) = record_for_snapshot.clone() {
                             items.push(SnapshotItem::Record(record));
                         }
-                        stack.push(FrameAction::Pop);
+                        for _ in 0..pops {
+                            stack.push(FrameAction::Pop);
+                        }
                         if !state.children.is_empty()
                             && let Some(clip) = state
                                 .children_clip
@@ -535,6 +567,7 @@ struct VisualState {
     brush: Option<Strong<CompositionObject>>,
     shapes: Vec<Strong<CompositionObject>>,
     clip: Option<Strong<CompositionObject>>,
+    layout_clip: Option<crate::visual::LayoutClip>,
     children_clip: Option<Strong<CompositionObject>>,
     recorded: bool,
     dirty_content: bool,
@@ -556,9 +589,19 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         brush: visual.brush.clone(),
         shapes: visual.shapes.clone(),
         clip: visual.clip.clone(),
+        layout_clip: visual.layout_clip,
         children_clip: visual.children_clip.clone(),
         recorded: visual.recorded,
         dirty_content: visual.dirty_content,
+    }
+}
+
+fn intersect_clips(a: Option<RectF>, b: Option<RectF>) -> Option<RectF> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(rect_intersect(a, b).unwrap_or_default()),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
     }
 }
 

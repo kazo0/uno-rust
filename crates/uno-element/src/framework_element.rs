@@ -42,7 +42,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_STYLE,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    TYPE_FRAMEWORKELEMENT,
+    TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -70,7 +70,7 @@ use crate::content_root::rasterization_scale_for;
 use crate::layout_storage::LayoutStorage;
 use crate::routed_event::EventIndex;
 use crate::ui_element::{
-    UI_ELEMENT_VTABLE, layout_round_floor, layout_round_value, use_layout_rounding,
+    UIElement, UI_ELEMENT_VTABLE, layout_round_floor, layout_round_value, use_layout_rounding,
 };
 
 pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
@@ -672,6 +672,125 @@ pub(crate) fn arrange_core(element: &DependencyObject, final_rect: RectF) -> Siz
         state.needs_clip = needs_clip_bounds;
     });
     render_size
+}
+
+/// The layout clip computed by `CFrameworkElement::UpdateLayoutClip` (`framework.cpp:2126-2279`):
+/// a rect in the element's local coordinate space, or in its parent's for a Panel
+/// (`ShouldApplyLayoutClipAsAncestorClip`, Uno `UIElement.Layout.crossruntime.cs:343-347`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ElementLayoutClip {
+    pub(crate) rect: RectF,
+    pub(crate) is_ancestor_clip: bool,
+}
+
+/// `CFrameworkElement::UpdateLayoutClip` (`framework.cpp:2126-2279`): the clip that keeps an
+/// element that exceeded its layout slot (or its `Max*`/`Width`/`Height` box) inside the space it
+/// was given. The clip is in the element's local coordinates, mirrored horizontally when the
+/// element's FlowDirection differs from its parent's (`clipRect.X = RenderSize.width - (clipRect.X
+/// + clipRect.Width)`), and offset into parent coordinates for Panels (ancestor clip). `None` when
+/// `needs_clip` is not set (`GetRequiresClip`).
+pub(crate) fn layout_clip(element: &DependencyObject) -> Option<ElementLayoutClip> {
+    if !UIElement::needs_clip(element) {
+        return None;
+    }
+    let ink_size = UIElement::render_size(element);
+    let slot = UIElement::layout_slot(element)?;
+    let scale = rasterization_scale_for(element);
+    let round_clip_rect = scale != 1.0 && use_layout_rounding(element);
+    let (_min_width, max_width, _min_height, max_height) = get_min_max(element, scale);
+
+    let max_width_clip = if max_width.is_finite() {
+        max_width
+    } else {
+        ink_size.width
+    };
+    let max_height_clip = if max_height.is_finite() {
+        max_height
+    } else {
+        ink_size.height
+    };
+    let need_to_clip_locally = is_less_than_real(max_width_clip, ink_size.width)
+        || is_less_than_real(max_height_clip, ink_size.height);
+
+    let ink_width = ink_size.width.min(max_width);
+    let ink_height = ink_size.height.min(max_height);
+
+    let (margin_left, margin_top, margin_right, margin_bottom) = margin(element);
+    let mut clipping_width = (slot.width - (margin_left + margin_right)).max(0.0);
+    let mut clipping_height = (slot.height - (margin_top + margin_bottom)).max(0.0);
+    if round_clip_rect {
+        clipping_width = layout_round_value(clipping_width, scale);
+        clipping_height = layout_round_value(clipping_height, scale);
+    }
+    let need_to_clip_slot = is_less_than_real(clipping_width, ink_width)
+        || is_less_than_real(clipping_height, ink_height);
+    if !need_to_clip_slot && !need_to_clip_locally {
+        return None;
+    }
+
+    let mut rect = if need_to_clip_slot {
+        let (mut offset_x, mut offset_y) = compute_alignment_offset(
+            alignment_horizontal(element),
+            alignment_vertical(element),
+            SizeF {
+                width: clipping_width,
+                height: clipping_height,
+            },
+            SizeF {
+                width: ink_width,
+                height: ink_height,
+            },
+        );
+        if round_clip_rect {
+            offset_x = layout_round_value(offset_x, scale);
+            offset_y = layout_round_value(offset_y, scale);
+        }
+        let mut clip = RectF {
+            x: -offset_x,
+            y: -offset_y,
+            width: clipping_width,
+            height: clipping_height,
+        };
+        if need_to_clip_locally {
+            // IntersectRect with (0, 0, maxWidthClip, maxHeightClip).
+            let x0 = clip.x.max(0.0);
+            let y0 = clip.y.max(0.0);
+            let x1 = (clip.x + clip.width).min(max_width_clip);
+            let y1 = (clip.y + clip.height).min(max_height_clip);
+            clip = RectF {
+                x: x0,
+                y: y0,
+                width: (x1 - x0).max(0.0),
+                height: (y1 - y0).max(0.0),
+            };
+        }
+        clip
+    } else {
+        RectF {
+            x: 0.0,
+            y: 0.0,
+            width: max_width_clip,
+            height: max_height_clip,
+        }
+    };
+
+    // A child whose FlowDirection differs from its parent is mirrored about its render width
+    // (Uno `GetFlowDirectionTransform` is non-identity), so the clip moves to the mirrored side.
+    if crate::ui_element::should_mirror_flow_direction(element) {
+        rect.x = ink_size.width - (rect.x + rect.width);
+    }
+
+    // `ShouldApplyLayoutClipAsAncestorClip`: Panels clip in the parent's coordinate space.
+    let is_ancestor_clip = is_assignable_from(TypeIndex(TYPE_PANEL), element.type_index());
+    if is_ancestor_clip {
+        let offset = UIElement::layout_offset(element);
+        rect.x += offset.x;
+        rect.y += offset.y;
+    }
+    Some(ElementLayoutClip {
+        rect,
+        is_ancestor_clip,
+    })
 }
 
 /// `CFrameworkElement::ComputeAlignmentOffset` (`framework.cpp:2096-2131`): degenerate

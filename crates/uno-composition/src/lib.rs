@@ -47,5 +47,5 @@ pub use damage_region::DamageRegion;
 pub use frame_snapshot::{FrameSnapshot, SnapshotClip, SnapshotItem};
 pub use shape_visual::{ShapeCollection, ShapeVisual};
 pub use sprite_visual::SpriteVisual;
-pub use visual::Visual;
+pub use visual::{LayoutClip, Visual};
 pub use visual_collection::{VisualCollection, VisualCollectionError};
