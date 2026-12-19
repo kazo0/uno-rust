@@ -2832,11 +2832,67 @@
       ],
       "overridables": [
         {
+          "name": "GetAcceleratorKeyCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetAccessKeyCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetAnnotationsCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeerAnnotationCollection"
+        },
+        {
+          "name": "GetAutomationControlTypeCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationControlType"
+        },
+        {
+          "name": "GetAutomationIdCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetBoundingRectangleCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Windows.Foundation.Rect"
+        },
+        {
           "name": "GetChildrenCore",
           "default_overload": true,
           "is_static": false,
           "params": [],
           "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeerCollection"
+        },
+        {
+          "name": "GetClassNameCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetClickablePointCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Windows.Foundation.Point"
         },
         {
           "name": "GetControlledPeersCore",
@@ -2846,11 +2902,30 @@
           "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeerCollection"
         },
         {
+          "name": "GetCultureCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "i32"
+        },
+        {
           "name": "GetDescribedByCore",
           "default_overload": true,
           "is_static": false,
           "params": [],
           "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeerCollection"
+        },
+        {
+          "name": "GetElementFromPointCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [
+            {
+              "name": "pointInWindowCoordinates",
+              "type": "Windows.Foundation.Point"
+            }
+          ],
+          "returns": "object"
         },
         {
           "name": "GetFlowsFromCore",
@@ -2867,6 +2942,116 @@
           "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeerCollection"
         },
         {
+          "name": "GetFocusedElementCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "object"
+        },
+        {
+          "name": "GetFullDescriptionCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetHeadingLevelCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel"
+        },
+        {
+          "name": "GetHelpTextCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetItemStatusCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetItemTypeCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetLabeledByCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeer"
+        },
+        {
+          "name": "GetLandmarkTypeCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationLandmarkType"
+        },
+        {
+          "name": "GetLevelCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "i32"
+        },
+        {
+          "name": "GetLiveSettingCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting"
+        },
+        {
+          "name": "GetLocalizedControlTypeCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetLocalizedLandmarkTypeCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetNameCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "string"
+        },
+        {
+          "name": "GetOrientationCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationOrientation"
+        },
+        {
+          "name": "GetPatternCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [
+            {
+              "name": "patternInterface",
+              "type": "Microsoft.UI.Xaml.Automation.Peers.PatternInterface"
+            }
+          ],
+          "returns": "object"
+        },
+        {
           "name": "GetPeerFromPointCore",
           "default_overload": true,
           "is_static": false,
@@ -2877,6 +3062,116 @@
             }
           ],
           "returns": "Microsoft.UI.Xaml.Automation.Peers.AutomationPeer"
+        },
+        {
+          "name": "GetPositionInSetCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "i32"
+        },
+        {
+          "name": "GetSizeOfSetCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "i32"
+        },
+        {
+          "name": "HasKeyboardFocusCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsContentElementCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsControlElementCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsDataValidForFormCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsDialogCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsEnabledCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsKeyboardFocusableCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsOffscreenCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsPasswordCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsPeripheralCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "IsRequiredForFormCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "bool"
+        },
+        {
+          "name": "NavigateCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [
+            {
+              "name": "direction",
+              "type": "Microsoft.UI.Xaml.Automation.Peers.AutomationNavigationDirection"
+            }
+          ],
+          "returns": "object"
+        },
+        {
+          "name": "SetFocusCore",
+          "default_overload": true,
+          "is_static": false,
+          "params": [],
+          "returns": "void"
         },
         {
           "name": "ShowContextMenuCore",

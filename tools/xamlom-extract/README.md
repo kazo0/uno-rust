@@ -58,6 +58,9 @@ Then regenerate the model: `cargo run -p api-gen -- generate`.
 - Members copied onto a class from an implemented interface (`InterfaceMember != null`)
   are skipped: the interface is its own model type (e.g. `Frame` keeps its own
   `Navigate`, not `INavigate.Navigate`).
+- Automation peers (`Microsoft.UI.Xaml.Automation.Peers` only): for each public virtual method
+  XamlOM models, a `<Name>Core` overridable is synthesised, matching the IDL generator's rule
+  (`coretypes.idl` `runtimeclass AutomationPeer`, 47 overridables) (D-20).
 - Overloads: XamlOM names each overload by its unique IDL method name (`DXamlName`) and
   groups them with `OverloadName` (the projected name). The extractor emits the
   projected name as `name` for the whole group and `overload_name = <IDL method name>`

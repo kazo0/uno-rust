@@ -305,6 +305,13 @@ fn find_foreign_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
 /// [`register_foreign_vtable`].
 pub fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
     search_vtables(VTABLES, type_index)
+        .or_else(|| search_vtables(crate::automation::vtables(), type_index))
+        .or_else(|| search_vtables(crate::scrolling::vtables(), type_index))
+        .or_else(|| search_vtables(crate::virtualization::vtables(), type_index))
+        .or_else(|| search_vtables(crate::repeater::vtables(), type_index))
+        .or_else(|| search_vtables(crate::navigation::vtables(), type_index))
+        .or_else(|| search_vtables(crate::icons::vtables(), type_index))
+        .or_else(|| search_vtables(crate::documents::vtables(), type_index))
         .or_else(|| search_vtables(uno_styling::vtables(), type_index))
         .or_else(|| search_vtables(uno_anim::vtables(), type_index))
         .or_else(|| search_vtables(uno_binding::vtables(), type_index))

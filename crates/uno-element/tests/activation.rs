@@ -140,6 +140,38 @@ fn vtable_table_is_sorted_by_type_index() {
 }
 
 #[test]
+fn family_vtable_slices_are_sorted_and_disjoint() {
+    use uno_props::ClassVTable;
+    let slices: [(&str, &[&ClassVTable]); 8] = [
+        ("VTABLES", VTABLES),
+        ("automation", uno_element::automation::vtables()),
+        ("scrolling", uno_element::scrolling::vtables()),
+        ("virtualization", uno_element::virtualization::vtables()),
+        ("repeater", uno_element::repeater::vtables()),
+        ("navigation", uno_element::navigation::vtables()),
+        ("icons", uno_element::icons::vtables()),
+        ("documents", uno_element::documents::vtables()),
+    ];
+    let mut seen: std::collections::HashMap<TypeIndex, &str> = std::collections::HashMap::new();
+    for (name, slice) in slices {
+        assert!(
+            slice
+                .windows(2)
+                .all(|pair| pair[0].type_index < pair[1].type_index),
+            "{name} must be sorted by TypeIndex for binary search"
+        );
+        for vtable in slice {
+            if let Some(previous) = seen.insert(vtable.type_index, name) {
+                panic!(
+                    "TypeIndex {} appears in both {previous} and {name}",
+                    vtable.type_index.0
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn activate_type_matches_activate_by_name() {
     let by_name = activate("Microsoft.UI.Xaml.Controls.TextBlock").expect("TextBlock activates");
     let by_type = activate_type(TypeIndex(TYPE_TEXTBLOCK)).expect("TextBlock activates by index");

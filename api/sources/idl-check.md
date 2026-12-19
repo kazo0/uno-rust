@@ -13,7 +13,7 @@ Source of the check: every `*.idl` under `src/dxaml/xcp/dxaml/idl/winrt/` at the
 | enums | 199 |
 | properties | 2340 (128 attached) |
 | events | 237 (80 routed) |
-| methods | 613 (+ 124 overridables) |
+| methods | 613 (+ 164 overridables) |
 | template parts | 31 |
 | public XamlOM class count for `Microsoft.UI.Xaml*` (class + interface + struct entries before the IDL check; the RESEARCH probe's 843 measure) | 843 |
 | unique types after grouping generic instantiations | 788 |

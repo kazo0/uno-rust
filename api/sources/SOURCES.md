@@ -63,6 +63,17 @@ overrides in `dxaml/lib/*_Partial.cpp`); in Uno they are the `PropertyMetadata`
 here are WinUI's documented defaults and must be checked against one of those
 two before Phase 2 relies on them.
 
+## Extractor rules (D-20)
+
+`tools/xamlom-extract/Program.cs` `AddOverridables` emits the protected overridables XamlOM
+declares, and — scoped to the `Microsoft.UI.Xaml.Automation.Peers` namespace only — also
+synthesises a `<Name>Core` overridable for every public virtual method of a peer class
+(`GetName` → `GetNameCore`, `IsEnabled` → `IsEnabledCore`, `SetFocus` → `SetFocusCore`, ...).
+This mirrors the IDL generator's rule and produces the 47 `overridable` members of
+`coretypes.idl` `runtimeclass AutomationPeer` (40 synthesised plus the 7 XamlOM declares as
+protected virtual). The scope keeps every other type's `ids.lock` entries unchanged
+(T-07-15, plan 07-10).
+
 ## What each source provides
 
 | Need | IDL (`.idl`, 145 files) | XamlOM (`XamlOM/Model`, C#) | Uno (C# stubs and DPs) |

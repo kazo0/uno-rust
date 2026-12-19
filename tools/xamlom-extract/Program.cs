@@ -441,6 +441,25 @@ internal sealed class ModelBuilder
         {
             dto.Overridables.Add(m);
         }
+        // D-20: the IDL generator synthesises a protected overridable `<Name>Core` for each public
+        // virtual method of an automation peer (coretypes.idl runtimeclass AutomationPeer, 47 names:
+        // GetName -> GetNameCore, ...). XamlOM models only the public virtual method, so emit the
+        // Core overridable here. Scoped to Microsoft.UI.Xaml.Automation.Peers so no other type's
+        // ids.lock entries change (T-07-15).
+        if (c.FullName.StartsWith("Microsoft.UI.Xaml.Automation.Peers.", StringComparison.Ordinal))
+        {
+            var existing = new HashSet<string>(dto.Overridables.Select(o => o.Name), StringComparer.Ordinal);
+            foreach (var m in c.Methods.Where(m => m.Modifier == Modifier.Public && m.IsVirtual && m.InterfaceMember == null))
+            {
+                var name = m.Name + "Core";
+                if (!existing.Add(name)) continue;
+                var dtoMethod = ToMethod(m);
+                dtoMethod.Name = name;
+                dtoMethod.DefaultOverload = true;
+                dtoMethod.IsStatic = false;
+                dto.Overridables.Add(dtoMethod);
+            }
+        }
         dto.Overridables.Sort(CompareMethods);
     }
 
