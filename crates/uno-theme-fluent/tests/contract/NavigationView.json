@@ -1,0 +1,113 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.NavigationView",
+  "parts": [
+    {
+      "name": "RootGrid",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:12"
+    },
+    {
+      "name": "PaneToggleButtonGrid",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:181"
+    },
+    {
+      "name": "NavigationViewBackButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:188"
+    },
+    {
+      "name": "NavigationViewCloseButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:193"
+    },
+    {
+      "name": "TogglePaneButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:198"
+    },
+    {
+      "name": "PaneTitleTextBlock",
+      "type": "Microsoft.UI.Xaml.Controls.TextBlock",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:199"
+    },
+    {
+      "name": "PaneTitlePresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:202"
+    }
+  ],
+  "states": [
+    {
+      "group": "DisplayModeGroup",
+      "name": "Expanded",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:16"
+    },
+    {
+      "group": "DisplayModeGroup",
+      "name": "Minimal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:17"
+    },
+    {
+      "group": "DisplayModeGroup",
+      "name": "TopNavigationMinimal",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:26"
+    },
+    {
+      "group": "DisplayModeGroup",
+      "name": "MinimalWithBackButton",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:33"
+    },
+    {
+      "group": "TogglePaneGroup",
+      "name": "TogglePaneButtonCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:44"
+    },
+    {
+      "group": "TogglePaneGroup",
+      "name": "TogglePaneButtonVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:45"
+    },
+    {
+      "group": "AutoSuggestGroup",
+      "name": "AutoSuggestBoxVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:63"
+    },
+    {
+      "group": "AutoSuggestGroup",
+      "name": "AutoSuggestBoxCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:64"
+    },
+    {
+      "group": "PaneStateListSizeGroup",
+      "name": "ListSizeFull",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:81"
+    },
+    {
+      "group": "PaneStateListSizeGroup",
+      "name": "ListSizeCompact",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:82"
+    },
+    {
+      "group": "BackButtonGroup",
+      "name": "BackButtonVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:151"
+    },
+    {
+      "group": "BackButtonGroup",
+      "name": "BackButtonCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:152"
+    },
+    {
+      "group": "PaneVisibilityGroup",
+      "name": "PaneVisible",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:159"
+    },
+    {
+      "group": "PaneVisibilityGroup",
+      "name": "PaneCollapsed",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:160"
+    }
+  ],
+  "notes": "The implicit Fluent NavigationView style (NavigationView.xaml, no x:Key). OnApplyTemplate (winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:389-707) looks up TogglePaneButton, NavigationViewBackButton, NavigationViewCloseButton and PaneTitleTextBlock, and UpdateVisualStateForDisplayModeGroup/UpdateVisualState drive the listed VisualStateGroups. Scope: everything inside RootSplitView (PaneContentGrid, MenuItemsHost, FooterMenuItemsHost, the pane content borders, ContentGrid, HeaderContent, ContentPresenter, ShadowCaster) and the HeaderGroup/PaneStateGroup/PaneOverlayGroup/PaneSeparatorStates groups whose setters target those parts are left out until SplitView is activatable (plan 08-14 ports SplitView); with no SplitView vtable the Fluent template replay drops the SplitView subtree. The NavigationView core code looks those parts up optionally and is exercised against a code-built template in crates/uno-element/tests/navigation_view.rs. Compact is omitted because it has no setters and follows Expanded, so the suite's per-state change check cannot observe it. The PaneToggleButtonStyle and MUX_NavigationViewItemPresenterStyleWhenOnLeftPane styles are dropped from the merged corpus (they name the deferred-v2 AnimatedIcon type); the loader now keeps the NavigationView style's other setters when one setter names such a dropped resource."
+}

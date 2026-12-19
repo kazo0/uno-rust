@@ -1,0 +1,33 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.NavigationViewItem",
+  "parts": [
+    {
+      "name": "NVIRootGrid",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:437"
+    },
+    {
+      "name": "NavigationViewItemPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:463"
+    },
+    {
+      "name": "NavigationViewItemMenuItemsHost",
+      "type": "Microsoft.UI.Xaml.Controls.ItemsRepeater",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:464"
+    },
+    {
+      "name": "ChildrenFlyout",
+      "type": "Microsoft.UI.Xaml.Controls.Flyout",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:470"
+    }
+  ],
+  "states": [
+    {
+      "group": "ItemOnNavigationViewListPositionStates",
+      "name": "OnTopNavigationPrimary",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/NavigationView.xaml:449"
+    }
+  ],
+  "notes": "The implicit Fluent NavigationViewItem style (NavigationView.xaml, no x:Key). OnApplyTemplate (winui@14364e6c src/controls/dev/NavigationView/NavigationViewItem.cpp:69-132) looks up NavigationViewItemPresenter, NVIRootGrid, the deferred NavigationViewItemMenuItemsHost repeater (materialized by the template namescope lookup, as Uno's FindName realizes an x:Load=False ElementStub) and FlyoutContentGrid; UpdateVisualStateForNavigationViewPositionChange drives ItemOnNavigationViewListPositionStates. Only OnTopNavigationPrimary is listed: OnLeftNavigation and OnTopNavigationOverflow set only NavigationViewItemPresenter.Style to MUX_NavigationViewItemPresenterStyleWhenOnLeftPane / ...Overflow, which are dropped from the merged corpus because they name the deferred-v2 AnimatedIcon type, so those two states change no observable value in this corpus. The presenter's own PointerStates/ChevronStates live in that dropped style."
+}
