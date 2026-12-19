@@ -20,8 +20,8 @@
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::{
-    PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE, PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
-    TYPE_AUTOMATIONPEER,
+    PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE,
+    PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, TYPE_AUTOMATIONPEER,
 };
 use uno_props::{ClassVTable, DependencyObject};
 use uno_types::{Point, Rect};
@@ -322,14 +322,53 @@ const NAVIGATE_LAST_CHILD: i64 = 4;
 /// a value outside the enum (WinUI's `E_FAIL`).
 pub fn localized_control_type_name(control_type: i64) -> Option<&'static str> {
     const NAMES: [&str; 42] = [
-        "button", "calendar", "check box", "combo box", "edit", "link", "image", "list item",
-        "list", "menu", "menu bar", "menu item", "progress bar", "radio button", "scroll bar",
-        "slider", "spinner", "status bar", "tab", "tab item", "text", "tool bar", "tool tip",
-        "tree", "tree item", "custom", "group", "thumb", "data grid", "data item", "document",
-        "split button", "window", "pane", "header", "header item", "table", "title bar",
-        "separator", "semantic zoom", "app bar", "flip view",
+        "button",
+        "calendar",
+        "check box",
+        "combo box",
+        "edit",
+        "link",
+        "image",
+        "list item",
+        "list",
+        "menu",
+        "menu bar",
+        "menu item",
+        "progress bar",
+        "radio button",
+        "scroll bar",
+        "slider",
+        "spinner",
+        "status bar",
+        "tab",
+        "tab item",
+        "text",
+        "tool bar",
+        "tool tip",
+        "tree",
+        "tree item",
+        "custom",
+        "group",
+        "thumb",
+        "data grid",
+        "data item",
+        "document",
+        "split button",
+        "window",
+        "pane",
+        "header",
+        "header item",
+        "table",
+        "title bar",
+        "separator",
+        "semantic zoom",
+        "app bar",
+        "flip view",
     ];
-    usize::try_from(control_type).ok().and_then(|index| NAMES.get(index)).copied()
+    usize::try_from(control_type)
+        .ok()
+        .and_then(|index| NAMES.get(index))
+        .copied()
 }
 
 pub(crate) static AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
@@ -368,7 +407,10 @@ impl AutomationPeer {
     /// (FrameworkElementAutomationPeer_partial.cpp:158-175); otherwise `GetAutomationControlTypeCore`.
     pub fn get_automation_control_type(peer: &Strong<DependencyObject>) -> AutomationResult<i64> {
         if let Some(owner) = Self::element_owner(peer)?
-            && !automation_properties::is_default(&owner, PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE)
+            && !automation_properties::is_default(
+                &owner,
+                PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE,
+            )
         {
             return Ok(automation_properties::get_automation_control_type(&owner));
         }
@@ -381,7 +423,10 @@ impl AutomationPeer {
     /// `GetLocalizedControlTypeCore`.
     pub fn get_localized_control_type(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
         if let Some(owner) = Self::element_owner(peer)?
-            && !automation_properties::is_default(&owner, PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE)
+            && !automation_properties::is_default(
+                &owner,
+                PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
+            )
         {
             return Ok(automation_properties::get_localized_control_type(&owner));
         }
@@ -420,10 +465,18 @@ impl AutomationPeer {
 
     /// `None` for a peer that was created without an owner; the owner for an element peer, or
     /// `ElementNotAvailable` once that owner is gone.
-    fn element_owner(peer: &DependencyObject) -> AutomationResult<Option<Strong<DependencyObject>>> {
-        match peer.class_data::<AutomationPeerData, _>(|data| data.owner.clone()).flatten() {
+    fn element_owner(
+        peer: &DependencyObject,
+    ) -> AutomationResult<Option<Strong<DependencyObject>>> {
+        match peer
+            .class_data::<AutomationPeerData, _>(|data| data.owner.clone())
+            .flatten()
+        {
             None => Ok(None),
-            Some(owner) => owner.upgrade().map(Some).ok_or(AutomationError::ElementNotAvailable),
+            Some(owner) => owner
+                .upgrade()
+                .map(Some)
+                .ok_or(AutomationError::ElementNotAvailable),
         }
     }
 }

@@ -217,7 +217,10 @@ fn peers_for(roots: Vec<Strong<DependencyObject>>) -> PeerList {
 /// `GetChildrenCore` peer-or-descend rule. [`AutomationPeer::get_children`] continues the walk
 /// below each returned peer.
 pub fn window_root_children(root: &ContentRoot) -> PeerList {
-    let mut peers = root.root_visual().map(|visual| peers_for(vec![visual])).unwrap_or_default();
+    let mut peers = root
+        .root_visual()
+        .map(|visual| peers_for(vec![visual]))
+        .unwrap_or_default();
     if let Some(popup_root) = root.state().popup_root() {
         peers.extend(peers_for(visual_children(&popup_root)));
     }
@@ -301,25 +304,30 @@ impl FrameworkElementAutomationPeer {
     /// peer.
     pub fn get_annotations_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
         let owner = Self::owner(peer)?;
-        Ok(collection_items(&owner, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS)
-            .into_iter()
-            .map(|annotation| {
-                let result =
-                    DependencyObject::with_type(TypeIndex(TYPE_AUTOMATIONPEERANNOTATION), &AUTOMATION_PEER_ANNOTATION_VTABLE);
-                let kind = annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_TYPE));
-                let _ = result.set_value(PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_TYPE), kind);
-                if let Value::Object(element) =
-                    annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_ELEMENT))
-                    && let Some(element_peer) = get_or_create_peer(&element)
-                {
-                    let _ = result.set_value(
-                        PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_PEER),
-                        Value::Object(element_peer),
+        Ok(
+            collection_items(&owner, PROP_AUTOMATIONPROPERTIES_ANNOTATIONS)
+                .into_iter()
+                .map(|annotation| {
+                    let result = DependencyObject::with_type(
+                        TypeIndex(TYPE_AUTOMATIONPEERANNOTATION),
+                        &AUTOMATION_PEER_ANNOTATION_VTABLE,
                     );
-                }
-                result
-            })
-            .collect())
+                    let kind = annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_TYPE));
+                    let _ =
+                        result.set_value(PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_TYPE), kind);
+                    if let Value::Object(element) =
+                        annotation.get_value(PropertyIndex(PROP_AUTOMATIONANNOTATION_ELEMENT))
+                        && let Some(element_peer) = get_or_create_peer(&element)
+                    {
+                        let _ = result.set_value(
+                            PropertyIndex(PROP_AUTOMATIONPEERANNOTATION_PEER),
+                            Value::Object(element_peer),
+                        );
+                    }
+                    result
+                })
+                .collect(),
+        )
     }
 
     /// `GetAutomationIdCore` (:137-156): `AutomationProperties.AutomationId`, else the element's
@@ -330,10 +338,12 @@ impl FrameworkElementAutomationPeer {
         if !id.is_empty() {
             return Ok(id);
         }
-        Ok(match owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) {
-            Value::Str(name) => name.to_string(),
-            _ => String::new(),
-        })
+        Ok(
+            match owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) {
+                Value::Str(name) => name.to_string(),
+                _ => String::new(),
+            },
+        )
     }
 
     /// `GetBoundingRectangleCore` (:183-239): the owner's bounds in window coordinates, or an
@@ -365,7 +375,9 @@ impl FrameworkElementAutomationPeer {
     }
 
     /// `GetControlledPeersCore` (:680-717): the peers of `AutomationProperties.ControlledPeers`.
-    pub fn get_controlled_peers_core(peer: &Strong<DependencyObject>) -> AutomationResult<PeerList> {
+    pub fn get_controlled_peers_core(
+        peer: &Strong<DependencyObject>,
+    ) -> AutomationResult<PeerList> {
         Self::peers_of_collection(peer, PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS)
     }
 
@@ -441,7 +453,9 @@ impl FrameworkElementAutomationPeer {
 
     /// `GetLocalizedControlTypeCore` (:403-429): `AutomationProperties.LocalizedControlType`,
     /// else the base name of the control type.
-    pub fn get_localized_control_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+    pub fn get_localized_control_type_core(
+        peer: &Strong<DependencyObject>,
+    ) -> AutomationResult<String> {
         let localized = ap::get_localized_control_type(&*Self::owner(peer)?);
         if !localized.is_empty() {
             return Ok(localized);
@@ -453,7 +467,9 @@ impl FrameworkElementAutomationPeer {
     }
 
     /// `GetLocalizedLandmarkTypeCore` (:548-556).
-    pub fn get_localized_landmark_type_core(peer: &Strong<DependencyObject>) -> AutomationResult<String> {
+    pub fn get_localized_landmark_type_core(
+        peer: &Strong<DependencyObject>,
+    ) -> AutomationResult<String> {
         Ok(ap::get_localized_landmark_type(&*Self::owner(peer)?))
     }
 
@@ -557,7 +573,11 @@ impl FrameworkElementAutomationPeer {
     pub fn show_context_menu_core(peer: &Strong<DependencyObject>) -> AutomationResult<()> {
         let owner = Self::owner(peer)?;
         let mut args = RoutedEventArgs::new();
-        args.set_payload(RightTappedRoutedEventArgs::new(PointerDeviceType::Mouse, 0, Point::default()));
+        args.set_payload(RightTappedRoutedEventArgs::new(
+            PointerDeviceType::Mouse,
+            0,
+            Point::default(),
+        ));
         raise_routed_event(&owner, EventIndex(EVENT_UIELEMENT_RIGHTTAPPED), &mut args);
         Ok(())
     }
@@ -571,7 +591,10 @@ impl FrameworkElementAutomationPeer {
     }
 
     /// `GetAutomationPeerCollection` (:833-883): the peers of a collection property's items.
-    fn peers_of_collection(peer: &Strong<DependencyObject>, property: u32) -> AutomationResult<PeerList> {
+    fn peers_of_collection(
+        peer: &Strong<DependencyObject>,
+        property: u32,
+    ) -> AutomationResult<PeerList> {
         let owner = Self::owner(peer)?;
         Ok(collection_items(&owner, property)
             .iter()

@@ -39,9 +39,10 @@ use uno_meta::tables::{
     PROP_AUTOMATIONPROPERTIES_ITEMSTATUS, PROP_AUTOMATIONPROPERTIES_ITEMTYPE,
     PROP_AUTOMATIONPROPERTIES_LABELEDBY, PROP_AUTOMATIONPROPERTIES_LANDMARKTYPE,
     PROP_AUTOMATIONPROPERTIES_LEVEL, PROP_AUTOMATIONPROPERTIES_LIVESETTING,
-    PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
-    PROP_AUTOMATIONPROPERTIES_NAME, PROP_AUTOMATIONPROPERTIES_POSITIONINSET,
-    PROP_AUTOMATIONPROPERTIES_SIZEOFSET, TYPE_UIELEMENTCOLLECTION,
+    PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
+    PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE, PROP_AUTOMATIONPROPERTIES_NAME,
+    PROP_AUTOMATIONPROPERTIES_POSITIONINSET, PROP_AUTOMATIONPROPERTIES_SIZEOFSET,
+    TYPE_UIELEMENTCOLLECTION,
 };
 use uno_props::{DependencyObject, PropertyError, Value};
 
@@ -121,15 +122,20 @@ fn collection(element: &DependencyObject, property: u32) -> Strong<DependencyObj
 }
 
 /// The items of a collection property that holds one, without creating it.
-pub(crate) fn collection_items(element: &DependencyObject, property: u32) -> Vec<Strong<DependencyObject>> {
+pub(crate) fn collection_items(
+    element: &DependencyObject,
+    property: u32,
+) -> Vec<Strong<DependencyObject>> {
     let Value::Object(collection) = element.get_value(PropertyIndex(property)) else {
         return Vec::new();
     };
     (0..DependencyObjectCollection::size(&collection))
-        .filter_map(|index| match DependencyObjectCollection::get_at(&collection, index) {
-            Ok(Value::Object(item)) => Some(item),
-            _ => None,
-        })
+        .filter_map(
+            |index| match DependencyObjectCollection::get_at(&collection, index) {
+                Ok(Value::Object(item)) => Some(item),
+                _ => None,
+            },
+        )
         .collect()
 }
 
@@ -138,70 +144,265 @@ pub(crate) fn is_default(element: &DependencyObject, property: u32) -> bool {
     element.base_value_source(PropertyIndex(property)) == uno_props::BaseSource::Default
 }
 
-macro_rules! string_property {
-    ($($get:ident, $set:ident, $prop:ident, $name:literal;)*) => {$(
-        #[doc = concat!("`AutomationProperties.Get", $name, "` (default empty).")]
-        pub fn $get(element: &DependencyObject) -> String {
-            string(element, $prop)
-        }
-
-        #[doc = concat!("`AutomationProperties.Set", $name, "`.")]
-        pub fn $set(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
-            set_string(element, $prop, value)
-        }
-    )*};
+/// `AutomationProperties.GetAcceleratorKey` (default empty).
+pub fn get_accelerator_key(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY)
 }
 
-macro_rules! typed_property {
-    ($($get:ident, $set:ident, $prop:ident, $name:literal, $ty:ty, $read:ident, $write:ident, $default:expr;)*) => {$(
-        #[doc = concat!("`AutomationProperties.Get", $name, "`.")]
-        pub fn $get(element: &DependencyObject) -> $ty {
-            $read(element, $prop, $default)
-        }
-
-        #[doc = concat!("`AutomationProperties.Set", $name, "`.")]
-        pub fn $set(element: &DependencyObject, value: $ty) -> Result<(), PropertyError> {
-            $write(element, $prop, value)
-        }
-    )*};
+/// `AutomationProperties.SetAcceleratorKey`.
+pub fn set_accelerator_key(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY, value)
 }
 
-macro_rules! collection_property {
-    ($($get:ident, $prop:ident, $name:literal;)*) => {$(
-        #[doc = concat!("`AutomationProperties.Get", $name, "`: the element's collection, created on first use.")]
-        pub fn $get(element: &DependencyObject) -> Strong<DependencyObject> {
-            collection(element, $prop)
-        }
-    )*};
+/// `AutomationProperties.GetAccessKey` (default empty).
+pub fn get_access_key(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_ACCESSKEY)
 }
 
-string_property! {
-    get_accelerator_key, set_accelerator_key, PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY, "AcceleratorKey";
-    get_access_key, set_access_key, PROP_AUTOMATIONPROPERTIES_ACCESSKEY, "AccessKey";
-    get_automation_id, set_automation_id, PROP_AUTOMATIONPROPERTIES_AUTOMATIONID, "AutomationId";
-    get_full_description, set_full_description, PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION, "FullDescription";
-    get_help_text, set_help_text, PROP_AUTOMATIONPROPERTIES_HELPTEXT, "HelpText";
-    get_item_status, set_item_status, PROP_AUTOMATIONPROPERTIES_ITEMSTATUS, "ItemStatus";
-    get_item_type, set_item_type, PROP_AUTOMATIONPROPERTIES_ITEMTYPE, "ItemType";
-    get_localized_control_type, set_localized_control_type, PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, "LocalizedControlType";
-    get_localized_landmark_type, set_localized_landmark_type, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE, "LocalizedLandmarkType";
-    get_name, set_name, PROP_AUTOMATIONPROPERTIES_NAME, "Name";
+/// `AutomationProperties.SetAccessKey`.
+pub fn set_access_key(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_ACCESSKEY, value)
 }
 
-typed_property! {
-    get_accessibility_view, set_accessibility_view, PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW, "AccessibilityView (default Content)", i64, enum_value, set_enum, ACCESSIBILITY_VIEW_CONTENT;
-    get_automation_control_type, set_automation_control_type, PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE, "AutomationControlType", i64, enum_value, set_enum, 0;
-    get_heading_level, set_heading_level, PROP_AUTOMATIONPROPERTIES_HEADINGLEVEL, "HeadingLevel (default None)", i64, enum_value, set_enum, 0;
-    get_landmark_type, set_landmark_type, PROP_AUTOMATIONPROPERTIES_LANDMARKTYPE, "LandmarkType (default None)", i64, enum_value, set_enum, 0;
-    get_live_setting, set_live_setting, PROP_AUTOMATIONPROPERTIES_LIVESETTING, "LiveSetting (default Off)", i64, enum_value, set_enum, 0;
-    get_is_data_valid_for_form, set_is_data_valid_for_form, PROP_AUTOMATIONPROPERTIES_ISDATAVALIDFORFORM, "IsDataValidForForm (default true)", bool, bool_value, set_bool, true;
-    get_is_dialog, set_is_dialog, PROP_AUTOMATIONPROPERTIES_ISDIALOG, "IsDialog", bool, bool_value, set_bool, false;
-    get_is_peripheral, set_is_peripheral, PROP_AUTOMATIONPROPERTIES_ISPERIPHERAL, "IsPeripheral", bool, bool_value, set_bool, false;
-    get_is_required_for_form, set_is_required_for_form, PROP_AUTOMATIONPROPERTIES_ISREQUIREDFORFORM, "IsRequiredForForm", bool, bool_value, set_bool, false;
-    get_culture, set_culture, PROP_AUTOMATIONPROPERTIES_CULTURE, "Culture", i32, int_value, set_int, 0;
-    get_level, set_level, PROP_AUTOMATIONPROPERTIES_LEVEL, "Level (default -1)", i32, int_value, set_int, -1;
-    get_position_in_set, set_position_in_set, PROP_AUTOMATIONPROPERTIES_POSITIONINSET, "PositionInSet (default -1)", i32, int_value, set_int, -1;
-    get_size_of_set, set_size_of_set, PROP_AUTOMATIONPROPERTIES_SIZEOFSET, "SizeOfSet (default -1)", i32, int_value, set_int, -1;
+/// `AutomationProperties.GetAutomationId` (default empty).
+pub fn get_automation_id(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_AUTOMATIONID)
+}
+
+/// `AutomationProperties.SetAutomationId`.
+pub fn set_automation_id(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_AUTOMATIONID, value)
+}
+
+/// `AutomationProperties.GetFullDescription` (default empty).
+pub fn get_full_description(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION)
+}
+
+/// `AutomationProperties.SetFullDescription`.
+pub fn set_full_description(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION, value)
+}
+
+/// `AutomationProperties.GetHelpText` (default empty).
+pub fn get_help_text(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_HELPTEXT)
+}
+
+/// `AutomationProperties.SetHelpText`.
+pub fn set_help_text(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_HELPTEXT, value)
+}
+
+/// `AutomationProperties.GetItemStatus` (default empty).
+pub fn get_item_status(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_ITEMSTATUS)
+}
+
+/// `AutomationProperties.SetItemStatus`.
+pub fn set_item_status(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_ITEMSTATUS, value)
+}
+
+/// `AutomationProperties.GetItemType` (default empty).
+pub fn get_item_type(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_ITEMTYPE)
+}
+
+/// `AutomationProperties.SetItemType`.
+pub fn set_item_type(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_ITEMTYPE, value)
+}
+
+/// `AutomationProperties.GetLocalizedControlType` (default empty).
+pub fn get_localized_control_type(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE)
+}
+
+/// `AutomationProperties.SetLocalizedControlType`.
+pub fn set_localized_control_type(
+    element: &DependencyObject,
+    value: &str,
+) -> Result<(), PropertyError> {
+    set_string(
+        element,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
+        value,
+    )
+}
+
+/// `AutomationProperties.GetLocalizedLandmarkType` (default empty).
+pub fn get_localized_landmark_type(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE)
+}
+
+/// `AutomationProperties.SetLocalizedLandmarkType`.
+pub fn set_localized_landmark_type(
+    element: &DependencyObject,
+    value: &str,
+) -> Result<(), PropertyError> {
+    set_string(
+        element,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
+        value,
+    )
+}
+
+/// `AutomationProperties.GetName` (default empty).
+pub fn get_name(element: &DependencyObject) -> String {
+    string(element, PROP_AUTOMATIONPROPERTIES_NAME)
+}
+
+/// `AutomationProperties.SetName`.
+pub fn set_name(element: &DependencyObject, value: &str) -> Result<(), PropertyError> {
+    set_string(element, PROP_AUTOMATIONPROPERTIES_NAME, value)
+}
+
+/// `AutomationProperties.GetAccessibilityView (default Content)`.
+pub fn get_accessibility_view(element: &DependencyObject) -> i64 {
+    enum_value(
+        element,
+        PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW,
+        ACCESSIBILITY_VIEW_CONTENT,
+    )
+}
+
+/// `AutomationProperties.SetAccessibilityView`.
+pub fn set_accessibility_view(element: &DependencyObject, value: i64) -> Result<(), PropertyError> {
+    set_enum(element, PROP_AUTOMATIONPROPERTIES_ACCESSIBILITYVIEW, value)
+}
+
+/// `AutomationProperties.GetAutomationControlType`.
+pub fn get_automation_control_type(element: &DependencyObject) -> i64 {
+    enum_value(element, PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE, 0)
+}
+
+/// `AutomationProperties.SetAutomationControlType`.
+pub fn set_automation_control_type(
+    element: &DependencyObject,
+    value: i64,
+) -> Result<(), PropertyError> {
+    set_enum(
+        element,
+        PROP_AUTOMATIONPROPERTIES_AUTOMATIONCONTROLTYPE,
+        value,
+    )
+}
+
+/// `AutomationProperties.GetHeadingLevel (default None)`.
+pub fn get_heading_level(element: &DependencyObject) -> i64 {
+    enum_value(element, PROP_AUTOMATIONPROPERTIES_HEADINGLEVEL, 0)
+}
+
+/// `AutomationProperties.SetHeadingLevel`.
+pub fn set_heading_level(element: &DependencyObject, value: i64) -> Result<(), PropertyError> {
+    set_enum(element, PROP_AUTOMATIONPROPERTIES_HEADINGLEVEL, value)
+}
+
+/// `AutomationProperties.GetLandmarkType (default None)`.
+pub fn get_landmark_type(element: &DependencyObject) -> i64 {
+    enum_value(element, PROP_AUTOMATIONPROPERTIES_LANDMARKTYPE, 0)
+}
+
+/// `AutomationProperties.SetLandmarkType`.
+pub fn set_landmark_type(element: &DependencyObject, value: i64) -> Result<(), PropertyError> {
+    set_enum(element, PROP_AUTOMATIONPROPERTIES_LANDMARKTYPE, value)
+}
+
+/// `AutomationProperties.GetLiveSetting (default Off)`.
+pub fn get_live_setting(element: &DependencyObject) -> i64 {
+    enum_value(element, PROP_AUTOMATIONPROPERTIES_LIVESETTING, 0)
+}
+
+/// `AutomationProperties.SetLiveSetting`.
+pub fn set_live_setting(element: &DependencyObject, value: i64) -> Result<(), PropertyError> {
+    set_enum(element, PROP_AUTOMATIONPROPERTIES_LIVESETTING, value)
+}
+
+/// `AutomationProperties.GetIsDataValidForForm (default true)`.
+pub fn get_is_data_valid_for_form(element: &DependencyObject) -> bool {
+    bool_value(element, PROP_AUTOMATIONPROPERTIES_ISDATAVALIDFORFORM, true)
+}
+
+/// `AutomationProperties.SetIsDataValidForForm`.
+pub fn set_is_data_valid_for_form(
+    element: &DependencyObject,
+    value: bool,
+) -> Result<(), PropertyError> {
+    set_bool(element, PROP_AUTOMATIONPROPERTIES_ISDATAVALIDFORFORM, value)
+}
+
+/// `AutomationProperties.GetIsDialog`.
+pub fn get_is_dialog(element: &DependencyObject) -> bool {
+    bool_value(element, PROP_AUTOMATIONPROPERTIES_ISDIALOG, false)
+}
+
+/// `AutomationProperties.SetIsDialog`.
+pub fn set_is_dialog(element: &DependencyObject, value: bool) -> Result<(), PropertyError> {
+    set_bool(element, PROP_AUTOMATIONPROPERTIES_ISDIALOG, value)
+}
+
+/// `AutomationProperties.GetIsPeripheral`.
+pub fn get_is_peripheral(element: &DependencyObject) -> bool {
+    bool_value(element, PROP_AUTOMATIONPROPERTIES_ISPERIPHERAL, false)
+}
+
+/// `AutomationProperties.SetIsPeripheral`.
+pub fn set_is_peripheral(element: &DependencyObject, value: bool) -> Result<(), PropertyError> {
+    set_bool(element, PROP_AUTOMATIONPROPERTIES_ISPERIPHERAL, value)
+}
+
+/// `AutomationProperties.GetIsRequiredForForm`.
+pub fn get_is_required_for_form(element: &DependencyObject) -> bool {
+    bool_value(element, PROP_AUTOMATIONPROPERTIES_ISREQUIREDFORFORM, false)
+}
+
+/// `AutomationProperties.SetIsRequiredForForm`.
+pub fn set_is_required_for_form(
+    element: &DependencyObject,
+    value: bool,
+) -> Result<(), PropertyError> {
+    set_bool(element, PROP_AUTOMATIONPROPERTIES_ISREQUIREDFORFORM, value)
+}
+
+/// `AutomationProperties.GetCulture`.
+pub fn get_culture(element: &DependencyObject) -> i32 {
+    int_value(element, PROP_AUTOMATIONPROPERTIES_CULTURE, 0)
+}
+
+/// `AutomationProperties.SetCulture`.
+pub fn set_culture(element: &DependencyObject, value: i32) -> Result<(), PropertyError> {
+    set_int(element, PROP_AUTOMATIONPROPERTIES_CULTURE, value)
+}
+
+/// `AutomationProperties.GetLevel (default -1)`.
+pub fn get_level(element: &DependencyObject) -> i32 {
+    int_value(element, PROP_AUTOMATIONPROPERTIES_LEVEL, -1)
+}
+
+/// `AutomationProperties.SetLevel`.
+pub fn set_level(element: &DependencyObject, value: i32) -> Result<(), PropertyError> {
+    set_int(element, PROP_AUTOMATIONPROPERTIES_LEVEL, value)
+}
+
+/// `AutomationProperties.GetPositionInSet (default -1)`.
+pub fn get_position_in_set(element: &DependencyObject) -> i32 {
+    int_value(element, PROP_AUTOMATIONPROPERTIES_POSITIONINSET, -1)
+}
+
+/// `AutomationProperties.SetPositionInSet`.
+pub fn set_position_in_set(element: &DependencyObject, value: i32) -> Result<(), PropertyError> {
+    set_int(element, PROP_AUTOMATIONPROPERTIES_POSITIONINSET, value)
+}
+
+/// `AutomationProperties.GetSizeOfSet (default -1)`.
+pub fn get_size_of_set(element: &DependencyObject) -> i32 {
+    int_value(element, PROP_AUTOMATIONPROPERTIES_SIZEOFSET, -1)
+}
+
+/// `AutomationProperties.SetSizeOfSet`.
+pub fn set_size_of_set(element: &DependencyObject, value: i32) -> Result<(), PropertyError> {
+    set_int(element, PROP_AUTOMATIONPROPERTIES_SIZEOFSET, value)
 }
 
 /// `AutomationProperties.GetAnnotations`: the stored `AutomationAnnotationCollection`. Always
@@ -214,11 +415,24 @@ pub fn get_annotations(element: &DependencyObject) -> Option<Strong<DependencyOb
     }
 }
 
-collection_property! {
-    get_controlled_peers, PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS, "ControlledPeers";
-    get_described_by, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY, "DescribedBy";
-    get_flows_from, PROP_AUTOMATIONPROPERTIES_FLOWSFROM, "FlowsFrom";
-    get_flows_to, PROP_AUTOMATIONPROPERTIES_FLOWSTO, "FlowsTo";
+/// `AutomationProperties.GetControlledPeers`: the element's collection, created on first use.
+pub fn get_controlled_peers(element: &DependencyObject) -> Strong<DependencyObject> {
+    collection(element, PROP_AUTOMATIONPROPERTIES_CONTROLLEDPEERS)
+}
+
+/// `AutomationProperties.GetDescribedBy`: the element's collection, created on first use.
+pub fn get_described_by(element: &DependencyObject) -> Strong<DependencyObject> {
+    collection(element, PROP_AUTOMATIONPROPERTIES_DESCRIBEDBY)
+}
+
+/// `AutomationProperties.GetFlowsFrom`: the element's collection, created on first use.
+pub fn get_flows_from(element: &DependencyObject) -> Strong<DependencyObject> {
+    collection(element, PROP_AUTOMATIONPROPERTIES_FLOWSFROM)
+}
+
+/// `AutomationProperties.GetFlowsTo`: the element's collection, created on first use.
+pub fn get_flows_to(element: &DependencyObject) -> Strong<DependencyObject> {
+    collection(element, PROP_AUTOMATIONPROPERTIES_FLOWSTO)
 }
 
 /// `AutomationProperties.GetLabeledBy`: the labelling element, or `None`.

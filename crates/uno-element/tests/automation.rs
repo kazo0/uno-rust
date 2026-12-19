@@ -18,7 +18,9 @@ use uno_element::automation::{
 };
 use uno_element::{Border, Button, ContentControl, DependencyObjectCollection, Panel, Popup};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_NAME, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER, TYPE_PANEL};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_NAME, TYPE_FRAMEWORKELEMENTAUTOMATIONPEER, TYPE_PANEL,
+};
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::SizeF;
 
@@ -76,12 +78,26 @@ fn tracer_window_root_walk_reaches_content_and_popup_peers() {
     root.layout().expect("layout");
 
     let top = window_root_children(&root.content_root());
-    assert_eq!(top.len(), 2, "the outer content peer and the popup child's peer");
-    assert!(owner_of(&top[0]).ptr_eq(&outer), "content first (public root before popup root)");
-    assert!(owner_of(&top[1]).ptr_eq(&popup_child), "then the open popup's child");
+    assert_eq!(
+        top.len(),
+        2,
+        "the outer content peer and the popup child's peer"
+    );
+    assert!(
+        owner_of(&top[0]).ptr_eq(&outer),
+        "content first (public root before popup root)"
+    );
+    assert!(
+        owner_of(&top[1]).ptr_eq(&popup_child),
+        "then the open popup's child"
+    );
 
     let children = AutomationPeer::get_children(&top[0]).expect("children");
-    assert_eq!(children.len(), 1, "the inner element; the popup's child is not under the popup");
+    assert_eq!(
+        children.len(),
+        1,
+        "the inner element; the popup's child is not under the popup"
+    );
     assert!(owner_of(&children[0]).ptr_eq(&inner));
     assert!(
         AutomationPeer::get_parent(&children[0]).is_some_and(|parent| parent.ptr_eq(&top[0])),
@@ -102,7 +118,10 @@ fn create_peer_for_element_caches_the_peer() {
     let element = peer_panel();
     let first = FrameworkElementAutomationPeer::create_peer_for_element(&element).expect("peer");
     let second = FrameworkElementAutomationPeer::create_peer_for_element(&element).expect("peer");
-    assert!(first.ptr_eq(&second), "a second create returns the cached peer");
+    assert!(
+        first.ptr_eq(&second),
+        "a second create returns the cached peer"
+    );
     let from = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
     assert!(from.ptr_eq(&first));
 
@@ -142,9 +161,15 @@ fn subclass_core_override_wins_and_inherits_the_rest() {
     let element = ContentControl::create();
     ap::set_help_text(&element, "help").expect("HelpText");
     let peer = FrameworkElementAutomationPeer::create_with_vtable(&element, &NAMED_PEER_VTABLE);
-    assert_eq!(AutomationPeer::get_name(&peer), Ok("from override".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("from override".to_owned())
+    );
     assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(0));
-    assert_eq!(AutomationPeer::get_localized_control_type(&peer), Ok("button".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_localized_control_type(&peer),
+        Ok("button".to_owned())
+    );
     // Not overridden: the FrameworkElementAutomationPeer default.
     assert_eq!(AutomationPeer::get_help_text(&peer), Ok("help".to_owned()));
     // Not overridden anywhere below AutomationPeer: the base default.
@@ -157,25 +182,48 @@ fn framework_element_peer_name_precedence() {
     let control = ContentControl::create();
     ContentControl::set_content(&control, Value::Str("content text".into())).expect("content");
     let peer = FrameworkElementAutomationPeer::create(&control);
-    assert_eq!(AutomationPeer::get_name(&peer), Ok("content text".to_owned()), "plain text last");
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("content text".to_owned()),
+        "plain text last"
+    );
 
     let label = peer_panel();
     let label_peer = FrameworkElementAutomationPeer::from_element(&label).expect("label peer");
     ap::set_name(&label, "label name").expect("label Name");
     ap::set_labeled_by(&control, Some(&label)).expect("LabeledBy");
-    assert!(AutomationPeer::get_labeled_by(&peer).expect("labeled by").is_some_and(|p| p.ptr_eq(&label_peer)));
-    assert_eq!(AutomationPeer::get_name(&peer), Ok("label name".to_owned()), "LabeledBy before content");
+    assert!(
+        AutomationPeer::get_labeled_by(&peer)
+            .expect("labeled by")
+            .is_some_and(|p| p.ptr_eq(&label_peer))
+    );
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("label name".to_owned()),
+        "LabeledBy before content"
+    );
 
     ap::set_name(&control, "explicit").expect("Name");
-    assert_eq!(AutomationPeer::get_name(&peer), Ok("explicit".to_owned()), "AutomationProperties.Name wins");
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("explicit".to_owned()),
+        "AutomationProperties.Name wins"
+    );
 }
 
 #[test]
 fn framework_element_peer_defaults() {
     let control = ContentControl::create();
     let peer = FrameworkElementAutomationPeer::create(&control);
-    assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(25), "Custom");
-    assert_eq!(AutomationPeer::get_localized_control_type(&peer), Ok("custom".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_automation_control_type(&peer),
+        Ok(25),
+        "Custom"
+    );
+    assert_eq!(
+        AutomationPeer::get_localized_control_type(&peer),
+        Ok("custom".to_owned())
+    );
     assert_eq!(AutomationPeer::get_class_name(&peer), Ok(String::new()));
     assert_eq!(AutomationPeer::get_live_setting(&peer), Ok(0), "Off");
     assert_eq!(AutomationPeer::get_level(&peer), Ok(-1));
@@ -185,16 +233,29 @@ fn framework_element_peer_defaults() {
     assert_eq!(AutomationPeer::is_content_element(&peer), Ok(true));
     assert_eq!(AutomationPeer::is_control_element(&peer), Ok(true));
     assert_eq!(AutomationPeer::is_enabled(&peer), Ok(true));
-    assert_eq!(AutomationPeer::is_offscreen(&peer), Ok(true), "not in a tree: empty bounds");
+    assert_eq!(
+        AutomationPeer::is_offscreen(&peer),
+        Ok(true),
+        "not in a tree: empty bounds"
+    );
     assert_eq!(AutomationPeer::has_keyboard_focus(&peer), Ok(false));
 
     // AutomationId falls back to the element's Name.
     control
-        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME), Value::Str("NamedControl".into()))
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_NAME),
+            Value::Str("NamedControl".into()),
+        )
         .expect("Name");
-    assert_eq!(AutomationPeer::get_automation_id(&peer), Ok("NamedControl".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_automation_id(&peer),
+        Ok("NamedControl".to_owned())
+    );
     ap::set_automation_id(&control, "Explicit").expect("AutomationId");
-    assert_eq!(AutomationPeer::get_automation_id(&peer), Ok("Explicit".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_automation_id(&peer),
+        Ok("Explicit".to_owned())
+    );
 
     // AccessibilityView drives IsContentElement/IsControlElement.
     ap::set_accessibility_view(&control, ap::ACCESSIBILITY_VIEW_CONTROL).expect("view");
@@ -206,9 +267,15 @@ fn framework_element_peer_defaults() {
     // AutomationProperties.AutomationControlType and LocalizedControlType override the Core.
     ap::set_automation_control_type(&control, 20).expect("control type");
     assert_eq!(AutomationPeer::get_automation_control_type(&peer), Ok(20));
-    assert_eq!(AutomationPeer::get_localized_control_type(&peer), Ok("text".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_localized_control_type(&peer),
+        Ok("text".to_owned())
+    );
     ap::set_localized_control_type(&control, "fancy").expect("localized");
-    assert_eq!(AutomationPeer::get_localized_control_type(&peer), Ok("fancy".to_owned()));
+    assert_eq!(
+        AutomationPeer::get_localized_control_type(&peer),
+        Ok("fancy".to_owned())
+    );
 }
 
 #[test]
@@ -216,8 +283,16 @@ fn bounding_rectangle_and_offscreen_follow_the_live_tree() {
     let root = window();
     let border = Border::create();
     let element = peer_panel();
-    support::set_f64(&element, uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
-    support::set_f64(&element, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    support::set_f64(
+        &element,
+        uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH,
+        40.0,
+    );
+    support::set_f64(
+        &element,
+        uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT,
+        20.0,
+    );
     Border::set_child(&border, Some(&element)).expect("child");
     root.set_content(&border);
     root.layout().expect("layout");
@@ -225,7 +300,11 @@ fn bounding_rectangle_and_offscreen_follow_the_live_tree() {
     assert_eq!(AutomationPeer::is_offscreen(&peer), Ok(false));
     let bounds = AutomationPeer::get_bounding_rectangle(&peer).expect("bounds");
     assert_eq!((bounds.width, bounds.height), (40.0, 20.0));
-    assert_eq!((bounds.x, bounds.y), (130.0, 140.0), "centred in the 300x300 window");
+    assert_eq!(
+        (bounds.x, bounds.y),
+        (130.0, 140.0),
+        "centred in the 300x300 window"
+    );
     let point = AutomationPeer::get_clickable_point(&peer).expect("point");
     assert_eq!((point.x, point.y), (150.0, 150.0));
 }
@@ -240,16 +319,26 @@ fn navigate_walks_children_and_siblings() {
     support::append_child(&outer, &second);
     root.set_content(&outer);
     let outer_peer = FrameworkElementAutomationPeer::from_element(&outer).expect("peer");
-    let first_peer = AutomationPeer::navigate(&outer_peer, 3).expect("first child").expect("some");
+    let first_peer = AutomationPeer::navigate(&outer_peer, 3)
+        .expect("first child")
+        .expect("some");
     assert!(owner_of(&first_peer).ptr_eq(&first));
-    let last_peer = AutomationPeer::navigate(&outer_peer, 4).expect("last child").expect("some");
+    let last_peer = AutomationPeer::navigate(&outer_peer, 4)
+        .expect("last child")
+        .expect("some");
     assert!(owner_of(&last_peer).ptr_eq(&second));
-    let next = AutomationPeer::navigate(&first_peer, 1).expect("next").expect("some");
+    let next = AutomationPeer::navigate(&first_peer, 1)
+        .expect("next")
+        .expect("some");
     assert!(next.ptr_eq(&last_peer));
     assert!(matches!(AutomationPeer::navigate(&last_peer, 1), Ok(None)));
-    let previous = AutomationPeer::navigate(&last_peer, 2).expect("previous").expect("some");
+    let previous = AutomationPeer::navigate(&last_peer, 2)
+        .expect("previous")
+        .expect("some");
     assert!(previous.ptr_eq(&first_peer));
-    let parent = AutomationPeer::navigate(&first_peer, 0).expect("parent").expect("some");
+    let parent = AutomationPeer::navigate(&first_peer, 0)
+        .expect("parent")
+        .expect("some");
     assert!(parent.ptr_eq(&outer_peer));
     assert!(matches!(
         AutomationPeer::navigate(&outer_peer, 9),
@@ -267,7 +356,10 @@ fn dropped_owner_reports_element_not_available() {
         Some(AutomationError::ElementNotAvailable),
         "the peer does not keep its owner alive"
     );
-    assert_eq!(AutomationPeer::get_name(&peer), Err(AutomationError::ElementNotAvailable));
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Err(AutomationError::ElementNotAvailable)
+    );
     assert!(matches!(
         AutomationPeer::get_children(&peer),
         Err(AutomationError::ElementNotAvailable)
@@ -276,7 +368,10 @@ fn dropped_owner_reports_element_not_available() {
         AutomationPeer::get_automation_control_type(&peer),
         Err(AutomationError::ElementNotAvailable)
     );
-    assert_eq!(AutomationPeer::is_offscreen(&peer), Err(AutomationError::ElementNotAvailable));
+    assert_eq!(
+        AutomationPeer::is_offscreen(&peer),
+        Err(AutomationError::ElementNotAvailable)
+    );
 }
 
 #[test]
@@ -295,14 +390,23 @@ fn collapsed_element_has_no_peer() {
     let element = peer_panel();
     let peer = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
     element
-        .set_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY), Value::Enum(1))
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY),
+            Value::Enum(1),
+        )
         .expect("Collapsed");
     assert!(FrameworkElementAutomationPeer::from_element(&element).is_none());
     element
-        .set_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY), Value::Enum(0))
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY),
+            Value::Enum(0),
+        )
         .expect("Visible");
     let again = FrameworkElementAutomationPeer::from_element(&element).expect("peer");
-    assert!(!again.ptr_eq(&peer), "collapsing dropped the cached peer (UIElement_Partial.cpp:1515)");
+    assert!(
+        !again.ptr_eq(&peer),
+        "collapsing dropped the cached peer (UIElement_Partial.cpp:1515)"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -330,16 +434,26 @@ fn automation_properties_round_trip() {
     assert!(!ap::get_is_data_valid_for_form(&element));
     assert_eq!(ap::get_level(&element), 4);
     assert_eq!(ap::get_culture(&element), 1033);
-    assert_eq!(ap::get_accessibility_view(&element), ap::ACCESSIBILITY_VIEW_CONTENT, "default Content");
+    assert_eq!(
+        ap::get_accessibility_view(&element),
+        ap::ACCESSIBILITY_VIEW_CONTENT,
+        "default Content"
+    );
 
     // The relation collections are created once and reach the peer as peers.
     let described = ap::get_described_by(&element);
-    assert!(ap::get_described_by(&element).ptr_eq(&described), "created on first use, then kept");
+    assert!(
+        ap::get_described_by(&element).ptr_eq(&described),
+        "created on first use, then kept"
+    );
     let target = peer_panel();
     DependencyObjectCollection::append(&described, Value::Object(target.clone())).expect("append");
     let controlled = ap::get_controlled_peers(&element);
     DependencyObjectCollection::append(&controlled, Value::Object(target.clone())).expect("append");
-    assert!(target.parent().is_none(), "relation collections never reparent their items");
+    assert!(
+        target.parent().is_none(),
+        "relation collections never reparent their items"
+    );
     let peer = FrameworkElementAutomationPeer::create(&element);
     let target_peer = FrameworkElementAutomationPeer::from_element(&target).expect("target peer");
     let described_peers = AutomationPeer::get_described_by_core(&peer).expect("described by");
@@ -348,10 +462,21 @@ fn automation_properties_round_trip() {
     let controlled_peers = AutomationPeer::get_controlled_peers(&peer).expect("controlled");
     assert_eq!(controlled_peers.len(), 1);
     assert!(controlled_peers[0].ptr_eq(&target_peer));
-    assert!(AutomationPeer::get_flows_to_core(&peer).expect("flows to").is_empty());
-    assert!(ap::get_controlled_peers(&element).ptr_eq(&controlled), "ControlledPeers is kept");
+    assert!(
+        AutomationPeer::get_flows_to_core(&peer)
+            .expect("flows to")
+            .is_empty()
+    );
+    assert!(
+        ap::get_controlled_peers(&element).ptr_eq(&controlled),
+        "ControlledPeers is kept"
+    );
     assert!(ap::get_annotations(&element).is_none());
-    assert!(AutomationPeer::get_annotations(&peer).expect("annotations").is_empty());
+    assert!(
+        AutomationPeer::get_annotations(&peer)
+            .expect("annotations")
+            .is_empty()
+    );
 }
 
 // Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPropertiesDefaults.cs
@@ -375,8 +500,16 @@ fn when_string_properties_are_unset_then_empty_string_is_returned() {
     assert_eq!(ap::get_help_text(&button), "", "HelpText");
     assert_eq!(ap::get_item_status(&button), "", "ItemStatus");
     assert_eq!(ap::get_item_type(&button), "", "ItemType");
-    assert_eq!(ap::get_localized_control_type(&button), "", "LocalizedControlType");
-    assert_eq!(ap::get_localized_landmark_type(&button), "", "LocalizedLandmarkType");
+    assert_eq!(
+        ap::get_localized_control_type(&button),
+        "",
+        "LocalizedControlType"
+    );
+    assert_eq!(
+        ap::get_localized_landmark_type(&button),
+        "",
+        "LocalizedLandmarkType"
+    );
 }
 
 #[test]
@@ -385,7 +518,8 @@ fn when_string_properties_are_cleared_then_empty_string_is_returned() {
         PROP_AUTOMATIONPROPERTIES_ACCELERATORKEY, PROP_AUTOMATIONPROPERTIES_ACCESSKEY,
         PROP_AUTOMATIONPROPERTIES_FULLDESCRIPTION, PROP_AUTOMATIONPROPERTIES_HELPTEXT,
         PROP_AUTOMATIONPROPERTIES_ITEMSTATUS, PROP_AUTOMATIONPROPERTIES_ITEMTYPE,
-        PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE, PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
+        PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
     };
     let button = Button::create();
     for property in [
@@ -398,7 +532,9 @@ fn when_string_properties_are_cleared_then_empty_string_is_returned() {
         PROP_AUTOMATIONPROPERTIES_LOCALIZEDCONTROLTYPE,
         PROP_AUTOMATIONPROPERTIES_LOCALIZEDLANDMARKTYPE,
     ] {
-        button.set_value(PropertyIndex(property), Value::Str("value".into())).expect("set");
+        button
+            .set_value(PropertyIndex(property), Value::Str("value".into()))
+            .expect("set");
         button.clear_value(PropertyIndex(property)).expect("clear");
     }
     assert_eq!(ap::get_accelerator_key(&button), "", "AcceleratorKey");
@@ -407,8 +543,16 @@ fn when_string_properties_are_cleared_then_empty_string_is_returned() {
     assert_eq!(ap::get_help_text(&button), "", "HelpText");
     assert_eq!(ap::get_item_status(&button), "", "ItemStatus");
     assert_eq!(ap::get_item_type(&button), "", "ItemType");
-    assert_eq!(ap::get_localized_control_type(&button), "", "LocalizedControlType");
-    assert_eq!(ap::get_localized_landmark_type(&button), "", "LocalizedLandmarkType");
+    assert_eq!(
+        ap::get_localized_control_type(&button),
+        "",
+        "LocalizedControlType"
+    );
+    assert_eq!(
+        ap::get_localized_landmark_type(&button),
+        "",
+        "LocalizedLandmarkType"
+    );
 }
 
 // Ported from uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_AutomationProperties.cs
@@ -425,6 +569,9 @@ fn when_relation_collection_outlives_owner_owner_is_collectible() {
         .expect("DescribedBy");
     let weak = owner.downgrade();
     drop(owner);
-    assert!(weak.upgrade().is_none(), "the relation collection must not retain its owner");
+    assert!(
+        weak.upgrade().is_none(),
+        "the relation collection must not retain its owner"
+    );
     assert_eq!(DependencyObjectCollection::size(&described_by), 0);
 }
