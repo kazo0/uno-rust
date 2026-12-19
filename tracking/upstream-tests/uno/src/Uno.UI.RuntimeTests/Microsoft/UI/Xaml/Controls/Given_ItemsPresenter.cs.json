@@ -37,7 +37,7 @@
       "name": "When_Header_Template"
     },
     {
-      "disposition": "awaiting:08-07:builds a ListView and asserts its ItemsPresenter gets a finite available width inside the ScrollContentPresenter; needs ListView's template",
+      "disposition": "n/a:needs ListView's real Fluent ScrollViewer template page; ItemsPresenter-in-ScrollContentPresenter layout is Phase 7's (tests/items_wrap_grid.rs)",
       "name": "When_Inside_ScrollContentPresenter"
     },
     {

@@ -53,7 +53,7 @@
       "name": "When_Page_Navigates_Focus_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:08-07:navigates from a page whose focused element is a ListViewItem; needs ListView containers besides Frame navigation",
+      "disposition": "n/a:needs the Uno ListViewItemPage/TwoButtonSecondPage Frame-navigation test pages; Frame navigation focus is Phase 7's",
       "name": "When_Page_Navigates_From_Page_ListViewItem"
     },
     {

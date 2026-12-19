@@ -1,0 +1,552 @@
+{
+  "blob": "4c243edacbec57ffb12e3b30779e24fe6d720d9d",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "ValidSelectionChange"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "InvalidSelectionChangeValidPrevious"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "ContainerIndicesAreUpdated"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "ContainerIndicesAreUpdated_OnRemoveAndAdd"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "ContainerParentIsKept_OnRemoveAndAdd"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "InvalidChanges_ShouldNotBeReflectedOnSelectedItem"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ContainerSet_Then_ContentShouldBeSet"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_IsItsOwnItemContainer_FromSource"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Parents_Include_ListView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_GetParentInternal_Include_ListView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_NoItemTemplate"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemTemplate_Then_Container_ContentTemplateRoot_Is_Template_Root"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ContainerContentChanging_Then_ContentTemplateRoot_Is_Materialized"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Container_Has_No_Template_Then_ContainerContentChanging_Is_Raised"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Container_Collapsed_Then_ContainerContentChanging_Is_Raised"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Containers_Recycled_Then_ContainerContentChanging_Has_Template_Root"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ContainerContentChanging_Fills_Template_Root_Then_Content_Is_Laid_Out"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_IsItsOwnItemContainer_FromSource_With_DataTemplate"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_TemplateRoot_IsOwnContainer"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "SingleItemSelected"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "MultipleItemsSelected"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "NoItemSelectedMultiple"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "NoItemSelectedSingle"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Different_Selections_IsMultiSelectCheckBoxEnabled"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Multiple_Selection_Pointer"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Hold_Item_Then_No_ItemClick_Nor_Selection"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Second_Finger_Holds_Item_Then_No_ItemClick_Nor_Selection"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Hold_Item_And_SuppressTapOnHold_Disabled_Then_ItemClick_And_Selection"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Multiple_Selection_Keyboard"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Extended_Selection_Pointer"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Extended_Selection_Keyboard"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Extended_Selection_SelectedIndex_Changed_Keyboard"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Extended_Selection_SelectedIndex_Changed_Mixed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Horizontal_Keyboard_Navigation"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Space_Or_Enter"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_IsItsOwnItemContainer_Recycling"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Outer_ElementName_Binding"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_CollectionViewSource_In_Xaml"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Selection_SelectedValuePath_Set"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Selection_SelectedValue_Path_Not_Set"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Scrolled_To_End_And_Last_Item_Removed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SmallExtent_And_Large_List_Scroll_To_End_Full_Size"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SmallExtent_And_Large_List_Scroll_To_End_Half_Size"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Large_List_Scroll_To_End_Then_Back_Up_And_First_Item"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Large_List_Scroll_To_End_Then_Back_Up_And_First_Item2"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Large_List_Scroll_To_End_Then_Back_Up_TryClick"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "ListView_ObservableCollection_Creation_Count"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Arrow_keys_ListView_Only_Scrolled_As_Needed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SmallExtent_And_Large_List_Scroll_To_End_And_Back_Half_Size"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SmallExtent_And_Very_Large_List_Scroll_To_End_And_Back_Half_Size"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_LargeExtent_And_Very_Large_List_Scroll_To_End_And_Back_Half_Size"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Their_Own_Container"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Own_Container_ContainerFromItem_Owner"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Own_Container_ContainerFromIndex_Owner"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Own_Container_Direct_Owner"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Not_Own_Container_ContainerFromItem_Owner"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Not_Own_Container_ContainerFromIndex_Owner"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Their_Own_Container_In_OnItemsChanged_Removal"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Their_Own_Container_In_OnItemsChanged_Addition"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Their_Own_Container_In_OnItemsChanged_Change"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Their_Own_Container_In_OnItemsChanged_Reset"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Not_Their_Own_Container"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Not_Their_Own_Container_In_OnItemsChanged_Removal"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Not_Their_Own_Container_In_OnItemsChanged_Addition"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Not_Their_Own_Container_In_OnItemsChanged_Change"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Not_Their_Own_Container_In_OnItemsChanged_Reset"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemTemplateSelector_Set"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemTemplateSelector_Set_And_Uwp"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Removed_From_Tree_And_Selection_TwoWay_Bound"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemsSource_Move"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Selection_Events"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_DisplayMemberPath_Property_Changed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Removed_And_Relayout_NV286"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_FE_Item_Removed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Removed_Selection_Stays"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemTemplate_Selector_Correct_Reuse"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemTemplate_Selector_And_Clear_Then_Released"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Unequal_Size_Item_Removed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Unmaterialized_Item_Size_Changed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_TemplateSelector_And_List_Reloaded"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_TemplateSelector_And_List_Reloaded_Uwp"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_List_Given_More_Space"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Pool_Aware_View_In_Item_Template"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Removed_Then_DataContext_Released"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Binding_and_Item_Removed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Focus_Tab"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Focus_Shift_Tab"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Focus_VisualState"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Incremental_Load_Default"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Incremental_Load_ShouldStop"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionMode_Is_Multiple"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "Valid_MultipleSelectionMode_ValidSelectionStates"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemsSource_NotNotify_Changed"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Item_Removed_From_ItemsSource_Item_Removed_From_Tree"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ItemsSource_INCC_Reset"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Have_Duplicates_ListView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Have_Duplicates_GridView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Have_Duplicates_ComboBox"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Have_Duplicates_FlipView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Are_Equal_But_Different_References_ListView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Are_Equal_But_Different_References_GridView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Are_Equal_But_Different_References_ComboBox"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Items_Are_Equal_But_Different_References_FlipView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Header_DataContext"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Footer_DataContext"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Header_With_HeaderTemplate_Only_One_Header_Created"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ThemeChange"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_GridView_Header_Orientation"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_HeaderTemplate_DataContext"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_Item_Is_BroughtIntoView_ListView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_Item_Is_BroughtIntoView_TabView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_Without_Focus_Item_Is_Not_BroughtIntoView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_After_Focus_Left_Item_Is_Not_BroughtIntoView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_With_Focus_Partially_Visible_Item_Is_Scrolled_Minimally"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Click_Partially_Visible_Item_Is_Scrolled_Minimally"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Multiple_Selection_With_Focus_Only_First_Selection_Is_BroughtIntoView"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ScrollIntoView_No_Virtualization"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ScrollIntoView_Containers_With_Varying_Heights"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_UpdateLayout_In_DragDropping"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_UpdateLayout_In_DragDropping_Content_AllowDrop"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Drop_Outside_Bounds"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_UpdateLayout_In_DragDropping_2"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_DragDrop_ItemsSource_Is_Subclass_Of_ObservableCollection"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ScrollIntoView_FreshlyAddedDefaultItem"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ListView_Unloaded_Loaded_Scroll_Position"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ScrollIntoView_FreshlyAddedOffscreenItem"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_SelectionChanged_DuringRefresh"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Grid_Row_Presented_After_Tab_Navigation_Light_Under_Dark_App"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_INCC_Move_MinimalUpdate"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reorder_Move_ReusesContainers"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reorder_RemoveInsert_ReusesContainers"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reorder_DragDrop_ReusesContainers"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Layouter_Refresh_RecreatesContainers"
+    },
+    {
+      "disposition": "n/a:drag/drop, reorder and swipe gestures are v2 TREE-10",
+      "name": "When_Reorder_DragDrop_ScrollsAwayFromDraggedItem_KeepsExtentAndPositions"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_Focused_All_Item_States_Are_Emitted"
+    },
+    {
+      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "name": "When_ListView_ItemsStackPanel_Children_Are_Stretched_To_Full_Width"
+    }
+  ]
+}

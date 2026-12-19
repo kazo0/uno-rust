@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-07:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
+      "disposition": "ported",
       "name": "SelectorItem_MultiSelectState_GV"
     },
     {
-      "disposition": "awaiting:08-07:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
+      "disposition": "ported",
       "name": "SelectorItem_MultiSelectState_LV"
     },
     {
-      "disposition": "awaiting:08-07:loads a ListView/GridView with SelectionMode Multiple and asserts the SelectorItem container visual state",
+      "disposition": "ported",
       "name": "SelectorItem_SelectedState"
     },
     {

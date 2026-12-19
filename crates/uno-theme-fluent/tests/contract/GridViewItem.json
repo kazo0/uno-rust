@@ -1,0 +1,28 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.GridViewItem",
+  "style_key": "DefaultGridViewItemStyle",
+  "framework_keys": [
+    "ContentControlThemeFontFamily"
+  ],
+  "parts": [
+    {
+      "name": "Root",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter",
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/GridViewItem_themeresources.xaml:157"
+    }
+  ],
+  "states": [],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.UIElement.UseSystemFocusVisuals",
+      "value": true,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/GridViewItem_themeresources.xaml:148"
+    },
+    {
+      "property": "Microsoft.UI.Xaml.FrameworkElement.FocusVisualMargin",
+      "value": -3,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/GridViewItem_themeresources.xaml:149"
+    }
+  ],
+  "notes": "DefaultGridViewItemStyle roots on ListViewItemPresenter (x:Name Root), which carries no VisualStateGroups; the visual states are set on the presenter (not painted yet, tracking/deviations/08-07-list-view-item-presenter-chrome.md). GridViewItem::PrepareState (GridViewItem_Partial.cpp:38-52) creates GridViewItemTemplateSettings."
+}

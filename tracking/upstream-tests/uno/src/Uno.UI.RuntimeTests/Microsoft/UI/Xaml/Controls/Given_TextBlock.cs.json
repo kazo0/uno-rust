@@ -261,7 +261,7 @@
       "name": "When_Text_Contains_Tabs_Does_Not_Throw"
     },
     {
-      "disposition": "awaiting:08-07:listview-scrollviewer: a TextBlock in a ListView item inside a ScrollViewer; needs ListView",
+      "disposition": "n/a:listview-scrollviewer text clipping needs the real ScrollViewer-driven ListView layout page; TextBlock layout is Phase 3/7",
       "name": "When_Text_Does_Not_Fit"
     },
     {

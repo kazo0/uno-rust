@@ -1,0 +1,1141 @@
+//! `Microsoft.UI.Xaml.Controls.Primitives.Selector`: the selection model shared by `ListBox`,
+//! `ListViewBase`, `ComboBox` and `FlipView` (CTRL-02).
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Selector_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/Selector.cs
+//! Implements: Microsoft.UI.Xaml.Controls.Primitives.Selector
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListBox.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.TransformToVisual.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml_Automation/Given_AutomationPeerProviderTargets.cs
+//!
+//! Ported (Selector_Partial.cpp / Selector.cs):
+//! - `SelectedIndex` (default -1) and `SelectedItem` (default null) drive one selection:
+//!   `OnSelectedIndexChanged` (:547-628) selects just that item, rejects an out-of-range index
+//!   while items exist (reverting to the old value), and stores a pending index while the
+//!   collection is empty; `OnSelectedItemChanged` (:640-720) maps an item in `Items` to its
+//!   index and keeps an item not yet in an empty `ItemsSource` pending (`m_itemPendingSelection`).
+//! - `SelectedValue`/`SelectedValuePath` (Selector.cs:222-258): the selected item, or the value at
+//!   `SelectedValuePath` (dot-separated property path); setting `SelectedValue` selects the item
+//!   whose path value matches.
+//! - `IsSynchronizedWithCurrentItem` is stored; `true` is refused (WinUI's `OnIsSynchronized...
+//!   Changed`, :766-786) and no `ICollectionView` exists in the port.
+//! - `SelectionChanged` raises `SelectionChangedEventArgs` (`AddedItems`/`RemovedItems`) through
+//!   the routed event (`InvokeSelectionChanged`, Selector_Partial.cpp:920-1010).
+//! - `GetIsSelectionActive` (SelectorFactory::GetIsSelectionActiveImpl, :4053-4066): whether the
+//!   selector or a descendant holds focus.
+//! - Container sync (`PrepareContainerForItemOverride`, Selector.cs:505-517): a `SelectorItem`
+//!   container's `IsSelected` follows the selection; setting a container's `IsSelected` from
+//!   outside selects/deselects its item.
+//! - Multi-selection (`SelectedItems`, selection modes, ranges, keyboard) lives in `ListBox`
+//!   (08-07) and `ListViewBase` (08-07); the selection engine and its re-entrancy queue are here.
+//!
+//! Re-entrancy (T-08-10, ADR 0003): no `RefCell` borrow is held across a callback. A selection
+//! request made while `SelectionChanged` is being raised (a handler mutating `SelectedIndex`,
+//! `SelectedItem`, `ItemsSource` or `Items`) is queued and applied after the raise completes, so
+//! the final selection is consistent and no borrow panics.
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::ffi::c_void;
+
+use uno_base::{Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_SELECTOR_SELECTIONCHANGED, PROP_ITEMSCONTROL_ITEMSSOURCE, PROP_LISTBOX_SELECTEDITEMS,
+    PROP_LISTBOX_SELECTIONMODE, PROP_LISTVIEWBASE_SELECTEDITEMS, PROP_LISTVIEWBASE_SELECTIONMODE,
+    PROP_SELECTOR_ISSYNCHRONIZEDWITHCURRENTITEM, PROP_SELECTOR_SELECTEDINDEX,
+    PROP_SELECTOR_SELECTEDITEM, PROP_SELECTOR_SELECTEDVALUE, PROP_SELECTOR_SELECTEDVALUEPATH,
+    PROP_SELECTORITEM_ISSELECTED, TYPE_LISTBOX, TYPE_LISTVIEWBASE, TYPE_SELECTOR,
+};
+use uno_props::events::RoutedEventArgs;
+use uno_props::{
+    ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, Value,
+};
+
+use crate::event_manager::raise_routed_event;
+use crate::item_collection::ItemCollection;
+use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
+use crate::routed_event::EventIndex;
+
+/// `SelectionMode` for `ListBox` (0 Single, 1 Multiple, 2 Extended) and
+/// `ListViewSelectionMode` for `ListViewBase` (0 None, 1 Single, 2 Multiple, 3 Extended),
+/// reduced to the four behaviours the selection engine needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionModeKind {
+    None,
+    Single,
+    Multiple,
+    Extended,
+}
+
+/// `SelectionChangedEventArgs` payload (`Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs`):
+/// the items added to and removed from the selection.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SelectionChangedEventArgs {
+    added: Vec<Value>,
+    removed: Vec<Value>,
+}
+
+impl SelectionChangedEventArgs {
+    /// Builds args from the added and removed items.
+    pub fn new(added: Vec<Value>, removed: Vec<Value>) -> Self {
+        SelectionChangedEventArgs { added, removed }
+    }
+
+    /// `SelectionChangedEventArgs.AddedItems`.
+    pub fn added_items(&self) -> &[Value] {
+        &self.added
+    }
+
+    /// `SelectionChangedEventArgs.RemovedItems`.
+    pub fn removed_items(&self) -> &[Value] {
+        &self.removed
+    }
+}
+
+/// `ItemClickEventArgs` payload (`Microsoft.UI.Xaml.Controls.ItemClickEventArgs`):
+/// `ClickedItem`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemClickEventArgs {
+    clicked_item: Value,
+}
+
+impl ItemClickEventArgs {
+    /// Builds the args for a clicked item.
+    pub fn new(clicked_item: Value) -> Self {
+        ItemClickEventArgs { clicked_item }
+    }
+
+    /// `ItemClickEventArgs.ClickedItem`.
+    pub fn clicked_item(&self) -> Value {
+        self.clicked_item.clone()
+    }
+}
+
+/// A queued selection operation (applied after a raise that is in progress completes).
+#[derive(Clone, Debug)]
+enum Op {
+    SetIndex(i32),
+    Toggle(usize),
+    Range { target: usize, clear: bool },
+    SelectAll,
+    DeselectAll,
+    Revalidate,
+}
+
+/// Per-selector state, in the thread-local registry keyed by the control's identity.
+struct SelectorState {
+    link: u64,
+    weak: Weak<DependencyObject>,
+    /// Selected indices, sorted and deduplicated.
+    selected: Vec<usize>,
+    /// The selected items' values, parallel to `selected` (used to re-map the selection when
+    /// the items collection changes).
+    selected_values: Vec<Value>,
+    /// The extended-selection anchor index (`m_pAnchorIndex`), -1 when unset.
+    anchor: i32,
+    /// The focused item index (`m_iFocusedIndex`), -1 when none.
+    focused_index: i32,
+    /// An index set before any item existed (`m_selectedIndexValueSetBeforeItemsAvailable`).
+    pending_index: Option<i32>,
+    /// An item set before the items existed (`m_itemPendingSelection`).
+    pending_selection: Option<Value>,
+    /// A `SelectionChanged` raise is in progress; selection requests are queued.
+    raising: bool,
+    /// An internal property write is in progress; property-change hooks ignore it.
+    writing: bool,
+    /// The selector is syncing container `IsSelected`; item notifications are ignored.
+    applying: bool,
+    /// Requests queued while a raise or apply was in progress.
+    queued: VecDeque<Op>,
+}
+
+thread_local! {
+    static SELECTORS: RefCell<Vec<SelectorState>> = const { RefCell::new(Vec::new()) };
+    static NEXT_LINK: Cell<u64> = const { Cell::new(1) };
+}
+
+fn link_ctx(id: u64) -> *mut c_void {
+    std::ptr::without_provenance_mut::<c_void>(id as usize)
+}
+
+fn with_state<R>(control: &DependencyObject, f: impl FnOnce(&mut SelectorState) -> R) -> Option<R> {
+    SELECTORS.with(|list| {
+        let mut list = list.borrow_mut();
+        list.retain(|entry| entry.weak.upgrade().is_some());
+        list.iter_mut()
+            .find(|entry| entry.weak.upgrade().is_some_and(|object| std::ptr::eq(&*object, control)))
+            .map(f)
+    })
+}
+
+fn register(control: &Strong<DependencyObject>) -> u64 {
+    let link = NEXT_LINK.with(|next| {
+        let id = next.get();
+        next.set(id + 1);
+        id
+    });
+    SELECTORS.with(|list| {
+        list.borrow_mut().push(SelectorState {
+            link,
+            weak: control.downgrade(),
+            selected: Vec::new(),
+            selected_values: Vec::new(),
+            anchor: -1,
+            focused_index: -1,
+            pending_index: None,
+            pending_selection: None,
+            raising: false,
+            writing: false,
+            applying: false,
+            queued: VecDeque::new(),
+        });
+    });
+    link
+}
+
+pub(crate) static SELECTOR_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_SELECTOR),
+    base: Some(&ITEMS_CONTROL_VTABLE),
+    create: Some(create_selector),
+    validate_set: Some(selector_validate_set),
+    on_property_changed: Some(selector_property_changed),
+    for_each_child: ITEMS_CONTROL_VTABLE.for_each_child,
+    drain_class_data: ITEMS_CONTROL_VTABLE.drain_class_data,
+    overrides: Some(&SELECTOR_OVERRIDES),
+    on_apply_template: Some(selector_on_apply_template),
+    ..ClassVTable::EMPTY
+};
+
+static SELECTOR_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
+    prepare_container_for_item_override: Some(selector_prepare_container),
+    ..ItemsControlOverrides::NONE
+};
+
+fn create_selector(type_index: TypeIndex) -> Strong<DependencyObject> {
+    create_selector_derived(type_index, &SELECTOR_VTABLE)
+}
+
+/// Allocates a `Selector` subclass instance with `vtable` and starts its selection state and
+/// `Items` change tracking. Shared by `ListBox` and `ListViewBase`.
+pub(crate) fn create_selector_derived(
+    type_index: TypeIndex,
+    vtable: &'static ClassVTable,
+) -> Strong<DependencyObject> {
+    let control = ItemsControl::create_derived(type_index, vtable);
+    let link = register(&control);
+    let items = ItemsControl::items(&control);
+    ItemCollection::add_vector_changed(&items, on_items_changed, link_ctx(link));
+    control
+}
+
+fn selector_validate_set(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    value: &Value,
+) -> Result<(), PropertyError> {
+    if let Some(validate) = ITEMS_CONTROL_VTABLE.validate_set {
+        validate(object, property, value)?;
+    }
+    // `IsSynchronizedWithCurrentItem` accepts only false or null (`OnIsSynchronized...Changed`,
+    // Selector_Partial.cpp:766-786).
+    if property.0 == PROP_SELECTOR_ISSYNCHRONIZEDWITHCURRENTITEM && matches!(value, Value::Bool(true)) {
+        return Err(PropertyError::TypeMismatch);
+    }
+    Ok(())
+}
+
+fn selector_on_apply_template(control: &Strong<DependencyObject>) {
+    // `Selector::OnApplyTemplate`: the `ScrollViewer` template child, when the template has one
+    // (Selector_Partial.cpp:122).
+    let _ = crate::control::Control::get_template_child(control, "ScrollViewer");
+}
+
+/// `Selector::PrepareContainerForItemOverride` (Selector.cs:505-517): the base preparation, then
+/// the container's `IsSelected` follows the selection.
+fn selector_prepare_container(
+    control: &Strong<DependencyObject>,
+    container: &Strong<DependencyObject>,
+    item: &Value,
+) {
+    ItemsControl::prepare_container_for_item_override_default(control, container, item);
+    prepare_selector_container(control, container, item);
+}
+
+/// The `Selector` part of container preparation, called by `ListBox`/`ListViewBase` after their
+/// own `ItemsControl` preparation. The container is not in the control's entries yet while
+/// `PrepareContainerForItemOverride` runs, so the selection is matched by the item's value.
+pub(crate) fn prepare_selector_container(
+    control: &Strong<DependencyObject>,
+    container: &Strong<DependencyObject>,
+    item: &Value,
+) {
+    let selected = with_state(control, |state| {
+        state.selected_values.iter().any(|value| value == item)
+    })
+    .unwrap_or(false);
+    with_state(control, |state| state.applying = true);
+    set_container_selected(container, selected);
+    with_state(control, |state| state.applying = false);
+}
+
+fn set_container_selected(container: &DependencyObject, selected: bool) {
+    if matches!(container.get_value(PropertyIndex(PROP_SELECTORITEM_ISSELECTED)), Value::Bool(value) if value == selected) {
+        return;
+    }
+    let _ = container.set_value(PropertyIndex(PROP_SELECTORITEM_ISSELECTED), Value::Bool(selected));
+}
+
+fn set_container_selected_at(control: &DependencyObject, index: usize, selected: bool) {
+    if let Some(container) = ItemsControl::container_from_index(control, index as u32) {
+        set_container_selected(&container, selected);
+    }
+}
+
+/// Whether `object` is a `Selector` (or derived).
+pub(crate) fn is_selector(object: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_SELECTOR), object.type_index())
+}
+
+/// The selection mode of `control`, read from `ListBox.SelectionMode` or
+/// `ListViewBase.SelectionMode`.
+pub(crate) fn selection_mode(control: &DependencyObject) -> SelectionModeKind {
+    let type_index = control.type_index();
+    if is_assignable_from(TypeIndex(TYPE_LISTBOX), type_index) {
+        match control.get_value(PropertyIndex(PROP_LISTBOX_SELECTIONMODE)) {
+            Value::Enum(1) => SelectionModeKind::Multiple,
+            Value::Enum(2) => SelectionModeKind::Extended,
+            _ => SelectionModeKind::Single,
+        }
+    } else if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), type_index) {
+        match control.get_value(PropertyIndex(PROP_LISTVIEWBASE_SELECTIONMODE)) {
+            Value::Enum(0) => SelectionModeKind::None,
+            Value::Enum(2) => SelectionModeKind::Multiple,
+            Value::Enum(3) => SelectionModeKind::Extended,
+            _ => SelectionModeKind::Single,
+        }
+    } else {
+        SelectionModeKind::Single
+    }
+}
+
+fn single_selection_follows_focus(control: &DependencyObject) -> bool {
+    let type_index = control.type_index();
+    let property = if is_assignable_from(TypeIndex(TYPE_LISTBOX), type_index) {
+        uno_meta::tables::PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS
+    } else if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), type_index) {
+        uno_meta::tables::PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS
+    } else {
+        return false;
+    };
+    matches!(control.get_value(PropertyIndex(property)), Value::Bool(true))
+}
+
+/// The `SelectedItems` collection of a `ListBox` or `ListViewBase`, when it has one.
+fn selected_items_collection(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let property = if is_assignable_from(TypeIndex(TYPE_LISTBOX), control.type_index()) {
+        PROP_LISTBOX_SELECTEDITEMS
+    } else if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), control.type_index()) {
+        PROP_LISTVIEWBASE_SELECTEDITEMS
+    } else {
+        return None;
+    };
+    match control.get_value(PropertyIndex(property)) {
+        Value::Object(collection) => Some(collection),
+        _ => None,
+    }
+}
+
+/// The current items of `control`, copied out.
+pub fn item_values(control: &DependencyObject) -> Vec<Value> {
+    let items = ItemsControl::items(control);
+    let count = ItemCollection::size(&items);
+    (0..count)
+        .filter_map(|index| ItemCollection::get_at(&items, index).ok())
+        .collect()
+}
+
+fn write_property(control: &DependencyObject, property: u32, value: Value) {
+    with_state(control, |state| state.writing = true);
+    let _ = control.set_value_internal(PropertyIndex(property), value);
+    with_state(control, |state| state.writing = false);
+}
+
+fn selected_value_path(control: &DependencyObject) -> String {
+    match control.get_value(PropertyIndex(PROP_SELECTOR_SELECTEDVALUEPATH)) {
+        Value::Str(path) => path.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn resolve_path(item: &Value, path: &str) -> Option<Value> {
+    let mut current = item.clone();
+    for segment in path.split('.').filter(|segment| !segment.is_empty()) {
+        let source = uno_binding::BindingSource::from_value(&current)?;
+        current = source.get(segment).ok()??;
+    }
+    Some(current)
+}
+
+fn update_selected_value(control: &DependencyObject, selected_item: &Value) {
+    let path = selected_value_path(control);
+    let value = if path.is_empty() {
+        selected_item.clone()
+    } else if *selected_item == Value::Null {
+        Value::Null
+    } else {
+        resolve_path(selected_item, &path).unwrap_or(Value::Null)
+    };
+    write_property(control, PROP_SELECTOR_SELECTEDVALUE, value);
+}
+
+/// `Selector.GetIsSelectionActive` (`GetIsSelectionActiveImpl`, Selector_Partial.cpp:4053-4066):
+/// the selector or one of its descendants holds focus.
+pub fn get_is_selection_active(control: &DependencyObject) -> bool {
+    let Some(focused) = crate::focus_manager::focused_element_for(control) else {
+        return false;
+    };
+    let mut current = Some(focused);
+    while let Some(element) = current {
+        if std::ptr::eq(&*element, control) {
+            return true;
+        }
+        current = element.parent();
+    }
+    false
+}
+
+/// The selector's current selection, as sorted indices.
+pub fn selected_indices(control: &DependencyObject) -> Vec<usize> {
+    with_state(control, |state| state.selected.clone()).unwrap_or_default()
+}
+
+/// `Selector.SelectedIndex`.
+pub fn selected_index(control: &DependencyObject) -> i32 {
+    match control.get_value(PropertyIndex(PROP_SELECTOR_SELECTEDINDEX)) {
+        Value::I32(index) => index,
+        _ => -1,
+    }
+}
+
+/// `Selector.SelectedItem`.
+pub fn selected_item(control: &DependencyObject) -> Value {
+    control.get_value(PropertyIndex(PROP_SELECTOR_SELECTEDITEM))
+}
+
+/// `Selector.SelectedValue`.
+pub fn selected_value(control: &DependencyObject) -> Value {
+    control.get_value(PropertyIndex(PROP_SELECTOR_SELECTEDVALUE))
+}
+
+/// Sets `SelectedIndex` through the public property (validation, revert and event flow included).
+pub fn set_selected_index(
+    control: &DependencyObject,
+    index: i32,
+) -> Result<(), PropertyError> {
+    control.set_value(PropertyIndex(PROP_SELECTOR_SELECTEDINDEX), Value::I32(index))
+}
+
+/// Sets `SelectedItem` through the public property.
+pub fn set_selected_item(
+    control: &DependencyObject,
+    item: Value,
+) -> Result<(), PropertyError> {
+    control.set_value(PropertyIndex(PROP_SELECTOR_SELECTEDITEM), item)
+}
+
+/// Sets `SelectedValue` through the public property.
+pub fn set_selected_value(
+    control: &DependencyObject,
+    value: Value,
+) -> Result<(), PropertyError> {
+    control.set_value(PropertyIndex(PROP_SELECTOR_SELECTEDVALUE), value)
+}
+
+/// Sets `SelectedValuePath` through the public property.
+pub fn set_selected_value_path(
+    control: &DependencyObject,
+    path: &str,
+) -> Result<(), PropertyError> {
+    control.set_value(
+        PropertyIndex(PROP_SELECTOR_SELECTEDVALUEPATH),
+        Value::Str(path.into()),
+    )
+}
+
+/// `Selector.SelectedIndex` change (`OnSelectedIndexChanged`, Selector_Partial.cpp:547-628).
+fn on_selected_index_changed(control: &Strong<DependencyObject>, change: &PropertyChange) {
+    let new_index = match change.new_value {
+        Value::I32(index) => index,
+        _ => -1,
+    };
+    let count = item_values(control).len();
+    if new_index == -1 {
+        request(control, Op::SetIndex(-1));
+    } else if count == 0 {
+        // No items yet: store the index and apply it when items arrive (`m_selectedIndexValueSetBeforeItemsAvailable`).
+        write_property(control, PROP_SELECTOR_SELECTEDINDEX, Value::I32(-1));
+        with_state(control, |state| state.pending_index = Some(new_index));
+    } else if new_index < -1 || new_index as usize >= count {
+        // Out of range while items exist: undo the change (`E_INVALIDARG` in WinUI; a refused
+        // property write in this port).
+        write_property(control, PROP_SELECTOR_SELECTEDINDEX, change.old_value.clone());
+    } else {
+        request(control, Op::SetIndex(new_index));
+    }
+}
+
+/// `Selector.SelectedItem` change (`OnSelectedItemChanged`, Selector_Partial.cpp:640-720).
+fn on_selected_item_changed(control: &Strong<DependencyObject>, change: &PropertyChange) {
+    let new_item = change.new_value.clone();
+    if new_item == Value::Null {
+        request(control, Op::SetIndex(-1));
+        return;
+    }
+    let items = item_values(control);
+    if let Some(index) = items.iter().position(|item| *item == new_item) {
+        request(control, Op::SetIndex(index as i32));
+        return;
+    }
+    if items.is_empty()
+        && control.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE)) == Value::Null
+    {
+        with_state(control, |state| state.pending_selection = Some(new_item));
+        write_property(control, PROP_SELECTOR_SELECTEDITEM, Value::Null);
+    } else {
+        write_property(control, PROP_SELECTOR_SELECTEDITEM, change.old_value.clone());
+    }
+}
+
+fn selector_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    if let Some(base) = SELECTOR_VTABLE
+        .base
+        .and_then(|base| base.find_property_changed())
+    {
+        base(object, change);
+    }
+    let Some(control) = Weak::from_ref(object).upgrade() else {
+        return;
+    };
+    let writing = with_state(object, |state| state.writing).unwrap_or(false);
+    if writing {
+        return;
+    }
+    match change.property.0 {
+        PROP_SELECTOR_SELECTEDINDEX => on_selected_index_changed(&control, change),
+        PROP_SELECTOR_SELECTEDITEM => on_selected_item_changed(&control, change),
+        PROP_SELECTOR_SELECTEDVALUEPATH => {
+            let item = control.get_value(PropertyIndex(PROP_SELECTOR_SELECTEDITEM));
+            update_selected_value(&control, &item);
+        }
+        PROP_SELECTOR_SELECTEDVALUE => {
+            let path = selected_value_path(&control);
+            let wanted = change.new_value.clone();
+            let found = item_values(&control).iter().position(|item| {
+                let value = if path.is_empty() {
+                    item.clone()
+                } else {
+                    resolve_path(item, &path).unwrap_or(Value::Null)
+                };
+                value == wanted
+            });
+            if let Some(index) = found {
+                request(&control, Op::SetIndex(index as i32));
+            }
+        }
+        _ => {}
+    }
+}
+
+extern "C" fn on_items_changed(ctx: *mut c_void, _change: CollectionChange, _index: u32) {
+    let link = ctx.addr() as u64;
+    let Some(control) = SELECTORS.with(|list| {
+        list.borrow()
+            .iter()
+            .find(|state| state.link == link)
+            .and_then(|state| state.weak.upgrade())
+    }) else {
+        return;
+    };
+    request(&control, Op::Revalidate);
+}
+
+fn request(control: &Strong<DependencyObject>, op: Op) {
+    let busy = with_state(control, |state| state.raising || state.applying).unwrap_or(false);
+    if busy {
+        with_state(control, |state| state.queued.push_back(op));
+        return;
+    }
+    perform(control, op);
+    loop {
+        let next = with_state(control, |state| state.queued.pop_front()).flatten();
+        match next {
+            Some(op) => perform(control, op),
+            None => break,
+        }
+    }
+}
+
+fn perform(control: &Strong<DependencyObject>, op: Op) {
+    let mode = selection_mode(control);
+    match op {
+        Op::SetIndex(index) => {
+            if mode == SelectionModeKind::None {
+                apply_selection(control, Vec::new(), false);
+                write_property(control, PROP_SELECTOR_SELECTEDINDEX, Value::I32(-1));
+                write_property(control, PROP_SELECTOR_SELECTEDITEM, Value::Null);
+                update_selected_value(control, &Value::Null);
+                return;
+            }
+            let selected = if index < 0 { Vec::new() } else { vec![index as usize] };
+            with_state(control, |state| state.anchor = index);
+            apply_selection(control, selected, true);
+        }
+        Op::Toggle(index) => {
+            if mode == SelectionModeKind::None || mode == SelectionModeKind::Single {
+                return;
+            }
+            let mut selected = selected_indices(control);
+            if let Some(position) = selected.iter().position(|value| *value == index) {
+                selected.remove(position);
+            } else {
+                selected.push(index);
+            }
+            with_state(control, |state| state.anchor = index as i32);
+            apply_selection(control, selected, true);
+        }
+        Op::Range { target, clear } => {
+            if mode != SelectionModeKind::Extended {
+                return;
+            }
+            let anchor = with_state(control, |state| state.anchor).unwrap_or(-1);
+            let anchor = if anchor >= 0 {
+                anchor as usize
+            } else {
+                selected_indices(control).first().copied().unwrap_or(target)
+            };
+            let (low, high) = if anchor <= target {
+                (anchor, target)
+            } else {
+                (target, anchor)
+            };
+            let mut selected = if clear {
+                Vec::new()
+            } else {
+                selected_indices(control)
+            };
+            selected.extend(low..=high);
+            apply_selection(control, selected, true);
+        }
+        Op::SelectAll => {
+            if mode == SelectionModeKind::None || mode == SelectionModeKind::Single {
+                return;
+            }
+            let selected: Vec<usize> = (0..item_values(control).len()).collect();
+            apply_selection(control, selected, true);
+        }
+        Op::DeselectAll => apply_selection(control, Vec::new(), true),
+        Op::Revalidate => revalidate(control),
+    }
+}
+
+/// Applies the selection after the items collection changed: clamps removed indices, applies a
+/// pending index/item now that items exist, and raises `SelectionChanged` for what changed.
+fn revalidate(control: &Strong<DependencyObject>) {
+    let items = item_values(control);
+    let selected_values =
+        with_state(control, |state| state.selected_values.clone()).unwrap_or_default();
+    let mut selected: Vec<usize> = selected_values
+        .iter()
+        .filter_map(|value| items.iter().position(|item| item == value))
+        .collect();
+    let pending_index = with_state(control, |state| state.pending_index.take()).flatten();
+    let pending_item = with_state(control, |state| state.pending_selection.take()).flatten();
+    if let Some(index) = pending_index
+        && index >= 0
+        && (index as usize) < items.len()
+    {
+        selected = vec![index as usize];
+    } else if let Some(item) = pending_item
+        && let Some(index) = items.iter().position(|value| *value == item)
+    {
+        selected = vec![index];
+    }
+    apply_selection(control, selected, true);
+}
+
+fn apply_selection(control: &Strong<DependencyObject>, new_selected: Vec<usize>, raise: bool) {
+    let items = item_values(control);
+    let mut selected: Vec<usize> = new_selected
+        .into_iter()
+        .filter(|index| *index < items.len())
+        .collect();
+    selected.sort_unstable();
+    selected.dedup();
+    let selected_values: Vec<Value> = selected
+        .iter()
+        .filter_map(|index| items.get(*index).cloned())
+        .collect();
+    let old = with_state(control, |state| {
+        state.selected_values = selected_values;
+        std::mem::replace(&mut state.selected, selected.clone())
+    })
+    .unwrap_or_default();
+
+    let removed: Vec<Value> = old
+        .iter()
+        .filter(|index| !selected.contains(index))
+        .filter_map(|index| items.get(*index).cloned())
+        .collect();
+    let added: Vec<Value> = selected
+        .iter()
+        .filter(|index| !old.contains(index))
+        .filter_map(|index| items.get(*index).cloned())
+        .collect();
+
+    let first = selected.first().copied();
+    let selected_index = first.map_or(-1, |index| index as i32);
+    let selected_item = first.map_or(Value::Null, |index| items[index].clone());
+    write_property(control, PROP_SELECTOR_SELECTEDINDEX, Value::I32(selected_index));
+    write_property(control, PROP_SELECTOR_SELECTEDITEM, selected_item.clone());
+    update_selected_value(control, &selected_item);
+
+    if let Some(collection) = selected_items_collection(control) {
+        ItemCollection::clear(&collection);
+        for index in &selected {
+            if let Some(item) = items.get(*index) {
+                ItemCollection::append(&collection, item.clone());
+            }
+        }
+    }
+
+    with_state(control, |state| state.applying = true);
+    for index in &old {
+        if !selected.contains(index) {
+            set_container_selected_at(control, *index, false);
+        }
+    }
+    for index in &selected {
+        if !old.contains(index) {
+            set_container_selected_at(control, *index, true);
+        }
+    }
+    with_state(control, |state| state.applying = false);
+
+    if raise && old != selected {
+        raise_selection_changed(control, added, removed);
+    }
+}
+
+fn raise_selection_changed(
+    control: &Strong<DependencyObject>,
+    added: Vec<Value>,
+    removed: Vec<Value>,
+) {
+    with_state(control, |state| state.raising = true);
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(SelectionChangedEventArgs::new(added, removed));
+    raise_routed_event(
+        control,
+        EventIndex(EVENT_SELECTOR_SELECTIONCHANGED),
+        &mut args,
+    );
+    with_state(control, |state| state.raising = false);
+}
+
+/// `Selector::OnSelectorItemIsSelectedChanged` (Selector.cs:104-115): a container's `IsSelected`
+/// was changed from outside the selector.
+pub(crate) fn on_item_is_selected_changed(item: &Strong<DependencyObject>, selected: bool) {
+    let Some(selector) = parent_selector(item) else {
+        return;
+    };
+    if with_state(&selector, |state| state.applying).unwrap_or(false) {
+        return;
+    }
+    let index = ItemsControl::index_from_container(&selector, item);
+    if index < 0 {
+        return;
+    }
+    let index = index as usize;
+    let mode = selection_mode(&selector);
+    if selected {
+        match mode {
+            SelectionModeKind::None => {
+                with_state(&selector, |state| state.applying = true);
+                set_container_selected(item, false);
+                with_state(&selector, |state| state.applying = false);
+            }
+            SelectionModeKind::Single => {
+                with_state(&selector, |state| state.anchor = index as i32);
+                apply_selection(&selector, vec![index], true);
+            }
+            SelectionModeKind::Multiple | SelectionModeKind::Extended => {
+                let mut selected = selected_indices(&selector);
+                if !selected.contains(&index) {
+                    selected.push(index);
+                    apply_selection(&selector, selected, true);
+                }
+            }
+        }
+    } else {
+        let selected = selected_indices(&selector);
+        if selected.contains(&index) {
+            apply_selection(
+                &selector,
+                selected.into_iter().filter(|value| *value != index).collect(),
+                true,
+            );
+        }
+    }
+}
+
+/// `SelectorItem` focus notification: tracks the focused index and applies
+/// `SingleSelectionFollowsFocus` for a single-selection selector.
+pub(crate) fn on_item_focused(item: &Strong<DependencyObject>, focused: bool) {
+    let Some(selector) = parent_selector(item) else {
+        return;
+    };
+    let index = ItemsControl::index_from_container(&selector, item);
+    if index < 0 {
+        return;
+    }
+    with_state(&selector, |state| {
+        if focused {
+            state.focused_index = index;
+        } else if state.focused_index == index {
+            state.focused_index = -1;
+        }
+    });
+    if focused
+        && single_selection_follows_focus(&selector)
+        && selection_mode(&selector) == SelectionModeKind::Single
+    {
+        request(&selector, Op::SetIndex(index));
+    }
+}
+
+/// The nearest ancestor of `element` that is a `Selector`.
+pub(crate) fn parent_selector(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let mut current = element.parent();
+    while let Some(parent) = current {
+        if is_selector(&parent) {
+            return Some(parent);
+        }
+        current = parent.parent();
+    }
+    None
+}
+
+/// `SelectorItem` click (pointer release or right-tap): `OnSelectorItemClicked` (ListBox) /
+/// `OnItemClicked` (ListViewBase). `modifiers` are `VirtualKeyModifiers` bits.
+pub(crate) fn on_item_clicked(item: &Strong<DependencyObject>, modifiers: u32) {
+    let Some(selector) = parent_selector(item) else {
+        return;
+    };
+    let index = ItemsControl::index_from_container(&selector, item);
+    if index < 0 {
+        return;
+    }
+    let index = index as usize;
+    let mode = selection_mode(&selector);
+    let is_list_view_base =
+        is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), selector.type_index());
+    if is_list_view_base {
+        // `ListViewBase.OnItemClicked`: `ItemClick` when enabled, then the selection change.
+        if matches!(
+            selector.get_value(PropertyIndex(uno_meta::tables::PROP_LISTVIEWBASE_ISITEMCLICKENABLED)),
+            Value::Bool(true)
+        ) {
+            let items = item_values(&selector);
+            let clicked = items.get(index).cloned().unwrap_or(Value::Null);
+            let mut args = RoutedEventArgs::new();
+            args.set_payload(ItemClickEventArgs::new(clicked));
+            raise_routed_event(
+                &selector,
+                EventIndex(uno_meta::tables::EVENT_LISTVIEWBASE_ITEMCLICK),
+                &mut args,
+            );
+        }
+    }
+    let ctrl = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0;
+    let shift = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT != 0;
+    match mode {
+        SelectionModeKind::None => {}
+        SelectionModeKind::Single => {
+            if ctrl && !is_list_view_base {
+                request(&selector, Op::Toggle(index));
+            } else {
+                with_state(&selector, |state| state.anchor = index as i32);
+                request(&selector, Op::SetIndex(index as i32));
+            }
+        }
+        SelectionModeKind::Multiple => request(&selector, Op::Toggle(index)),
+        SelectionModeKind::Extended => {
+            if shift && ctrl && is_list_view_base {
+                request(&selector, Op::Range { target: index, clear: false });
+            } else if shift {
+                request(&selector, Op::Range { target: index, clear: true });
+            } else if ctrl {
+                request(&selector, Op::Toggle(index));
+            } else {
+                with_state(&selector, |state| state.anchor = index as i32);
+                request(&selector, Op::SetIndex(index as i32));
+            }
+        }
+    }
+}
+
+/// The selection-mode change hook: switching to a single-selection mode keeps only the current
+/// index (`ListBox::OnSelectionModeChanged`, ListBox_Partial.cpp:46-66).
+pub(crate) fn on_selection_mode_changed(control: &Strong<DependencyObject>) {
+    if selection_mode(control) == SelectionModeKind::Single {
+        let index = selected_index(control);
+        if index > -1 {
+            apply_selection(control, vec![index as usize], true);
+        }
+    }
+    // `ListViewBaseItem::ChangeVisualState` MultiSelectStates follow the selection mode
+    // (`When_SelectionMode_And_CheckBox_Change_Refresh_MultiSelect_States`).
+    let count = item_values(control).len() as u32;
+    let containers: Vec<Strong<DependencyObject>> = (0..count)
+        .filter_map(|index| ItemsControl::container_from_index(control, index))
+        .collect();
+    for container in containers {
+        crate::selectors::selector_item::change_visual_state(&container, false);
+    }
+}
+
+/// Keyboard handling shared by `ListBox::OnKeyDown` (ListBox_Partial.cpp:248-410) and
+/// `ListViewBase`'s keyboard selection. `key` is a `VirtualKey`; `modifiers` are
+/// `VirtualKeyModifiers` bits. Returns whether the key was handled.
+pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -> bool {
+    const VK_ENTER: u32 = 13;
+    const VK_SPACE: u32 = 32;
+    const VK_PAGE_UP: u32 = 33;
+    const VK_PAGE_DOWN: u32 = 34;
+    const VK_END: u32 = 35;
+    const VK_HOME: u32 = 36;
+    const VK_LEFT: u32 = 37;
+    const VK_UP: u32 = 38;
+    const VK_RIGHT: u32 = 39;
+    const VK_DOWN: u32 = 40;
+    const VK_A: u32 = 65;
+
+    let ctrl = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0;
+    let shift = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT != 0;
+    let mode = selection_mode(control);
+    let count = item_values(control).len();
+    if count == 0 {
+        return false;
+    }
+    let focused = with_state(control, |state| state.focused_index).unwrap_or(-1);
+    let current = if focused >= 0 {
+        focused
+    } else {
+        selected_indices(control)
+            .first()
+            .map_or(0, |index| *index as i32)
+    };
+    let last = count as i32 - 1;
+
+    match key {
+        VK_SPACE | VK_ENTER => {
+            let index = if focused >= 0 { focused } else { current };
+            if index < 0 || index >= count as i32 {
+                return false;
+            }
+            if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), control.type_index()) {
+                let items = item_values(control);
+                let clicked = items.get(index as usize).cloned().unwrap_or(Value::Null);
+                if matches!(
+                    control.get_value(PropertyIndex(
+                        uno_meta::tables::PROP_LISTVIEWBASE_ISITEMCLICKENABLED
+                    )),
+                    Value::Bool(true)
+                ) {
+                    let mut args = RoutedEventArgs::new();
+                    args.set_payload(
+                        ItemClickEventArgs::new(clicked),
+                    );
+                    raise_routed_event(
+                        control,
+                        EventIndex(uno_meta::tables::EVENT_LISTVIEWBASE_ITEMCLICK),
+                        &mut args,
+                    );
+                }
+            }
+            match mode {
+                SelectionModeKind::None => return false,
+                SelectionModeKind::Single => {
+                    if ctrl {
+                        if is_assignable_from(TypeIndex(TYPE_LISTBOX), control.type_index()) {
+                            request(control, Op::Toggle(index as usize));
+                        } else {
+                            request(control, Op::SetIndex(index));
+                        }
+                    } else {
+                        with_state(control, |state| state.anchor = index);
+                        request(control, Op::SetIndex(index));
+                    }
+                }
+                SelectionModeKind::Multiple => {
+                    if ctrl || key == VK_SPACE {
+                        request(control, Op::Toggle(index as usize));
+                    } else {
+                        with_state(control, |state| state.anchor = index);
+                        request(control, Op::SetIndex(index));
+                    }
+                }
+                SelectionModeKind::Extended => {
+                    if ctrl {
+                        request(control, Op::Toggle(index as usize));
+                    } else if shift {
+                        request(control, Op::Range { target: index as usize, clear: true });
+                    } else {
+                        with_state(control, |state| state.anchor = index);
+                        request(control, Op::SetIndex(index));
+                    }
+                }
+            }
+            true
+        }
+        VK_A if ctrl && mode != SelectionModeKind::Single && mode != SelectionModeKind::None => {
+            let selected = selected_indices(control);
+            if selected.len() == count {
+                request(control, Op::DeselectAll);
+            } else {
+                request(control, Op::SelectAll);
+            }
+            true
+        }
+        VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN => {
+            let new_index = match key {
+                VK_HOME => 0,
+                VK_END => last,
+                VK_PAGE_UP => (current - 10).max(0),
+                VK_PAGE_DOWN => (current + 10).min(last),
+                VK_LEFT | VK_UP => (current - 1).max(0),
+                _ => (current + 1).min(last),
+            };
+            if new_index == current && focused >= 0 {
+                return false;
+            }
+            match mode {
+                SelectionModeKind::None => {}
+                SelectionModeKind::Single => {
+                    if single_selection_follows_focus(control) {
+                        with_state(control, |state| state.anchor = new_index);
+                        request(control, Op::SetIndex(new_index));
+                    }
+                }
+                SelectionModeKind::Multiple => {}
+                SelectionModeKind::Extended => {
+                    if shift {
+                        request(control, Op::Range {
+                            target: new_index as usize,
+                            clear: !ctrl,
+                        });
+                    } else if !ctrl {
+                        with_state(control, |state| state.anchor = new_index);
+                        request(control, Op::SetIndex(new_index));
+                    }
+                }
+            }
+            with_state(control, |state| state.focused_index = new_index);
+            if let Some(container) =
+                ItemsControl::container_from_index(control, new_index as u32)
+            {
+                crate::ui_element::UIElement::focus(
+                    &container,
+                    crate::focus_events::FocusState::Keyboard,
+                );
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// `ListBox.SelectAll` / `ListViewBase.SelectAll`: selects every item in a multi-select mode.
+pub(crate) fn request_select_all(control: &Strong<DependencyObject>) {
+    request(control, Op::SelectAll);
+}
+
+/// Clears the selection (`ListViewBase.DeselectRange` over every item).
+pub(crate) fn request_deselect_all(control: &Strong<DependencyObject>) {
+    request(control, Op::DeselectAll);
+}
+
+/// Selects just `index` (`MakeSingleSelection`).
+pub(crate) fn request_set_index(control: &Strong<DependencyObject>, index: i32) {
+    with_state(control, |state| state.anchor = index);
+    request(control, Op::SetIndex(index));
+}
+
+/// Toggles `index` (`MakeToggleSelection`).
+pub(crate) fn request_toggle(control: &Strong<DependencyObject>, index: usize) {
+    request(control, Op::Toggle(index));
+}
+
+/// Entry points for `Microsoft.UI.Xaml.Controls.Primitives.Selector`; instances are
+/// `Strong<DependencyObject>` like every other object.
+pub struct Selector;
+
+impl Selector {
+    /// The class vtable, for base chaining by `ListBox`, `ListViewBase` and the other selectors.
+    pub const fn class_vtable() -> &'static ClassVTable {
+        &SELECTOR_VTABLE
+    }
+
+    /// Creates a `Selector` instance (abstract in the API model; subclasses use their own vtables).
+    pub fn create() -> Strong<DependencyObject> {
+        create_selector(TypeIndex(TYPE_SELECTOR))
+    }
+
+    /// `Selector.SelectedIndex`.
+    pub fn selected_index(control: &DependencyObject) -> i32 {
+        selected_index(control)
+    }
+
+    /// `Selector.SelectedItem`.
+    pub fn selected_item(control: &DependencyObject) -> Value {
+        selected_item(control)
+    }
+
+    /// `Selector.SelectedValue`.
+    pub fn selected_value(control: &DependencyObject) -> Value {
+        selected_value(control)
+    }
+
+    /// `Selector.SelectedValuePath`.
+    pub fn selected_value_path(control: &DependencyObject) -> String {
+        selected_value_path(control)
+    }
+
+    /// `Selector.GetIsSelectionActive` (the attached getter).
+    pub fn get_is_selection_active(control: &DependencyObject) -> bool {
+        get_is_selection_active(control)
+    }
+
+    /// Sets `SelectedIndex`.
+    pub fn set_selected_index(control: &DependencyObject, index: i32) -> Result<(), PropertyError> {
+        set_selected_index(control, index)
+    }
+
+    /// Sets `SelectedItem`.
+    pub fn set_selected_item(control: &DependencyObject, item: Value) -> Result<(), PropertyError> {
+        set_selected_item(control, item)
+    }
+
+    /// Sets `SelectedValue`.
+    pub fn set_selected_value(control: &DependencyObject, value: Value) -> Result<(), PropertyError> {
+        set_selected_value(control, value)
+    }
+
+    /// Sets `SelectedValuePath`.
+    pub fn set_selected_value_path(control: &DependencyObject, path: &str) -> Result<(), PropertyError> {
+        set_selected_value_path(control, path)
+    }
+}

@@ -1,0 +1,104 @@
+{
+  "blob": "add7ff47b192fe537808a850ff7472f230b43941",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase_Items.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Items_Added_Count_Updated"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_Items_Added_ItemsSource_Stays_Null"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsSource_Used_Items_NotNull"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Unset_Items_NotNull"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ItemsSource_Set_To_Empty_Items_Cleared"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Unset_Items_Not_Cleared"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Unset_When_Already_Null_Items_Not_Cleared"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Set_Items_Not_Modifiable"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Unset_Items_Modifiable"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_List_Modified_Change_Is_Reflected"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_List_Modified_VectorChange_Not_Triggered"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Resets_ItemsCollection_Reference_Does_Not_Change"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_ObservableCollection_Modified_VectorChange_Triggered"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Set_Items_Sync"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Updated_Items_Sync"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); not re-ported under the ListViewBase name",
+      "name": "When_ItemsSource_Changes_Items_VectorChanged_Triggered"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_Enumerable_Changes_Items_Do_Not_Sync"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_ReadOnly_Items_ReadOnly_Does_Not_Change"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_ICollection_Items_Do_Not_Sync"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_Is_CollectionViewSource_Ungrouped_Observable"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_Grouped_Simple"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_Grouped_Observables_Inner_Groups_Modified"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_Grouped_Observables_Outer_Modified"
+    },
+    {
+      "disposition": "n/a:ItemsControl ItemsSource/Items sync is Phase 4's (items_control.rs, tests/data_templates.rs); grouping, INCC and ICollectionView projections are not implemented in the port",
+      "name": "When_ItemsSource_ObservableCollection_Selection"
+    }
+  ]
+}

@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-07:needs ListView, ListViewAutomationPeer and ResolveProviderPeer/TryGetProviderOwner on item peers",
+      "disposition": "ported",
       "name": "When_ListViewChildren_Are_Resolved_Then_ProviderOwners_Are_DistinctContainers"
     },
     {
-      "disposition": "awaiting:08-07:needs ListView, ListViewAutomationPeer and ResolveProviderPeer/TryGetProviderOwner on item peers",
+      "disposition": "n/a:needs ItemAutomationPeer.EventsSource and ResolveProviderPeer, which the port's element-backed item peers do not model",
       "name": "When_ListViewItem_EventsSource_Resolved_Then_ItemPeer_Is_Preserved"
     }
   ]

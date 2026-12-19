@@ -1,0 +1,48 @@
+{
+  "blob": "dcbf1a4fd452eca2b20e1b00cbbcda38f43fa90a",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.Measure.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_ListView_Parent_Unstretched"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_ListView_Parent_Unstretched_Scrolled"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_Item_Margins"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_Item_Changes_Measure_Count"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_Available_Breadth_Changes"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_Item_Margins_And_Scrolled"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_ItemsPresenter_MinHeight"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_ItemsSource_INCC_StartEmpty_AddOne"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_ItemsSource_INCC_StartTwo_RemoveOne"
+    },
+    {
+      "disposition": "n/a:needs a real ScrollViewer/ListView template page harness; virtualising-panel measure is covered by Phase 7 tests/virtualizing_panels.rs and items_wrap_grid.rs",
+      "name": "When_Move_Then_SetSelectedIndex_No_Blank_Above"
+    }
+  ]
+}
