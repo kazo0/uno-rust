@@ -251,7 +251,7 @@ pub use hit_test::{hit_test_point, hit_test_rect, top_most_element_at};
 pub use image::Image;
 pub use image_brush::ImageBrush;
 pub use icons::{
-    BitmapIcon, BitmapIconSource, FontIcon, FontIconSource, IconElement, IconSource,
+    AnimatedIcon, BitmapIcon, BitmapIconSource, FontIcon, FontIconSource, IconElement, IconSource,
     IconSourceElement, ImageIcon, ImageIconSource, PathIcon, PathIconSource, SymbolIcon,
     SymbolIconSource,
 };

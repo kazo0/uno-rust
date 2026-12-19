@@ -3,14 +3,17 @@
 
 use std::ffi::c_void;
 
-use uno_element::{Border, Grid, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection};
+use uno_element::{
+    Border, Grid, IconElement, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection,
+};
 use uno_element::grid_definitions::RowDefinitionCollection;
 use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS, TYPE_BORDER,
-    TYPE_STACKPANEL, TYPE_TEXTBLOCK,
+    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS,
+    PROP_SYMBOLICON_SYMBOL, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
 use uno_props::{SolidColorBrush, Value};
@@ -208,4 +211,22 @@ fn when_early_items() {
     };
     let found = namescope::find_name(&root, "b1").expect("FindName(\"b1\")");
     assert!(found.ptr_eq(&item));
+}
+
+/// An `AnimatedIcon` with a `FallbackIconSource` loads as a real `AnimatedIcon` and shows the
+/// `SymbolIcon` the source builds (quick task 261219-oaa).
+#[test]
+fn animated_icon_with_fallback_icon_source_loads_its_symbol_icon() {
+    let xaml = format!(
+        r#"<AnimatedIcon xmlns="{PRESENTATION}" xmlns:x="{XAML}"><AnimatedIcon.FallbackIconSource><SymbolIconSource Symbol="Accept"/></AnimatedIcon.FallbackIconSource></AnimatedIcon>"#
+    );
+    let root = XamlReader::load(&xaml, None).expect("loads");
+    assert_eq!(root.type_index(), TypeIndex(TYPE_ANIMATEDICON));
+    let child = IconElement::child(&root).expect("SymbolIcon fallback");
+    assert_eq!(child.type_index(), TypeIndex(TYPE_SYMBOLICON));
+    assert_eq!(
+        child.get_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL)),
+        Value::Enum(57611),
+        "Symbol.Accept"
+    );
 }
