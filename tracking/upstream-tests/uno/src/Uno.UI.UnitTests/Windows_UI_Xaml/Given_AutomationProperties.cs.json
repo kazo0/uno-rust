@@ -1,0 +1,12 @@
+{
+  "blob": "67a7d60e23bee07562af003f7a9dcb6c78b51d0e",
+  "path": "src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_AutomationProperties.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Relation_Collection_Outlives_Owner_Owner_Is_Collectible"
+    }
+  ]
+}

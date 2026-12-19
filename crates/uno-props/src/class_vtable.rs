@@ -98,6 +98,12 @@ pub type ScrollerViewportFn = fn(&DependencyObject) -> Option<ScrollerViewport>;
 /// the element crate's `BringIntoViewRequestedEventArgs` in `RoutedEventArgs::payload`.
 pub type BringIntoViewRequestedFn = fn(&Strong<DependencyObject>, &mut crate::events::RoutedEventArgs);
 
+/// `UIElement.OnCreateAutomationPeer()` (A11Y-01, D-06): the element's peer factory, called once
+/// by `FrameworkElementAutomationPeer::create_peer_for_element`, which caches the result. `None`
+/// (or a `None` return) means the element has no peer (WinUI's `UIElement` default returns null,
+/// UIElement_Partial.cpp:1641).
+pub type OnCreateAutomationPeerFn = fn(&Strong<DependencyObject>) -> Option<Strong<DependencyObject>>;
+
 /// A scroll container's viewport as the effective-viewport walk and BringIntoView see it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScrollerViewport {
@@ -232,6 +238,9 @@ pub struct ClassVTable {
     /// `Application.UnhandledException` (APP-01): an `Application` subclass's handler. Not
     /// chained automatically; [`ClassVTable::find_unhandled_exception`] finds the nearest one.
     pub unhandled_exception: Option<UnhandledExceptionFn>,
+    /// `UIElement.OnCreateAutomationPeer` (A11Y-01). Not chained automatically;
+    /// [`ClassVTable::find_on_create_automation_peer`] finds the nearest override.
+    pub on_create_automation_peer: Option<OnCreateAutomationPeerFn>,
 }
 
 impl ClassVTable {
@@ -265,6 +274,7 @@ impl ClassVTable {
         provide_value: None,
         on_launched: None,
         unhandled_exception: None,
+        on_create_automation_peer: None,
     };
 
     /// Every `T` overrides table on this class and its base chain, most derived first. A
@@ -390,6 +400,17 @@ impl ClassVTable {
         let mut class = self;
         loop {
             if let Some(hook) = class.hit_test_local {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
+    /// The first non-`None` `on_create_automation_peer` slot on this class or its base chain.
+    pub fn find_on_create_automation_peer(&self) -> Option<OnCreateAutomationPeerFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.on_create_automation_peer {
                 return Some(hook);
             }
             class = class.base?;

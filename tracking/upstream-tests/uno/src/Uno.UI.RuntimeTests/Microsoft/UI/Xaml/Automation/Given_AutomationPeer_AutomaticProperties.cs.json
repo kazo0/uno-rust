@@ -1,0 +1,12 @@
+{
+  "blob": "4ce6badf6b61a2f0c7ba2950711d48ddcdacb562",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer_AutomaticProperties.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "awaiting:07-15:needs-RaisePropertyChangedEvent-listener-and-ButtonAutomationPeer",
+      "name": "When_Peer_Created_While_Owner_Disabled_Then_Reenabling_Raises_IsEnabled"
+    }
+  ]
+}
