@@ -1,0 +1,11 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.Frame",
+  "parts": [
+    {
+      "name": "ContentPresenter",
+      "type": "Microsoft.UI.Xaml.Controls.ContentPresenter",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:11936"
+    }
+  ],
+  "notes": "Frame's style lives in WinUI's generic.xaml (generic.xaml:11929-11950), not the Fluent themeresources corpus: the implicit Frame style sets HorizontalContentAlignment/VerticalContentAlignment Stretch, IsTabStop False and a ControlTemplate holding one ContentPresenter bound to Content, Background, BorderBrush, BorderThickness, CornerRadius, ContentTemplate, ContentTransitions, Padding and the content alignments. The template has no VisualStateGroups; Frame_Partial.cpp's GetTemplateChild lookups (ForwardButton/BackButton) are leftovers the template does not define, so the contract lists the ContentPresenter part only. The code-built default style registers the presenter under the name ContentPresenter so the suite can address it."
+}

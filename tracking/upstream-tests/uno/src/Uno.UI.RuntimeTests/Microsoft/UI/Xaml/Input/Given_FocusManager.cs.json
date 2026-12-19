@@ -33,7 +33,7 @@
       "name": "When_Page_Navigates_Back_With_Outer_Before"
     },
     {
-      "disposition": "awaiting:07-05:Frame.Navigate/GoBack between the TwoButton pages (plain Buttons) and asserts the focus sequence after navigation; needs Frame navigation",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Back_Without_Outer_Wrapper"
     },
     {
@@ -49,7 +49,7 @@
       "name": "When_Page_Navigates_Focus_With_Outer_Before"
     },
     {
-      "disposition": "awaiting:07-05:Frame.Navigate/GoBack between the TwoButton pages (plain Buttons) and asserts the focus sequence after navigation; needs Frame navigation",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Focus_Without_Outer_Wrapper"
     },
     {
