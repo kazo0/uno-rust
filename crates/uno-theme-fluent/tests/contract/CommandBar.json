@@ -1,0 +1,132 @@
+{
+  "type": "Microsoft.UI.Xaml.Controls.CommandBar",
+  "style_key": "DefaultCommandBarStyle",
+  "framework_keys": [],
+  "parts": [
+    {
+      "name": "LayoutRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:342"
+    },
+    {
+      "name": "ContentRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:346"
+    },
+    {
+      "name": "MoreButton",
+      "type": "Microsoft.UI.Xaml.Controls.Button",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:360"
+    },
+    {
+      "name": "PrimaryItemsControl",
+      "type": "Microsoft.UI.Xaml.Controls.ItemsControl",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/winrtgeneratedclasses/CommandBar.g.cpp:192"
+    },
+    {
+      "name": "SecondaryItemsControl",
+      "type": "Microsoft.UI.Xaml.Controls.CommandBarOverflowPresenter",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/winrtgeneratedclasses/CommandBar.g.cpp:193"
+    },
+    {
+      "name": "OverflowContentRoot",
+      "type": "Microsoft.UI.Xaml.Controls.Grid",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:309"
+    },
+    {
+      "name": "ContentControl",
+      "type": "Microsoft.UI.Xaml.Controls.ContentControl",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:340"
+    },
+    {
+      "name": "OverflowPopup",
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.Popup",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:349"
+    }
+  ],
+  "states": [
+    {
+      "group": "CommonStates",
+      "name": "Normal",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:840"
+    },
+    {
+      "group": "CommonStates",
+      "name": "Disabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:840"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "CompactOpenUp",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:45"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "CompactClosed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:44"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "CompactOpenDown",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:44"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "MinimalOpenUp",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:51"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "MinimalClosed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:50"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "HiddenOpenUp",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:57"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "HiddenClosed",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:56"
+    },
+    {
+      "group": "DisplayModeStates",
+      "name": "MinimalOpenDown",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:50"
+    },
+    {
+      "group": "AvailableCommandsStates",
+      "name": "BothCommands",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:589"
+    },
+    {
+      "group": "AvailableCommandsStates",
+      "name": "PrimaryCommandsOnly",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:589"
+    },
+    {
+      "group": "AvailableCommandsStates",
+      "name": "SecondaryCommandsOnly",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:589"
+    },
+    {
+      "group": "DynamicOverflowStates",
+      "name": "DynamicOverflowDisabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:599"
+    },
+    {
+      "group": "DynamicOverflowStates",
+      "name": "DynamicOverflowEnabled",
+      "cite": "winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:595"
+    }
+  ],
+  "style_setters": [
+    {
+      "property": "Microsoft.UI.Xaml.Controls.Control.IsTabStop",
+      "value": false,
+      "cite": "uno@2644c82a6f src/Uno.UI.FluentTheme/Resources/PriorityDefault/CommandBar_themeresources.xaml:107"
+    }
+  ],
+  "notes": "AppBar::OnApplyTemplate looks up LayoutRoot, ContentRoot and the expand button (ExpandButton, else MoreButton); CommandBar::OnApplyTemplate adds OverflowContentRoot, ContentControl and OverflowPopup, and the generated CommandBar.g.cpp OnApplyTemplate the PrimaryItemsControl/SecondaryItemsControl template parts. AppBar::ChangeVisualState drives CommonStates and DisplayModeStates through g_displayModeVisualStateTable[ClosedDisplayMode][ShouldOpenUp][IsOpen]; its Undocked request (inline mode) has no state in the pinned template. CommandBar::ChangeVisualState adds AvailableCommandsStates and DynamicOverflowStates. HiddenOpenDown is omitted from the state-change check: outside a laid-out bar its storyboard sets the same values as MinimalOpenDown (both bind their translations to AppBarTemplateSettings deltas that are 0 before layout); the control still requests it from the table."
+}

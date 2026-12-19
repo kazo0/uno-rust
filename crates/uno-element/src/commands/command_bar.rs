@@ -339,7 +339,29 @@ pub(crate) fn find_parent_command_bar_for_element(element: &DependencyObject) ->
         }
         node = current.parent();
     }
-    None
+    // WinUI's command collections are owned by the CommandBar (`Collection_SetOwner`), so an
+    // element not yet hosted by an items control (a secondary command while the overflow popup
+    // has never been laid out) still finds its bar through the collection.
+    owning_command_bar(element)
+}
+
+/// The live CommandBar whose command or dynamic collections hold `element`.
+fn owning_command_bar(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let bars: Vec<_> = OBSERVERS.with(|observers| observers.borrow().iter().filter_map(|(_, bar)| bar.upgrade()).collect());
+    bars.into_iter().find(|bar| {
+        data(bar, |data| {
+            [&data.primary_commands, &data.secondary_commands, &data.dynamic_primary_commands, &data.dynamic_secondary_commands]
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .is_some_and(|collections| {
+            collections.iter().any(|collection| {
+                (0..DependencyObjectCollection::size(collection))
+                    .any(|i| element_at(collection, i).is_some_and(|item| std::ptr::eq(&*item, element)))
+            })
+        })
+    })
 }
 
 /// `OnCommandExecutionStatic` (CommandBar_Partial.cpp:2074-2086).
@@ -1277,23 +1299,33 @@ fn is_ancestor_of(ancestor: &DependencyObject, element: &DependencyObject) -> bo
     false
 }
 
-/// `RestoreFocusToExpandButton` (CommandBar_Partial.cpp:2120-2149): focus in the overflow moves
-/// to the More button with the same focus state.
-fn restore_focus_to_expand_button(bar: &Strong<DependencyObject>) {
-    let Some(button) = app_bar::expand_button(bar) else { return };
-    let Some(focused) = crate::focus_manager::focused_element_for(bar) else { return };
-    if overflow_content_root(bar).is_some_and(|root| is_ancestor_of(&root, &focused)) {
-        let state = UIElement::focus_state(&focused);
+/// `TryDismissCommandBarOverflow` (CommandBar_Partial.cpp:1985-2000) with
+/// `RestoreFocusToExpandButton` (:2120-2149): focus in the overflow moves to the More button
+/// with the same focus state.
+///
+/// WinUI closes the popup in `OnClosedImpl`, after the closing storyboard, so focus is still in
+/// the overflow when `RestoreFocusToExpandButton` runs; this port's `Closed` can run inside the
+/// `IsOpen` change, so the focused overflow element is captured before closing.
+fn try_dismiss_command_bar_overflow(bar: &Strong<DependencyObject>) {
+    let focus_in_overflow = focus_in_overflow(bar);
+    if !bool_prop(bar, uno_meta::tables::PROP_APPBAR_ISSTICKY, false) {
+        put_is_open(bar, false);
+    }
+    if let Some((_, state)) = focus_in_overflow
+        && let Some(button) = app_bar::expand_button(bar)
+    {
         UIElement::focus(&button, state);
     }
 }
 
-/// `TryDismissCommandBarOverflow` (CommandBar_Partial.cpp:1985-2000).
-fn try_dismiss_command_bar_overflow(bar: &Strong<DependencyObject>) {
-    if !bool_prop(bar, uno_meta::tables::PROP_APPBAR_ISSTICKY, false) {
-        put_is_open(bar, false);
-    }
-    restore_focus_to_expand_button(bar);
+/// The focused element and its focus state, when focus is inside the overflow content.
+fn focus_in_overflow(bar: &Strong<DependencyObject>) -> Option<(Strong<DependencyObject>, FocusState)> {
+    let focused = crate::focus_manager::focused_element_for(bar)?;
+    let root = overflow_content_root(bar)?;
+    is_ancestor_of(&root, &focused).then(|| {
+        let state = UIElement::focus_state(&focused);
+        (focused, state)
+    })
 }
 
 /// `ShiftFocusVerticallyInOverflow` (CommandBar_Partial.cpp:817-870).
