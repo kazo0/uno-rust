@@ -10,18 +10,21 @@ pub(crate) mod access_key_string_builder;
 pub mod automation_event_sink;
 pub mod automation_peer;
 pub mod automation_properties;
+pub mod button_base_automation_peer;
 pub mod framework_element_automation_peer;
 pub mod uia_pattern_provider;
 
 pub use automation_peer::{
     AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult, PeerList,
 };
+pub use button_base_automation_peer::ButtonBaseAutomationPeer;
 pub use framework_element_automation_peer::{FrameworkElementAutomationPeer, window_root_children};
 
 use uno_props::ClassVTable;
 
-static VTABLES: [&ClassVTable; 2] = [
+static VTABLES: [&ClassVTable; 3] = [
     AutomationPeer::class_vtable(),
+    ButtonBaseAutomationPeer::class_vtable(),
     FrameworkElementAutomationPeer::class_vtable(),
 ];
 

@@ -1,0 +1,236 @@
+{
+  "blob": "75035c312b78c55b565ee03765a301b8a4b6f4bb",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetAcceleratorKey"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetAccessKey"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetAnnotations"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetAutomationControlType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetAutomationId"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetBoundingRectangle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetChildren"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetClassName"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetClickablePoint"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetControlledPeers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetElementFromPoint"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetFocusedElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetFullDescription"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetHeadingLevel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetHelpText"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetItemStatus"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetItemType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLabeledBy"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLandmarkType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLevel"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLiveSetting"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLocalizedControlType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetLocalizedLandmarkType"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetName"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetOrientation"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetPattern"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetPeerFromPoint"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetPositionInSet"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_GetSizeOfSet"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_HasKeyboardFocus"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsContentElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsControlElement"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsDataValidForForm"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsDialog"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsEnabled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsKeyboardFocusable"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsOffscreen"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsPassword"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsPeripheral"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_IsRequiredForForm"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_Navigate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_SetFocus"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AutomationPeer_Default_ShowContextMenu"
+    },
+    {
+      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon content",
+      "name": "When_Button_With_PathIcon_Content_And_AutomationName"
+    },
+    {
+      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon content (icon content contributes no name)",
+      "name": "When_Button_With_PathIcon_Content_Without_AutomationName"
+    },
+    {
+      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) (name from string content)",
+      "name": "When_Button_With_String_Content_Then_GetName_Returns_Content"
+    },
+    {
+      "disposition": "awaiting:v2:needs ColorSpectrum and its peer (clickable point at the InputTarget part); ColorPicker is Tier 3 (CTRL-05)",
+      "name": "When_ColorSpectrumAutomationPeer_GetClickablePoint"
+    },
+    {
+      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element scrolled out of a ScrollViewer inside a Popup",
+      "name": "When_Element_Scrolled_Out_Inside_Popup_IsOffscreen"
+    },
+    {
+      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element scrolled out of a ScrollViewer",
+      "name": "When_Element_Scrolled_Out_Of_ScrollViewer_IsOffscreen"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_FrameworkElementAutomationPeer_GetClickablePoint"
+    },
+    {
+      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element inside a ScrollViewer",
+      "name": "When_PartiallyClipped_FrameworkElementAutomationPeer_GetClickablePoint"
+    },
+    {
+      "disposition": "awaiting:08-02:needs ButtonAutomationPeer from CreatePeerForElement(Button) and PathIcon (a leaf peer with no PathIcon child)",
+      "name": "When_PathIcon_Has_No_AutomationPeer"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Popup_Content_InWindow_IsOffscreen"
+    },
+    {
+      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element clipped by the window",
+      "name": "When_Popup_Content_Outside_Window_IsOffscreen"
+    },
+    {
+      "disposition": "awaiting:07-18:needs clip-aware global bounds (GetGlobalBoundsWithOptions with ignoreClipping=false) in IsOffscreen/GetBoundingRectangle/GetClickablePoint; the Button target can be a test-defined peer element with its own Clip",
+      "name": "When_SelfClipped_FrameworkElementAutomationPeer_GetClickablePoint"
+    },
+    {
+      "disposition": "awaiting:08-02:needs ToggleSwitch and ToggleSwitchAutomationPeer (clickable point at the template Thumb)",
+      "name": "When_ToggleSwitchAutomationPeer_GetClickablePoint"
+    },
+    {
+      "disposition": "awaiting:v2:needs CalendarViewDayItem and its peer's ScrollItem pattern; CalendarView is Tier 3 (CTRL-05)",
+      "name": "When_Uno_Detached_CalendarViewDayItem_Patterns_Are_Queried"
+    }
+  ]
+}

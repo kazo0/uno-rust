@@ -6,6 +6,10 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AutomationPeer_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/AutomationPeer.cs
 //! Implements: Microsoft.UI.Xaml.Automation.Peers.AutomationPeer
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer_InvalidatePeer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_StructureChangedEvent.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml_Automation/Given_AutomationPeerProviderTargets.cs
 //!
 //! A peer is a `DependencyObject` whose class supplies an [`AutomationPeerOverrides`] table on
 //! its `ClassVTable::overrides` slot. Each public method (`GetName`, `GetChildren`, ...) calls

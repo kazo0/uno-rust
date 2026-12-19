@@ -966,3 +966,549 @@ fn a_sink_may_raise_from_inside_a_delivery() {
     );
     sink::unregister_automation_event_sink(id);
 }
+
+// ---------------------------------------------------------------------------------------------
+// 07-15 Task 3: ButtonBaseAutomationPeer and the ported automation rows.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn button_base_peer_names_itself_from_string_content() {
+    use uno_element::automation::ButtonBaseAutomationPeer;
+    let button = Button::create();
+    ContentControl::set_content(&button, Value::Str("Help Center".into())).expect("content");
+    let peer = FrameworkElementAutomationPeer::create_with_vtable(
+        &button,
+        ButtonBaseAutomationPeer::class_vtable(),
+    );
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("Help Center".to_owned())
+    );
+    assert_eq!(
+        AutomationPeer::get_automation_control_type(&peer),
+        Ok(25),
+        "Custom, as WinUI's base"
+    );
+
+    ap::set_name(&button, "Refresh").expect("Name");
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok("Refresh".to_owned()),
+        "AutomationProperties.Name first"
+    );
+
+    ap::set_name(&button, "").expect("Name");
+    ContentControl::set_content(&button, Value::Object(Border::create())).expect("content");
+    assert_eq!(
+        AutomationPeer::get_name(&peer),
+        Ok(String::new()),
+        "element content has no name"
+    );
+    assert!(
+        uno_element::automation::vtables()
+            .iter()
+            .any(|v| std::ptr::eq(*v, ButtonBaseAutomationPeer::class_vtable())),
+        "registered in the automation family"
+    );
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer.cs
+// `TestAutomationPeer` is a bare `AutomationPeer` subclass; WinUI's null collections are empty.
+
+fn test_automation_peer() -> Strong<DependencyObject> {
+    AutomationPeer::create_with_vtable(AutomationPeer::class_vtable())
+}
+
+#[test]
+fn when_automation_peer_default_get_heading_level() {
+    assert_eq!(
+        AutomationPeer::get_heading_level(&test_automation_peer()),
+        Ok(0),
+        "None"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_dialog() {
+    assert_eq!(
+        AutomationPeer::is_dialog(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_pattern() {
+    use uno_element::automation::uia_pattern_provider::PATTERN_DRAG;
+    assert!(matches!(
+        AutomationPeer::get_pattern(&test_automation_peer(), PATTERN_DRAG),
+        Ok(None)
+    ));
+}
+
+#[test]
+fn when_automation_peer_default_get_accelerator_key() {
+    assert_eq!(
+        AutomationPeer::get_accelerator_key(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_access_key() {
+    assert_eq!(
+        AutomationPeer::get_access_key(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_automation_control_type() {
+    assert_eq!(
+        AutomationPeer::get_automation_control_type(&test_automation_peer()),
+        Ok(25),
+        "Custom"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_automation_id() {
+    assert_eq!(
+        AutomationPeer::get_automation_id(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_bounding_rectangle() {
+    assert_eq!(
+        AutomationPeer::get_bounding_rectangle(&test_automation_peer()),
+        Ok(uno_types::Rect::default())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_children() {
+    assert!(
+        AutomationPeer::get_children(&test_automation_peer())
+            .expect("children")
+            .is_empty()
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_class_name() {
+    assert_eq!(
+        AutomationPeer::get_class_name(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_clickable_point() {
+    assert_eq!(
+        AutomationPeer::get_clickable_point(&test_automation_peer()),
+        Ok(uno_types::Point::default())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_help_text() {
+    assert_eq!(
+        AutomationPeer::get_help_text(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_item_status() {
+    assert_eq!(
+        AutomationPeer::get_item_status(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_item_type() {
+    assert_eq!(
+        AutomationPeer::get_item_type(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_labeled_by() {
+    assert!(matches!(
+        AutomationPeer::get_labeled_by(&test_automation_peer()),
+        Ok(None)
+    ));
+}
+
+#[test]
+fn when_automation_peer_default_get_localized_control_type() {
+    assert_eq!(
+        AutomationPeer::get_localized_control_type(&test_automation_peer()),
+        Ok("custom".to_owned())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_name() {
+    assert_eq!(
+        AutomationPeer::get_name(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_orientation() {
+    assert_eq!(
+        AutomationPeer::get_orientation(&test_automation_peer()),
+        Ok(0),
+        "None"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_has_keyboard_focus() {
+    assert_eq!(
+        AutomationPeer::has_keyboard_focus(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_content_element() {
+    assert_eq!(
+        AutomationPeer::is_content_element(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_control_element() {
+    assert_eq!(
+        AutomationPeer::is_control_element(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_enabled() {
+    assert_eq!(
+        AutomationPeer::is_enabled(&test_automation_peer()),
+        Ok(true)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_keyboard_focusable() {
+    assert_eq!(
+        AutomationPeer::is_keyboard_focusable(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_offscreen() {
+    assert_eq!(
+        AutomationPeer::is_offscreen(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_password() {
+    assert_eq!(
+        AutomationPeer::is_password(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_required_for_form() {
+    assert_eq!(
+        AutomationPeer::is_required_for_form(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_set_focus() {
+    assert_eq!(
+        AutomationPeer::set_focus(&test_automation_peer()),
+        Ok(()),
+        "does not fail"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_peer_from_point() {
+    let peer = test_automation_peer();
+    let result = AutomationPeer::get_peer_from_point(&peer, uno_types::Point::default())
+        .expect("GetPeerFromPoint")
+        .expect("some");
+    assert!(result.ptr_eq(&peer));
+}
+
+#[test]
+fn when_automation_peer_default_get_live_setting() {
+    assert_eq!(
+        AutomationPeer::get_live_setting(&test_automation_peer()),
+        Ok(0),
+        "Off"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_navigate() {
+    // `default(AutomationNavigationDirection)` is Parent.
+    assert!(matches!(
+        AutomationPeer::navigate(&test_automation_peer(), 0),
+        Ok(None)
+    ));
+}
+
+#[test]
+fn when_automation_peer_default_get_element_from_point() {
+    let peer = test_automation_peer();
+    let result = AutomationPeer::get_element_from_point(&peer, uno_types::Point::default())
+        .expect("GetElementFromPoint")
+        .expect("some");
+    assert!(result.ptr_eq(&peer));
+}
+
+#[test]
+fn when_automation_peer_default_get_focused_element() {
+    let peer = test_automation_peer();
+    let result = AutomationPeer::get_focused_element(&peer)
+        .expect("GetFocusedElement")
+        .expect("some");
+    assert!(result.ptr_eq(&peer));
+}
+
+#[test]
+fn when_automation_peer_default_show_context_menu() {
+    assert_eq!(
+        AutomationPeer::show_context_menu(&test_automation_peer()),
+        Ok(()),
+        "does not fail"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_controlled_peers() {
+    assert!(
+        AutomationPeer::get_controlled_peers(&test_automation_peer())
+            .expect("peers")
+            .is_empty()
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_annotations() {
+    assert!(
+        AutomationPeer::get_annotations(&test_automation_peer())
+            .expect("annotations")
+            .is_empty()
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_position_in_set() {
+    assert_eq!(
+        AutomationPeer::get_position_in_set(&test_automation_peer()),
+        Ok(-1)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_size_of_set() {
+    assert_eq!(
+        AutomationPeer::get_size_of_set(&test_automation_peer()),
+        Ok(-1)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_level() {
+    assert_eq!(AutomationPeer::get_level(&test_automation_peer()), Ok(-1));
+}
+
+#[test]
+fn when_automation_peer_default_get_landmark_type() {
+    assert_eq!(
+        AutomationPeer::get_landmark_type(&test_automation_peer()),
+        Ok(0),
+        "None"
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_localized_landmark_type() {
+    assert_eq!(
+        AutomationPeer::get_localized_landmark_type(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_peripheral() {
+    assert_eq!(
+        AutomationPeer::is_peripheral(&test_automation_peer()),
+        Ok(false)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_is_data_valid_for_form() {
+    assert_eq!(
+        AutomationPeer::is_data_valid_for_form(&test_automation_peer()),
+        Ok(true)
+    );
+}
+
+#[test]
+fn when_automation_peer_default_get_full_description() {
+    assert_eq!(
+        AutomationPeer::get_full_description(&test_automation_peer()),
+        Ok(String::new())
+    );
+}
+
+/// Places `element` like the upstream Button: `Width`/`Height`, left/top aligned, `Margin`.
+fn place_at(element: &DependencyObject, left: f64, top: f64, width: f64, height: f64) {
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_WIDTH,
+    };
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(element, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(element, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    support::set_thickness(
+        element,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        uno_types::Thickness {
+            left,
+            top,
+            right: 0.0,
+            bottom: 0.0,
+        },
+    );
+}
+
+#[test]
+fn when_framework_element_automation_peer_get_clickable_point() {
+    // The upstream Button is a plain element here: the row tests the FrameworkElement peer.
+    let root = window();
+    let grid = Border::create();
+    support::set_f64(&grid, uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&grid, uno_meta::tables::PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    let button = peer_panel();
+    place_at(&button, 40.0, 30.0, 120.0, 40.0);
+    Border::set_child(&grid, Some(&button)).expect("child");
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("peer");
+    let bounds = AutomationPeer::get_bounding_rectangle(&peer).expect("bounds");
+    let point = AutomationPeer::get_clickable_point(&peer).expect("point");
+    assert_eq!((bounds.width, bounds.height), (120.0, 40.0));
+    assert!((bounds.x + bounds.width / 2.0 - point.x).abs() <= 0.5);
+    assert!((bounds.y + bounds.height / 2.0 - point.y).abs() <= 0.5);
+}
+
+#[test]
+fn when_popup_content_in_window_is_offscreen() {
+    let root = window();
+    let host = peer_panel();
+    let target = peer_panel();
+    place_at(&target, 0.0, 0.0, 120.0, 40.0);
+    let popup = Popup::create();
+    Popup::set_horizontal_offset(&popup, 50.0).expect("HorizontalOffset");
+    Popup::set_vertical_offset(&popup, 50.0).expect("VerticalOffset");
+    Popup::set_child(&popup, Some(&target)).expect("popup child");
+    support::append_child(&host, &popup);
+    root.set_content(&host);
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    root.layout().expect("layout");
+
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&target).expect("peer");
+    assert_eq!(
+        AutomationPeer::is_offscreen(&peer),
+        Ok(false),
+        "in-window open popup content is on-screen"
+    );
+    Popup::set_is_open(&popup, false).expect("IsOpen");
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer_InvalidatePeer.cs
+// The upstream `new Button()` is a test-defined element: the row tests the base peer's
+// InvalidatePeer, and Button's own peer is Phase 8.
+
+#[test]
+fn when_invalidate_peer_then_notifies_listener_without_structure_changed() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink as sink;
+    let id =
+        sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    let element = peer_panel();
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&element).expect("peer");
+
+    AutomationPeer::invalidate_peer(&peer);
+
+    let records = recording_sink::take();
+    assert!(records.contains(&Record::Invalidated(P(peer.clone()))));
+    assert!(
+        !records.iter().any(|r| matches!(r, Record::Structure(..))
+            || matches!(r, Record::Event(_, e) if *e == sink::EVENT_STRUCTURE_CHANGED)),
+        "InvalidatePeer raises no StructureChanged"
+    );
+    sink::unregister_automation_event_sink(id);
+}
+
+// Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_StructureChangedEvent.cs
+// The upstream Buttons are test-defined elements (the rows test the base peer's raise).
+
+#[test]
+fn when_child_removed_with_null_child_then_throws() {
+    use uno_element::automation::automation_event_sink::STRUCTURE_CHILD_REMOVED;
+    let peer =
+        FrameworkElementAutomationPeer::create_peer_for_element(&peer_panel()).expect("peer");
+    assert_eq!(
+        AutomationPeer::raise_structure_changed_event(&peer, STRUCTURE_CHILD_REMOVED, None),
+        Err(AutomationError::InvalidArgument),
+        "ArgumentNullException (WinUI IFCPTR)"
+    );
+}
+
+#[test]
+fn when_raise_structure_changed_event_then_listener_gets_structure_changed() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink::{self as sink, STRUCTURE_CHILD_ADDED};
+    let root = window();
+    let button = peer_panel();
+    root.set_content(&button);
+    root.layout().expect("layout");
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("peer");
+    let child_element = peer_panel();
+    let child_peer = FrameworkElementAutomationPeer::create_peer_for_element(&child_element)
+        .expect("child peer");
+
+    let id =
+        sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    AutomationPeer::raise_structure_changed_event(&peer, STRUCTURE_CHILD_ADDED, Some(&child_peer))
+        .expect("ChildAdded");
+    sink::unregister_automation_event_sink(id);
+
+    assert_eq!(
+        recording_sink::take(),
+        vec![Record::Structure(
+            P(peer.clone()),
+            STRUCTURE_CHILD_ADDED,
+            Some(P(child_peer.clone()))
+        )],
+        "exactly one structure change, with the peer, the change type and the child"
+    );
+}
