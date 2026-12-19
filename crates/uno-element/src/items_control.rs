@@ -8,9 +8,15 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ItemsControl.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/ItemsControlTests/Given_ItemsControl.cs
 //!
-//! This is the Phase 4 boundary of research Open Question 6: every item gets a container, there
-//! is no virtualization, recycling or `ItemContainerGenerator`, and grouping data is Phase 7
-//! (IVIC-*). What is ported:
+//! The non-virtualizing items host (Phase 4, TMPL-05) generates a container for every item
+//! eagerly through the four overridables below. Plan 07-07 adds WinUI's `IGeneratorHost` surface
+//! (`ItemsControl_Partial.cpp:1568-2025`): the `View`/`CollectionView` accessors,
+//! `GetContainerForItem` (with a recycled container), `PrepareItemContainer`,
+//! `ClearContainerForItem`, `IsHostForItemContainer`, `GetGroupStyle`, `SetIsGrouping` and the
+//! lazily created [`ItemContainerGenerator`] (`ItemContainerGenerator_Partial.cpp`), so a
+//! virtualizing panel can drive container generation. Grouping data (`IsGrouping`, group
+//! headers) and the virtualizing panels themselves are later Phase 7 plans (IVIC-*, LAYT-03).
+//! What is ported:
 //!
 //! - `Items` (the [`ItemCollection`]) and `ItemsSource`: an `ItemsSource` must be null or an
 //!   object exposing a collection (WinUI `OnItemsSourceChanged` refuses anything else with
@@ -50,10 +56,11 @@ use uno_meta::tables::{
     PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR,
     PROP_FRAMEWORKELEMENT_STYLE, PROP_ITEMSCONTROL_DISPLAYMEMBERPATH,
     PROP_ITEMSCONTROL_GROUPSTYLESELECTOR, PROP_ITEMSCONTROL_ISGROUPING,
-    PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE, PROP_ITEMSCONTROL_ITEMCONTAINERSTYLESELECTOR,
-    PROP_ITEMSCONTROL_ITEMS, PROP_ITEMSCONTROL_ITEMSPANEL, PROP_ITEMSCONTROL_ITEMSSOURCE,
-    PROP_ITEMSCONTROL_ITEMTEMPLATE, PROP_ITEMSCONTROL_ITEMTEMPLATESELECTOR,
-    PROP_TEXTBLOCK_TEXT, TYPE_CONTENTCONTROL, TYPE_FRAMEWORKELEMENT, TYPE_ITEMSCONTROL,
+    PROP_ITEMSCONTROL_ITEMCONTAINERGENERATOR, PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE,
+    PROP_ITEMSCONTROL_ITEMCONTAINERSTYLESELECTOR, PROP_ITEMSCONTROL_ITEMS,
+    PROP_ITEMSCONTROL_ITEMSPANEL, PROP_ITEMSCONTROL_ITEMSSOURCE, PROP_ITEMSCONTROL_ITEMTEMPLATE,
+    PROP_ITEMSCONTROL_ITEMTEMPLATESELECTOR, PROP_TEXTBLOCK_TEXT, TYPE_CONTENTCONTROL,
+    TYPE_FRAMEWORKELEMENT, TYPE_ITEMSCONTROL, TYPE_PANEL,
 };
 use uno_props::namescope;
 use uno_props::{
@@ -75,6 +82,7 @@ use crate::style_selector::StyleSelector;
 use crate::text_block::TextBlock;
 use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
+use crate::virtualization::item_container_generator::ItemContainerGenerator;
 
 /// `GetContainerForItemOverride()`.
 pub type GetContainerForItemOverrideFn =
@@ -88,6 +96,12 @@ pub type IsItemItsOwnContainerOverrideFn =
 /// `OnItemsChanged(e)`: the `Items` vector change.
 pub type OnItemsChangedFn =
     fn(control: &Strong<DependencyObject>, change: CollectionChange, index: u32);
+/// `OnItemTemplateChanged`, `OnItemTemplateSelectorChanged`, `OnItemContainerStyleChanged`,
+/// `OnItemContainerStyleSelectorChanged`, `OnGroupStyleSelectorChanged` (the model's
+/// `ItemsControl` overridables): called with the old and new property values before the
+/// base implementation refreshes the containers.
+pub type OnItemsPropertyChangedFn =
+    fn(control: &Strong<DependencyObject>, old_value: &Value, new_value: &Value);
 
 /// The overridables of `ItemsControl`. A `None` slot inherits the base class's; a subclass
 /// that wants the base behaviour calls the matching `ItemsControl::*_default` function.
@@ -97,6 +111,11 @@ pub struct ItemsControlOverrides {
     pub clear_container_for_item_override: Option<ContainerForItemOverrideFn>,
     pub is_item_its_own_container_override: Option<IsItemItsOwnContainerOverrideFn>,
     pub on_items_changed: Option<OnItemsChangedFn>,
+    pub on_item_template_changed: Option<OnItemsPropertyChangedFn>,
+    pub on_item_template_selector_changed: Option<OnItemsPropertyChangedFn>,
+    pub on_item_container_style_changed: Option<OnItemsPropertyChangedFn>,
+    pub on_item_container_style_selector_changed: Option<OnItemsPropertyChangedFn>,
+    pub on_group_style_selector_changed: Option<OnItemsPropertyChangedFn>,
 }
 
 impl ItemsControlOverrides {
@@ -108,6 +127,11 @@ impl ItemsControlOverrides {
         clear_container_for_item_override: None,
         is_item_its_own_container_override: None,
         on_items_changed: None,
+        on_item_template_changed: None,
+        on_item_template_selector_changed: None,
+        on_item_container_style_changed: None,
+        on_item_container_style_selector_changed: None,
+        on_group_style_selector_changed: None,
     };
 }
 
@@ -123,6 +147,11 @@ static DEFAULT_OVERRIDES: ItemsControlOverrides = ItemsControlOverrides {
         ItemsControl::is_item_its_own_container_override_default,
     ),
     on_items_changed: None,
+    on_item_template_changed: None,
+    on_item_template_selector_changed: None,
+    on_item_container_style_changed: None,
+    on_item_container_style_selector_changed: None,
+    on_group_style_selector_changed: None,
 };
 
 pub(crate) static ITEMS_CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -158,6 +187,8 @@ struct ItemsControlData {
     queued: Option<bool>,
     /// The next `Items` reset mirrors an incremental source change: keep the containers.
     mirroring: bool,
+    /// The lazily created `ItemContainerGenerator` (`ItemsControl.ItemContainerGenerator`).
+    generator: Option<Strong<DependencyObject>>,
 }
 
 thread_local! {
@@ -210,6 +241,7 @@ fn create_items_control_with(
             syncing: false,
             queued: None,
             mirroring: false,
+            generator: None,
         }));
     });
     control
@@ -247,6 +279,9 @@ fn items_control_drain_class_data(
     }
     out.extend(data.entries.into_iter().map(|entry| entry.container));
     out.push(data.group_style);
+    if let Some(generator) = data.generator {
+        out.push(generator);
+    }
     if let Some((_, template)) = data.display_member_template {
         out.push(template);
     }
@@ -301,18 +336,49 @@ fn items_control_property_changed(object: &DependencyObject, change: &PropertyCh
     };
     match change.property.0 {
         PROP_ITEMSCONTROL_ITEMSSOURCE => on_items_source_changed(&control, &change.new_value),
-        PROP_ITEMSCONTROL_ITEMTEMPLATE
-        | PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE
-        | PROP_ITEMSCONTROL_DISPLAYMEMBERPATH
-        | PROP_ITEMSCONTROL_GROUPSTYLESELECTOR => refresh_containers(&control),
+        PROP_ITEMSCONTROL_ITEMTEMPLATE => {
+            call_property_changed_override(
+                &control,
+                |table| table.on_item_template_changed,
+                change,
+            );
+            refresh_containers(&control);
+        }
+        PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE => {
+            call_property_changed_override(
+                &control,
+                |table| table.on_item_container_style_changed,
+                change,
+            );
+            refresh_containers(&control);
+        }
+        PROP_ITEMSCONTROL_DISPLAYMEMBERPATH => refresh_containers(&control),
+        PROP_ITEMSCONTROL_GROUPSTYLESELECTOR => {
+            call_property_changed_override(
+                &control,
+                |table| table.on_group_style_selector_changed,
+                change,
+            );
+            refresh_containers(&control);
+        }
         // `OnItemTemplateSelectorChangedImpl` / `OnItemContainerStyleSelectorChangedImpl`:
         // only when the non-selector property is unset.
         PROP_ITEMSCONTROL_ITEMTEMPLATESELECTOR => {
+            call_property_changed_override(
+                &control,
+                |table| table.on_item_template_selector_changed,
+                change,
+            );
             if object.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMTEMPLATE)) == Value::Null {
                 refresh_containers(&control);
             }
         }
         PROP_ITEMSCONTROL_ITEMCONTAINERSTYLESELECTOR => {
+            call_property_changed_override(
+                &control,
+                |table| table.on_item_container_style_selector_changed,
+                change,
+            );
             if object.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMCONTAINERSTYLE)) == Value::Null
             {
                 refresh_containers(&control);
@@ -320,6 +386,22 @@ fn items_control_property_changed(object: &DependencyObject, change: &PropertyCh
         }
         PROP_ITEMSCONTROL_ITEMSPANEL => on_items_panel_changed(&control),
         _ => {}
+    }
+}
+
+/// Runs the `ItemsControlOverrides` slot for an `On*Changed` overridable when a subclass
+/// supplies one (WinUI calls the override after the base `On*ChangedImpl` logic).
+fn call_property_changed_override(
+    control: &Strong<DependencyObject>,
+    pick: impl Fn(&ItemsControlOverrides) -> Option<OnItemsPropertyChangedFn>,
+    change: &PropertyChange,
+) {
+    if let Some(hook) = control
+        .class()
+        .overrides_chain::<ItemsControlOverrides>()
+        .find_map(pick)
+    {
+        hook(control, &change.old_value, &change.new_value);
     }
 }
 
@@ -498,35 +580,13 @@ fn place_containers(
 /// `ItemContainerGenerator` for one item: own container or `GetContainerForItemOverride`,
 /// then `PrepareContainerForItemOverride`.
 fn generate_container(control: &Strong<DependencyObject>, item: Value) -> Entry {
-    let own = match &item {
-        Value::Object(object) if ItemsControl::is_item_its_own_container(control, &item) => {
-            Some(object.clone())
-        }
-        _ => None,
-    };
-    let container = own.unwrap_or_else(|| ItemsControl::get_container_for_item(control));
-    if let Some(prepare) = control
-        .class()
-        .overrides_chain::<ItemsControlOverrides>()
-        .find_map(|table| table.prepare_container_for_item_override)
-    {
-        prepare(control, &container, &item);
-    }
+    let container = ItemsControl::get_container_for_item_for(control, &item, None);
+    ItemsControl::prepare_item_container(control, &container, &item);
     Entry { item, container }
 }
 
 fn clear_container(control: &Strong<DependencyObject>, entry: &Entry) {
-    if let Some(clear) = control
-        .class()
-        .overrides_chain::<ItemsControlOverrides>()
-        .find_map(|table| table.clear_container_for_item_override)
-    {
-        clear(control, &entry.container, &entry.item);
-    }
-    with_data(control, |data| {
-        data.styled
-            .retain(|styled| styled.upgrade().is_some_and(|c| !c.ptr_eq(&entry.container)));
-    });
+    ItemsControl::clear_container_for_item(control, &entry.container, &entry.item);
 }
 
 /// `ItemsPanel` changed: a host with a panel gets the new panel, then the containers move.
@@ -806,8 +866,189 @@ impl ItemsControl {
         object_value(DependencyObjectCollection::get_at(&styles, level.min(count - 1)).ok()?)
     }
 
+    /// `ItemContainerGenerator` (`ItemsControl_Partial.cpp:1568-1588`): the control's lazily
+    /// created generator.
+    pub fn item_container_generator(control: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
+            return generator;
+        }
+        let generator = ItemContainerGenerator::create(control);
+        let _ = control.set_value_internal(
+            PropertyIndex(PROP_ITEMSCONTROL_ITEMCONTAINERGENERATOR),
+            Value::Object(generator.clone()),
+        );
+        with_data(control, |data| data.generator = Some(generator.clone()));
+        generator
+    }
+
+    /// `IGeneratorHost::View`: the `Items` collection.
+    pub fn view(control: &DependencyObject) -> Strong<DependencyObject> {
+        Self::items(control)
+    }
+
+    /// `IGeneratorHost::CollectionView`: the `ItemsSource` when it is an object exposing a
+    /// collection, else `None` (`ItemsControl_Partial.cpp:1640-1662`).
+    pub fn collection_view(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        match control.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE)) {
+            Value::Object(source) if source.class().find_collection().is_some() => Some(source),
+            _ => None,
+        }
+    }
+
+    /// `IGeneratorHost::GetContainerForItem(item, recycledContainer)`
+    /// (`ItemsControl_Partial.cpp:1721-1780`): an own container is the item itself; otherwise a
+    /// recycled container is reused when it is a UIElement, else
+    /// `GetContainerForItemOverride`.
+    pub fn get_container_for_item_for(
+        control: &Strong<DependencyObject>,
+        item: &Value,
+        recycled: Option<&Strong<DependencyObject>>,
+    ) -> Strong<DependencyObject> {
+        if let Value::Object(object) = item
+            && Self::is_item_its_own_container(control, item)
+        {
+            return object.clone();
+        }
+        if let Some(recycled) = recycled
+            && is_ui_element(recycled)
+        {
+            return recycled.clone();
+        }
+        Self::get_container_for_item(control)
+    }
+
+    /// `IGeneratorHost::PrepareItemContainer(container, item)`
+    /// (`ItemsControl_Partial.cpp:1811-1848`): runs `PrepareContainerForItemOverride`.
+    pub fn prepare_item_container(
+        control: &Strong<DependencyObject>,
+        container: &Strong<DependencyObject>,
+        item: &Value,
+    ) {
+        if let Some(prepare) = control
+            .class()
+            .overrides_chain::<ItemsControlOverrides>()
+            .find_map(|table| table.prepare_container_for_item_override)
+        {
+            prepare(control, container, item);
+        }
+    }
+
+    /// `IGeneratorHost::ClearContainerForItem(container, item)`
+    /// (`ItemsControl_Partial.cpp:1850-1876`): runs `ClearContainerForItemOverride` and drops
+    /// the `ItemContainerStyle` the control applied.
+    pub fn clear_container_for_item(
+        control: &Strong<DependencyObject>,
+        container: &Strong<DependencyObject>,
+        item: &Value,
+    ) {
+        if let Some(clear) = control
+            .class()
+            .overrides_chain::<ItemsControlOverrides>()
+            .find_map(|table| table.clear_container_for_item_override)
+        {
+            clear(control, container, item);
+        }
+        with_data(control, |data| {
+            data.styled
+                .retain(|styled| styled.upgrade().is_some_and(|c| !c.ptr_eq(container)));
+        });
+    }
+
+    /// `IGeneratorHost::IsHostForItemContainer(container)` (`ItemsControl_Partial.cpp:1882-1936`):
+    /// whether `container` belongs to this control's generator or is an unparented own container
+    /// present in `Items`.
+    pub fn is_host_for_item_container(
+        control: &Strong<DependencyObject>,
+        container: &DependencyObject,
+    ) -> bool {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
+            && ItemContainerGenerator::index_from_container(&generator, container) >= 0
+        {
+            return true;
+        }
+        if with_data(control, |data| {
+            data.entries
+                .iter()
+                .any(|entry| std::ptr::eq(&*entry.container, container))
+        })
+        .unwrap_or(false)
+        {
+            return true;
+        }
+        if container.parent().is_some() {
+            return false;
+        }
+        let Some(object) = Weak::from_ref(container).upgrade() else {
+            return false;
+        };
+        let value = Value::Object(object);
+        ItemsControl::is_item_its_own_container(control, &value)
+            && ItemCollection::index_of(&ItemsControl::items(control), &value) >= 0
+    }
+
+    /// `IGeneratorHost::GetGroupStyle(group, level)` (`ItemsControl_Partial.cpp:1967-2023`):
+    /// the `GroupStyle` at `level` (the last entry for deeper levels); the `GroupStyleSelector`
+    /// path is not implemented yet.
+    pub fn get_group_style(
+        control: &DependencyObject,
+        level: u32,
+    ) -> Option<Strong<DependencyObject>> {
+        Self::group_style_for_level(control, level)
+    }
+
+    /// `IGeneratorHost::SetIsGrouping(isGrouping)` (`ItemsControl_Partial.cpp:2026-2040`): the
+    /// internal `IsGrouping` write.
+    pub fn set_is_grouping(control: &DependencyObject, is_grouping: bool) {
+        let _ = control.set_value_internal(
+            PropertyIndex(PROP_ITEMSCONTROL_ISGROUPING),
+            Value::Bool(is_grouping),
+        );
+    }
+
+    /// `ItemsControl::GetItemsOwner(element)` (`ItemsControl_Partial.cpp:1447-1559`): the
+    /// `ItemsControl` whose items host is `element` (a panel templated by an `ItemsControl`,
+    /// directly or through an `ItemsPresenter`).
+    pub(crate) fn get_items_owner(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        if !is_assignable_from(TypeIndex(TYPE_PANEL), element.type_index()) {
+            return None;
+        }
+        if let Some(templated_parent) = namescope::templated_parent(element) {
+            if is_items_control(&templated_parent) {
+                return Some(templated_parent);
+            }
+            if crate::items_presenter::is_items_presenter(&templated_parent) {
+                if let Some(owner) = namescope::templated_parent(&templated_parent)
+                    && is_items_control(&owner)
+                {
+                    return Some(owner);
+                }
+                let mut node = templated_parent.parent();
+                while let Some(current) = node {
+                    if is_items_control(&current) {
+                        return Some(current);
+                    }
+                    node = current.parent();
+                }
+            }
+        }
+        let mut node = element.parent();
+        while let Some(current) = node {
+            if is_items_control(&current) {
+                return Some(current);
+            }
+            node = current.parent();
+        }
+        None
+    }
+
     /// `ContainerFromIndex`.
     pub fn container_from_index(control: &DependencyObject, index: u32) -> Option<Strong<DependencyObject>> {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
+            && let Some(container) =
+                ItemContainerGenerator::container_from_index(&generator, index as i32)
+        {
+            return Some(container);
+        }
         with_data(control, |data| {
             data.entries
                 .get(index as usize)
@@ -818,6 +1059,11 @@ impl ItemsControl {
 
     /// `ContainerFromItem`.
     pub fn container_from_item(control: &DependencyObject, item: &Value) -> Option<Strong<DependencyObject>> {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten()
+            && let Some(container) = ItemContainerGenerator::container_from_item(&generator, item)
+        {
+            return Some(container);
+        }
         with_data(control, |data| {
             data.entries
                 .iter()
@@ -829,6 +1075,12 @@ impl ItemsControl {
 
     /// `IndexFromContainer` (-1 when `container` is not one of the control's).
     pub fn index_from_container(control: &DependencyObject, container: &DependencyObject) -> i32 {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
+            let index = ItemContainerGenerator::index_from_container(&generator, container);
+            if index >= 0 {
+                return index;
+            }
+        }
         with_data(control, |data| {
             data.entries
                 .iter()
@@ -840,6 +1092,12 @@ impl ItemsControl {
 
     /// `ItemFromContainer`.
     pub fn item_from_container(control: &DependencyObject, container: &DependencyObject) -> Value {
+        if let Some(generator) = with_data(control, |data| data.generator.clone()).flatten() {
+            let item = ItemContainerGenerator::item_from_container(&generator, container);
+            if item != Value::Null {
+                return item;
+            }
+        }
         with_data(control, |data| {
             data.entries
                 .iter()
