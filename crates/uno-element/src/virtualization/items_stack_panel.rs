@@ -74,12 +74,18 @@ fn create_items_stack_panel(type_index: TypeIndex) -> Strong<DependencyObject> {
     let mut stacking = StackingLayoutStrategy::new();
     // Communicate the default orientation.
     stacking.set_virtualization_direction(Orientation::Vertical);
-    create_modern_collection_base_panel(
+    let panel = create_modern_collection_base_panel(
         type_index,
         &ITEMS_STACK_PANEL_VTABLE,
         Box::new(stacking),
         INDEX_PROPERTIES,
-    )
+    );
+    // `ItemsStackPanel()` (`:17-20`): `m_itemsUpdatingScrollMode = KeepItemsInView`.
+    with_state(&panel, |state| {
+        state.items_updating_scroll_mode =
+            crate::virtualization::modern_collection_base_panel_viewport_management::KEEP_ITEMS_IN_VIEW;
+    });
+    panel
 }
 
 fn items_stack_panel_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
