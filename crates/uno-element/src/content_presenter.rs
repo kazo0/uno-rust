@@ -432,6 +432,17 @@ fn content_presenter_property_changed(object: &DependencyObject, change: &Proper
     {
         update_hosted_child(object);
     }
+    // ContentPresenter.cpp:97-103: register with the templated parent ContentControl so it can
+    // report its `ContentTemplateRoot`.
+    if change.property == PropertyIndex(PROP_CONTENTPRESENTER_CONTENT)
+        && let Some(templated_parent) = uno_props::namescope::templated_parent(object)
+    {
+        crate::content_control::consider_content_presenter_for_content_template_root(
+            &templated_parent,
+            object,
+            &change.new_value,
+        );
+    }
     // Uno `ContentPresenter.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
     crate::simple_transitions::on_background_changed(
         object,
@@ -560,6 +571,12 @@ pub(crate) fn apply_implicit_template_bindings(presenter: &Strong<DependencyObje
 /// the presenter has visuals, a subclass's `OnApplyTemplate` runs, once.
 pub(crate) fn apply_template(presenter: &Strong<DependencyObject>) {
     apply_implicit_template_bindings(presenter);
+    // ContentPresenter.cpp:633-634: while the presenter has no template child, ApplyTemplate
+    // re-runs `SetDataContext`, so a null content drops a local DataContext and inherits.
+    if hosted_child(presenter).is_none() {
+        let content = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENT));
+        set_data_context(presenter, &content);
+    }
     // Content set before the presenter was in its tree (an items container) chose its
     // template without the ancestors' resources; WinUI chooses at ApplyTemplate, so the
     // choice is made again once, now that the presenter is parented.

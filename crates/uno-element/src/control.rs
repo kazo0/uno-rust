@@ -59,6 +59,9 @@ pub(crate) struct ControlData {
     pub(crate) template_bindings: Vec<Subscription>,
     /// A subclass's own state (`ItemsControl`'s items host), like `ContentPresenterData::extra`.
     pub(crate) extra: Option<Box<dyn std::any::Any>>,
+    /// `CContentControl::m_pTemplatePresenter`: the template's ContentPresenter showing this
+    /// control's content (ContentControl only; cleared with the template child).
+    pub(crate) content_template_presenter: Option<uno_base::Weak<DependencyObject>>,
 }
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -187,7 +190,11 @@ fn control_property_changed(object: &DependencyObject, change: &PropertyChange) 
 /// control's template namescope.
 fn remove_template_child(control: &DependencyObject) {
     let old = control
-        .class_data_mut::<ControlData, _>(|data| data.template_child.take())
+        .class_data_mut::<ControlData, _>(|data| {
+            // `CContentControl::Invalidate`: the template presenter goes with the children.
+            data.content_template_presenter = None;
+            data.template_child.take()
+        })
         .flatten();
     let Some(old) = old else {
         return;

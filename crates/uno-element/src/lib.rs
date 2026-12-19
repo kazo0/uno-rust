@@ -155,7 +155,7 @@ pub use composite_transform::CompositeTransform;
 pub use composition_target::{frame, layout_is_clean, prepare_frame};
 pub use content_root::ContentRoot;
 pub use window::Window;
-pub use content_control::ContentControl;
+pub use content_control::{ContentControl, ContentControlOverrides, OnContentPropertyChangedFn};
 pub use content_presenter::ContentPresenter;
 pub use control::Control;
 pub use control_template::ControlTemplate;

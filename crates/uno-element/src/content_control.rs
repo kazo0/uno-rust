@@ -33,13 +33,27 @@
 //! (= `VerticalContentAlignment`) are `TemplateBinding`s). It applies through the 04-08
 //! built-in style machinery when a ContentControl enters the live tree. Phase 6 replaces the
 //! code-built entry with the real `generic.xaml` data.
+//!
+//! Plan 07-03 adds the `ContentControl` overridables `OnContentChanged`,
+//! `OnContentTemplateChanged` and `OnContentTemplateSelectorChanged` (ContentControl_Partial.cpp
+//! `OnPropertyChanged2`) as a [`ContentControlOverrides`] table on the class vtable's
+//! `overrides` slot, called after the base property-change logic with the old and new values.
+//! `ContentTemplateRoot` (`CContentControl::GetContentTemplateRoot`, ContentControl.cpp:556-569)
+//! is the hosted child of the template presenter that registered itself through
+//! `ConsiderContentPresenterForContentTemplateRoot` (ContentControl.cpp:548-554): the
+//! ContentPresenter in this control's template whose `Content` equals the control's.
+//!
+//! WinUI gives `ContentControl` no automation peer of its own (`UIElement::
+//! OnCreateAutomationPeerImpl` returns none and ContentControl does not override it), so the
+//! peer walk descends through it to its template's peered elements.
 
 use std::cell::Cell;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
+    PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR,
     PROP_CONTENTCONTROL_CONTENTTRANSITIONS, PROP_CONTENTPRESENTER_CONTENT,
     PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTRANSITIONS,
     PROP_CONTROL_HORIZONTALCONTENTALIGNMENT, PROP_CONTROL_PADDING, PROP_CONTROL_TEMPLATE,
@@ -200,6 +214,68 @@ fn content_control_property_changed(object: &DependencyObject, change: &Property
         change,
         PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
     );
+    // `ContentControl::OnPropertyChanged2`: the On*Changed overridables run after the base logic.
+    let pick: fn(&ContentControlOverrides) -> Option<OnContentPropertyChangedFn> =
+        match change.property.0 {
+            PROP_CONTENTCONTROL_CONTENT => |table| table.on_content_changed,
+            PROP_CONTENTCONTROL_CONTENTTEMPLATE => |table| table.on_content_template_changed,
+            PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR => {
+                |table| table.on_content_template_selector_changed
+            }
+            _ => return,
+        };
+    let Some(control) = Weak::from_ref(object).upgrade() else {
+        return;
+    };
+    // The hook is copied out first: no borrow is held while app code runs (T-07-04).
+    if let Some(hook) = control
+        .class()
+        .overrides_chain::<ContentControlOverrides>()
+        .find_map(pick)
+    {
+        hook(&control, &change.old_value, &change.new_value);
+    }
+}
+
+/// `OnContentChanged(oldContent, newContent)`, `OnContentTemplateChanged(old, new)`,
+/// `OnContentTemplateSelectorChanged(old, new)`.
+pub type OnContentPropertyChangedFn =
+    fn(control: &Strong<DependencyObject>, old_value: &Value, new_value: &Value);
+
+/// The overridables of `ContentControl`. A `None` slot inherits the base class's; WinUI's base
+/// implementations do nothing, so a subclass need not chain.
+pub struct ContentControlOverrides {
+    pub on_content_changed: Option<OnContentPropertyChangedFn>,
+    pub on_content_template_changed: Option<OnContentPropertyChangedFn>,
+    pub on_content_template_selector_changed: Option<OnContentPropertyChangedFn>,
+}
+
+impl ContentControlOverrides {
+    /// A table that overrides nothing (subclasses name their slots and finish with
+    /// `..ContentControlOverrides::NONE`).
+    pub const NONE: ContentControlOverrides = ContentControlOverrides {
+        on_content_changed: None,
+        on_content_template_changed: None,
+        on_content_template_selector_changed: None,
+    };
+}
+
+/// `CContentPresenter::SetValue(Content)` -> `ConsiderContentPresenterForContentTemplateRoot`
+/// (ContentControl.cpp:548-554): a presenter in `control`'s template whose content equals the
+/// control's becomes the control's template presenter.
+pub(crate) fn consider_content_presenter_for_content_template_root(
+    control: &DependencyObject,
+    presenter: &DependencyObject,
+    content: &Value,
+) {
+    if !is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), control.type_index()) {
+        return;
+    }
+    if &control.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) == content {
+        control.class_data_mut::<crate::control::ControlData, _>(|data| {
+            data.content_template_presenter = Some(Weak::from_ref(presenter));
+        });
+    }
 }
 
 /// `HorizontalAlignment.Left` / `VerticalAlignment.Top`.
@@ -281,5 +357,29 @@ impl ContentControl {
     /// Sets `Content` (`SetValue(ContentProperty, value)`).
     pub fn set_content(control: &DependencyObject, content: Value) -> Result<(), PropertyError> {
         control.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), content)
+    }
+
+    /// Sets `ContentTemplate`.
+    pub fn set_content_template(
+        control: &DependencyObject,
+        template: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATE),
+            template.map_or(Value::Null, |template| Value::Object(template.clone())),
+        )
+    }
+
+    /// `ContentControl.ContentTemplateRoot` (`CContentControl::GetContentTemplateRoot`): the
+    /// hosted child of the template presenter showing this control's content (the realised
+    /// DataTemplate root, the UIElement content or the implicit TextBlock), or `None` before
+    /// the template is applied.
+    pub fn content_template_root(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        let presenter = control
+            .class_data::<crate::control::ControlData, _>(|data| {
+                data.content_template_presenter.as_ref().and_then(Weak::upgrade)
+            })
+            .flatten()?;
+        crate::content_presenter::hosted_child(&presenter)
     }
 }
