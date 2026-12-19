@@ -1,0 +1,44 @@
+{
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/LayoutTests.mux.cs",
+  "blob": "9e153ca1c1e6aac0d807e2779b25f73c2474532d",
+  "tests": [
+    {
+      "name": "ValidateMappingAndAutoRecycling",
+      "disposition": "awaiting:07-34:needs ItemTemplate/ElementFactory (DataTemplate) and ScrollViewer/ItemsRepeaterScrollHost (07-30)"
+    },
+    {
+      "name": "ValidateNonVirtualLayoutDoesNotGetMeasuredForViewportChanges",
+      "disposition": "awaiting:07-30:needs ScrollViewer to observe viewport-driven measure passes"
+    },
+    {
+      "name": "ValidateNonVirtualLayoutWithItemsRepeater",
+      "disposition": "awaiting:07-34:needs DataTemplate (IElementFactory) to build Button items from ints"
+    },
+    {
+      "name": "ValidateStackLayoutDisabledVirtualizationWithItemsRepeater",
+      "disposition": "awaiting:07-31:needs StackLayout and ScrollViewer"
+    },
+    {
+      "name": "VerifyItemsRepeaterNullLayoutIsTreatedAsStackLayout",
+      "disposition": "awaiting:07-31:needs the default StackLayout and UniformGridLayout"
+    },
+    {
+      "name": "VerifyStackLayoutAlignment",
+      "disposition": "awaiting:07-31:needs the default StackLayout layout pass"
+    },
+    {
+      "name": "VerifyStackLayoutCycleShortcut",
+      "disposition": "awaiting:07-31:needs StackLayout (MockStackLayout subclass) and DataTemplate"
+    },
+    {
+      "name": "VerifyUniformGridLayoutDoesntCrashWhenTryingToScrollToEnd",
+      "disposition": "awaiting:07-31:needs UniformGridLayout and ScrollViewer.ChangeView"
+    },
+    {
+      "name": "VerifyUniformGridLayoutDoesntHangWhenTryingToScrollToStart",
+      "disposition": "awaiting:07-31:needs UniformGridLayout and ScrollViewer with a nested repeater"
+    }
+  ]
+}

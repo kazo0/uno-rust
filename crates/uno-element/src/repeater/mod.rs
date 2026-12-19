@@ -9,7 +9,51 @@
 
 use uno_props::ClassVTable;
 
+pub mod items_repeater;
+pub mod items_source_view;
+pub mod layout;
+pub mod layout_context;
+pub mod non_virtualizing_layout;
+pub mod non_virtualizing_layout_context;
+pub mod repeater_layout_context;
+pub mod view_manager;
+pub mod virtual_layout_context_adapter;
+pub mod virtualizing_layout;
+pub mod virtualizing_layout_context;
+
+pub use items_repeater::ItemsRepeater;
+pub use items_source_view::{ItemsSourceView, ItemsSourceViewOverrides};
+pub use layout::{Layout, LayoutOverrides};
+pub use layout_context::{LayoutContext, LayoutContextOverrides};
+pub use non_virtualizing_layout::{
+    NonVirtualizingLayout, NonVirtualizingLayoutOverrides,
+};
+pub use non_virtualizing_layout_context::{
+    NonVirtualizingLayoutContext, NonVirtualizingLayoutContextOverrides,
+};
+pub use virtualizing_layout::{VirtualizingLayout, VirtualizingLayoutOverrides};
+pub use virtualizing_layout_context::{
+    ELEMENT_REALIZATION_FORCE_CREATE, ELEMENT_REALIZATION_NONE,
+    ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE, VirtualizingLayoutContext,
+    VirtualizingLayoutContextOverrides,
+};
+
 /// Every class vtable owned by the repeater family, sorted by `TypeIndex` for binary search.
+///
+/// The internal `RepeaterLayoutContext` and `VirtualLayoutContextAdapter` borrow the public
+/// base `TypeIndex` and are not registered here.
+static REPEATER_VTABLES: [&ClassVTable; 8] = [
+    ItemsRepeater::class_vtable(),                 // 1004
+    ItemsSourceView::class_vtable(),               // 1026
+    Layout::class_vtable(),                        // 1027
+    LayoutContext::class_vtable(),                 // 1028
+    NonVirtualizingLayout::class_vtable(),         // 1034
+    NonVirtualizingLayoutContext::class_vtable(),  // 1035
+    VirtualizingLayout::class_vtable(),            // 1048
+    VirtualizingLayoutContext::class_vtable(),     // 1049
+];
+
+/// The repeater family's class vtables, sorted by `TypeIndex` for binary search.
 pub fn vtables() -> &'static [&'static ClassVTable] {
-    &[]
+    &REPEATER_VTABLES
 }
