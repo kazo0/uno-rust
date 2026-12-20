@@ -618,8 +618,8 @@ Plans:
 - [x] 09-01-PLAN.md — IR hardening and shared helper layer: one front end for both backends, IR comparison test, whitespace rules, `crates/uno-xamlc` (XAML-06)
 
 **Wave 2** *(depends on 09-01)*
-- [ ] 09-02-PLAN.md — Rust emitter: page structs, `x:Name` fields, `InitializeComponent`, page-init hook, helpers, CLI, `xaml-gen`/`xaml-check` drift gate (XAML-05)
-- [ ] 09-08-PLAN.md — Port the 53 Repeater rows whose upstream harness builds templates with `XamlReader.Load`, through the runtime loader (XAML-06)
+- [x] 09-02-PLAN.md — Rust emitter: page structs, `x:Name` fields, `InitializeComponent`, page-init hook, helpers, CLI, `xaml-gen`/`xaml-check` drift gate (XAML-05)
+- [x] 09-08-PLAN.md — Port the 53 Repeater rows whose upstream harness builds templates with `XamlReader.Load`, through the runtime loader (XAML-06)
 
 **Wave 3**
 - [ ] 09-03-PLAN.md — Template, Style, VisualStateManager and ThemeResource emission through TemplateFactory; dictionaries, `x:Shared`, DataTemplate and ItemsPanelTemplate on fixtures (XAML-05)
@@ -695,5 +695,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 53/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 1/16 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 3/16 | In Progress | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
