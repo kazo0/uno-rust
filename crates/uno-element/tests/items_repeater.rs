@@ -37,6 +37,8 @@ struct StackState {
     recycle_index: Option<i32>,
     seen_item_counts: Vec<i32>,
     seen_visible_rects: Vec<RectF>,
+    /// The context of the last measure (upstream's mock layout keeps it in the repeater's `Tag`).
+    context: Option<Strong<DependencyObject>>,
 }
 
 fn stack_state(layout: &DependencyObject) -> Rc<RefCell<StackState>> {
@@ -61,6 +63,7 @@ fn stack_measure(
     let (item_size, wanted, invalidate, recycle_index) = {
         let mut state = state.borrow_mut();
         state.measure_count += 1;
+        state.context = Some(context.clone());
         state
             .seen_item_counts
             .push(VirtualizingLayoutContext::item_count(context));
@@ -1946,6 +1949,10 @@ enum MockBehavior {
     DataAsElement,
     /// `ElementFromElementElementFactory` / `GetElementFunc = new Button { Content = data }`.
     ButtonWithContent,
+    /// `MockElementFactory.CreateElementFactory(mapping)` with upstream's index lookup
+    /// (`RepeaterTestHooks.GetElementFactoryElementIndex`): the element for item index `i` is
+    /// `mapping[i]`.
+    ByIndex(Vec<Strong<DependencyObject>>),
 }
 
 struct MockFactoryState {
@@ -1981,6 +1988,10 @@ fn mock_get_element(
             let button = uno_element::Button::create();
             let _ = button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), data.clone());
             button
+        }
+        MockBehavior::ByIndex(mapping) => {
+            let view = parent.and_then(|parent| ItemsRepeater::items_source_view(parent)).expect("owner view");
+            mapping[ItemsSourceView::index_of(&view, data) as usize].clone()
         }
     }))
 }
@@ -2282,5 +2293,311 @@ fn validate_non_virtual_layout_with_items_repeater() {
         assert_eq!(UIElement::layout_slot(&child).expect("arranged").y, expected_y_offset);
         assert_eq!(content_of(&child), Value::I32(index));
         expected_y_offset += 100.0;
+    }
+}
+
+// ViewManager focus pinning rows (08-34): `UpdateFocusedElement`, `MoveFocusFromClearedIndex`,
+// `FindFocusCandidate`. `GotFocus`/`LostFocus` are raised asynchronously, so every focus change
+// is followed by `drain_posted_work` (upstream's `WaitForIdle`).
+
+fn focused_element(root: &support::TestRoot) -> Option<Strong<DependencyObject>> {
+    uno_element::FocusManager::get_focused_element(&root.content_root().xaml_root())
+}
+
+fn focus_keyboard(root: &support::TestRoot, element: &Strong<DependencyObject>) {
+    assert!(UIElement::focus(element, uno_element::FocusState::Keyboard), "element takes focus");
+    support::drain_posted_work();
+    root.layout().expect("layout after focus");
+}
+
+fn layout_context(layout: &DependencyObject) -> Strong<DependencyObject> {
+    stack_state(layout).borrow().context.clone().expect("the layout has measured")
+}
+
+fn pin_count(repeater: &Strong<DependencyObject>, element: &DependencyObject) -> u32 {
+    ItemsRepeater::virtualization_info(repeater, element).map_or(0, |info| info.pin_count())
+}
+
+fn mapped_repeater(
+    source: Value,
+    mapping: Vec<Strong<DependencyObject>>,
+) -> (Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let factory = mock_factory(MockBehavior::ByIndex(mapping));
+    let layout = stack_layout(StackState { item_size: 20.0, ..StackState::default() });
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, source).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&factory)).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+    (repeater, factory, layout)
+}
+
+/// Upstream builds a grouped repeater (two groups of two items) with mock factories and recycles
+/// through each repeater's layout context (kept in `Tag`). Upstream checks item 1.1 against
+/// `innerRepeaters[0]`, which is not its parent (GetElementIndex would return -1 even in WinUI;
+/// the row is `[Ignore]`d there); the port checks it against its own repeater.
+#[test]
+fn can_pin_focused_elements() {
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    let data: Vec<Strong<DependencyObject>> = (0..2)
+        .map(|i| value_collection((0..2).map(|j| str_value(&format!("Item #{i}.{j}")))))
+        .collect();
+    let item_elements: Vec<Vec<Strong<DependencyObject>>> =
+        (0..2).map(|_| (0..2).map(|_| uno_element::ContentControl::create()).collect()).collect();
+    let mut inner = Vec::new();
+    for i in 0..2 {
+        inner.push(mapped_repeater(Value::Object(data[i].clone()), item_elements[i].clone()));
+    }
+    let group_elements: Vec<Strong<DependencyObject>> = (0..2)
+        .map(|i| {
+            let panel = uno_element::StackPanel::create();
+            support::append_child(&panel, &uno_element::ContentControl::create());
+            support::append_child(&panel, &inner[i].0);
+            panel
+        })
+        .collect();
+    let root_data = value_collection(data.iter().map(|group| Value::Object(group.clone())));
+    let (root_repeater, _, root_layout) = mapped_repeater(Value::Object(root_data), group_elements.clone());
+    root.set_content(&root_repeater);
+    root.layout().expect("layout");
+
+    focus_keyboard(&root, &item_elements[0][0]);
+    assert_eq!(pin_count(&inner[0].0, &item_elements[0][0]), 1, "the focused item is pinned");
+    assert_eq!(pin_count(&root_repeater, &group_elements[0]), 1, "its group is pinned in the root repeater");
+
+    // Recycle focused element 0.0: still realised because it is pinned.
+    VirtualizingLayoutContext::recycle_element(&layout_context(&inner[0].2), &item_elements[0][0]);
+    assert_eq!(ItemsRepeater::get_element_index(&inner[0].0, &item_elements[0][0]), 0);
+    // Recycle element 0.1: no longer realised because it is not pinned.
+    VirtualizingLayoutContext::recycle_element(&layout_context(&inner[0].2), &item_elements[0][1]);
+    assert_eq!(ItemsRepeater::get_element_index(&inner[0].0, &item_elements[0][1]), -1);
+    // Recycle group 0: still realised because one of its items is pinned.
+    VirtualizingLayoutContext::recycle_element(&layout_context(&root_layout), &group_elements[0]);
+    assert_eq!(ItemsRepeater::get_element_index(&root_repeater, &group_elements[0]), 0);
+
+    // Move focus to item 1.1: item 0.0 and group 0 lose their only reason to stay realised.
+    let root_context = layout_context(&root_layout);
+    let inner0_context = layout_context(&inner[0].2);
+    focus_keyboard(&root, &item_elements[1][1]);
+    VirtualizingLayoutContext::recycle_element(&root_context, &group_elements[0]);
+    VirtualizingLayoutContext::recycle_element(&inner0_context, &item_elements[0][0]);
+    assert_eq!(ItemsRepeater::get_element_index(&root_repeater, &group_elements[0]), -1);
+    assert_eq!(ItemsRepeater::get_element_index(&inner[0].0, &item_elements[0][0]), -1);
+    assert_eq!(ItemsRepeater::get_element_index(&inner[1].0, &item_elements[1][1]), 1);
+    assert_eq!(pin_count(&inner[0].0, &item_elements[0][0]), 0, "the unfocused item's pin is released");
+
+    // Deleting item 1.1 from the data recycles it even though it is pinned.
+    ItemCollection::remove_at(&data[1], 1).expect("remove 1.1");
+    root.layout().expect("layout after remove");
+    assert_eq!(ItemsRepeater::get_element_index(&inner[1].0, &item_elements[1][1]), -1);
+}
+
+#[test]
+fn can_reuse_elements_during_unique_id_reset() {
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    let data = value_collection((0..2).map(|i| str_value(&format!("Item #{i}"))));
+    let mapping = vec![uno_element::ContentControl::create(), uno_element::ContentControl::create()];
+    let (repeater, factory, _) = mapped_repeater(Value::Object(keyed_view(&data)), mapping.clone());
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    let focused = ItemsRepeater::try_get_element(&repeater, 1).expect("element 1");
+    focus_keyboard(&root, &focused);
+    {
+        let state = mock_state(&factory);
+        let mut state = state.borrow_mut();
+        assert_eq!(state.get_calls.len(), 2);
+        assert!(state.recycle_calls.is_empty());
+        state.get_calls.clear();
+    }
+
+    let first = ItemCollection::get_at(&data, 0).expect("item 0");
+    ItemCollection::replace_all(&data, vec![first, str_value("New item")]);
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &mapping[0]), 0);
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &mapping[1]), 1);
+    assert!(ItemsRepeater::try_get_element(&repeater, 0).is_none());
+    assert!(ItemsRepeater::try_get_element(&repeater, 1).is_none());
+    {
+        let state = mock_state(&factory);
+        let state = state.borrow();
+        assert!(state.get_calls.is_empty(), "GetElement should not be called");
+        assert!(state.recycle_calls.is_empty(), "RecycleElement should not be called");
+    }
+
+    let new_item = uno_element::ContentControl::create();
+    if let MockBehavior::ByIndex(mapping) = &mut mock_state(&factory).borrow_mut().behavior {
+        mapping[1] = new_item.clone();
+    }
+    root.layout().expect("layout after reset");
+    support::drain_posted_work();
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &mapping[0]), 0);
+    assert_eq!(ItemsRepeater::get_element_index(&repeater, &new_item), 1);
+    assert!(ItemsRepeater::try_get_element(&repeater, 0).expect("0").ptr_eq(&mapping[0]));
+    assert!(ItemsRepeater::try_get_element(&repeater, 1).expect("1").ptr_eq(&new_item));
+    {
+        let state = mock_state(&factory);
+        let state = state.borrow();
+        assert_eq!(state.get_calls.len(), 1, "only the new item is created");
+        assert_eq!(state.recycle_calls.len(), 1);
+        assert!(state.recycle_calls[0].0.ptr_eq(&focused), "the old focused element is recycled");
+        assert!(state.recycle_calls[0].1.as_ref().expect("owner").ptr_eq(&repeater));
+    }
+    // The focused element (index 1) was recycled. Upstream expects the new element at index 1 to
+    // take focus, but WinUI's ClearElementToElementFactory passes the already reset index -1 to
+    // MoveFocusFromClearedIndex (ViewManager.cpp:198-203), so the first realised element takes
+    // it; the row is [Ignore]d upstream (Issue 1018). The port keeps WinUI's behaviour
+    // (tracking/deviations/08-34-repeater-focus.md).
+    assert!(focused_element(&root).expect("focus").ptr_eq(&mapping[0]));
+    assert_eq!(pin_count(&repeater, &mapping[0]), 1, "the new focus is pinned");
+}
+
+#[test]
+fn can_change_focus_after_unique_id_reset() {
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    let data = value_collection((0..2).map(|i| str_value(&format!("Item #{i}"))));
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(keyed_view(&data))).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&bound_button_template())).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&uno_element::repeater::StackLayout::create())).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    let focused = ItemsRepeater::try_get_element(&repeater, 0).expect("element 0");
+    focus_keyboard(&root, &focused);
+
+    let same: Vec<Value> = (0..2).map(|i| ItemCollection::get_at(&data, i).expect("item")).collect();
+    ItemCollection::replace_all(&data, same);
+    root.layout().expect("layout after reset");
+    support::drain_posted_work();
+    assert!(focused_element(&root).expect("focus").ptr_eq(&focused), "still focused after the reset");
+
+    let next = ItemsRepeater::try_get_element(&repeater, 1).expect("element 1");
+    focus_keyboard(&root, &next);
+    assert!(focused_element(&root).expect("focus").ptr_eq(&next), "focus is on the new element");
+    assert_eq!(pin_count(&repeater, &focused), 0, "the previously focused element is unpinned");
+    assert_eq!(pin_count(&repeater, &next), 1);
+}
+
+/// `SetupRepeater(dataSource, "<Button Content='{Binding}' Height='10' />")`: a StackLayout
+/// repeater of bound buttons.
+fn button_repeater(root: &support::TestRoot, source: Value) -> Strong<DependencyObject> {
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_items_source(&repeater, source).expect("ItemsSource");
+    ItemsRepeater::set_item_template(&repeater, Some(&bound_button_template())).expect("ItemTemplate");
+    ItemsRepeater::set_layout(&repeater, Some(&uno_element::repeater::StackLayout::create())).expect("Layout");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    repeater
+}
+
+fn validate_current_focus(root: &support::TestRoot, repeater: &Strong<DependencyObject>, index: i32, content: i32) {
+    let focused = focused_element(root).expect("an element has focus");
+    assert_eq!(ItemsRepeater::get_element_index(repeater, &focused), index, "focused index");
+    assert_eq!(content_of(&focused), Value::I32(content), "focused content");
+}
+
+/// Upstream's `CustomItemsSource.Remove(index, count, reset)`: one Remove notification for the
+/// range, or (with `reset`) a Reset to the remaining items. The ItemCollection raises one Remove
+/// per item, which reaches the same focus result.
+fn remove_items(root: &support::TestRoot, data: &Strong<DependencyObject>, index: u32, count: u32, reset: bool) {
+    if reset {
+        let mut values: Vec<Value> =
+            (0..ItemCollection::size(data)).map(|i| ItemCollection::get_at(data, i).expect("item")).collect();
+        values.drain(index as usize..(index + count) as usize);
+        ItemCollection::replace_all(data, values);
+    } else {
+        for _ in 0..count {
+            ItemCollection::remove_at(data, index).expect("remove");
+        }
+    }
+    root.layout().expect("layout after remove");
+    support::drain_posted_work();
+    root.layout().expect("layout after focus events");
+}
+
+/// Runs the row's steps and returns the final focused element's `(index, content)`.
+fn run_focus_move_on_element_cleared(unique_ids: bool) -> (i32, Value) {
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+    let data = value_collection((0..5).map(Value::I32));
+    let source = if unique_ids { keyed_view(&data) } else { data.clone() };
+    let repeater = button_repeater(&root, Value::Object(source));
+    let focus_index = |index: i32| ItemsRepeater::try_get_element(&repeater, index).expect("realised");
+
+    // 0 1 2 3 4: index 0 deleted, focus moves to the new element at index 0.
+    focus_keyboard(&root, &focus_index(0));
+    remove_items(&root, &data, 0, 1, unique_ids);
+    validate_current_focus(&root, &repeater, 0, 1);
+
+    // 1 2 3 4: last element deleted. Upstream expects the previous element (index 2, "3"), but
+    // WinUI's and Uno's ClearElementToElementFactory read the cleared index after
+    // MoveOwnershipToElementFactory reset it to -1 (ViewManager.cpp:198-203), so
+    // FindFocusCandidate takes the first realised element; the row is [Ignore]d upstream
+    // (Issue 1018). The port keeps WinUI's behaviour (tracking/deviations/08-34-repeater-focus.md).
+    let last = ItemCollection::size(&data) - 1;
+    focus_keyboard(&root, &focus_index(last as i32));
+    remove_items(&root, &data, last, 1, unique_ids);
+    validate_current_focus(&root, &repeater, 0, 1);
+
+    if unique_ids {
+        // 1 2 3: a reset keeps the focused element while its unique id matches.
+        focus_keyboard(&root, &focus_index(0));
+        let values: Vec<Value> = (0..ItemCollection::size(&data)).map(|i| ItemCollection::get_at(&data, i).expect("item")).collect();
+        ItemCollection::replace_all(&data, values);
+        root.layout().expect("layout after reset");
+        support::drain_posted_work();
+        validate_current_focus(&root, &repeater, 0, 1);
+    }
+
+    // 1 2 3: remove multiple elements.
+    focus_keyboard(&root, &focus_index(0));
+    remove_items(&root, &data, 0, 2, unique_ids);
+    let focused = focused_element(&root).expect("an element has focus");
+    (ItemsRepeater::get_element_index(&repeater, &focused), content_of(&focused))
+}
+
+#[test]
+fn validate_focus_move_on_element_cleared() {
+    assert_eq!(run_focus_move_on_element_cleared(false), (0, Value::I32(3)));
+}
+
+#[test]
+fn validate_focus_move_on_element_cleared_with_unique_ids() {
+    assert_eq!(run_focus_move_on_element_cleared(true), (0, Value::I32(3)));
+}
+
+// RepeaterTests row.
+
+/// Both a custom non-virtualizing stack layout and StackLayout: the focused element is recycled
+/// (its focus pin released) when the source is replaced, so nothing stays realised (T-08-46).
+#[test]
+fn verify_focused_item_is_recycled_on_collection_reset() {
+    let layouts = [
+        non_virtual_stack_layout(NonVirtualStackState { item_size: 20.0, ..NonVirtualStackState::default() }),
+        uno_element::repeater::StackLayout::create(),
+    ];
+    for layout in layouts {
+        let root = support::TestRoot::new(SizeF { width: 400.0, height: 600.0 }, 1.0);
+        let items: Vec<Value> = (0..10).map(|i| str_value(&format!("item{i}"))).collect();
+        const TARGET_INDEX: i32 = 4;
+        let repeater = ItemsRepeater::create();
+        ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(items.clone())))
+            .expect("ItemsSource");
+        ItemsRepeater::set_item_template(&repeater, Some(&bound_button_template())).expect("ItemTemplate");
+        ItemsRepeater::set_layout(&repeater, Some(&layout)).expect("Layout");
+        root.set_content(&repeater);
+        root.layout().expect("layout");
+
+        let to_focus = ItemsRepeater::try_get_element(&repeater, TARGET_INDEX).expect("target");
+        assert_eq!(content_of(&to_focus), items[TARGET_INDEX as usize]);
+        focus_keyboard(&root, &to_focus);
+        assert_eq!(pin_count(&repeater, &to_focus), 1, "the focused element is pinned");
+
+        ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(Vec::new())))
+            .expect("ItemsSource");
+        root.layout().expect("layout after reset");
+        support::drain_posted_work();
+        root.layout().expect("layout after focus events");
+
+        for index in 0..items.len() as i32 - 1 {
+            assert!(ItemsRepeater::try_get_element(&repeater, index).is_none(), "index {index} not realised");
+        }
+        assert_eq!(pin_count(&repeater, &to_focus), 0, "the recycled element holds no pin");
     }
 }

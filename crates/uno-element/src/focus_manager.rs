@@ -955,7 +955,8 @@ fn raise_changing_focus_event(
     let previous_lock = root_state.focus_state().borrow().focus_locked;
     root_state.focus_state().borrow_mut().focus_locked = true;
     let can_cancel = root_state.focus_state().borrow().current_operation_cancellable;
-    let input_device = FocusInputDeviceKind::None;
+    // `GetLastFocusInputDeviceKind()` (focusmgr.cpp:2908).
+    let input_device = root_state.input_state().borrow().last_input_device;
 
     let mut args = RoutedEventArgs::new();
     let (cancel, final_new) = match kind {

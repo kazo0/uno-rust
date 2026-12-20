@@ -49,23 +49,39 @@
 //! (`ClearElementToAnimator`, 07-39: the element stays realised under the animator until its
 //! Remove transition completes), then the pinned pool, then the element factory.
 //!
+//! - Focus pinning (`UpdateFocusedElement`, :945-998; `OnFocusChanged`/`EnsureEventSubscriptions`,
+//!   :1000-1013): the repeater's `GotFocus`/`LostFocus` (subscribed on the first
+//!   `PrunePinnedElements`, :321) pin the realised child holding keyboard focus, in every
+//!   ancestor repeater, and unpin the previous one. When the focused element is cleared to the
+//!   element factory or the animator, `MoveFocusFromClearedIndex` (:208-237) focuses the
+//!   `FindFocusCandidate` (:239-306) result: the nearest realised element at or after the
+//!   cleared index, else the one before it, and pins it.
+//!
 //! Deferred: the made-anchor path of `GetElement`
-//! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30); and focus
-//! pinning (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`, :208-306
-//! and :945-1013). Focus pinning was not ported in Phase 7; its six upstream rows are tracked
-//! `awaiting:phase8`.
+//! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30).
 //!
 //! No class-data borrow is held across the children-collection mutations, the item reads or
 //! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
 //! the loops walk a snapshot of the records.
 
+use std::ffi::c_void;
+
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_TEXTBLOCK_TEXT, TYPE_ITEMSREPEATER};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    PROP_TEXTBLOCK_TEXT, TYPE_ITEMSREPEATER,
+};
+use uno_props::events::RoutedEventArgs;
 use uno_props::{DependencyObject, Value};
 
+use crate::control::is_control;
 use crate::data_template::DataTemplate;
+use crate::event_manager::add_handler_record;
+use crate::focus_events::FocusState;
+use crate::focus_manager::FocusManager;
+use crate::routed_event::EventIndex;
 use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::repeater::items_repeater::{
     self, ItemsRepeater, clear_element_impl, item_template_shim, on_element_clearing,
@@ -107,6 +123,10 @@ pub(crate) struct ViewManagerState {
     /// `m_recycleWithoutOwner` (Uno `ViewManager.RecycleWithoutOwner`): a non-virtualizing
     /// layout reset recycles its elements without passing the repeater as `Parent`.
     pub(crate) recycle_without_owner: bool,
+    /// `m_lastFocusedElement`: the realised child holding focus, pinned while it does.
+    last_focused_element: Option<Strong<DependencyObject>>,
+    /// `m_gotFocus`/`m_lostFocus` are subscribed (`EnsureEventSubscriptions`).
+    focus_subscribed: bool,
 }
 
 impl Default for ViewManagerState {
@@ -119,6 +139,8 @@ impl Default for ViewManagerState {
             first_realized_element_index_held_by_layout: FIRST_REALIZED_ELEMENT_INDEX_DEFAULT,
             last_realized_element_index_held_by_layout: LAST_REALIZED_ELEMENT_INDEX_DEFAULT,
             recycle_without_owner: false,
+            last_focused_element: None,
+            focus_subscribed: false,
         }
     }
 }
@@ -497,7 +519,18 @@ fn clear_element_to_animator(
 ) -> bool {
     let cleared = transition_manager::clear_element(repeater, element);
     if cleared {
-        with_info(repeater, element, |info| info.move_ownership_to_animator());
+        let cleared_index = with_info(repeater, element, |info| {
+            let index = info.index();
+            info.move_ownership_to_animator();
+            index
+        });
+        if let Some(cleared_index) = cleared_index
+            && is_last_focused_element(repeater, element)
+        {
+            // Focused element is going away: pick a reasonable next focus among the realised
+            // elements.
+            move_focus_from_cleared_index(repeater, cleared_index);
+        }
     }
     cleared
 }
@@ -536,11 +569,12 @@ pub(crate) fn clear_element_to_element_factory(
     element: &Strong<DependencyObject>,
 ) {
     on_element_clearing(repeater, element);
-    let must_clear_data_context = with_info(repeater, element, |info| {
+    let cleared = with_info(repeater, element, |info| {
         info.move_ownership_to_element_factory();
-        info.must_clear_data_context()
+        // `virtInfo->Index()` after the move (ViewManager.cpp:200): always -1.
+        (info.must_clear_data_context(), info.index())
     });
-    let Some(must_clear_data_context) = must_clear_data_context else {
+    let Some((must_clear_data_context, cleared_index)) = cleared else {
         return;
     };
     if must_clear_data_context {
@@ -554,6 +588,142 @@ pub(crate) fn clear_element_to_element_factory(
     } else {
         // No ItemTemplate to recycle to: remove the element from the children collection.
         detach_recycled_element(repeater, element);
+    }
+    if is_last_focused_element(repeater, element) {
+        // Focused element is going away (:198-203). As upstream (WinUI and Uno), the index is
+        // read after `MoveOwnershipToElementFactory` reset it to -1, so the candidate search
+        // starts from the first realised element (tracking/deviations/08-34-repeater-focus.md).
+        move_focus_from_cleared_index(repeater, cleared_index);
+    }
+}
+
+fn is_last_focused_element(repeater: &DependencyObject, element: &DependencyObject) -> bool {
+    with_repeater_data(repeater, |data| {
+        data.view.last_focused_element.as_ref().is_some_and(|last| std::ptr::eq(&**last, element))
+    })
+    .unwrap_or(false)
+}
+
+/// `MoveFocusFromClearedIndex` (ViewManager.cpp:208-237).
+fn move_focus_from_cleared_index(repeater: &DependencyObject, cleared_index: i32) {
+    let Some((candidate, focused_child)) = find_focus_candidate(repeater, cleared_index) else {
+        // We could not find a candidate.
+        with_repeater_data(repeater, |data| data.view.last_focused_element = None);
+        return;
+    };
+    let last = with_repeater_data(repeater, |data| data.view.last_focused_element.clone()).flatten();
+    // If the last focused element has focus, use its focus state, if not use programmatic.
+    let focus_state = last
+        .filter(|last| is_control(last))
+        .map_or(FocusState::Programmatic, |last| UIElement::focus_state(&last));
+    let focus_state = if focus_state == FocusState::Unfocused { FocusState::Programmatic } else { focus_state };
+    // `FocusNoActivate`: the window is never activated by a focus change here.
+    UIElement::focus(&candidate, focus_state);
+    with_repeater_data(repeater, |data| data.view.last_focused_element = Some(focused_child.clone()));
+    // Add pin to hold the focused element.
+    update_pin(&focused_child, true);
+}
+
+/// `FindFocusCandidate` (ViewManager.cpp:239-306): the realised element nearest after (or at,
+/// when the focused one was deleted) the cleared index, else the nearest before it; the
+/// container itself when it is a `Control`, else its first focusable descendant. Returns the
+/// control to focus and the child that holds it.
+fn find_focus_candidate(
+    repeater: &DependencyObject,
+    cleared_index: i32,
+) -> Option<(Strong<DependencyObject>, Strong<DependencyObject>)> {
+    let mut previous: Option<(i32, Strong<DependencyObject>)> = None;
+    let mut next: Option<(i32, Strong<DependencyObject>)> = None;
+    for (child, info) in snapshot(repeater) {
+        if !info.is_held_by_layout() {
+            continue;
+        }
+        let index = info.index();
+        if index < cleared_index {
+            if previous.as_ref().is_none_or(|(best, _)| index > *best) {
+                previous = Some((index, child));
+            }
+        } else if next.as_ref().is_none_or(|(best, _)| index < *best) {
+            // `>=`: when the focused element was deleted, the next one now has its index.
+            next = Some((index, child));
+        }
+    }
+    if let Some((_, next)) = next {
+        let candidate = if is_control(&next) {
+            Some(next.clone())
+        } else {
+            FocusManager::find_first_focusable_element(&next).filter(|first| is_control(first))
+        };
+        if let Some(candidate) = candidate {
+            return Some((candidate, next));
+        }
+    }
+    // Upstream's descendant fallback for the previous element tests `!previousElement`, which is
+    // never true there, so only a `Control` container qualifies.
+    let (_, previous) = previous?;
+    is_control(&previous).then(|| (previous.clone(), previous))
+}
+
+/// `UpdateFocusedElement` (ViewManager.cpp:945-998): pins the realised direct child that holds
+/// (or contains) the focused element and unpins the previous one, so the focused element is
+/// never recycled.
+fn update_focused_element(repeater: &Strong<DependencyObject>) {
+    let mut focused_element = None;
+    let mut child = crate::content_root::xaml_root_for(repeater)
+        .and_then(|root| FocusManager::get_focused_element(&root));
+    // Find out if the focused element belongs to one of our direct children.
+    while let Some(current) = child {
+        let Some(parent) = crate::VisualTreeHelper::get_parent(&current) else { break };
+        if is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), parent.type_index()) {
+            if parent.ptr_eq(repeater)
+                && try_get_virtualization_info(repeater, &current).is_some_and(|info| info.is_realized())
+            {
+                focused_element = Some(current);
+            }
+            break;
+        }
+        child = Some(parent);
+    }
+    let last = with_repeater_data(repeater, |data| data.view.last_focused_element.clone()).flatten();
+    let changed = match (&last, &focused_element) {
+        (Some(last), Some(focused)) => !last.ptr_eq(focused),
+        (None, None) => false,
+        _ => true,
+    };
+    if changed {
+        if let Some(last) = &last {
+            update_pin(last, false);
+        }
+        if let Some(focused) = &focused_element {
+            update_pin(focused, true);
+        }
+        with_repeater_data(repeater, |data| data.view.last_focused_element = focused_element);
+    }
+}
+
+/// `OnFocusChanged` (ViewManager.cpp:1000-1003): the repeater's `GotFocus`/`LostFocus`.
+extern "C" fn on_focus_changed(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(repeater) = items_repeater::repeater_for(ctx) {
+        update_focused_element(&repeater);
+    }
+}
+
+/// `EnsureEventSubscriptions` (ViewManager.cpp:1005-1013).
+fn ensure_event_subscriptions(repeater: &Strong<DependencyObject>) {
+    let link = with_repeater_data(repeater, |data| {
+        (!std::mem::replace(&mut data.view.focus_subscribed, true)).then_some(data.link)
+    })
+    .flatten();
+    let Some(link) = link else { return };
+    for event in [EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_LOSTFOCUS] {
+        add_handler_record(
+            repeater,
+            EventIndex(event),
+            on_focus_changed,
+            items_repeater::link_ctx(link),
+            None,
+            false,
+        );
     }
 }
 
@@ -586,6 +756,7 @@ pub(crate) fn detach_recycled_element(
 /// `PrunePinnedElements` (ViewManager.cpp:319-354): pinned-pool elements that lost their last
 /// pin go back to the element factory.
 pub(crate) fn prune_pinned_elements(repeater: &Strong<DependencyObject>) {
+    ensure_event_subscriptions(repeater);
     let unpinned = with_repeater_data(repeater, |data| {
         let view = &mut data.view;
         let mut unpinned = Vec::new();

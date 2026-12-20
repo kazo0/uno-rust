@@ -6,6 +6,9 @@
 //! `Given_FocusManager.When_Page_Navigates_*` rows in uno-element's frame_navigation tests). So
 //! keyboard focus is never lost to null by a shell navigation, and Tab from where it lands
 //! reaches the new page. Only keyboard input is sent, and every walk is bounded (T-08-26).
+//!
+//! G7: Shift+Tab into the shell menu lands on the selected item (NavigationView
+//! `OnRepeaterGettingFocus`).
 
 #[path = "../src/pages.rs"]
 #[allow(dead_code)]
@@ -21,6 +24,8 @@ use std::cell::Cell;
 
 use settings::CatalogSettings;
 use uno_base::Strong;
+use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
+use uno_element::navigation::NavigationView;
 use uno_element::{FocusManager, VisualTreeHelper};
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
@@ -55,12 +60,18 @@ fn show(name: &str) -> HeadlessHost {
 
 /// One key down + up, then fixed frames (a focused text box's caret timer never idles).
 fn key(host: &mut HeadlessHost, key: u32) {
+    key_with(host, key, 0);
+}
+
+/// `key` with modifier bits held (Shift+Tab).
+fn key_with(host: &mut HeadlessHost, key: u32, modifiers: u32) {
     for kind in [InputKind::KeyDown, InputKind::KeyUp] {
         let timestamp = TIMESTAMP.with(|t| {
             t.set(t.get() + 16_000_000);
             t.get()
         });
-        host.input(&InputEvent::new(kind, timestamp).with_key(key, 0, 1)).expect("key input");
+        let event = InputEvent::new(kind, timestamp).with_key(key, 0, 1).with_modifiers(modifiers);
+        host.input(&event).expect("key input");
     }
     host.pump_frames(KEY_FRAMES).expect("frames after a key");
 }
@@ -146,4 +157,41 @@ fn shell_navigation_keeps_keyboard_focus() {
         shell::frame().is_some_and(|frame| !is_within(&after, &frame) || is_within(&after, &new_page)),
         "focus is outside the frame or inside the new page"
     );
+}
+
+/// A11Y-02 / G7: Shift+Tab from the page back into the shell menu lands on the selected item
+/// (WinUI `NavigationView::OnRepeaterGettingFocus`), not on the menu's last item. The stop is
+/// compared exactly: the first menu item Shift+Tab reaches is the selected container.
+#[test]
+fn shell_shift_tab_enters_menu_on_selected_item() {
+    let mut host = show("RangeProgress");
+    let page = shell::current_page().expect("RangeProgress page");
+    let nav = host.content_root().xaml_root().content().expect("the shell NavigationView");
+    let Value::Object(selected) = NavigationView::selected_item(&nav) else { panic!("a selected shell item") };
+    assert_eq!(shell_tag(&selected).as_deref(), Some("RangeProgress"));
+
+    tab_until(&mut host, "the RangeProgress page", |now| is_within(now, &page));
+    let is_menu_item = |now: &Strong<DependencyObject>| {
+        shell_tag(now).is_some_and(|tag| pages::FAMILIES.contains(&tag.as_str()))
+    };
+    let mut entered = None;
+    for _ in 0..MAX_TAB_STOPS {
+        key_with(&mut host, VK_TAB, VIRTUAL_KEY_MODIFIER_SHIFT);
+        let now = focused(&host).expect("Shift+Tab towards the shell menu lost focus");
+        if is_menu_item(&now) {
+            entered = Some(now);
+            break;
+        }
+    }
+    let entered = entered.expect("Shift+Tab never reaches the shell menu");
+    assert!(
+        entered.ptr_eq(&selected),
+        "Shift+Tab enters the shell menu on the selected item, got {:?}",
+        shell_tag(&entered)
+    );
+
+    // Tab from the selected item leaves the menu (one tab stop), it does not walk the items.
+    key(&mut host, VK_TAB);
+    let after = focused(&host).expect("Tab from the shell menu keeps focus");
+    assert!(!is_menu_item(&after), "Tab from the selected item leaves the shell menu, got {:?}", shell_tag(&after));
 }

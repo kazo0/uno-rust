@@ -62,7 +62,7 @@ use uno_meta::tables::{
     TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEM,
     TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEMPRESENTER,
 };
-use uno_meta::tables::PROP_BUTTON_FLYOUT;
+use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_UIELEMENT_ISTABSTOP};
 use uno_props::events::RoutedEventHandlerFn;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::SizeF;
@@ -315,6 +315,8 @@ fn item_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     );
     VisualStateManager::set_visual_state_groups(&root, &[position_group]).expect("groups");
     let presenter = NavigationViewItemPresenter::create();
+    // `IsTabStop="false"`, as the Fluent NavigationViewItem template's presenter.
+    presenter.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(false)).expect("IsTabStop");
     let template = ControlTemplate::create_for_target(
         TypeIndex(TYPE_NAVIGATIONVIEWITEMPRESENTER),
         TemplateFactory::new(presenter_template),
@@ -1750,4 +1752,57 @@ fn assert_eq_str(actual: Value, expected: &str, message: &str) {
         Value::Str(text) => assert_eq!(text.as_ref(), expected, "{message}"),
         other => panic!("{message}: expected string, got {other:?}"),
     }
+}
+
+fn press_key_with(root: &support::TestRoot, vk: u32, modifiers: u32) {
+    for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+        let event = InputEvent::new(kind, TS).with_key(vk, 0, 1).with_modifiers(modifiers);
+        window_input(&root.content_root(), &event).expect("valid key event");
+    }
+}
+
+/// `NavigationView::OnRepeaterGettingFocus` (NavigationView.cpp:2854-2955): Tab or Shift+Tab
+/// entering the menu repeater from outside lands on the selected item, not the repeater's first
+/// or last item; arrow keys are not redirected; Tab from inside the repeater leaves it.
+#[test]
+fn getting_focus_from_outside_redirects_to_selected_item() {
+    const VK_TAB: u32 = 9;
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let items: Vec<_> = ["A", "B", "C"].into_iter().map(make_item).collect();
+    for item in &items {
+        add_menu_item(&nav, item);
+    }
+    let root = layout(&nav);
+    NavigationView::set_selected_item(&nav, Value::Object(items[1].clone())).expect("SelectedItem");
+    relayout(&root);
+    // The last tab stop before the menu repeater in the test template.
+    let before_menu = part(&nav, "NavigationViewBackButton").expect("NavigationViewBackButton");
+    let Value::Object(settings) = NavigationView::settings_item(&nav) else { panic!("settings item") };
+
+    // Tab from the button before the menu enters on the selected item, not on A.
+    assert!(UIElement::focus(&before_menu, FocusState::Keyboard));
+    press_key_with(&root, VK_TAB, 0);
+    assert!(is_focused(&items[1]), "Tab into the menu lands on the selected item");
+
+    // Tab from inside the menu repeater skips C and leaves for the footer (settings item).
+    press_key_with(&root, VK_TAB, 0);
+    assert!(!is_focused(&items[2]), "Tab inside the menu does not walk to the next item");
+    assert!(is_focused(&settings), "Tab from the menu leaves the root repeater");
+
+    // Shift+Tab from the footer enters the menu on the selected item, not on C.
+    press_key_with(&root, VK_TAB, uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert!(is_focused(&items[1]), "Shift+Tab into the menu lands on the selected item");
+
+    // Arrow keys move inside the menu without redirection.
+    press_key(&root, VK_DOWN);
+    assert!(is_focused(&items[2]), "Down moves to the next item");
+    press_key(&root, VK_UP);
+    press_key(&root, VK_UP);
+    assert!(is_focused(&items[0]), "Up moves to the first item, not back to the selected one");
+
+    // With the selection in the footer repeater, Tab into the menu is not redirected.
+    NavigationView::set_selected_item(&nav, Value::Object(settings.clone())).expect("select settings");
+    assert!(UIElement::focus(&before_menu, FocusState::Keyboard));
+    press_key_with(&root, VK_TAB, 0);
+    assert!(is_focused(&items[0]), "with the selection in the footer, Tab enters the menu at its first item");
 }

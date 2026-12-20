@@ -62,6 +62,10 @@ pub(crate) struct RootInputState {
     /// The last pointer update/down/up message, replayed as an update after a scroll moved
     /// content under a resting pointer (WinUI `m_previousPointerPoint`, InputSiteAdapter.h:65).
     previous_pointer_update: Option<OwnedInputEvent>,
+    /// `InputDeviceCache::m_eLastInputDeviceType` (InputDeviceCache.cpp): the device of the last
+    /// keyboard or pointer input, which `FocusManager` reports as the changing-focus events'
+    /// `InputDevice` (`GetLastFocusInputDeviceKind`, focusmgr.cpp:2908).
+    pub(crate) last_input_device: crate::focus_events::FocusInputDeviceKind,
     /// `CCoreServices::m_replayPointerUpdateAfterTick` (xcpcore.cpp:1020).
     replay_pointer_update_after_tick: bool,
     /// `CCoreServices::m_lastPointerReplayTime`, on the host's frame clock.
@@ -141,8 +145,11 @@ pub(crate) fn replay_previous_pointer_update_after_tick(root: &ContentRoot, now_
         replay.kind = InputKind::PointerMove;
         replay
     };
-    // The replayed message passed validation when it first arrived.
+    // The replayed message passed validation when it first arrived. A replay does not set the
+    // last input device (PointerInputProcessor.cpp:217-219: it might tromp on keyboard).
+    let last_device = root.input_state().borrow().last_input_device;
     let _ = window_input(root, &replay.as_event());
+    root.input_state().borrow_mut().last_input_device = last_device;
     false
 }
 
@@ -402,6 +409,11 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
     }
 }
 
+/// `XboxUtility::IsGamepadNavigationInput`: the `VirtualKey::Gamepad*` range (195-218).
+fn is_gamepad_navigation_input(key: u32) -> bool {
+    (195..=218).contains(&key)
+}
+
 /// Updates the root's tracked keyboard state before dispatching (plan 05-13): the modifier bits
 /// are repaired from every event (`InputManager.Keyboard.cs` `SyncModifierStates`), key down/up
 /// are applied to the tracker, and deactivation clears every key.
@@ -412,6 +424,35 @@ fn update_key_state(root: &ContentRoot, event: &InputEvent<'_>) {
         return;
     }
     state.key_state.sync_modifier_bits(event.modifiers);
+    // `SetLastInputDeviceType` (KeyboardInputProcessor.cpp:97-105, PointerInputProcessor.cpp:
+    // 229-246): gamepad navigation keys are GamepadOrRemote, other keys Keyboard, and pointer
+    // messages their pointer's device.
+    use crate::focus_events::FocusInputDeviceKind;
+    match event.kind {
+        InputKind::KeyDown | InputKind::KeyUp | InputKind::Character => {
+            state.last_input_device = if is_gamepad_navigation_input(event.key) {
+                FocusInputDeviceKind::GameController
+            } else {
+                FocusInputDeviceKind::Keyboard
+            };
+        }
+        InputKind::PointerEnter
+        | InputKind::PointerLeave
+        | InputKind::PointerMove
+        | InputKind::PointerDown
+        | InputKind::PointerUp
+        | InputKind::PointerWheel
+        | InputKind::PointerHWheel
+        | InputKind::PointerCancel
+        | InputKind::PointerCaptureLost => {
+            state.last_input_device = match event.device {
+                PointerDeviceKind::Touch => FocusInputDeviceKind::Touch,
+                PointerDeviceKind::Pen => FocusInputDeviceKind::Pen,
+                PointerDeviceKind::Mouse => FocusInputDeviceKind::Mouse,
+            };
+        }
+        _ => {}
+    }
     match event.kind {
         InputKind::KeyDown => state.key_state.on_key_down(event.key),
         InputKind::KeyUp => state.key_state.on_key_up(event.key),
