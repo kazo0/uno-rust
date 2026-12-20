@@ -468,3 +468,19 @@ fn matrix_covers_themes_and_text_scales() {
         }
     }
 }
+
+#[test]
+fn high_contrast_underlines_generated_hyperlink_text() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_TEXTBLOCK_TEXTDECORATIONS};
+    for (theme, expected) in [("light", 0), ("highcontrast", 1)] {
+        let host = capture(Case::new("Buttons", theme, 100, "normal", 100));
+        let root = host.content_root().root_visual().unwrap();
+        for name in ["Hyperlink", "DisabledHyperlink"] {
+            let button = FrameworkElement::find_name(&root, name).expect("HyperlinkButton");
+            let presenter = Control::get_template_child(&button, "ContentPresenter").expect("presenter");
+            let text = uno_element::ContentPresenter::child(&presenter).expect("generated text");
+            let decorations = text.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS));
+            assert_eq!(decorations, uno_props::Value::Enum(expected), "{theme} {name}");
+        }
+    }
+}

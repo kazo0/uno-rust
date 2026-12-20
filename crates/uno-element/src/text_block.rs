@@ -124,8 +124,8 @@ struct TextBlockData {
     /// Set while `Text` is being synchronized from the inline tree, so the `Text` property hook
     /// does not replace the inlines it was just derived from.
     syncing_text: bool,
-    /// The foreground brush (or its colour) changed since the layout baked its run colours: the
-    /// next record re-parses at the last available size so glyphs pick up the new colour (Uno's
+    /// The foreground, highlighters or decorations changed since the layout baked its run style.
+    /// The next record re-parses at the last available size to pick up the change (Uno's
     /// `UnicodeText.Draw` resolves the run brushes at draw time).
     foreground_stale: bool,
     /// The TextBlock's effective Foreground colour the layout's runs were baked with. Record
@@ -246,7 +246,7 @@ fn text_block_property_changed(object: &DependencyObject, change: &PropertyChang
     }
     match change.property.0 {
         PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR => UIElement::invalidate_render(object),
-        PROP_TEXTBLOCK_FOREGROUND | PROP_TEXTBLOCK_TEXTHIGHLIGHTERS => {
+        PROP_TEXTBLOCK_FOREGROUND | PROP_TEXTBLOCK_TEXTHIGHLIGHTERS | PROP_TEXTBLOCK_TEXTDECORATIONS => {
             mark_foreground_stale(object);
             UIElement::invalidate_render(object);
         }
@@ -949,7 +949,7 @@ fn text_block_record(
         })
         .flatten();
     if let Some(available) = stale {
-        // Same inputs, same layout: only the baked run colours change.
+        // Same layout, with refreshed run colours and decorations.
         layout_text_block(element, available);
     }
     let (left, top, _, _) = padding(element);

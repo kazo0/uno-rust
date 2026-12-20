@@ -14,8 +14,8 @@
 //! OnClick`, then `Launcher::TryInvokeLauncher(NavigateUri)` through the host's
 //! `launcher_launch_uri` service, :149-177) and `UpdateContentPresenterTextUnderline` (:179-218:
 //! when the `ContentPresenter` part shows its generated default `TextBlock`, that TextBlock gets
-//! `TextDecorations.Underline` when the `HyperlinkUnderlineVisible` theme resource is true or
-//! missing (`CHyperlink::UnderlineVisibleResourceDirective`, Hyperlink.cpp:150-165), else `None`).
+//! `TextDecorations.Underline` in high contrast or when the `HyperlinkUnderlineVisible` theme
+//! resource is true or missing (`CHyperlink::UnderlineVisibleResourceDirective`, Hyperlink.cpp:150-165)).
 //! The directive is re-read on each measure rather than cached once per process, so a resource
 //! change applies to later measures (the Uno test relies on it).
 //!
@@ -134,8 +134,7 @@ fn underline_visible_resource_directive(element: &DependencyObject) -> bool {
     }
 }
 
-/// `UpdateContentPresenterTextUnderline` (HyperLinkButton_Partial.cpp:179-218). The high-contrast
-/// term of the condition is false: high-contrast themes are not active in this port's hosts.
+/// `UpdateContentPresenterTextUnderline` (HyperLinkButton_Partial.cpp:179-218).
 fn update_content_presenter_text_underline(button: &Strong<DependencyObject>) {
     let Some(presenter) = Control::get_template_child(button, CONTENT_PRESENTER_PART) else { return };
     if !ContentPresenter::has_generated_text_block(&presenter) {
@@ -144,8 +143,11 @@ fn update_content_presenter_text_underline(button: &Strong<DependencyObject>) {
     let Some(text_block) = ContentPresenter::child(&presenter).filter(|child| child.type_index() == TypeIndex(TYPE_TEXTBLOCK)) else {
         return;
     };
-    let decorations =
-        if underline_visible_resource_directive(button) { TEXT_DECORATIONS_UNDERLINE } else { TEXT_DECORATIONS_NONE };
+    let decorations = if underline_visible_resource_directive(button) || uno_styling::framework_theming::high_contrast() {
+        TEXT_DECORATIONS_UNDERLINE
+    } else {
+        TEXT_DECORATIONS_NONE
+    };
     if text_block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS)) != Value::Enum(decorations) {
         // TextDecorations is a plain enum property of TextBlock; the set cannot fail validation.
         let _ = text_block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS), Value::Enum(decorations));
