@@ -54,7 +54,7 @@ Build the existing catalog for the browser. First prove a real static Skia draw,
 | Layer | Pin and reason |
 |---|---|
 | Rust | [VERIFIED: TOOLCHAIN.md:8-13, docs/adr/0002-wasm-scope.md:18-24] Keep desktop `1.100.1`. Explicitly select `nightly-2026-11-07`, `rust-src`, `wasm32-unknown-emscripten`, `-Zbuild-std=std,panic_abort`, `-Cpanic=abort` for **both** Wasm legs. Avoid workspace-wide flags. |
-| Linker | [VERIFIED: TOOLCHAIN.md:27, spikes/s03-rust-wasm/.cargo/config.toml:9-23] Use the .NET Emscripten `6.0.2` pack, recorded `11.0.0`, revision `6ea9c28c38cdd40c1032fa04400c9d16230ee180`. Retain `-fwasm-exceptions`, `-sWASM_LEGACY_EXCEPTIONS=0`, `-sALLOW_MEMORY_GROWTH=1`, `-sSTACK_SIZE=5MB`. Export only required entry points and heap access. |
+| Linker | [VERIFIED: TOOLCHAIN.md:27, spikes/s03-rust-wasm/.cargo/config.toml:9-23] Use SDK `11.0.101` with workload set `11.0.100` and .NET Emscripten `6.0.2` pack `11.0.0`, revision `6ea9c28c38cdd40c1032fa04400c9d16230ee180`. Retain `-fwasm-exceptions`, `-sWASM_LEGACY_EXCEPTIONS=0`, `-sALLOW_MEMORY_GROWTH=1`, `-sSTACK_SIZE=5MB`. Export only required entry points and heap access. |
 | Skia | [VERIFIED: spikes/s03-rust-wasm/run.ps1:14-30] `SkiaSharp.NativeAssets.WebAssembly` `4.159.0`, `buildTransitive/netstandard1.0/libSkiaSharp.a/6.0.2/st,simd/libSkiaSharp.a`. Verify package signature before extraction and check cache integrity. Link once per final module. |
 | Browser harness | [VERIFIED: spikes/s03-rust-wasm/serve.mjs:1-13,27,68-81,102-109,136-139] Node built-ins, CDP via `WebSocket`, `application/wasm`, real-time screencast and acknowledgements. Remove `--disable-gpu` on the WebGL leg. Use a disposable profile, loopback server and bounded timeouts. |
 
@@ -72,6 +72,8 @@ Build the existing catalog for the browser. First prove a real static Skia draw,
 | `dotnet --version`, `dotnet workload list` | `11.0.101`, `wasm-tools` and `wasm-tools-net10` both `11.0.101/11.0.100` |
 | `Get-Content 'C:/Program Files/dotnet/packs/Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.win-x64/*/tools/emscripten/emscripten-revision.txt'` | Both `11.0.0` and `11.0.1` report the pinned revision. Record actual SDK, pack and revision. Detect drift before accepting evidence. |
 | `node -v`, `$PSVersionTable.PSVersion`, `(Get-Item 'C:/Program Files/Google/Chrome/Application/chrome.exe').VersionInfo.ProductVersion` | `v24.8.0`, `7.6.11`, `159.0.8154.108`. Browser version only. No live WebGL capability test. |
+
+[VERIFIED: spikes/s02-dotnet-wasm/evidence/run.log:4-6,14-18 and installed microsoft.net.workload.emscripten.current manifests] The spike used SDK 11.0.101 with wasm-tools 11.0.100/11.0.100 and pack 11.0.0. Manifest 11.0.101 selects pack 11.0.1 despite identical revision files. [ASSUMED] Provision the browser and both Mono jobs using `dotnet workload install wasm-tools --version 11.0.100` in isolated SDK roots. Verify workload set, manifest, actual driver path, pack version and revision per 10-VALIDATION. [VERIFIED: installed Microsoft.NET.Runtime.WebAssembly.Sdk/11.0.0/Sdk/BrowserWasmApp.targets:385-395] The link invokes bare `emcc` with `@(EmscriptenEnvVars)`. The spike's compile path alone is insufficient evidence.
 
 [VERIFIED: spikes/s03-rust-wasm/em-link.cmd:1-13, run.ps1:32-39] The Windows wrapper invokes `em++.py` through pack Python and sets LLVM, Binaryen, Node and cache paths. [ASSUMED] Resolve those under the selected SDK root and RID, including runner-local installations. Use a job-local writable cache based on the matching pack. Test quoting with spaces. Avoid SDK edits, hardcoded Windows launchers on Linux and reliance on configuration inside the excluded spikes. [VERIFIED: Cargo.toml:1-7] `exclude = ["spikes", "tools/oracles", "tools/skia-bindgen"]`.
 
@@ -131,7 +133,7 @@ restored context → new GPU resources → full redraw of the same content root
 
 [ASSUMED] Share that fixture and state driver, including exact event timestamps, transparent clear, and frozen case keys. Reset module/TLS state per case. Keep real rAF for live UI, inject deterministic time for captures. [VERIFIED: crates/uno-host-headless/src/headless_host.rs:32-35,521-563] `FRAME_STEP_NS` is `16_666_667`, and `session.clear(0)` precedes replay. Capture pre-compositor RGBA or PNG before WebGL invalidation, plus visible screenshots for orientation and blank-canvas checks. Preserve alpha and avoid lossy screenshots for diffs.
 
-[VERIFIED: .github/workflows/ci.yml:189-201,222-250, tools/xtask/src/image_diff.rs:4-15,88-129, image-diff-policy.toml:22-23, image-diff-policy-gl.toml:34-35] Windows is the gating Desktop leg. `--all` uses the default policy and committed reference sidecars. Pair mode uses the **reference's** sibling JSON when present. Start with software `channel_threshold = 4`, `max_diff_fraction = 0.0001`, GL `channel_threshold = 6`, `max_diff_fraction = 0.0007`. [ASSUMED] First pass existing Uno-to-Desktop comparisons. Then use same-commit Desktop candidates as references in separate browser pairs. Stage matching validated sidecars alongside those references for approved exclusions, preserve provenance, and fail on missing pairs, masks or extra exclusions. Measure WebGL residuals across repeated runs before accepting GL limits. Never widen policies silently.
+[VERIFIED: .github/workflows/ci.yml:189-201,222-250, tools/xtask/src/image_diff.rs:4-15,88-129, image-diff-policy.toml:22-23, image-diff-policy-gl.toml:34-35] Windows is the gating Desktop leg. `--all` uses the default policy and committed reference sidecars. Pair mode uses the **reference's** sibling JSON when present. Start with software `channel_threshold = 4`, `max_diff_fraction = 0.0001`, GL `channel_threshold = 6`, `max_diff_fraction = 0.0007`. [ASSUMED] First pass existing Uno-to-Desktop comparisons. Then use same-commit Desktop candidates as references in separate browser pairs. Stage matching validated sidecars alongside those references for approved exclusions, preserve provenance, and fail on missing pairs, masks or extra exclusions. Measure WebGL residuals across three runs under the unchanged limits. Report failures without changing policies.
 
 ### 10-06 · Measurements and the missing browser baseline
 
@@ -206,13 +208,13 @@ cargo xtask image-diff "target/browser/webgl/$stem.png" "target/browser/desktop/
 
 | Plan / requirement | Type and command | Observable pass condition |
 |---|---|---|
-| 10-01 APP-06 SC1 | Link + package, **new** `pwsh -File tools/wasm/build.ps1`, `cargo xtask skia-gate`, repeat target tree above | Static only on browser, dynamic still works on Desktop. Archive hash, compiler flags and link map recorded. Real factory draws, decodes PNG/JPEG and loads a font. Boot over ordinary HTTP without COOP/COEP. Assert crossOriginIsolated false, ordinary nonshared Wasm memory, no pthread flags, helper workers or secondary Skia. Fail a deliberately wrong archive. |
+| 10-01 APP-06 SC1 | Link + package, **new** `pwsh -File tools/wasm/build.ps1 -Mode Adapter -TimeoutSec 1200` then Release and link per 10-VALIDATION, `cargo xtask skia-gate`, repeat target tree above | Decode fresh Desktop Buttons and reject a solid PNG. Require dynamic Desktop and static browser builds. Run standalone adapter_smoke under Node with five checked groups and terminal success, avoiding libtest subprocesses. Archive hash, compiler flags and link map recorded. Real factory draws, decodes PNG/JPEG and loads a font. Boot over ordinary HTTP without COOP/COEP. Assert crossOriginIsolated false, ordinary nonshared Wasm memory, no pthread flags, helper workers or secondary Skia. Fail a deliberately wrong archive. |
 | 10-02 APP-06 SC1 | Browser, **new** `node tools/wasm/test.mjs surface` | Require WebGL2/Ganesh and forced raster separately. Check changing pixels on rAF, orientation, resize/DPR, nonblank content. Disable WebGL then simulate failure after acquisition. Force WEBGL_lose_context, verify fallback, restore on event, redraw and interact with preserved state. A skipped loss test or GL run reporting raster fails. |
 | 10-03 APP-06 SC1 | Unit + browser, **new** `node tools/wasm/test.mjs pump`, `cargo xtask core-purity` | Burst posts coalesce, nested posts run later exactly once, earlier deadline replaces later, idle has no pump loop. Hide then show a real tab, observe visibility events, no timer catch-up storm, one resumed animation stream and responsive input. Check a heartbeat during interaction and no blocking waits. |
 | 10-04 APP-06 SC2 | Browser + oracle, **new** `node tools/wasm/test.mjs input-fonts`, `cargo test -p uno-text --test shaping_corpus` | Click, drag outside, capture loss, touch/cancel, wheel, Tab/Shift+Tab, key repeat, shortcuts, selection, external clipboard, denied access, IME update/commit/cancel/blur and emoji at two DPRs. Assert resulting control values and focus, no double insertion. Compare font hashes, glyph IDs, UTF-16 clusters, advances, wrap points, baseline and icon coverage to Desktop. |
-| 10-05 TOOL-03 SC3 | Desktop + real browser, `cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 --test golden_sidecars --test goldens_catalog`, **new** `node tools/wasm/test.mjs catalog` | Windows suite, existing oracle gate and full matched set on both browser backends. Navigate all pages in live shell, toggle themes and text size. Emit pair reports per case. Corrupt one candidate to prove rejection. |
+| 10-05 TOOL-03 SC3 | Desktop + real browser, `cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 --test golden_sidecars --test goldens_catalog`, **new** `node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000` | Windows suite, existing oracle gate and full matched set on both browser backends. Navigate all pages in live shell, toggle themes and text size. Emit pair reports per case. Corrupt one candidate to prove rejection. |
 | 10-06 APP-06 SC4 | CI release, **new** `node tools/wasm/test.mjs measure` | Per-run timings, encoded download totals and comparable metadata retained alongside Phase 1. Reject missing assets, blank startup, invalid timing or mixed builds. Identify blocked upstream cells explicitly. No comparative claims. |
-| 10-07 APP-06 SC4 | Clean Ubuntu relink, **new** `pwsh -File tools/wasm/check-dotnet.ps1`, existing `pwsh -File spikes/s02-dotnet-wasm/run.ps1` in disposable checkout | Link actual core and run Mono page in Chrome. Require real fingerprint, round trip, wake/pump, EH controls and fresh relink evidence. Removing the archive must break the fixture. Preserve separate spike panic check. |
+| 10-07 APP-06 SC4 | Clean Ubuntu relink, **new** `pwsh -File tools/wasm/check-dotnet.ps1 -Case All -TimeoutSec 3000`, existing `pwsh -File spikes/s02-dotnet-wasm/run.ps1` in disposable checkout | Link actual core and run Mono page in Chrome. Require real fingerprint, round trip, wake/pump, EH controls and fresh relink evidence. Keep native references and generated production P/Invokes in a fresh control build. Substitute a valid same-stem empty archive and require an unresolved imported `uno_*` symbol at native link. Preserve separate spike panic check. |
 
 ### Sampling Rate
 
@@ -223,7 +225,7 @@ cargo xtask image-diff "target/browser/webgl/$stem.png" "target/browser/desktop/
 ### Wave 0 Gaps
 
 - [ ] [ASSUMED] Reconfirm Phase 8 closure, final matrix and dependency approvals. Define runner entry points and evidence schema before their consuming tasks. Each plan supplies its failing probe and passing implementation together.
-- [ ] [ASSUMED] Establish a deterministic Desktop metrics export. [VERIFIED: crates/uno-text/tests/shaping_corpus.rs:1-3] “40/40 with no tolerance” applies to shaping. Require exact discrete results. Start with exact layout comparisons, measure repeatability and document any agreed numeric allowance in DIPs before relaxing. Pixel thresholds do not specify a font metric tolerance.
+- [ ] [ASSUMED] Establish a deterministic Desktop metrics export. [VERIFIED: crates/uno-text/tests/shaping_corpus.rs:1-3] “40/40 with no tolerance” applies to shaping. Require exact discrete results. Require exact layout comparisons, measure repeatability and escalate discrepancies with raw DIP deltas. Pixel thresholds do not specify a font metric tolerance.
 - [ ] [ASSUMED] Prove Chromium WebGL availability on the selected CI machine. Log renderer including software-backed WebGL. Require a real GPU smoke check if the runner emulates GL. Manual checks cover physical IME candidates and caret placement, OS clipboard permissions, real tab resume and focus restoration. Synthetic composition alone is insufficient.
 - [ ] [ASSUMED] Extend CI triggers, arrange same-commit Windows candidate transfer, separate cold measurements from capture mode and retain artifacts even on failure. Resolve pinned upstream publish failures independently.
 
@@ -240,13 +242,21 @@ cargo xtask image-diff "target/browser/webgl/$stem.png" "target/browser/desktop/
 | Assumption | Confidence | Confirmation |
 |---|---|---|
 | [ASSUMED] Proposed host layout, build commands and CDP driver are sufficient | MEDIUM | Approve structure, run 10-01 and 10-02 on clean runners |
-| [ASSUMED] Browser font and GPU differences fit Desktop thresholds | LOW | Repeat metric and paired image captures before locking tolerances |
+| [ASSUMED] Browser font and GPU differences fit Desktop thresholds | LOW | Repeat exact metric checks and paired captures under unchanged policies |
 | [ASSUMED] Both pinned upstream releases publish and expose meaningful browser timing boundaries | LOW | Test clean publishes and inspect startup traces in 10-06 |
 | [ASSUMED] Current core staticlib relinks under the installed workload revision | LOW | Run 10-07 independently of the spike |
 
-## Open Questions
+## Planning dispositions and outstanding execution checks
 
-[ASSUMED] Confirm project structure and Playwright approval, CI GPU access and any justified numeric tolerance after calibration. Resolve upstream measurement exceptions with the owner. These are execution checkpoints. There is no basis here to reopen the Phase 1 scope decision.
+ADR 0002 remains in force. No Phase 10 implementation can begin until Phase 8 passes verification and the final inventory is frozen.
+
+| Topic | Planning disposition | Evidence still required |
+|---|---|---|
+| Structure | 10-01 proposes a host crate, standalone smoke binary, local edges, lock delta, tooling and isolated Mono fixture. | Owner approval remains pending before structural edits. |
+| Playwright | 10-05 keeps the Ubuntu Chromium, Firefox and WebKit runs mandatory. CDP can proceed independently once approved structure exists. | Separate owner approval for exact dependency, lock and downloads remains pending. Require provenance and actual engine reports for sign-off. |
+| GPU | 10-02 and 10-05 require distinct raster and WebGL2 runs with context loss and recovery. | Record actual CI renderer. If emulated, repeat recovery and interaction on physical hardware. Missing evidence blocks completion. |
+| Metrics | 10-04 requires exact discrete and numeric equality to Desktop. 10-05 keeps both existing pixel policies. | Capture repeats and raw differences. Escalate any mismatch for diagnosis without altering thresholds or exclusions. |
+| Upstream publications | 10-06 attempts both pinned applications independently and keeps Phase 1 data intact. | Preserve failure logs and escalate blocked cells to the owner. No exception is approved. Incomplete evidence fails the gate. |
 
 ## Sources
 
