@@ -12,7 +12,7 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
+    AsyncStatus, ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
     FocusManagerLostFocusEventArgs, FocusMovementResult, FocusState, GettingFocusEventArgs,
     LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
     UIElementCollection, window_input,
@@ -872,30 +872,21 @@ fn pointer_focus_honours_allow_focus_on_interaction() {
 }
 
 #[test]
-fn try_focus_async_completes_on_later_pump() {
+fn try_focus_async_completes_synchronously() {
+    // WinUI creates the focus operation without a dispatcher so it completes synchronously
+    // (FocusAsyncOperation.h, CreateFocusAsyncOperation).
     let (root, a, b) = two_controls();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
     ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
 
-    assert!(
-        FocusManager::try_focus_async(
-            &b,
-            FocusState::Keyboard,
-            on_async_focus,
-            std::ptr::null_mut()
-        ),
-        "the async focus request is queued"
-    );
-    assert!(
-        ASYNC_RESULT.with(|slot| slot.borrow().is_none()),
-        "the callback does not run synchronously"
-    );
-    assert!(is_focused(&root, &a), "focus has not moved yet");
-
-    root.pump();
+    let operation = FocusManager::try_focus_async(&b, FocusState::Keyboard);
+    assert_eq!(operation.status(), AsyncStatus::Completed);
+    assert!(is_focused(&root, &b), "focus moved before TryFocusAsync returned");
+    operation.set_completed(on_async_focus, std::ptr::null_mut());
     let result = ASYNC_RESULT
         .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+        .expect("Completed runs at once on a completed operation");
+    assert_eq!(operation.get_results(), Some(result));
     assert!(result.succeeded);
     assert!(result.was_moved);
     assert!(is_focused(&root, &b));
@@ -910,16 +901,9 @@ fn try_focus_async_on_non_focusable_element_completes_failed() {
     support::set_visibility(&b, false);
     ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
 
-    assert!(FocusManager::try_focus_async(
-        &b,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
-    root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+    let result = FocusManager::try_focus_async(&b, FocusState::Keyboard)
+        .get_results()
+        .expect("completed");
     assert!(!result.succeeded);
     assert!(!result.was_moved);
     assert!(is_focused(&root, &a), "focus is unchanged");
@@ -1622,17 +1606,10 @@ fn focus_async_validation(
         false,
     );
 
-    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
-    assert!(FocusManager::try_focus_async(
-        &element2,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
+    let result = FocusManager::try_focus_async(&element2, FocusState::Keyboard)
+        .get_results()
+        .expect("TryFocusAsync completes synchronously");
     root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
 
     assert_eq!(result.succeeded, !should_cancel);
     if should_cancel {
@@ -1708,17 +1685,9 @@ fn verify_try_focus_async_fails_on_non_focusable_elements() {
     root.set_content(&panel);
     assert!(UIElement::focus(&button2, FocusState::Keyboard));
 
-    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
-    assert!(FocusManager::try_focus_async(
-        &panel,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
-    root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+    let result = FocusManager::try_focus_async(&panel, FocusState::Keyboard)
+        .get_results()
+        .expect("completed");
     assert!(!result.succeeded);
     assert!(is_focused(&root, &button2));
 }

@@ -61,12 +61,10 @@
 //! remembered element (or focuses the first focusable element when none is remembered).
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
-use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
@@ -80,6 +78,7 @@ use uno_types::Rect;
 
 use crate::content_root::{ContentRoot, ContentRootState, root_state_for_element};
 use crate::event_manager::raise_routed_event;
+use crate::focus_async_operation::FocusAsyncOperation;
 use crate::focus_events::{
     FocusInputDeviceKind, FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs,
     FocusMovementResult, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
@@ -119,6 +118,9 @@ pub(crate) struct FocusRootState {
     /// `m_xyFocus` (`focusmgr.h`): the XY heuristic and remembered travel band of this root's
     /// focus manager (plan 05-17).
     xy_focus: XyFocus,
+    /// `m_asyncOperation` (focusmgr.h:326): the `TryFocusAsync`/`TryMoveFocusAsync` operation the
+    /// running focus change completes.
+    async_operation: Option<FocusAsyncOperation>,
 }
 
 impl Default for FocusRootState {
@@ -130,6 +132,7 @@ impl Default for FocusRootState {
             ignore_focus_lock: false,
             current_operation_cancellable: true,
             xy_focus: XyFocus::default(),
+            async_operation: None,
         }
     }
 }
@@ -179,6 +182,8 @@ pub struct FocusMovement {
     pub animate_if_bring_into_view: bool,
     /// `GetCorrelationId()`.
     pub correlation_id: u64,
+    /// `shouldCompleteAsyncOperation`: this change belongs to the root's pending async operation.
+    pub should_complete_async_operation: bool,
 }
 
 impl FocusMovement {
@@ -197,6 +202,7 @@ impl FocusMovement {
             force_bring_into_view: false,
             animate_if_bring_into_view: false,
             correlation_id: next_correlation_id(),
+            should_complete_async_operation: false,
         }
     }
 }
@@ -310,22 +316,6 @@ thread_local! {
     static NEXT_STATIC_TOKEN: Cell<u64> = const { Cell::new(1) };
 }
 
-/// Callback invoked when a queued `try_focus_async` completes on a later pump.
-pub type FocusAsyncCallbackFn = extern "C" fn(ctx: *mut c_void, result: FocusMovementResult);
-
-struct PendingFocusAsync {
-    element: Strong<DependencyObject>,
-    focus_state: FocusState,
-    callback: FocusAsyncCallbackFn,
-    ctx: *mut c_void,
-}
-
-thread_local! {
-    static PENDING_ASYNC: RefCell<HashMap<usize, PendingFocusAsync>> =
-        RefCell::new(HashMap::new());
-    static NEXT_ASYNC_ID: Cell<usize> = const { Cell::new(1) };
-}
-
 /// Entry points for `Microsoft.UI.Xaml.Input.FocusManager`.
 pub struct FocusManager;
 
@@ -354,7 +344,7 @@ impl FocusManager {
     /// `Previous` move to the next/previous tab stop; `Up`, `Down`, `Left` and `Right` run the
     /// XY focus search (plan 05-17).
     pub fn try_move_focus(direction: FocusNavigationDirection, focus_state: FocusState) -> bool {
-        try_move_focus_for_direction(direction, focus_state, None)
+        try_move_focus_for_direction(direction, focus_state, None, false).was_moved
     }
 
     /// `FocusManager.TryMoveFocus(direction, options)`: as [`Self::try_move_focus`] with
@@ -364,7 +354,7 @@ impl FocusManager {
         focus_state: FocusState,
         options: &FindNextElementOptions,
     ) -> bool {
-        try_move_focus_for_direction(direction, focus_state, Some(options))
+        try_move_focus_for_direction(direction, focus_state, Some(options), false).was_moved
     }
 
     /// `FocusManager.FindNextElement(direction[, options])` (`FocusManager.cpp:968-1077`,
@@ -433,47 +423,53 @@ impl FocusManager {
         }
     }
 
-    /// `FocusManager.TryFocusAsync(element, focusState)`: queues a focus request that completes
-    /// on a later pump through `callback(ctx, result)`. Returns whether the request was queued.
-    /// A non-focusable element completes with a failed result without moving focus
-    /// (`FocusManager.cpp:387-418`: `TryFocusAsyncImpl` checks `IsFocusable` before
-    /// `SetFocusedElement`).
+    /// `FocusManager.TryFocusAsync(element, focusState)` (FocusManager.cpp:387): focuses
+    /// `element` and returns the operation reporting the result. The focus change runs before
+    /// this returns, so on the UI thread the operation is already `Completed`
+    /// (`VerifyAsyncTaskCompletesSynchronouslyOnSameThread`). A non-focusable element, or one
+    /// outside a live tree, completes with `Succeeded == false` without moving focus.
     pub fn try_focus_async(
         element: &Strong<DependencyObject>,
         focus_state: FocusState,
-        callback: FocusAsyncCallbackFn,
-        ctx: *mut c_void,
-    ) -> bool {
-        let Some(queue) = DispatcherQueue::get_for_current_thread() else {
-            callback(ctx, FocusMovementResult::default());
-            return false;
+    ) -> FocusAsyncOperation {
+        let mut movement = FocusMovement::new(
+            Some(element.clone()),
+            FocusNavigationDirection::None,
+            focus_state,
+        );
+        let operation = FocusAsyncOperation::create(movement.correlation_id);
+        // `IFCEXPECT_RETURN(focusManager)`: no focus manager (detached element) is a failure,
+        // reported through the operation (Uno throws InvalidOperationException).
+        let Some(root_state) = root_state_for_element(element) else {
+            operation.complete(FocusMovementResult::default());
+            return operation;
         };
-        let id = NEXT_ASYNC_ID.with(|cell| {
-            let id = cell.get();
-            cell.set(id.wrapping_add(1));
-            id
-        });
-        PENDING_ASYNC.with(|pending| {
-            pending.borrow_mut().insert(
-                id,
-                PendingFocusAsync {
-                    element: element.clone(),
-                    focus_state,
-                    callback,
-                    ctx,
-                },
-            );
-        });
-        if !queue.try_enqueue(
-            DispatcherQueuePriority::Normal,
-            run_focus_async,
-            id as *mut c_void,
-        ) {
-            PENDING_ASYNC.with(|pending| pending.borrow_mut().remove(&id));
-            callback(ctx, FocusMovementResult::default());
-            return false;
+        if !focus_properties::is_focusable(element) {
+            // "We need to start and complete the async operation since this is a no-op".
+            operation.complete(FocusMovementResult::default());
+            return operation;
         }
-        true
+        movement.should_complete_async_operation = try_set_async_operation(&root_state, &operation);
+        // `CFocusManager::UpdateFocus` completes the operation and propagates the result.
+        let result = set_focused_element(&root_state, movement);
+        complete_async_operation(&root_state, &operation, result);
+        operation
+    }
+
+    /// `FocusManager.TryMoveFocusAsync(direction)` (FocusManager.cpp:346): moves focus in
+    /// `direction` as [`Self::try_move_focus`] does and returns the operation reporting the
+    /// result. `Succeeded` is false when a handler cancels the change or when there is no
+    /// candidate.
+    pub fn try_move_focus_async(direction: FocusNavigationDirection) -> FocusAsyncOperation {
+        try_move_focus_static_async(direction, None)
+    }
+
+    /// `FocusManager.TryMoveFocusAsync(direction, options)` (FocusManager.cpp:357).
+    pub fn try_move_focus_with_options_async(
+        direction: FocusNavigationDirection,
+        options: &FindNextElementOptions,
+    ) -> FocusAsyncOperation {
+        try_move_focus_static_async(direction, Some(options))
     }
 
     /// Registers a handler for a `FocusManager` static event (`EVENT_FOCUSMANAGER_*`).
@@ -521,23 +517,68 @@ impl FocusManager {
     }
 }
 
-extern "C" fn run_focus_async(ctx: *mut c_void) {
-    let id = ctx as usize;
-    let Some(pending) = PENDING_ASYNC.with(|pending| pending.borrow_mut().remove(&id)) else {
-        return;
+/// `TryMoveFocusStatic` with an async operation (FocusManager.cpp:192-343). The static API's
+/// `FocusMovement(xyFocusOptions, direction, nullptr)` (FocusMovement.cpp:28) uses
+/// `FocusState::Keyboard` for the XY directions and `FocusState::Programmatic` otherwise.
+fn try_move_focus_static_async(
+    direction: FocusNavigationDirection,
+    options: Option<&FindNextElementOptions>,
+) -> FocusAsyncOperation {
+    let focus_state = if is_directional(direction) {
+        FocusState::Keyboard
+    } else {
+        FocusState::Programmatic
     };
-    let result = match root_state_for_element(&pending.element) {
-        Some(root_state) if focus_properties::is_focusable(&pending.element) => {
-            let movement = FocusMovement::new(
-                Some(pending.element.clone()),
-                FocusNavigationDirection::None,
-                pending.focus_state,
-            );
-            set_focused_element(&root_state, movement)
-        }
-        _ => FocusMovementResult::default(),
+    let operation = FocusAsyncOperation::create(next_correlation_id());
+    let Some((root_state, _)) = navigation_root_state(options) else {
+        operation.complete(FocusMovementResult::default());
+        return operation;
     };
-    (pending.callback)(pending.ctx, result);
+    let should_complete = try_set_async_operation(&root_state, &operation);
+    let result = try_move_focus_for_direction(direction, focus_state, options, should_complete);
+    // No candidate never reaches `UpdateFocus`; WinUI would leave the operation pending. Uno
+    // completes it with the `FindAndSetNextFocus` result (`FocusManager.mux.static.cs:289`).
+    complete_async_operation(&root_state, &operation, result);
+    operation
+}
+
+/// `CFocusManager::TrySetAsyncOperation` (focusmgr.cpp:3184): the root holds at most one
+/// pending operation.
+fn try_set_async_operation(root_state: &Rc<ContentRootState>, operation: &FocusAsyncOperation) -> bool {
+    let mut state = root_state.focus_state().borrow_mut();
+    if state.async_operation.is_some() {
+        return false;
+    }
+    state.async_operation = Some(operation.clone());
+    true
+}
+
+/// `CFocusManager::CancelCurrentAsyncOperation` (focusmgr.cpp:3192): completes and releases the
+/// root's pending operation. The slot is cleared before the completed handler runs.
+fn cancel_current_async_operation(root_state: &Rc<ContentRootState>, result: FocusMovementResult) {
+    let operation = root_state.focus_state().borrow_mut().async_operation.take();
+    if let Some(operation) = operation {
+        operation.complete(result);
+    }
+}
+
+/// Completes `operation` with `result` when the focus change did not (no candidate, or another
+/// operation already pending), releasing it from the root if it is still held there.
+fn complete_async_operation(
+    root_state: &Rc<ContentRootState>,
+    operation: &FocusAsyncOperation,
+    result: FocusMovementResult,
+) {
+    let held = root_state
+        .focus_state()
+        .borrow()
+        .async_operation
+        .as_ref()
+        .is_some_and(|held| held.ptr_eq(operation));
+    if held {
+        cancel_current_async_operation(root_state, result);
+    }
+    operation.complete(result);
 }
 
 /// `CUIElement::Focus(FocusState)` (uielement.cpp:6282): moves focus to `element` with `state`.
@@ -661,6 +702,23 @@ fn update_focus_for_root_state(
     root_state: &Rc<ContentRootState>,
     movement: &FocusMovement,
 ) -> FocusMovementResult {
+    let result = update_focus_guarded(root_state, movement);
+    // `Cleanup:` (focusmgr.cpp:2160): the pending async operation completes with this result.
+    cancel_current_async_operation(root_state, result);
+    result
+}
+
+fn update_focus_guarded(
+    root_state: &Rc<ContentRootState>,
+    movement: &FocusMovement,
+) -> FocusMovementResult {
+    {
+        let state = root_state.focus_state().borrow();
+        if state.async_operation.is_some() && !movement.should_complete_async_operation {
+            // `E_FOCUS_ASYNCOP_INPROGRESS` (focusmgr.cpp:1858).
+            return FocusMovementResult::default();
+        }
+    }
     let previous_lock = {
         let state = root_state.focus_state().borrow();
         if state.focus_locked && !state.ignore_focus_lock {
@@ -684,7 +742,13 @@ fn update_focus_locked(
 ) -> FocusMovementResult {
     let non_coerced_focus_state = movement.focus_state;
     let coerced_focus_state = coerce_focus_state(non_coerced_focus_state);
-    let correlation_id = movement.correlation_id;
+    // focusmgr.cpp:1849: a change run for an async operation reports the operation's id.
+    let correlation_id = root_state
+        .focus_state()
+        .borrow()
+        .async_operation
+        .as_ref()
+        .map_or(movement.correlation_id, FocusAsyncOperation::correlation_id);
 
     if !should_update_focus(movement.target.as_ref(), non_coerced_focus_state) {
         return FocusMovementResult::default();
@@ -1986,29 +2050,42 @@ fn try_move_focus_for_direction(
     direction: FocusNavigationDirection,
     focus_state: FocusState,
     options: Option<&FindNextElementOptions>,
-) -> bool {
+    should_complete_async_operation: bool,
+) -> FocusMovementResult {
     if direction == FocusNavigationDirection::Next
         || direction == FocusNavigationDirection::Previous
     {
         let Some((root_state, scope)) = navigation_root_state(options) else {
-            return false;
+            return FocusMovementResult::default();
         };
-        return try_move_focus_for_root_state(&root_state, scope.as_ref(), direction, focus_state);
+        return try_move_focus_for_root_state(
+            &root_state,
+            scope.as_ref(),
+            direction,
+            focus_state,
+            should_complete_async_operation,
+        );
     }
     if !is_directional(direction) {
-        return false;
+        return FocusMovementResult::default();
     }
     let Some((root_state, scope)) = navigation_root_state(options) else {
-        return false;
+        return FocusMovementResult::default();
     };
     let Some(focused) = root_state.focus_state().borrow().focused_element() else {
         raise_no_focus_candidate_found(&root_state, direction);
-        return false;
+        return FocusMovementResult::default();
     };
     let focused_bounds = crate::xy_focus::tree_walker::get_bounds_for_ranking(&focused);
     let mut xy_options = xy_focus_options(options, focused_bounds, false);
     xy_options.search_root = scope;
-    try_move_focus_directional(&root_state, direction, focus_state, &xy_options)
+    try_move_focus_directional(
+        &root_state,
+        direction,
+        focus_state,
+        &xy_options,
+        should_complete_async_operation,
+    )
 }
 
 /// Whether `direction` is one of the XY focus directions.
@@ -2071,16 +2148,18 @@ fn try_move_focus_directional(
     direction: FocusNavigationDirection,
     focus_state: FocusState,
     options: &XyFocusOptions,
-) -> bool {
+    should_complete_async_operation: bool,
+) -> FocusMovementResult {
     {
         let state = root_state.focus_state().borrow();
         if state.focus_locked && !state.ignore_focus_lock {
             // `E_FOCUS_CHANGE_NOT_ALLOWED_DURING_FOCUS_CHANGING` (focusmgr.cpp:2537).
-            return false;
+            return FocusMovementResult::default();
         }
     }
     if let Some(candidate) = find_directional_candidate(root_state, direction, options, false) {
-        let movement = FocusMovement::new(Some(candidate.clone()), direction, focus_state);
+        let mut movement = FocusMovement::new(Some(candidate.clone()), direction, focus_state);
+        movement.should_complete_async_operation = should_complete_async_operation;
         let result = set_focused_element(root_state, movement);
         if result.was_moved && !result.was_canceled {
             let bounds = options
@@ -2089,10 +2168,10 @@ fn try_move_focus_directional(
             let mut state = root_state.focus_state().borrow_mut();
             state.xy_focus.update_manifolds(direction, bounds, &candidate);
         }
-        return result.was_moved;
+        return result;
     }
     raise_no_focus_candidate_found(root_state, direction);
-    false
+    FocusMovementResult::default()
 }
 
 /// Arrow-key directional focus (`FocusSelection.h:61-90`, `eventmgr.cpp:1389-1396`,
@@ -2117,7 +2196,7 @@ pub(crate) fn try_directional_focus_in_root(
         navigation_strategy_override: XY_FOCUS_NAVIGATION_STRATEGY_OVERRIDE_NONE,
         ..XyFocusOptions::new()
     };
-    try_move_focus_directional(root_state, direction, FocusState::Keyboard, &options)
+    try_move_focus_directional(root_state, direction, FocusState::Keyboard, &options, false).was_moved
 }
 
 /// [`FocusManager::try_move_focus`] against `root` (keyboard Tab processing, plan 05-15).
@@ -2131,7 +2210,7 @@ pub(crate) fn try_move_focus_in_root(
     {
         return false;
     }
-    try_move_focus_for_root_state(root.state(), None, direction, focus_state)
+    try_move_focus_for_root_state(root.state(), None, direction, focus_state, false).was_moved
 }
 
 fn try_move_focus_for_root_state(
@@ -2139,19 +2218,21 @@ fn try_move_focus_for_root_state(
     scope: Option<&Strong<DependencyObject>>,
     direction: FocusNavigationDirection,
     focus_state: FocusState,
-) -> bool {
+    should_complete_async_operation: bool,
+) -> FocusMovementResult {
     {
         let state = root_state.focus_state().borrow();
         if state.focus_locked && !state.ignore_focus_lock {
             // `E_FOCUS_CHANGE_NOT_ALLOWED_DURING_FOCUS_CHANGING` (focusmgr.cpp:2537).
-            return false;
+            return FocusMovementResult::default();
         }
     }
     let is_reverse = direction == FocusNavigationDirection::Previous;
     if let Some(candidate) = process_tab_stop_internal(root_state, scope, is_reverse, true) {
-        let movement = FocusMovement::new(Some(candidate), direction, focus_state);
-        return set_focused_element(root_state, movement).was_moved;
+        let mut movement = FocusMovement::new(Some(candidate), direction, focus_state);
+        movement.should_complete_async_operation = should_complete_async_operation;
+        return set_focused_element(root_state, movement);
     }
     raise_no_focus_candidate_found(root_state, direction);
-    false
+    FocusMovementResult::default()
 }

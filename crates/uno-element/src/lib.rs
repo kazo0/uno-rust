@@ -42,6 +42,7 @@ pub mod dynamic_transition_storyboard_generator;
 pub mod element_composition_preview;
 pub mod ellipse_geometry;
 pub mod event_manager;
+pub mod focus_async_operation;
 pub mod focus_events;
 pub mod focus_manager;
 pub mod focus_rect;
@@ -204,13 +205,14 @@ pub use transform_group::{TransformCollection, TransformGroup};
 pub use dependency_object_collection::DependencyObjectCollection;
 pub use element_composition_preview::ElementCompositionPreview;
 pub use event_manager::{raise_direct_event, raise_routed_event, raise_tunneling_event};
+pub use focus_async_operation::{AsyncStatus, FocusAsyncCompletedFn, FocusAsyncOperation};
 pub use focus_events::{
     FocusInputDeviceKind, FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs,
     FocusMovementResult, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
     LosingFocusEventArgs,
 };
 pub use focus_manager::{
-    FindNextElementOptions, FocusAsyncCallbackFn, FocusManager, FocusManagerHandlerFn,
+    FindNextElementOptions, FocusManager, FocusManagerHandlerFn,
     FocusMovement, NoFocusCandidateFoundEventArgs, focus_state_of, last_search_visit_count,
 };
 pub use focus_rect::{
