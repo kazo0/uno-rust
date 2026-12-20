@@ -1003,3 +1003,67 @@ fn item_collection_replace_all_drops_displaced_foreign_after_borrow_release() {
     drop(collection);
     assert_eq!(live_objects(), baseline);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Group header containers (CTRL-02, gap G10).
+//
+// Port of:
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBaseHeaderItem_Partial.cpp
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBaseHeaderItemAutomationPeer_Partial.cpp
+//   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:9413-9481
+
+mod support;
+
+#[test]
+fn list_view_header_item_gets_default_style_and_peer() {
+    use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+    use uno_element::selectors::grid_view_header_item::GridViewHeaderItem;
+    use uno_element::selectors::list_view_base_header_item::ListViewBaseHeaderItem;
+    use uno_element::selectors::list_view_header_item::ListViewHeaderItem;
+    use uno_element::{Control, Grid, activate};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_PADDING, TYPE_LISTVIEWHEADERITEM};
+    use uno_props::StructValue;
+    use uno_types::{SizeF, Thickness};
+
+    // Activation by name resolves the registered vtable.
+    let activated = activate("Microsoft.UI.Xaml.Controls.ListViewHeaderItem").expect("activatable");
+    assert_eq!(activated.type_index().0, TYPE_LISTVIEWHEADERITEM);
+
+    let root = support::TestRoot::new(SizeF { width: 300.0, height: 200.0 }, 1.0);
+    let grid = Grid::create();
+    let header = ListViewHeaderItem::create();
+    header.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), text("Group A")).expect("Content");
+    let grid_header = GridViewHeaderItem::create();
+    support::append_child(&grid, &header);
+    support::append_child(&grid, &grid_header);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    // generic.xaml:9447-9481: the StackPanel template with a named ContentPresenter, and the
+    // style's Padding setter.
+    for item in [&header, &grid_header] {
+        assert!(Control::template_root(item).is_some(), "the default style applied a template");
+        assert!(Control::get_template_child(item, "ContentPresenter").is_some());
+        assert_eq!(
+            item.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+            Value::Struct(StructValue::Thickness(Thickness { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0 })),
+        );
+    }
+
+    // OnCreateAutomationPeer: the per-type peer over ListViewBaseHeaderItemAutomationPeer.
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&header).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "ListViewHeaderItem");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 26, "Group");
+    assert_eq!(AutomationPeer::get_level(&peer).expect("level"), 1, "headers are level 1");
+    assert!(AutomationPeer::get_children(&peer).expect("children").is_empty(), "no parent ListViewBase");
+    let grid_peer = FrameworkElementAutomationPeer::create_peer_for_element(&grid_header).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&grid_peer).expect("class"), "GridViewHeaderItem");
+
+    // SetParent/GetParent hold the owning ListViewBase weakly.
+    let owner = uno_element::selectors::list_view::ListView::create();
+    ListViewBaseHeaderItem::set_parent(&header, Some(&owner));
+    assert!(ListViewBaseHeaderItem::parent(&header).is_some_and(|parent| parent.ptr_eq(&owner)));
+    drop(owner);
+    assert!(ListViewBaseHeaderItem::parent(&header).is_none(), "the parent is held weakly");
+}
