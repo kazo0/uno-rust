@@ -106,3 +106,40 @@ fn invalid_or_unchanged_scale_is_ignored() {
     root.layout().expect("layout");
     assert_eq!(UIElement::desired_size(&text), before);
 }
+
+/// WinUI shapes every run of a TextBlock at `TextFormatting::GetScaledFontSize`
+/// (TextBlock.cpp:1222 builds the DWrite text format at the scaled size, and DWrite font fallback
+/// keeps the format's size), so a run drawn from a fallback font grows with the text scale exactly
+/// as a primary-font run does. Uno passes the unscaled `InlineState.FontSize` to
+/// `GetFallbackFont` (`UnicodeText.ShapedText.cs:293`) and keeps fallback runs at 100%; the port
+/// follows WinUI (tracking/deviations/08-53-text-scale-fallback-runs.md).
+#[test]
+fn fallback_font_run_scales_like_primary_run() {
+    support::install_committed_fonts();
+    let _guard = ScaleGuard(text_scale_factor());
+    set_text_scale_factor(1.0);
+    // Noto Sans has no Devanagari: "नमस्ते" comes from the NotoSansDevanagari fallback.
+    let primary = block("Latin text", true);
+    let fallback = block("नमस्ते", true);
+    let root = live(&[&primary, &fallback]);
+    let primary_before = UIElement::desired_size(&primary);
+    let fallback_before = UIElement::desired_size(&fallback);
+
+    set_text_scale_factor(1.5);
+    root.layout().expect("layout");
+    let primary_after = UIElement::desired_size(&primary);
+    let fallback_after = UIElement::desired_size(&fallback);
+
+    let expected = uno_text::scale_font_size(14.0, 1.5, true) / 14.0;
+    for (name, before, after) in [
+        ("primary", primary_before, primary_after),
+        ("fallback", fallback_before, fallback_after),
+    ] {
+        let ratio = after.width / before.width;
+        assert!(
+            (ratio - expected).abs() < 0.06,
+            "{name} run width scales by {expected}: {before:?} -> {after:?} ({ratio})"
+        );
+        assert!(after.height > before.height, "{name} line grows: {before:?} -> {after:?}");
+    }
+}
