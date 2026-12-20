@@ -57,8 +57,7 @@
 //!   `FindFocusCandidate` (:239-306) result: the nearest realised element at or after the
 //!   cleared index, else the one before it, and pins it.
 //!
-//! Deferred: the made-anchor path of `GetElement`
-//! (:26-46, the viewport manager's `MadeAnchor`, 07-31); phasing (`m_phaser`, 07-30).
+//! Deferred: phasing (`m_phaser`, 07-30).
 //!
 //! No class-data borrow is held across the children-collection mutations, the item reads or
 //! the element events (ADR 0003): every state access is a short `with_repeater_data` call and
@@ -232,10 +231,21 @@ pub(crate) fn get_element(
         get_element_if_already_held_by_layout(repeater, index)
     };
     if element.is_none() {
-        element = get_element_from_unique_id_reset_pool(repeater, &view, index);
-    }
-    if element.is_none() {
-        element = get_element_from_pinned_elements(repeater, index);
+        // ViewManager.cpp:26-66. Even ForceCreate must reuse the element made
+        // for a pending bring-into-view and take it out of the pinned pool.
+        let anchor = with_repeater_data(repeater, |data| {
+            data.viewport.make_anchor().filter(|item| {
+                data.view.info(item).is_some_and(|info| info.index() == index)
+            })
+        }).flatten();
+        if let Some(anchor) = anchor {
+            let pinned = get_element_from_pinned_elements(repeater, index);
+            debug_assert!(pinned.is_none_or(|item| item.ptr_eq(&anchor)));
+            element = Some(anchor);
+        } else {
+            element = get_element_from_unique_id_reset_pool(repeater, &view, index)
+                .or_else(|| get_element_from_pinned_elements(repeater, index));
+        }
     }
     if element.is_none() {
         element = get_element_from_element_factory(repeater, &view, index);
