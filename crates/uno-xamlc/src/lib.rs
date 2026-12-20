@@ -10,6 +10,7 @@
 pub mod front_end;
 
 mod code_behind;
+mod coverage;
 mod emit;
 mod types;
 
@@ -69,15 +70,28 @@ fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
                 .and_then(Path::to_str)
                 .ok_or_else(|| error(&path, "invalid filename"))?
                 .replace('\\', "/");
-            if !name
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"_./".contains(&c))
-            {
-                return Err(error(&path, "invalid XAML package path"));
-            }
             let text = fs::read_to_string(&path).map_err(|e| error(&path, e))?;
             // A UTF-8 signature is not a character in the first line of markup.
             sources.insert(name, text.trim_start_matches('\u{feff}').to_owned());
+        }
+    }
+    compile(job, &sources)
+}
+
+/// Compile a set of package-relative XAML sources without writing the output.
+/// Opted-out sources must also exist beneath `job.xaml_dir` when rustc builds the result.
+pub fn compile(
+    job: &Job,
+    sources: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, CompileError> {
+    for name in sources.keys() {
+        if !name.to_ascii_lowercase().ends_with(".xaml")
+            || name.split('/').any(|part| matches!(part, "" | "." | ".."))
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_./".contains(&c))
+        {
+            return Err(error(&job.xaml_dir.join(name), "invalid XAML package path"));
         }
     }
     if sources.is_empty() {
@@ -85,7 +99,7 @@ fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
     }
     // The dynamic registry is thread-local and append-only. Give each job a fresh
     // registry so successive checks can compile different definitions of the same name.
-    uno_meta::dynamic_metadata::with_compiler_registry(|| emit::modules(job, &sources))
+    uno_meta::dynamic_metadata::with_compiler_registry(|| emit::modules(job, sources))
 }
 
 /// Render the whole set before writing anything, so invalid input never produces a partial set.

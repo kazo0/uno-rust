@@ -34,7 +34,7 @@ pub fn check_directives(
     use DirectiveKind::*;
     for (kind, text, pos) in &node.directives {
         match kind {
-            Class | Name | Uid | Key => {}
+            Class | Name | Uid | Key | Compile => {}
             Shared if entry => {}
             FieldModifier if field_visibility(Some(text)).is_some() => {}
             FieldModifier => {

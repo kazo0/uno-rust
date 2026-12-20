@@ -1,0 +1,23 @@
+[
+  {
+    "class": "fixtures.DataTemplates",
+    "conditional": [],
+    "file": "DataTemplates.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "DictionariesPage",
+    "conditional": [],
+    "file": "Dictionaries.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.StyledPage",
+    "conditional": [],
+    "file": "StyledPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

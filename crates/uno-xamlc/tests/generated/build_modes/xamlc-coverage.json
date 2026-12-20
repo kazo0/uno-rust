@@ -1,0 +1,9 @@
+[
+  {
+    "class": "fixtures.OptOutPage",
+    "conditional": [],
+    "file": "OptOut.xaml",
+    "mode": "loader-opt-out",
+    "profile": "skia-desktop"
+  }
+]

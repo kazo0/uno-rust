@@ -22,7 +22,7 @@ pub struct SourcePos {
     pub column: u32,
 }
 
-/// The `x:` directives retained in the IR (XAML-01).
+/// The directives retained in the IR (XAML-01).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum DirectiveKind {
     Name,
@@ -36,6 +36,8 @@ pub enum DirectiveKind {
     Shared,
     Phase,
     FieldModifier,
+    /// Only `urn:uno-rust:xamlc`, never `x:Compile`.
+    Compile,
 }
 
 impl DirectiveKind {

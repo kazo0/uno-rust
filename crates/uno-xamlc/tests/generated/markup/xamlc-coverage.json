@@ -1,0 +1,93 @@
+[
+  {
+    "class": "UnitTestsApp.App",
+    "conditional": [],
+    "file": "App/App.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.ResourceDictionarySourceLocation",
+    "conditional": [],
+    "file": "App/Xaml/ResourceDictionarySourceLocation.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.Subclassed_Dictionary",
+    "conditional": [],
+    "file": "App/Xaml/Subclassed_Dictionary.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_DictionaryPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_InnerPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Inner.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_IsolatedPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Isolated.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_Isolated_2Page",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Isolated_2.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_LazyPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Lazy.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_ThemePage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Theme.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.Test_Page_Other",
+    "conditional": [],
+    "file": "App/Xaml/Test_Page_Other.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_StylesPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Styles.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.Markup",
+    "conditional": [],
+    "file": "Markup.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Test_Dictionary_AbsPage",
+    "conditional": [],
+    "file": "Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

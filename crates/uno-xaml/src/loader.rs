@@ -114,9 +114,20 @@ impl XamlReader {
         base_uri: Option<&str>,
         options: &ParseOptions,
     ) -> Result<Strong<DependencyObject>, XamlError> {
+        Self::load_into_with_options(text, base_uri, options, None)
+    }
+
+    /// As `load_with_options`, populating an already activated component when supplied.
+    /// This keeps navigation identity and the document namescope on the same object.
+    pub fn load_into_with_options(
+        text: &str,
+        base_uri: Option<&str>,
+        options: &ParseOptions,
+        into: Option<&Strong<DependencyObject>>,
+    ) -> Result<Strong<DependencyObject>, XamlError> {
         install_styling_loader();
         let folded = Self::parse_for_load(text, base_uri, options)?;
-        object_writer::write_document_with(folded, base_uri, None, options.drop_unresolved_entries)
+        object_writer::write_document_with(folded, base_uri, into, options.drop_unresolved_entries)
     }
 
     /// The IR [`XamlReader::load_with_options`] builds from: exactly its call into the shared

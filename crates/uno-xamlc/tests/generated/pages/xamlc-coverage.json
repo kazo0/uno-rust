@@ -1,0 +1,37 @@
+[
+  {
+    "class": "EmptyPage",
+    "conditional": [],
+    "file": "Empty.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.HelloPage",
+    "conditional": [],
+    "file": "Hello.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.NestedPage",
+    "conditional": [],
+    "file": "NestedUserControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ValuesPage",
+    "conditional": [],
+    "file": "Values.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.Widget",
+    "conditional": [],
+    "file": "Widget.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

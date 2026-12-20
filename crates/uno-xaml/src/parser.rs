@@ -277,6 +277,16 @@ impl Parser {
                 if self.stack.len() == 1 && is_ignorable_attribute(ns.as_deref(), &local) {
                     return Ok(());
                 }
+                // Preserve the compiler's one private directive even under mc:Ignorable.
+                // The runtime object writer ignores it like other compiler metadata.
+                if ns.as_deref() == Some("urn:uno-rust:xamlc") && local == "Compile" {
+                    self.doc.nodes.push(XamlNode::Directive {
+                        kind: DirectiveKind::Compile,
+                        value,
+                        pos,
+                    });
+                    return Ok(());
+                }
                 // `xml:space` is scanner state, not a member: it sets whitespace handling for
                 // the element's content and its descendants.
                 if ns.as_deref() == Some(XML_NAMESPACE) && local == "space" {

@@ -87,13 +87,18 @@ pub fn modules(
     let mut pending = BTreeMap::new();
     let mut uris = String::new();
     let mut needs_uid = false;
+    let mut coverage = crate::coverage::Coverage::default();
     for (file, text, module, name, class) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
         let schema = SchemaContext::new(&folded.doc, None, false);
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
-        object::check_directives(root, &schema, false)?;
+        let opt_out = coverage.record(file, &name, job.profile, &folded.doc, root, &schema)?;
+        if !opt_out {
+            object::check_directives(root, &schema, false)?;
+            uno_xaml::front_end::validate(root, &schema)?;
+        }
         needs_uid |= folded.doc.nodes.iter().any(|node| {
             matches!(
                 node,
@@ -103,7 +108,6 @@ pub fn modules(
                 }
             )
         });
-        uno_xaml::front_end::validate(root, &schema)?;
         let mut deps = BTreeSet::new();
         dependencies(root, &pages, &mut deps);
         let mut setup = String::new();
@@ -127,9 +131,16 @@ pub fn modules(
             if dictionary || root.ty == Some(TypeIndex(uno_meta::tables::TYPE_APPLICATION)) {
                 page::non_visual(root, &schema, &name, &class, &setup, file)?
             } else {
-                let methods =
-                    crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?;
-                page::emit(root, &schema, &name, &class, &setup, file, &methods)?
+                let body = if opt_out {
+                    page::Body::Loader(crate::coverage::loader_body(job, file)?)
+                } else {
+                    page::Body::Compiled(crate::code_behind::read(
+                        job.code_behind_dir.as_deref(),
+                        file,
+                        &class,
+                    )?)
+                };
+                page::emit(root, &schema, &name, &class, &setup, file, body)?
             }
         };
         if files
@@ -177,5 +188,6 @@ pub fn modules(
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
     files.insert("mod.rs".into(), index + &register + &uris + "}\n");
+    files.insert("xamlc-coverage.json".into(), coverage.finish());
     Ok(files)
 }

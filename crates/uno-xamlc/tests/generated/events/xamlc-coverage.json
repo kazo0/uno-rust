@@ -1,0 +1,58 @@
+[
+  {
+    "class": "fixtures.ClickPage",
+    "conditional": [],
+    "file": "ClickPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.EventControl",
+    "conditional": [],
+    "file": "EventControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_ControlTemplate_Event",
+    "conditional": [],
+    "file": "FrameworkElement_ControlTemplate_Event.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_DataTemplate_Event",
+    "conditional": [],
+    "file": "FrameworkElement_DataTemplate_Event.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_DataTemplate_Event_OtherControl",
+    "conditional": [],
+    "file": "FrameworkElement_DataTemplate_Event_OtherControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate",
+    "conditional": [],
+    "file": "FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_ItemsPanelTemplate_Event",
+    "conditional": [],
+    "file": "FrameworkElement_ItemsPanelTemplate_Event.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.When_Transition_Modifies_SubProperty",
+    "conditional": [],
+    "file": "When_Transition_Modifies_Subproperty.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]
