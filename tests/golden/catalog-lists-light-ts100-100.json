@@ -60,8 +60,14 @@
     "ListViewContainers": 3,
     "GroupedListViewGroups": 3,
     "GroupedListViewContainers": 6,
-    "GroupedListViewHeaders": 0,
+    "GroupedListViewHeaders": 3,
     "GridViewContainers": 4,
     "FlipViewContainers": 2
+  },
+  "uno_renderer": {
+    "base_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+    "patch_commit": "80b7effddce800f9b46924445c1ecf318cc04b94",
+    "patch_sha256": "5d34ff0dd30c34fc31b3f3d48f35050b42314b8ca1491f3f21b916b847280b21",
+    "uno_ui_dll_sha256": "2ef1c15527cdd36caa4a7f0330e6e053930c4824b6e37d5121e692a52bc7aed2"
   }
 }
