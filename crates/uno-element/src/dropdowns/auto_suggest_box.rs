@@ -27,8 +27,11 @@
 //! **Automation.** `AutoSuggestBoxAutomationPeer` (`auto_suggest_box_automation_peer.rs`) keeps
 //! WinUI's Invoke pattern and Group control type, and adds the Value pattern (CTRL-04).
 //!
-//! Not ported: the input-pane (SIP) overlay and scroll alignment, the query button's
-//! `SymbolIcon` glyph, `AutoMaximizeSuggestionArea` full-window maximisation, the
+//! **Query button.** `SetTextBoxQueryButtonIcon` puts `QueryIcon` into the embedded TextBox's
+//! `QueryButton` (a `SymbolIcon` gets FontSize 0 so it inherits the button's
+//! `AutoSuggestBoxIconFontSize`) and collapses the button when there is no icon.
+//!
+//! Not ported: the input-pane (SIP) overlay and scroll alignment, `AutoMaximizeSuggestionArea` full-window maximisation, the
 //! `UpwardTransform` list reversal, and the 150 ms TextChanged debounce timer (events are
 //! raised synchronously, as Uno's managed implementation does).
 
@@ -39,11 +42,13 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_by_name};
 use uno_meta::tables::{
     EVENT_AUTOSUGGESTBOX_QUERYSUBMITTED, EVENT_AUTOSUGGESTBOX_SUGGESTIONCHOSEN,
-    EVENT_AUTOSUGGESTBOX_TEXTCHANGED, EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_AUTOSUGGESTBOX_TEXTCHANGED, EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_LISTVIEWBASE_ITEMCLICK, EVENT_POPUP_CLOSED,
     EVENT_TEXTBOX_TEXTCHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, PROP_AUTOSUGGESTBOX_HEADER, PROP_AUTOSUGGESTBOX_ISSUGGESTIONLISTOPEN,
     PROP_AUTOSUGGESTBOX_MAXSUGGESTIONLISTHEIGHT, PROP_AUTOSUGGESTBOX_PLACEHOLDERTEXT,
+    PROP_AUTOSUGGESTBOX_QUERYICON, PROP_CONTENTCONTROL_CONTENT, PROP_UIELEMENT_VISIBILITY, TYPE_SYMBOLICON,
     PROP_AUTOSUGGESTBOX_TEXT, PROP_AUTOSUGGESTBOX_TEXTMEMBERPATH,
     PROP_AUTOSUGGESTBOX_UPDATETEXTONSELECT, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
@@ -56,6 +61,7 @@ use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
 use crate::automation::FrameworkElementAutomationPeer;
+use crate::icons::symbol_icon::SymbolIcon;
 use crate::control::Control;
 use crate::dropdowns::auto_suggest_box_automation_peer;
 use crate::event_manager::{add_handler_record, raise_routed_event};
@@ -300,6 +306,10 @@ fn object_text(item: &Value, member_path: &str) -> String {
     }
 }
 
+/// `Visibility.Visible` / `Visibility.Collapsed`.
+const VISIBILITY_VISIBLE: i64 = 0;
+const VISIBILITY_COLLAPSED: i64 = 1;
+
 // --- Template ---------------------------------------------------------------------------------
 
 /// `AutoSuggestBox::OnApplyTemplate` (AutoSuggestBox_Partial.cpp:165-358, Uno
@@ -363,6 +373,17 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
             None,
             false,
         );
+    } else if let Some(embedded) = &embedded {
+        // `OnTextBoxLoaded` (AutoSuggestBox_Partial.cpp:710-740): the TextBox's own template (and
+        // its QueryButton) may only exist once it has loaded.
+        add_handler_record(
+            embedded,
+            EventIndex(EVENT_FRAMEWORKELEMENT_LOADED),
+            on_text_box_loaded as RoutedEventHandlerFn,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
     }
 
     with_data_mut(control, |data| {
@@ -372,6 +393,7 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
         data.suggestions_list = list;
         data.query_button = query_button;
     });
+    set_text_box_query_button_icon(control);
 
     if let Some(embedded) = &embedded {
         sync_text_box_properties(control, embedded);
@@ -383,6 +405,27 @@ fn on_apply_template(control: &Strong<DependencyObject>) {
     }
     layout_popup(control);
     mirror_suggestions(control);
+}
+
+/// `AutoSuggestBox::SetTextBoxQueryButtonIcon` (AutoSuggestBox_Partial.cpp:801-832): the query
+/// button shows `QueryIcon` (a SymbolIcon's FontSize is set to 0 so its TextBlock inherits the
+/// button's FontSize) and is collapsed when there is none.
+fn set_text_box_query_button_icon(control: &DependencyObject) {
+    let Some(button) = with_data(control, |data| data.query_button.clone()).flatten() else {
+        return;
+    };
+    match control.get_value(PropertyIndex(PROP_AUTOSUGGESTBOX_QUERYICON)) {
+        Value::Object(icon) => {
+            if icon.type_index() == TypeIndex(TYPE_SYMBOLICON) {
+                SymbolIcon::set_font_size(&icon, 0.0);
+            }
+            let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(VISIBILITY_VISIBLE));
+            let _ = button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Object(icon));
+        }
+        _ => {
+            let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(VISIBILITY_COLLAPSED));
+        }
+    }
 }
 
 /// Mirrors the AutoSuggestBox properties the Fluent template binds to the embedded TextBox.
@@ -521,6 +564,7 @@ fn auto_suggest_box_property_changed(object: &DependencyObject, change: &Propert
             on_is_suggestion_list_open_changed(&control, open);
         }
         PROP_AUTOSUGGESTBOX_MAXSUGGESTIONLISTHEIGHT => layout_popup(&control),
+        PROP_AUTOSUGGESTBOX_QUERYICON => set_text_box_query_button_icon(&control),
         PROP_AUTOSUGGESTBOX_PLACEHOLDERTEXT | PROP_AUTOSUGGESTBOX_HEADER => {
             if let Some(embedded) = text_box(&control) {
                 sync_text_box_properties(&control, &embedded);
@@ -816,6 +860,28 @@ extern "C" fn on_suggestion_item_click(
 }
 
 /// `OnQueryButtonClick` (AutoSuggestBox_Partial.cpp:768-776): submit the current text.
+/// `OnTextBoxLoaded` (AutoSuggestBox_Partial.cpp:710-740): finds the TextBox's `QueryButton`,
+/// attaches the click handler once and shows the query icon.
+extern "C" fn on_text_box_loaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(control) = owning_auto_suggest_box(sender) else {
+        return;
+    };
+    if with_data(&control, |data| data.query_button.is_none()).unwrap_or(false)
+        && let Some(button) = Control::get_template_child(sender, "QueryButton")
+    {
+        add_handler_record(
+            &button,
+            EventIndex(EVENT_BUTTONBASE_CLICK),
+            on_query_button_click as RoutedEventHandlerFn,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        with_data_mut(&control, |data| data.query_button = Some(button));
+    }
+    set_text_box_query_button_icon(&control);
+}
+
 extern "C" fn on_query_button_click(
     _ctx: *mut c_void,
     sender: &DependencyObject,

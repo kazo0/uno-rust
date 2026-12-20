@@ -182,3 +182,38 @@ fn delete_button_shows_only_on_a_focused_single_line_text_box() {
     assert!(!delete_button_visible(&single), "focus moved away: delete button collapsed");
     assert!(!delete_button_visible(&wrapped), "a wrapping TextBox never shows the delete button");
 }
+
+/// Ported from WinUI `AutoSuggestBox::SetTextBoxQueryButtonIcon`
+/// (winui@14364e6c src/dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp:801-832): a XAML
+/// `QueryIcon="Find"` becomes the embedded TextBox's `QueryButton` content, so the Fluent query
+/// button draws the Find glyph (ink inside the button's bounds).
+#[test]
+fn auto_suggest_box_query_button_shows_the_query_icon() {
+    let root = uno_xaml::XamlReader::load(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <AutoSuggestBox x:Name="Query" PlaceholderText="Search" Width="200" QueryIcon="Find" />
+        </StackPanel>"#,
+        None,
+    )
+    .expect("XamlReader.Load");
+    let query = uno_element::FrameworkElement::find_name(&root, "Query").expect("Query");
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    set(&root, PROP_PANEL_BACKGROUND, Value::Object(solid(Color { a: 255, r: 255, g: 255, b: 255 })));
+    host.set_content(root).expect("content");
+    host.run_until_idle().expect("settles");
+
+    let text_box = uno_element::Control::get_template_child(&query, "TextBox").expect("TextBox part");
+    let button = uno_element::Control::get_template_child(&text_box, "QueryButton").expect("QueryButton part");
+    let content = button.get_value(PropertyIndex(uno_meta::tables::PROP_CONTENTCONTROL_CONTENT));
+    let Value::Object(icon) = content else { panic!("QueryButton.Content is the QueryIcon: {content:?}") };
+    assert_eq!(
+        icon.type_index(),
+        uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_SYMBOLICON),
+        "QueryIcon=\"Find\" is a SymbolIcon"
+    );
+    let frame = Frame { pixels: host.pixels(), _host: host };
+    let ink = frame.darkest(bounds(&button));
+    assert!(ink < 160, "the Find glyph is drawn in the query button: darkest {ink}");
+}
