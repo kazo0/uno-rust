@@ -62,6 +62,10 @@
     },
     {
       "disposition": "ported",
+      "name": "When_Border_CornerRadius_HitTesting"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Child_Set_Same_Reference"
     },
     {

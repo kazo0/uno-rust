@@ -70,11 +70,9 @@ pub(crate) static BORDER_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-/// `CBorder::HitTestLocalInternalImpl` (Border.cpp:647-762): the border is hit inside its
-/// arranged rounded box when it has a `Background` or a `BorderBrush` (WinUI requires one of the
-/// two brushes; `InvisibleHitTestMode` is handled by the walk, which tests bounds for every
-/// element). The rounded corners use `CornerRadius.GetRadii` outer radii, the same shape the
-/// border paints.
+/// `CBorder::HitTestLocalInternalImpl` (Border.cpp:647-762). The border brush hits only
+/// the ring between the outer and inner rounded rectangles. The inner exclusion applies
+/// to this element's stroke, never to the child walk.
 fn border_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
     let has_background = matches!(
         element.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)),
@@ -84,10 +82,24 @@ fn border_hit_test_local(element: &DependencyObject, point: PointF) -> bool {
         element.get_value(PropertyIndex(PROP_BORDER_BORDERBRUSH)),
         Value::Object(_)
     );
-    if !has_background && !has_border {
+    if (!has_background && !has_border) || !rounded_bounds_contains(element, point) {
         return false;
     }
-    rounded_bounds_contains(element, point)
+    if has_background {
+        return true;
+    }
+
+    let size = UIElement::render_size(element);
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    let thickness @ (left, top, right, bottom) = rendered_border_thickness(element);
+    let inner_width = width - left - right;
+    let inner_height = height - top - bottom;
+    if inner_width <= 0.0 || inner_height <= 0.0 {
+        return true;
+    }
+    let radii = corner_radii(element_corner_radius(element), (width, height), thickness, false);
+    let local = PointF { x: point.x - left as f32, y: point.y - top as f32 };
+    !rounded_rect_contains(inner_width as f32, inner_height as f32, &radii, local)
 }
 
 /// Whether the border has a non-zero `CornerRadius` (WinUI `RequiresCompNodeForRoundedCorners`):
