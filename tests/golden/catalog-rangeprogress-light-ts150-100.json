@@ -87,5 +87,11 @@
       "right": 56,
       "bottom": 427
     }
+  },
+  "uno_renderer": {
+    "base_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+    "patch_commit": "c241b7702959d892000fc419eedbe611d734b746",
+    "patch_sha256": "aed37b94eb673601dfe9e5c673afd83d2f130d030858c16c1403577f42d69ad5",
+    "uno_ui_dll_sha256": "2cfac3b5ef10494fb2b5cac14d88b1d8cf7c53660ba2d547232a5a8816af6c55"
   }
 }
