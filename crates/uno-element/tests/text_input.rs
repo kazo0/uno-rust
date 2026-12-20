@@ -4408,7 +4408,12 @@ fn text_block_menu_respects_focus_moved_by_selection_changed() {
     ts_click(&root, x, y, TS + 600 * TS_MS);
     root.pump();
     assert_eq!(text_selection::selected_text(&block), "Hello world");
-    assert_eq!(UIElement::focus_state(&other), FocusState::Programmatic);
+    let focused = FocusManager::get_focused_element(&root.content_root().xaml_root()).expect("focused");
+    assert!(focused.ptr_eq(&other), "SelectionChanged moved focus to the sibling");
+    // The mouse click makes the Programmatic request display as Pointer
+    // (winui@14364e6c focusmgr.cpp:2043,3246 and uno@2644c82a6f FocusManager.mux.cs:1876,2990).
+    assert_eq!(UIElement::focus_state(&other), FocusState::Pointer);
+    assert_eq!(UIElement::focus_state(&block), FocusState::Unfocused);
     ts_assert_slices(&ts_shot(&root, &block), 0..10, false);
 }
 
