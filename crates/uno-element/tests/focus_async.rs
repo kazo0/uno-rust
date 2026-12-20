@@ -131,8 +131,8 @@ fn try_move_focus_async_next_succeeds() {
     assert!(result.succeeded);
     operation.set_completed(on_completed, std::ptr::null_mut());
     assert_eq!(COMPLETED.with(|log| log.borrow().clone()), vec![result]);
-    // `FocusMovement(xyFocusOptions, Next, nullptr)` focuses with FocusState::Programmatic.
-    assert_eq!(UIElement::focus_state(&second), FocusState::Programmatic);
+    // `FocusMovement(xyFocusOptions, Next, nullptr)` requests Programmatic, displayed as Pointer before input.
+    assert_eq!(UIElement::focus_state(&second), FocusState::Pointer);
 }
 
 // ---- FocusEventOrderingTester (FocusTests.cs helper) ----

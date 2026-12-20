@@ -266,7 +266,7 @@ fn tracer_key_down_reaches_focused_element_and_bubbles_to_root() {
     assert!(!key_args.is_key_released);
     assert!(key_args.device_id_empty);
     assert!(!result.handled);
-    assert!(UIElement::focus_state(&control) == FocusState::Programmatic);
+    assert!(UIElement::focus_state(&control) == FocusState::Pointer);
 }
 
 #[test]
