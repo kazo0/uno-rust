@@ -60,14 +60,14 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::DispatcherTimer;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_TEXTBOX_BEFORETEXTCHANGING,
+    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TEXTBOX_BEFORETEXTCHANGING,
     EVENT_TEXTBOX_COPYINGTOCLIPBOARD, EVENT_TEXTBOX_CUTTINGTOCLIPBOARD, EVENT_TEXTBOX_PASTE,
     EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_SELECTIONCHANGING, EVENT_TEXTBOX_TEXTCHANGED,
     EVENT_TEXTBOX_TEXTCHANGING, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_CONTEXTREQUESTED,
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, EVENT_UIELEMENT_RIGHTTAPPED,
-    PROP_BORDER_BACKGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_FONTSIZE, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTBOX_ACCEPTSRETURN,
@@ -76,8 +76,9 @@ use uno_meta::tables::{
     PROP_TEXTBOX_MAXLENGTH, PROP_TEXTBOX_PLACEHOLDERTEXT, PROP_TEXTBOX_SELECTEDTEXT,
     PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
     PROP_TEXTBOX_TEXT, PROP_TEXTBOX_TEXTALIGNMENT, PROP_TEXTBOX_TEXTWRAPPING,
-    PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL,
-    TYPE_CONTENTPRESENTER, TYPE_FLYOUTBASE, TYPE_TEXTBOX,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_FLYOUTBASE,
+    TYPE_SCROLLVIEWER, TYPE_TEXTBOX,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{
@@ -143,6 +144,13 @@ const MODIFIER_SHIFT: u32 = 4;
 
 /// `FocusState` is Unfocused when this is the state.
 const FOCUS_UNFOCUSED: FocusState = FocusState::Unfocused;
+
+/// `TextWrapping.NoWrap`.
+const TEXT_WRAPPING_NO_WRAP: i64 = 1;
+
+/// `ScrollBarVisibility.Disabled` / `ScrollBarVisibility.Hidden`.
+const SCROLL_BAR_VISIBILITY_DISABLED: i64 = 0;
+const SCROLL_BAR_VISIBILITY_HIDDEN: i64 = 2;
 
 /// `Visibility.Visible` / `Visibility.Collapsed`.
 const VISIBLE: i64 = 0;
@@ -323,6 +331,8 @@ struct TextBoxData {
     pending_high: Option<u16>,
     is_pointer_over: bool,
     editor: Option<Weak<DependencyObject>>,
+    /// The template's `ContentElement` (the Fluent ScrollViewer hosting the text view).
+    content_element: Option<Weak<DependencyObject>>,
     caret: Option<Weak<DependencyObject>>,
     placeholder: Option<Weak<DependencyObject>>,
     delete_button: Option<Weak<DependencyObject>>,
@@ -344,6 +354,7 @@ impl Default for TextBoxData {
             pending_high: None,
             is_pointer_over: false,
             editor: None,
+            content_element: None,
             caret: None,
             placeholder: None,
             delete_button: None,
@@ -569,10 +580,14 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             sync_ui(&text_box);
             update_visual_state(&text_box);
         }
+        PROP_TEXTBOX_TEXTWRAPPING => {
+            on_text_wrapping_changed(&text_box);
+            sync_ui(&text_box);
+            update_visual_state(&text_box);
+        }
         PROP_TEXTBOX_ISREADONLY
         | PROP_TEXTBOX_ACCEPTSRETURN
         | PROP_TEXTBOX_TEXTALIGNMENT
-        | PROP_TEXTBOX_TEXTWRAPPING
         | PROP_TEXTBOX_PLACEHOLDERTEXT
         | PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR
         | PROP_UIELEMENT_VISIBILITY => {
@@ -601,6 +616,7 @@ fn text_box_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<Dep
             let _ = timer.stop();
         }
         data.editor = None;
+        data.content_element = None;
         data.caret = None;
         data.placeholder = None;
         data.delete_button = None;
@@ -643,6 +659,7 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
             on_process_keyboard_accelerators as RoutedEventHandlerFn,
         ),
         (EVENT_UIELEMENT_RIGHTTAPPED, on_right_tapped as RoutedEventHandlerFn),
+        (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_CONTEXTREQUESTED, on_right_tapped as RoutedEventHandlerFn),
     ] {
         add_handler_record(&text_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
@@ -912,7 +929,6 @@ struct UiSnapshot {
     editor: Option<Strong<DependencyObject>>,
     caret: Option<Strong<DependencyObject>>,
     placeholder: Option<Strong<DependencyObject>>,
-    delete_button: Option<Strong<DependencyObject>>,
     highlighter: Option<Strong<DependencyObject>>,
     caret_visible: bool,
 }
@@ -926,7 +942,6 @@ fn snapshot(text_box: &DependencyObject) -> Option<UiSnapshot> {
         editor: data.editor.as_ref().and_then(Weak::upgrade),
         caret: data.caret.as_ref().and_then(Weak::upgrade),
         placeholder: data.placeholder.as_ref().and_then(Weak::upgrade),
-        delete_button: data.delete_button.as_ref().and_then(Weak::upgrade),
         highlighter: data.highlighter.as_ref().and_then(Weak::upgrade),
         caret_visible: data.caret_visible,
     })
@@ -948,15 +963,15 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
     };
     let focused = UIElement::focus_state(text_box) != FOCUS_UNFOCUSED;
     let enabled = is_enabled(text_box);
-    let read_only = is_read_only(text_box);
-    let accepts = accepts_return(text_box);
     let alignment = match text_box.get_value(PropertyIndex(PROP_TEXTBOX_TEXTALIGNMENT)) {
         Value::Enum(value) => value,
         _ => 0,
     };
+    // `TextBoxView.SetWrapping` (uno@2644c82a6f TextBoxView.cs:100-106): the display block takes
+    // the TextBox's `TextWrapping` as is (`NoWrap` = 1).
     let wrapping = match text_box.get_value(PropertyIndex(PROP_TEXTBOX_TEXTWRAPPING)) {
         Value::Enum(value) => value,
-        _ => 0,
+        _ => TEXT_WRAPPING_NO_WRAP,
     };
     let empty = snap.text.is_empty();
 
@@ -971,11 +986,7 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
             PropertyIndex(PROP_TEXTBLOCK_TEXTALIGNMENT),
             Value::Enum(alignment),
         );
-        let editor_wrapping = if accepts || wrapping != 0 { 1 } else { 0 };
-        let _ = editor.set_value(
-            PropertyIndex(PROP_TEXTBLOCK_TEXTWRAPPING),
-            Value::Enum(editor_wrapping),
-        );
+        let _ = editor.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXTWRAPPING), Value::Enum(wrapping));
         if let Some(highlighter) = &snap.highlighter {
             let _ = TextHighlighter::set_background(highlighter, Some(&selection_brush(text_box)));
             TextHighlighter::clear_ranges(highlighter);
@@ -993,13 +1004,6 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
         let _ = placeholder.set_value(
             PropertyIndex(PROP_UIELEMENT_VISIBILITY),
             Value::Enum(if empty { VISIBLE } else { COLLAPSED }),
-        );
-    }
-    if let Some(button) = &snap.delete_button {
-        let visible = !empty && !read_only && enabled;
-        let _ = button.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if visible { VISIBLE } else { COLLAPSED }),
         );
     }
 
@@ -1042,16 +1046,38 @@ fn update_visual_state(text_box: &Strong<DependencyObject>) {
     if crate::button::template_has_state(text_box, state) {
         VisualStateManager::go_to_state(text_box, state, false);
     }
-    let button_state = if data(text_box, |data| !data.model.text().is_empty())
-        && !is_read_only(text_box)
-        && is_enabled(text_box)
-    {
-        "ButtonVisible"
-    } else {
-        "ButtonCollapsed"
-    };
+    let button_state = if can_show_button(text_box) { "ButtonVisible" } else { "ButtonCollapsed" };
     if crate::button::template_has_state(text_box, button_state) {
         VisualStateManager::go_to_state(text_box, button_state, false);
+    }
+}
+
+/// `TextBoxCore.UpdateButtonStatesCore` (uno@2644c82a6f TextBoxCore.cs:207, 528-546): the
+/// delete button shows only for a focused, non-empty, editable, single-line, non-wrapping
+/// TextBox wider than 5em (`CanShowButton && IsButtonEnabled && ActualWidth > FontSize * 5`).
+/// `ButtonStates` alone drives the button's Visibility (the template collapses it).
+fn can_show_button(text_box: &DependencyObject) -> bool {
+    let font_size = match text_box.get_value(PropertyIndex(PROP_CONTROL_FONTSIZE)) {
+        Value::F64(size) => size,
+        _ => 14.0,
+    };
+    !data(text_box, |data| data.model.text().is_empty())
+        && UIElement::focus_state(text_box) != FOCUS_UNFOCUSED
+        && !is_read_only(text_box)
+        && !accepts_return(text_box)
+        && matches!(
+            text_box.get_value(PropertyIndex(PROP_TEXTBOX_TEXTWRAPPING)),
+            Value::Enum(TEXT_WRAPPING_NO_WRAP)
+        )
+        && is_enabled(text_box)
+        && f64::from(UIElement::render_size(text_box).width) > font_size * 5.0
+}
+
+/// `TextBoxCore.OnSizeChanged` (TextBoxCore.cs:651-654): the delete button's width rule is
+/// re-evaluated.
+extern "C" fn on_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(text_box) = Weak::from_ref(sender).upgrade() {
+        update_visual_state(&text_box);
     }
 }
 
@@ -1059,6 +1085,7 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
     // Detach handlers from a previous template.
     let previous = with_data(text_box, |data| {
         data.editor = None;
+        data.content_element = None;
         data.caret = None;
         data.placeholder = None;
         data.delete_button = None;
@@ -1103,6 +1130,7 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
         }
         with_data(text_box, |data| {
             data.editor = Some(Strong::downgrade(&editor));
+            data.content_element = Some(Strong::downgrade(&content_element));
             data.caret = Some(Strong::downgrade(&caret));
             data.highlighter = Some(Strong::downgrade(&highlighter));
         });
@@ -1126,9 +1154,35 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
         });
     }
     update_header_presenter_visibility(text_box);
+    on_text_wrapping_changed(text_box);
     sync_selection_dps(text_box);
     sync_ui(text_box);
     update_visual_state(text_box);
+}
+
+/// `TextBoxCore.OnTextWrappingChangedPartial` (uno@2644c82a6f TextBoxCore.Input.cs:488-497):
+/// the template binds `ContentElement.HorizontalScrollBarVisibility` to `Hidden`, which lets the
+/// ScrollViewer measure the text view at infinite width. A wrapping TextBox switches it to
+/// `Disabled`, so the text view is measured at the box width and wraps; `NoWrap` restores
+/// `Hidden`. Like Uno, this is a local write that replaces the template's binding.
+fn on_text_wrapping_changed(text_box: &Strong<DependencyObject>) {
+    let Some(content_element) =
+        with_data(text_box, |data| data.content_element.as_ref().and_then(Weak::upgrade)).flatten()
+    else {
+        return;
+    };
+    if !is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), content_element.type_index()) {
+        return;
+    }
+    let no_wrap = !matches!(
+        text_box.get_value(PropertyIndex(PROP_TEXTBOX_TEXTWRAPPING)),
+        Value::Enum(value) if value != TEXT_WRAPPING_NO_WRAP
+    );
+    let visibility = if no_wrap { SCROLL_BAR_VISIBILITY_HIDDEN } else { SCROLL_BAR_VISIBILITY_DISABLED };
+    let _ = content_element.set_value(
+        PropertyIndex(PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY),
+        Value::Enum(visibility),
+    );
 }
 
 /// `TextBox::ShouldHeaderBeVisible` (TextBox_Partial.cpp:1127-1176): a `HeaderTemplate`, or a

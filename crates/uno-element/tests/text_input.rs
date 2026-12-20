@@ -1768,7 +1768,9 @@ fn text_box_visual_states_follow_focus_and_pointer() {
     tb_set_bool(&text_box, uno_meta::tables::PROP_CONTROL_ISENABLED, false);
     assert_eq!(tb_current_state(&text_box, "CommonStates").as_deref(), Some("Disabled"));
     tb_set_bool(&text_box, uno_meta::tables::PROP_CONTROL_ISENABLED, true);
+    // The delete button needs text and focus (Uno `TextBoxCore.CanShowButton`).
     let _ = TextBox::set_text(&text_box, "text");
+    tb_focus(&text_box);
     assert_eq!(tb_current_state(&text_box, "ButtonStates").as_deref(), Some("ButtonVisible"));
     let _ = TextBox::set_text(&text_box, "");
     assert_eq!(tb_current_state(&text_box, "ButtonStates").as_deref(), Some("ButtonCollapsed"));

@@ -21,11 +21,14 @@
 //! inherited by the child TextBlock through the foreground text-formatting family.
 //!
 //! The internal `SetFontSize` (Uno `SymbolIcon.partial.mux.cs:31`, WinUI
-//! `SymbolIcon_Partial.cpp:38-41`) is used by AutoSuggestBox in Phase 8 and is not ported here.
+//! `SymbolIcon_Partial.cpp:35-38`, `CSymbolIcon::SetFontSize` icon.cpp:656-661) is
+//! [`SymbolIcon::set_font_size`]: AutoSuggestBox sets 0 so the child TextBlock inherits the
+//! query button's FontSize (icon.cpp:346-353).
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_STYLE,
@@ -65,6 +68,23 @@ pub(crate) static SYMBOL_ICON_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+thread_local! {
+    /// `CSymbolIcon::m_fontSize` for icons whose size was changed from `g_ClientCoreFontSize`
+    /// through `SetFontSize` (only AutoSuggestBox's query icon does this).
+    static FONT_SIZES: RefCell<Vec<(Weak<DependencyObject>, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `CSymbolIcon::m_fontSize` (icon.cpp:315, 656-661).
+fn font_size(icon: &DependencyObject) -> f64 {
+    FONT_SIZES.with(|sizes| {
+        sizes
+            .borrow()
+            .iter()
+            .find(|(weak, _)| weak.upgrade().is_some_and(|other| std::ptr::eq(&*other, icon)))
+            .map_or(CLIENT_CORE_FONT_SIZE, |(_, size)| *size)
+    })
+}
+
 fn create_symbol_icon(type_index: TypeIndex) -> Strong<DependencyObject> {
     let icon = DependencyObject::with_type(type_index, &SYMBOL_ICON_VTABLE);
     init_icon_element_data(&icon);
@@ -93,10 +113,11 @@ fn symbol_icon_apply_template(icon: &Strong<DependencyObject>) {
         VERTICAL_ALIGNMENT_CENTER,
     );
     set_enum(&text_block, PROP_TEXTBLOCK_TEXTALIGNMENT, TEXT_ALIGNMENT_CENTER);
-    let _ = text_block.set_value(
-        PropertyIndex(PROP_TEXTBLOCK_FONTSIZE),
-        Value::F64(CLIENT_CORE_FONT_SIZE),
-    );
+    // A zero `m_fontSize` (AutoSuggestBox) leaves FontSize to inheritance (icon.cpp:346-353).
+    let size = font_size(icon);
+    if size > 0.0 {
+        let _ = text_block.set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(size));
+    }
     set_enum(&text_block, PROP_TEXTBLOCK_FONTSTYLE, 0);
     let _ = text_block.set_value(
         PropertyIndex(PROP_TEXTBLOCK_FONTWEIGHT),
@@ -209,6 +230,26 @@ impl SymbolIcon {
     /// The class vtable, for base chaining and activation by name.
     pub const fn class_vtable() -> &'static ClassVTable {
         &SYMBOL_ICON_VTABLE
+    }
+
+    /// `SymbolIcon::SetFontSize` (internal; `CSymbolIcon::SetFontSize`, icon.cpp:656-661): the
+    /// FontSize the template's TextBlock gets; 0 lets it inherit.
+    pub fn set_font_size(icon: &Strong<DependencyObject>, size: f64) {
+        FONT_SIZES.with(|sizes| {
+            let mut sizes = sizes.borrow_mut();
+            sizes.retain(|(weak, _)| weak.upgrade().is_some_and(|other| !other.ptr_eq(icon)));
+            if size != CLIENT_CORE_FONT_SIZE {
+                sizes.push((Strong::downgrade(icon), size));
+            }
+        });
+        if let Some(child) = icon_element_child(icon) {
+            if size > 0.0 {
+                let _ = child.set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(size));
+            } else {
+                let _ = child.clear_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE));
+            }
+        }
+        crate::ui_element::UIElement::invalidate_measure(icon);
     }
 
     /// Creates a `SymbolIcon` showing `Symbol.Emoji` (the default).
