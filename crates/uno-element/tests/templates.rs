@@ -385,6 +385,23 @@ fn template_binding_local_set_stops_the_binding() {
     );
 }
 
+/// A style-level `{ThemeResource}` on a template-bound property (the NavigationViewItemPresenter
+/// style's `Foreground` under the item template's `{TemplateBinding Foreground}`) is not a local
+/// write: the binding keeps following the templated parent (`RemoveTemplateBinding` runs only on
+/// a local set or clear).
+#[test]
+fn template_binding_survives_a_style_level_theme_resource() {
+    let (control, presenter) = padding_bound_control();
+    let margin = PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN);
+    uno_styling::theme_resource::set_theme_resource(&presenter, margin, "AnyKey", BaseSource::Style);
+    assert_eq!(presenter.read_local_value(margin), LocalValue::TemplateBound);
+
+    control
+        .set_value(PropertyIndex(PROP_CONTROL_PADDING), thickness(7.0))
+        .expect("Padding");
+    assert_eq!(presenter.get_value(margin), thickness(7.0), "the TemplateBinding still flows");
+}
+
 #[test]
 fn template_binding_unresolved_records_strict_diagnostic() {
     fn bound_to_off_type(cx: &mut TemplateContext) -> Strong<DependencyObject> {

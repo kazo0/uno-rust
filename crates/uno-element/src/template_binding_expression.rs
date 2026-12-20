@@ -10,9 +10,12 @@
 //!
 //! WinUI keeps the subscriptions on the templated parent (`CControl::m_propertySubscriptions`):
 //! when a source property changes, every subscribed target is written with the template-bound
-//! flag (`set_template_bound`). The target also carries a marker expression in its F-1
-//! expression map; an explicit local set or a clear detaches it (WinUI `IsPropertyTemplateBound`
-//! cleared by `SetValue`), which stops the subscription. A binding whose source property is not
+//! flag (`set_template_bound`). A subscription lives while its target property is still
+//! template-bound (`IsPropertyTemplateBound`): an explicit local set or a clear removes the flag
+//! (WinUI `SetValue` -> `RemoveTemplateBinding`), which stops it. A write at a style level does
+//! not: the binding takes no slot in the F-1 expression map, so a style's `{ThemeResource}`
+//! reference on the same property (`NavigationViewItemPresenter`'s `Foreground` under
+//! `{TemplateBinding Foreground}`) neither evicts it nor is evicted by it. A binding whose source property is not
 //! on the templated parent's type records `TemplateBindingUnresolved` in strict mode (D-06) and
 //! attaches nothing.
 //!
@@ -20,40 +23,28 @@
 //! the source property; a style applied to a template member attaches the same expression
 //! (completing the RES-03 setter-value matrix).
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::TYPE_TEMPLATEBINDING;
 use uno_props::diagnostics::{DiagnosticKind, record};
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyExpression};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange};
 
 use crate::control::ControlData;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
-
-/// The marker expression on the target property; detaching it stops the binding.
-struct TemplateBindingExpression {
-    stopped: Cell<bool>,
-}
-
-impl PropertyExpression for TemplateBindingExpression {
-    fn on_detach(&self) {
-        self.stopped.set(true);
-    }
-}
 
 /// One `TargetPropertySubscription` on the templated parent.
 pub(crate) struct Subscription {
     source_property: PropertyIndex,
     target: Weak<DependencyObject>,
     target_property: PropertyIndex,
-    expression: Rc<TemplateBindingExpression>,
 }
 
 impl Subscription {
-    fn is_live(&self) -> bool {
-        !self.expression.stopped.get() && self.target.upgrade().is_some()
+    /// The target, while it is alive and its property still template-bound.
+    fn live_target(&self) -> Option<Strong<DependencyObject>> {
+        self.target
+            .upgrade()
+            .filter(|target| is_template_bound(target, self.target_property))
     }
 }
 
@@ -82,17 +73,18 @@ pub(crate) fn attach(
     {
         return false;
     }
-    let expression = Rc::new(TemplateBindingExpression {
-        stopped: Cell::new(false),
-    });
-    target.set_expression(target_property, expression.clone());
     templated_parent.class_data_mut::<ControlData, _>(|data| {
-        data.template_bindings.retain(Subscription::is_live);
+        // Drop dead subscriptions and any earlier one on this target property, which the
+        // template-bound flag set below would otherwise revive (`RemoveTemplateBinding`).
+        data.template_bindings.retain(|subscription| {
+            subscription.live_target().is_some_and(|other| {
+                !(std::ptr::eq(&*other, &**target) && subscription.target_property == target_property)
+            })
+        });
         data.template_bindings.push(Subscription {
             source_property,
             target: target.downgrade(),
             target_property,
-            expression,
         });
     });
     // `RefreshTemplateBindings(All)`; a refused write leaves the target as it was.
@@ -113,14 +105,10 @@ pub(crate) fn on_source_changed(templated_parent: &DependencyObject, change: &Pr
         .class_data::<ControlData, _>(|data| {
             data.template_bindings
                 .iter()
-                .filter(|subscription| {
-                    subscription.source_property == change.property
-                        && !subscription.expression.stopped.get()
-                })
+                .filter(|subscription| subscription.source_property == change.property)
                 .filter_map(|subscription| {
                     subscription
-                        .target
-                        .upgrade()
+                        .live_target()
                         .map(|target| (target, subscription.target_property))
                 })
                 .collect()
