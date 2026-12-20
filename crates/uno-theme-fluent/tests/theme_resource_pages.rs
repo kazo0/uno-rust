@@ -6,7 +6,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp (NotifyThemeChangedForInheritedProperties)
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml (DefaultTextForegroundThemeBrush)
-//!   winui@14364e6c src/dxaml/xcp/core/animation/VisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
+//!   winui@14364e6c src/dxaml/xcp/components/vsm/CVisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs
 

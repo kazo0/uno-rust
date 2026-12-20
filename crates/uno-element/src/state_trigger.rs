@@ -2,7 +2,7 @@
 //! (TMPL-04).
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/StateTrigger_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/StateTrigger.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/qualifiers/ExtensibleQualifier.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/StateTrigger.cs
 //! Implements: Microsoft.UI.Xaml.StateTrigger
