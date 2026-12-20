@@ -79,7 +79,7 @@ struct DynamicProperty {
     flags: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Registry {
     types: Vec<DynamicType>,
     properties: Vec<DynamicProperty>,
@@ -89,6 +89,21 @@ thread_local! {
     static REGISTRY: RefCell<Registry> = const {
         RefCell::new(Registry { types: Vec::new(), properties: Vec::new() })
     };
+}
+
+/// Runs a compiler schema pass with an empty dynamic registry, restoring the caller's
+/// registrations even on early return or unwind. Static metadata is always visible.
+/// Only return portable data (names and generated source). Dynamic IDs and objects
+/// created by the pass belong to its private registry and must not escape the call.
+pub fn with_compiler_registry<R>(compile: impl FnOnce() -> R) -> R {
+    struct Restore(Registry);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            REGISTRY.with(|registry| registry.replace(std::mem::take(&mut self.0)));
+        }
+    }
+    let _restore = Restore(REGISTRY.with(RefCell::take));
+    compile()
 }
 
 /// Registers a runtime type with the given full name, chaining to `base` (`TypeIndex(0)` for a

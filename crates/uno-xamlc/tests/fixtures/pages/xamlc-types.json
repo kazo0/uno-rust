@@ -1,0 +1,10 @@
+[
+  {
+    "name": "fixtures.Badge",
+    "base": "Microsoft.UI.Xaml.Controls.UserControl",
+    "properties": [
+      { "name": "Count", "type": "Int32", "default": 7 },
+      { "name": "Serial", "type": "Int64", "default": -1 }
+    ]
+  }
+]

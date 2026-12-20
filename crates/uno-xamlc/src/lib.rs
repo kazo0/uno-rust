@@ -10,6 +10,7 @@
 pub mod front_end;
 
 mod emit;
+mod types;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -68,7 +69,9 @@ fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
     if sources.is_empty() {
         return Err(error(&job.xaml_dir, "no XAML files"));
     }
-    emit::modules(job, &sources)
+    // The dynamic registry is thread-local and append-only. Give each job a fresh
+    // registry so successive checks can compile different definitions of the same name.
+    uno_meta::dynamic_metadata::with_compiler_registry(|| emit::modules(job, &sources))
 }
 
 /// Render the whole set before writing anything, so invalid input never produces a partial set.

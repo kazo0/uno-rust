@@ -10,7 +10,7 @@ fn jobs(root: &Path) -> [Job; 1] {
         xaml_dir: tests.join("fixtures/pages"),
         out_dir: tests.join("generated/pages"),
         profile: PlatformProfile::SkiaDesktop,
-        types_file: None,
+        types_file: Some(tests.join("fixtures/pages/xamlc-types.json")),
     }]
 }
 

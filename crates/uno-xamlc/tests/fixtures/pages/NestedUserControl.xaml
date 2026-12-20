@@ -1,0 +1,13 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:f="using:fixtures" x:Class="fixtures.NestedPage">
+    <StackPanel>
+        <f:Widget x:Name="Inner"/>
+        <TextBlock x:Name="Caption" Text="outer"/>
+        <f:Badge x:Name="Badge" Count="37" Serial="9223372036854775806"/>
+        <f:Badge x:Name="DefaultBadge" x:FieldModifier="private"/>
+        <Image x:Name="Logo" Source="Assets/logo.png"/>
+        <HyperlinkButton x:Name="Link" NavigateUri="https://example.com/docs"/>
+        <TextBlock x:Name="Mixed">Hello <Run Text="there"/>!</TextBlock>
+    </StackPanel>
+</Page>

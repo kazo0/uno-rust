@@ -1,0 +1,19 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.ValuesPage">
+    <Grid x:Name="Layout" Background="#FFEEEEDD">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Border x:Name="Card" Padding="4,5,6,7" CornerRadius="3" Background="Red" Width="Auto" HorizontalAlignment="Stretch" IsHitTestVisible="False">
+            <Border.Child>
+                <TextBlock x:Name="Caption" Text="&quot;héllo&quot; \ 世界" FontFamily="Open Sans"/>
+            </Border.Child>
+        </Border>
+        <Canvas x:Name="Layer" Grid.Row="1">
+            <Path x:Name="Triangle" Canvas.Left="6.5" Data="M0,0 L24,0 L12,18 Z" Fill="#FF123456"/>
+            <TextBlock x:Name="Localized" Canvas.Left="40" x:Uid="Title" Text="fallback"/>
+        </Canvas>
+    </Grid>
+</Page>

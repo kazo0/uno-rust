@@ -10,6 +10,7 @@ pub fn emit(
     schema: &SchemaContext,
     name: &str,
     class: &str,
+    setup: &str,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
@@ -22,11 +23,10 @@ pub fn emit(
         fields, init, body, ..
     } = graph;
     Ok(format!(
-        r#"use super::helpers;
-use uno_base::{{Strong, Weak}};
-use uno_element::{{Page, PageOverrides}};
-use uno_meta::metadata_api::{{PropertyIndex, TypeIndex}};
-use uno_props::{{ClassVTable, DependencyObject}};
+        r#"{helper_import}use uno_base::{{Strong, Weak}};
+use uno_element::PageOverrides;
+use uno_meta::metadata_api::TypeIndex;
+{property_import}use uno_props::{{ClassVTable, DependencyObject}};
 
 pub struct {class} {{
     page: Weak<DependencyObject>,
@@ -34,7 +34,7 @@ pub struct {class} {{
 
 impl {class} {{
     pub fn initialize_component(&mut self) {{
-        let Some(page) = self.page.upgrade() else {{ return }};
+        let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
 {body}    }}
 }}
 
@@ -43,7 +43,7 @@ fn init(page: &Strong<DependencyObject>) {{
         page: page.downgrade(),
 {init}    }};
     component.initialize_component();
-    Page::set_component(page, std::rc::Rc::new(component));
+    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }}
 
 static OVERRIDES: PageOverrides = PageOverrides {{
@@ -56,7 +56,7 @@ pub fn register() -> TypeIndex {{
         static TYPE: std::cell::OnceCell<TypeIndex> = const {{ std::cell::OnceCell::new() }};
     }}
     TYPE.with(|slot| *slot.get_or_init(|| {{
-        let base = uno_element::{base}::class_vtable();
+{setup}        let base = uno_element::{base}::class_vtable();
         let ty = uno_meta::dynamic_metadata::register_type({name:?}, base.type_index).expect("component type");
         uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {{
             type_index: ty,
@@ -71,6 +71,17 @@ pub fn register() -> TypeIndex {{
         ty
     }}))
 }}
-"#
+"#,
+        binding = if body.is_empty() { "_page" } else { "page" },
+        helper_import = if body.is_empty() {
+            ""
+        } else {
+            "use super::helpers;\n"
+        },
+        property_import = if body.contains("PropertyIndex(") {
+            "use uno_meta::metadata_api::PropertyIndex;\n"
+        } else {
+            ""
+        }
     ))
 }
