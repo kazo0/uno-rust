@@ -185,6 +185,7 @@ dependencies = [
  "uno-base",
  "uno-composition",
  "uno-element",
+ "uno-host",
  "uno-host-headless",
  "uno-host-win32",
  "uno-imaging",

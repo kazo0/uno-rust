@@ -652,7 +652,7 @@ fn is_press(key: u32, accepts_return: bool) -> bool {
 
 /// `OnKeyDown` -> `KeyPress::ButtonBase::KeyDown` (ButtonBaseKeyProcess.h:21-74): Space, Enter
 /// (when the button accepts it) or GamepadA presses the button; `ClickMode.Press` clicks now.
-extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     if args.handled() {
         return;
     }
@@ -693,7 +693,7 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
 
 /// `OnKeyUp` -> `KeyPress::ButtonBase::KeyUp` (ButtonBaseKeyProcess.h:76-124): releasing the
 /// press key clicks under `ClickMode.Release` unless a pointer holds the button.
-extern "C" fn on_key_up(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+pub(crate) extern "C" fn on_key_up(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     if args.handled() {
         return;
     }
