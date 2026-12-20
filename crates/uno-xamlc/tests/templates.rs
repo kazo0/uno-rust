@@ -20,6 +20,17 @@ use uno_xaml::XamlReader;
 
 type Object = Strong<DependencyObject>;
 const STYLED: &str = include_str!("fixtures/templates/StyledPage.xaml");
+const DICTIONARIES: &str = include_str!("fixtures/templates/Dictionaries.xaml");
+const DATA: &str = include_str!("fixtures/templates/DataTemplates.xaml");
+
+#[test]
+fn dictionary_and_data_recipes_compile() {
+    for markup in [DICTIONARIES, DATA] {
+        XamlReader::load(markup, None).expect("valid loader fixture");
+        let result = compile(markup);
+        assert!(result.is_ok(), "expected compiled recipe, got {result:?}");
+    }
+}
 
 fn object(value: Value) -> Object {
     let Value::Object(obj) = value else {
