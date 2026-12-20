@@ -798,4 +798,10 @@ impl Button {
     pub fn create() -> Strong<DependencyObject> {
         create_button(TypeIndex(TYPE_BUTTON))
     }
+
+    /// Creates an instance of a `Button` subclass described by `vtable` (whose chain reaches
+    /// Button's), with the `ButtonBase` class handlers a `Button` registers.
+    pub fn create_derived(vtable: &'static ClassVTable) -> Strong<DependencyObject> {
+        create_with_handlers(vtable.type_index, vtable)
+    }
 }

@@ -356,7 +356,7 @@ pub use simple_transitions::{
     BrushTransition, ContentThemeTransition, EdgeUIThemeTransition, NavigationTransitionInfo,
     PaneThemeTransition, PopupThemeTransition, ScalarTransition, Vector3Transition,
 };
-pub use ui_element::UIElement;
+pub use ui_element::{OnProcessKeyboardAcceleratorsFn, UIElement, UIElementOverrides};
 pub use ui_element_collection::UIElementCollection;
 pub use user_control::UserControl;
 pub use variable_sized_wrap_grid::VariableSizedWrapGrid;

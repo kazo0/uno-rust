@@ -330,13 +330,42 @@ pub(crate) fn is_collapsed(element: &DependencyObject) -> bool {
     )
 }
 
-/// `UIElement::OnProcessKeyboardAcceleratorsProtected` (the protected virtual
-/// `KeyboardAcceleratorUtility` runs before the public `ProcessKeyboardAccelerators` event).
+/// `OnProcessKeyboardAccelerators(args)`: called with the accelerator key before the public
+/// `ProcessKeyboardAccelerators` event; setting `Handled` stops accelerator processing and skips
+/// the event.
+pub type OnProcessKeyboardAcceleratorsFn =
+    fn(element: &Strong<DependencyObject>, args: &mut ProcessKeyboardAcceleratorEventArgs);
+
+/// The `UIElement` overridables a subclass replaces, on the subclass's `overrides` slot. A `None`
+/// slot inherits the base behaviour; an override that wants it calls the matching `*_base`
+/// entry point (C#'s `base.OnProcessKeyboardAccelerators(args)`).
+pub struct UIElementOverrides {
+    /// `OnProcessKeyboardAccelerators` (`UIElement::OnProcessKeyboardAcceleratorsImpl`,
+    /// UIElement_Partial.cpp:1593); the base is [`UIElement::on_process_keyboard_accelerators_base`].
+    pub on_process_keyboard_accelerators: Option<OnProcessKeyboardAcceleratorsFn>,
+}
+
+impl UIElementOverrides {
+    /// A table that overrides nothing.
+    pub const NONE: UIElementOverrides = UIElementOverrides {
+        on_process_keyboard_accelerators: None,
+    };
+}
+
+/// `UIElementGenerated::OnProcessKeyboardAcceleratorsProtected`: the most derived
+/// `OnProcessKeyboardAccelerators` override, else the base implementation.
 pub(crate) fn on_process_keyboard_accelerators_protected(
     element: &Strong<DependencyObject>,
     args: &mut ProcessKeyboardAcceleratorEventArgs,
 ) {
-    UIElement::on_process_keyboard_accelerators_base(element, args);
+    match element
+        .class()
+        .overrides_chain::<UIElementOverrides>()
+        .find_map(|table| table.on_process_keyboard_accelerators)
+    {
+        Some(on_process_keyboard_accelerators) => on_process_keyboard_accelerators(element, args),
+        None => UIElement::on_process_keyboard_accelerators_base(element, args),
+    }
 }
 
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`

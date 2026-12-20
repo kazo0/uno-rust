@@ -101,15 +101,15 @@
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrdering"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrderingWhenHandlingArgs"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOrderOfAcceleratorOperations"
     },
     {
