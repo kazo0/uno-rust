@@ -264,6 +264,117 @@ fn conditionally_get_template_part_leaves_a_hidden_deferred_part_unrealized() {
     assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
 }
 
+// --- Visual states realize deferred targets (G1, 08-23) ------------------------------------
+
+/// A `To` opacity animation on `target_name`, as the Fluent Disabled storyboards write them.
+fn opacity_to(target_name: &str, to: f64) -> Strong<DependencyObject> {
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION};
+    let animation = uno_anim::DoubleAnimation::create();
+    animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_TO), Value::F64(to)).expect("To");
+    animation
+        .set_value(
+            PropertyIndex(PROP_TIMELINE_DURATION),
+            Value::Struct(uno_props::StructValue::Duration(uno_types::Duration::TimeSpan(0))),
+        )
+        .expect("Duration");
+    uno_anim::Storyboard::set_target_name(&animation, target_name).expect("TargetName");
+    uno_anim::Storyboard::set_target_property(&animation, "Opacity").expect("TargetProperty");
+    animation
+}
+
+/// The lazy-part template plus a `Sibling` Border and states whose storyboards or setters
+/// target the deferred `Part`: `Disabled` animates `Part` first, then `Sibling`; `Faded` animates
+/// `Part` again (a second storyboard on the same target); `Tagged` sets `Part.Tag`.
+fn lazy_part_states_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    use uno_element::{VisualState, VisualStateGroup, VisualStateManager};
+    let panel = lazy_part_template_root(cx);
+    let sibling = Border::create();
+    cx.register_name("Sibling", &sibling).expect("register Sibling");
+    add(&panel, &sibling);
+
+    let storyboard = |animations: &[Strong<DependencyObject>]| {
+        let storyboard = uno_anim::Storyboard::create();
+        for animation in animations {
+            uno_anim::Storyboard::add_child(&storyboard, animation).expect("child");
+        }
+        storyboard
+    };
+    let group = VisualStateGroup::create_named("CommonStates");
+    let normal = VisualState::create_named("Normal");
+    let disabled = VisualState::create_named("Disabled");
+    VisualState::set_storyboard(&disabled, Some(&storyboard(&[opacity_to("Part", 0.5), opacity_to("Sibling", 0.25)])))
+        .expect("Storyboard");
+    let faded = VisualState::create_named("Faded");
+    VisualState::set_storyboard(&faded, Some(&storyboard(&[opacity_to("Part", 0.75)]))).expect("Storyboard");
+    let tagged = VisualState::create_named("Tagged");
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(Value::Str("Part.Tag".into()))).expect("Target");
+    uno_styling::Setter::set_value(&setter, Value::Str("set".into())).expect("Value");
+    VisualState::add_setter(&tagged, &setter).expect("setter");
+    for state in [&normal, &disabled, &faded, &tagged] {
+        VisualStateGroup::add_state(&group, state).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&panel, &[group]).expect("groups");
+    panel
+}
+
+fn control_with_lazy_part_states() -> Strong<DependencyObject> {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_states_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    control
+}
+
+fn opacity(element: &DependencyObject) -> Value {
+    element.get_value(uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_UIELEMENT_OPACITY))
+}
+
+/// WinUI realizes a deferred element a VisualState storyboard targets: the `Disabled`
+/// storyboard, whose first animation targets the lazy `Part`, realizes it and applies every
+/// animation (deferred-items.md 08-03). A second storyboard on the realized part builds nothing.
+#[test]
+fn storyboard_target_realizes_lazy_element() {
+    use uno_element::{Control, VisualStateManager};
+    let control = control_with_lazy_part_states();
+    let root = Control::template_root(&control).expect("template root");
+    assert!(ElementStub::is_element_stub(&raw_child(&root, 0)), "Part starts deferred");
+    let before = builds();
+
+    assert!(VisualStateManager::go_to_state(&control, "Disabled", false));
+    let part = raw_child(&root, 0);
+    assert!(!ElementStub::is_element_stub(&part), "the storyboard realized Part");
+    assert_eq!(opacity(&part), Value::F64(0.5), "the Part animation applies");
+    assert_eq!(opacity(&raw_child(&root, 1)), Value::F64(0.25), "the Sibling animation applies too");
+
+    assert!(VisualStateManager::go_to_state(&control, "Faded", false));
+    assert!(raw_child(&root, 0).ptr_eq(&part), "the same realized element");
+    assert_eq!(opacity(&part), Value::F64(0.75));
+    assert_eq!(builds() - before, 1, "realized once (T-08-28)");
+}
+
+/// WinUI realizes a deferred element a VisualState `Setter.Target` names, then sets the value.
+#[test]
+fn setter_target_realizes_lazy_element() {
+    use uno_element::{Control, VisualStateManager};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_FRAMEWORKELEMENT_TAG;
+    let control = control_with_lazy_part_states();
+    let root = Control::template_root(&control).expect("template root");
+    assert!(ElementStub::is_element_stub(&raw_child(&root, 0)));
+
+    assert!(VisualStateManager::go_to_state(&control, "Tagged", false));
+    let part = raw_child(&root, 0);
+    assert!(!ElementStub::is_element_stub(&part), "the setter realized Part");
+    assert_eq!(part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), Value::Str("set".into()));
+}
+
 // --- Ported: Uno Given_VisualTreeHelper_GetChild stub cases ---------------------------------
 
 /// Uno `AssertWalk`.

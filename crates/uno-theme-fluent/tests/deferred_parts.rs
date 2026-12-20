@@ -79,3 +79,53 @@ fn fluent_text_box_header_is_realized_and_drawn() {
     assert!(Control::template_root(&without_header).is_some());
     assert_ne!(header_pixels, plain_pixels, "the header text is drawn");
 }
+
+fn slider(header: Option<&str>, enabled: bool) -> Strong<DependencyObject> {
+    use uno_meta::tables::{PROP_CONTROL_ISENABLED, PROP_SLIDER_HEADER};
+    let slider = uno_element::range::Slider::create();
+    uno_element::scrolling::RangeBase::set_value(&slider, 50.0).expect("Value");
+    slider.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    if let Some(header) = header {
+        slider.set_value(PropertyIndex(PROP_SLIDER_HEADER), Value::Str(header.into())).expect("Header");
+    }
+    slider.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(enabled)).expect("IsEnabled");
+    slider
+}
+
+fn foreground_color(element: &DependencyObject) -> Option<uno_types::Color> {
+    match element.get_value(PropertyIndex(uno_meta::tables::PROP_CONTENTPRESENTER_FOREGROUND)) {
+        Value::Object(brush) => uno_props::SolidColorBrush::color(&brush),
+        _ => None,
+    }
+}
+
+/// The Fluent Slider `Disabled` storyboard's first animation targets the lazy
+/// `HeaderContentPresenter`; WinUI realizes it and runs every animation (deferred-items.md 08-03).
+/// The disabled header takes `SliderHeaderForegroundDisabled` and the track its disabled fills, so
+/// the disabled Slider renders different pixels from the enabled one. Without a header, the
+/// storyboard still realizes the presenter, which stays collapsed.
+#[test]
+fn fluent_slider_disabled_state_changes_pixels() {
+    let enabled = slider(Some("Disabled"), true);
+    let (_host, enabled_pixels) = render(&in_panel(&enabled));
+    let enabled_header = Control::get_template_child(&enabled, "HeaderContentPresenter").expect("header");
+
+    let disabled = slider(Some("Disabled"), false);
+    let (_host, disabled_pixels) = render(&in_panel(&disabled));
+    let disabled_header = Control::get_template_child(&disabled, "HeaderContentPresenter").expect("header");
+    assert_ne!(
+        foreground_color(&disabled_header),
+        foreground_color(&enabled_header),
+        "the Disabled storyboard animates the header foreground"
+    );
+    assert_ne!(disabled_pixels, enabled_pixels, "Disabled is visible");
+
+    let headerless = slider(None, false);
+    let (_host, _) = render(&in_panel(&headerless));
+    let presenter = uno_props::namescope::find_template_name(&headerless, "HeaderContentPresenter").expect("part");
+    assert!(
+        !uno_element::element_stub::ElementStub::is_element_stub(&presenter),
+        "the Disabled storyboard realized its lazy target"
+    );
+    assert_eq!(presenter.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1), "still collapsed");
+}
