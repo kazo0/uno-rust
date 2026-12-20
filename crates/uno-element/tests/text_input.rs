@@ -3176,10 +3176,14 @@ fn ts_double_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
 /// A selectable TextBlock sized to its text (`HorizontalAlignment = Left`, `VerticalAlignment =
 /// Top`) and loaded as the window content at the origin.
 fn ts_selectable(text: &str) -> Strong<DependencyObject> {
+    ts_text_block(text, true)
+}
+
+fn ts_text_block(text: &str, selection_enabled: bool) -> Strong<DependencyObject> {
     let block = TextBlock::create();
     TextBlock::set_text(&block, TbValue::Str(text.into())).expect("Text");
     block
-        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(true))
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(selection_enabled))
         .expect("IsTextSelectionEnabled");
     support::set_enum(&block, TS_HALIGN, 0);
     support::set_enum(&block, TS_VALIGN, 0);
@@ -3899,7 +3903,8 @@ fn hyperlink_click_keyboard_and_automation_peer() {
 
 use uno_element::text_editing::text_command_bar_flyout::TextControlButton;
 use uno_element::text_editing::{CommandBarFlyout, TextCommandBarFlyout};
-use uno_element::FlyoutBase;
+use uno_element::commands::AppBarButton;
+use uno_element::{FlyoutBase, Popup, VisualTreeHelper};
 use uno_meta::tables::{
     PROP_PASSWORDBOX_SELECTIONFLYOUT, PROP_TEXTBLOCK_SELECTIONFLYOUT, PROP_TEXTBOX_SELECTIONFLYOUT,
     PROP_UIELEMENT_CONTEXTFLYOUT,
@@ -4033,6 +4038,145 @@ fn when_text_block_no_selection_commands_available() {
     assert!(!paste);
 }
 
+fn ts_right_click(root: &support::TestRoot, block: &DependencyObject, ts: u64) {
+    let size = UIElement::render_size(block);
+    let (cx, cy) = (f64::from(size.width / 2.0), f64::from(size.height / 2.0));
+    ts_hover(root, cx, cy, ts);
+    root.pump();
+    send(root, &ts_mouse_right(InputKind::PointerDown, cx, cy, ts + TS_MS));
+    send(root, &ts_mouse_right(InputKind::PointerUp, cx, cy, ts + 2 * TS_MS));
+    root.pump();
+}
+
+/// TextContextMenuHelper.WaitForCommandPoint searches the open popup trees by accelerator.
+fn ts_command_point(root: &support::TestRoot, key: u32) -> (f64, f64) {
+    let xaml_root = root.content_root().xaml_root();
+    for _ in 0..30 {
+        root.pump();
+        root.layout().expect("menu layout");
+        let mut pending: Vec<_> = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root)
+            .iter()
+            .filter_map(|popup| Popup::child(popup))
+            .collect();
+        while let Some(node) = pending.pop() {
+            if AppBarButton::is_app_bar_button(&node)
+                && KeyboardAcceleratorCollection::items(&UIElement::keyboard_accelerators(&node))
+                    .iter()
+                    .any(|ka| KeyboardAccelerator::key(ka) == key)
+            {
+                let size = UIElement::render_size(&node);
+                if size.width > 0.0 && size.height > 0.0 {
+                    let m = UIElement::transform_to_visual(&node, None);
+                    let (x, y) = (f64::from(size.width / 2.0), f64::from(size.height / 2.0));
+                    return (m.m11 * x + m.m21 * y + m.offset_x, m.m12 * x + m.m22 * y + m.offset_y);
+                }
+            }
+            pending.extend((0..VisualTreeHelper::get_children_count(&node))
+                .filter_map(|i| VisualTreeHelper::get_child(&node, i as i32)));
+        }
+        let factory = TsSkiaFactory::load_default().expect("load skia");
+        uno_element::composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+    }
+    panic!("no visible text command for key {key}");
+}
+
+#[test]
+fn when_text_block_right_tapped() {
+    for enabled in [false, true] {
+        let block = ts_text_block("Hello world", enabled);
+        let root = ts_load(&block);
+        assert_eq!(text_selection::selected_text(&block), "");
+        ts_right_click(&root, &block, TS);
+        let xaml_root = root.content_root().xaml_root();
+        let popups = VisualTreeHelper::get_open_popups_for_xaml_root(&xaml_root);
+        assert_eq!(!popups.is_empty(), enabled);
+        let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+        assert_eq!(FlyoutBase::is_open(&flyout), enabled);
+        if enabled {
+            FlyoutBase::hide(&flyout);
+        }
+    }
+}
+
+#[test]
+fn when_is_text_selection_enabled_context_menu_select_all() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    assert_eq!(text_selection::selected_text(&block), "");
+    ts_right_click(&root, &block, TS);
+    let (x, y) = ts_command_point(&root, TB_VK_A);
+    ts_click(&root, x, y, TS + 600 * TS_MS);
+    support::drain_posted_work();
+    assert_eq!(text_selection::selected_text(&block), "Hello world");
+    assert!(!FlyoutBase::is_open(&cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT)));
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, true);
+}
+
+#[test]
+fn text_block_menu_reopens_with_copy_and_restores_focus_to_right_clicked_block() {
+    let block = ts_selectable("Hello world");
+    let other = Button::create();
+    let panel = StackPanel::create();
+    support::append_child(&panel, &block);
+    support::append_child(&panel, &other);
+    let root = ts_load(&panel);
+    assert!(UIElement::focus(&other, FocusState::Programmatic));
+    let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
+    let commands = CommandBarFlyout::secondary_commands(&flyout);
+
+    ts_right_click(&root, &block, TS);
+    assert_eq!(uno_element::DependencyObjectCollection::size(&commands), 1);
+    let (x, y) = ts_command_point(&root, TB_VK_A);
+    ts_click(&root, x, y, TS + 600 * TS_MS);
+    root.pump();
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert_eq!(text_selection::selected_text(&block), "Hello world");
+    assert_ne!(UIElement::focus_state(&block), FocusState::Unfocused);
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, true);
+
+    ts_seed_clipboard("dummy");
+    ts_right_click(&root, &block, TS + 1200 * TS_MS);
+    assert_eq!(uno_element::DependencyObjectCollection::size(&commands), 2);
+    let (x, y) = ts_command_point(&root, TB_VK_C);
+    ts_click(&root, x, y, TS + 1800 * TS_MS);
+    root.pump();
+    assert_eq!(ts_clipboard_text(), "Hello world");
+    assert!(!FlyoutBase::is_open(&flyout));
+}
+
+#[test]
+fn text_block_menu_respects_focus_moved_by_selection_changed() {
+    extern "C" fn focus_sibling(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if let Some(panel) = sender.parent()
+            && let Some(other) = VisualTreeHelper::get_child(&panel, 1)
+        {
+            UIElement::focus(&other, FocusState::Programmatic);
+        }
+    }
+
+    let block = ts_selectable("Hello world");
+    let other = Button::create();
+    let panel = StackPanel::create();
+    support::append_child(&panel, &block);
+    support::append_child(&panel, &other);
+    let root = ts_load(&panel);
+    UIElement::add_handler(
+        &block,
+        EventIndex(uno_meta::tables::EVENT_TEXTBLOCK_SELECTIONCHANGED),
+        focus_sibling,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    ts_right_click(&root, &block, TS);
+    let (x, y) = ts_command_point(&root, TB_VK_A);
+    ts_click(&root, x, y, TS + 600 * TS_MS);
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), "Hello world");
+    assert_eq!(UIElement::focus_state(&other), FocusState::Programmatic);
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, false);
+}
+
 /// Given_TextBlock.When_IsTextSelectionEnabled_ContextMenu_Copy: drag-select from the centre to
 /// the right edge, right-click to open the context menu, run Copy: the clipboard holds "world".
 #[test]
@@ -4048,14 +4192,15 @@ fn when_is_text_selection_enabled_context_menu_copy() {
     send(&root, &ts_mouse(InputKind::PointerUp, f64::from(size.width), cy, TS + 3 * TS_MS));
     assert_eq!(text_selection::selected_text(&block), "world");
 
-    send(&root, &ts_mouse_right(InputKind::PointerDown, cx, cy, TS + 600 * TS_MS));
-    send(&root, &ts_mouse_right(InputKind::PointerUp, cx, cy, TS + 601 * TS_MS));
+    ts_right_click(&root, &block, TS + 600 * TS_MS);
     let flyout = cf_flyout(&block, PROP_UIELEMENT_CONTEXTFLYOUT);
     assert!(FlyoutBase::is_open(&flyout), "the right tap opens the context menu");
     assert!(TextCommandBarFlyout::has_command(&flyout, TB_VK_C), "Copy is offered");
     assert_eq!(text_selection::selected_text(&block), "world", "the right tap keeps the selection");
 
-    TextCommandBarFlyout::execute(&flyout, TextControlButton::Copy);
+    let (x, y) = ts_command_point(&root, TB_VK_C);
+    ts_click(&root, x, y, TS + 1200 * TS_MS);
+    support::drain_posted_work();
     assert_eq!(ts_clipboard_text(), "world");
     assert!(!FlyoutBase::is_open(&flyout), "running a command closes the flyout");
 }
