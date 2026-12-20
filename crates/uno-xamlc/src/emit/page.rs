@@ -81,6 +81,7 @@ pub fn emit(
     class: &str,
     setup: &str,
     file: &str,
+    methods: &crate::code_behind::Methods,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
@@ -88,13 +89,53 @@ pub fn emit(
         _ => return Err(schema.error(root.pos, "expected a Page or UserControl")),
     };
     let mut graph = Graph::new(file);
+    graph.component = Some((class, methods));
     if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
         graph.stamp(root, "page");
     }
     graph.populate(root, schema, "page")?;
     let Graph {
-        fields, init, body, ..
+        mut fields,
+        init,
+        body,
+        connect,
+        needs_handlers,
+        ..
     } = graph;
+    let mut constructor =
+        format!("    let mut component = {class} {{\n        page: page.downgrade(),\n{init}");
+    if needs_handlers {
+        fields.push_str("    __handlers: std::rc::Rc<dyn std::any::Any>,\n");
+        constructor.push_str("        __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),\n");
+    }
+    constructor.push_str("    };\n    component.initialize_component();\n");
+    // Recipes need the weak owner while initialize_component builds the graph.
+    // Ordinary handlers only need an Rc after the component has been initialized.
+    if needs_handlers {
+        let indented: String = constructor
+            .lines()
+            .map(|line| format!("    {line}\n"))
+            .collect();
+        constructor = format!(
+            "    let component = std::rc::Rc::new_cyclic(|owner: &std::rc::Weak<{class}>| {{\n{indented}        component\n    }});\n"
+        );
+    } else if !connect.is_empty() {
+        constructor.push_str("    let component = std::rc::Rc::new(component);\n");
+    }
+    let component = match (needs_handlers, connect.is_empty()) {
+        (false, true) => "std::rc::Rc::new(component)",
+        (true, true) => "component",
+        (_, false) => "component.clone()",
+    };
+    constructor.push_str(&format!(
+        "    uno_element::Page::set_component(page, {component});\n"
+    ));
+    let connect = if connect.is_empty() {
+        connect
+    } else {
+        constructor.push_str(&format!("    {class}::connect(&component);\n"));
+        format!("\n    fn connect(this: &std::rc::Rc<Self>) {{{connect}    }}\n")
+    };
     Ok(format!(
         r#"{helper_import}use uno_base::{{Strong, Weak}};
 use uno_element::PageOverrides;
@@ -109,15 +150,10 @@ impl {class} {{
     pub fn initialize_component(&mut self) {{
         let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
 {body}    }}
-}}
+{connect}}}
 
 fn init(page: &Strong<DependencyObject>) {{
-    let mut component = {class} {{
-        page: page.downgrade(),
-{init}    }};
-    component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
-}}
+{constructor}}}
 
 static OVERRIDES: PageOverrides = PageOverrides {{
     initialize_component: Some(init),
@@ -146,7 +182,7 @@ pub fn register() -> TypeIndex {{
 }}
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
-        helper_import = if !body.contains("helpers::") {
+        helper_import = if !body.contains("helpers::") && connect.is_empty() {
             ""
         } else {
             "use super::helpers;\n"

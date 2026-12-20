@@ -53,6 +53,7 @@ fn with_job(text: &str, test: impl FnOnce(&Job)) {
         xaml_dir: dir.join("in"),
         out_dir: dir.join("out"),
         profile: PlatformProfile::WebAssembly,
+        code_behind_dir: None,
         types_file: None,
     };
     fs::create_dir_all(&job.xaml_dir).expect("input directory");

@@ -146,6 +146,7 @@ fn rejects(extension: &str) {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
         profile: PlatformProfile::WebAssembly,
+        code_behind_dir: None,
         types_file: None,
     })
     .expect_err("compile error");

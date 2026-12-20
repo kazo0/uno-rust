@@ -249,6 +249,7 @@ pub use framework_template::{FrameworkTemplate, TemplateContext, TemplateFactory
 pub use adaptive_trigger::AdaptiveTrigger;
 pub use state_trigger::StateTrigger;
 pub use state_trigger_base::StateTriggerBase;
+pub use uno_anim::Storyboard;
 pub use visual_state::VisualState;
 pub use visual_state_group::{VisualStateChangedEventArgs, VisualStateGroup};
 pub use visual_state_manager::VisualStateManager;

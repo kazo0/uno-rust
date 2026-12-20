@@ -53,7 +53,7 @@
       "name": "When_StateTriggers_Evaluated_Before_First_Layout"
     },
     {
-      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup): When_Transition_Modifies_SubProperty wires Button Click handlers and calls GoToState from its x:Class constructor",
+      "disposition": "ported",
       "name": "When_Transition_Modifies_SubProperty_Of_Property_Set_By_Previous_State"
     },
     {

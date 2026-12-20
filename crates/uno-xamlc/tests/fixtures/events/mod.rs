@@ -1,0 +1,14 @@
+#[path = "ClickPage.xaml.rs"]
+mod click;
+#[path = "EventControl.xaml.rs"]
+mod control;
+#[path = "FrameworkElement_ControlTemplate_Event.xaml.rs"]
+pub mod control_template;
+#[path = "FrameworkElement_DataTemplate_Event.xaml.rs"]
+pub mod data_template;
+#[path = "FrameworkElement_ItemsPanelTemplate_Event.xaml.rs"]
+pub mod items_panel_template;
+#[path = "FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate.xaml.rs"]
+mod other;
+#[path = "When_Transition_Modifies_Subproperty.xaml.rs"]
+mod transition;

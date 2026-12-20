@@ -268,6 +268,7 @@ fn compile(text: &str) -> Result<(), uno_xamlc::CompileError> {
         xaml_dir: dir.clone(),
         out_dir: dir.join("out"),
         profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
+        code_behind_dir: None,
         types_file: None,
     });
     std::fs::remove_dir_all(dir).expect("remove fixture");

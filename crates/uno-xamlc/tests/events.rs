@@ -1,0 +1,168 @@
+//! Compile diagnostics and live event registrations on generated components.
+#[path = "fixtures/events/mod.rs"]
+mod code;
+#[path = "generated/events/mod.rs"]
+mod generated;
+
+use generated::{click_page::ClickPage, helpers::events::live_slots};
+use uno_dispatch::DispatcherQueue;
+use uno_element::{
+    Frame, Page, TextBlock,
+    automation::{FrameworkElementAutomationPeer, uia_pattern_provider::invoke},
+};
+use uno_host::HostCallbacks;
+use uno_props::Value;
+use uno_xamlc::{Job, generate};
+
+#[test]
+fn tracer_click_handler_wired() {
+    extern "C" fn noop(_: *mut std::ffi::c_void) {}
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    generated::register_all();
+    assert_eq!(live_slots(), 0);
+    {
+        let frame = Frame::create();
+        assert!(Frame::navigate(&frame, generated::click_page::register(), None).unwrap());
+        queue.pump(0).unwrap();
+        let Value::Object(page) = Frame::content(&frame) else {
+            panic!("page")
+        };
+        let component = Page::component(&page)
+            .unwrap()
+            .downcast::<ClickPage>()
+            .unwrap();
+        assert_eq!(live_slots(), 1);
+        let peer =
+            FrameworkElementAutomationPeer::create_peer_for_element(&component.button).unwrap();
+        invoke::invoke(&peer).unwrap();
+        assert!(matches!(TextBlock::text(&component.counter), Value::Str(s) if &*s == "1"));
+        // Detach the strong Page.Frame back-reference before dropping the frame.
+        Page::set_frame(&page, None).unwrap();
+    }
+    queue.pump(0).unwrap();
+    assert_eq!(live_slots(), 0);
+}
+
+#[test]
+fn template_instances_do_not_keep_the_user_control_alive() {
+    use generated::event_control::{EventControl, register};
+    use uno_element::{DataTemplate, EventIndex, RoutedEventArgs, SizeChangedEventArgs};
+    use uno_meta::{metadata_api::PropertyIndex, tables::*};
+    use uno_props::events::raise_direct_event;
+    use uno_styling::ResourceDictionary;
+
+    generated::register_all();
+    let control = uno_element::activate_type(register()).unwrap();
+    let component = Page::component(&control)
+        .unwrap()
+        .downcast::<EventControl>()
+        .unwrap();
+    let mut args = RoutedEventArgs::new();
+    args.set_size_changed(Some(SizeChangedEventArgs::default()));
+    raise_direct_event(
+        &control,
+        EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+        &mut args,
+    );
+    assert_eq!(args.size_changed().unwrap().new_size.width, 1.0);
+    let Value::Object(dict) = control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("resources")
+    };
+    let Value::Object(template) = ResourceDictionary::lookup_own(&dict, &"Action".into()).unwrap()
+    else {
+        panic!("template")
+    };
+    let button = DataTemplate::load_content(&template).unwrap();
+    let click = |button: &uno_props::DependencyObject| {
+        raise_direct_event(
+            button,
+            EventIndex(EVENT_BUTTONBASE_CLICK),
+            &mut RoutedEventArgs::new(),
+        );
+    };
+    click(&button);
+    let status = component.status.clone();
+    assert!(matches!(TextBlock::text(&status), Value::Str(s) if &*s == "Clicked"));
+    TextBlock::set_text(&status, Value::Str("Detached".into())).unwrap();
+    let owner = std::rc::Rc::downgrade(&component);
+    drop(component);
+    drop(control);
+    assert!(owner.upgrade().is_none());
+    assert_eq!(live_slots(), 1);
+    click(&button);
+    click(&DataTemplate::load_content(&template).unwrap());
+    assert!(matches!(TextBlock::text(&status), Value::Str(s) if &*s == "Detached"));
+    drop(button);
+    assert_eq!(live_slots(), 0);
+}
+
+fn rejects(code: &str) -> uno_xamlc::CompileError {
+    let dir = std::env::temp_dir().join(format!(
+        "xamlc-event-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = Job {
+        xaml_dir: dir.clone(),
+        out_dir: dir.join("out"),
+        profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
+        code_behind_dir: Some(dir.clone()),
+        types_file: None,
+    };
+    std::fs::write(
+        dir.join("ClickPage.xaml"),
+        include_str!("fixtures/events/ClickPage.xaml"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("ClickPage.xaml.rs"), code).unwrap();
+    let error = generate(&job).unwrap_err();
+    assert!(!job.out_dir.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+    error
+}
+
+#[test]
+fn missing_handler_is_positioned() {
+    let error = rejects("impl Other { fn on_click(&self) {} }");
+    assert!(
+        error.to_string().starts_with("ClickPage.xaml:5:33:"),
+        "{error}"
+    );
+    assert!(error.message().contains("missing handler"));
+}
+
+#[test]
+fn wrong_signature_is_positioned() {
+    for params in [
+        "(&mut self)",
+        "(&self) -> bool",
+        "(&self, sender: &DependencyObject, args: &mutRoutedEventArgs)",
+        "(&self, sender: &DependencyObject, args: &mut SizeChangedEventArgs)",
+    ] {
+        let error = rejects(&format!("impl ClickPage {{ fn on_click{params} {{}} }}"));
+        assert!(
+            error.to_string().starts_with("ClickPage.xaml:5:33:"),
+            "{error}"
+        );
+        assert!(error.message().contains("wrong signature"));
+    }
+}
+
+#[test]
+fn malformed_impl_names_the_rust_file() {
+    for source in [
+        "impl ClickPage {\n    nonsense\n}",
+        "impl ClickPage {\n    fn bad(&self] {} }",
+        "impl ClickPage {\n    /*",
+    ] {
+        let error = rejects(source);
+        assert!(error.position().file.ends_with("ClickPage.xaml.rs"));
+        assert_eq!(error.position().line, 2);
+    }
+}

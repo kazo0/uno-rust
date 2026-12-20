@@ -9,6 +9,7 @@
 
 pub mod front_end;
 
+mod code_behind;
 mod emit;
 mod types;
 
@@ -25,6 +26,7 @@ pub struct Job {
     pub xaml_dir: PathBuf,
     pub out_dir: PathBuf,
     pub profile: PlatformProfile,
+    pub code_behind_dir: Option<PathBuf>,
     pub types_file: Option<PathBuf>,
 }
 

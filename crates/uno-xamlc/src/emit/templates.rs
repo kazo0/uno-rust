@@ -1,5 +1,5 @@
 //! Templates are local functions with fresh names and a captured definition scope.
-//! No component fields or references to the constructing page escape into a recipe.
+//! Event recipes carry a weak reference to the component that declared the template.
 use super::object::{Context, Graph};
 use super::resources::type_name;
 use crate::CompileError;
@@ -86,6 +86,7 @@ impl Graph<'_> {
         if let Some(content) = content {
             uno_xaml::front_end::validate(content, schema)?;
             let mut recipe = Graph::new(self.file);
+            recipe.component = self.component;
             recipe.context = Context::Template;
             recipe.target = target;
             let root = recipe
@@ -105,7 +106,14 @@ impl Graph<'_> {
                 &recipe.body,
                 &root,
             );
-            let factory = format!("uno_element::TemplateFactory::new({name})");
+            let factory = if recipe.needs_handlers {
+                format!(
+                    "uno_element::TemplateFactory::with_context({name}, {})",
+                    self.handlers()
+                )
+            } else {
+                format!("uno_element::TemplateFactory::new({name})")
+            };
             match ty {
                 TYPE_CONTROLTEMPLATE => self.line(format!("let {var} = uno_element::ControlTemplate::create_with_scope({target_expr}, {factory}, {scope})")),
                 TYPE_DATATEMPLATE => self.line(format!("let {var} = uno_element::DataTemplate::create_with_scope({factory}, {scope})")),
