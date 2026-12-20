@@ -14,8 +14,8 @@ use uno_base::Strong;
 use uno_element::{
     AsyncStatus, ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
     FocusManagerLostFocusEventArgs, FocusMovementResult, FocusState, GettingFocusEventArgs,
-    LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
-    UIElementCollection, window_input,
+    LosingFocusEventArgs, Page, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
+    UIElementCollection, UserControl, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::tables::{
@@ -875,6 +875,83 @@ fn window_deactivation_and_activation_remember_focus() {
         log.iter().any(|e| e.name == "fm_lost" && e.old == 0),
         "FocusManager.LostFocus is raised with no element"
     );
+}
+
+/// A `Page` holding a non-focusable `TextBlock` then two `ContentControl`s (the Page itself is
+/// not a tab stop, like WinUI's `Page`).
+fn page_with_controls() -> (
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    let page = Page::create();
+    let panel = StackPanel::create();
+    support::append_child(&panel, &TextBlock::create());
+    let a = ContentControl::create();
+    let b = ContentControl::create();
+    support::append_child(&panel, &a);
+    support::append_child(&panel, &b);
+    UserControl::set_content(&page, Value::Object(panel)).expect("Page.Content");
+    (page, a, b)
+}
+
+/// WinUI `Page::OnLoaded` (Page_Partial.cpp:490-520) / Uno `Page.OnLoaded` (Page.mux.cs:29-72):
+/// a Page loaded into an activated window with nothing focused gives its first focusable
+/// element Programmatic focus.
+#[test]
+fn page_loaded_into_activated_window_focuses_first_focusable() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    send_window_event(&root, InputKind::Activated);
+    let (page, a, _b) = page_with_controls();
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(is_focused(&root, &a), "the first focusable element is focused");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+}
+
+/// WinUI `CFocusManager::SetWindowFocus` (focusmgr.cpp:3253-3310) / Uno
+/// `FocusManager.SetWindowFocus` (FocusManager.mux.cs:2997-3035): a Page that loaded into a
+/// window that was not active gets no focus; activating the window then focuses the first
+/// focusable element from the root.
+#[test]
+fn window_activated_after_page_load_focuses_first_focusable() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let (page, a, _b) = page_with_controls();
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(
+        FocusManager::get_focused_element(&root.content_root().xaml_root()).is_none(),
+        "nothing is focused before activation"
+    );
+    send_window_event(&root, InputKind::Activated);
+    root.pump();
+    assert!(is_focused(&root, &a), "activation focuses the first focusable element");
+    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+}
+
+/// `SetWindowFocus` (focusmgr.cpp:3253-3310): with a focused element, re-activation re-raises
+/// focus on that element rather than moving to the first focusable one.
+#[test]
+fn window_reactivated_keeps_focused_element() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    send_window_event(&root, InputKind::Activated);
+    let (page, a, b) = page_with_controls();
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(is_focused(&root, &a));
+    assert!(UIElement::focus(&b, FocusState::Keyboard));
+    root.pump();
+    send_window_event(&root, InputKind::Deactivated);
+    send_window_event(&root, InputKind::Activated);
+    root.pump();
+    assert!(is_focused(&root, &b), "the focused element keeps focus");
+    assert_eq!(UIElement::focus_state(&b), FocusState::Keyboard);
+    send_window_event(&root, InputKind::Activated);
+    root.pump();
+    assert!(is_focused(&root, &b), "a repeated activation keeps focus too");
 }
 
 #[test]

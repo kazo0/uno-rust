@@ -137,3 +137,15 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `UnicodeText::draw_with_highlighters`; every HighContrast catalog golden moved closer, two now
   pass (table in 08-43-SUMMARY.md). Not ported with it: the HC opacity override
   (`IsHighContrastOpacityOverrideActive`) and HC selection colours.
+- **08-54: Dropdowns pages after window activation (new hand-off cause, call it H8).** Once the
+  golden driver activates the window like the oracle (`window.Activate()`), the port gives
+  `ComboSelected` (the page's first focusable element) Programmatic focus. The ComboBox then goes
+  to `Focused` (accent pill, highlight background) and draws the system focus rect. The Uno
+  references show `ComboSelected` unfocused, while the TextInput references do show
+  `TextEmpty` focused after the same activation. Dropdowns pairs went from 0.11-0.18% to
+  1.23-1.50% (HighContrast 0.0209% -> 0.2897%). All of them already failed for H5/H6. Candidate
+  root-cause files: `crates/uno-element/src/dropdowns/combo_box.rs` (when the FocusStates
+  group goes to Focused on initial focus; Uno `ComboBox.partial.mux.cs:314-333` gates on
+  `IsSelectionActive` and `IsPluginFocused`) and `crates/uno-element/src/focus_manager.rs` (the
+  Uno first-focusable choice on this page). This needs an oracle probe that logs Uno's focused
+  element and the ComboBox's FocusStates after `Activate()`. Owner: 08-49 follow-up.

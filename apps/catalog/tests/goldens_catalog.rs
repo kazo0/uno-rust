@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use uno_base::Strong;
 use uno_element::activation::activate_type;
 use uno_element::{Control, FrameworkElement, UIElement, VisualState, VisualStateGroup, VisualStateManager};
+use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_props::DependencyObject;
 use settings::CatalogSettings;
@@ -182,6 +183,14 @@ fn render(case: Case) -> PathBuf {
     let root_clone = root.clone();
     host.set_content(root).expect("set content");
     host.run_until_idle().unwrap_or_else(|e| panic!("{} settles: {e}", case.page));
+    // The oracle sets the window content and then activates the window (`new Window { Content =
+    // root }; window.Activate()`, ElementSceneBase.cs:57-58), which gives the page's first
+    // focusable element Programmatic focus (WinUI `CFocusManager::SetWindowFocus`). The candidate
+    // sends the same host activation (D-03: host input, not a page state override). A focused
+    // TextBox's caret blink keeps the scene from idling, so the focus transition is pumped for
+    // 0.5 s (inside the caret's first 530 ms visible phase) like `drive_state`.
+    host.input(&InputEvent::new(InputKind::Activated, 0)).expect("window Activated");
+    host.pump_frames(30).expect("renders after activation");
     if case.state != "normal" {
         drive_state(&mut host, &root_clone, case.page, case.state);
     }
