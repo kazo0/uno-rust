@@ -324,7 +324,7 @@ struct Parts {
     pane_title_on_top_pane: Option<Weak<DependencyObject>>,
     /// `m_paneTitleFrameworkElement` is a strong `tracker_ref`: the pane title `TextBlock` lives
     /// on while `UpdatePaneTitleFrameworkElementParents` leaves it outside every holder.
-    pane_title_element: Option<Strong<DependencyObject>>,
+    _pane_title_element: Option<Strong<DependencyObject>>,
 }
 
 /// Per-NavigationView state (`NavigationView.h` members).
@@ -704,7 +704,7 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         pane_title_holder: template_part(nav, "PaneTitleHolder", TYPE_FRAMEWORKELEMENT),
         pane_title_presenter: template_part(nav, "PaneTitlePresenter", TYPE_CONTENTCONTROL),
         pane_title_on_top_pane: template_part(nav, "PaneTitleOnTopPane", TYPE_CONTENTCONTROL),
-        pane_title_element: Control::get_template_child(nav, "PaneTitleTextBlock"),
+        _pane_title_element: Control::get_template_child(nav, "PaneTitleTextBlock"),
     };
 
     let link = with_data(nav, |data| data.link).unwrap_or(0);

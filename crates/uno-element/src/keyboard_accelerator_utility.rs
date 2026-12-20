@@ -236,14 +236,16 @@ fn process_all_live_accelerators(
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
 ) -> bool {
-    // Snapshot every candidate before raising any event (T-05-41): an `Invoked` handler may
-    // mutate a collection. Dead collections need no cleanup here: every collection in the list
-    // was collected from a live tree and stays alive in the snapshot.
-    let candidates: Vec<(
+    type AcceleratorCandidate = (
         Strong<DependencyObject>,
         Strong<DependencyObject>,
         Vec<Strong<DependencyObject>>,
-    )> = all_live_accelerators
+    );
+
+    // Snapshot every candidate before raising any event (T-05-41): an `Invoked` handler may
+    // mutate a collection. Dead collections need no cleanup here: every collection in the list
+    // was collected from a live tree and stays alive in the snapshot.
+    let candidates: Vec<AcceleratorCandidate> = all_live_accelerators
         .iter()
         .filter_map(|live| {
             let parent = live.collection.parent()?;
