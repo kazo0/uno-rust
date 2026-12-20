@@ -22,7 +22,7 @@ pub struct SourcePos {
     pub column: u32,
 }
 
-/// The `x:` directives retained in the IR (XAML-01).
+/// The directives retained in the IR (XAML-01).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum DirectiveKind {
     Name,
@@ -36,6 +36,8 @@ pub enum DirectiveKind {
     Shared,
     Phase,
     FieldModifier,
+    /// Only `urn:uno-rust:xamlc`, never `x:Compile`.
+    Compile,
 }
 
 impl DirectiveKind {
@@ -139,4 +141,6 @@ pub struct XamlDocument {
     pub namespaces: Vec<NamespaceDecl>,
     /// Every name the schema could not resolve, in document order.
     pub unknowns: Vec<Unknown>,
+    /// Evaluated platform/predicate branches in source order (position, prefix, taken).
+    pub conditional: Vec<(SourcePos, String, bool)>,
 }

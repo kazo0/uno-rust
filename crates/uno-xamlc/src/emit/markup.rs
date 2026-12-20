@@ -163,6 +163,11 @@ impl Graph<'_> {
                 format!("uno_props::Value::Str({:?}.into())", ty.name())
             }
             Some(Builtin::RelativeSource) => {
+                if let Some((key, _)) = e.named.iter().find(|(key, _)| key != "Mode") {
+                    return Err(invalid(format!(
+                        "Property '{key}' is not supported on 'RelativeSource'"
+                    )));
+                }
                 let mode = match text_argument(e, "Mode", 0)? {
                     Some("Self") => "Self_",
                     Some("TemplatedParent") => "TemplatedParent",
@@ -194,6 +199,9 @@ impl Graph<'_> {
             .map(|a| ("Path", a))
             .chain(e.named.iter().map(|(k, a)| (k.as_str(), a)))
         {
+            if key.contains(char::is_whitespace) {
+                return Err(invalid("Missing comma between members of 'Binding'"));
+            }
             let text = || argument_text(e, key, arg);
             let (method, value) = match key {
                 "Path" => ("set_path", format!("{:?}", text()?)),

@@ -1,0 +1,54 @@
+[
+  {
+    "class": "ConditionalPage",
+    "conditional": [
+      {
+        "column": 9,
+        "line": 5,
+        "prefix": "desktop",
+        "taken": true
+      },
+      {
+        "column": 9,
+        "line": 6,
+        "prefix": "wasm",
+        "taken": false
+      },
+      {
+        "column": 9,
+        "line": 7,
+        "prefix": "present",
+        "taken": true
+      },
+      {
+        "column": 25,
+        "line": 7,
+        "prefix": "desktop",
+        "taken": true
+      },
+      {
+        "column": 47,
+        "line": 7,
+        "prefix": "wasm",
+        "taken": false
+      }
+    ],
+    "file": "Conditional.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "DeferredPage",
+    "conditional": [],
+    "file": "Deferred.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.OptOutPage",
+    "conditional": [],
+    "file": "OptOut.xaml",
+    "mode": "loader-opt-out",
+    "profile": "skia-desktop"
+  }
+]

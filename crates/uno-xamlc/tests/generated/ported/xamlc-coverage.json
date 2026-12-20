@@ -1,0 +1,58 @@
+[
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Border_CornerRadius",
+    "conditional": [],
+    "file": "Border_CornerRadius.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.BorderCornerRadiusBorderThickness",
+    "conditional": [],
+    "file": "Border_CornerRadius_BorderThickness.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Border_CornerRadius_Clipping",
+    "conditional": [],
+    "file": "Border_CornerRadius_Clipping.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Canvas_In_Canvas",
+    "conditional": [],
+    "file": "Canvas_In_Canvas.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Canvas_With_Outer_Clip",
+    "conditional": [],
+    "file": "Canvas_With_Outer_Clip.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.When_NameScope",
+    "conditional": [],
+    "file": "When_NameScope.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.When_NameScope_DataTemplate",
+    "conditional": [],
+    "file": "When_NameScope_DataTemplate.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.When_NameScope_Inner",
+    "conditional": [],
+    "file": "When_NameScope_Inner.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

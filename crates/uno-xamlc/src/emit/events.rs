@@ -33,6 +33,9 @@ impl Graph<'_> {
     // presenter eventually instantiates the template.
     pub(super) fn handlers(&mut self) -> &'static str {
         self.needs_handlers = true;
+        if self.replay {
+            return "_recipe.handlers.as_ref().expect(\"deferred handlers\").clone()";
+        }
         match self.context {
             Context::Page => "self.__handlers.clone()",
             Context::Template => "ctx.ctx().expect(\"template handlers\").clone()",

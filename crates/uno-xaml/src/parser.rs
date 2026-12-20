@@ -217,6 +217,18 @@ impl Parser {
         XamlParseError::new(&self.doc.file, pos, message)
     }
 
+    fn inclusion<'a>(&mut self, raw: &str, ns: Option<&'a str>, pos: SourcePos) -> Result<Inclusion<'a>, XamlParseError> {
+        let prefix = prefix_of(raw);
+        let decision = self.scope.decide(prefix, ns).map_err(|m| self.error(pos, m))?;
+        let profile = self.scope.profile;
+        if ns.is_some_and(|uri| uri.contains('?'))
+            || prefix.is_some_and(|p| profile.included_prefixes().contains(&p) || profile.excluded_prefixes().contains(&p))
+        {
+            self.doc.conditional.push((pos, prefix.unwrap_or_default().to_owned(), matches!(decision, Inclusion::Keep(_))));
+        }
+        Ok(decision)
+    }
+
     fn token(&mut self, token: Token, next: Option<&Token>) -> Result<(), XamlParseError> {
         if self.skipping > 0 {
             match token {
@@ -241,11 +253,7 @@ impl Parser {
                         .evaluate_uri(&decl.uri)
                         .map_err(|m| self.error(decl.pos, m))?;
                 }
-                let ns = match self
-                    .scope
-                    .decide(prefix_of(&raw), ns.as_deref())
-                    .map_err(|m| self.error(pos, m))?
-                {
+                let ns = match self.inclusion(&raw, ns.as_deref(), pos)? {
                     Inclusion::Skip => {
                         self.skipping = 1;
                         return Ok(());
@@ -277,6 +285,16 @@ impl Parser {
                 if self.stack.len() == 1 && is_ignorable_attribute(ns.as_deref(), &local) {
                     return Ok(());
                 }
+                // Preserve the compiler's one private directive even under mc:Ignorable.
+                // The runtime object writer ignores it like other compiler metadata.
+                if ns.as_deref() == Some("urn:uno-rust:xamlc") && local == "Compile" {
+                    self.doc.nodes.push(XamlNode::Directive {
+                        kind: DirectiveKind::Compile,
+                        value,
+                        pos,
+                    });
+                    return Ok(());
+                }
                 // `xml:space` is scanner state, not a member: it sets whitespace handling for
                 // the element's content and its descendants.
                 if ns.as_deref() == Some(XML_NAMESPACE) && local == "space" {
@@ -285,11 +303,7 @@ impl Parser {
                     }
                     return Ok(());
                 }
-                match self
-                    .scope
-                    .decide(prefix_of(&raw), ns.as_deref())
-                    .map_err(|m| self.error(pos, m))?
-                {
+                match self.inclusion(&raw, ns.as_deref(), pos)? {
                     Inclusion::Skip => {}
                     Inclusion::Keep(uri) => self.attribute(uri, &local, raw, value, pos),
                 }

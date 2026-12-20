@@ -144,14 +144,7 @@ fn empty_document_is_positioned() {
 
 #[test]
 fn deferred_directives_are_explicit_errors() {
-    for directive in [
-        "Load",
-        "DeferLoadStrategy",
-        "Phase",
-        "Shared",
-        "Type",
-        "Null",
-    ] {
+    for directive in ["Phase", "Shared", "Type", "Null"] {
         let message = rejects(&format!(
             r#"<Page NS><Border x:{directive}="true"/></Page>"#
         ));

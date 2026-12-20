@@ -74,14 +74,19 @@ pub fn register() -> TypeIndex {{
     Ok(code)
 }
 
-pub fn emit(
+pub(super) enum Body {
+    Loader(String),
+    Compiled(crate::code_behind::Methods),
+}
+
+pub(super) fn emit(
     root: &ObjectNode,
     schema: &SchemaContext,
     name: &str,
     class: &str,
     setup: &str,
     file: &str,
-    methods: &crate::code_behind::Methods,
+    body: Body,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
@@ -89,11 +94,16 @@ pub fn emit(
         _ => return Err(schema.error(root.pos, "expected a Page or UserControl")),
     };
     let mut graph = Graph::new(file);
-    graph.component = Some((class, methods));
-    if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
-        graph.stamp(root, "page");
+    match &body {
+        Body::Loader(code) => graph.body.push_str(code),
+        Body::Compiled(methods) => {
+            graph.component = Some((class, methods));
+            if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
+                graph.stamp(root, "page");
+            }
+            graph.populate(root, schema, "page")?;
+        }
     }
-    graph.populate(root, schema, "page")?;
     let Graph {
         mut fields,
         init,

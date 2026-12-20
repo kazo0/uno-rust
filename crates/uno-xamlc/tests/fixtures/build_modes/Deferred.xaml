@@ -1,0 +1,25 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <SolidColorBrush x:Key="Accent" Color="Red"/>
+        <Button x:Key="TestButtonResource">
+            <Border x:Name="NestedMember" x:Load="False"/>
+        </Button>
+    </Page.Resources>
+    <StackPanel x:Name="Host">
+        <Border x:Name="Later" x:Load="False" Background="{StaticResource Accent}">
+            <TextBlock x:Name="Inner" Text="ready"/>
+        </Border>
+        <Border x:DeferLoadStrategy="Lazy"/>
+        <Border x:Name="Now" x:Load="True"/>
+        <ContentControl>
+            <ContentControl.ContentTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <Border x:Name="Nested" x:Load="False"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+    </StackPanel>
+</Page>

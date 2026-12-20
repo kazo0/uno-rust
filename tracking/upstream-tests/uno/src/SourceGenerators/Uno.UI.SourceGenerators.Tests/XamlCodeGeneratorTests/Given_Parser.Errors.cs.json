@@ -1,0 +1,80 @@
+{
+  "blob": "21310b806770ffffa5fae5a0a9b446ac4619619c",
+  "path": "src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.Errors.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Binding_On_Resolved_Or_Ignorable_Attached_Property_OK"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Binding_On_Unresolved_Attached_Property_Owner"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Conditional_Prefixes_Set_The_Same_Member"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case001"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case001_BindingError"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case001_InvalidResourceSourceMode"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case001_InvalidResourceSourceProperty"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case002"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_Case003"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_InvalidEnumValue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_InvalidXaml_MultipleInvalidEnumValues"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0907_xNameless_xLoad"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_DataTemplate_NestedMember_OK"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_DataTemplate_Root"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_ExplicitResDict_Root"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_ImplicitResDict_Root"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_ResDict_NestedMember_OK"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_WMC0913_xLoad_Root_Element"
+    }
+  ]
+}

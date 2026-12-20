@@ -32,15 +32,32 @@ pub fn check_directives(
     entry: bool,
 ) -> Result<(), CompileError> {
     use DirectiveKind::*;
+    if entry {
+        uno_xaml::front_end::check_not_root(node, schema)?;
+    }
+    // Distinct XML prefixes can resolve to one property after profile filtering.
+    let mut assigned = BTreeSet::new();
+    for member in &node.members {
+        if !member.implicit
+            && let Some(prop) = member.prop
+            && !assigned.insert(prop.0)
+        {
+            return Err(schema.error(
+                member.pos,
+                format!("'{}' is set more than once", member.name),
+            ));
+        }
+    }
     for (kind, text, pos) in &node.directives {
         match kind {
-            Class | Name | Uid | Key => {}
+            Class | Name | Uid | Key | Compile => {}
             Shared if entry => {}
             FieldModifier if field_visibility(Some(text)).is_some() => {}
             FieldModifier => {
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
             }
-            Shared | Type | Null | Load | DeferLoadStrategy | Phase => {
+            Load | DeferLoadStrategy => {}
+            Shared | Type | Null | Phase => {
                 return Err(schema.error(
                     *pos,
                     format!("x:{kind:?} is not supported by the compiler yet"),
@@ -51,6 +68,14 @@ pub fn check_directives(
     for m in &node.members {
         for v in &m.values {
             if let ValueNode::Object(child) = v {
+                if m.implicit
+                    && matches!(
+                        node.ty.map(|t| t.0),
+                        Some(TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE)
+                    )
+                {
+                    uno_xaml::front_end::check_not_root(child, schema)?;
+                }
                 let entry = (m.implicit && resources::is_dictionary(node))
                     || (resources::is_resources(m) && !resources::is_dictionary(child));
                 check_directives(child, schema, entry)?;
@@ -79,13 +104,14 @@ pub struct Graph<'a> {
     pub(super) component: Option<(&'a str, &'a crate::code_behind::Methods)>,
     pub(super) connect: String,
     pub(super) needs_handlers: bool,
+    pub(super) replay: bool,
     // A plain inline UserControl is a runtime namescope boundary even though
     // its named content belongs to the enclosing compiled component.
     inline_scope: Option<String>,
     pub fields: String,
     pub init: String,
     pub body: String,
-    names: BTreeSet<String>,
+    pub(super) names: BTreeSet<String>,
     next: usize,
 }
 
@@ -124,6 +150,17 @@ impl<'a> Graph<'a> {
         node: &ObjectNode,
         schema: &SchemaContext,
     ) -> Result<Literal, CompileError> {
+        if super::deferred::is_deferred(node, schema)? {
+            return self.stub(node, schema);
+        }
+        self.eager_child(node, schema)
+    }
+
+    pub(super) fn eager_child(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+    ) -> Result<Literal, CompileError> {
         if let Some(lit) = value::element(node).map_err(|m| schema.error(node.pos, m))? {
             return Ok(lit);
         }
@@ -155,6 +192,15 @@ impl<'a> Graph<'a> {
                 .ok_or_else(|| schema.error(node.pos, "unknown component"))?;
             format!("helpers::activate(helpers::type_named({:?}))", info.name())
         };
+        // A bare deferred root can return the activation directly.
+        if self.replay
+            && self.root.is_none()
+            && node.members.is_empty()
+            && node.directive(DirectiveKind::Name).is_none()
+            && node.directive(DirectiveKind::Uid).is_none()
+        {
+            return Ok(Literal::object(activation));
+        }
         let expr = if self.context == Context::Page
             && let Some(name) = node.directive(DirectiveKind::Name)
         {
@@ -188,6 +234,20 @@ impl<'a> Graph<'a> {
         Ok(Literal::object(var))
     }
 
+    fn reserve_name(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+        name: &str,
+    ) -> Result<String, CompileError> {
+        let field = ident::snake(name)
+            .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
+        if !self.names.insert(field.clone()) {
+            return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
+        }
+        Ok(field)
+    }
+
     pub fn populate(
         &mut self,
         node: &ObjectNode,
@@ -207,16 +267,18 @@ impl<'a> Graph<'a> {
         let plain = node.attribute("Name").filter(|s| {
             !s.is_empty() && metadata_api::is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), ty)
         });
+        if self.replay
+            && self.context == Context::Entry
+            && let Some(name) = explicit.or(plain)
+        {
+            self.reserve_name(node, schema, name)?;
+        }
         if self.context != Context::Page {
             if let Some(name) = explicit {
                 self.recipe_name(name, var);
             }
         } else if let Some(name) = explicit.or(plain) {
-            let field = ident::snake(name)
-                .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
-            if !self.names.insert(field.clone()) {
-                return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
-            }
+            let field = self.reserve_name(node, schema, name)?;
             if let Some(scope) = &self.inline_scope
                 && scope != var
             {

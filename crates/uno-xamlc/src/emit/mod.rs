@@ -1,6 +1,13 @@
-//! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
-//! The Type and Null markup extensions are supported. Load/DeferLoadStrategy belong
-//! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
+//! Port of:
+//!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/XamlDomValidator.cs
+//!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/CompileError.cs
+//! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.Errors.cs
+//!
+//! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
+//! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
+//! extensions. Bound Load (09-12) and Phase (09-13) are positioned errors.
+//! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
+mod deferred;
 mod events;
 mod ident;
 mod markup;
@@ -87,13 +94,26 @@ pub fn modules(
     let mut pending = BTreeMap::new();
     let mut uris = String::new();
     let mut needs_uid = false;
+    let mut coverage = crate::coverage::Coverage::default();
     for (file, text, module, name, class) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
         let schema = SchemaContext::new(&folded.doc, None, false);
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
-        object::check_directives(root, &schema, false)?;
+        let opt_out = coverage.record(file, &name, job.profile, &folded.doc, root, &schema)?;
+        if !opt_out {
+            uno_xaml::front_end::validate(root, &schema)?;
+            if deferred::is_deferred(root, &schema)? {
+                let (_, _, pos) = root
+                    .directives
+                    .iter()
+                    .find(|(kind, ..)| *kind == DirectiveKind::DeferLoadStrategy)
+                    .expect("validated root has no x:Load");
+                return Err(schema.error(*pos, "x:DeferLoadStrategy cannot defer a component root"));
+            }
+            object::check_directives(root, &schema, false)?;
+        }
         needs_uid |= folded.doc.nodes.iter().any(|node| {
             matches!(
                 node,
@@ -103,7 +123,6 @@ pub fn modules(
                 }
             )
         });
-        uno_xaml::front_end::validate(root, &schema)?;
         let mut deps = BTreeSet::new();
         dependencies(root, &pages, &mut deps);
         let mut setup = String::new();
@@ -127,9 +146,16 @@ pub fn modules(
             if dictionary || root.ty == Some(TypeIndex(uno_meta::tables::TYPE_APPLICATION)) {
                 page::non_visual(root, &schema, &name, &class, &setup, file)?
             } else {
-                let methods =
-                    crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?;
-                page::emit(root, &schema, &name, &class, &setup, file, &methods)?
+                let body = if opt_out {
+                    page::Body::Loader(crate::coverage::loader_body(job, file)?)
+                } else {
+                    page::Body::Compiled(crate::code_behind::read(
+                        job.code_behind_dir.as_deref(),
+                        file,
+                        &class,
+                    )?)
+                };
+                page::emit(root, &schema, &name, &class, &setup, file, body)?
             }
         };
         if files
@@ -155,6 +181,12 @@ pub fn modules(
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
     if files
         .values()
+        .any(|code| code.contains("helpers::Deferred"))
+    {
+        helpers.push_str(deferred::HELPERS);
+    }
+    if files
+        .values()
         .any(|code| code.contains("helpers::provide_value("))
     {
         helpers.push_str(markup::HELPERS);
@@ -177,5 +209,6 @@ pub fn modules(
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
     files.insert("mod.rs".into(), index + &register + &uris + "}\n");
+    files.insert("xamlc-coverage.json".into(), coverage.finish());
     Ok(files)
 }

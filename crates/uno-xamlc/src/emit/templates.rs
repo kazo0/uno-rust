@@ -16,6 +16,8 @@ impl Graph<'_> {
             self.line(format!(
                 "ctx.register_name({name:?}, &{var}).expect(\"template name\")"
             ));
+        } else if self.replay {
+            self.line(format!("_recipe.register({name:?}, &{var})"));
         } else {
             self.line(format!("helpers::register_name(&{var}, {name:?}, &{var})"));
         }
