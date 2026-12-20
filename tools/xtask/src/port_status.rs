@@ -12,7 +12,7 @@
 
 use serde_json::{Value, json};
 use crate::stub_gate;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -506,20 +506,48 @@ fn crate_of(root: &Path, file: &Path) -> Option<PathBuf> {
     None
 }
 
-fn crate_test_status(crate_dir: &Path, test_fn: &str) -> Result<(bool, bool), String> {
-    let mut files = Vec::new();
-    stub_gate::collect_rs(crate_dir, crate_dir, &mut files)?;
-    files.sort();
-    for f in files {
-        let Ok(text) = fs::read_to_string(&f) else {
-            continue;
-        };
-        if defines_fn(&text, test_fn) {
-            let asserts = fn_body(&text, test_fn).is_some_and(|b| b.contains("assert"));
-            return Ok((true, asserts));
+#[derive(Default)]
+struct CrateTestIndex {
+    sources: Vec<String>,
+    candidates: BTreeMap<String, Vec<usize>>,
+}
+
+impl CrateTestIndex {
+    fn load(crate_dir: &Path) -> Result<Self, String> {
+        let mut files = Vec::new();
+        stub_gate::collect_rs(crate_dir, crate_dir, &mut files)?;
+        files.sort();
+        let mut index = Self::default();
+        for file in files {
+            let Ok(text) = fs::read_to_string(&file) else {
+                continue;
+            };
+            // snake_case emits only ASCII identifier characters. Keep candidate files
+            // in path order and leave exact signature and body matching to the scanners.
+            let id = index.sources.len();
+            for (pos, _) in text.match_indices("fn ") {
+                let rest = &text[pos + "fn ".len()..];
+                let end = rest.find(|c| !is_ident_char(c)).unwrap_or(rest.len());
+                let ids = index.candidates.entry(rest[..end].to_owned()).or_default();
+                if ids.last() != Some(&id) {
+                    ids.push(id);
+                }
+            }
+            index.sources.push(text);
         }
+        Ok(index)
     }
-    Ok((false, false))
+
+    fn status(&self, test_fn: &str) -> (bool, bool) {
+        for &id in self.candidates.get(test_fn).into_iter().flatten() {
+            let text = &self.sources[id];
+            if defines_fn(text, test_fn) {
+                let asserts = fn_body(text, test_fn).is_some_and(|b| b.contains("assert"));
+                return (true, asserts);
+            }
+        }
+        (false, false)
+    }
 }
 
 fn parse_test_log(log: &str) -> BTreeMap<String, String> {
@@ -645,6 +673,14 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
         }
     }
 
+    let mut indexes = BTreeMap::new();
+    let mut crate_test_status = |dir: &Path, name: &str| -> Result<_, String> {
+        let index = match indexes.entry(dir.to_path_buf()) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(CrateTestIndex::load(dir)?),
+        };
+        Ok(index.status(name))
+    };
     for f in &ported {
         for r in f.header.port_of.iter().chain(&f.header.tests) {
             let pin = match r.repo.as_str() {
@@ -710,6 +746,7 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
                 .unwrap_or(&inv_path)
                 .to_string_lossy()
                 .replace('\\', "/");
+            let crate_dir = crate_of(root, &f.path);
             for t in tests {
                 let Some(name) = t["name"].as_str() else {
                     continue;
@@ -731,14 +768,14 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
                     Ok(Disposition::Ported) => {
                         ported_count += 1;
                         let mapped = snake_case(name);
-                        let Some(crate_dir) = crate_of(root, &f.path) else {
+                        let Some(crate_dir) = &crate_dir else {
                             report.violations.push(format!(
                                 "{}: no crate manifest found for ported test {name}",
                                 f.rel
                             ));
                             continue;
                         };
-                        let mut status = crate_test_status(&crate_dir, &mapped)?;
+                        let mut status = crate_test_status(crate_dir, &mapped)?;
                         for other in citing_crates
                             .get(&(r.repo.clone(), r.path.clone()))
                             .into_iter()
@@ -747,7 +784,7 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
                             if status.0 && status.1 {
                                 break;
                             }
-                            if *other != crate_dir {
+                            if other != crate_dir {
                                 let found = crate_test_status(other, &mapped)?;
                                 if found.0 && (found.1 || !status.0) {
                                     status = found;
@@ -761,7 +798,7 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
                                 f.rel,
                                 crate_dir
                                     .strip_prefix(root)
-                                    .unwrap_or(&crate_dir)
+                                    .unwrap_or(crate_dir)
                                     .to_string_lossy()
                                     .replace('\\', "/")
                             ));
@@ -1220,6 +1257,40 @@ mod tests {
     }
 
     #[test]
+    fn crate_index_preserves_first_definition_and_body_lookup() {
+        let root = fixture(
+            "first_definition",
+            &[
+                ("z.rs", "fn duplicate() { assert!(true); }"),
+                (
+                    "a.rs",
+                    "fn duplicate() {}\n\
+                     fn prefix_long() {}\n\
+                     fn prefix() { assert!(true); }\n\
+                     fn generic <T>() { assert!(true); }\n\
+                     xfn embedded() { assert!(true); }",
+                ),
+            ],
+        );
+        let index = CrateTestIndex::load(&root).unwrap();
+        assert_eq!(index.status("duplicate"), (true, false));
+        // defines_fn requires an exact name, but fn_body takes the first prefix in that file.
+        assert_eq!(index.status("pre"), (false, false));
+        assert_eq!(index.status("prefix"), (true, false));
+        assert_eq!(index.status("generic"), (true, true));
+        assert_eq!(index.status("embedded"), (false, false));
+    }
+
+    #[test]
+    fn crate_index_skips_unreadable_sources_and_propagates_walk_errors() {
+        let root = fixture("index_errors", &[("b.rs", "fn found() { assert!(true); }")]);
+        fs::write(root.join("a.rs"), [0xff]).unwrap();
+        let index = CrateTestIndex::load(&root).unwrap();
+        assert_eq!(index.status("found"), (true, true));
+        assert!(CrateTestIndex::load(&root.join("missing")).is_err());
+    }
+
+    #[test]
     fn ported_test_may_live_in_any_crate_citing_the_inventory() {
         let tests_line = "//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Foo.cs";
         let inv = inventory(
@@ -1246,6 +1317,18 @@ mod tests {
         );
         let report = check(&root, "test when_alpha ... ok\ntest when_beta ... ok\n");
         assert!(report.violations.is_empty(), "{:?}", report.violations);
+
+        // A local definition without assertions still permits a passing sibling.
+        fs::write(root.join("crates/a/src/local.rs"), "fn when_beta() {}").unwrap();
+        let report = check(&root, "test when_alpha ... ok\ntest when_beta ... ok\n");
+        assert!(report.violations.is_empty(), "{:?}", report.violations);
+        assert!(report.rows.iter().all(|row| row.passing == Some((2, 2))));
+
+        // A new check must see edits in both crates.
+        fs::write(root.join("crates/b/src/a.rs"), "fn when_beta() {}").unwrap();
+        let report = check(&root, "test when_alpha ... ok\ntest when_beta ... ok\n");
+        assert_eq!(report.violations.len(), 2);
+        assert!(report.violations.iter().all(|v| v.contains("asserts nothing")));
     }
 
     #[test]
