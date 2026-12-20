@@ -27,6 +27,8 @@ use crate::virtualization::wrapping_layout_strategy_impl::WrappingLayoutStrategy
 #[derive(Default)]
 pub struct WrappingLayoutStrategy {
     layout_strategy_impl: WrappingLayoutStrategyImpl,
+    /// Uno's built-in GridView template uses a WrapPanel for auto-sized items.
+    pub(crate) grid_view_default: bool,
 }
 
 impl WrappingLayoutStrategy {
@@ -34,7 +36,15 @@ impl WrappingLayoutStrategy {
     pub fn new() -> Self {
         WrappingLayoutStrategy {
             layout_strategy_impl: WrappingLayoutStrategyImpl::new(),
+            grid_view_default: false,
         }
+    }
+
+    pub(crate) fn auto_grid_rows(&self) -> bool {
+        let layout = &self.layout_strategy_impl;
+        self.grid_view_default && !layout.needs_special_group()
+            && !layout.is_item_width_property_set() && !layout.is_item_height_property_set()
+            && layout.base.get_virtualization_direction() == Orientation::Vertical
     }
 
     /// `SetVirtualizationDirection` (`.h:135`).
@@ -109,6 +119,10 @@ impl LayoutStrategy for WrappingLayoutStrategy {
         window_constraint: RectF,
         final_size: SizeF,
     ) -> RectF {
+        if self.auto_grid_rows() && element_index >= 0 {
+            // The panel has already assigned row bounds, including each item's natural width.
+            return container_bounds;
+        }
         self.layout_strategy_impl.get_element_arrange_bounds(
             element_index,
             container_bounds,

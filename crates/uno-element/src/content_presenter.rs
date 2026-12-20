@@ -463,7 +463,7 @@ fn update_hosted_child(presenter: &DependencyObject) {
     UIElement::invalidate_measure(presenter);
 }
 
-fn content_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
+pub(crate) fn content_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = CONTENT_PRESENTER_VTABLE
         .base
         .and_then(|base| base.find_property_changed())

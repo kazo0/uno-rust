@@ -36,7 +36,7 @@ use uno_meta::tables::{
     PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS, PROP_ITEMSWRAPGRID_ORIENTATION, TYPE_ITEMSWRAPGRID,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
-use uno_types::{RectF, Thickness};
+use uno_types::{RectF, SizeF, Thickness};
 
 use crate::panel::{PANEL_VTABLE, panel_default_value, panel_for_each_child};
 use crate::ui_element::UIElement;
@@ -44,7 +44,7 @@ use crate::virtualization::layout_strategy_base::{GroupHeaderStrategy, Orientati
 use crate::virtualization::modern_collection_base_panel::{
     WINDOWS_DEFAULT_CACHE_LENGTH, create_modern_collection_base_panel,
     drain_modern_collection_base_panel_class_data, mcbp_arrange, mcbp_measure, put_cache_length_base,
-    set_group_header_placement, with_state,
+    set_bounds_for_element, set_group_header_placement, total_item_count, with_state,
 };
 use crate::virtualization::modern_collection_base_panel_viewport_management::cache_first_visible_element_before_orientation_change;
 use crate::virtualization::modern_collection_base_panel_window_management::{
@@ -61,7 +61,7 @@ pub(crate) static ITEMS_WRAP_GRID_VTABLE: ClassVTable = ClassVTable {
     default_value: Some(items_wrap_grid_default_value),
     drain_class_data: Some(drain_modern_collection_base_panel_class_data),
     for_each_child: Some(panel_for_each_child),
-    measure_override: Some(mcbp_measure),
+    measure_override: Some(items_wrap_grid_measure),
     arrange_override: Some(mcbp_arrange),
     ..ClassVTable::EMPTY
 };
@@ -77,7 +77,12 @@ const INDEX_PROPERTIES: [u32; 4] = [
 /// `ItemsWrapGrid()` + `Initialize` (`:24-40`): a wrapping strategy. `Orientation` defaults to
 /// `Vertical`, so the default virtualization direction is `Horizontal` (the strategy's default).
 fn create_items_wrap_grid(type_index: TypeIndex) -> Strong<DependencyObject> {
+    create_wrapping_panel(type_index, false)
+}
+
+fn create_wrapping_panel(type_index: TypeIndex, grid_view_default: bool) -> Strong<DependencyObject> {
     let mut wrapping = WrappingLayoutStrategy::new();
+    wrapping.grid_view_default = grid_view_default;
     wrapping.set_virtualization_direction(Orientation::Horizontal);
     create_modern_collection_base_panel(
         type_index,
@@ -85,6 +90,60 @@ fn create_items_wrap_grid(type_index: TypeIndex) -> Strong<DependencyObject> {
         Box::new(wrapping),
         INDEX_PROPERTIES,
     )
+}
+
+/// The built-in GridView in Uno uses WrapPanel (uno@2644c82a6f
+/// UI/Xaml/Controls/WrapPanel/WrapPanel.Layout.cs). Once the entire collection is
+/// realized, measure its auto-sized items against the available row width. Using the
+/// first label as a width constraint here clips wider labels at larger text scales.
+/// Explicit ItemsWrapGrid panels and virtualized windows retain the uniform WinUI cells.
+fn items_wrap_grid_measure(panel: &DependencyObject, available: SizeF) -> SizeF {
+    let uniform = mcbp_measure(panel, available);
+    if !ItemsWrapGrid::with_wrapping(panel, |strategy| strategy.auto_grid_rows()).unwrap_or(false) {
+        return uniform;
+    }
+    let count = total_item_count(panel);
+    let Some(Some(items)) = with_state(panel, |state| {
+        let containers = &state.container_manager;
+        if count <= 0 || containers.get_valid_container_count() != count {
+            return None;
+        }
+        (0..count).map(|index| containers.get_container_at_item_index(index)).collect::<Option<Vec<_>>>()
+    }) else {
+        return uniform;
+    };
+    let max_columns = match panel.get_value(PropertyIndex(PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS)) {
+        Value::I32(n) if n > 0 => n as usize,
+        _ => usize::MAX,
+    };
+    let mut extent = SizeF::default();
+    let mut start = 0;
+    while start < items.len() {
+        let mut end = start;
+        let mut width = 0.0;
+        let mut height = 0.0_f32;
+        while end < items.len() && end - start < max_columns {
+            UIElement::measure(&items[end], available);
+            let size = UIElement::desired_size(&items[end]);
+            if end > start && width + size.width > available.width {
+                break;
+            }
+            width += size.width;
+            height = height.max(size.height);
+            end += 1;
+        }
+        let mut x = 0.0;
+        for item in &items[start..end] {
+            let width = UIElement::desired_size(item).width;
+            set_bounds_for_element(panel, item, RectF { x, y: extent.height, width, height });
+            x += width;
+        }
+        extent.width = extent.width.max(width);
+        extent.height += height;
+        start = end;
+    }
+    with_state(panel, |state| state.estimated_size = extent);
+    extent
 }
 
 fn items_wrap_grid_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
@@ -230,6 +289,10 @@ impl ItemsWrapGrid {
     /// Creates an ItemsWrapGrid.
     pub fn create() -> Strong<DependencyObject> {
         create_items_wrap_grid(TypeIndex(TYPE_ITEMSWRAPGRID))
+    }
+
+    pub(crate) fn for_grid_view() -> Strong<DependencyObject> {
+        create_wrapping_panel(TypeIndex(TYPE_ITEMSWRAPGRID), true)
     }
 
     /// `SetGroupHeaderStrategy` (`:299-310`): notifies the layout strategy.

@@ -110,7 +110,7 @@ use crate::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use crate::content_control::{
     CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child, content_control_validate_set,
 };
-use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
+use crate::control::{Control, ControlData, control_drain_class_data, control_measure, create_control_with, implementation_root};
 use crate::direct_manipulation::DmHandlerId;
 use crate::event_manager::add_handler_record;
 use crate::keyboard::KeyRoutedEventArgs;
@@ -135,6 +135,7 @@ pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(scroll_viewer_property_changed),
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(scroll_viewer_drain_class_data),
+    measure_override: Some(scroll_viewer_measure_override),
     on_apply_template: Some(scroll_viewer_on_apply_template),
     on_bring_into_view_requested: Some(scroll_viewer_on_bring_into_view_requested),
     on_create_automation_peer: Some(scroll_viewer_automation_peer::on_create_automation_peer),
@@ -383,6 +384,34 @@ fn scroll_viewer_property_changed(object: &DependencyObject, change: &PropertyCh
     }
 }
 
+/// The ScrollViewer's `ItemsPresenter` when its template did not apply (the port's no-theme
+/// environment: WinUI's generic.xaml always styles the ScrollViewer, whose
+/// `ScrollContentPresenter` would host the content). Without this fallback the ListView/
+/// GridView default templates' `ItemsPresenter` would never measure and containers would never
+/// generate.
+fn templateless_items_presenter(scroll_viewer: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    if implementation_root(scroll_viewer).is_some() || presenter(scroll_viewer).is_some() {
+        return None;
+    }
+    match scroll_viewer.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+        // Only the generated ItemsPresenter needs this fallback. Measuring arbitrary
+        // content here changes focus navigation in a template-less ScrollViewer.
+        Value::Object(content) if content.type_index() == TypeIndex(uno_meta::tables::TYPE_ITEMSPRESENTER) => {
+            Some(content)
+        }
+        _ => None,
+    }
+}
+
+/// `Control.MeasureOverride` with the template-less content fallback.
+fn scroll_viewer_measure_override(scroll_viewer: &DependencyObject, available: SizeF) -> SizeF {
+    if let Some(content) = templateless_items_presenter(scroll_viewer) {
+        UIElement::measure(&content, available);
+        return UIElement::desired_size(&content);
+    }
+    control_measure(scroll_viewer, available)
+}
+
 /// `OnApplyTemplate` (:924-974).
 fn scroll_viewer_on_apply_template(scroll_viewer: &Strong<DependencyObject>) {
     let presenter = Control::get_template_child(scroll_viewer, "ScrollContentPresenter")
@@ -487,6 +516,20 @@ fn update_computed_scrollability(scroll_viewer: &DependencyObject, vertical: boo
 /// `ArrangeOverride` (through `AnchoringArrangeOverride`) then `AfterArrange` (:651-672): the
 /// dimension properties follow each arrange, unless the anchoring pass already synced them.
 fn scroll_viewer_arrange(scroll_viewer: &DependencyObject, final_rect: RectF) -> SizeF {
+    if let Some(content) = templateless_items_presenter(scroll_viewer) {
+        UIElement::arrange(
+            &content,
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                width: final_rect.width,
+                height: final_rect.height,
+            },
+        );
+        let size = SizeF { width: final_rect.width, height: final_rect.height };
+        update_dimension_properties(scroll_viewer, size);
+        return size;
+    }
     let size = scroll_viewer_anchoring::anchoring_arrange_override(scroll_viewer, final_rect, |sv, rect| {
         CONTENT_CONTROL_VTABLE
             .find_arrange_override()

@@ -444,6 +444,12 @@ fn from_argb(argb: u32) -> Color {
     Color { a, r, g, b }
 }
 
+/// The framework's built-in generic.xaml `x:Double` theme resources the Fluent corpus refers to
+/// but does not define (winui@14364e6c `src/dxaml/xcp/dxaml/themes/generic.xaml` :110-111 and
+/// the matching theme-dictionary rows: the `GridViewItem` container minimums).
+const BUILT_IN_GENERIC_DOUBLES: [(&str, f64); 2] =
+    [("GridViewItemMinWidth", 44.0), ("GridViewItemMinHeight", 44.0)];
+
 /// The last step of resource lookup (Uno's system-dictionary fallback): a built-in system color
 /// for `key` under `theme`/`high_contrast`, after every app dictionary missed. An installed
 /// provider's [`SystemSettingsProvider::system_color`] wins over the built-in table; a provider
@@ -462,6 +468,9 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
     }
     if key.starts_with("SystemControl") || key == "DefaultTextForegroundThemeBrush" {
         return built_in_system_brush(key, theme, high_contrast);
+    }
+    if let Some((_, value)) = BUILT_IN_GENERIC_DOUBLES.iter().find(|(name, _)| *name == key) {
+        return Some(Value::F64(*value));
     }
     let (name, dark, contrast, light) = BUILT_IN_SYSTEM_COLORS
         .iter()

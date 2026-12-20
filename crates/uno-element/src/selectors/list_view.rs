@@ -20,7 +20,9 @@ use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::items_control::ItemsControl;
 use crate::items_panel_template::ItemsPanelTemplate;
 use crate::selectors::list_view_automation_peer;
-use crate::selectors::list_view_base::{LIST_VIEW_BASE_VTABLE, create_list_view_base_derived};
+use crate::selectors::list_view_base::{
+    LIST_VIEW_BASE_VTABLE, create_list_view_base_derived, ensure_list_base_default_styles,
+};
 use crate::virtualization::items_stack_panel::ItemsStackPanel;
 
 pub(crate) static LIST_VIEW_VTABLE: ClassVTable = ClassVTable {
@@ -42,6 +44,7 @@ fn items_stack_panel_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObjec
 }
 
 fn create_list_view(type_index: TypeIndex) -> Strong<DependencyObject> {
+    ensure_list_base_default_styles();
     let control = create_list_view_base_derived(type_index, &LIST_VIEW_VTABLE);
     let panel = ItemsPanelTemplate::create(TemplateFactory::new(items_stack_panel_recipe));
     let _ = ItemsControl::set_items_panel(&control, Some(&panel));

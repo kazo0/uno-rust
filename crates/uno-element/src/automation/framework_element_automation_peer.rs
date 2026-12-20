@@ -224,6 +224,13 @@ fn peers_for(roots: Vec<Strong<DependencyObject>>) -> PeerList {
     peers
 }
 
+/// `FrameworkElementAutomationPeer::GetAutomationPeerChildren` (:259-300) over one element:
+/// the peer-or-descend walk from it. WinUI's `ListViewBaseAutomationPeer::GetChildrenCore`
+/// walks the header and footer containers through this helper.
+pub(crate) fn automation_peer_children(element: &Strong<DependencyObject>) -> PeerList {
+    peers_for(vec![element.clone()])
+}
+
 /// The SC5 window-root entry point: the peers reached from `root`'s public root visual by the
 /// `GetChildrenCore` peer-or-descend rule (RootVisual.cpp:218 orders the public root first),
 /// then `CUIElement::GetAPPopupChildren` (uielement.cpp:5169-5245): the peer of each open popup

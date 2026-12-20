@@ -1145,7 +1145,13 @@ fn custom_get_children_core(
     peer: &Strong<DependencyObject>,
 ) -> AutomationResult<Vec<Strong<DependencyObject>>> {
     CUSTOM_PEER_CHILDREN_CALLED.with(|called| called.set(true));
-    FrameworkElementAutomationPeer::get_children_core(peer)
+    // Uno calls base.GetChildrenCore(). Resolve the ListView peer override so the
+    // template's ScrollViewer does not replace the item peers in the result.
+    let base = ListViewAutomationPeer::class_vtable()
+        .overrides_chain::<AutomationPeerOverrides>()
+        .find_map(|overrides| overrides.get_children_core)
+        .expect("ListViewAutomationPeer.GetChildrenCore");
+    base(peer)
 }
 
 #[test]

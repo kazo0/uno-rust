@@ -454,3 +454,152 @@ impl ListViewBase {
         true
     }
 }
+
+// ---- the ListView/GridView default styles (generic.xaml) ---------------------------------------
+
+use uno_meta::tables::{
+    PROP_BORDER_BACKGROUND, PROP_CONTROL_TEMPLATE, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
+    PROP_BORDER_CHILD, PROP_CONTENTCONTROL_CONTENT, PROP_BORDER_CORNERRADIUS,
+    PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH,
+    PROP_CONTROL_BORDERTHICKNESS, PROP_CONTROL_CORNERRADIUS, PROP_CONTROL_PADDING,
+    PROP_CONTROL_TABNAVIGATION, PROP_ITEMSPRESENTER_FOOTER, PROP_ITEMSPRESENTER_FOOTERTEMPLATE,
+    PROP_ITEMSPRESENTER_FOOTERTRANSITIONS, PROP_ITEMSPRESENTER_HEADER,
+    PROP_ITEMSPRESENTER_HEADERTEMPLATE, PROP_ITEMSPRESENTER_HEADERTRANSITIONS,
+    PROP_ITEMSPRESENTER_PADDING, PROP_LISTVIEWBASE_FOOTER, PROP_LISTVIEWBASE_FOOTERTEMPLATE,
+    PROP_LISTVIEWBASE_FOOTERTRANSITIONS, PROP_LISTVIEWBASE_HEADER,
+    PROP_LISTVIEWBASE_HEADERTEMPLATE, PROP_LISTVIEWBASE_HEADERTRANSITIONS,
+    PROP_SCROLLVIEWER_BRINGINTOVIEWONFOCUSCHANGE, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_ISDEFERREDSCROLLINGENABLED,
+    PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+    PROP_SCROLLVIEWER_ZOOMMODE, PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
+    TYPE_LISTVIEW,
+};
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
+
+use crate::border::Border;
+use crate::control_template::ControlTemplate;
+use crate::framework_template::{TemplateContext, TemplateFactory};
+use crate::items_presenter::ItemsPresenter;
+use crate::scrolling::scroll_viewer::ScrollViewer;
+
+/// `ScrollBarVisibility.Disabled`/`Auto` (generic.xaml's ListView/GridView ScrollViewer
+/// setters); `ScrollMode.Disabled`/`Enabled`; `ZoomMode.Disabled`.
+const SCROLLBAR_DISABLED: i64 = 0;
+const SCROLLBAR_AUTO: i64 = 1;
+const SCROLLMODE_DISABLED: i64 = 0;
+const SCROLLMODE_ENABLED: i64 = 1;
+const ZOOMMODE_DISABLED: i64 = 0;
+
+/// The shared ListView/GridView template (generic.xaml:9285-9348, :9384-9410): a `Border` over
+/// a `ScrollViewer` (every `ScrollViewer.*` attached property template-bound) around the
+/// `ItemsPresenter`, which hosts the header, the items panel and the footer.
+fn list_base_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let border = Border::create();
+    for (target, source) in [
+        (PROP_BORDER_BACKGROUND, PROP_CONTROL_BACKGROUND),
+        (PROP_BORDER_BORDERBRUSH, PROP_CONTROL_BORDERBRUSH),
+        (PROP_BORDER_BORDERTHICKNESS, PROP_CONTROL_BORDERTHICKNESS),
+        (PROP_BORDER_CORNERRADIUS, PROP_CONTROL_CORNERRADIUS),
+    ] {
+        cx.template_bind(&border, PropertyIndex(target), PropertyIndex(source));
+    }
+
+    let scroll_viewer = ScrollViewer::create();
+    for property in [
+        PROP_CONTROL_TABNAVIGATION,
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+        PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+        PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+        PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED,
+        PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
+        PROP_SCROLLVIEWER_ZOOMMODE,
+        PROP_SCROLLVIEWER_ISDEFERREDSCROLLINGENABLED,
+        PROP_SCROLLVIEWER_BRINGINTOVIEWONFOCUSCHANGE,
+    ] {
+        cx.template_bind(&scroll_viewer, PropertyIndex(property), PropertyIndex(property));
+    }
+
+    let presenter = ItemsPresenter::create();
+    for (target, source) in [
+        (PROP_ITEMSPRESENTER_HEADER, PROP_LISTVIEWBASE_HEADER),
+        (PROP_ITEMSPRESENTER_HEADERTEMPLATE, PROP_LISTVIEWBASE_HEADERTEMPLATE),
+        (PROP_ITEMSPRESENTER_HEADERTRANSITIONS, PROP_LISTVIEWBASE_HEADERTRANSITIONS),
+        (PROP_ITEMSPRESENTER_FOOTER, PROP_LISTVIEWBASE_FOOTER),
+        (PROP_ITEMSPRESENTER_FOOTERTEMPLATE, PROP_LISTVIEWBASE_FOOTERTEMPLATE),
+        (PROP_ITEMSPRESENTER_FOOTERTRANSITIONS, PROP_LISTVIEWBASE_FOOTERTRANSITIONS),
+        (PROP_ITEMSPRESENTER_PADDING, PROP_CONTROL_PADDING),
+    ] {
+        cx.template_bind(&presenter, PropertyIndex(target), PropertyIndex(source));
+    }
+
+    let _ = scroll_viewer.set_value(
+        PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+        Value::Object(presenter),
+    );
+    let _ = border.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(scroll_viewer));
+    border
+}
+
+/// Builds and registers the generic.xaml default style of `target` (`ListView` :9261-9350 or
+/// `GridView` :9349-9412) in the framework generic dictionary, once per thread. The
+/// `ItemContainerTransitions` setters (AddDelete/ContentTheme/Reorder/Entrance) are Phase 9
+/// animation types and are not set yet.
+fn register_list_base_default_style(target: TypeIndex, padding: Option<(f64, f64, f64, f64)>) {
+    let style = Style::create_for_target(target);
+    let template = ControlTemplate::create_for_target(target, TemplateFactory::new(list_base_template));
+    let setters = Style::setters(&style);
+    let setters_add = |property: u32, value: Value| {
+        let setter = Setter::create_with(PropertyIndex(property), value);
+        let _ = SetterBaseCollection::add(&setters, &setter);
+    };
+    setters_add(PROP_UIELEMENT_ISTABSTOP, Value::Bool(false));
+    // `KeyboardNavigationMode.Once`.
+    setters_add(PROP_CONTROL_TABNAVIGATION, Value::Enum(2));
+    for (property, value) in [
+        (PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, SCROLLBAR_DISABLED),
+        (PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, SCROLLBAR_AUTO),
+        (PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, SCROLLMODE_DISABLED),
+        (PROP_SCROLLVIEWER_VERTICALSCROLLMODE, SCROLLMODE_ENABLED),
+        (PROP_SCROLLVIEWER_ZOOMMODE, ZOOMMODE_DISABLED),
+    ] {
+        setters_add(property, Value::Enum(value));
+    }
+    setters_add(PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, Value::Bool(false));
+    setters_add(PROP_SCROLLVIEWER_ISVERTICALRAILENABLED, Value::Bool(true));
+    setters_add(PROP_SCROLLVIEWER_ISDEFERREDSCROLLINGENABLED, Value::Bool(false));
+    setters_add(PROP_SCROLLVIEWER_BRINGINTOVIEWONFOCUSCHANGE, Value::Bool(true));
+    setters_add(PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, Value::Bool(true));
+    if let Some((left, top, right, bottom)) = padding {
+        setters_add(
+            PROP_CONTROL_PADDING,
+            Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness {
+                left,
+                top,
+                right,
+                bottom,
+            })),
+        );
+    }
+    setters_add(PROP_CONTROL_TEMPLATE, Value::Object(template));
+    ResourceDictionary::insert(
+        &uno_styling::framework_generic(),
+        ResourceKey::type_key(target),
+        Value::Object(style),
+    );
+}
+
+thread_local! {
+    static LIST_BASE_STYLES_REGISTERED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Registers the generic.xaml `ListView` (:9261-9350) and `GridView` (:9349-9412) default
+/// styles in the framework generic dictionary, once per thread; called from both creators like
+/// the header containers' styles.
+pub(crate) fn ensure_list_base_default_styles() {
+    if !LIST_BASE_STYLES_REGISTERED.with(|flag| flag.replace(true)) {
+        register_list_base_default_style(TypeIndex(TYPE_LISTVIEW), None);
+        register_list_base_default_style(TypeIndex(TYPE_GRIDVIEW), Some((0.0, 0.0, 0.0, 10.0)));
+    }
+}
