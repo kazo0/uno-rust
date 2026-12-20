@@ -44,6 +44,7 @@ pub type AutomationPropertyId = u8;
 /// `AutomationPropertiesEnum` values the Phase 7 peers raise.
 pub mod automation_property {
     use super::AutomationPropertyId;
+    pub const ITEM_STATUS: AutomationPropertyId = 8;
     pub const NAME: AutomationPropertyId = 12;
     pub const IS_ENABLED: AutomationPropertyId = 17;
     pub const IS_OFFSCREEN: AutomationPropertyId = 19;

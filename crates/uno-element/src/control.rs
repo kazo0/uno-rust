@@ -40,7 +40,7 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
+    PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
     PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
 };
 use uno_props::events::RoutedEventArgs;
@@ -259,6 +259,15 @@ fn control_property_changed(object: &DependencyObject, change: &PropertyChange) 
     }
     // `CControl` template-binding subscriptions follow their source properties.
     template_binding_expression::on_source_changed(object, change);
+    // Uno `Control.OnIsEnabledChanged` (Control.cs:133-136): the cached peer re-reads its
+    // automatic properties, raising `IsEnabled` when the coerced value changed (WinUI raises it
+    // from the layout pass's `RaiseAutomaticPropertyChanges`).
+    if change.property == PropertyIndex(PROP_CONTROL_ISENABLED)
+        && let Some(control) = uno_base::Weak::from_ref(object).upgrade()
+        && let Some(peer) = crate::automation::framework_element_automation_peer::cached_automation_peer(&control)
+    {
+        crate::automation::AutomationPeer::raise_automatic_property_changes(&peer, true);
+    }
     if change.property == PropertyIndex(PROP_CONTROL_TEMPLATE) {
         remove_template_child(object);
         UIElement::invalidate_measure(object);

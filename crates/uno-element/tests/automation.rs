@@ -1507,3 +1507,67 @@ fn when_raise_structure_changed_event_then_listener_gets_structure_changed() {
         "exactly one structure change, with the peer, the change type and the child"
     );
 }
+
+// Ported from uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AutomationPeer_AutomaticProperties.cs
+
+#[test]
+fn when_peer_created_while_owner_disabled_then_reenabling_raises_is_enabled() {
+    use recording_sink::{P, Record};
+    use uno_element::automation::automation_event_sink::{self as sink, automation_property};
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED};
+
+    let root = window();
+    let button = Button::create();
+    button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("Export".into())).expect("Content");
+    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    root.set_content(&button);
+    root.layout().expect("layout");
+
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("peer");
+
+    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true)).expect("IsEnabled");
+
+    let records = recording_sink::take();
+    assert!(
+        records.contains(&Record::Property(P(peer.clone()), automation_property::IS_ENABLED, Value::Bool(false), Value::Bool(true))),
+        "A peer created while its owner is disabled must report the owner being re-enabled: {records:?}"
+    );
+    sink::unregister_automation_event_sink(id);
+}
+
+/// No `IsEnabled` property change is raised when the owner's coerced value does not change
+/// (`RaiseAutomaticPropertyChanges` compares with the last value seen).
+#[test]
+fn is_enabled_raise_only_on_coerced_change() {
+    use recording_sink::Record;
+    use uno_element::automation::automation_event_sink::{self as sink, automation_property};
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED};
+
+    let root = window();
+    let host = ContentControl::create();
+    let button = Button::create();
+    host.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Object(button.clone())).expect("Content");
+    host.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    root.set_content(&host);
+    root.layout().expect("layout");
+
+    let id = sink::register_automation_event_sink(&recording_sink::SINK, recording_sink::LISTEN_ALL);
+    let _peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("peer");
+    let is_enabled_raises = |records: &[Record]| {
+        records
+            .iter()
+            .filter(|r| matches!(r, Record::Property(_, p, ..) if *p == automation_property::IS_ENABLED))
+            .count()
+    };
+
+    // The parent holds the button disabled: setting its own value changes nothing.
+    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    button.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true)).expect("IsEnabled");
+    assert_eq!(is_enabled_raises(&recording_sink::take()), 0);
+
+    // The parent re-enabling it is one coerced change.
+    host.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true)).expect("IsEnabled");
+    assert_eq!(is_enabled_raises(&recording_sink::take()), 1);
+    sink::unregister_automation_event_sink(id);
+}
