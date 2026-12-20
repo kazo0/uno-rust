@@ -378,6 +378,31 @@ fn overlapping_siblings_later_is_first() {
     assert!(hits[1].ptr_eq(&earlier), "the earlier sibling follows");
 }
 
+/// A ScrollContentPresenter takes the pointer anywhere in its viewport, even with no
+/// background (Uno `ScrollContentPresenter.HitTest`, ScrollContentPresenter.Managed.cs:234-237),
+/// but only inside its bounds: Uno calls `HitTest` only for points inside the element, so a
+/// point above a later presenter reaches the earlier sibling (08-39 H2).
+#[test]
+fn scroll_content_presenter_not_hit_outside_bounds() {
+    let root = window(100.0, 100.0);
+    let stack = StackPanel::create();
+    let above = border_with_background();
+    support::set_f64(&above, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    let presenter = uno_element::ScrollContentPresenter::create();
+    support::set_f64(&presenter, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    support::append_child(&stack, &above);
+    support::append_child(&stack, &presenter);
+    root.set_content(&stack);
+    root.layout().expect("layout");
+
+    let outside = hits_at(&root, 50.0, 25.0);
+    assert!(!contains(&outside, &presenter), "a point above the presenter misses it");
+    assert!(outside[0].ptr_eq(&above), "the element under the point is hit");
+
+    let inside = hits_at(&root, 50.0, 75.0);
+    assert!(inside[0].ptr_eq(&presenter), "empty viewport space hits the presenter");
+}
+
 /// Canvas.ZIndex raises the earlier sibling above the later one (GetChildrenInRenderOrder).
 #[test]
 fn z_index_raises_earlier_sibling() {

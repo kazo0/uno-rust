@@ -77,11 +77,15 @@ pub(crate) struct ScrollState {
 }
 
 
-/// `ScrollContentPresenter.HitTest` (ScrollContentPresenter.Managed.cs:234-237): always true,
-/// so the presenter receives pointer events even when neither it nor its content has a
-/// background (a touch drag must still scroll).
-fn scroll_content_presenter_hit_test_local(_element: &DependencyObject, _point: uno_types::PointF) -> bool {
-    true
+/// `ScrollContentPresenter.HitTest` (ScrollContentPresenter.Managed.cs:234-237): true anywhere
+/// in the viewport, so the presenter receives pointer events even when neither it nor its
+/// content has a background (a touch drag must still scroll). Uno only calls `HitTest` for
+/// points inside the element's bounds (and WinUI's `HitTestLocalInternal` tests the element's
+/// own bounds), so the hit is limited to the render bounds `(0, 0, RenderSize)`: a point above
+/// a TextBox's inner presenter must not land in that TextBox (08-39 H2).
+fn scroll_content_presenter_hit_test_local(element: &DependencyObject, point: uno_types::PointF) -> bool {
+    let size = UIElement::render_size(element);
+    point.x >= 0.0 && point.y >= 0.0 && point.x < size.width && point.y < size.height
 }
 
 /// The presenter's viewport for the effective-viewport walk and BringIntoView
