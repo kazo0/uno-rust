@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Windows.ApplicationModel.Resources;
 using Windows.Foundation;
 using Windows.UI;
+using Windows.UI.Input.Preview.Injection;
 
 namespace UnoCapture.Scenes;
 
@@ -15,8 +16,7 @@ namespace UnoCapture.Scenes;
 /// The catalog golden scene (A11Y-02, RESEARCH Pattern 5): loads the same
 /// <c>apps/catalog/pages/&lt;Page&gt;.xaml</c> file the Rust catalog embeds, under Uno's headless
 /// host and Fluent theme, with the requested theme, text scale and state. The page is the single
-/// XAML source (D-01); transient states come from <c>VisualStateManager.GoToState</c> as a
-/// reference-rendering device only (D-03) — the page itself has no state-override mode.
+/// XAML source (D-01). State sheets use the same mouse input as the Rust driver (D-03).
 /// </summary>
 public sealed class CatalogScene : ElementSceneBase
 {
@@ -51,6 +51,25 @@ public sealed class CatalogScene : ElementSceneBase
 
 		var xamlPath = Path.Combine(Program.Repo, "apps", "catalog", "pages", Program.Page + ".xaml");
 		var page = (FrameworkElement)XamlReader.Load(File.ReadAllText(xamlPath));
+		if (Program.Page == "Toggles")
+		{
+			// Disabled animates the outer border's brush colors. Give the control its own
+			// instances so the animation cannot recolor unrelated shapes sharing these aliases.
+			var disabled = Named<ToggleSwitch>(page, "SwitchDisabled");
+			foreach (var key in new[] { "ToggleSwitchStrokeOff", "ToggleSwitchFillOff" })
+			{
+				var brush = (SolidColorBrush)Application.Current.Resources[key];
+				disabled.Resources[key] = new SolidColorBrush(brush.Color) { Opacity = brush.Opacity };
+			}
+		}
+		if (Program.Page == "NavigationView")
+		{
+			var top = Named<NavigationView>(page, "NavTop");
+			// Defer the XAML selection until the top presenter can supply its indicator to
+			// NavigationView.FindSelectionIndicator. Reselecting an already active item is a no-op.
+			_topSelection = top.MenuItems.OfType<NavigationViewItem>().Single(item => item.IsSelected);
+			_topSelection.IsSelected = false;
+		}
 		if (Program.Page == "Lists")
 		{
 			var source = (CollectionViewSource)page.Resources["GroupedSource"];
@@ -102,17 +121,62 @@ public sealed class CatalogScene : ElementSceneBase
 
 	/// <summary>The loaded page, kept for the sidecar diagnostics written after the snapshot.</summary>
 	private FrameworkElement? _page;
+	private NavigationViewItem? _topSelection;
 	private int _animatedIconFallbacks;
 	private int _settledStoryboards;
 
 	protected override void OnLaidOut(UIElement root)
 	{
 		_page = (FrameworkElement)root;
+		if (_topSelection is { } selected)
+		{
+			selected.IsSelected = true;
+		}
+		if (Program.TextScale > 1 && Program.Page == "CommandsLayout")
+		{
+			// WinUI AppBar::MeasureOverride grows a closed right-label bar to its content height.
+			var bar = Named<CommandBar>(_page, "SampleCommandBar");
+			bar.MinHeight = Math.Max(bar.MinHeight, ((FrameworkElement)VisualTreeHelper.GetChild(bar, 0)).DesiredSize.Height);
+		}
+		if (Program.TextScale > 1 && Program.Page == "TextInput")
+		{
+			// Uno scales only the primary run. Scale the password's fallback-only run once,
+			// leaving the PasswordBox header and the rest of the page on automatic scaling.
+			var password = Named<PasswordBox>(_page, "PasswordFilled");
+			var dots = new string(password.PasswordChar[0], password.Password.Length);
+			var mask = Tree(password).OfType<TextBlock>().Single(t => t.Text == dots);
+			var scale = typeof(Application).Assembly.GetType("Uno.UI.Xaml.Core.TextScaleHelper", throwOnError: true)!;
+			mask.IsTextScaleFactorEnabled = false;
+			mask.FontSize = (double)scale.GetMethod("GetScaledFontSize", BindingFlags.NonPublic | BindingFlags.Static)!
+				.Invoke(null, [mask.FontSize, (double)Program.TextScale, true])!;
+		}
 		ApplyState(root);
 	}
 
 	protected override async Task BeforeSnapshot(UIElement root)
 	{
+		if (Program.Page == "NavigationView")
+		{
+			var left = Named<NavigationView>((FrameworkElement)root, "NavLeftCompact");
+			var split = Tree(left).OfType<SplitView>().Single();
+			var pane = Tree(split).OfType<FrameworkElement>().Single(f => f.Name == "PaneRoot");
+			// Apply ClosedCompactLeft's column and clip directly. The bound GridLength and
+			// translated RectangleGeometry are lost on the managed Skia path at the pin.
+			var grid = (Grid)VisualTreeHelper.GetParent(pane);
+			var column = grid.ColumnDefinitions[0];
+			column.MinWidth = column.MaxWidth = split.CompactPaneLength;
+			pane.Clip = new RectangleGeometry { Rect = new Rect(0, 0, split.CompactPaneLength, pane.ActualHeight) };
+		}
+		if (Program.Page == "RangeProgress")
+		{
+			// These v2 players are outside the pixel comparison but still part of the PNG.
+			// Finish the determinate play and stop the repeating one at its first frame.
+			foreach (var ring in Tree(root).OfType<ProgressRing>())
+			{
+				var player = Tree(ring).OfType<AnimatedVisualPlayer>().Single();
+				player.SetProgress(ring.IsIndeterminate ? 0 : (ring.Value - ring.Minimum) / (ring.Maximum - ring.Minimum));
+			}
+		}
 		foreach (var icon in Tree(root).OfType<AnimatedIcon>().ToArray())
 		{
 			icon.Source = null;
@@ -139,20 +203,59 @@ public sealed class CatalogScene : ElementSceneBase
 		root.UpdateLayout();
 		await WaitForDispatcherIdle();
 		await WaitForRenderedFrame(TimeSpan.FromSeconds(2));
+		if (Program.Page == "TextInput")
+		{
+			// Restart the visible blink phase without changing the insertion point established
+			// by activation or the click. The Rust driver is inside its first 530 ms phase.
+			var box = Named<TextBox>((FrameworkElement)root, Program.State == "focused" ? "TextFilled" : "TextEmpty");
+			if (box.FocusState == FocusState.Unfocused)
+			{
+				throw new InvalidOperationException($"Expected focus on {box.Name}");
+			}
+			box.Select(box.SelectionStart, box.SelectionLength);
+		}
 	}
 
 	private void Settle(Storyboard storyboard)
 	{
 		if (storyboard.RepeatBehavior.Type == RepeatBehaviorType.Forever)
 		{
-			storyboard.Pause();
-			storyboard.SeekAlignedToLastTick(TimeSpan.Zero);
+			SampleIndeterminateProgress(storyboard);
 		}
 		else
 		{
 			storyboard.SkipToFill();
 		}
 		_settledStoryboards++;
+	}
+
+	// The only forever storyboard in this matrix is ProgressBar.xaml's pair of translations.
+	// Uno CPU SeekAlignedToLastTick reads the previous AnimatedValue without evaluating the
+	// requested time. Sample the actual bound frames with Uno's easing at the last frame
+	// in HeadlessHost.pump_frames (30 frames per input, 1 ms per input, render before advance).
+	private void SampleIndeterminateProgress(Storyboard storyboard)
+	{
+		var bar = Named<ProgressBar>(_page!, "ProgressIndeterminate");
+		var inputs = Program.State == "normal" ? 1 : 2;
+		var elapsed = (30 * inputs - 1) * 16_666_667d / 1e9 + inputs * 0.001;
+		var getEasing = typeof(DoubleKeyFrame).GetMethod("GetEasingFunction", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		storyboard.Stop();
+		foreach (DoubleAnimationUsingKeyFrames animation in storyboard.Children)
+		{
+			var name = Storyboard.GetTargetName(animation);
+			if (!Storyboard.GetTargetProperty(animation).Contains(nameof(CompositeTransform.TranslateX), StringComparison.Ordinal))
+			{
+				throw new InvalidOperationException($"Unexpected repeating animation on {name}");
+			}
+			var indicator = Tree(bar).OfType<FrameworkElement>().Single(e => e.Name == name);
+			var frames = animation.KeyFrames;
+			var previous = frames.Last(f => f.KeyTime.TimeSpan.TotalSeconds <= elapsed);
+			var next = frames.First(f => f.KeyTime.TimeSpan.TotalSeconds > elapsed);
+			var start = previous.KeyTime.TimeSpan.TotalSeconds;
+			var easing = (IEasingFunction)getEasing.Invoke(next, null)!;
+			((CompositeTransform)indicator.RenderTransform).TranslateX =
+				easing.Ease(elapsed - start, previous.Value, next.Value, next.KeyTime.TimeSpan.TotalSeconds - start);
+		}
 	}
 
 	protected override void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx)
@@ -281,6 +384,11 @@ public sealed class CatalogScene : ElementSceneBase
 		};
 	}
 
+	private sealed class FluentStyles(ResourceDictionary resources) : Uno.UI.IXamlResourceDictionaryProvider
+	{
+		public ResourceDictionary GetResourceDictionary() => resources;
+	}
+
 	/// <summary>
 	/// <c>App.xaml</c>'s <c>&lt;XamlControlsResources/&gt;</c>: registers the Fluent default styles
 	/// and merges the theme dictionaries into the application resources.
@@ -292,7 +400,10 @@ public sealed class CatalogScene : ElementSceneBase
 		{
 			return;
 		}
-		resources.MergedDictionaries.Add(new XamlControlsResources());
+		var fluent = new XamlControlsResources();
+		resources.MergedDictionaries.Add(fluent);
+		// A merged dictionary alone leaves explicitly styled buttons on Generic.xaml defaults.
+		Style.RegisterDefaultStyleForType(typeof(Button), new FluentStyles(fluent));
 		UseStackPanelForListBox(resources);
 	}
 
@@ -376,22 +487,17 @@ public sealed class CatalogScene : ElementSceneBase
 		];
 	}
 
-	/// <summary>
-	/// The state-sheet target per family: the page element and the VisualState the Rust candidate
-	/// drives through synthetic input (D-03). The oracle calls <c>GoToState</c> as a
-	/// reference-rendering device only; the page has no state-override mode.
-	/// </summary>
-	private static readonly Dictionary<(string Page, string State), (string Target, string Vsm)> StateTargets = new()
+	// Mirrors apps/catalog/tests/goldens_catalog.rs state_input.
+	private static readonly Dictionary<(string Page, string State), (string Target, bool Click)> StateTargets = new()
 	{
-		[("Buttons", "pointerover")] = ("DefaultButton", "PointerOver"),
-		[("Toggles", "checked")] = ("CheckUnchecked", "CheckedNormal"),
-		[("RangeProgress", "pointerover")] = ("SliderDefault", "PointerOver"),
-		[("TextInput", "focused")] = ("TextFilled", "Focused"),
-		[("Dropdowns", "pointerover")] = ("ComboSelected", "PointerOver"),
-		[("FlyoutsDialogs", "pointerover")] = ("FlyoutButton", "PointerOver"),
+		[("Buttons", "pointerover")] = ("DefaultButton", false),
+		[("Toggles", "checked")] = ("CheckUnchecked", true),
+		[("RangeProgress", "pointerover")] = ("SliderDefault", false),
+		[("TextInput", "focused")] = ("TextFilled", true),
+		[("Dropdowns", "pointerover")] = ("ComboSelected", false),
+		[("FlyoutsDialogs", "pointerover")] = ("FlyoutButton", false),
 	};
 
-	/// <summary>Drives a transient state for the state sheets (reference-rendering device only).</summary>
 	private static void ApplyState(UIElement root)
 	{
 		if (Program.State == "normal")
@@ -404,18 +510,27 @@ public sealed class CatalogScene : ElementSceneBase
 			throw new InvalidOperationException($"no state '{Program.State}' for catalog page '{Program.Page}'");
 		}
 
-		var element = ((FrameworkElement)root).FindName(target.Target) as UIElement
-			?? throw new InvalidOperationException($"catalog page '{Program.Page}' has no element '{target.Target}'");
-
-		if (element is not Control control)
+		var control = Named<Control>((FrameworkElement)root, target.Target);
+		var centre = control.TransformToVisual(null).TransformPoint(
+			new Point(control.RenderSize.Width / 2, control.RenderSize.Height / 2));
+		// A fresh injector starts at the origin and consumes relative integer DIPs.
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("No headless input target");
+		injector.InjectMouseInput([new InjectedInputMouseInfo
 		{
-			throw new InvalidOperationException($"state target '{target.Target}' is not a Control");
-		}
-
-		if (!VisualStateManager.GoToState(control, target.Vsm, false))
+			MouseOptions = InjectedInputMouseOptions.Move,
+			DeltaX = (int)Math.Round(centre.X),
+			DeltaY = (int)Math.Round(centre.Y),
+		}]);
+		if (target.Click)
 		{
-			throw new InvalidOperationException($"GoToState({target.Vsm}) on '{target.Target}' returned false");
+			injector.InjectMouseInput([
+				new InjectedInputMouseInfo { MouseOptions = InjectedInputMouseOptions.LeftDown },
+				new InjectedInputMouseInfo { MouseOptions = InjectedInputMouseOptions.LeftUp },
+			]);
+			if (control is CheckBox check && check.IsChecked != true)
+			{
+				throw new InvalidOperationException($"Mouse click did not check {target.Target}");
+			}
 		}
 	}
-
 }
