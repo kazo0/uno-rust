@@ -72,6 +72,13 @@ impl ElementHost {
             None => executable_dir()?,
         };
         install_package_root(&package_root)?;
+        if let Err(error) = uno_imaging::ms_appx::resolve_package_asset(uno_text::SYMBOLS_FONT, None) {
+            eprintln!(
+                "warning: missing symbol font {} in package root {}: {error}",
+                uno_text::SYMBOLS_FONT,
+                package_root.display()
+            );
+        }
         Ok(ElementHost {
             root: Rc::new(ContentRoot::new()),
             factory,

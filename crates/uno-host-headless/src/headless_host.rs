@@ -212,7 +212,8 @@ extern "C" fn fake_display_information(_ctx: *mut std::ffi::c_void, _window: u64
 }
 
 /// The default package root for goldens: the repository's test package (`tests/assets/package`).
-fn default_package_root() -> PathBuf {
+/// In-repo hosts, including the Win32 catalog, share this package and its symbol font.
+pub fn default_package_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/assets/package")
 }
 

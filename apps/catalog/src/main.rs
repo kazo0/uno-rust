@@ -3,8 +3,9 @@
 //!
 //! - `catalog --headless PATH [--scale S] [--page NAME] [--theme T] [--text-scale X]`: render one
 //!   page through the headless host and write a PNG.
-//! - `catalog [--page NAME] [--theme T] [--text-scale X] [--committed-fonts] [--gl]` (Windows):
-//!   open the Win32 window.
+//! - `catalog [--page NAME] [--theme T] [--text-scale X] [--committed-fonts] [--gl]`
+//!   `[--capture PATH] [--max-frames N]` (Windows): open the Win32 window, optionally
+//!   capture the last frame to PNG and exit after N presented frames.
 //!
 //! `--theme light|dark|highcontrast` and `--text-scale 100|150|200` go through the same
 //! `settings::apply` as the Settings page (D-04).
@@ -19,6 +20,8 @@ mod shell;
 #[derive(Default)]
 struct Options {
     headless: Option<String>,
+    capture: Option<std::path::PathBuf>,
+    max_frames: Option<u64>,
     scale: Option<f32>,
     page: Option<String>,
     settings: Option<settings::CatalogSettings>,
@@ -35,6 +38,14 @@ fn parse(args: &[String]) -> Result<Options, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--headless" => options.headless = Some(value(&mut args, arg)?.clone()),
+            "--capture" => options.capture = Some(value(&mut args, arg)?.into()),
+            "--max-frames" => {
+                let text = value(&mut args, arg)?;
+                let count = text
+                    .parse::<std::num::NonZeroU64>()
+                    .map_err(|_| format!("bad --max-frames value {text}"))?;
+                options.max_frames = Some(count.get());
+            }
             "--scale" => {
                 let text = value(&mut args, arg)?;
                 let scale: f32 = text.parse().map_err(|_| format!("bad --scale value {text}"))?;
@@ -65,6 +76,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--gl" => options.gl = true,
             other => return Err(format!("unknown flag {other}")),
         }
+    }
+    if options.headless.is_some() && (options.capture.is_some() || options.max_frames.is_some()) {
+        return Err("--capture and --max-frames require window mode".to_string());
     }
     Ok(options)
 }
@@ -118,7 +132,7 @@ mod window {
     pub fn run_window(options: &Options) -> Result<(), String> {
         let element_options = ElementHostOptions {
             committed_fonts: options.committed_fonts,
-            package_root: None,
+            package_root: Some(uno_host_headless::default_package_root()),
         };
         let (width, height) = shell::WINDOW;
         let config = HostConfig {
@@ -126,6 +140,8 @@ mod window {
             width: width as u32,
             height: height as u32,
             gl: options.gl,
+            capture_path: options.capture.clone(),
+            max_frames: options.max_frames,
             // ponytail: redraws every presented frame, as apps/hello does; switch to dirty-driven
             // frame requests when the core reports render invalidation to the host.
             continuous: true,

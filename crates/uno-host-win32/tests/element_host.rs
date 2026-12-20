@@ -29,7 +29,7 @@ fn scale_factor_change_relayouts_at_the_new_scale() {
     });
     let host = ElementHost::new(&ElementHostOptions {
         committed_fonts: true,
-        package_root: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package").into()),
+        package_root: Some(uno_host_headless::default_package_root()),
     })
     .expect("element host");
     host.set_content(Border::create()).expect("content");
@@ -78,7 +78,7 @@ fn resize_and_scale_events_through_input_update_the_root() {
     });
     let host = ElementHost::new(&ElementHostOptions {
         committed_fonts: true,
-        package_root: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package").into()),
+        package_root: Some(uno_host_headless::default_package_root()),
     })
     .expect("element host");
     host.set_content(Border::create()).expect("content");
