@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 20/21 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective)
+**Plans**: 21/21 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective)
 **UI hint**: yes
 
 Plans:
@@ -536,7 +536,7 @@ Plans:
 - [x] 08-20: Catalog golden pipeline - uno-capture catalog scenes, tiered matrix, candidates (A11Y-02; ROADMAP 08-10b)
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 08-21: Catalog accessibility pass, CI and Phase 8 tracker gate (A11Y-02, CTRL-02, CTRL-03; ROADMAP 08-10c; Desktop leg of TOOL-03, which closes in Phase 10)
+- [x] 08-21: Catalog accessibility pass, CI and Phase 8 tracker gate (A11Y-02, CTRL-02, CTRL-03; ROADMAP 08-10c; Desktop leg of TOOL-03, which closes in Phase 10)
 
 ### Phase 9: XAML Compiler and Theme Trimming
 **Goal**: The same markup compiles to Rust as a second backend over the loader's IR, the compiled catalog is image-identical to the loader catalog, and the theme links by use.
@@ -630,6 +630,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 20/21 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 21/21 | In Progress | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
