@@ -1,0 +1,149 @@
+[
+  {
+    "class": "UnitTestsApp.App",
+    "conditional": [
+      {
+        "column": 5,
+        "line": 14,
+        "prefix": "not_win",
+        "taken": true
+      },
+      {
+        "column": 5,
+        "line": 15,
+        "prefix": "not_win",
+        "taken": true
+      },
+      {
+        "column": 5,
+        "line": 16,
+        "prefix": "win",
+        "taken": false
+      },
+      {
+        "column": 5,
+        "line": 17,
+        "prefix": "win",
+        "taken": false
+      }
+    ],
+    "file": "App/App.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_LinkedPage",
+    "conditional": [],
+    "file": "App/Linked/Test_Dictionary_Linked.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.Subclassed_Dictionary",
+    "conditional": [],
+    "file": "App/Xaml/Subclassed_Dictionary.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.Test_Control",
+    "conditional": [],
+    "file": "App/Xaml/Test_Control.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_DictionaryPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_InnerPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Inner.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_IsolatedPage",
+    "conditional": [
+      {
+        "column": 2,
+        "line": 13,
+        "prefix": "win",
+        "taken": false
+      }
+    ],
+    "file": "App/Xaml/Test_Dictionary_Isolated.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_Isolated_2Page",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Isolated_2.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_ThemePage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Dictionary_Theme.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.App.Xaml.Test_Page",
+    "conditional": [
+      {
+        "column": 8,
+        "line": 100,
+        "prefix": "contract1Present",
+        "taken": true
+      },
+      {
+        "column": 8,
+        "line": 101,
+        "prefix": "contract1NotPresent",
+        "taken": false
+      },
+      {
+        "column": 8,
+        "line": 104,
+        "prefix": "contract9999Present",
+        "taken": false
+      },
+      {
+        "column": 8,
+        "line": 105,
+        "prefix": "contract9999NotPresent",
+        "taken": true
+      },
+      {
+        "column": 8,
+        "line": 108,
+        "prefix": "unittests",
+        "taken": true
+      }
+    ],
+    "file": "App/Xaml/Test_Page.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_StylesPage",
+    "conditional": [],
+    "file": "App/Xaml/Test_Styles.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_AbsPage",
+    "conditional": [],
+    "file": "Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  }
+]

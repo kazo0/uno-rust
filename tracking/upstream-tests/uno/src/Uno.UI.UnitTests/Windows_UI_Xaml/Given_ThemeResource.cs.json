@@ -49,7 +49,7 @@
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_System_ThemeResource_Light"
     },
     {

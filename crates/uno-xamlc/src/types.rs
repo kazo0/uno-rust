@@ -120,11 +120,14 @@ fn register_app_types() {
             let tag = required(prop, "type")?;
             let (kind, id) = property_type(&tag)
                 .ok_or_else(|| error(path, format!("unknown property type '{tag}'")))?;
-            let flags = if id != 0 && uno_xaml::type_registry::is_collection_type(TypeIndex(id)) {
+            let mut flags = if id != 0 && uno_xaml::type_registry::is_collection_type(TypeIndex(id)) {
                 PROP_FLAG_COLLECTION
             } else {
                 0
             };
+            if prop["attached"] == true {
+                flags |= PROP_FLAG_ATTACHED;
+            }
             let p = register_property(ty, &key, kind, id, flags).map_err(|e| error(path, e))?;
             output.push_str(&format!("        register_property(ty, {key:?}, {kind}, {id}, {flags}).expect(\"app property\");\n"));
             if !prop["default"].is_null() {

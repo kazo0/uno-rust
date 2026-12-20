@@ -1,0 +1,17 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					xmlns:win="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+	<ResourceDictionary.MergedDictionaries>
+		<ResourceDictionary Source="Test_Dictionary_Isolated_2.xaml" />
+	</ResourceDictionary.MergedDictionaries>
+	<SolidColorBrush x:Key="NotInAppResources"
+					 Color="Cyan" />
+	<Style TargetType="ProgressRing">
+		<Setter Property="Foreground"
+				Value="{StaticResource FerociousColorBrush}" />
+	</Style>
+	<win:SolidColorBrush x:Key="WinOnlyBrush"
+					 Color="WhiteSmoke" />
+</ResourceDictionary>
+
+<!-- uno@2644c82a6f src/Uno.UI.UnitTests/App/Xaml/Test_Dictionary_Isolated.xaml -->

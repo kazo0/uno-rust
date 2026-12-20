@@ -85,6 +85,8 @@ pub enum PlatformProfile {
     /// Skia desktop (Windows, macOS, Linux): the Phase 6 target.
     #[default]
     SkiaDesktop,
+    /// Desktop plus the IncludeXamlNamespaces item from Uno.UI.UnitTests.csproj.
+    UnitTests,
     /// The browser (Phase 10).
     WebAssembly,
 }
@@ -108,6 +110,16 @@ impl PlatformProfile {
                 "not_winappsdk",
                 "not_win",
             ],
+            PlatformProfile::UnitTests => &[
+                "not_android",
+                "not_ios",
+                "not_tvos",
+                "desktop",
+                "not_wasm",
+                "not_winappsdk",
+                "not_win",
+                "unittests",
+            ],
             PlatformProfile::WebAssembly => &[
                 "not_android",
                 "not_ios",
@@ -123,7 +135,7 @@ impl PlatformProfile {
     /// Uno's `ExcludeXamlNamespaces` for the target: prefixes always skipped.
     pub const fn excluded_prefixes(self) -> &'static [&'static str] {
         match self {
-            PlatformProfile::SkiaDesktop => &[
+            PlatformProfile::SkiaDesktop | PlatformProfile::UnitTests => &[
                 "android",
                 "ios",
                 "tvos",
