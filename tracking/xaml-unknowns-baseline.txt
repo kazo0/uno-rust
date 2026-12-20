@@ -25,8 +25,6 @@ Property ReplacementColor  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (
 Property SourceElement  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
 Type primitives:MonochromaticOverlayPresenter  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts
 Property Background  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of controls:ScrollView)
-Property Filter  # phase-7 CTRL-01 template converters (no plan names it; CTRL-01 is the first tier whose Fluent templates use it) (member of primitives:CornerRadiusFilterConverter)
-Type primitives:CornerRadiusFilterConverter  # phase-7 CTRL-01 template converters (no plan names it; CTRL-01 is the first tier whose Fluent templates use it)
 Property CornerRadius  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorSpectrum)
 Property Orientation  # deferred-v2 CTRL-05 ColorPicker (member of primitives:ColorPickerSlider)
 Property Opacity  # deferred-v2 REND-05 animated visuals (Lottie) (member of controls:AnimatedVisualPlayer)
@@ -35,7 +33,6 @@ Property ConversionKind  # phase-7 CTRL-01 template converters (no plan names it
 Type primitives:CornerRadiusToThicknessConverter  # phase-7 CTRL-01 template converters (no plan names it; CTRL-01 is the first tier whose Fluent templates use it)
 Property ItemsSource  # phase-7 LAYT-04 ItemsRepeater (07-10/07-30/07-31) (member of controls:ItemsRepeater)
 Type animatedvisuals:AnimatedChevronUpDownSmallVisualSource  # deferred-v2 REND-05 animated visuals (Lottie)
-Property Scale  # phase-7 CTRL-01 template converters (no plan names it; CTRL-01 is the first tier whose Fluent templates use it) (member of primitives:CornerRadiusFilterConverter)
 Type DesktopAcrylicBackdrop  # deferred-v2 REND-04 acrylic/backdrop brushes
 Property Glyph  # deferred-v2 CTRL-05 RatingControl (member of controls:RatingItemFontInfo)
 Property ItemTemplate  # phase-7 LAYT-04 ItemsRepeater (07-10/07-30/07-31) (member of controls:ItemsRepeater)
