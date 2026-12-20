@@ -358,25 +358,33 @@ pub(crate) fn instantiate(
 
 /// WinUI's template expansion sets the templated parent on every instantiated member. Walks the
 /// fresh tree iteratively (before any TemplateBinding pushes outside content into it).
+///
+/// The fresh tree under `root` is walked whole. A template-namescope member outside it is walked
+/// only when it was not marked yet: a deferred part realized after the template was applied
+/// must not descend through an existing `ContentPresenter` into the control's outside content.
 pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Strong<DependencyObject>) {
-    let mut stack = vec![root.clone()];
+    let mut stack = vec![(root.clone(), true)];
     // Named template members that are not visual children (a Grid's `ColumnDefinition`s, a
     // `VisualStateGroup`) are registered in the template namescope; walk them too.
-    stack.extend(namescope::template_scope_elements(owner));
-    while let Some(element) = stack.pop() {
-        if namescope::templated_parent(&element).is_none() {
+    stack.extend(namescope::template_scope_elements(owner).into_iter().map(|element| (element, false)));
+    while let Some((element, fresh)) = stack.pop() {
+        let unmarked = namescope::templated_parent(&element).is_none();
+        if unmarked {
             namescope::set_templated_parent(&element, owner);
             // A `RelativeSource TemplatedParent` binding attached while the template was built
             // found no parent yet; resolve it now.
             uno_binding::resolve_templated_parent_bindings(&element);
         }
-        stack.extend(crate::live_tree::children_of(&element));
+        if !fresh && !unmarked {
+            continue;
+        }
+        stack.extend(crate::live_tree::children_of(&element).into_iter().map(|child| (child, fresh)));
         // A closed `Popup`'s child is not in the live tree yet, but its template members still
         // belong to the owning control (`ItemsPresenter` inside the ComboBox dropdown).
         if crate::popup::is_popup(&element)
             && let Some(child) = crate::popup::popup_child(&element)
         {
-            stack.push(child);
+            stack.push((child, fresh));
         }
     }
 }

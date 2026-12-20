@@ -264,6 +264,38 @@ fn conditionally_get_template_part_leaves_a_hidden_deferred_part_unrealized() {
     assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
 }
 
+/// The lazy-part template plus a named `Host` Border that later shows outside content.
+fn lazy_part_and_host_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let panel = lazy_part_template_root(cx);
+    let host = Border::create();
+    cx.register_name("Host", &host).expect("register Host");
+    add(&panel, &host);
+    panel
+}
+
+/// Realizing a part after the template was applied marks only the realized members: outside
+/// content an existing template member shows (a ContentPresenter's content, here a `Host`
+/// Border's child) does not become a template member (the catalog SplitView `HCPaneBorder` case).
+#[test]
+fn realizing_a_part_late_does_not_adopt_outside_content() {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_and_host_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    let host = Control::get_template_child(&control, "Host").expect("Host");
+    let outside = Border::create();
+    Border::set_child(&host, Some(&outside)).expect("Child");
+
+    let part = Control::get_template_child(&control, "Part").expect("Part");
+    assert!(uno_props::namescope::templated_parent(&part).is_some_and(|owner| owner.ptr_eq(&control)));
+    assert!(uno_props::namescope::templated_parent(&outside).is_none(), "outside content stays outside");
+}
+
 // --- Visual states realize deferred targets (G1, 08-23) ------------------------------------
 
 /// A `To` opacity animation on `target_name`, as the Fluent Disabled storyboards write them.
