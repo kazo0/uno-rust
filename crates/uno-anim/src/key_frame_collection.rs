@@ -7,6 +7,7 @@
 //!   winui@14364e6c src/dxaml/xcp/components/animation/DoubleAnimationUsingKeyFrames.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/animation/ColorAnimationUsingKeyFrames.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/animation/ObjectAnimationUsingKeyFrames.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/ValueBuffer.cpp (RepackageValue_String)
 //!   winui@14364e6c src/dxaml/xcp/core/animation/animation.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Animation/KeyFrameOrdering.cs
 //! Implements: Microsoft.UI.Xaml.Media.Animation.DoubleKeyFrameCollection
@@ -402,7 +403,7 @@ fn color_to_brush(object: &DependencyObject, value: Value, property: PropertyInd
 
 /// `DiscreteObjectKeyFrame.Value` is an `object` property, so a runtime-loaded `Value="Visible"`
 /// arrives as a string (WinUI's XAML compiler emits the typed enum for the target property).
-/// Coerce a string to the target property's enum or scalar (`(Grid.Row)` `Value="0"` in the
+/// Coerce a string to the target property's brush, enum or scalar (`(Grid.Row)` `Value="0"` in the
 /// Fluent AppBarButton `LabelOnRight` state) at write time; any other value is unchanged.
 fn coerce_object_value(value: Value, property: PropertyIndex) -> Value {
     use uno_meta::tables::{VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64};
@@ -414,6 +415,13 @@ fn coerce_object_value(value: Value, property: PropertyIndex) -> Value {
     };
     let text = text.trim();
     let scalar = match info.value_kind() {
+        // ValueBuffer::RepackageValue_String calls the target type's constructor. Pass the
+        // parsed color through color_to_brush so a held frame reuses its animated brush.
+        VALUE_KIND_OBJECT if matches!(info.value_type(), TYPE_BRUSH | TYPE_SOLIDCOLORBRUSH) => {
+            return uno_types::color_from_string(text)
+                .map(|color| Value::Struct(uno_props::StructValue::Color(color)))
+                .unwrap_or(value);
+        }
         VALUE_KIND_I32 => text.parse().ok().map(Value::I32),
         VALUE_KIND_I64 => text.parse().ok().map(Value::I64),
         VALUE_KIND_F64 | VALUE_KIND_F32 => text.parse().ok().map(Value::F64),

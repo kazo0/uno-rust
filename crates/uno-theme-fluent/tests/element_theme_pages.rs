@@ -8,13 +8,18 @@
 mod support;
 
 use uno_base::Strong;
-use uno_element::{Border, ContentControl, DataTemplate, FrameworkElement, VisualTreeHelper};
+use uno_element::{
+    Border, ContentControl, DataTemplate, FrameworkElement, Panel, UIElementCollection,
+    VisualStateManager, VisualTreeHelper,
+};
 use uno_host_headless::HeadlessHost;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
-    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_STYLE, PROP_SHAPE_FILL,
-    PROP_TEXTBLOCK_FOREGROUND,
+    PROP_BORDER_BACKGROUND, PROP_CONTENTPRESENTER_FOREGROUND, PROP_CONTROL_BACKGROUND,
+    PROP_CONTROL_FOREGROUND, PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_TAG,
+    PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL, PROP_TEXTBLOCK_FOREGROUND, TYPE_DEPENDENCYOBJECT,
+    VALUE_KIND_OBJECT,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Theme, Value};
 use uno_styling::application::{
@@ -140,7 +145,7 @@ fn add_child(host: &mut HeadlessHost, parent: &DependencyObject) -> Strong<Depen
     child
 }
 
-/// A DataTemplate creates its own namescope. Find the named Border in the live visual tree.
+/// Templates create their own namescopes. Find the named part in the live visual tree.
 fn descendant_named(root: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
     for index in 0..VisualTreeHelper::get_children_count(root) {
         let child = VisualTreeHelper::get_child(root, index as i32)?;
@@ -633,4 +638,622 @@ fn when_requested_theme_changes_at_runtime_text_block_foreground_updates() {
     let initial = foreground(&text);
     set_theme(&mut host, &root, DARK);
     assert_ne!(foreground(&text), initial);
+}
+
+fn apply_style(
+    host: &mut HeadlessHost,
+    element: &DependencyObject,
+    style: Strong<DependencyObject>,
+) {
+    element
+        .set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE),
+            Value::Object(style),
+        )
+        .unwrap();
+    host.run_until_idle().unwrap();
+}
+
+fn go_to_state(host: &mut HeadlessHost, control: &Strong<DependencyObject>, state: &str) {
+    assert!(
+        VisualStateManager::go_to_state(control, state, false),
+        "{state}"
+    );
+    host.run_until_idle().unwrap();
+}
+
+fn state_control(
+    xaml: &str,
+) -> (
+    HeadlessHost,
+    Strong<DependencyObject>,
+    Strong<DependencyObject>,
+) {
+    Application::set_requested_theme(APP_LIGHT).unwrap();
+    let panel = support::load(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="200" Height="200" RequestedTheme="Light"/>"#,
+    );
+    let (host, control) = support::load_page_wrapped(xaml, SIZE, |control| {
+        UIElementCollection::append(
+            &Panel::children(&panel).unwrap(),
+            Value::Object(control.clone()),
+        )
+        .unwrap();
+        panel.clone()
+    });
+    (host, panel, control)
+}
+
+#[test]
+fn when_setter_visual_state_entered_after_element_theme_change() {
+    let (mut host, root, control) = state_control(
+        r#"<ContentControl
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<ContentControl.Template>
+		<ControlTemplate TargetType="ContentControl">
+			<Grid>
+				<VisualStateManager.VisualStateGroups>
+					<VisualStateGroup x:Name="CommonStates">
+						<VisualState x:Name="Normal" />
+						<VisualState x:Name="PointerOver">
+							<VisualState.Setters>
+								<Setter Target="ContentText.Foreground" Value="{ThemeResource SystemControlHighlightAltBaseHighBrush}" />
+							</VisualState.Setters>
+						</VisualState>
+					</VisualStateGroup>
+				</VisualStateManager.VisualStateGroups>
+				<Grid x:Name="Root">
+					<TextBlock x:Name="ContentText" Text="Test Item" />
+				</Grid>
+			</Grid>
+		</ControlTemplate>
+	</ContentControl.Template>
+</ContentControl>"#,
+    );
+    set_theme(&mut host, &root, DARK);
+    assert_eq!(FrameworkElement::actual_theme(&control), DARK);
+    go_to_state(&mut host, &control, "PointerOver");
+    let text = descendant_named(&control, "ContentText").unwrap();
+    assert!(text.is_animated(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)));
+    assert!(foreground(&text).r > 128);
+}
+
+#[test]
+fn when_theme_changes_active_setter_based_visual_state_reapplies() {
+    let (mut host, root, control) = state_control(
+        r#"<ContentControl
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<ContentControl.Template>
+		<ControlTemplate TargetType="ContentControl">
+			<Grid>
+				<VisualStateManager.VisualStateGroups>
+					<VisualStateGroup x:Name="CommonStates">
+						<VisualState x:Name="Normal" />
+						<VisualState x:Name="PointerOver">
+							<VisualState.Setters>
+								<Setter Target="Root.Background" Value="{ThemeResource SystemControlHighlightListLowBrush}" />
+								<Setter Target="ContentText.Foreground" Value="{ThemeResource SystemControlHighlightAltBaseHighBrush}" />
+							</VisualState.Setters>
+						</VisualState>
+					</VisualStateGroup>
+				</VisualStateManager.VisualStateGroups>
+				<Grid x:Name="Root" Background="Transparent">
+					<TextBlock x:Name="ContentText" Text="Test Item" />
+				</Grid>
+			</Grid>
+		</ControlTemplate>
+	</ContentControl.Template>
+</ContentControl>"#,
+    );
+    go_to_state(&mut host, &control, "PointerOver");
+    let text = descendant_named(&control, "ContentText").unwrap();
+    let grid = descendant_named(&control, "Root").unwrap();
+    let light = foreground(&text);
+    let background = brush_color(&grid, PROP_PANEL_BACKGROUND);
+    assert_ne!(background.a, 0);
+    set_theme(&mut host, &root, DARK);
+    assert_ne!(foreground(&text), light);
+    assert_ne!(brush_color(&grid, PROP_PANEL_BACKGROUND), background);
+}
+
+#[test]
+fn when_sibling_has_different_theme_text_block_foreground_matches_app_theme() {
+    Application::set_requested_theme(APP_LIGHT).unwrap();
+    let (_host, root) = support::load_page_wrapped(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			Width="200" Height="200">
+	<Grid x:Name="grid" Width="200" Height="100" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+		<TextBlock Text="some text" />
+	</Grid>
+	<TextBlock x:Name="textblock" Text="some other text" />
+</StackPanel>"#,
+        SIZE,
+        |root| {
+            named(root, "grid")
+                .set_value(
+                    PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME),
+                    Value::Enum(DARK),
+                )
+                .unwrap();
+            root.clone()
+        },
+    );
+    assert_eq!(FrameworkElement::actual_theme(&named(&root, "grid")), DARK);
+    assert!(foreground(&named(&root, "textblock")).r < 128);
+}
+
+#[test]
+fn when_siblings_with_different_themes_use_correct_resources() {
+    let (_host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<Border x:Name="lightBorder" RequestedTheme="Light"
+			Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+			Width="100" Height="50" />
+	<Border x:Name="darkBorder" RequestedTheme="Dark"
+			Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+			Width="100" Height="50" />
+</StackPanel>"#,
+        SIZE,
+    );
+    assert_ne!(
+        background(&named(&root, "lightBorder")),
+        background(&named(&root, "darkBorder"))
+    );
+}
+
+#[test]
+fn win_ui_parity_nested_requested_theme_boundaries() {
+    let (_host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			RequestedTheme="Light">
+	<Border x:Name="lightBorder"
+			Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+			Width="100" Height="50" />
+	<StackPanel RequestedTheme="Dark">
+		<Border x:Name="darkBorder"
+				Background="{ThemeResource SystemControlBackgroundAltHighBrush}"
+				Width="100" Height="50" />
+	</StackPanel>
+</StackPanel>"#,
+        SIZE,
+    );
+    let light = named(&root, "lightBorder");
+    let dark = named(&root, "darkBorder");
+    assert_eq!(FrameworkElement::actual_theme(&light), LIGHT);
+    assert_eq!(FrameworkElement::actual_theme(&dark), DARK);
+    assert_ne!(background(&light), background(&dark));
+}
+
+#[test]
+fn when_text_block_in_dark_themed_region_has_theme_aware_foreground() {
+    let (_host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<StackPanel x:Name="defaultColumn" RequestedTheme="Default">
+		<Border Width="300" Height="50">
+			<TextBlock x:Name="defaultText">Default Theme Text</TextBlock>
+		</Border>
+	</StackPanel>
+	<StackPanel x:Name="darkColumn" RequestedTheme="Dark">
+		<Border Width="300" Height="50">
+			<TextBlock x:Name="darkText">Dark Theme Text</TextBlock>
+		</Border>
+	</StackPanel>
+	<StackPanel x:Name="lightColumn" RequestedTheme="Light">
+		<Border Width="300" Height="50">
+			<TextBlock x:Name="lightText">Light Theme Text</TextBlock>
+		</Border>
+	</StackPanel>
+</StackPanel>"#,
+        SIZE,
+    );
+    let light = named(&root, "lightText");
+    let dark = named(&root, "darkText");
+    assert_eq!(FrameworkElement::actual_theme(&light), LIGHT);
+    assert_eq!(FrameworkElement::actual_theme(&dark), DARK);
+    assert_ne!(foreground(&light), foreground(&dark));
+}
+
+#[test]
+fn when_text_block_in_different_theme_regions() {
+    let (_host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+	<StackPanel RequestedTheme="Light">
+		<TextBlock x:Name="lightText" Text="Light Theme" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+	</StackPanel>
+	<StackPanel RequestedTheme="Dark">
+		<TextBlock x:Name="darkText" Text="Dark Theme" Foreground="{ThemeResource SystemControlForegroundBaseHighBrush}" />
+	</StackPanel>
+</StackPanel>"#,
+        SIZE,
+    );
+    let light = named(&root, "lightText");
+    let dark = named(&root, "darkText");
+    assert_eq!(FrameworkElement::actual_theme(&light), LIGHT);
+    assert_eq!(FrameworkElement::actual_theme(&dark), DARK);
+    assert_ne!(foreground(&light), foreground(&dark));
+}
+
+#[test]
+fn when_text_block_nested_in_different_theme_regions_uses_nearest_theme() {
+    let (_host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			RequestedTheme="Light">
+	<TextBlock x:Name="outerText">Light Region Text</TextBlock>
+	<StackPanel RequestedTheme="Dark">
+		<TextBlock x:Name="innerText">Dark Region Text</TextBlock>
+	</StackPanel>
+</StackPanel>"#,
+        SIZE,
+    );
+    let light = named(&root, "outerText");
+    let dark = named(&root, "innerText");
+    assert_eq!(FrameworkElement::actual_theme(&light), LIGHT);
+    assert_eq!(FrameworkElement::actual_theme(&dark), DARK);
+    assert_ne!(foreground(&light), foreground(&dark));
+}
+
+#[test]
+fn when_text_box_theme_changes_caret_updates() {
+    let (mut host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+			xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+			RequestedTheme="Dark">
+	<TextBox x:Name="textBox" Text="Hello" Width="200" />
+</StackPanel>"#,
+        SIZE,
+    );
+    let text_box = named(&root, "textBox");
+    let dark = brush_color(&text_box, PROP_CONTROL_FOREGROUND);
+    set_theme(&mut host, &root, LIGHT);
+    assert_ne!(brush_color(&text_box, PROP_CONTROL_FOREGROUND), dark);
+}
+
+#[test]
+fn when_theme_changes_theme_resource_in_style_preserves_base_value() {
+    let (mut host, root) = support::load_page(
+        r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	  Width="100" Height="100"
+	  RequestedTheme="Dark">
+	<Grid.Resources>
+		<SolidColorBrush x:Key="redBrush" Color="Red" />
+		<SolidColorBrush x:Key="blueBrush" Color="Blue" />
+		<Style x:Key="redStyle" TargetType="Rectangle">
+			<Setter Property="Fill" Value="{ThemeResource redBrush}" />
+		</Style>
+		<Style x:Key="blueStyle" TargetType="Rectangle">
+			<Setter Property="Fill" Value="{ThemeResource blueBrush}" />
+		</Style>
+	</Grid.Resources>
+	<Rectangle x:Name="myRectangle" Width="50" Height="50" Style="{StaticResource redStyle}" />
+</Grid>"#,
+        SIZE,
+    );
+    let rect = named(&root, "myRectangle");
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), RED);
+    set_theme(&mut host, &root, LIGHT);
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), RED);
+    apply_style(&mut host, &rect, resource(&root, "blueStyle"));
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), BLUE);
+}
+
+#[test]
+fn when_xaml_parsed_buttons_theme_change_foreground_updates() {
+    Application::set_requested_theme(APP_LIGHT).unwrap();
+    let (mut host, root) = support::load_page(
+        r#"<StackPanel
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	Width="400" Height="200">
+	<StackPanel Orientation="Horizontal">
+		<Button x:Name="Btn1">Button1</Button>
+		<Button x:Name="Btn2">Button2</Button>
+		<Button x:Name="Btn3">Button3</Button>
+	</StackPanel>
+</StackPanel>"#,
+        SIZE,
+    );
+    let first = descendant_named(&named(&root, "Btn1"), "ContentPresenter").unwrap();
+    let third = descendant_named(&named(&root, "Btn3"), "ContentPresenter").unwrap();
+    let original = brush_color(&first, PROP_CONTENTPRESENTER_FOREGROUND);
+    set_theme(&mut host, &root, DARK);
+    assert_ne!(
+        brush_color(&first, PROP_CONTENTPRESENTER_FOREGROUND),
+        original
+    );
+    assert_ne!(
+        brush_color(&third, PROP_CONTENTPRESENTER_FOREGROUND),
+        original
+    );
+}
+
+const TEXT_BOX_STYLE: &str = r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       TargetType="TextBox">
+	<Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+</Style>"#;
+
+fn brightness(color: Color) -> u16 {
+    (u16::from(color.r) + u16::from(color.g) + u16::from(color.b)) / 3
+}
+
+#[test]
+fn when_style_set_from_code_behind_in_opposite_theme_subtree() {
+    Application::set_requested_theme(APP_LIGHT).unwrap();
+    let style = support::load(TEXT_BOX_STYLE);
+    let (mut host, root) = support::load_page(
+        r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="200" Height="50" RequestedTheme="Dark">
+        <TextBox Name="box" Text="Test" Width="200"/>
+    </Border>"#,
+        SIZE,
+    );
+    let text_box = named(&root, "box");
+    assert_eq!(FrameworkElement::actual_theme(&text_box), DARK);
+    apply_style(&mut host, &text_box, style);
+    assert!(brightness(brush_color(&text_box, PROP_CONTROL_FOREGROUND)) > 150);
+}
+
+#[test]
+fn when_style_with_template_applied_code_behind_in_light_subtree_under_dark_app() {
+    Application::set_requested_theme(APP_DARK).unwrap();
+    let style = support::load(
+        r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       TargetType="TextBox">
+	<Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+	<Setter Property="Template">
+		<Setter.Value>
+			<ControlTemplate TargetType="TextBox">
+				<Grid>
+					<ScrollViewer x:Name="ContentElement"
+					              Foreground="{TemplateBinding Foreground}"
+					              IsTabStop="False"
+					              ZoomMode="Disabled" />
+					<TextBlock x:Name="PlaceholderTextContentPresenter"
+					           Foreground="{ThemeResource TextControlPlaceholderForeground}"
+					           IsHitTestVisible="False"
+					           Text="{TemplateBinding PlaceholderText}" />
+					<VisualStateManager.VisualStateGroups>
+						<VisualStateGroup x:Name="CommonStates">
+							<VisualState x:Name="Normal" />
+							<VisualState x:Name="Focused">
+								<Storyboard>
+									<ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentElement" Storyboard.TargetProperty="Foreground">
+										<DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlForegroundFocused}" />
+									</ObjectAnimationUsingKeyFrames>
+								</Storyboard>
+							</VisualState>
+						</VisualStateGroup>
+					</VisualStateManager.VisualStateGroups>
+				</Grid>
+			</ControlTemplate>
+		</Setter.Value>
+	</Setter>
+</Style>"#,
+    );
+    let (mut host, root) = support::load_page(
+        r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="300" Height="50" RequestedTheme="Light">
+        <TextBox Name="box" Text="Hello" Width="200"/>
+    </Border>"#,
+        SIZE,
+    );
+    assert_eq!(uno_props::theming::base_theme(), Theme::Dark);
+    let text_box = named(&root, "box");
+    apply_style(&mut host, &text_box, style);
+    let styled = brush_color(&text_box, PROP_CONTROL_FOREGROUND);
+    assert!(brightness(styled) < 100);
+    let reference = support::load(
+        r#"<TextBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Text="Reference" Width="200"/>"#,
+    );
+    Border::set_child(&root, Some(&reference)).unwrap();
+    host.run_until_idle().unwrap();
+    assert_eq!(brush_color(&reference, PROP_CONTROL_FOREGROUND), styled);
+}
+
+#[test]
+fn when_style_with_template_set_from_code_behind_visual_state_theme_resources_correct() {
+    let style = support::load(
+        r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       TargetType="TextBox">
+	<Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+	<Setter Property="Background" Value="{ThemeResource TextControlBackground}" />
+	<Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
+	<Setter Property="Template">
+		<Setter.Value>
+			<ControlTemplate TargetType="TextBox">
+				<Grid>
+					<VisualStateManager.VisualStateGroups>
+						<VisualStateGroup x:Name="CommonStates">
+							<VisualState x:Name="Normal" />
+							<VisualState x:Name="PointerOver">
+								<VisualState.Setters>
+									<Setter Target="BorderElement.Background"
+									        Value="{ThemeResource TextControlBackgroundPointerOver}" />
+									<Setter Target="ContentElement.Foreground"
+									        Value="{ThemeResource TextControlForegroundPointerOver}" />
+								</VisualState.Setters>
+							</VisualState>
+							<VisualState x:Name="Focused">
+								<VisualState.Setters>
+									<Setter Target="BorderElement.Background"
+									        Value="{ThemeResource TextControlBackgroundFocused}" />
+									<Setter Target="ContentElement.Foreground"
+									        Value="{ThemeResource TextControlForegroundFocused}" />
+								</VisualState.Setters>
+							</VisualState>
+						</VisualStateGroup>
+					</VisualStateManager.VisualStateGroups>
+					<Border x:Name="BorderElement"
+					        Background="{TemplateBinding Background}"
+					        BorderBrush="{TemplateBinding BorderBrush}"
+					        BorderThickness="{TemplateBinding BorderThickness}">
+						<ScrollViewer x:Name="ContentElement"
+						              Foreground="{TemplateBinding Foreground}"
+						              HorizontalScrollMode="Auto"
+						              VerticalScrollMode="Auto" />
+					</Border>
+				</Grid>
+			</ControlTemplate>
+		</Setter.Value>
+	</Setter>
+</Style>"#,
+    );
+    let (mut host, root) = support::load_page(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+        <TextBox Name="box" Text="Test text" Width="200"/>
+    </StackPanel>"#,
+        SIZE,
+    );
+    let text_box = named(&root, "box");
+    apply_style(&mut host, &text_box, style);
+    let avg = brightness(brush_color(&text_box, PROP_CONTROL_FOREGROUND));
+    match FrameworkElement::actual_theme(&text_box) {
+        DARK => assert!(avg > 150),
+        LIGHT => assert!(avg < 100),
+        other => panic!("unexpected ActualTheme {other}"),
+    }
+}
+
+#[test]
+fn when_style_with_theme_resource_set_from_code_behind_uses_correct_theme() {
+    let style = support::load(TEXT_BOX_STYLE);
+    let (mut host, root) = support::load_page(
+        r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="200" Height="50">
+        <TextBox Name="box" Text="Hello" Width="200"/>
+    </Border>"#,
+        SIZE,
+    );
+    let text_box = named(&root, "box");
+    apply_style(&mut host, &text_box, style);
+    let styled = brush_color(&text_box, PROP_CONTROL_FOREGROUND);
+    let reference = replace_content(
+        &mut host,
+        r#"<TextBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         Text="Reference"
+         Width="200"
+         Style="{StaticResource DefaultTextBoxStyle}">
+</TextBox>"#,
+    );
+    assert_eq!(brush_color(&reference, PROP_CONTROL_FOREGROUND), styled);
+}
+
+#[test]
+fn when_template_binding_theme_changes_during_visual_state() {
+    let style = support::load(
+        r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	   TargetType="ContentControl">
+	<Setter Property="Background" Value="{ThemeResource ApplicationPageBackgroundThemeBrush}" />
+	<Setter Property="Template">
+		<Setter.Value>
+			<ControlTemplate TargetType="ContentControl">
+				<Grid>
+					<VisualStateManager.VisualStateGroups>
+						<VisualStateGroup x:Name="TestStates">
+							<VisualState x:Name="Default" />
+							<VisualState x:Name="SomeState">
+								<Storyboard>
+									<ObjectAnimationUsingKeyFrames Storyboard.TargetName="rect" Storyboard.TargetProperty="Fill">
+										<DiscreteObjectKeyFrame KeyTime="0" Value="Orange" />
+									</ObjectAnimationUsingKeyFrames>
+								</Storyboard>
+							</VisualState>
+						</VisualStateGroup>
+					</VisualStateManager.VisualStateGroups>
+					<Rectangle x:Name="rect" Fill="{TemplateBinding Background}" />
+				</Grid>
+			</ControlTemplate>
+		</Setter.Value>
+	</Setter>
+</Style>"#,
+    );
+    let (mut host, control) = support::load_page_wrapped(
+        r#"<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="100" Height="100" RequestedTheme="Light"/>"#,
+        SIZE,
+        |control| {
+            control
+                .set_value(
+                    PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE),
+                    Value::Object(style),
+                )
+                .unwrap();
+            control.clone()
+        },
+    );
+    let rect = descendant_named(&control, "rect").unwrap();
+    let initial = brush_color(&control, PROP_CONTROL_BACKGROUND);
+    go_to_state(&mut host, &control, "SomeState");
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), ORANGE);
+    set_theme(&mut host, &control, DARK);
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), ORANGE);
+    go_to_state(&mut host, &control, "Default");
+    let dark = brush_color(&control, PROP_CONTROL_BACKGROUND);
+    assert_ne!(initial, dark);
+    assert_eq!(brush_color(&rect, PROP_SHAPE_FILL), dark);
+}
+
+#[test]
+fn when_theme_resource_on_non_fe_dependency_object_inside_themed_subtree_resolves_correctly() {
+    Application::set_requested_theme(APP_DARK).unwrap();
+    let ty = uno_meta::dynamic_metadata::register_type(
+        "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Issue475ThemedDO",
+        TypeIndex(TYPE_DEPENDENCYOBJECT),
+    )
+    .unwrap();
+    let brush = uno_props::DependencyProperty::register(
+        ty,
+        "ForegroundBrush",
+        VALUE_KIND_OBJECT,
+        uno_props::PropertyMetadata::default(),
+        0,
+    )
+    .unwrap();
+    let (_host, root) = support::load_page(
+        r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml"
+        RequestedTheme="Light">
+	<Border.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.ThemeDictionaries>
+				<ResourceDictionary x:Key="Light">
+					<SolidColorBrush x:Key="K475DOBrush" Color="Green" />
+				</ResourceDictionary>
+				<ResourceDictionary x:Key="Default">
+					<SolidColorBrush x:Key="K475DOBrush" Color="Red" />
+				</ResourceDictionary>
+			</ResourceDictionary.ThemeDictionaries>
+		</ResourceDictionary>
+	</Border.Resources>
+	<ContentControl x:Name="cc">
+		<ContentControl.ContentTemplate>
+			<DataTemplate>
+				<TextBlock x:Name="materialized">
+					<TextBlock.Tag>
+						<local:Issue475ThemedDO ForegroundBrush="{ThemeResource K475DOBrush}" />
+					</TextBlock.Tag>
+				</TextBlock>
+			</DataTemplate>
+		</ContentControl.ContentTemplate>
+	</ContentControl>
+</Border>"#,
+        SIZE,
+    );
+    assert_eq!(uno_props::theming::base_theme(), Theme::Dark);
+    let text = descendant_named(&named(&root, "cc"), "materialized").unwrap();
+    let Value::Object(tag) = text.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) else {
+        panic!("missing Issue475ThemedDO")
+    };
+    assert_eq!(tag.type_index(), ty);
+    assert_eq!(brush_color(&tag, brush.0), GREEN);
 }
