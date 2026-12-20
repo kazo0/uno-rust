@@ -1,0 +1,149 @@
+//! Keyboard focus across the catalog shell's Frame navigation (SC2, A11Y-02, gap G6).
+//!
+//! The shell navigates every page through a `Frame` (shell.rs). WinUI/Uno leave focus outside
+//! the frame alone when it navigates, and move focus held inside the outgoing page to the next
+//! focus stop outside it (Uno `Frame.MoveFocusFromCurrentContent`, ported in frame.rs; the
+//! `Given_FocusManager.When_Page_Navigates_*` rows in uno-element's frame_navigation tests). So
+//! keyboard focus is never lost to null by a shell navigation, and Tab from where it lands
+//! reaches the new page. Only keyboard input is sent, and every walk is bounded (T-08-26).
+
+#[path = "../src/pages.rs"]
+#[allow(dead_code)]
+mod pages;
+#[path = "../src/settings.rs"]
+#[allow(dead_code)]
+mod settings;
+#[path = "../src/shell.rs"]
+#[allow(dead_code)]
+mod shell;
+
+use std::cell::Cell;
+
+use settings::CatalogSettings;
+use uno_base::Strong;
+use uno_element::{FocusManager, VisualTreeHelper};
+use uno_host::input_event::{InputEvent, InputKind};
+use uno_host_headless::HeadlessHost;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_TAG;
+use uno_props::{DependencyObject, Value};
+
+const VK_TAB: u32 = 9;
+const VK_ENTER: u32 = 13;
+const VK_DOWN: u32 = 40;
+
+/// Frames rendered after each key (0.2 s on the fake clock), past every Fluent state transition.
+const KEY_FRAMES: u32 = 12;
+
+/// Upper bound on Tab presses per walk (T-08-26): several full cycles of the shell and a page.
+const MAX_TAB_STOPS: usize = 60;
+
+thread_local! {
+    static TIMESTAMP: Cell<u64> = const { Cell::new(1_000_000) };
+}
+
+/// A headless host showing the catalog shell on page `name`, run until idle.
+fn show(name: &str) -> HeadlessHost {
+    settings::apply(&CatalogSettings::DEFAULT);
+    let (width, height) = shell::WINDOW;
+    let mut host = HeadlessHost::new(width, height, 1.0).expect("host");
+    host.set_content(shell::startup().expect("shell")).expect("content");
+    shell::navigate(name).unwrap_or_else(|e| panic!("navigate to {name}: {e}"));
+    host.run_until_idle().unwrap_or_else(|e| panic!("{name} settles: {e}"));
+    host
+}
+
+/// One key down + up, then fixed frames (a focused text box's caret timer never idles).
+fn key(host: &mut HeadlessHost, key: u32) {
+    for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+        let timestamp = TIMESTAMP.with(|t| {
+            t.set(t.get() + 16_000_000);
+            t.get()
+        });
+        host.input(&InputEvent::new(kind, timestamp).with_key(key, 0, 1)).expect("key input");
+    }
+    host.pump_frames(KEY_FRAMES).expect("frames after a key");
+}
+
+fn focused(host: &HeadlessHost) -> Option<Strong<DependencyObject>> {
+    FocusManager::get_focused_element(&host.content_root().xaml_root())
+}
+
+/// Whether `element` is `ancestor` or inside it in the visual tree.
+fn is_within(element: &Strong<DependencyObject>, ancestor: &DependencyObject) -> bool {
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if std::ptr::eq(&*node, ancestor) {
+            return true;
+        }
+        current = VisualTreeHelper::get_parent(&node);
+    }
+    false
+}
+
+/// The shell item (or its part) `element` belongs to: the nearest ancestor-or-self `Tag`.
+fn shell_tag(element: &Strong<DependencyObject>) -> Option<String> {
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if let Value::Str(tag) = node.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) {
+            return Some(tag.to_string());
+        }
+        current = VisualTreeHelper::get_parent(&node);
+    }
+    None
+}
+
+/// Tabs until `found` accepts the focused element; panics on a focus loss or after the bound.
+fn tab_until(
+    host: &mut HeadlessHost,
+    what: &str,
+    found: impl Fn(&Strong<DependencyObject>) -> bool,
+) -> Strong<DependencyObject> {
+    for _ in 0..MAX_TAB_STOPS {
+        key(host, VK_TAB);
+        let now = focused(host).unwrap_or_else(|| panic!("Tab towards {what} lost focus"));
+        if found(&now) {
+            return now;
+        }
+    }
+    panic!("Tab never reaches {what}");
+}
+
+/// A11Y-02 / G6: keyboard-only shell navigation never drops focus.
+///
+/// 1. Tab into the shell menu (one tab stop, on the selected Buttons item), Down to the Toggles
+///    item and press Enter: the frame navigates, focus stays on the item (focus outside the frame is left alone, `When_Page_Navigates_Focus_Outside_Frame`),
+///    and Tab from there reaches the new page.
+/// 2. With focus on a control inside that page, navigate the shell to another page: the focused
+///    control leaves with its page, and focus moves to the next stop outside the frame
+///    (`When_Page_Navigates_Focus_With_Outer_*`), never to null and never into the dead page.
+#[test]
+fn shell_navigation_keeps_keyboard_focus() {
+    let mut host = show("Buttons");
+    let buttons_page = shell::current_page().expect("Buttons page");
+
+    tab_until(&mut host, "the selected shell item", |now| shell_tag(now).as_deref() == Some("Buttons"));
+    key(&mut host, VK_DOWN);
+    let item = focused(&host).expect("Down keeps focus in the menu");
+    assert_eq!(shell_tag(&item).as_deref(), Some("Toggles"), "Down moves to the next shell item");
+    key(&mut host, VK_ENTER);
+    let toggles_page = shell::current_page().expect("page after Enter");
+    assert!(!toggles_page.ptr_eq(&buttons_page), "Enter on the Toggles item navigates the frame");
+    let after_enter = focused(&host).expect("focus survives the Enter navigation");
+    assert!(after_enter.ptr_eq(&item), "focus stays on the shell item that navigated");
+
+    let on_page = tab_until(&mut host, "the Toggles page", |now| is_within(now, &toggles_page));
+    assert!(is_within(&on_page, &toggles_page));
+
+    shell::navigate("Buttons").expect("navigate back to Buttons");
+    host.run_until_idle().expect("Buttons settles");
+    let new_page = shell::current_page().expect("Buttons page again");
+    let after = focused(&host).expect("focus inside the old page is handed on, not lost");
+    assert!(!is_within(&after, &toggles_page), "focus left the page that navigated away");
+    let window_root = host.content_root().xaml_root().content().expect("window content");
+    assert!(is_within(&after, &window_root), "focus is on an element of the live window");
+    assert!(
+        shell::frame().is_some_and(|frame| !is_within(&after, &frame) || is_within(&after, &new_page)),
+        "focus is outside the frame or inside the new page"
+    );
+}

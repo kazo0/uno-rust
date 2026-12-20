@@ -8,6 +8,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/NavigationHelpers.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Frame/Frame.partial.mux.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Frame/Frame.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Frame
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_XAML_Controls/Frame/Given_Frame.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Frame.cs
@@ -539,7 +540,7 @@ impl Frame {
     ) -> Result<(), NavigationError> {
         navigation_history::parse_and_apply(frame, navigation_state, suppress_navigate)?;
         if suppress_navigate {
-            ContentControl::set_content(frame, Value::Null).map_err(NavigationError::Property)?;
+            set_content(frame, Value::Null).map_err(NavigationError::Property)?;
         } else {
             let current = {
                 let data = frame_data(frame).ok_or(NavigationError::InvalidState)?;
@@ -550,14 +551,51 @@ impl Frame {
                     data.borrow_mut().is_navigation_from_method = true;
                 }
                 let page = get_content(frame, &current)?;
-                ContentControl::set_content(frame, Value::Object(page))
-                    .map_err(NavigationError::Property)?;
+                set_content(frame, Value::Object(page)).map_err(NavigationError::Property)?;
             }
             navigation_history::commit_set_navigation_state(frame)?;
         }
         notify_get_or_set_navigation_state(frame, false)?;
         Ok(())
     }
+}
+
+/// `Frame.SetContent` (Uno Frame.cs:113-120): moves focus out of the outgoing page, then sets
+/// `Content`.
+fn set_content(frame: &Strong<DependencyObject>, content: Value) -> Result<(), PropertyError> {
+    move_focus_from_current_content(frame);
+    ContentControl::set_content(frame, content)
+}
+
+/// Uno `Frame.MoveFocusFromCurrentContent` (Frame.cs:122-167). When the focused element is
+/// inside the current page, focus moves to the next focusable element with the page marked as
+/// leaving (`IsLeavingFrame`), so the new focus lands outside it: forward to the next focus stop
+/// after the frame, wrapping to the first stop of the window, or nowhere (focus cleared) when the
+/// page held the only stops; the new page's `Loaded` then gives it default focus
+/// (`Page.OnLoaded`, page.rs). Focus outside the frame is left alone. WinUI gets the same result
+/// from its focused-element-leaving-tree handling; Uno does it before the swap because its
+/// unload runs in layers, and the port follows Uno so the next stop is found from the element's
+/// own position while it is still in the tree. Nothing is stored across the swap, so there is no
+/// reference to a removed element to restore (T-08-38).
+fn move_focus_from_current_content(frame: &Strong<DependencyObject>) {
+    let Value::Object(content) = Frame::content(frame) else {
+        return;
+    };
+    if !crate::ui_element::is_ui_element(&content) {
+        return;
+    }
+    let Some(focused) = crate::focus_manager::focused_element_for(frame) else {
+        return;
+    };
+    if std::ptr::eq(&*focused, &**frame) || !crate::focus_manager::has_focused_element_in(frame, &focused) {
+        return;
+    }
+    let Some(root_state) = crate::content_root::root_state_for_element(frame) else {
+        return;
+    };
+    crate::focus_properties::with_leaving_frame_content(&content, || {
+        crate::focus_manager::set_focus_on_next_focusable_element(&root_state, crate::focus_events::FocusState::Programmatic);
+    });
 }
 
 /// Marks the frame as navigating; returns `false` when a navigation is already running
@@ -775,7 +813,7 @@ fn change_content(
         }
     }
 
-    if let Err(error) = ContentControl::set_content(frame, Value::Object(new_page.clone())) {
+    if let Err(error) = set_content(frame, Value::Object(new_page.clone())) {
         return failed_navigation(frame, source_page_type, NavigationError::Property(error));
     }
 

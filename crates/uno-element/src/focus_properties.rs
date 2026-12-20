@@ -21,6 +21,8 @@
 //! picks the lowest/highest `TabIndex` among potential tab stops (default `i32::MAX`), and
 //! descends into a container that is not itself focusable but has focusable children.
 
+use std::cell::Cell;
+
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
@@ -43,16 +45,34 @@ pub fn is_visible(element: &DependencyObject) -> bool {
 }
 
 /// `FocusProperties::AreAllAncestorsVisible`: walks the parent chain; a collapsed ancestor
-/// hides the whole subtree.
+/// hides the whole subtree. Uno also treats the content a `Frame` is navigating away from as
+/// hidden (`UIElement.IsLeavingFrame`, UIElement.mux.cs:120-130), its stand-in for WinUI's
+/// leaving-tree state, so focus handed on during navigation never lands back inside that page.
 pub fn are_all_ancestors_visible(element: &DependencyObject) -> bool {
+    let leaving = LEAVING_FRAME_CONTENT.with(Cell::get);
     let mut current = element.parent();
     while let Some(parent) = current {
-        if !is_visible(&parent) {
+        if !is_visible(&parent) || (leaving != 0 && std::ptr::eq(&*parent, leaving as *const DependencyObject)) {
             return false;
         }
         current = parent.parent();
     }
     true
+}
+
+thread_local! {
+    /// Address of the content whose `IsLeavingFrame` is set, or 0 (Uno `UIElement.IsLeavingFrame`,
+    /// UIElement.cs:326). Only an address is kept, never a reference.
+    static LEAVING_FRAME_CONTENT: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Runs `f` with `content` marked as leaving its `Frame` (Uno `Frame.MoveFocusFromCurrentContent`
+/// sets `IsLeavingFrame` around the focus move, Frame.cs:138-166).
+pub(crate) fn with_leaving_frame_content<R>(content: &DependencyObject, f: impl FnOnce() -> R) -> R {
+    let previous = LEAVING_FRAME_CONTENT.with(|cell| cell.replace(content as *const DependencyObject as usize));
+    let result = f();
+    LEAVING_FRAME_CONTENT.with(|cell| cell.set(previous));
+    result
 }
 
 /// Whether `element` is a `Control` (or derived).

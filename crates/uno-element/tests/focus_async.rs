@@ -4,7 +4,7 @@
 //! Ported tests:
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/MUX/Input/Focus/FocusTests.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_FocusManager.cs
-//!     (GotLostFocus, When_FocusChanged_PreventScroll)
+//!     (GotLostFocus, When_FocusChanged_PreventScroll, When_Tapped_Empty_Space)
 //!
 //! The upstream trees are XAML strings; they are rebuilt in code (D-17). Buttons carry no
 //! control template here (no theme is loaded in uno-element), so each Button gets the explicit
@@ -27,7 +27,10 @@ use uno_element::{
     TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection,
     window_input,
 };
-use uno_host::input_event::{InputEvent, InputKind};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_LEFT_BUTTON,
+    UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
@@ -35,7 +38,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_STACKPANEL_SPACING, PROP_UIELEMENT_ISTABSTOP,
-    PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_SCROLLVIEWER,
+    PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, PROP_BORDER_PADDING, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -666,4 +669,59 @@ fn when_focus_changed_prevent_scroll() {
     root.pump();
     root.layout().expect("layout");
     assert_eq!(ScrollViewer::vertical_offset(&sut), ScrollViewer::scrollable_height(&sut));
+}
+
+thread_local! {
+    static LOSING_FOCUS_RAISED: Cell<bool> = const { Cell::new(false) };
+}
+
+extern "C" fn on_losing_focus_flag(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    LOSING_FOCUS_RAISED.with(|flag| flag.set(true));
+}
+
+/// `TestServices.InputHelper.Tap(point)`: a left mouse press and release at `(x, y)`, with the
+/// `PointerUpdateKind` a host reports for them (LeftButtonPressed = 1, LeftButtonReleased = 2).
+fn tap(root: &support::TestRoot, x: f64, y: f64) {
+    let down = support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, 1_000_000)
+        .with_flags(UNO_INPUT_FLAG_LEFT_BUTTON | UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_CONTACT)
+        .with_update_kind(1);
+    window_input(&root.content_root(), &down).expect("press");
+    let up = support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, 2_000_000)
+        .with_flags(UNO_INPUT_FLAG_PRIMARY)
+        .with_update_kind(2);
+    window_input(&root.content_root(), &up).expect("release");
+}
+
+/// Given_FocusManager.When_Tapped_Empty_Space: tapping outside the focused Button (inside the
+/// Border's 100 px padding, where nothing handles the press) makes it lose focus (Uno
+/// `PointerManager.CompletePointerUp`, InputManager.Pointers.cs:167-183).
+#[test]
+fn when_tapped_empty_space() {
+    let button = button();
+    let border = Border::create();
+    support::set_thickness(
+        &border,
+        PROP_BORDER_PADDING,
+        uno_types::Thickness { left: 100.0, top: 100.0, right: 100.0, bottom: 100.0 },
+    );
+    Border::set_child(&border, Some(&button)).expect("child");
+    let root = new_root();
+    root.set_content(&border);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(UIElement::focus(&button, FocusState::Programmatic));
+    root.pump();
+    assert!(is_focused(&root, &button));
+
+    LOSING_FOCUS_RAISED.with(|flag| flag.set(false));
+    let token = UIElement::add_handler(&button, LOSING_FOCUS, on_losing_focus_flag, std::ptr::null_mut(), None, false);
+
+    // Tap outside of the button.
+    tap(&root, 10.0, 10.0);
+    root.pump();
+
+    assert!(LOSING_FOCUS_RAISED.with(Cell::get), "Button should lose focus");
+    assert!(!is_focused(&root, &button));
+    UIElement::remove_handler(&button, token);
 }

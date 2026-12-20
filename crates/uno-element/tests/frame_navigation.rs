@@ -1397,6 +1397,149 @@ fn when_page_navigates_back_without_outer_wrapper() {
     );
 }
 
+/// The outer `ToggleButton`s and the frame of the `When_Page_Navigates_*_Outer_*` rows.
+struct OuterCase {
+    before: bool,
+    after: bool,
+    /// `true`: navigate first then second, focus the second page and `GoBack`; `false`: focus
+    /// the first page and navigate to the second.
+    back: bool,
+    /// `When_Page_Navigates_Focus_Outside_Frame`: the outer button has focus, not the page.
+    focus_outer: bool,
+}
+
+fn named_toggle_button(name: &str) -> Strong<DependencyObject> {
+    let button = uno_element::buttons::ToggleButton::create();
+    button
+        .set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME), Value::Str(name.into()))
+        .expect("toggle button name");
+    button
+}
+
+/// Runs one `When_Page_Navigates_*` row with outer focus stops and returns the
+/// `FocusManager.GettingFocus` sequence the navigation raised (`AssertNavigationFocusSequence`).
+fn run_outer_case(prefix: &str, case: OuterCase) -> Vec<Option<String>> {
+    reset();
+    let first_type = register_page_subclass_with(
+        &format!("Uno.Element.FrameTests.{prefix}First"),
+        &NO_OVERRIDES,
+        Some(created_two_button_first),
+    );
+    let second_type = register_page_subclass_with(
+        &format!("Uno.Element.FrameTests.{prefix}Second"),
+        &NO_OVERRIDES,
+        Some(created_two_button_second),
+    );
+    let root = window();
+    let panel = StackPanel::create();
+    let frame = Frame::create();
+    let children = Panel::children(&panel).expect("stack panel children");
+    let outer = named_toggle_button("OuterButton");
+    if case.before {
+        UIElementCollection::append(&children, Value::Object(outer.clone())).expect("outer");
+    }
+    UIElementCollection::append(&children, Value::Object(frame.clone())).expect("frame");
+    if case.after {
+        let after = named_toggle_button("OuterButtonAfter");
+        UIElementCollection::append(&children, Value::Object(after)).expect("outer after");
+    }
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    let activated = InputEvent::new(InputKind::Activated, 1);
+    window_input(&root.content_root(), &activated).expect("activate window");
+
+    Frame::navigate(&frame, first_type, None).expect("navigate first");
+    if case.back {
+        Frame::navigate(&frame, second_type, None).expect("navigate second");
+    }
+    root.layout().expect("layout");
+    root.pump();
+    let target = if case.focus_outer {
+        outer
+    } else if case.back {
+        SECOND_PAGE_FIRST_BUTTON.with(|slot| slot.borrow().clone()).expect("second button")
+    } else {
+        FIRST_PAGE_FIRST_BUTTON.with(|slot| slot.borrow().clone()).expect("first button")
+    };
+    assert!(UIElement::focus(&target, FocusState::Programmatic), "the start element takes focus");
+    root.pump();
+
+    let token = FocusManager::add_handler(
+        EventIndex(EVENT_FOCUSMANAGER_GETTINGFOCUS),
+        on_fm_getting_focus,
+        std::ptr::null_mut(),
+        None,
+    );
+    if case.back {
+        Frame::go_back(&frame).expect("go back");
+    } else {
+        Frame::navigate(&frame, second_type, None).expect("navigate second");
+    }
+    root.layout().expect("layout");
+    root.pump();
+    FocusManager::remove_handler(token);
+    FOCUS_SEQUENCE.with(|sequence| sequence.borrow().clone())
+}
+
+fn names(expected: &[&str]) -> Vec<Option<String>> {
+    expected.iter().map(|name| Some((*name).to_string())).collect()
+}
+
+/// `Given_FocusManager.When_Page_Navigates_Focus_With_Outer_Before`: the page's focused button
+/// leaves with the page, so focus moves to the next focusable element outside it, wrapping to
+/// the outer button before the frame; the new page then keeps its hands off focus.
+#[test]
+fn when_page_navigates_focus_with_outer_before() {
+    let sequence = run_outer_case(
+        "OuterBefore",
+        OuterCase { before: true, after: false, back: false, focus_outer: false },
+    );
+    assert_eq!(sequence, names(&["OuterButton"]));
+}
+
+/// `Given_FocusManager.When_Page_Navigates_Focus_Outside_Frame`: focus outside the frame is
+/// left alone.
+#[test]
+fn when_page_navigates_focus_outside_frame() {
+    let sequence = run_outer_case(
+        "OutsideFrame",
+        OuterCase { before: true, after: false, back: false, focus_outer: true },
+    );
+    assert_eq!(sequence, names(&[]));
+}
+
+/// `Given_FocusManager.When_Page_Navigates_Focus_With_Outer_After`: focus moves forward to the
+/// first focus stop after the frame, not back to the start of the window.
+#[test]
+fn when_page_navigates_focus_with_outer_after() {
+    let sequence = run_outer_case(
+        "OuterAfter",
+        OuterCase { before: true, after: true, back: false, focus_outer: false },
+    );
+    assert_eq!(sequence, names(&["OuterButtonAfter"]));
+}
+
+/// `Given_FocusManager.When_Page_Navigates_Back_With_Outer_Before` (upstream `[Ignore]`d as
+/// flaky on CI, uno#9080; deterministic here).
+#[test]
+fn when_page_navigates_back_with_outer_before() {
+    let sequence = run_outer_case(
+        "BackOuterBefore",
+        OuterCase { before: true, after: false, back: true, focus_outer: false },
+    );
+    assert_eq!(sequence, names(&["OuterButton"]));
+}
+
+/// `Given_FocusManager.When_Page_Navigates_Back_With_Outer_After`.
+#[test]
+fn when_page_navigates_back_with_outer_after() {
+    let sequence = run_outer_case(
+        "BackOuterAfter",
+        OuterCase { before: true, after: true, back: true, focus_outer: false },
+    );
+    assert_eq!(sequence, names(&["OuterButtonAfter"]));
+}
+
 fn created_navigates_on_ctor(page: &Strong<DependencyObject>) {
     let _ = page;
     let frame = CTOR_FRAME.with(|slot| slot.borrow().clone());

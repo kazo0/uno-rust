@@ -25,11 +25,11 @@
       "name": "When_Focus_TextBox_Inside_NavigationView"
     },
     {
-      "disposition": "awaiting:v2:the outer focus stops are ToggleButtons (08-02); needs Frame navigation back/forward with focus restored around the Frame; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Back_With_Outer_After"
     },
     {
-      "disposition": "awaiting:v2:the outer focus stops are ToggleButtons (08-02); needs Frame navigation back/forward with focus restored around the Frame; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Back_With_Outer_Before"
     },
     {
@@ -37,15 +37,15 @@
       "name": "When_Page_Navigates_Back_Without_Outer_Wrapper"
     },
     {
-      "disposition": "awaiting:v2:the outer focus stops are ToggleButtons (08-02); needs Frame navigation back/forward with focus restored around the Frame; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Focus_Outside_Frame"
     },
     {
-      "disposition": "awaiting:v2:the outer focus stops are ToggleButtons (08-02); needs Frame navigation back/forward with focus restored around the Frame; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Focus_With_Outer_After"
     },
     {
-      "disposition": "awaiting:v2:the outer focus stops are ToggleButtons (08-02); needs Frame navigation back/forward with focus restored around the Frame; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Page_Navigates_Focus_With_Outer_Before"
     },
     {
@@ -61,7 +61,7 @@
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {
-      "disposition": "awaiting:v2:Button tap/press exists (08-02); asserts Uno's pointer focus handling when tapping empty space; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Tapped_Empty_Space"
     }
   ]

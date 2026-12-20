@@ -804,8 +804,13 @@ fn update_focus_locked(
         state.focused = new_focus.as_ref().map(Strong::downgrade);
         state.real_focus_state = non_coerced_focus_state;
     }
-    root_state.input_state().borrow_mut().keyboard_target =
-        new_focus.as_ref().map(Strong::downgrade);
+    {
+        let mut input = root_state.input_state().borrow_mut();
+        input.keyboard_target = new_focus.as_ref().map(Strong::downgrade);
+        // Uno `InputManager.Pointers.NotifyFocusChanged` (FocusManager.mux.cs:1887): a focus
+        // change after a press cancels the empty-space unfocus on its release.
+        input.can_unfocus_on_next_left_pointer_release = false;
+    }
 
     if let Some(new_focus) = &new_focus {
         set_focus_state(new_focus, coerced_focus_state);
@@ -1221,7 +1226,7 @@ pub(crate) fn clear_focus(root_state: &Rc<ContentRootState>) {
 
 /// `CFocusManager::SetFocusOnNextFocusableElement` (focusmgr.cpp:2429): move focus to the
 /// next focusable element (or the first from the root), or clear it when none exists.
-fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_state: FocusState) {
+pub(crate) fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_state: FocusState) {
     {
         let state = root_state.focus_state().borrow();
         if state.focus_locked && !state.ignore_focus_lock {
@@ -1257,7 +1262,7 @@ fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_
 
 /// Whether `focused` is `element` or a descendant of it (`FocusProperties::HasFocusedElement`,
 /// FocusProperties.cpp:301).
-fn has_focused_element_in(element: &DependencyObject, focused: &DependencyObject) -> bool {
+pub(crate) fn has_focused_element_in(element: &DependencyObject, focused: &DependencyObject) -> bool {
     let mut current = Some(Weak::from_ref(focused).upgrade());
     while let Some(Some(object)) = current {
         if std::ptr::eq(&*object, element) {
