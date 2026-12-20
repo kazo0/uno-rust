@@ -5,6 +5,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/Imaging/RenderTargetBitmap.UnmanagedArrayOfBytes.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/RenderTargetBitmap_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/RenderTargetElement.cpp
+//! Implements: Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CheckBox.cs
 
 use std::cell::{Cell, RefCell};
@@ -31,10 +32,12 @@ pub enum CaptureError {
     Readback,
 }
 
+type CompletionHandler = (fn(usize), usize);
+
 #[derive(Default)]
 struct Completion {
     completed: Cell<bool>,
-    handler: Cell<Option<(fn(usize), usize)>>,
+    handler: Cell<Option<CompletionHandler>>,
 }
 
 thread_local! {
