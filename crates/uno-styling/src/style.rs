@@ -46,7 +46,7 @@ use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme,
 use crate::framework_theming;
 use crate::setter::Setter;
 use crate::setter_base_collection::SetterBaseCollection;
-use crate::theme_resource::{clear_theme_resource, set_theme_resource, theme_resource_key};
+use crate::theme_resource::{clear_theme_resource_at, set_theme_resource, theme_resource_key};
 
 /// Why a style operation failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -302,7 +302,7 @@ fn unapply_slot(element: &DependencyObject, slot: StyleSlot) {
             }
             AppliedKind::ThemeResource => {
                 let _ = element.clear_value_with_source(applied.property, source);
-                clear_theme_resource(element, applied.property);
+                clear_theme_resource_at(element, applied.property, source);
             }
             AppliedKind::Binding | AppliedKind::TemplateBinding => {
                 // A binding expression writes at Local precedence (04-07); detach it and clear

@@ -562,6 +562,16 @@ fn argument_value(
     }
 }
 
+/// The key of a nested `{ThemeResource Key}` argument.
+fn live_theme_argument(argument: &MarkupArgument) -> Option<&str> {
+    match argument {
+        MarkupArgument::Extension(nested) if nested.name == "ThemeResource" => {
+            text_argument(nested, "ResourceKey", 0).ok().flatten().filter(|key| !key.is_empty())
+        }
+        _ => None,
+    }
+}
+
 /// A `prefix:Name` or bare type name resolved in the namespaces in scope.
 fn resolve_type_name(name: &str, ctx: &MarkupContext<'_>) -> Option<TypeIndex> {
     let (prefix, local) = match name.split_once(':') {
@@ -633,6 +643,29 @@ fn binding(
             ),
             "ConverterParameter" => {
                 Binding::set_converter_parameter(&binding, argument_value(argument, ctx)?)
+            }
+            // A `{ThemeResource}` TargetNullValue/FallbackValue stays live on the Binding object
+            // (Uno `Binding.TargetNullValueThemeResource`/`FallbackValueThemeResource`); the
+            // binding expression re-resolves it on a theme walk.
+            "FallbackValue" | "TargetNullValue" if live_theme_argument(argument).is_some() => {
+                let property = if key == "FallbackValue" {
+                    uno_meta::tables::PROP_BINDING_FALLBACKVALUE
+                } else {
+                    uno_meta::tables::PROP_BINDING_TARGETNULLVALUE
+                };
+                let resource = live_theme_argument(argument).expect("checked").to_owned();
+                let scope = ctx.scope();
+                if uno_styling::set_theme_resource_with_scope(
+                    &binding,
+                    PropertyIndex(property),
+                    resource.as_str(),
+                    BaseSource::Local,
+                    scope.as_ref(),
+                ) {
+                    Ok(())
+                } else {
+                    return Err(MarkupExtensionError::UnresolvedResource(resource));
+                }
             }
             "FallbackValue" => Binding::set_fallback_value(&binding, argument_value(argument, ctx)?),
             "TargetNullValue" => {

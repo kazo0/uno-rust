@@ -87,6 +87,11 @@ pub struct ThemeResourceRef {
     /// `ResourceScope`, 04-02); `None` for ambient lookup.
     scope: Option<ResourceScope>,
     own_write: Cell<bool>,
+    /// The reference of another base level on the same property (a built-in style's
+    /// `{ThemeResource}` setter under an implicit style's, `CModifiedValue` keeps each base level
+    /// apart): the expression map holds one expression per property, so the levels chain, and a
+    /// theme walk re-resolves every level, not only the last one applied.
+    shadowed: RefCell<Option<Rc<dyn PropertyExpression>>>,
 }
 
 impl ThemeResourceRef {
@@ -116,30 +121,54 @@ impl ThemeResourceRef {
         )
     }
 
+    /// Re-resolves the reference during a theme walk (`UpdateThemeReference` ->
+    /// `SetThemeResourceBinding`, Theming.cpp:264-399). A key the new theme does not define
+    /// (`CThemeResource::RefreshValue` finds nothing, ThemeResource.cpp:96-118, and reports the
+    /// lookup failure) must not leave the previous theme's value in place: the value written at
+    /// the reference's base source is cleared, so the property falls back to its next base level
+    /// or default, and the reference stays attached to resolve again on a later theme.
     fn apply(&self, target: &DependencyObject, theme: Theme) {
-        match self.resolve(target, theme) {
-            Some(value) => {
-                self.own_write.set(true);
-                let result = target.set_value_with_source(self.property, value, self.base_source);
-                self.own_write.set(false);
-                let _ = result;
-            }
-            None => record_unresolved(target, Some(self.property), &self.key, theme),
+        let resolved = self.resolve(target, theme);
+        if resolved.is_none() {
+            record_unresolved(target, Some(self.property), &self.key, theme);
         }
+        self.own_write.set(true);
+        let result = match resolved {
+            Some(value) => target.set_value_with_source(self.property, value, self.base_source),
+            None => target.clear_value_with_source(self.property, self.base_source),
+        };
+        self.own_write.set(false);
+        let _ = result;
     }
 }
 
 impl PropertyExpression for ThemeResourceRef {
     fn on_theme_changed(&self, theme: Theme) {
-        let Some(target) = self.target.upgrade() else {
-            return;
-        };
-        self.apply(&target, theme);
+        let shadowed = self.shadowed.borrow().clone();
+        if let Some(target) = self.target.upgrade() {
+            self.apply(&target, theme);
+        }
+        if let Some(shadowed) = shadowed {
+            shadowed.on_theme_changed(theme);
+        }
     }
 
     fn is_own_write(&self) -> bool {
         self.own_write.get()
+            || self
+                .shadowed
+                .borrow()
+                .as_ref()
+                .is_some_and(|shadowed| shadowed.is_own_write())
     }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
+
+fn as_theme_resource_ref(expression: &Rc<dyn PropertyExpression>) -> Option<&ThemeResourceRef> {
+    expression.as_any()?.downcast_ref::<ThemeResourceRef>()
 }
 
 fn key_name(key: &ResourceKey) -> String {
@@ -213,6 +242,16 @@ pub fn set_theme_resource_with_scope(
         }
         None => record_unresolved(object, Some(property), &key, theme),
     }
+    // Another base level's reference on the property stays live under this one; a reference of
+    // the same level is replaced, together with what it shadowed of other levels.
+    let shadowed = object.expression(property).and_then(|previous| {
+        let previous_ref = as_theme_resource_ref(&previous)?;
+        if previous_ref.base_source == base_source {
+            previous_ref.shadowed.borrow().clone()
+        } else {
+            Some(previous)
+        }
+    });
     let reference = ThemeResourceRef {
         target: Weak::from_ref(object),
         property,
@@ -220,9 +259,54 @@ pub fn set_theme_resource_with_scope(
         base_source,
         scope: scope.cloned(),
         own_write: Cell::new(false),
+        shadowed: RefCell::new(shadowed),
     };
     object.set_expression(property, Rc::new(reference));
     resolved.is_some()
+}
+
+/// Removes the `ThemeResource` reference of one base level from `property`
+/// (`ClearThemeResource` for a style being unapplied), keeping the other levels' references.
+/// Returns whether one was removed.
+pub fn clear_theme_resource_at(
+    object: &DependencyObject,
+    property: PropertyIndex,
+    base_source: BaseSource,
+) -> bool {
+    let Some(top) = object.expression(property) else {
+        return false;
+    };
+    let Some(top_ref) = as_theme_resource_ref(&top) else {
+        return false;
+    };
+    if top_ref.base_source == base_source {
+        let shadowed = top_ref.shadowed.borrow_mut().take();
+        object.take_expression(property);
+        if let Some(shadowed) = shadowed {
+            object.set_expression(property, shadowed);
+        }
+        return true;
+    }
+    // Unlink the level further down the chain.
+    let mut link = top.clone();
+    loop {
+        let Some(link_ref) = as_theme_resource_ref(&link) else {
+            return false;
+        };
+        let next = link_ref.shadowed.borrow().clone();
+        let Some(next) = next else {
+            return false;
+        };
+        let Some(next_ref) = as_theme_resource_ref(&next) else {
+            return false;
+        };
+        if next_ref.base_source == base_source {
+            let rest = next_ref.shadowed.borrow_mut().take();
+            *link_ref.shadowed.borrow_mut() = rest;
+            return true;
+        }
+        link = next;
+    }
 }
 
 /// One active animated theme-resource binding: a VisualState setter whose value is a
@@ -272,7 +356,12 @@ fn animated_theme_changed(
         Some(value) => {
             let _ = sender.set_animated_value(property, value);
         }
-        None => record_unresolved(sender, Some(property), &key, new_theme),
+        // A key the new theme does not define clears the stale animated value, like a base
+        // reference (`ThemeResourceRef::apply`); the binding stays for a later theme.
+        None => {
+            record_unresolved(sender, Some(property), &key, new_theme);
+            let _ = sender.clear_animated_value(property);
+        }
     }
 }
 

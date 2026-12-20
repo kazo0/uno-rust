@@ -102,6 +102,7 @@ pub(crate) fn compute_state_impl(
     let should_compute_child_state = state == ClockState::NotStarted
         || state == ClockState::Active
         || (state == ClockState::Filling && previous != ClockState::Filling)
+        || timeline::has_pending_theme_change(group)
         || !timeline::is_in_active_state(&root);
     mine.has_time =
         state != ClockState::NotStarted && timeline::clock_state(&root) != ClockState::Stopped;

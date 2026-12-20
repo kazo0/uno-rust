@@ -213,6 +213,7 @@ fn framework_element_update_actual_theme(
             sender, new_theme,
         );
     }
+    crate::visual_state_manager::notify_groups_theme_changed(sender, new_theme);
     if old_theme == new_theme {
         return;
     }
@@ -229,6 +230,9 @@ fn framework_element_raise_actual_theme_changed(
     old_theme: Theme,
     new_theme: Theme,
 ) {
+    // The theme walk re-resolved the template parts' base values: re-apply the applied visual
+    // states' setters (`RefreshAllAppliedPropertySetters`), also on a forced refresh.
+    crate::visual_state_manager::refresh_all_applied_property_setters(sender);
     if old_theme == new_theme {
         return;
     }

@@ -43,6 +43,11 @@ pub trait PropertyExpression {
     fn can_set_value(&self) -> bool {
         false
     }
+    /// The concrete expression, for an owner crate that chains its own expressions on one
+    /// property (the `ThemeResource` references of several base levels).
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
 }
 
 impl DependencyObject {

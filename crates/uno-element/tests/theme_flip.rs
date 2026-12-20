@@ -25,7 +25,8 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
     PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND,
-    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_OBJECTKEYFRAME_KEYTIME, PROP_OBJECTKEYFRAME_VALUE, PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_TEXTBLOCK_FOREGROUND,
 };
 use uno_props::events::{
     add_handler_record, remove_handler_record, RoutedEventArgs, RoutedEventHandlerFn,
@@ -43,8 +44,10 @@ use uno_types::{Color, SizeF};
 
 use uno_element::{
     Border, Canvas, ContentControl, Control, ControlTemplate, FrameworkElement, StackPanel,
-    TemplateContext, TemplateFactory, TextBlock,
+    TemplateContext, TemplateFactory, TextBlock, VisualState, VisualStateGroup, VisualStateManager,
 };
+use uno_anim::{DiscreteObjectKeyFrame, ObjectAnimationUsingKeyFrames, Storyboard};
+use uno_element::buttons::{CheckBox, ToggleButton};
 
 thread_local! {
     static THEME_EVENTS: RefCell<Vec<(usize, i64)>> = const { RefCell::new(Vec::new()) };
@@ -1436,3 +1439,240 @@ fn requested_theme_subtree_freezes_its_own_default_text_foreground() {
     assert_eq!(text_foreground(&text), LIGHT, "cleared: inherits the app theme again");
 }
 
+// --- 08-36: theme walk re-resolution, visual-state re-application and miss fallback (G4) ---
+
+const UNCHECKED_LIGHT: Color = Color { a: 0xFF, r: 0xF0, g: 0xF0, b: 0xF0 };
+const UNCHECKED_DARK: Color = Color { a: 0xFF, r: 0x20, g: 0x20, b: 0x20 };
+const CHECKED_LIGHT: Color = Color { a: 0xFF, r: 0x00, g: 0x5F, b: 0xB8 };
+const CHECKED_DARK: Color = Color { a: 0xFF, r: 0x60, g: 0xCD, b: 0xFF };
+const SETTER_COLOR: Color = Color { a: 0xFF, r: 0x80, g: 0x40, b: 0x20 };
+
+/// The CheckBox template's theme dictionary (the Fluent `CheckBoxCheckBackgroundFill*` shape).
+fn check_box_theme_dictionary() -> Strong<DependencyObject> {
+    let dictionary = ResourceDictionary::create();
+    for (name, unchecked, checked) in [
+        ("Light", UNCHECKED_LIGHT, CHECKED_LIGHT),
+        ("Dark", UNCHECKED_DARK, CHECKED_DARK),
+    ] {
+        let theme_dictionary = ResourceDictionary::create();
+        for (key, color) in [("CheckFillUnchecked", unchecked), ("CheckFillChecked", checked)] {
+            let brush = SolidColorBrush::create();
+            brush
+                .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+                .unwrap();
+            ResourceDictionary::insert(&theme_dictionary, key.into(), Value::Object(brush));
+        }
+        ResourceDictionary::add_theme_dictionary(&dictionary, name, theme_dictionary).unwrap();
+    }
+    dictionary
+}
+
+fn solid_brush(color: Color) -> Value {
+    let brush = SolidColorBrush::create();
+    brush
+        .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+        .unwrap();
+    Value::Object(brush)
+}
+
+fn background_setter(value: Value) -> Strong<DependencyObject> {
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(Value::Str("NormalRectangle.Background".into())))
+        .unwrap();
+    uno_styling::Setter::set_value(&setter, value).unwrap();
+    setter
+}
+
+/// The Fluent CheckBox template's shape, code-built (CheckBox_themeresources.xaml): the
+/// `NormalRectangle` part's base `Background` is `{ThemeResource CheckFillUnchecked}`;
+/// `CheckedNormal` animates it with a discrete key frame valued
+/// `{ThemeResource CheckFillChecked}`; `IndeterminateNormal` sets it with a plain setter;
+/// `ThemedSetter` sets it with a `{ThemeResource CheckFillChecked}` setter.
+fn check_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("RootBorder", &root).unwrap();
+    let part = Border::create();
+    cx.register_name("NormalRectangle", &part).unwrap();
+    assert!(cx.set_theme_resource(
+        &part,
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        "CheckFillUnchecked",
+        BaseSource::Local,
+    ));
+    root.set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(part)).unwrap();
+
+    let group = VisualStateGroup::create_named("CombinedStates");
+    let unchecked = VisualState::create_named("UncheckedNormal");
+    let checked = VisualState::create_named("CheckedNormal");
+    let animation = ObjectAnimationUsingKeyFrames::create();
+    let frames = ObjectAnimationUsingKeyFrames::key_frames(&animation).unwrap();
+    let frame = DiscreteObjectKeyFrame::create();
+    frame
+        .set_value(
+            PropertyIndex(PROP_OBJECTKEYFRAME_KEYTIME),
+            Value::Struct(StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 })),
+        )
+        .unwrap();
+    assert!(cx.set_theme_resource(
+        &frame,
+        PropertyIndex(PROP_OBJECTKEYFRAME_VALUE),
+        "CheckFillChecked",
+        BaseSource::Local,
+    ));
+    uno_anim::key_frame_collection::add(&frames, &frame).unwrap();
+    Storyboard::set_target_name(&animation, "NormalRectangle").unwrap();
+    Storyboard::set_target_property(&animation, "Background").unwrap();
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).unwrap();
+    VisualState::set_storyboard(&checked, Some(&storyboard)).unwrap();
+    let indeterminate = VisualState::create_named("IndeterminateNormal");
+    VisualState::add_setter(&indeterminate, &background_setter(solid_brush(SETTER_COLOR))).unwrap();
+    let themed = VisualState::create_named("ThemedSetter");
+    VisualState::add_setter(
+        &themed,
+        &background_setter(uno_styling::theme_resource_value("CheckFillChecked")),
+    )
+    .unwrap();
+    for state in [&unchecked, &checked, &indeterminate, &themed] {
+        VisualStateGroup::add_state(&group, state).unwrap();
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[group]).unwrap();
+    root
+}
+
+fn check_box_with_template(checked: Option<bool>) -> Strong<DependencyObject> {
+    let check_box = CheckBox::create();
+    let template = ControlTemplate::create_with_scope(
+        None,
+        TemplateFactory::new(check_box_template),
+        ResourceScope::from_dictionary(check_box_theme_dictionary()),
+    );
+    Control::set_template(&check_box, Some(&template)).unwrap();
+    ToggleButton::set_is_checked(&check_box, checked).unwrap();
+    check_box
+}
+
+fn normal_rectangle(control: &DependencyObject) -> Color {
+    background_color(&Control::get_template_child(control, "NormalRectangle").expect("part"))
+}
+
+thread_local! {
+    static NOW_MS: std::cell::Cell<u64> = const { std::cell::Cell::new(1_000) };
+}
+
+/// Switches the provider theme through the host settings path, then runs one frame: the theme
+/// walk requests a tick for the filling state storyboards (`RequestTickForPendingThemeChange`).
+fn flip_and_tick(theme: Theme) {
+    install_theme(theme);
+    notify_system_settings_changed();
+    let now = NOW_MS.with(|now| {
+        now.set(now.get() + 16);
+        now.get()
+    });
+    uno_anim::time_manager::tick(now * 1_000_000);
+}
+
+/// deferred-items 08-19: after Light -> Dark -> Light a checked CheckBox must still render
+/// checked and an indeterminate one indeterminate. The theme walk re-resolves the part's
+/// `ThemeResource` base value (a newer local base wins over the animated value), then the
+/// filling `CheckedNormal` storyboard re-resolves its key frame and writes it again on the
+/// requested tick (`CAnimation::NotifyThemeChangedCore` -> `RequestTickForPendingThemeChange`,
+/// animation.cpp:1030-1050), and the applied `IndeterminateNormal` setters are re-applied
+/// (`RefreshAllAppliedPropertySetters`, CVisualStateManager2.cpp:433-446).
+#[test]
+fn checked_check_box_survives_light_dark_light() {
+    install_theme(Theme::Light);
+    let panel = StackPanel::create();
+    let checked = check_box_with_template(Some(true));
+    let indeterminate = check_box_with_template(None);
+    let unchecked = check_box_with_template(Some(false));
+    for check_box in [&checked, &indeterminate, &unchecked] {
+        support::append_child(&panel, check_box);
+    }
+    let root = TestRoot::new(SizeF { width: 300.0, height: 300.0 }, 1.0);
+    root.set_content(&panel);
+    root.layout().unwrap();
+    flip_and_tick(Theme::Light);
+    assert_eq!(normal_rectangle(&checked), CHECKED_LIGHT, "checked starts checked");
+    assert_eq!(normal_rectangle(&indeterminate), SETTER_COLOR, "indeterminate starts indeterminate");
+    assert_eq!(normal_rectangle(&unchecked), UNCHECKED_LIGHT);
+
+    flip_and_tick(Theme::Dark);
+    assert_eq!(normal_rectangle(&checked), CHECKED_DARK, "checked re-resolves to the Dark value");
+    assert_eq!(normal_rectangle(&indeterminate), SETTER_COLOR, "the setter survives the walk");
+    assert_eq!(normal_rectangle(&unchecked), UNCHECKED_DARK);
+
+    flip_and_tick(Theme::Light);
+    assert_eq!(normal_rectangle(&checked), CHECKED_LIGHT, "still checked after Light -> Dark -> Light");
+    assert_eq!(normal_rectangle(&indeterminate), SETTER_COLOR, "still indeterminate");
+    assert_eq!(normal_rectangle(&unchecked), UNCHECKED_LIGHT);
+}
+
+/// A `{ThemeResource}` set by the current VisualState's setter re-resolves to the new theme's
+/// value while the state stays current (WinUI `ThemeResource_In_Visual_States`), and the part's
+/// re-resolved base value does not displace it.
+#[test]
+fn visual_state_setter_theme_resource_reresolves() {
+    install_theme(Theme::Light);
+    let check_box = check_box_with_template(Some(false));
+    let root = TestRoot::new(SizeF { width: 300.0, height: 300.0 }, 1.0);
+    root.set_content(&check_box);
+    root.layout().unwrap();
+    notify_system_settings_changed();
+    assert!(VisualStateManager::go_to_state(&check_box, "ThemedSetter", false));
+    assert_eq!(normal_rectangle(&check_box), CHECKED_LIGHT);
+
+    flip_and_tick(Theme::Dark);
+    assert_eq!(normal_rectangle(&check_box), CHECKED_DARK, "the setter's ThemeResource re-resolves");
+    flip_and_tick(Theme::Light);
+    assert_eq!(normal_rectangle(&check_box), CHECKED_LIGHT);
+
+    assert!(VisualStateManager::go_to_state(&check_box, "UncheckedNormal", false));
+    assert_eq!(normal_rectangle(&check_box), UNCHECKED_LIGHT, "leaving the state restores the base");
+}
+
+/// A key the new theme does not define (`CThemeResource::RefreshValue` finds nothing,
+/// ThemeResource.cpp:96-118) does not leave the previous theme's value on the property: the
+/// re-resolution clears the value it wrote, the property falls back to its default, and the
+/// reference stays attached, so returning to the theme that defines the key resolves it again.
+#[test]
+fn theme_walk_lookup_miss_clears_stale_value() {
+    install_system_settings(high_contrast_provider());
+    let dictionary = ResourceDictionary::create();
+    let high_contrast = ResourceDictionary::create();
+    ResourceDictionary::insert(
+        &high_contrast,
+        "OnlyInHighContrast".into(),
+        solid_brush(HIGH_CONTRAST_TEXT),
+    );
+    ResourceDictionary::add_theme_dictionary(&dictionary, "HighContrast", high_contrast).unwrap();
+    // The Light/Dark dictionaries exist but do not define the key (the Fluent
+    // `NavigationViewDefaultPaneBackground` AcrylicBrush that is not ported).
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Light", ResourceDictionary::create())
+        .unwrap();
+    ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", ResourceDictionary::create())
+        .unwrap();
+    let root = Border::create();
+    attach_resources(&root, &dictionary);
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    assert!(set_theme_resource(
+        &root,
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        "OnlyInHighContrast",
+        BaseSource::Local,
+    ));
+    assert_eq!(background_color(&root), HIGH_CONTRAST_TEXT);
+
+    install_theme(Theme::Light);
+    notify_system_settings_changed();
+    assert_eq!(
+        root.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)),
+        Value::Null,
+        "the HighContrast value does not stick after HighContrast -> Light"
+    );
+
+    install_system_settings(high_contrast_provider());
+    notify_system_settings_changed();
+    assert_eq!(background_color(&root), HIGH_CONTRAST_TEXT, "the reference resolves again");
+}
