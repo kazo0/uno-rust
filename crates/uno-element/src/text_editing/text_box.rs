@@ -45,8 +45,11 @@
 //! the command availability and execution for `TextCommandBarFlyout` (08-06) is exposed through
 //! [`TextBox::command_bar_state`] and [`TextBox::execute_command`].
 //!
-//! Not ported: pointer-driven caret placement/selection, undo/redo, spell-check, the header and
-//! description presenters' layout beyond their template bindings, and the OS UIA host bridge.
+//! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
+//! for a `HeaderTemplate` or a non-empty `Header` and collapses it otherwise.
+//!
+//! Not ported: pointer-driven caret placement/selection, undo/redo, spell-check, the description
+//! presenter's layout beyond its template bindings, and the OS UIA host bridge.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -68,7 +71,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTBOX_ACCEPTSRETURN,
-    PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT, PROP_TEXTBOX_HEADER, PROP_TEXTBOX_ISREADONLY,
+    PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT, PROP_TEXTBOX_HEADER, PROP_TEXTBOX_HEADERTEMPLATE,
+    PROP_TEXTBOX_ISREADONLY,
     PROP_TEXTBOX_MAXLENGTH, PROP_TEXTBOX_PLACEHOLDERTEXT, PROP_TEXTBOX_SELECTEDTEXT,
     PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
     PROP_TEXTBOX_TEXT, PROP_TEXTBOX_TEXTALIGNMENT, PROP_TEXTBOX_TEXTWRAPPING,
@@ -560,12 +564,16 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
                 changed || inserted_units > 0
             });
         }
+        PROP_TEXTBOX_HEADER | PROP_TEXTBOX_HEADERTEMPLATE => {
+            update_header_presenter_visibility(&text_box);
+            sync_ui(&text_box);
+            update_visual_state(&text_box);
+        }
         PROP_TEXTBOX_ISREADONLY
         | PROP_TEXTBOX_ACCEPTSRETURN
         | PROP_TEXTBOX_TEXTALIGNMENT
         | PROP_TEXTBOX_TEXTWRAPPING
         | PROP_TEXTBOX_PLACEHOLDERTEXT
-        | PROP_TEXTBOX_HEADER
         | PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR
         | PROP_UIELEMENT_VISIBILITY => {
             if property == PROP_UIELEMENT_VISIBILITY
@@ -1117,9 +1125,35 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
             data.part_handlers.push((Strong::downgrade(&delete_button), token));
         });
     }
+    update_header_presenter_visibility(text_box);
     sync_selection_dps(text_box);
     sync_ui(text_box);
     update_visual_state(text_box);
+}
+
+/// `TextBox::ShouldHeaderBeVisible` (TextBox_Partial.cpp:1127-1176): a `HeaderTemplate`, or a
+/// `Header` that is not an empty string.
+fn should_header_be_visible(text_box: &DependencyObject) -> bool {
+    if text_box.get_value(PropertyIndex(PROP_TEXTBOX_HEADERTEMPLATE)) != Value::Null {
+        return true;
+    }
+    match text_box.get_value(PropertyIndex(PROP_TEXTBOX_HEADER)) {
+        Value::Null => false,
+        Value::Str(text) => !text.is_empty(),
+        _ => true,
+    }
+}
+
+/// `TextBox::UpdateHeaderPresenterVisibility` (TextBox_Partial.cpp:1185-1201): the deferred
+/// `HeaderContentPresenter` is realized and shown only when the header should be visible.
+/// `RequiredHeaderPresenter` is not in the pinned Fluent template and `IsValueRequired` is not
+/// ported, so only the header part is updated.
+fn update_header_presenter_visibility(text_box: &Strong<DependencyObject>) {
+    if Control::template_root(text_box).is_none() {
+        return;
+    }
+    let visible = should_header_be_visible(text_box);
+    Control::conditionally_get_template_part_and_update_visibility(text_box, "HeaderContentPresenter", visible);
 }
 
 // ---------------------------------------------------------------------------------------------

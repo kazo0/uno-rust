@@ -39,8 +39,11 @@
 //! input scope is `Password` so the IME stays disabled (T-05-33), and the automation peer reports
 //! a masked value.
 //!
-//! Not ported: pointer-driven caret placement and touch selection, the `Description`/`Header`
-//! presenters beyond their template bindings, `ContextMenuOpening` and the touch selection flyout.
+//! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
+//! when `Header` or `HeaderTemplate` is set and collapses it otherwise.
+//!
+//! Not ported: pointer-driven caret placement and touch selection, the `Description` presenter
+//! beyond its template bindings, `ContextMenuOpening` and the touch selection flyout.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -59,7 +62,7 @@ use uno_meta::tables::{
     PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT,
-    PROP_PASSWORDBOX_HEADER, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED,
+    PROP_PASSWORDBOX_HEADER, PROP_PASSWORDBOX_HEADERTEMPLATE, PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED,
     PROP_PASSWORDBOX_MAXLENGTH, PROP_PASSWORDBOX_PASSWORD, PROP_PASSWORDBOX_PASSWORDCHAR,
     PROP_PASSWORDBOX_PASSWORDREVEALMODE, PROP_PASSWORDBOX_PLACEHOLDERTEXT,
     PROP_PASSWORDBOX_PREVENTKEYBOARDDISPLAYONPROGRAMMATICFOCUS,
@@ -362,8 +365,11 @@ fn password_box_property_changed(object: &DependencyObject, change: &PropertyCha
         PROP_PASSWORDBOX_PASSWORDREVEALMODE | PROP_PASSWORDBOX_ISPASSWORDREVEALBUTTONENABLED => {
             check_reveal_mode_for_scope(&password_box);
         }
+        PROP_PASSWORDBOX_HEADER | PROP_PASSWORDBOX_HEADERTEMPLATE => {
+            update_header_presenter_visibility(&password_box);
+            sync_ui(&password_box);
+        }
         PROP_PASSWORDBOX_PLACEHOLDERTEXT
-        | PROP_PASSWORDBOX_HEADER
         | PROP_PASSWORDBOX_SELECTIONHIGHLIGHTCOLOR
         | PROP_UIELEMENT_VISIBILITY
         | PROP_CONTROL_ISENABLED => {
@@ -745,9 +751,22 @@ fn password_box_on_apply_template(password_box: &Strong<DependencyObject>) {
             }
         });
     }
+    update_header_presenter_visibility(password_box);
     check_reveal_mode_for_scope(password_box);
     sync_ui(password_box);
     update_visual_state(password_box);
+}
+
+/// `PasswordBox::UpdateHeaderPresenterVisibility` (PasswordBox_Partial.cpp:963-981): the
+/// deferred `HeaderContentPresenter` is realized and shown when `Header` or `HeaderTemplate` is
+/// set. `RequiredHeaderPresenter` is not in the pinned Fluent template.
+fn update_header_presenter_visibility(password_box: &Strong<DependencyObject>) {
+    if Control::template_root(password_box).is_none() {
+        return;
+    }
+    let visible = password_box.get_value(PropertyIndex(PROP_PASSWORDBOX_HEADER)) != Value::Null
+        || password_box.get_value(PropertyIndex(PROP_PASSWORDBOX_HEADERTEMPLATE)) != Value::Null;
+    Control::conditionally_get_template_part_and_update_visibility(password_box, "HeaderContentPresenter", visible);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -2291,6 +2291,7 @@ dependencies = [
  "uno-dispatch",
  "uno-element",
  "uno-host",
+ "uno-host-headless",
  "uno-imaging",
  "uno-meta",
  "uno-props",

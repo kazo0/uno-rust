@@ -33,7 +33,9 @@
 //!
 //! `get_template_child` looks a name up in the control's template namescope
 //! (`CControl::GetTemplateChild`, Control.cpp:277-293): a missing or empty name returns `None`,
-//! and in strict mode records `TemplatePartMissing` (D-06).
+//! and in strict mode records `TemplatePartMissing` (D-06). A deferred (`x:Load` /
+//! `x:DeferLoadStrategy="Lazy"`) part is realized on lookup, and
+//! `conditionally_get_template_part_and_update_visibility` leaves a hidden one unrealized.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -484,12 +486,15 @@ impl Control {
     /// `Control.GetTemplateChild(name)`: the named part of the applied template, or `None`.
     /// Names compare as exact, case-sensitive strings; a miss records `TemplatePartMissing` in
     /// strict mode and never panics.
+    ///
+    /// A part declared `x:Load="False"` / `x:DeferLoadStrategy="Lazy"` is realized and the real
+    /// element returned (WinUI `GetNamedObject` realizes a `CDeferredElement`; Uno's
+    /// `GetTemplateChild` goes through `FindName`, which converts an `ElementStub`).
     pub fn get_template_child(
         control: &DependencyObject,
         name: &str,
     ) -> Option<Strong<DependencyObject>> {
-        let found = namescope::find_template_name(control, name);
-        if found.is_none() {
+        let Some(found) = namescope::find_template_name(control, name) else {
             record(
                 DiagnosticKind::TemplatePartMissing,
                 control,
@@ -497,7 +502,35 @@ impl Control {
                 name,
                 "GetTemplateChild found no template part with this name",
             );
+            return None;
+        };
+        if !crate::element_stub::ElementStub::is_element_stub(&found) {
+            return Some(found);
         }
-        found
+        crate::element_stub::ElementStub::materialize(&found).or(Some(found))
+    }
+
+    /// `ConditionallyGetTemplatePartAndUpdateVisibility` (Control_Partial.h:274-301): fetches
+    /// the part when it should be `visible` or is not deferred (a hidden deferred part stays
+    /// unrealized), then sets its `Visibility`. Returns the part when one was fetched.
+    pub fn conditionally_get_template_part_and_update_visibility(
+        control: &DependencyObject,
+        name: &str,
+        visible: bool,
+    ) -> Option<Strong<DependencyObject>> {
+        let element = if visible {
+            Self::get_template_child(control, name)
+        } else {
+            // A hidden part that does not exist records no missing-part diagnostic.
+            namescope::find_template_name(control, name)
+                .filter(|found| !crate::element_stub::ElementStub::is_element_stub(found))
+        }?;
+        if is_ui_element(&element) {
+            let _ = element.set_value(
+                PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY),
+                Value::Enum(if visible { 0 } else { 1 }),
+            );
+        }
+        Some(element)
     }
 }

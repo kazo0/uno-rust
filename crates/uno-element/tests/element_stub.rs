@@ -180,6 +180,90 @@ fn a_materialized_stub_shows_its_real_element_to_visual_tree_helper() {
     assert!(child.ptr_eq(&ElementStub::content(&stub).expect("content")));
 }
 
+// --- Deferred template parts (G1, 08-23) ----------------------------------------------------
+
+/// The deferred part's content builder: as the XAML replay does, the real element takes the
+/// name back from the stub in the templated parent's template namescope.
+fn build_named_part(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    BUILDS.with(|builds| builds.set(builds.get() + 1));
+    if let Some(owner) = cx.templated_parent().cloned() {
+        uno_props::namescope::TemplateNamescope::new(&owner).unregister_name("Part");
+    }
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    cx.register_name("Part", &border).expect("register the real part");
+    border
+}
+
+/// A template whose root StackPanel holds `x:DeferLoadStrategy="Lazy"` part `Part`.
+fn lazy_part_template_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let panel = StackPanel::create();
+    let stub = ElementStub::create_with_builder(TemplateFactory::new(build_named_part));
+    cx.register_name("Part", &stub).expect("register the stub");
+    add(&panel, &stub);
+    panel
+}
+
+/// A ContentControl with the lazy-part template applied.
+fn control_with_lazy_part() -> Strong<DependencyObject> {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_template_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    control
+}
+
+/// WinUI `CControl::GetTemplateChild` -> `GetNamedObject` realizes a deferred element (Uno's
+/// `GetTemplateChild` goes through `FindName`, which converts the `ElementStub`): the real part
+/// is returned, takes the stub's slot, and a second lookup builds nothing.
+#[test]
+fn get_template_child_materializes_stub() {
+    use uno_element::Control;
+    let control = control_with_lazy_part();
+    let root = Control::template_root(&control).expect("template root");
+    let stub = raw_child(&root, 0);
+    assert!(ElementStub::is_element_stub(&stub), "the part starts deferred");
+    let before = builds();
+
+    let part = Control::get_template_child(&control, "Part").expect("the part");
+    assert!(!ElementStub::is_element_stub(&part), "the real element is returned");
+    assert!(ElementStub::is_materialized(&stub));
+    assert!(raw_child(&root, 0).ptr_eq(&part), "the real part took the stub's slot");
+    assert!(
+        uno_props::namescope::templated_parent(&part).is_some_and(|owner| owner.ptr_eq(&control)),
+        "the realized part belongs to the template"
+    );
+
+    let again = Control::get_template_child(&control, "Part").expect("the part again");
+    assert!(again.ptr_eq(&part));
+    assert_eq!(builds() - before, 1, "the builder ran once");
+}
+
+/// `ConditionallyGetTemplatePartAndUpdateVisibility`: a hidden deferred part stays unrealized; a
+/// visible one is realized and shown.
+#[test]
+fn conditionally_get_template_part_leaves_a_hidden_deferred_part_unrealized() {
+    use uno_element::Control;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_UIELEMENT_VISIBILITY;
+    let control = control_with_lazy_part();
+    let before = builds();
+    assert!(Control::conditionally_get_template_part_and_update_visibility(&control, "Part", false).is_none());
+    assert_eq!(builds(), before, "a hidden deferred part is not built");
+
+    let part = Control::conditionally_get_template_part_and_update_visibility(&control, "Part", true).expect("part");
+    assert!(!ElementStub::is_element_stub(&part));
+    assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(0));
+    let hidden = Control::conditionally_get_template_part_and_update_visibility(&control, "Part", false).expect("realized");
+    assert!(hidden.ptr_eq(&part));
+    assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
+}
+
 // --- Ported: Uno Given_VisualTreeHelper_GetChild stub cases ---------------------------------
 
 /// Uno `AssertWalk`.
