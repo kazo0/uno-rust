@@ -287,7 +287,7 @@ fn checked_toggle_button_is_visible() {
     use uno_element::buttons::toggle_button::ToggleButton;
     let checked = button("ToggleButton", "On");
     ToggleButton::set_is_checked(&checked, Some(true)).expect("IsChecked");
-    let frame = render(&[checked.clone()]);
+    let frame = render(std::slice::from_ref(&checked));
 
     let (x, y, w, h) = bounds(&checked);
     assert!(w > 20 && h > 20, "the ToggleButton is laid out: {w}x{h}");
@@ -349,4 +349,27 @@ fn unchecked_check_box_box_is_empty() {
     let (cx, cy, _, ch) = bounds(&checked_rectangle);
     let checked_fill = frame.at(cx + 2, cy + ch / 2);
     assert!(close(checked_fill, accent, 2), "the checked box is the accent fill: {checked_fill:?} vs {accent:?}");
+}
+
+/// The Fluent CheckBox's `NormalRectangle` binds `RadiusX`/`RadiusY` to the templated parent's
+/// `CornerRadius` (`ControlCornerRadius` 4) through `TopLeftCornerRadiusDoubleValueConverter` /
+/// `BottomRightCornerRadiusDoubleValueConverter` (08-42 T1).
+#[test]
+fn check_box_box_has_rounded_corners() {
+    use uno_element::buttons::check_box::CheckBox;
+    use uno_meta::tables::{PROP_RECTANGLE_RADIUSX, PROP_RECTANGLE_RADIUSY};
+
+    fn radius_of(element: &DependencyObject, property: u32) -> f64 {
+        match element.get_value(PropertyIndex(property)) {
+            Value::F64(value) => value,
+            other => panic!("RadiusX/Y: {other:?}"),
+        }
+    }
+
+    let unchecked = CheckBox::create();
+    let _frame = render(std::slice::from_ref(&unchecked));
+
+    let rectangle = uno_element::Control::get_template_child(&unchecked, "NormalRectangle").expect("NormalRectangle");
+    assert_eq!(radius_of(&rectangle, PROP_RECTANGLE_RADIUSX), 4.0);
+    assert_eq!(radius_of(&rectangle, PROP_RECTANGLE_RADIUSY), 4.0);
 }
