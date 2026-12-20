@@ -27,3 +27,5 @@ uno-element.workspace = true
 uno-dispatch.workspace = true
 uno-host.workspace = true
 uno-types.workspace = true
+# Renders the deferred-part tests' pixels (08-23); a workspace crate (D-10).
+uno-host-headless.workspace = true

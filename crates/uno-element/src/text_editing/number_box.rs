@@ -57,7 +57,7 @@ use uno_meta::tables::{
     PROP_NUMBERBOX_MAXIMUM, PROP_NUMBERBOX_MINIMUM, PROP_NUMBERBOX_PLACEHOLDERTEXT,
     PROP_NUMBERBOX_PREVENTKEYBOARDDISPLAYONPROGRAMMATICFOCUS, PROP_NUMBERBOX_SMALLCHANGE,
     PROP_NUMBERBOX_SPINBUTTONPLACEMENTMODE, PROP_NUMBERBOX_TEXT, PROP_NUMBERBOX_VALIDATIONMODE,
-    PROP_NUMBERBOX_VALUE, PROP_UIELEMENT_VISIBILITY, TYPE_NUMBERBOX, TYPE_TEXTBOX,
+    PROP_NUMBERBOX_VALUE, TYPE_NUMBERBOX, TYPE_TEXTBOX,
 };
 use uno_props::events::raise_direct_event;
 use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyChange, PropertyError, RoutedEventArgs, Value};
@@ -91,10 +91,6 @@ const VK_UP: u32 = 38;
 const VK_DOWN: u32 = 40;
 const VK_GAMEPAD_A: u32 = 195;
 const VK_GAMEPAD_B: u32 = 196;
-
-/// `Visibility.Visible` / `Visibility.Collapsed`.
-const VISIBLE: i64 = 0;
-const COLLAPSED: i64 = 1;
 
 /// `Microsoft.UI.Xaml.Controls.NumberBoxValueChangedEventArgs` payload.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -135,8 +131,6 @@ struct NumberBoxData {
     text_box: Option<Weak<DependencyObject>>,
     /// `m_popup`.
     popup: Option<Weak<DependencyObject>>,
-    /// `m_headerPresenter`.
-    header_presenter: Option<Weak<DependencyObject>>,
     part_handlers: Vec<(Weak<DependencyObject>, HandlerToken)>,
     /// `m_valueUpdating`.
     value_updating: bool,
@@ -152,7 +146,6 @@ impl Default for NumberBoxData {
         NumberBoxData {
             text_box: None,
             popup: None,
-            header_presenter: None,
             part_handlers: Vec::new(),
             value_updating: false,
             text_updating: false,
@@ -283,7 +276,6 @@ fn number_box_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<D
     let parts = with_data(object, |data| {
         data.text_box = None;
         data.popup = None;
-        data.header_presenter = None;
         std::mem::take(&mut data.part_handlers)
     })
     .unwrap_or_default();
@@ -325,7 +317,6 @@ fn number_box_on_apply_template(number_box: &Strong<DependencyObject>) {
     let previous = with_data(number_box, |data| {
         data.text_box = None;
         data.popup = None;
-        data.header_presenter = None;
         std::mem::take(&mut data.part_handlers)
     })
     .unwrap_or_default();
@@ -385,17 +376,7 @@ fn update_header_presenter_state(number_box: &Strong<DependencyObject>) {
         number_box.get_value(PropertyIndex(PROP_NUMBERBOX_HEADERTEMPLATE)),
         Value::Null
     );
-    let mut presenter = with_data(number_box, |data| data.header_presenter.as_ref().and_then(Weak::upgrade)).flatten();
-    if show && presenter.is_none() {
-        presenter = Control::get_template_child(number_box, "HeaderContentPresenter");
-        with_data(number_box, |data| data.header_presenter = presenter.as_ref().map(Strong::downgrade));
-    }
-    if let Some(presenter) = presenter {
-        let _ = presenter.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if show { VISIBLE } else { COLLAPSED }),
-        );
-    }
+    Control::conditionally_get_template_part_and_update_visibility(number_box, "HeaderContentPresenter", show);
 }
 
 fn update_visual_state_for_is_enabled_change(number_box: &Strong<DependencyObject>) {

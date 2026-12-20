@@ -1141,15 +1141,7 @@ fn update_header_presenter_visibility(slider: &DependencyObject) {
     if Control::template_root(slider).is_none() {
         return;
     }
-    // A hidden header must not record a missing-part diagnostic for an unrealized presenter.
-    let presenter = if visible {
-        Control::get_template_child(slider, "HeaderContentPresenter")
-    } else {
-        uno_props::namescope::find_template_name(slider, "HeaderContentPresenter")
-    };
-    if let Some(presenter) = presenter {
-        set_visibility(&presenter, visible);
-    }
+    Control::conditionally_get_template_part_and_update_visibility(slider, "HeaderContentPresenter", visible);
 }
 
 /// `OnIsFocusEngagedChanged` (:2323-2333).

@@ -22,7 +22,7 @@
 //! group is already in does nothing with transitions; without transitions it snaps the active
 //! storyboards to their end and re-applies the state's setters. Otherwise the actuator's
 //! `ChangeVisualState` runs: the new state's setters resolve (`Target = "Name.Property"`
-//! through the template namescope) and apply at animation precedence
+//! through the template namescope, realizing a deferred element) and apply at animation precedence
 //! (`SetAnimatedValue`, VisualStateSetterHelper.cpp:186,192), the state storyboard starts with
 //! its first frame applied synchronously (`AttemptStartStoryboard`), `CurrentStateChanging` is
 //! raised (`OnBeginTransitionToState`), the transition completes (`CurrentState` set,
@@ -68,6 +68,7 @@ use uno_types::SizeF;
 use crate::adaptive_trigger::{AdaptiveTrigger, Qualifier};
 use crate::content_root;
 use crate::control::Control;
+use crate::framework_element::FrameworkElement;
 use crate::dependency_object_collection::{DEPENDENCY_OBJECT_VTABLE, DependencyObjectCollection};
 use crate::visual_state::VisualState;
 use crate::dynamic_transition_storyboard_generator;
@@ -586,7 +587,8 @@ fn apply_setter(
 
 /// `VisualStateSetterHelper::ResolveSetterTarget` for every setter of `state`. A setter's
 /// `Target` is either `"Name.Property"` (the name resolves from `root` through the template
-/// namescope, the property by name on the target's type) or a target object with
+/// namescope, realizing a deferred element, the property by name on the target's type) or a
+/// target object with
 /// `Setter.Property`. An unresolved target is skipped and recorded in strict mode.
 pub(crate) fn resolve_setters(
     root: &Strong<DependencyObject>,
@@ -650,7 +652,7 @@ fn resolve_target_path(
     path: &str,
 ) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
     let (name, property) = path.split_once('.')?;
-    let target = namescope::find_name(root, name)?;
+    let target = FrameworkElement::find_name(root, name)?;
     let property_name = property
         .rsplit('.')
         .next()
@@ -706,23 +708,24 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
             stack.extend(Storyboard::children(&timeline));
         }
     }
-    // WinUI's storyboard ignores a timeline whose target element or property does not resolve
-    // in the template namescope (the ComboBox Disabled state targets the deferred
-    // `HeaderContentPresenter` stub, which has no `Foreground`) instead of failing the whole
-    // storyboard; drop those timelines before starting.
+    // A deferred (`x:Load` / `x:DeferLoadStrategy="Lazy"`) target is realized while the
+    // timelines resolve, so the animation runs on the real element. WinUI's storyboard ignores
+    // a timeline whose target element or property still does not resolve in the template
+    // namescope instead of failing the whole storyboard; drop those timelines before starting.
     prune_unresolved_timelines(storyboard, root);
     let _ = Storyboard::begin_with_first_frame(storyboard);
 }
 
-/// Removes from `storyboard` (and its nested storyboards) every timeline whose
-/// `Storyboard.TargetName`/`TargetProperty` cannot resolve on the template namescope, recording
-/// the same strict-mode diagnostic the animation begin would have.
+/// Realizes every deferred element a timeline of `storyboard` names (`FrameworkElement::find_name`
+/// materializes an `ElementStub`, as WinUI realizes a `CDeferredElement` on name lookup), then
+/// removes every timeline whose `Storyboard.TargetName`/`TargetProperty` cannot resolve on the
+/// template namescope, recording the same strict-mode diagnostic the animation begin would have.
 fn prune_unresolved_timelines(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
     let mut stack = vec![storyboard.clone()];
     while let Some(parent) = stack.pop() {
         for child in Storyboard::children(&parent) {
             if let Some((name, path)) = storyboard_target_parts(&child) {
-                match namescope::find_name(root, &name) {
+                match FrameworkElement::find_name(root, &name) {
                     None => {
                         record(
                             DiagnosticKind::StoryboardTargetUnresolved,

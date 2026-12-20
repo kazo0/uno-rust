@@ -319,9 +319,7 @@ fn toggle_switch_on_apply_template(switch: &Strong<DependencyObject>) {
 fn update_header_presenter_visibility(switch: &Strong<DependencyObject>) {
     let has_header = !matches!(switch.get_value(PropertyIndex(PROP_TOGGLESWITCH_HEADER)), Value::Null)
         || !matches!(switch.get_value(PropertyIndex(PROP_TOGGLESWITCH_HEADERTEMPLATE)), Value::Null);
-    if let Some(presenter) = Control::get_template_child(switch, "HeaderContentPresenter") {
-        let _ = presenter.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(if has_header { 0 } else { 1 }));
-    }
+    Control::conditionally_get_template_part_and_update_visibility(switch, "HeaderContentPresenter", has_header);
 }
 
 fn x_of(transform: &DependencyObject) -> f64 {

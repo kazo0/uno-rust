@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-anim/src/animation.rs, crates/uno-element/src/visual_state_manager.rs, crates/uno-element/src/text_editing/text_box.rs, crates/uno-element/src/text_editing/password_box.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/DeferredElement.cpp
+reason: WinUI realizes a deferred element on any name lookup. Here GetTemplateChild, FindName and the VisualStateManager's Storyboard.TargetName / Setter.Target resolution realize an ElementStub, but a Storyboard that app code begins directly resolves its TargetName in uno-anim, which cannot depend on uno-element, so a deferred target stays a stub there and the timeline does not resolve. TextBox/PasswordBox also skip `RequiredHeaderPresenter` (`IsValueRequired` is not ported and the pinned Fluent templates do not declare the part).
+evidence: crates/uno-element/tests/element_stub.rs#storyboard_target_realizes_lazy_element, #setter_target_realizes_lazy_element; crates/uno-theme-fluent/tests/deferred_parts.rs#fluent_slider_disabled_state_changes_pixels

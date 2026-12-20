@@ -180,6 +180,233 @@ fn a_materialized_stub_shows_its_real_element_to_visual_tree_helper() {
     assert!(child.ptr_eq(&ElementStub::content(&stub).expect("content")));
 }
 
+// --- Deferred template parts (G1, 08-23) ----------------------------------------------------
+
+/// The deferred part's content builder: as the XAML replay does, the real element takes the
+/// name back from the stub in the templated parent's template namescope.
+fn build_named_part(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    BUILDS.with(|builds| builds.set(builds.get() + 1));
+    if let Some(owner) = cx.templated_parent().cloned() {
+        uno_props::namescope::TemplateNamescope::new(&owner).unregister_name("Part");
+    }
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+    cx.register_name("Part", &border).expect("register the real part");
+    border
+}
+
+/// A template whose root StackPanel holds `x:DeferLoadStrategy="Lazy"` part `Part`.
+fn lazy_part_template_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let panel = StackPanel::create();
+    let stub = ElementStub::create_with_builder(TemplateFactory::new(build_named_part));
+    cx.register_name("Part", &stub).expect("register the stub");
+    add(&panel, &stub);
+    panel
+}
+
+/// A ContentControl with the lazy-part template applied.
+fn control_with_lazy_part() -> Strong<DependencyObject> {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_template_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    control
+}
+
+/// WinUI `CControl::GetTemplateChild` -> `GetNamedObject` realizes a deferred element (Uno's
+/// `GetTemplateChild` goes through `FindName`, which converts the `ElementStub`): the real part
+/// is returned, takes the stub's slot, and a second lookup builds nothing.
+#[test]
+fn get_template_child_materializes_stub() {
+    use uno_element::Control;
+    let control = control_with_lazy_part();
+    let root = Control::template_root(&control).expect("template root");
+    let stub = raw_child(&root, 0);
+    assert!(ElementStub::is_element_stub(&stub), "the part starts deferred");
+    let before = builds();
+
+    let part = Control::get_template_child(&control, "Part").expect("the part");
+    assert!(!ElementStub::is_element_stub(&part), "the real element is returned");
+    assert!(ElementStub::is_materialized(&stub));
+    assert!(raw_child(&root, 0).ptr_eq(&part), "the real part took the stub's slot");
+    assert!(
+        uno_props::namescope::templated_parent(&part).is_some_and(|owner| owner.ptr_eq(&control)),
+        "the realized part belongs to the template"
+    );
+
+    let again = Control::get_template_child(&control, "Part").expect("the part again");
+    assert!(again.ptr_eq(&part));
+    assert_eq!(builds() - before, 1, "the builder ran once");
+}
+
+/// `ConditionallyGetTemplatePartAndUpdateVisibility`: a hidden deferred part stays unrealized; a
+/// visible one is realized and shown.
+#[test]
+fn conditionally_get_template_part_leaves_a_hidden_deferred_part_unrealized() {
+    use uno_element::Control;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_UIELEMENT_VISIBILITY;
+    let control = control_with_lazy_part();
+    let before = builds();
+    assert!(Control::conditionally_get_template_part_and_update_visibility(&control, "Part", false).is_none());
+    assert_eq!(builds(), before, "a hidden deferred part is not built");
+
+    let part = Control::conditionally_get_template_part_and_update_visibility(&control, "Part", true).expect("part");
+    assert!(!ElementStub::is_element_stub(&part));
+    assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(0));
+    let hidden = Control::conditionally_get_template_part_and_update_visibility(&control, "Part", false).expect("realized");
+    assert!(hidden.ptr_eq(&part));
+    assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
+}
+
+/// The lazy-part template plus a named `Host` Border that later shows outside content.
+fn lazy_part_and_host_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let panel = lazy_part_template_root(cx);
+    let host = Border::create();
+    cx.register_name("Host", &host).expect("register Host");
+    add(&panel, &host);
+    panel
+}
+
+/// Realizing a part after the template was applied marks only the realized members: outside
+/// content an existing template member shows (a ContentPresenter's content, here a `Host`
+/// Border's child) does not become a template member (the catalog SplitView `HCPaneBorder` case).
+#[test]
+fn realizing_a_part_late_does_not_adopt_outside_content() {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_and_host_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    let host = Control::get_template_child(&control, "Host").expect("Host");
+    let outside = Border::create();
+    Border::set_child(&host, Some(&outside)).expect("Child");
+
+    let part = Control::get_template_child(&control, "Part").expect("Part");
+    assert!(uno_props::namescope::templated_parent(&part).is_some_and(|owner| owner.ptr_eq(&control)));
+    assert!(uno_props::namescope::templated_parent(&outside).is_none(), "outside content stays outside");
+}
+
+// --- Visual states realize deferred targets (G1, 08-23) ------------------------------------
+
+/// A `To` opacity animation on `target_name`, as the Fluent Disabled storyboards write them.
+fn opacity_to(target_name: &str, to: f64) -> Strong<DependencyObject> {
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION};
+    let animation = uno_anim::DoubleAnimation::create();
+    animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_TO), Value::F64(to)).expect("To");
+    animation
+        .set_value(
+            PropertyIndex(PROP_TIMELINE_DURATION),
+            Value::Struct(uno_props::StructValue::Duration(uno_types::Duration::TimeSpan(0))),
+        )
+        .expect("Duration");
+    uno_anim::Storyboard::set_target_name(&animation, target_name).expect("TargetName");
+    uno_anim::Storyboard::set_target_property(&animation, "Opacity").expect("TargetProperty");
+    animation
+}
+
+/// The lazy-part template plus a `Sibling` Border and states whose storyboards or setters
+/// target the deferred `Part`: `Disabled` animates `Part` first, then `Sibling`; `Faded` animates
+/// `Part` again (a second storyboard on the same target); `Tagged` sets `Part.Tag`.
+fn lazy_part_states_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    use uno_element::{VisualState, VisualStateGroup, VisualStateManager};
+    let panel = lazy_part_template_root(cx);
+    let sibling = Border::create();
+    cx.register_name("Sibling", &sibling).expect("register Sibling");
+    add(&panel, &sibling);
+
+    let storyboard = |animations: &[Strong<DependencyObject>]| {
+        let storyboard = uno_anim::Storyboard::create();
+        for animation in animations {
+            uno_anim::Storyboard::add_child(&storyboard, animation).expect("child");
+        }
+        storyboard
+    };
+    let group = VisualStateGroup::create_named("CommonStates");
+    let normal = VisualState::create_named("Normal");
+    let disabled = VisualState::create_named("Disabled");
+    VisualState::set_storyboard(&disabled, Some(&storyboard(&[opacity_to("Part", 0.5), opacity_to("Sibling", 0.25)])))
+        .expect("Storyboard");
+    let faded = VisualState::create_named("Faded");
+    VisualState::set_storyboard(&faded, Some(&storyboard(&[opacity_to("Part", 0.75)]))).expect("Storyboard");
+    let tagged = VisualState::create_named("Tagged");
+    let setter = uno_styling::Setter::create();
+    uno_styling::Setter::set_target(&setter, Some(Value::Str("Part.Tag".into()))).expect("Target");
+    uno_styling::Setter::set_value(&setter, Value::Str("set".into())).expect("Value");
+    VisualState::add_setter(&tagged, &setter).expect("setter");
+    for state in [&normal, &disabled, &faded, &tagged] {
+        VisualStateGroup::add_state(&group, state).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&panel, &[group]).expect("groups");
+    panel
+}
+
+fn control_with_lazy_part_states() -> Strong<DependencyObject> {
+    use uno_element::{ContentControl, Control, ControlTemplate};
+    use uno_meta::metadata_api::TypeIndex;
+    let control = ContentControl::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+        TemplateFactory::new(lazy_part_states_root),
+    );
+    Control::set_template(&control, Some(&template)).expect("Template");
+    assert_eq!(Control::apply_template(&control), Ok(true));
+    control
+}
+
+fn opacity(element: &DependencyObject) -> Value {
+    element.get_value(uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_UIELEMENT_OPACITY))
+}
+
+/// WinUI realizes a deferred element a VisualState storyboard targets: the `Disabled`
+/// storyboard, whose first animation targets the lazy `Part`, realizes it and applies every
+/// animation (deferred-items.md 08-03). A second storyboard on the realized part builds nothing.
+#[test]
+fn storyboard_target_realizes_lazy_element() {
+    use uno_element::{Control, VisualStateManager};
+    let control = control_with_lazy_part_states();
+    let root = Control::template_root(&control).expect("template root");
+    assert!(ElementStub::is_element_stub(&raw_child(&root, 0)), "Part starts deferred");
+    let before = builds();
+
+    assert!(VisualStateManager::go_to_state(&control, "Disabled", false));
+    let part = raw_child(&root, 0);
+    assert!(!ElementStub::is_element_stub(&part), "the storyboard realized Part");
+    assert_eq!(opacity(&part), Value::F64(0.5), "the Part animation applies");
+    assert_eq!(opacity(&raw_child(&root, 1)), Value::F64(0.25), "the Sibling animation applies too");
+
+    assert!(VisualStateManager::go_to_state(&control, "Faded", false));
+    assert!(raw_child(&root, 0).ptr_eq(&part), "the same realized element");
+    assert_eq!(opacity(&part), Value::F64(0.75));
+    assert_eq!(builds() - before, 1, "realized once (T-08-28)");
+}
+
+/// WinUI realizes a deferred element a VisualState `Setter.Target` names, then sets the value.
+#[test]
+fn setter_target_realizes_lazy_element() {
+    use uno_element::{Control, VisualStateManager};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_FRAMEWORKELEMENT_TAG;
+    let control = control_with_lazy_part_states();
+    let root = Control::template_root(&control).expect("template root");
+    assert!(ElementStub::is_element_stub(&raw_child(&root, 0)));
+
+    assert!(VisualStateManager::go_to_state(&control, "Tagged", false));
+    let part = raw_child(&root, 0);
+    assert!(!ElementStub::is_element_stub(&part), "the setter realized Part");
+    assert_eq!(part.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), Value::Str("set".into()));
+}
+
 // --- Ported: Uno Given_VisualTreeHelper_GetChild stub cases ---------------------------------
 
 /// Uno `AssertWalk`.
@@ -237,4 +464,27 @@ fn when_stubs_cleared_then_fast_path() {
     let a = Border::create();
     add(&panel, &a);
     assert_walk(&panel, &[&a]);
+}
+
+// --- Ported: Uno Given_VisualTreeHelper x:Load row --------------------------------------------
+
+/// Ported from Uno `Given_VisualTreeHelper.When_ElementStub_Not_Counted`: the `xLoad_Visibility`
+/// page (`<Border x:Name="LazyLoadedBorder" x:Load="False" Visibility="Visible">` as the Page's
+/// content), code-built (Phase 3 D-11), shown as the window content: the unmaterialized stub is
+/// not a visual child of the page.
+#[test]
+fn when_element_stub_not_counted() {
+    use uno_element::{Page, UserControl};
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    let page = Page::create();
+    let stub = new_stub();
+    UserControl::set_content(&page, Value::Object(stub.clone())).expect("Content");
+
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(!ElementStub::is_materialized(&stub), "x:Load=\"False\" stays unloaded");
+    assert_eq!(VisualTreeHelper::get_children_count(&page), 0);
+    assert!(VisualTreeHelper::get_child(&page, 0).is_none());
 }

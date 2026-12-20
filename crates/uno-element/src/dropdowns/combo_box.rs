@@ -73,12 +73,12 @@ use uno_meta::tables::{
     PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNCONTENTMINWIDTH,
     PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET,
     PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, PROP_CONTROL_ISENABLED,
-    PROP_ELEMENTSTUB_LOAD, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_POPUP_PLACEMENTTARGET, PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS,
     PROP_SELECTORITEM_ISSELECTED, PROP_TEXTBOX_TEXT, PROP_UIELEMENT_VISIBILITY, TYPE_COMBOBOX,
     TYPE_COMBOBOXITEM, TYPE_COMBOBOXTEMPLATESETTINGS, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
-    TYPE_ELEMENTSTUB, TYPE_POPUP, TYPE_TEXTBOX,
+    TYPE_POPUP, TYPE_TEXTBOX,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
@@ -134,7 +134,6 @@ struct ComboBoxData {
     placeholder_text_block: Option<Strong<DependencyObject>>,
     editable_text: Option<Strong<DependencyObject>>,
     drop_down_overlay: Option<Strong<DependencyObject>>,
-    header_presenter: Option<Strong<DependencyObject>>,
     pointer_over_main: bool,
     pointer_over_popup: bool,
     pointer_over_overlay: bool,
@@ -338,7 +337,6 @@ fn combo_box_on_apply_template(control: &Strong<DependencyObject>) {
     let scroll_viewer = Control::get_template_child(control, "ScrollViewer");
     let content_presenter = template_part(control, "ContentPresenter", TYPE_CONTENTPRESENTER);
     let placeholder_text_block = Control::get_template_child(control, "PlaceholderTextBlock");
-    let header_presenter = Control::get_template_child(control, "HeaderContentPresenter");
 
     if let Some(popup) = &popup {
         let _ = popup.set_value(
@@ -375,7 +373,6 @@ fn combo_box_on_apply_template(control: &Strong<DependencyObject>) {
         data.placeholder_text_block = placeholder_text_block;
         data.editable_text = None;
         data.drop_down_overlay = None;
-        data.header_presenter = header_presenter;
     });
 
     if is_editable(control) {
@@ -394,29 +391,16 @@ fn combo_box_on_apply_template(control: &Strong<DependencyObject>) {
     change_visual_state(control, false);
 }
 
-/// A template part of `expected` type; a deferred (`x:Load="False"`) `ElementStub` under the
-/// name is materialised and looked up again.
+/// A template part of `expected` type; a deferred (`x:Load="False"`) part is realized.
 fn template_part(
     control: &Strong<DependencyObject>,
     name: &str,
     expected: u32,
 ) -> Option<Strong<DependencyObject>> {
-    let child = Control::get_template_child(control, name)?;
-    if expected == TYPE_FRAMEWORKELEMENT_ANY
-        || is_assignable_from(TypeIndex(expected), child.type_index())
-    {
-        return Some(child);
-    }
-    if is_assignable_from(TypeIndex(TYPE_ELEMENTSTUB), child.type_index()) {
-        let _ = child.set_value(PropertyIndex(PROP_ELEMENTSTUB_LOAD), Value::Bool(true));
-        let materialized = Control::get_template_child(control, name)?;
-        if expected == TYPE_FRAMEWORKELEMENT_ANY
-            || is_assignable_from(TypeIndex(expected), materialized.type_index())
-        {
-            return Some(materialized);
-        }
-    }
-    None
+    // `GetTemplateChild` realizes a deferred part.
+    Control::get_template_child(control, name).filter(|child| {
+        expected == TYPE_FRAMEWORKELEMENT_ANY || is_assignable_from(TypeIndex(expected), child.type_index())
+    })
 }
 
 /// Any `FrameworkElement` type index (the PopupBorder part is a `Border`).
@@ -427,23 +411,10 @@ const TYPE_FRAMEWORKELEMENT_ANY: u32 = 16;
 fn update_header_visibility(control: &DependencyObject) {
     let has_header = control.get_value(PropertyIndex(PROP_COMBOBOX_HEADER)) != Value::Null
         || control.get_value(PropertyIndex(PROP_COMBOBOX_HEADERTEMPLATE)) != Value::Null;
-    let presenter = with_data(control, |data| data.header_presenter.clone()).flatten();
-    let Some(presenter) = presenter else {
-        return;
-    };
-    if has_header && is_assignable_from(TypeIndex(TYPE_ELEMENTSTUB), presenter.type_index()) {
-        // Materialise the deferred header presenter, then show it.
-        let _ = presenter.set_value(PropertyIndex(PROP_ELEMENTSTUB_LOAD), Value::Bool(true));
-        if let Some(real) = Control::get_template_child(control, "HeaderContentPresenter") {
-            let _ = real.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
-            with_data_mut(control, |data| data.header_presenter = Some(real));
-        }
+    if Control::template_root(control).is_none() {
         return;
     }
-    let _ = presenter.set_value(
-        PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-        Value::Enum(if has_header { 0 } else { 1 }),
-    );
+    Control::conditionally_get_template_part_and_update_visibility(control, "HeaderContentPresenter", has_header);
 }
 
 /// `ComboBox::SetupEditableMode` / `DisableEditableMode` (ComboBox.partial.mux.cs:76-210): the
