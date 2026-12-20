@@ -354,12 +354,6 @@ const CLIPPED_GAPS: &[KnownGap] = &[
     KnownGap {
         page: Some("NavigationView"),
         mode: None,
-        text: |t| t == "\u{E700}",
-        reason: "PaneToggleButton hamburger glyph: the FontIcon's TextBlock measures taller than its 20x20 icon box with the symbol font (08-31 deviation)",
-    },
-    KnownGap {
-        page: Some("NavigationView"),
-        mode: None,
         text: |t| matches!(t, "Home" | "Mail"),
         reason: "not a defect: the closed LeftCompact pane clips its item labels to CompactPaneLength, as WinUI does (SplitView PaneClipRectangle, 08-41 deviation)",
     },
