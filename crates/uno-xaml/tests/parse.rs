@@ -405,3 +405,65 @@ fn initialization_text_intrinsics_and_template_roots_are_not_unknowns() {
     let names: Vec<&str> = doc.unknowns.iter().map(|u| u.raw_name.as_str()).collect();
     assert_eq!(names, ["x:Decimal"], "{:?}", doc.unknowns);
 }
+
+// ---- Mixed-content whitespace (XAML-06; winui XamlPullParser.cpp Logic_TextContent) ----
+
+/// Every text node of a document, in order.
+fn texts(xaml: &str) -> Vec<String> {
+    parse(xaml, "t.xaml")
+        .unwrap()
+        .nodes
+        .into_iter()
+        .filter_map(|n| match n {
+            XamlNode::Text { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn text_before_an_inline_element_keeps_its_trailing_space() {
+    let xaml = format!("<TextBlock xmlns=\"{PRESENTATION}\"><Span>Where <Bold>is</Bold></Span></TextBlock>");
+    assert_eq!(texts(&xaml), ["Where ", "is"]);
+}
+
+#[test]
+fn space_only_runs_between_inlines_survive_and_the_ends_are_trimmed() {
+    let xaml = format!(
+        "<TextBlock xmlns=\"{PRESENTATION}\">\n   <Bold>A</Bold>   \n  <Italic>B</Italic>  tail  \n</TextBlock>"
+    );
+    assert_eq!(texts(&xaml), ["A", " ", "B", " tail"]);
+}
+
+#[test]
+fn whitespace_next_to_a_line_break_is_trimmed_on_both_sides() {
+    let xaml = format!("<TextBlock xmlns=\"{PRESENTATION}\">  before  <LineBreak/>  after  <LineBreak/> <Run>x</Run></TextBlock>");
+    assert_eq!(texts(&xaml), ["before", "after", "x"]);
+}
+
+#[test]
+fn xml_space_preserve_keeps_text_verbatim_and_is_inherited() {
+    let xaml = format!(
+        "<StackPanel xmlns=\"{PRESENTATION}\" xml:space=\"preserve\"><TextBlock>  a\n\tb  <Bold>c</Bold>  <LineBreak/>  </TextBlock></StackPanel>"
+    );
+    // The last run is whitespace alone before the end tag after a child: WinUI discards it even
+    // when preserved (`Logic_IsDiscardableWhitespace`, XamlPullParser.cpp:1096).
+    assert_eq!(texts(&xaml), ["  a\n\tb  ", "c", "  "]);
+    // `xml:space` is not a member and not an unknown.
+    let doc = parse(&xaml, "t.xaml").unwrap();
+    assert!(doc.unknowns.is_empty(), "{:?}", doc.unknowns);
+    assert!(!doc.nodes.iter().any(|n| matches!(n, XamlNode::StartProperty { name, .. } if name.contains("space"))));
+    // `xml:space="default"` turns it back off for a subtree.
+    let xaml = format!(
+        "<StackPanel xmlns=\"{PRESENTATION}\" xml:space=\"preserve\"><TextBlock xml:space=\"default\">  a  <Bold>c</Bold>  </TextBlock></StackPanel>"
+    );
+    assert_eq!(texts(&xaml), ["a ", "c"]);
+}
+
+#[test]
+fn whitespace_between_children_of_a_non_text_collection_is_dropped() {
+    let xaml = format!("<Grid xmlns=\"{PRESENTATION}\">\n  <Border/>  \n  <Border/>\n</Grid>");
+    assert!(texts(&xaml).is_empty());
+    let xaml = format!("<TextBlock xmlns=\"{PRESENTATION}\">  Hello   world  </TextBlock>");
+    assert_eq!(texts(&xaml), ["Hello world"]);
+}

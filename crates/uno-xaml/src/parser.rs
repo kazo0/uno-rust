@@ -16,9 +16,15 @@
 //!   `XamlDocument::unknowns` (D-04);
 //! - conditional XAML (XAML-03) is decided first: an element or attribute in a skipped
 //!   namespace (a false conditional predicate, or a `mc:Ignorable` namespace) is dropped with
-//!   its subtree before any type or property lookup.
+//!   its subtree before any type or property lookup;
+//! - text follows XAML's mixed-content whitespace rules (`Logic_TextContent`): whitespace-only
+//!   text is kept only where a whitespace-significant collection (`InlineCollection`) takes it,
+//!   runs of whitespace collapse to one space, the first and last runs are trimmed, text next
+//!   to a trim-surrounding element (`LineBreak`) is trimmed on that side, and
+//!   `xml:space="preserve"` (inherited by descendants) keeps text verbatim.
 
-use uno_meta::metadata_api::TypeIndex;
+use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::tables::{TYPE_INLINECOLLECTION, TYPE_LINEBREAK, VALUE_KIND_STRING};
 
 use crate::context::ParseOptions;
 use crate::error::XamlParseError;
@@ -53,8 +59,13 @@ pub fn parse_with_options(
         scope,
         skipping: 0,
     };
-    for token in tokens {
-        parser.token(token)?;
+    // Comments carry nothing; dropping them up front lets text see its real neighbour.
+    let mut tokens = tokens
+        .into_iter()
+        .filter(|t| !matches!(t, Token::Comment { .. }))
+        .peekable();
+    while let Some(token) = tokens.next() {
+        parser.token(token, tokens.peek())?;
     }
     // A known type with no content property (AnimatedIcon, whose `Source` content property is
     // omitted from the model as deferred-v2 REND-05) reports the synthetic
@@ -110,16 +121,79 @@ fn prefix_of(raw: &str) -> Option<&str> {
     raw.split_once(':').map(|(p, _)| p)
 }
 
-/// An open element.
+/// The `xml:space` attribute (`http://www.w3.org/XML/1998/namespace`).
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// An open element. `preserve` is the `xml:space="preserve"` state in effect for its content.
 enum Frame {
     /// An object element; `content_open` is true while its implicit content property is open.
+    /// `previous_child` is the type of the last child element that ended (WinUI's
+    /// `CurrentPreviousChildType`), `None` before the first.
     Object {
         ty: Option<TypeIndex>,
         name: String,
         content_open: bool,
+        preserve: bool,
+        previous_child: Option<Option<TypeIndex>>,
     },
     /// A property element (`<Grid.RowDefinitions>`).
-    Property,
+    Property { prop: Option<PropertyIndex>, preserve: bool },
+}
+
+impl Frame {
+    fn preserve(&self) -> bool {
+        match self {
+            Frame::Object { preserve, .. } | Frame::Property { preserve, .. } => *preserve,
+        }
+    }
+
+    fn set_preserve(&mut self, value: bool) {
+        match self {
+            Frame::Object { preserve, .. } | Frame::Property { preserve, .. } => *preserve = value,
+        }
+    }
+}
+
+/// The member text would go to (WinUI `CurrentMember`).
+enum Member {
+    /// No member is open: text would start the element's content.
+    None,
+    /// A member the schema resolved.
+    Known(PropertyIndex),
+    /// The implicit items of a collection type (`CurrentInItemsProperty`).
+    Items(Option<TypeIndex>),
+    /// A member the schema does not know.
+    Unknown,
+}
+
+/// What follows a text token (WinUI's `m_Scanner->Peek`).
+enum Next {
+    /// An object element and its type.
+    Element(Option<TypeIndex>),
+    PropertyElement,
+    EndTag,
+    Other,
+}
+
+/// `[ClassFlags(IsWhitespaceSignificant = true)]`: whitespace-only text between its items is
+/// content (winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs:374).
+fn is_whitespace_significant(ty: TypeIndex) -> bool {
+    ty.0 == TYPE_INLINECOLLECTION
+}
+
+/// `[ClassFlags(TrimSurroundingWhitespace = true)]`: text on either side is trimmed toward it
+/// (winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Documents.cs:808).
+fn trims_surrounding_whitespace(ty: Option<TypeIndex>) -> bool {
+    ty.is_some_and(|ty| ty.0 == TYPE_LINEBREAK)
+}
+
+fn is_xml_whitespace(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\r' | '\n')
+}
+
+/// The value type of a property.
+fn property_type(prop: PropertyIndex) -> Option<TypeIndex> {
+    metadata_api::property_info(prop).map(|info| TypeIndex(info.value_type()))
 }
 
 struct Parser {
@@ -143,7 +217,7 @@ impl Parser {
         XamlParseError::new(&self.doc.file, pos, message)
     }
 
-    fn token(&mut self, token: Token) -> Result<(), XamlParseError> {
+    fn token(&mut self, token: Token, next: Option<&Token>) -> Result<(), XamlParseError> {
         if self.skipping > 0 {
             match token {
                 Token::StartTag { .. } => self.skipping += 1,
@@ -203,6 +277,14 @@ impl Parser {
                 if self.stack.len() == 1 && is_ignorable_attribute(ns.as_deref(), &local) {
                     return Ok(());
                 }
+                // `xml:space` is scanner state, not a member: it sets whitespace handling for
+                // the element's content and its descendants.
+                if ns.as_deref() == Some(XML_NAMESPACE) && local == "space" {
+                    if let Some(frame) = self.stack.last_mut() {
+                        frame.set_preserve(value == "preserve");
+                    }
+                    return Ok(());
+                }
                 match self
                     .scope
                     .decide(prefix_of(&raw), ns.as_deref())
@@ -213,25 +295,144 @@ impl Parser {
                 }
             }
             Token::Text { text, pos, .. } => {
-                let text = collapse_whitespace(&text);
-                if !text.is_empty() {
+                let next = self.classify_next(next);
+                if let Some(text) = self.text_content(&text, &next) {
                     self.open_content(pos);
                     self.doc.nodes.push(XamlNode::Text { text, pos });
                 }
             }
             Token::EndTag => match self.stack.pop() {
-                Some(Frame::Object { content_open, .. }) => {
+                Some(Frame::Object { content_open, ty, .. }) => {
                     if content_open {
                         self.doc.nodes.push(XamlNode::EndProperty);
                     }
                     self.doc.nodes.push(XamlNode::EndObject);
+                    // winui@14364e6c src/dxaml/xcp/core/Parser/XamlPullParser.cpp:217
+                    // (`Logic_EndObject`): the parent remembers its previous child's type.
+                    if let Some(Frame::Object { previous_child, .. }) =
+                        self.stack.iter_mut().rev().find(|f| matches!(f, Frame::Object { .. }))
+                    {
+                        *previous_child = Some(ty);
+                    }
                 }
-                Some(Frame::Property) => self.doc.nodes.push(XamlNode::EndProperty),
+                Some(Frame::Property { .. }) => self.doc.nodes.push(XamlNode::EndProperty),
                 None => {}
             },
             Token::Comment { .. } => {}
         }
         Ok(())
+    }
+
+    /// The kind of the token after a text run.
+    fn classify_next(&self, next: Option<&Token>) -> Next {
+        match next {
+            Some(Token::StartTag { ns, local, .. }) => {
+                let in_object = matches!(self.stack.last(), Some(Frame::Object { .. }));
+                if in_object && local.contains('.') {
+                    Next::PropertyElement
+                } else {
+                    Next::Element(type_registry::resolve_element(namespace::classify(ns.as_deref()), local))
+                }
+            }
+            Some(Token::EndTag) => Next::EndTag,
+            _ => Next::Other,
+        }
+    }
+
+    /// The member text in the current element would go to.
+    fn current_member(&self) -> Member {
+        match self.stack.last() {
+            Some(Frame::Property { prop: Some(prop), .. }) => Member::Known(*prop),
+            Some(Frame::Property { prop: None, .. }) => Member::Unknown,
+            Some(Frame::Object { ty, content_open: true, .. }) => match ty.and_then(type_registry::content_property) {
+                Some(prop) => Member::Known(prop),
+                None if ty.is_some_and(type_registry::is_collection_type) => Member::Items(*ty),
+                None => Member::Unknown,
+            },
+            _ => Member::None,
+        }
+    }
+
+    /// The type and previous child of the nearest object element.
+    fn current_object(&self) -> (Option<TypeIndex>, Option<Option<TypeIndex>>) {
+        self.stack
+            .iter()
+            .rev()
+            .find_map(|f| match f {
+                Frame::Object { ty, previous_child, .. } => Some((*ty, *previous_child)),
+                Frame::Property { .. } => None,
+            })
+            .unwrap_or((None, None))
+    }
+
+    /// The text a text token contributes, or `None` when it is discarded: WinUI's
+    /// `Logic_TextContent` (winui@14364e6c src/dxaml/xcp/core/Parser/XamlPullParser.cpp:383).
+    fn text_content(&self, text: &str, next: &Next) -> Option<String> {
+        if text.is_empty() {
+            return None;
+        }
+        let preserve = self.stack.last().is_some_and(Frame::preserve);
+        if text.chars().all(is_xml_whitespace) && self.is_discardable_whitespace(preserve, next) {
+            return None;
+        }
+        if preserve {
+            // winui@14364e6c src/dxaml/xcp/core/Parser/XamlPullParser.cpp:487: preserved text
+            // is neither collapsed nor trimmed.
+            return Some(text.to_owned());
+        }
+        // winui@14364e6c src/dxaml/xcp/core/Parser/XamlPullParser.cpp:650
+        // (`Logic_ApplyFinalTextTrimming`): trailing whitespace goes before an end tag, a
+        // property element or a trim-surrounding element; leading whitespace goes at the start
+        // of the content or after a trim-surrounding element.
+        let (_, previous_child) = self.current_object();
+        let trim_start = previous_child.is_none_or(trims_surrounding_whitespace);
+        let trim_end = match next {
+            Next::EndTag | Next::PropertyElement => true,
+            Next::Element(ty) => trims_surrounding_whitespace(*ty),
+            Next::Other => false,
+        };
+        let mut text = collapse_whitespace(text);
+        if trim_start {
+            text = text.trim_start_matches(' ').to_owned();
+        }
+        if trim_end {
+            text.truncate(text.trim_end_matches(' ').len());
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// Whether whitespace-only text is dropped before any trimming: WinUI's
+    /// `Logic_IsDiscardableWhitespace` (winui@14364e6c src/dxaml/xcp/core/Parser/XamlPullParser.cpp:988).
+    fn is_discardable_whitespace(&self, preserve: bool, next: &Next) -> bool {
+        let member = self.current_member();
+        let (ty, previous_child) = self.current_object();
+        match member {
+            // Unknown members keep whitespace, to preserve as much information as possible.
+            Member::Unknown => false,
+            Member::Items(collection) => !collection.is_some_and(is_whitespace_significant),
+            _ => match next {
+                // Whitespace before a child element is content only where the member (or, with
+                // no member open, the content property) is a whitespace-significant collection.
+                Next::Element(_) => {
+                    let prop = match member {
+                        Member::Known(prop) => Some(prop),
+                        _ => ty.and_then(type_registry::content_property),
+                    };
+                    !prop.and_then(property_type).is_some_and(is_whitespace_significant)
+                }
+                // Preserved whitespace alone before an end tag is content in a property element
+                // with no other child, or in an element whose content property takes a string or
+                // is a whitespace-significant collection (winui XamlPullParser.cpp:1096).
+                Next::EndTag if preserve => match member {
+                    Member::Known(_) => previous_child.is_some(),
+                    _ => !ty.and_then(type_registry::content_property).is_some_and(|prop| {
+                        metadata_api::property_info(prop).is_some_and(|info| info.value_kind() == VALUE_KIND_STRING)
+                            || property_type(prop).is_some_and(is_whitespace_significant)
+                    }),
+                },
+                _ => true,
+            },
+        }
     }
 
     fn start_object(&mut self, ns: XamlNamespace<'_>, local: &str, raw: String, pos: SourcePos) {
@@ -249,10 +450,13 @@ impl Parser {
             name: raw.clone(),
             pos,
         });
+        let preserve = self.stack.last().is_some_and(Frame::preserve);
         self.stack.push(Frame::Object {
             ty,
             name: raw,
             content_open: false,
+            preserve,
+            previous_child: None,
         });
     }
 
@@ -280,7 +484,8 @@ impl Parser {
             implicit: false,
             collection: prop.is_some_and(type_registry::is_collection_property),
         });
-        self.stack.push(Frame::Property);
+        let preserve = self.stack.last().is_some_and(Frame::preserve);
+        self.stack.push(Frame::Property { prop, preserve });
     }
 
     /// Opens the current object's content property before its first bare child or text.
@@ -289,6 +494,7 @@ impl Parser {
             ty,
             name,
             content_open,
+            ..
         }) = self.stack.last_mut()
         else {
             return;
@@ -394,11 +600,21 @@ impl Parser {
     }
 }
 
-/// XML whitespace normalization for XAML text: runs of space, tab, CR and LF become one space,
-/// leading and trailing whitespace is dropped.
+/// XML whitespace normalization for XAML text: each run of space, tab, CR and LF becomes one
+/// space (`XamlText` collapsing); trimming is decided by the caller.
 fn collapse_whitespace(text: &str) -> String {
-    text.split([' ', '\t', '\r', '\n'])
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut out = String::with_capacity(text.len());
+    let mut in_run = false;
+    for c in text.chars() {
+        if is_xml_whitespace(c) {
+            if !in_run {
+                out.push(' ');
+            }
+            in_run = true;
+        } else {
+            out.push(c);
+            in_run = false;
+        }
+    }
+    out
 }

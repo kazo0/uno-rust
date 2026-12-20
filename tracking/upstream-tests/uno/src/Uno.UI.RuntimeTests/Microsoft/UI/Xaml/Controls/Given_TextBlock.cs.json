@@ -33,7 +33,7 @@
       "name": "Check_TextDecorations_Binding"
     },
     {
-      "disposition": "awaiting:phase9:xaml-whitespace: loaded at runtime in 06-09, the Span's first Run is 'Where' not 'Where ': the front end trims every text run instead of applying XAML mixed-content whitespace rules (XAML-06)",
+      "disposition": "ported",
       "name": "Check_Text_When_Having_Inline_Text_In_Span"
     },
     {
