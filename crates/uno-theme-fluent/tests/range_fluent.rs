@@ -445,3 +445,67 @@ fn fluent_progress_bar_draws_indicator() {
     let second = part(&indeterminate, "IndeterminateProgressBarIndicator2");
     assert_eq!(rgba_of(&second, uno_meta::tables::PROP_SHAPE_FILL), rgba_of(&indeterminate, PROP_CONTROL_FOREGROUND));
 }
+
+// ---- ProgressRing ---------------------------------------------------------------------------------
+
+/// The Fluent ProgressRing template contract without the Lottie player (REND-05 v2, orchestrator
+/// ruling in tracking/deviations/08-03-progress-ring-lottie.md): the implicit style applies its
+/// template, `LayoutRoot` (`s_LayoutRootName`, ProgressRing.cpp:46) is a Grid, the `LottiePlayer`
+/// slot (`s_LottiePlayerName`, :47) holds no player (no `AnimatedVisualPlayer` and no fallback
+/// drawing), and `UpdateStates` (:327-364) moves through the template's `CommonStates`:
+/// `Active` while active and indeterminate, `DeterminateActive` while active and determinate,
+/// `Inactive` (whose setter hides `LayoutRoot`) otherwise.
+#[test]
+fn fluent_progress_ring_template_contract_without_player() {
+    use uno_element::range::ProgressRing;
+    use uno_element::{VisualState, VisualStateGroup};
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_STYLE, PROP_UIELEMENT_OPACITY, TYPE_GRID};
+    let window = Window::new(400.0, 400.0);
+    let ring = ProgressRing::create();
+    window.load(&host(&ring, None, None));
+
+    assert!(matches!(ring.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)), Value::Null), "implicit style only");
+    let layout_root = Control::get_template_child(&ring, "LayoutRoot").expect("the Fluent template applies");
+    assert!(
+        uno_meta::metadata_api::is_assignable_from(uno_meta::metadata_api::TypeIndex(TYPE_GRID), layout_root.type_index()),
+        "LayoutRoot is a Grid"
+    );
+    // The slot keeps its x:Name as the loader's content-less placeholder for the unported type,
+    // so the Inactive setter's `LottiePlayer.(AutomationProperties.AccessibilityView)` target
+    // resolves; it is no AnimatedVisualPlayer (WinUI's typed `GetTemplateChildT` would return
+    // null) and draws nothing.
+    let slot = Control::get_template_child(&ring, "LottiePlayer").expect("the LottiePlayer slot");
+    assert!(
+        uno_meta::metadata_api::is_assignable_from(
+            uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+            slot.type_index()
+        ),
+        "the slot is the placeholder, not a player"
+    );
+    assert_eq!(uno_element::ContentControl::content(&slot), Value::Null, "the slot draws nothing");
+    assert_eq!(f64_of(&ring, PROP_FRAMEWORKELEMENT_ACTUALWIDTH), 32.0, "the style's Width");
+    assert_eq!(f64_of(&ring, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT), 32.0, "the style's Height");
+
+    let groups = VisualStateManager::visual_state_groups(&layout_root);
+    let common = groups
+        .iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some("CommonStates"))
+        .expect("CommonStates");
+    let names: Vec<String> = VisualStateGroup::states(common).iter().filter_map(|state| VisualState::name(state)).collect();
+    assert_eq!(names, ["Inactive", "DeterminateActive", "Active"]);
+    let current = || VisualStateGroup::current_state(common).and_then(|state| VisualState::name(&state));
+
+    assert_eq!(current().as_deref(), Some("Active"), "IsActive and IsIndeterminate default to true");
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 1.0);
+    ProgressRing::set_is_indeterminate(&ring, false).expect("IsIndeterminate");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("DeterminateActive"));
+    ProgressRing::set_is_active(&ring, false).expect("IsActive");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("Inactive"));
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 0.0, "Inactive hides LayoutRoot");
+    ProgressRing::set_is_active(&ring, true).expect("IsActive");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("DeterminateActive"));
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 1.0, "leaving Inactive restores LayoutRoot");
+}
