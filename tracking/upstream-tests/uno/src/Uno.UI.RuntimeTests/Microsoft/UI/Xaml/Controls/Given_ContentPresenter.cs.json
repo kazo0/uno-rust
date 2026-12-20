@@ -49,7 +49,7 @@
       "name": "When_Content_Unset_Release"
     },
     {
-      "disposition": "awaiting:v2:the page's Button_ControlTemplate_CPContentBindingPath presenter (Content=\"{Binding Text}\" in a ControlTemplate) does not settle: SetDataContext runs on every Content change (content_presenter.rs update_hosted_child) and re-points the Content binding at the string content, and WinUI's m_bInOnApplyTemplate guard (ContentPresenter.cpp:80-89, SetDataContext only inside ApplyTemplate) is not reproduced; the other five page elements are asserted by content_controls.rs content_binding_elements_without_path_match_the_winappsdk_tree; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_ContentPresenter_ContentBindingNonPath"
     },
     {

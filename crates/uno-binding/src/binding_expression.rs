@@ -148,6 +148,17 @@ impl BindingExpression {
         &self.binding
     }
 
+    /// Uno `BindingExpression.IsExplicitlySourced` (widened to `RelativeSource`): the binding
+    /// names its source (`Source`, `ElementName` or `RelativeSource`) instead of reading the
+    /// target's inherited `DataContext`.
+    pub fn is_explicitly_sourced(&self) -> bool {
+        Binding::source(&self.binding).is_some()
+            || Binding::element_name(&self.binding).is_some()
+            || Binding::relative_source(&self.binding).is_some_and(|relative_source| {
+                RelativeSource::mode(&relative_source) != RelativeSourceMode::None
+            })
+    }
+
     /// The target object, while it is alive.
     pub fn target(&self) -> Option<Strong<DependencyObject>> {
         self.target.upgrade()
