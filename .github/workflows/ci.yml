@@ -80,7 +80,7 @@ jobs:
         run: cargo build -p catalog
 
       - name: Catalog pages and accessibility suites
-        run: cargo test -p catalog --test catalog_pages --test catalog_a11y
+        run: cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32
 
       - name: Automation peer patterns and high contrast
         run: |

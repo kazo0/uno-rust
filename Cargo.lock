@@ -185,6 +185,8 @@ dependencies = [
  "uno-base",
  "uno-composition",
  "uno-element",
+ "uno-gfx",
+ "uno-gfx-skia",
  "uno-host",
  "uno-host-headless",
  "uno-host-win32",
