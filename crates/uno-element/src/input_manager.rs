@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/components/ContentRoot/PointerInputProcessor.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/input/InputServices.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Internal/InputManager.Pointers.cs
 //!
 //! `window_input` is the one entry a host calls with a platform-neutral [`InputEvent`]
 //! (D-04). The event is validated first (`InputEvent::validate`, T-05-08): a malformed event
@@ -65,6 +66,41 @@ pub(crate) struct RootInputState {
     replay_pointer_update_after_tick: bool,
     /// `CCoreServices::m_lastPointerReplayTime`, on the host's frame clock.
     last_pointer_replay_ns: Option<u64>,
+    /// Uno `PointerManager._canUnFocusOnNextLeftPointerRelease` (InputManager.Pointers.cs:105):
+    /// set by an unhandled left press, cleared by any focus change (focus_manager.rs).
+    pub(crate) can_unfocus_on_next_left_pointer_release: bool,
+}
+
+/// `PointerUpdateKind.LeftButtonPressed` / `LeftButtonReleased`.
+const POINTER_UPDATE_KIND_LEFT_BUTTON_PRESSED: u32 = 1;
+const POINTER_UPDATE_KIND_LEFT_BUTTON_RELEASED: u32 = 2;
+
+/// Uno `PointerManager.ProcessPointerDown` (InputManager.Pointers.cs:108-139): an unhandled
+/// left press arms the empty-space unfocus.
+fn process_pointer_down(root: &ContentRoot, event: &InputEvent<'_>, result: InputResult) {
+    if !result.handled && event.update_kind == POINTER_UPDATE_KIND_LEFT_BUTTON_PRESSED {
+        root.input_state().borrow_mut().can_unfocus_on_next_left_pointer_release = true;
+    }
+}
+
+/// Uno `PointerManager.CompletePointerUp` (InputManager.Pointers.cs:167-183): "to ensure focus
+/// is properly lost when clicking outside the app's content", an unhandled left release that
+/// follows an unhandled left press with no focus change in between, on a pointer that was not
+/// captured, clears focus (`UIElement.Unfocus` -> `FocusManager.ClearFocus`). WinUI moves focus to
+/// the root ScrollViewer instead, which Uno (and this port) does not have.
+fn complete_pointer_up(root: &ContentRoot, event: &InputEvent<'_>, result: InputResult, was_captured: bool) {
+    let armed = root.input_state().borrow().can_unfocus_on_next_left_pointer_release;
+    if result.handled
+        || !armed
+        || event.update_kind != POINTER_UPDATE_KIND_LEFT_BUTTON_RELEASED
+        || was_captured
+    {
+        return;
+    }
+    let focused = crate::focus_manager::FocusManager::get_focused_element(&root.xaml_root());
+    if focused.is_some_and(|element| crate::ui_element::is_ui_element(&element)) {
+        crate::focus_manager::clear_focus(root.state());
+    }
 }
 
 /// `MIN_POINTER_REPLAY_PERIOD_IN_MS` (xcpcore.cpp:108): replays are at least 500 ms apart.
@@ -302,7 +338,15 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             {
                 return result;
             }
-            pointer_input::process_pointer(root, root.input_state(), event)
+            let was_captured = event.kind == InputKind::PointerUp
+                && root.input_state().borrow().captures.captured_by(event.pointer_id).is_some();
+            let result = pointer_input::process_pointer(root, root.input_state(), event);
+            match event.kind {
+                InputKind::PointerDown => process_pointer_down(root, event, result),
+                InputKind::PointerUp => complete_pointer_up(root, event, result, was_captured),
+                _ => {}
+            }
+            result
         }
         InputKind::Resize => {
             let old_size = root.size();

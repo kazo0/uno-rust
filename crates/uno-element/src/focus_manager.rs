@@ -804,8 +804,13 @@ fn update_focus_locked(
         state.focused = new_focus.as_ref().map(Strong::downgrade);
         state.real_focus_state = non_coerced_focus_state;
     }
-    root_state.input_state().borrow_mut().keyboard_target =
-        new_focus.as_ref().map(Strong::downgrade);
+    {
+        let mut input = root_state.input_state().borrow_mut();
+        input.keyboard_target = new_focus.as_ref().map(Strong::downgrade);
+        // Uno `InputManager.Pointers.NotifyFocusChanged` (FocusManager.mux.cs:1887): a focus
+        // change after a press cancels the empty-space unfocus on its release.
+        input.can_unfocus_on_next_left_pointer_release = false;
+    }
 
     if let Some(new_focus) = &new_focus {
         set_focus_state(new_focus, coerced_focus_state);

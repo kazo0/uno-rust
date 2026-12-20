@@ -61,7 +61,7 @@
       "name": "When_ScrollViewer_TryMoveFocus"
     },
     {
-      "disposition": "awaiting:v2:Button tap/press exists (08-02); asserts Uno's pointer focus handling when tapping empty space; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Tapped_Empty_Space"
     }
   ]
