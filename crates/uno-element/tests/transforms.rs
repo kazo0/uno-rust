@@ -754,6 +754,26 @@ fn flow_direction_mirror_mirrors_subtree_about_arrange_rect() {
     );
 }
 
+#[test]
+fn rounded_panels_clip_children_even_without_a_background() {
+    use uno_element::{RelativePanel, StackPanel};
+    use uno_meta::tables::{PROP_GRID_CORNERRADIUS, PROP_RELATIVEPANEL_CORNERRADIUS, PROP_STACKPANEL_CORNERRADIUS};
+
+    for (panel, property) in [
+        (Grid::create(), PROP_GRID_CORNERRADIUS),
+        (StackPanel::create(), PROP_STACKPANEL_CORNERRADIUS),
+        (RelativePanel::create(), PROP_RELATIVEPANEL_CORNERRADIUS),
+    ] {
+        let radius = CornerRadius { top_left: 16.0, ..CornerRadius::default() };
+        panel.set_value(PropertyIndex(property), Value::Struct(StructValue::CornerRadius(radius))).unwrap();
+        append(&panel, &fixed_border(0xFFFF_C107, 60.0, 60.0));
+        let pixels = render_root(panel, 60.0, 60.0, 1.0);
+        assert!(is_transparent(pixel(&pixels, 60, 1, 1)), "rounded corner of property {property}");
+        assert_pixel(&pixels, 60, 58, 1, [255, 193, 7], 2, "square corner");
+        assert_pixel(&pixels, 60, 30, 30, [255, 193, 7], 2, "center");
+    }
+}
+
 /// A Border with a non-zero `CornerRadius` clips its child to the inner rounded rect; with
 /// CornerRadius 0 the child is not clipped and may overflow the border.
 #[test]

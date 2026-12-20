@@ -13,7 +13,7 @@
 //!
 //! `Panel.Background` paints the panel's render size through the panel's `record` hook (Uno's
 //! panels use a `BorderVisual`, `Panel.CreateElementVisual`, whose background with no border fills
-//! the whole visual). The Grid/StackPanel/RelativePanel border properties are not painted yet.
+//! the whole visual). Grid, StackPanel and RelativePanel share the BorderVisual painting and child clip.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -105,21 +105,9 @@ fn panel_property_changed(object: &DependencyObject, change: &PropertyChange) {
     );
 }
 
-/// The panel's `BorderVisual` background (`BorderVisual.Paint` with no border or corner radius):
-/// `Background` fills the render size.
-fn panel_record(
-    element: &DependencyObject,
-    session: &mut dyn DrawingSession,
-    factory: &dyn DrawingFactory,
-) {
-    let size = UIElement::render_size(element);
-    if !(size.width > 0.0 && size.height > 0.0) {
-        return;
-    }
-    // Uno `Panel.CreateElementVisual` returns a `BorderVisual`: a Panel subclass with its own
-    // border and corner properties paints through the shared border-box path.
-    let type_index = element.type_index();
-    let border = if is_assignable_grid(type_index) {
+/// The border brush, thickness and radius used for both painting and child clipping.
+pub(crate) fn panel_border_properties(type_index: TypeIndex) -> Option<(u32, u32, u32)> {
+    if is_assignable_grid(type_index) {
         Some((PROP_GRID_BORDERBRUSH, PROP_GRID_BORDERTHICKNESS, PROP_GRID_CORNERRADIUS))
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         Some((
@@ -135,8 +123,23 @@ fn panel_record(
         ))
     } else {
         None
-    };
-    if let Some((brush_property, thickness_property, corner_property)) = border {
+    }
+}
+
+/// The panel's `BorderVisual` background (`BorderVisual.Paint` with no border or corner radius):
+/// `Background` fills the render size.
+fn panel_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return;
+    }
+    // Uno `Panel.CreateElementVisual` returns a `BorderVisual`: a Panel subclass with its own
+    // border and corner properties paints through the shared border-box path.
+    if let Some((brush_property, thickness_property, corner_property)) = panel_border_properties(element.type_index()) {
         crate::border::paint_panel_border_box(
             element,
             brush_property,

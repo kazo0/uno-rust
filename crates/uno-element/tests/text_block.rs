@@ -716,6 +716,27 @@ fn deep_span_nesting_measures_iteratively() {
     assert_eq!(text_of(&block), "deep");
 }
 
+#[test]
+fn implicit_run_inherits_text_decorations_unless_overridden() {
+    use uno_meta::tables::{PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTELEMENT_TEXTDECORATIONS};
+
+    let block = TextBlock::create();
+    set_text(&block, "Link");
+    let Value::Object(run) = InlineCollection::get_at(&inlines_of(&block), 0).expect("implicit run") else {
+        panic!("expected a Run");
+    };
+    let decorations = PropertyIndex(PROP_TEXTELEMENT_TEXTDECORATIONS);
+    let block_decorations = PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS);
+    block.set_value(block_decorations, Value::Enum(1)).unwrap();
+    assert_eq!(run.get_value(decorations), Value::Enum(1));
+    run.set_value(decorations, Value::Enum(0)).unwrap();
+    assert_eq!(run.get_value(decorations), Value::Enum(0));
+    run.clear_value(decorations).unwrap();
+    assert_eq!(run.get_value(decorations), Value::Enum(1));
+    block.clear_value(block_decorations).unwrap();
+    assert_eq!(run.get_value(decorations), Value::Enum(0));
+}
+
 /// `TextFormatting::CreateDefault` (TextFormatting.cpp:124): with no local, style or inherited
 /// value, a TextBlock reads the root text formatting's 14px, not the 11px metadata default, and
 /// measures one 14px line of the committed font. No theme is installed.

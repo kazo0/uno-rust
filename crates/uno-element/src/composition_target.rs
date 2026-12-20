@@ -311,7 +311,10 @@ pub(crate) fn sync_subtree(root: &Strong<DependencyObject>) {
         if children.len() > 1 {
             children.sort_by_key(|child| crate::hit_test::canvas_z_index(child));
         }
-        let desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
+        let mut desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
+        if let Some(border) = crate::selectors::list_view_item_presenter::selection_border_visual(&element) {
+            desired.push(border);
+        }
         reconcile_children(&visual, &desired);
         for child in children.into_iter().rev() {
             stack.push(child);

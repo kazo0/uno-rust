@@ -680,12 +680,16 @@ pub(crate) fn set_focused_element(
     update_focus_for_root_state(root_state, &movement)
 }
 
-/// `CoerceFocusState` (focusmgr.cpp:3204): WinUI coerces a `Programmatic` request to
-/// `Keyboard` or `Pointer` from the last input device. This phase tracks no input device
-/// (plan 05-13 adds it), so the requested state is kept as-is (plan 05-12 must-have: the new
-/// element receives the requested `FocusState`).
-fn coerce_focus_state(state: FocusState) -> FocusState {
-    state
+/// `CoerceFocusState` (focusmgr.cpp:3204, FocusManager.mux.cs:2947). Only the
+/// element's displayed state is coerced. Events and focus policy use the request.
+fn coerce_focus_state(state: FocusState, device: FocusInputDeviceKind) -> FocusState {
+    if state != FocusState::Programmatic {
+        return state;
+    }
+    match device {
+        FocusInputDeviceKind::Keyboard | FocusInputDeviceKind::GameController => FocusState::Keyboard,
+        _ => FocusState::Pointer,
+    }
 }
 
 /// `Focus::FocusSelection::ShouldUpdateFocus` (FocusSelection.h:18): pointer focus is refused
@@ -749,7 +753,10 @@ fn update_focus_locked(
     movement: &FocusMovement,
 ) -> FocusMovementResult {
     let non_coerced_focus_state = movement.focus_state;
-    let coerced_focus_state = coerce_focus_state(non_coerced_focus_state);
+    let coerced_focus_state = coerce_focus_state(
+        non_coerced_focus_state,
+        root_state.input_state().borrow().last_input_device,
+    );
     // focusmgr.cpp:1849: a change run for an async operation reports the operation's id.
     let correlation_id = root_state
         .focus_state()

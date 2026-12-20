@@ -163,9 +163,8 @@ fn drive_state(host: &mut HeadlessHost, root: &Strong<DependencyObject>, page: &
     host.pump_frames(30).expect("renders after state input");
 }
 
-/// Renders catalog page `page` alone (the same tree `CatalogScene.cs` loads) at the requested
-/// settings and writes the candidate PNG, returning its path.
-fn render(case: Case) -> PathBuf {
+/// Renders the same tree as CatalogScene.cs at the requested settings.
+fn capture(case: Case) -> HeadlessHost {
     let (width, height) = shell::WINDOW;
     let scale = case.scale as f32 / 100.0;
     let text_scale = case.text_scale as f32 / 100.0;
@@ -198,6 +197,12 @@ fn render(case: Case) -> PathBuf {
         drive_state(&mut host, &root_clone, case.page, case.state);
     }
 
+    host
+}
+
+/// Write the candidate PNG and return its path.
+fn render(case: Case) -> PathBuf {
+    let host = capture(case);
     let path = repo_root()
         .join("target/golden-candidates")
         .join(format!("{}.png", stem(case.page, case.theme, case.text_scale, case.state, case.scale)));
@@ -210,6 +215,24 @@ fn render(case: Case) -> PathBuf {
         write();
     }
     path
+}
+
+#[test]
+fn progress_states_do_not_change_subsequent_captures() {
+    let pixels = |page| capture(Case::new(page, "light", 100, "normal", 100)).pixels();
+    let sample = |pixels: &[u8], x: usize, y: usize| {
+        let offset = (y * shell::WINDOW.0 as usize + x) * 4;
+        <[u8; 4]>::try_from(&pixels[offset..offset + 4]).unwrap()
+    };
+    // Selection indicator and checked command both use AccentFillColorDefaultBrush.
+    let accents = || [sample(&pixels("NavigationView"), 73, 340), sample(&pixels("CommandsLayout"), 447, 70)];
+    let before = accents();
+    let range = pixels("RangeProgress");
+    assert_eq!(accents(), before);
+    assert_eq!(sample(&range, 50, 72), before[0], "slider");
+    assert_eq!(sample(&range, 50, 269), before[0], "determinate");
+    assert_eq!(sample(&range, 50, 299), [196, 43, 28, 255], "error");
+    assert_eq!(sample(&range, 50, 314), [157, 93, 0, 255], "paused");
 }
 
 /// Asserts `path` is a PNG with the expected pixel dimensions (the window times the scale).
@@ -442,6 +465,22 @@ fn matrix_covers_themes_and_text_scales() {
         for theme in THEMES {
             let key = stem(page, theme, 100, state, 100);
             assert!(golden.join(format!("{key}.json")).is_file(), "missing {key}");
+        }
+    }
+}
+
+#[test]
+fn high_contrast_underlines_generated_hyperlink_text() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_TEXTBLOCK_TEXTDECORATIONS};
+    for (theme, expected) in [("light", 0), ("highcontrast", 1)] {
+        let host = capture(Case::new("Buttons", theme, 100, "normal", 100));
+        let root = host.content_root().root_visual().unwrap();
+        for name in ["Hyperlink", "DisabledHyperlink"] {
+            let button = FrameworkElement::find_name(&root, name).expect("HyperlinkButton");
+            let presenter = Control::get_template_child(&button, "ContentPresenter").expect("presenter");
+            let text = uno_element::ContentPresenter::child(&presenter).expect("generated text");
+            let decorations = text.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS));
+            assert_eq!(decorations, uno_props::Value::Enum(expected), "{theme} {name}");
         }
     }
 }

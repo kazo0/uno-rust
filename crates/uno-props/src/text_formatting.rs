@@ -15,7 +15,7 @@
 //! Control.FontSize and TextBlock.FontSize are different DPs, but they share one family slot,
 //! and a read pulls the value from the nearest ancestor that sets any owner's property in the
 //! same family (`GetCorrespondingInheritedProperty`, InheritedProperties.cpp:502-680). The
-//! family has eight members, including `IsTextScaleFactorEnabled` (Control.cpp:179,
+//! family includes `IsTextScaleFactorEnabled` (Control.cpp:179,
 //! framework.cpp:529). The mapping here is the same switch: a family ID for each owner's
 //! property, and the corresponding property on a given element for a family slot.
 
@@ -33,6 +33,7 @@ use uno_meta::tables::{
     PROP_RICHTEXTBLOCK_FONTSIZE, PROP_RICHTEXTBLOCK_FONTSTRETCH,
     PROP_RICHTEXTBLOCK_FONTSTYLE, PROP_RICHTEXTBLOCK_FONTWEIGHT,
     PROP_RICHTEXTBLOCK_FOREGROUND, PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED,
+    PROP_RICHTEXTBLOCK_TEXTDECORATIONS, PROP_TEXTBLOCK_TEXTDECORATIONS, PROP_TEXTELEMENT_TEXTDECORATIONS,
     TYPE_ICONELEMENT,
     PROP_TEXTBLOCK_CHARACTERSPACING,
     PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FONTSTRETCH,
@@ -156,9 +157,10 @@ pub enum TextFamily {
     FontWeight,
     Foreground,
     IsTextScaleFactorEnabled,
+    TextDecorations,
 }
 
-/// The family slot of a font or foreground dependency property, or `None` when `property` is
+/// The family slot of a text formatting dependency property, or `None` when `property` is
 /// not in the text formatting family.
 pub fn family_of(property: PropertyIndex) -> Option<TextFamily> {
     let family = match property.0 {
@@ -203,6 +205,9 @@ pub fn family_of(property: PropertyIndex) -> Option<TextFamily> {
         | PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED
         | PROP_CONTENTPRESENTER_ISTEXTSCALEFACTORENABLED
         | PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED => TextFamily::IsTextScaleFactorEnabled,
+        PROP_TEXTBLOCK_TEXTDECORATIONS
+        | PROP_RICHTEXTBLOCK_TEXTDECORATIONS
+        | PROP_TEXTELEMENT_TEXTDECORATIONS => TextFamily::TextDecorations,
         _ => return None,
     };
     Some(family)
@@ -331,6 +336,17 @@ pub fn corresponding_property(
                 return None;
             }
         }
+        TextFamily::TextDecorations => {
+            if is_text_block {
+                PROP_TEXTBLOCK_TEXTDECORATIONS
+            } else if is_rich_text_block {
+                PROP_RICHTEXTBLOCK_TEXTDECORATIONS
+            } else if is_text_element {
+                PROP_TEXTELEMENT_TEXTDECORATIONS
+            } else {
+                return None;
+            }
+        }
         TextFamily::IsTextScaleFactorEnabled => {
             if is_text_block {
                 PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED
@@ -432,6 +448,7 @@ mod tests {
             (TextFamily::FontStyle, PROP_RICHTEXTBLOCK_FONTSTYLE),
             (TextFamily::FontWeight, PROP_RICHTEXTBLOCK_FONTWEIGHT),
             (TextFamily::Foreground, PROP_RICHTEXTBLOCK_FOREGROUND),
+            (TextFamily::TextDecorations, PROP_RICHTEXTBLOCK_TEXTDECORATIONS),
             (
                 TextFamily::IsTextScaleFactorEnabled,
                 PROP_RICHTEXTBLOCK_ISTEXTSCALEFACTORENABLED,

@@ -1119,7 +1119,7 @@ fn handled_invoked_stops_further_default_processing() {
         FocusState::Unfocused,
         "a handled AccessKeyInvoked does not focus the element"
     );
-    assert_eq!(UIElement::focus_state(&control_b), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&control_b), FocusState::Pointer);
     assert_eq!(sorted_dismissed(&events), sorted_ids(&[a, b]));
     assert!(!access_key_manager::is_display_mode_enabled());
 }

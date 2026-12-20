@@ -596,9 +596,16 @@ pub(crate) struct CornerClipSpec {
 /// Computes the border's child clip, or `None` when `FullCornerRadius.IsEmpty`
 /// (`FullCornerRadius.cs`: both outer and inner radii are zero).
 pub(crate) fn children_corner_clip(element: &DependencyObject) -> Option<CornerClipSpec> {
+    let ((left, top, right, bottom), corner_radius) = if is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index()) {
+        (rendered_border_thickness(element), element_corner_radius(element))
+    } else {
+        let (_, thickness, corner) = crate::panel::panel_border_properties(element.type_index())?;
+        panel_border_metrics(element, thickness, corner)
+    };
+    if corner_radius == CornerRadius::default() {
+        return None;
+    }
     let size = UIElement::render_size(element);
-    let (left, top, right, bottom) = rendered_border_thickness(element);
-    let corner_radius = element_corner_radius(element);
     let size_f64 = (f64::from(size.width), f64::from(size.height));
     let outer = corner_radii(corner_radius, size_f64, (left, top, right, bottom), true);
     let inner = corner_radii(corner_radius, size_f64, (left, top, right, bottom), false);
@@ -799,6 +806,24 @@ pub(crate) fn paint_panel_border_box(
     session: &mut dyn DrawingSession,
     factory: &dyn DrawingFactory,
 ) {
+    let (thickness, corner_radius) = panel_border_metrics(element, border_thickness_property, corner_radius_property);
+    paint_border_box(
+        element,
+        PROP_PANEL_BACKGROUND,
+        border_brush_property,
+        thickness,
+        corner_radius,
+        0,
+        session,
+        factory,
+    );
+}
+
+fn panel_border_metrics(
+    element: &DependencyObject,
+    border_thickness_property: u32,
+    corner_radius_property: u32,
+) -> ((f64, f64, f64, f64), CornerRadius) {
     let raw = thickness_f64(element, border_thickness_property);
     let thickness = if use_layout_rounding(element) {
         layout_rounded_thickness(
@@ -818,16 +843,7 @@ pub(crate) fn paint_panel_border_box(
         Value::Struct(StructValue::CornerRadius(value)) => value,
         _ => CornerRadius::default(),
     };
-    paint_border_box(
-        element,
-        PROP_PANEL_BACKGROUND,
-        border_brush_property,
-        thickness,
-        corner_radius,
-        0,
-        session,
-        factory,
-    );
+    (thickness, corner_radius)
 }
 
 fn thickness_f64(element: &DependencyObject, property: u32) -> (f64, f64, f64, f64) {

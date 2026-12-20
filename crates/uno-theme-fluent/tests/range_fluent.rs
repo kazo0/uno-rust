@@ -543,6 +543,26 @@ fn fluent_slider_template_rows_are_14_4_14() {
     assert_eq!(f64_of(&decrease, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT), 4.0, "the value fill is 4 px tall");
 }
 
+#[test]
+fn progress_state_restores_fill_and_keeps_template_binding() {
+    use uno_meta::tables::{PROP_CONTROL_FOREGROUND, PROP_SHAPE_FILL};
+    let bar = ProgressBar::create();
+    let mut frame = render(std::slice::from_ref(&bar));
+    let indicator = part(&bar, "DeterminateProgressBarIndicator");
+    let fill = || rgba_of(&indicator, PROP_SHAPE_FILL);
+    let accent = fill();
+    ProgressBar::set_show_paused(&bar, true).unwrap();
+    frame._host.pump_frames(30).unwrap();
+    assert_ne!(fill(), accent);
+    assert_eq!(rgba_of(&bar, PROP_CONTROL_FOREGROUND), accent);
+    ProgressBar::set_show_paused(&bar, false).unwrap();
+    frame._host.pump_frames(30).unwrap();
+    assert_eq!(fill(), accent);
+    let brush = uno_props::SolidColorBrush::from_string("#FF112233").unwrap();
+    bar.set_value(PropertyIndex(PROP_CONTROL_FOREGROUND), Value::Object(brush)).unwrap();
+    assert_eq!(fill(), [17, 34, 51, 255]);
+}
+
 /// 08-38 A3: `ProgressBarBackground` is a `StaticResource` alias of the
 /// `ControlStrongStrokeColorDefault` Color. WinUI `RepackageValue` -> `RepackageValue_DynamicToObject`
 /// makes the Style's `Background` setter a SolidColorBrush of that Color, so `ProgressBarTrack`

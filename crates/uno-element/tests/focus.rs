@@ -66,6 +66,7 @@ thread_local! {
     static REENTRANT_RESULTS: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
     static REENTRANT_CALLS: Cell<u32> = const { Cell::new(0) };
     static ASYNC_RESULT: RefCell<Option<FocusMovementResult>> = const { RefCell::new(None) };
+    static REQUESTED_STATE: Cell<Option<FocusState>> = const { Cell::new(None) };
 }
 
 fn push(entry: Entry) {
@@ -124,6 +125,7 @@ extern "C" fn record_getting(
     let p = args
         .payload::<GettingFocusEventArgs>()
         .expect("GettingFocusEventArgs payload");
+    REQUESTED_STATE.set(Some(p.focus_state()));
     push(Entry {
         name: "getting",
         label: addr(sender),
@@ -355,7 +357,7 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
     let xaml_root = root.content_root().xaml_root();
 
     assert!(UIElement::focus(&a, FocusState::Programmatic), "a is focusable");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
     assert!(
         FocusManager::get_focused_element(&xaml_root)
             .is_some_and(|focused| focused.ptr_eq(&a)),
@@ -469,7 +471,7 @@ fn losing_focus_cancel_leaves_focus_and_state_unchanged() {
     );
     assert!(CANCEL_RESULT.with(Cell::get), "try_cancel returned true");
     assert!(is_focused(&root, &a), "focus stays on a");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
     assert_eq!(UIElement::focus_state(&b), FocusState::Unfocused);
     let log = take_log();
     assert_eq!(
@@ -632,7 +634,7 @@ fn disabled_control_with_allow_focus_when_disabled_accepts_focus() {
         "a disabled control with AllowFocusWhenDisabled accepts focus"
     );
     assert!(is_focused(&root, &a));
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
 }
 
 #[test]
@@ -684,7 +686,7 @@ fn focused_element_removed_from_tree_releases_focus() {
     assert!(!is_focused(&root, &a), "the removed element is not focused");
     assert!(is_focused(&root, &b), "focus moves to the next focusable element");
     assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
-    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Pointer);
     let log = take_log();
     assert!(
         log.iter().all(|e| e.label != addr(&a)),
@@ -708,7 +710,7 @@ fn focused_element_collapsed_releases_focus() {
     assert!(!is_focused(&root, &a), "the collapsed element lost focus");
     assert!(is_focused(&root, &b), "focus moves to the next focusable element");
     assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
-    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Pointer);
     let log = take_log();
     assert!(log.iter().any(|e| e.name == "losing" && e.label == addr(&a)));
     assert!(log.iter().any(|e| e.name == "lost" && e.label == addr(&a)));
@@ -747,7 +749,7 @@ fn focused_element_disabled_with_allow_focus_when_disabled_keeps_focus() {
     .expect("IsEnabled");
 
     assert!(is_focused(&root, &a), "AllowFocusWhenDisabled keeps focus");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
 }
 
 #[test]
@@ -846,7 +848,7 @@ fn window_deactivation_and_activation_remember_focus() {
     assert!(is_focused(&root, &a), "the focused element is remembered while deactivated");
     assert_eq!(
         UIElement::focus_state(&a),
-        FocusState::Programmatic,
+        FocusState::Pointer,
         "deactivation does not change FocusState"
     );
     let log = take_log();
@@ -864,7 +866,7 @@ fn window_deactivation_and_activation_remember_focus() {
     root.pump();
     assert!(root.content_root().is_activated());
     assert!(is_focused(&root, &a), "the same element is focused again");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
     let log = take_log();
     assert!(
         log.iter().any(|e| e.name == "getting" && e.label == addr(&a)),
@@ -897,7 +899,7 @@ fn page_with_controls() -> (
 
 /// WinUI `Page::OnLoaded` (Page_Partial.cpp:490-520) / Uno `Page.OnLoaded` (Page.mux.cs:29-72):
 /// a Page loaded into an activated window with nothing focused gives its first focusable
-/// element Programmatic focus.
+/// element programmatic focus, displayed as Pointer before input.
 #[test]
 fn page_loaded_into_activated_window_focuses_first_focusable() {
     let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
@@ -907,7 +909,7 @@ fn page_loaded_into_activated_window_focuses_first_focusable() {
     root.layout().expect("layout");
     root.pump();
     assert!(is_focused(&root, &a), "the first focusable element is focused");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
 }
 
 /// WinUI `CFocusManager::SetWindowFocus` (focusmgr.cpp:3253-3310) / Uno
@@ -928,7 +930,7 @@ fn window_activated_after_page_load_focuses_first_focusable() {
     send_window_event(&root, InputKind::Activated);
     root.pump();
     assert!(is_focused(&root, &a), "activation focuses the first focusable element");
-    assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&a), FocusState::Pointer);
 }
 
 /// `SetWindowFocus` (focusmgr.cpp:3253-3310): with a focused element, re-activation re-raises
@@ -955,6 +957,36 @@ fn window_reactivated_keeps_focused_element() {
 }
 
 #[test]
+fn programmatic_focus_reports_request_but_presents_last_input_device() {
+    use uno_host::input_event::PointerDeviceKind;
+
+    let (root, a, b) = two_controls();
+    watch(&a);
+    watch(&b);
+    let check = |target: &Strong<DependencyObject>, expected| {
+        REQUESTED_STATE.set(None);
+        assert!(UIElement::focus(target, FocusState::Programmatic));
+        assert_eq!(REQUESTED_STATE.get(), Some(FocusState::Programmatic));
+        assert_eq!(UIElement::focus_state(target), expected);
+    };
+    check(&a, FocusState::Pointer);
+    for device in [PointerDeviceKind::Mouse, PointerDeviceKind::Touch, PointerDeviceKind::Pen] {
+        let mut event = InputEvent::new(InputKind::PointerMove, 1);
+        event.device = device;
+        window_input(&root.content_root(), &event).expect("pointer move");
+        check(&b, FocusState::Pointer);
+        let mut key = InputEvent::new(InputKind::KeyUp, 2);
+        key.key = 65;
+        window_input(&root.content_root(), &key).expect("keyboard");
+        check(&a, FocusState::Keyboard);
+    }
+    let mut gamepad = InputEvent::new(InputKind::KeyUp, 3);
+    gamepad.key = 195;
+    window_input(&root.content_root(), &gamepad).expect("gamepad");
+    check(&b, FocusState::Keyboard);
+}
+
+#[test]
 fn pointer_focus_honours_allow_focus_on_interaction() {
     let (root, a, b) = two_controls();
     assert!(UIElement::focus(&a, FocusState::Pointer));
@@ -978,7 +1010,7 @@ fn pointer_focus_honours_allow_focus_on_interaction() {
         UIElement::focus(&b, FocusState::Programmatic),
         "programmatic focus ignores AllowFocusOnInteraction"
     );
-    assert_eq!(UIElement::focus_state(&b), FocusState::Programmatic);
+    assert_eq!(UIElement::focus_state(&b), FocusState::Pointer);
 }
 
 #[test]
