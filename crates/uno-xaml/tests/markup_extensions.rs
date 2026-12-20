@@ -187,6 +187,35 @@ fn tracer_unresolved_keys_are_typed_errors() {
     assert_eq!(border.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)), Value::Null);
 }
 
+/// 08-39 H6: `<ColumnDefinition Width="{ThemeResource AutoSuggestBoxRightButtonMargin}"/>`
+/// names an x:Double. WinUI `ValueBuffer::RepackageValue_Double` makes it a Pixel GridLength.
+fn column_width_from(markup: &str) -> Value {
+    set_theme(Theme::Light);
+    let column = uno_element::ColumnDefinition::create();
+    let dictionary = ResourceDictionary::create();
+    ResourceDictionary::insert(&dictionary, "AutoSuggestBoxRightButtonMargin".into(), Value::F64(4.0));
+    let width = PropertyIndex(uno_meta::tables::PROP_COLUMNDEFINITION_WIDTH);
+    let mut ctx = MarkupContext::new(column.clone(), Some(width));
+    ctx.resource_scope = Some(ResourceScope::from_dictionary(dictionary));
+    apply_markup_extension(&parse(markup), &mut ctx).expect("resolves");
+    column.get_value(width)
+}
+
+const FOUR_PIXELS: Value = Value::Struct(StructValue::GridLength(uno_types::GridLength {
+    value: 4.0,
+    unit: uno_types::GridUnitType::Pixel,
+}));
+
+#[test]
+fn theme_resource_double_sets_column_width_pixels() {
+    assert_eq!(column_width_from("{ThemeResource AutoSuggestBoxRightButtonMargin}"), FOUR_PIXELS);
+}
+
+#[test]
+fn static_resource_double_sets_column_width_pixels() {
+    assert_eq!(column_width_from("{StaticResource AutoSuggestBoxRightButtonMargin}"), FOUR_PIXELS);
+}
+
 // --- Binding, TemplateBinding, RelativeSource, x:Null, x:Type ----------------------------
 
 fn tag() -> PropertyIndex {
