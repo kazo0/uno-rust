@@ -35,7 +35,7 @@ thread_local! {
 
 /// `App.xaml`'s `<XamlControlsResources/>`: installs the embedded Fluent theme and merges it into
 /// `Application.Resources` once.
-fn install_fluent() -> Result<(), String> {
+pub fn install_fluent() -> Result<(), String> {
     let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme: {e}"))?;
     let resources = Application::resources();
     if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {

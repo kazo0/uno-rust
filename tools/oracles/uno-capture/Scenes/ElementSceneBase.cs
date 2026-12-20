@@ -36,9 +36,18 @@ public abstract class ElementSceneBase : ICaptureScene
 	/// </summary>
 	protected virtual Task WhenContentReady(UIElement root) => Task.CompletedTask;
 
-	public string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
+	/// <summary>
+	/// Runs after the first layout settles and before the snapshot: a scene can drive visual
+	/// states on realized template parts here (the catalog's state sheets).
+	/// </summary>
+	protected virtual void OnLaidOut(UIElement root) { }
 
-	public string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
+	public virtual string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
+
+	public virtual string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
+
+	/// <summary>Adds scene-specific provenance keys to the sidecar before it is written.</summary>
+	protected virtual void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx) { }
 
 	public async Task Capture(CaptureContext ctx)
 	{
@@ -62,6 +71,9 @@ public abstract class ElementSceneBase : ICaptureScene
 		await WaitForDispatcherIdle();
 		root.UpdateLayout();
 		await WaitForRenderedFrame(TimeSpan.FromSeconds(2));
+		OnLaidOut(root);
+		root.UpdateLayout();
+		await WaitForDispatcherIdle();
 
 		var rtb = new RenderTargetBitmap();
 		await rtb.RenderAsync(root);
@@ -163,6 +175,7 @@ public abstract class ElementSceneBase : ICaptureScene
 			["cpu"] = $"{RuntimeInformation.ProcessArchitecture} {Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}".Trim(),
 			["exclude"] = Array.Empty<Dictionary<string, object>>(),
 		};
+		ExtendSidecar(sidecar, ctx);
 		File.WriteAllText(path, JsonSerializer.Serialize(sidecar, new JsonSerializerOptions
 		{
 			WriteIndented = true,
