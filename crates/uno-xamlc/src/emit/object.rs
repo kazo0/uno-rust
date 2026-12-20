@@ -73,6 +73,7 @@ pub struct Graph<'a> {
     pub(super) file: &'a str,
     pub(super) context: Context,
     pub(super) target: Option<TypeIndex>,
+    pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
     pub fields: String,
@@ -180,6 +181,7 @@ impl<'a> Graph<'a> {
             .ty
             .ok_or_else(|| schema.error(node.pos, "unknown type"))?;
         let inherited_scope = self.scope.clone();
+        self.root.get_or_insert_with(|| var.to_owned());
         let inherited_target = self.target;
         if ty.0 == TYPE_STYLE {
             self.target = None;
@@ -286,8 +288,11 @@ impl<'a> Graph<'a> {
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
-                            if let Some(extension) = parse_markup_extension(text, *pos)
-                                .map_err(|e| schema.error(*pos, e.to_string()))?
+                            if let Some(extension) =
+                                parse_markup_extension(text, *pos).map_err(|mut e| {
+                                    e.file = self.file.to_owned();
+                                    CompileError::Parse(e)
+                                })?
                             {
                                 self.extension(&extension, schema, var, prop, &args)?;
                                 continue;

@@ -46,6 +46,11 @@ pub struct SchemaContext {
 }
 
 impl SchemaContext {
+    /// Classify a markup extension prefix using this document's declarations.
+    pub fn namespace(&self, prefix: Option<&str>) -> crate::namespace::XamlNamespace<'_> {
+        self.doc.namespace(prefix)
+    }
+
     /// The context of `doc`: its namespaces, file name, base URI and
     /// `ParseOptions::drop_unresolved_entries`.
     pub fn new(doc: &XamlDocument, base_uri: Option<&str>, drop_unresolved_entries: bool) -> SchemaContext {

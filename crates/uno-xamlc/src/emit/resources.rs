@@ -150,7 +150,7 @@ impl Graph<'_> {
             .push_str(&format!("            {value}\n        }}\n"));
     }
 
-    fn resolve(&self, schema: &SchemaContext, name: &str) -> Option<PropertyIndex> {
+    pub(super) fn resolve(&self, schema: &SchemaContext, name: &str) -> Option<PropertyIndex> {
         let name = name.trim().trim_start_matches('(').trim_end_matches(')');
         match name.rsplit_once('.') {
             Some((owner, prop)) => {
@@ -204,85 +204,6 @@ impl Graph<'_> {
             Context::Entry => "_scope".into(),
             Context::Page => "&uno_styling::ResourceScope::empty()".into(),
         })
-    }
-
-    pub(super) fn extension(
-        &mut self,
-        ext: &MarkupExtensionValue,
-        schema: &SchemaContext,
-        var: &str,
-        prop: PropertyIndex,
-        args: &str,
-    ) -> Result<(), CompileError> {
-        let template = self.context == Context::Template;
-        match ext.name.as_str() {
-            "TemplateBinding" => {
-                let name = argument(ext, "Property", schema)?;
-                let source = if template && self.target.is_none() && !name.contains('.') {
-                    format!(
-                        "uno_meta::metadata_api::property_by_name(ctx.templated_parent().expect(\"templated parent\").type_index(), {name:?}).expect(\"template source\")"
-                    )
-                } else {
-                    self.resolve(schema, name)
-                        .and_then(property)
-                        .ok_or_else(|| {
-                            schema.error(
-                                ext.pos,
-                                format!("TemplateBinding: unknown property '{name}'"),
-                            )
-                        })?
-                };
-                if prop.0 == PROP_SETTER_VALUE {
-                    self.assign(var,prop,args,&format!("uno_props::Value::Object(uno_element::TemplateBinding::create({source}))"));
-                } else if template {
-                    self.line(format!("ctx.template_bind({args}, {source})"));
-                } else {
-                    return Err(schema.error(ext.pos, "TemplateBinding outside a template"));
-                }
-            }
-            "StaticResource" | "ThemeResource" => {
-                let key = argument(ext, "ResourceKey", schema)?;
-                let in_definition = template && self.scope.is_none();
-                let scope = self.scope_expr();
-                if ext.name == "StaticResource" {
-                    let lookup = if in_definition {
-                        format!(
-                            "ctx.lookup_resource(&{var}, &uno_styling::ResourceKey::string({key:?}))"
-                        )
-                    } else {
-                        format!("helpers::resources::lookup(&{var}, {key:?}, {scope})")
-                    };
-                    self.assign(
-                        var,
-                        prop,
-                        args,
-                        &format!("{lookup}.expect(\"static resource\")"),
-                    );
-                } else if prop.0 == PROP_SETTER_VALUE {
-                    // Setters install this live reference at style or animation precedence.
-                    self.assign(
-                        var,
-                        prop,
-                        args,
-                        &format!("uno_styling::theme_resource_value({key:?})"),
-                    );
-                } else if in_definition {
-                    self.template_theme(args, key);
-                } else {
-                    self.line(format!("assert!(uno_styling::set_theme_resource_with_scope({args}, {key:?}, uno_props::BaseSource::Local, Some({scope})), \"theme resource\")"));
-                }
-            }
-            "x:Bind" if template => {
-                return Err(schema.error(ext.pos, "x:Bind is not supported in a ControlTemplate"));
-            }
-            _ => {
-                return Err(schema.error(
-                    ext.pos,
-                    "markup extension not supported by the compiler yet",
-                ));
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn resources(

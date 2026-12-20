@@ -2,6 +2,7 @@
 //! Type/Null belong to 09-10, Load/DeferLoadStrategy
 //! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
 mod ident;
+mod markup;
 mod object;
 mod page;
 mod resources;
@@ -137,6 +138,12 @@ pub fn modules(
         pending.remove(&module);
     }
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
+    if files
+        .values()
+        .any(|code| code.contains("helpers::provide_value("))
+    {
+        helpers.push_str(markup::HELPERS);
+    }
     if files
         .values()
         .any(|code| code.contains("helpers::resources::"))

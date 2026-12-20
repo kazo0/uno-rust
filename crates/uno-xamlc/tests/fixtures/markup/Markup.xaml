@@ -1,0 +1,15 @@
+<Page x:Class="fixtures.Markup"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures">
+    <StackPanel>
+        <TextBlock x:Name="Box" Text="{Binding Path=Title, Mode=TwoWay}" />
+        <TextBlock x:Name="Mirror" Text="{Binding ElementName=Box, Path=Text}" />
+        <TextBlock x:Name="Converted" Text="{Binding Title, Converter={StaticResource C}}" />
+        <Border x:Name="Relative" Tag="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Tag}" />
+        <Border x:Name="Empty" Tag="{x:Null}" />
+        <Border x:Name="Kind" Tag="{x:Type Button}" />
+        <TextBlock x:Name="Custom" Text="{CustomResource K}" />
+        <TextBlock x:Name="Provided" Text="{local:Join 'a&quot;b', Suffix=tail}" />
+    </StackPanel>
+</Page>

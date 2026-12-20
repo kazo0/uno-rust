@@ -33,6 +33,22 @@ use crate::framework_theming::ColorAndBrushResourceInfo;
 use crate::resource_dictionary::{ResourceDictionary, ResourceKey};
 use crate::scoped_resources::{self, ResourceScope};
 
+/// App implementation of Uno's CustomXamlResourceLoader.GetResource. An unset
+/// result leaves the target property at its existing value.
+pub type CustomResourceLoader = fn(&str, &DependencyObject, Option<PropertyIndex>) -> Option<Value>;
+
+thread_local! {
+    static CUSTOM_LOADER: std::cell::Cell<Option<CustomResourceLoader>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn set_custom_resource_loader(loader: Option<CustomResourceLoader>) {
+    CUSTOM_LOADER.with(|slot| slot.set(loader));
+}
+
+pub fn custom_resource(key: &str, target: &DependencyObject, property: Option<PropertyIndex>) -> Option<Value> {
+    CUSTOM_LOADER.with(std::cell::Cell::get)?(key, target, property)
+}
+
 /// The application-level dictionary seam (`CCoreServices::GetApplicationResourceDictionary`).
 /// Returns `None` until plan 04-05 installs `Application.Resources`.
 pub fn application_resources() -> Option<Strong<DependencyObject>> {

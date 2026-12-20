@@ -75,9 +75,13 @@ fn register_app_types() {
         let base = type_by_name(&base_name)
             .or_else(|| resolve_element(XamlNamespace::Presentation, &base_name))
             .ok_or_else(|| error(path, format!("unknown base '{base_name}'")))?;
-        let table = uno_element::find_vtable(base)
-            .ok_or_else(|| error(path, format!("no vtable for '{base_name}'")))?;
-        if table.create.is_some()
+        // The app supplies the ProvideValue vtable after metadata registration.
+        let extension = base.0 == TYPE_MARKUPEXTENSION;
+        let table = uno_element::find_vtable(base);
+        if table.is_none() && !extension {
+            return Err(error(path, format!("no vtable for '{base_name}'")));
+        }
+        if table.is_some_and(|table| table.create.is_some())
             && !matches!(
                 base.0,
                 TYPE_CONTROL
@@ -97,12 +101,16 @@ fn register_app_types() {
             ));
         }
         let ty = register_type(&name, base).map_err(|e| error(path, e))?;
-        output.push_str(&format!(
-            r#"        let base = uno_element::find_vtable(TypeIndex({})).expect("app base");
+        if extension {
+            output.push_str(&format!("        let ty = register_type({name:?}, TypeIndex({})).expect(\"app extension\");\n",base.0));
+        } else {
+            output.push_str(&format!(
+                r#"        let base = uno_element::find_vtable(TypeIndex({})).expect("app base");
         let ty = register_type({name:?}, base.type_index).expect("app type");
 "#,
-            base.0
-        ));
+                base.0
+            ));
+        }
         let mut defaults = String::new();
         for prop in entry["properties"]
             .as_array()
@@ -125,6 +133,9 @@ fn register_app_types() {
                     .expression();
                 defaults.push_str(&format!("                if property_by_name(obj.type_index(), {key:?}) == Some(prop) {{ return Some({expr}); }}\n"));
             }
+        }
+        if extension {
+            continue;
         }
         output.push_str(&format!(r#"        uno_element::register_foreign_vtable(Box::leak(Box::new(uno_props::ClassVTable {{
             type_index: ty,
