@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 48/60 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs)
+**Plans**: 48/61 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps)
 **UI hint**: yes
 
 Plans:
@@ -597,6 +597,7 @@ GW9:
 
 GW10:
 - [ ] 08-60: Stamp hand-off rows; fix every residual pair; image-diff --all green (CTRL-02, CTRL-03, A11Y-02)
+- [ ] 08-61: Live Win32 host: shared package root for the symbol font, root visual background clear (Dark selected NavigationViewItem), live catalog smoke test in CI (CTRL-03, A11Y-02)
 
 GW11:
 - [ ] 08-49: CI closed-phase coverage and full Phase 8 gate (CTRL-02, CTRL-03, A11Y-02)
