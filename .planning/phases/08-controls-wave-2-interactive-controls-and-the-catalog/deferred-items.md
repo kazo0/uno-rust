@@ -112,7 +112,8 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   (Uno sets `Background` before `BackgroundTransition` is parsed, so no fade-in). Every Button
   sharing `ButtonBackground` fades from transparent after load; the normal catalog candidates are
   captured mid-fade (Accent label invisible). Now visible because ContentPresenter draws its
-  chrome. [08-35 golden iteration; simple_transitions.rs]
+  chrome. [08-35 golden iteration; simple_transitions.rs] **Resolved in 08-35:** the transition
+  is per element (Uno `Compositor.RegisterBackgroundTransition`), and headless wait-for-idle waits for it.
 - **Headless `Finger` sends no left-button flag**: `uno-host-headless` `Mouse::flags` adds
   `UNO_INPUT_FLAG_LEFT_BUTTON` only for the mouse, so a headless touch contact reports
   `IsLeftButtonPressed = false` and a `Thumb` (ToggleSwitch, Slider) ignores it; WinUI and the
