@@ -176,6 +176,11 @@ pub fn change_visual_state(item: &Strong<DependencyObject>, use_transitions: boo
         crate::dropdowns::combo_box_item::change_visual_state(item, use_transitions);
         return;
     }
+    // The `ListViewItemPresenter` chrome paints the state fills from the item's state
+    // (ListViewBaseItemChrome `GoToChromedState` -> `NWSetContentDirty`): re-record it.
+    if let Some(root) = crate::control::Control::template_root(item) {
+        UIElement::invalidate_render(&root);
+    }
     let enabled = is_enabled(item);
     let selected = is_selected(item);
     let (pointer_over, pressed) = with_data(item, |data| (data.pointer_over, data.pressed))

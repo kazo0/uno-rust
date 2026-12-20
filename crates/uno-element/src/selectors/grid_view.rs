@@ -12,15 +12,17 @@
 //! `GridViewAutomationPeer` (`grid_view_automation_peer.rs`).
 
 use uno_base::Strong;
-use uno_meta::metadata_api::TypeIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::TYPE_GRIDVIEW;
-use uno_props::{ClassVTable, DependencyObject};
+use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::framework_template::{TemplateContext, TemplateFactory};
 use crate::items_control::ItemsControl;
 use crate::items_panel_template::ItemsPanelTemplate;
 use crate::selectors::grid_view_automation_peer;
-use crate::selectors::list_view_base::{LIST_VIEW_BASE_VTABLE, create_list_view_base_derived};
+use crate::selectors::list_view_base::{
+    LIST_VIEW_BASE_VTABLE, create_list_view_base_derived, ensure_list_base_default_styles,
+};
 use crate::virtualization::items_wrap_grid::ItemsWrapGrid;
 
 pub(crate) static GRID_VIEW_VTABLE: ClassVTable = ClassVTable {
@@ -38,10 +40,21 @@ pub(crate) static GRID_VIEW_VTABLE: ClassVTable = ClassVTable {
 };
 
 fn items_wrap_grid_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
-    ItemsWrapGrid::create()
+    let panel = ItemsWrapGrid::for_grid_view();
+    // The generic.xaml GridView default style's ItemsPanel: `<ItemsWrapGrid
+    // Orientation="Horizontal" />` (:9375-9378) — the items wrap into rows.
+    let _ = panel.set_value(
+        PropertyIndex(uno_meta::tables::PROP_ITEMSWRAPGRID_ORIENTATION),
+        Value::Enum(ITEMS_WRAP_GRID_HORIZONTAL),
+    );
+    panel
 }
 
+/// `Orientation.Horizontal` (the metadata raw value).
+const ITEMS_WRAP_GRID_HORIZONTAL: i64 = 1;
+
 fn create_grid_view(type_index: TypeIndex) -> Strong<DependencyObject> {
+    ensure_list_base_default_styles();
     let control = create_list_view_base_derived(type_index, &GRID_VIEW_VTABLE);
     let panel = ItemsPanelTemplate::create(TemplateFactory::new(items_wrap_grid_recipe));
     let _ = ItemsControl::set_items_panel(&control, Some(&panel));

@@ -315,7 +315,7 @@ pub(crate) fn implementation_root(element: &DependencyObject) -> Option<Strong<D
 
 /// `CFrameworkElement::MeasureOverride` default: the first visual child (the template root)
 /// is measured with the available size and its desired size is returned.
-fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+pub(crate) fn control_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     match implementation_root(element) {
         Some(child) => {
             UIElement::measure(&child, available);

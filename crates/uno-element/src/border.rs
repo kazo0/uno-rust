@@ -39,6 +39,7 @@ use uno_meta::tables::{
     PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING, PROP_PANEL_BACKGROUND,
     PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_PADDING,
     PROP_GRID_BORDERTHICKNESS, PROP_GRID_PADDING, PROP_ITEMSPRESENTER_PADDING,
+    PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN, TYPE_LISTVIEWITEMPRESENTER,
     PROP_RELATIVEPANEL_BORDERTHICKNESS, PROP_RELATIVEPANEL_PADDING,
     PROP_STACKPANEL_BORDERTHICKNESS, PROP_STACKPANEL_PADDING,
     PROP_UIELEMENT_USELAYOUTROUNDING, TYPE_BORDER, TYPE_CONTENTPRESENTER, TYPE_GRID,
@@ -340,6 +341,10 @@ pub(crate) fn element_padding(element: &DependencyObject) -> (f32, f32, f32, f32
         thickness(element, PROP_RELATIVEPANEL_PADDING)
     } else if is_assignable_from(TypeIndex(TYPE_STACKPANEL), type_index) {
         thickness(element, PROP_STACKPANEL_PADDING)
+    } else if is_assignable_from(TypeIndex(TYPE_LISTVIEWITEMPRESENTER), type_index) {
+        // ArrangeNewStyle insets only the backplate by its chrome margin. The item
+        // content is positioned by the template-bound ContentMargin alone.
+        thickness(element, PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN)
     } else if is_assignable_from(TypeIndex(TYPE_CONTENTPRESENTER), type_index) {
         thickness(element, PROP_CONTENTPRESENTER_PADDING)
     } else if is_assignable_from(TypeIndex(TYPE_ITEMSPRESENTER), type_index) {
@@ -523,6 +528,28 @@ struct Radii {
     top_right: PointF,
     bottom_right: PointF,
     bottom_left: PointF,
+}
+
+/// BorderVisual geometry for a chrome border without a separate Border element.
+pub(crate) fn border_round_rect(
+    rect: RectF,
+    radius: CornerRadius,
+    (left, top, right, bottom): (f32, f32, f32, f32),
+    outer: bool,
+) -> RoundRect {
+    let radii = corner_radii(
+        radius,
+        (f64::from(rect.width), f64::from(rect.height)),
+        (f64::from(left), f64::from(top), f64::from(right), f64::from(bottom)),
+        outer,
+    );
+    RoundRect {
+        rect,
+        top_left: radii.top_left,
+        top_right: radii.top_right,
+        bottom_right: radii.bottom_right,
+        bottom_left: radii.bottom_left,
+    }
 }
 
 /// `NonUniformCornerRadius.IsEmpty`: every corner radius is zero.

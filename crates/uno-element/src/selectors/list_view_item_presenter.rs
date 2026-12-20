@@ -3,33 +3,63 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewItemPresenter_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp (the chrome layers)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewItemPresenter.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChrome*.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter
 //!
 //! The presenter is a `ContentPresenter` subclass: it hosts the item's content (its inherited
-//! `Content`/`ContentTemplate`/`ContentMargin`) and stores the chrome brushes and metrics the
-//! Fluent templates set. The selection backplate/checkmark/indicator chrome is not painted yet:
-//! the list items report selection through `SelectorItem.IsSelected` and their template visual
-//! states (`tracking/deviations/08-07-list-view-item-presenter-chrome.md`). It exists here so
-//! the real Fluent `ListViewItem`/`GridViewItem` templates load and apply.
+//! `Content`/`ContentTemplate`/`ContentMargin`) and the Fluent templates set its chrome brush
+//! and metric properties (`SelectedBackground`, `SelectionIndicatorBrush`, ...). The chrome
+//! (`CListViewBaseItemChrome`) paints three layers around the content:
+//! - the backplate, the state fill under the content: the parent item's `Background`, or the
+//!   `Selected*Background` brush in a selected state (`SetBackplateBackground`);
+//! - the selection indicator, a 3x16 pill at the item's left edge shown when the item is
+//!   selected and `SelectionIndicatorVisualEnabled` (`EnsureSelectionIndicator`);
+//! - for a `GridViewItem` parent, the selected border: an outer ring of
+//!   `SelectedBorderThickness`/`SelectedBorderBrush` plus the 1px `SelectedInnerBorderBrush`
+//!   ring just inside it (`EnsureOuterBorder`/`EnsureInnerSelectionBorder`).
+//! Since 08-45 the selected-state layers draw; the multi-select check glyph, drag/reorder hint
+//! and check-box chrome remain unported (tracking/deviations/08-07).
+//!
+//! The rounded chrome (`IsRoundedListViewBaseItemChromeEnabled`, theme resource
+//! `ListViewBaseItemRoundedChromeEnabled`) is assumed on: the port's only
+//! `ListViewItemPresenter` templates are the Fluent corpus styles, whose theme dictionaries set
+//! it to True (ListViewItem_themeresources.xaml:698).
 
 use uno_base::Strong;
-use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::TYPE_LISTVIEWITEMPRESENTER;
-use uno_props::{ClassVTable, DependencyObject};
+use uno_gfx::{ClipOp, DrawingFactory, DrawingSession};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    PROP_CONTENTPRESENTER_CORNERRADIUS, PROP_CONTROL_BACKGROUND, PROP_LISTVIEWITEMPRESENTER_CHECKMODE,
+    PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN, PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS,
+    PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
+    PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORCORNERRADIUS,
+    PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORVISUALENABLED, TYPE_GRIDVIEWITEM, TYPE_LISTVIEWITEMPRESENTER,
+};
+use uno_props::namescope::templated_parent;
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
+use uno_types::{CornerRadius, RectF, Thickness};
 
+use crate::border::border_round_rect;
+use crate::brush_paint::{fill_ring, fill_round_rect, property_paint};
 use crate::content_presenter::{
     CONTENT_PRESENTER_VTABLE, content_presenter_drain_class_data, content_presenter_for_each_child,
-    content_presenter_validate_set, create_content_presenter_with as create_presenter_with,
+    content_presenter_property_changed, content_presenter_validate_set,
+    create_content_presenter_with as create_presenter_with,
 };
+use crate::ui_element::UIElement;
 
 pub(crate) static LIST_VIEW_ITEM_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_LISTVIEWITEMPRESENTER),
     base: Some(&CONTENT_PRESENTER_VTABLE),
     create: Some(create_list_view_item_presenter),
     validate_set: Some(content_presenter_validate_set),
+    on_property_changed: Some(list_view_item_presenter_property_changed),
     drain_class_data: Some(content_presenter_drain_class_data),
     for_each_child: Some(content_presenter_for_each_child),
+    record: Some(list_view_item_presenter_record),
     ..ClassVTable::EMPTY
 };
 
@@ -50,5 +80,253 @@ impl ListViewItemPresenter {
     /// Creates an empty presenter.
     pub fn create() -> Strong<DependencyObject> {
         create_list_view_item_presenter(TypeIndex(TYPE_LISTVIEWITEMPRESENTER))
+    }
+}
+
+// ---- the chrome (ListViewBaseItemChrome.mux.cs) -------------------------------------------------
+
+/// `s_backplateMargin` (ListViewBaseItemChrome.mux.cs:63): the ListViewItem backplate's inset.
+const BACKPLATE_MARGIN: (f32, f32, f32, f32) = (4.0, 2.0, 4.0, 2.0);
+
+/// The GridView backplate's inset when the outer border is present: a 1px margin keeps the
+/// backplate from bleeding through the opaque selection border (`SetBackplateMargin`).
+const GRID_BACKPLATE_MARGIN: f32 = 1.0;
+
+/// `s_selectionIndicatorSize` (:36).
+const SELECTION_INDICATOR_SIZE: (f32, f32) = (3.0, 16.0);
+
+/// `s_selectionIndicatorMargin.Left` (:38): the pill's left offset inside the item.
+const SELECTION_INDICATOR_LEFT: f32 = 4.0;
+
+/// `s_generalCornerRadius` (:27): the backplate and outer border radius.
+const GENERAL_CORNER_RADIUS: f64 = 4.0;
+
+/// The presenter's templated parent: the `ListViewItem`/`GridViewItem` that owns the chrome
+/// (`GetParentListViewBaseItemNoRef`). A detached presenter (contract fixtures) has none.
+fn owner_item(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    templated_parent(presenter).or_else(|| presenter.parent())
+}
+
+/// `IsChromeForGridViewItem`: the parent item is a `GridViewItem`.
+fn for_grid_view(presenter: &DependencyObject) -> bool {
+    owner_item(presenter).is_some_and(|item| is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()))
+}
+
+/// The item's selected state (`SelectorItem.IsSelected`).
+fn is_selected(presenter: &DependencyObject) -> bool {
+    owner_item(presenter)
+        .map(|item| crate::selectors::selector_item::get_is_selected(&item))
+        .unwrap_or(false)
+}
+
+fn collapse(thickness: Thickness) -> (f32, f32, f32, f32) {
+    (
+        thickness.left as f32,
+        thickness.top as f32,
+        thickness.right as f32,
+        thickness.bottom as f32,
+    )
+}
+
+fn corner_radius(presenter: &DependencyObject, property: u32, default: f64) -> CornerRadius {
+    match presenter.get_value(PropertyIndex(property)) {
+        Value::Struct(uno_props::StructValue::CornerRadius(radius)) => radius,
+        _ => CornerRadius {
+            top_left: default,
+            top_right: default,
+            bottom_right: default,
+            bottom_left: default,
+        },
+    }
+}
+
+/// Deflates `rect` by `(left, top, right, bottom)`.
+fn deflate(rect: RectF, (left, top, right, bottom): (f32, f32, f32, f32)) -> RectF {
+    RectF {
+        x: rect.x + left,
+        y: rect.y + top,
+        width: (rect.width - left - right).max(0.0),
+        height: (rect.height - top - bottom).max(0.0),
+    }
+}
+
+/// Paints a brush fill, skipping the fully transparent brushes (the Fluent item backgrounds are
+/// `SubtleFillColorTransparentBrush`).
+fn fill(
+    element: &DependencyObject,
+    property: u32,
+    bounds: RectF,
+    radius: CornerRadius,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let Some(paint) = property_paint(element, property, bounds, factory) else {
+        return;
+    };
+    if let crate::brush_paint::Paint::Color(argb) = paint
+        && argb >> 24 == 0
+    {
+        return;
+    }
+    // BorderVisual clips the rounded background to its own shape before painting.
+    let shape = border_round_rect(bounds, radius, (0.0, 0.0, 0.0, 0.0), true);
+    session.save();
+    session.clip_round_rect(&shape, ClipOp::Intersect);
+    fill_round_rect(session, factory, &shape, &paint);
+    session.restore();
+}
+
+/// The chrome's render walk (`RenderLayers`): the backplate under the content, then the
+/// selection indicator and the GridView selection borders over it.
+fn list_view_item_presenter_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return;
+    }
+    let bounds = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size.width,
+        height: size.height,
+    };
+    let corner = corner_radius(element, PROP_CONTENTPRESENTER_CORNERRADIUS, GENERAL_CORNER_RADIUS);
+    let selected = is_selected(element);
+    let grid = for_grid_view(element);
+
+    // Uno's ListViewBaseItemChrome.uno.cs implements IBorderInfoProvider. Its
+    // rounded presenter clips the chrome layers in addition to their own clips.
+    if grid {
+        let clip = border_round_rect(bounds, corner, (0.0, 0.0, 0.0, 0.0), true);
+        session.save();
+        session.clip_round_rect(&clip, ClipOp::Intersect);
+    }
+
+    // Backplate (`EnsureBackplate` + `SetBackplateBackground`): the selected fill, or the
+    // parent item's Background otherwise.
+    let backplate_inset = if grid {
+        if selected {
+            (
+                GRID_BACKPLATE_MARGIN,
+                GRID_BACKPLATE_MARGIN,
+                GRID_BACKPLATE_MARGIN,
+                GRID_BACKPLATE_MARGIN,
+            )
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        }
+    } else {
+        BACKPLATE_MARGIN
+    };
+    if selected {
+        fill(
+            element,
+            PROP_LISTVIEWITEMPRESENTER_SELECTEDBACKGROUND,
+            deflate(bounds, backplate_inset),
+            corner,
+            session,
+            factory,
+        );
+    } else if let Some(item) = owner_item(element) {
+        // The WinUI quirk: the item's own Background fills the backplate until the next state
+        // change. The Fluent item backgrounds are transparent, so this usually paints nothing.
+        fill(
+            &item,
+            PROP_CONTROL_BACKGROUND,
+            deflate(bounds, backplate_inset),
+            corner,
+            session,
+            factory,
+        );
+    }
+
+    if grid {
+        if selected {
+            // Outer selection border (`EnsureOuterBorder`): the ring over the content.
+            let thickness = match element.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS)) {
+                Value::Struct(uno_props::StructValue::Thickness(thickness)) => collapse(thickness),
+                _ => (2.0, 2.0, 2.0, 2.0),
+            };
+            let inner_bounds = deflate(bounds, thickness);
+            let inner_edge = border_round_rect(inner_bounds, corner, thickness, false);
+            if let Some(paint) =
+                property_paint(element, PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERBRUSH, bounds, factory)
+            {
+                let outer = border_round_rect(bounds, corner, thickness, true);
+                session.save();
+                session.clip_round_rect(&outer, ClipOp::Intersect);
+                fill_ring(session, factory, &outer, &inner_edge, &paint);
+                session.restore();
+            }
+            // SetInnerSelectionBorderCornerRadius clamps the nested border radii to 3.
+            if let Some(paint) = property_paint(
+                element,
+                PROP_LISTVIEWITEMPRESENTER_SELECTEDINNERBORDERBRUSH,
+                inner_bounds,
+                factory,
+            ) {
+                let radius = CornerRadius {
+                    top_left: (corner.top_left - f64::from(thickness.0)).max(3.0),
+                    top_right: (corner.top_right - f64::from(thickness.2)).max(3.0),
+                    bottom_right: (corner.bottom_right - f64::from(thickness.2)).max(3.0),
+                    bottom_left: (corner.bottom_left - f64::from(thickness.0)).max(3.0),
+                };
+                let stroke = (1.0, 1.0, 1.0, 1.0);
+                let outer = border_round_rect(inner_bounds, radius, stroke, true);
+                let inner = border_round_rect(deflate(inner_bounds, stroke), radius, stroke, false);
+                session.save();
+                session.clip_round_rect(&inner_edge, ClipOp::Intersect);
+                session.clip_round_rect(&outer, ClipOp::Intersect);
+                fill_ring(session, factory, &outer, &inner, &paint);
+                session.restore();
+            }
+        }
+        session.restore();
+    } else if selected
+        && matches!(
+            element.get_value(PropertyIndex(
+                PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORVISUALENABLED
+            )),
+            Value::Bool(true)
+        )
+    {
+        // Selection indicator (`EnsureSelectionIndicator`): the 3x16 pill at the left edge,
+        // vertically centered (`GetSelectionIndicatorHeightFromAvailableHeight`: stretched
+        // between the 20px top/bottom margins, at least 16px tall).
+        let height = SELECTION_INDICATOR_SIZE.1.max(size.height - 40.0);
+        let indicator = RectF {
+            x: SELECTION_INDICATOR_LEFT,
+            y: ((size.height - height) / 2.0).max(0.0),
+            width: SELECTION_INDICATOR_SIZE.0,
+            height,
+        };
+        fill(
+            element,
+            PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORBRUSH,
+            indicator,
+            corner_radius(element, PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORCORNERRADIUS, 1.5),
+            session,
+            factory,
+        );
+    }
+}
+
+/// The chrome's property range (`ListViewItemPresenterCheckMode` .. `SelectionIndicatorVisualEnabled`):
+/// a change re-records the chrome; `ContentMargin` re-measures the content too.
+fn is_chrome_property(property: u32) -> bool {
+    (PROP_LISTVIEWITEMPRESENTER_CHECKMODE..=PROP_LISTVIEWITEMPRESENTER_SELECTIONINDICATORVISUALENABLED)
+        .contains(&property)
+}
+
+fn list_view_item_presenter_property_changed(object: &DependencyObject, change: &PropertyChange) {
+    content_presenter_property_changed(object, change);
+    if is_chrome_property(change.property.0) {
+        if change.property.0 == PROP_LISTVIEWITEMPRESENTER_CONTENTMARGIN {
+            UIElement::invalidate_measure(object);
+        }
+        UIElement::invalidate_render(object);
     }
 }

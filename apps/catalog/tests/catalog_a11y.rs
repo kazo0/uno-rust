@@ -364,12 +364,6 @@ const CLIPPED_GAPS: &[KnownGap] = &[
         reason: "not a defect: the closed LeftCompact pane clips its item labels to CompactPaneLength, as WinUI does (SplitView PaneClipRectangle, 08-41 deviation)",
     },
     KnownGap {
-        page: Some("Lists"),
-        mode: None,
-        text: |t| matches!(t, "Three" | "Four"),
-        reason: "GridView items render clipped (08-19 deferred-items)",
-    },
-    KnownGap {
         page: Some("Dropdowns"),
         mode: None,
         text: |t| t == "\u{E721}",
