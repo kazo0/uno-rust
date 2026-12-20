@@ -6,6 +6,9 @@
 //! `Given_FocusManager.When_Page_Navigates_*` rows in uno-element's frame_navigation tests). So
 //! keyboard focus is never lost to null by a shell navigation, and Tab from where it lands
 //! reaches the new page. Only keyboard input is sent, and every walk is bounded (T-08-26).
+//!
+//! G7: Shift+Tab into the shell menu lands on the selected item (NavigationView
+//! `OnRepeaterGettingFocus`).
 
 #[path = "../src/pages.rs"]
 #[allow(dead_code)]

@@ -89,7 +89,7 @@
       "name": "When_Hosting_TextBlock_With_Margin"
     },
     {
-      "disposition": "awaiting:v2:asserts the Fluent NavigationView pane's ScrollViewer scrolls a keyboard-focused item into view; keyboard traversal is ported in 08-16; scroll-into-view of a focused item inside the real Fluent NavigationView template is not ported (the 08-21 catalog a11y suite covers keyboard traversal only); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Key_Press_Can_Scroll"
     },
     {
@@ -97,7 +97,7 @@
       "name": "When_Key_Press_Cannot_Scroll"
     },
     {
-      "disposition": "awaiting:v2:asserts the Fluent NavigationView pane's ScrollViewer scrolls a keyboard-focused item into view; keyboard traversal is ported in 08-16; scroll-into-view of a focused item inside the real Fluent NavigationView template is not ported (the 08-21 catalog a11y suite covers keyboard traversal only); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Key_Press_Must_Scroll"
     },
     {

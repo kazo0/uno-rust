@@ -36,3 +36,16 @@ and `RepeaterTests.VerifyFocusedItemIsRecycledOnCollectionReset`, assert the ups
   per item. The focus result is the same.
 - Upstream hosts the repeaters in a ScrollViewer through `SetupRepeater`; the ported rows host them
   directly in the test root (the focus logic does not depend on the scroller).
+
+## Given_ScrollViewer key-press rows live with the Fluent tests
+
+`When_Key_Press_Can_Scroll` and `When_Key_Press_Must_Scroll` assert the Fluent NavigationView
+pane's `MenuItemsScrollViewer`. uno-element's own suite cannot load the Fluent theme (the theme
+crate depends on it), so the two rows and `focused_pane_item_scrolls_into_view` are in
+`crates/uno-theme-fluent/tests/navigation_fluent.rs`, not `crates/uno-element/tests/scroll_viewer.rs`
+as 08-34-PLAN named. No engine change was needed for them: keyboard focus already brings the
+focused element into view (`focus_manager.rs`, focusmgr.cpp:2110-2135, through
+`scroll_viewer_focus.rs`), and Down already moves focus between realised items. The rows were
+missing only because no test ran against the real Fluent pane. With the focus-driven
+bring-into-view disabled, `when_key_press_must_scroll` and `focused_pane_item_scrolls_into_view`
+fail.
