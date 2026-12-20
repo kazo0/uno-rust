@@ -107,13 +107,15 @@ fn current_state(control: &DependencyObject, group_name: &str) -> Option<String>
 /// The CommandsLayout page's `IsExpanded="True"` Expander (Expander.cpp OnApplyTemplate runs
 /// `UpdateExpandState(false)`): after load the expander is in `ExpandDown`/`Down`, the header
 /// ToggleButton (two-way bound to `IsExpanded`) is checked and in its `Checked` common state,
-/// whose setter puts `ExpandCollapseChevron` in the `NormalOn` AnimatedIcon state (the
-/// expanded, up-pointing chevron of `AnimatedChevronUpDownSmallVisualSource`), and the content
-/// is laid out open.
+/// whose setter requests the up chevron via `NormalOn`. Static v1 draws the template's
+/// fallback glyph independently of that state.
 #[test]
 fn expanded_expander_shows_up_chevron() {
-    use uno_element::AnimatedIcon;
     use uno_element::buttons::ToggleButton;
+    use uno_element::{AnimatedIcon, IconElement};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_FONTICON_GLYPH, TYPE_FONTICON};
+    use uno_props::Value;
     let xaml = r#"
 <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
@@ -141,6 +143,16 @@ fn expanded_expander_shows_up_chevron() {
     assert_eq!(ToggleButton::is_checked(&collapsed_header), Some(false));
     let collapsed_chevron = part(&collapsed_header, "ExpandCollapseChevron");
     assert_eq!(AnimatedIcon::get_state(&collapsed_chevron), "NormalOff");
+
+    // ExpanderHeaderDownStyle uses ExpanderChevronDownGlyph for both states when
+    // AnimatedChevronUpDownSmallVisualSource is unavailable. Check the live child and ink.
+    for icon in [&chevron, &collapsed_chevron] {
+        let fallback = IconElement::child(icon).expect("chevron fallback");
+        assert_eq!(fallback.type_index(), TypeIndex(TYPE_FONTICON));
+        assert_eq!(fallback.get_value(PropertyIndex(PROP_FONTICON_GLYPH)), Value::Str("\u{E70D}".into()));
+        assert!(draws(&host, icon), "the fallback chevron draws");
+    }
+    assert_eq!(crop(&host, &chevron), crop(&host, &collapsed_chevron), "same static fallback");
 }
 
 /// InfoBarPanel enumerates its `Children` for the live tree and the renderer (Panel's child
