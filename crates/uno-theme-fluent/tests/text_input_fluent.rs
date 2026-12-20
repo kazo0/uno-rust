@@ -1,0 +1,159 @@
+//! Fluent text-input rendering (G2, CTRL-02): the TextBox template's `ContentElement`
+//! ScrollViewer hosts the text view, which wraps to the box width when `TextWrapping=Wrap` and is
+//! drawn with the `Disabled` state's `TextControlForegroundDisabled`.
+//!
+//! Port of:
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.Input.cs (OnTextWrappingChangedPartial)
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NumberBox.cs
+
+use uno_base::Strong;
+use uno_element::UIElement;
+use uno_host_headless::HeadlessHost;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{
+    PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_TEXTBOX_TEXT,
+    PROP_TEXTBOX_TEXTWRAPPING,
+};
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_styling::{Application, ResourceDictionary};
+use uno_types::Color;
+
+fn install_fluent() -> Strong<DependencyObject> {
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    dictionary
+}
+
+fn set(object: &DependencyObject, property: u32, value: Value) {
+    object.set_value(PropertyIndex(property), value).expect("set");
+}
+
+fn solid(color: Color) -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    set(&brush, uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color)));
+    brush
+}
+
+fn text_box(text: &str) -> Strong<DependencyObject> {
+    let text_box = uno_element::text_editing::text_box::TextBox::create();
+    set(&text_box, PROP_TEXTBOX_TEXT, Value::Str(text.into()));
+    set(&text_box, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(240.0));
+    text_box
+}
+
+const WIDTH: usize = 300;
+const HEIGHT: usize = 300;
+
+/// A rendered frame: RGBA8, `WIDTH` px wide, on an opaque white panel.
+struct Frame {
+    _host: HeadlessHost,
+    pixels: Vec<u8>,
+}
+
+impl Frame {
+    fn at(&self, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * WIDTH + x) * 4;
+        self.pixels[i..i + 4].try_into().expect("pixel")
+    }
+
+    /// The darkest channel value inside `(x, y, w, h)` (lower is darker ink).
+    fn darkest(&self, (x, y, w, h): (usize, usize, usize, usize)) -> u8 {
+        let mut darkest = 255;
+        for py in y..(y + h).min(HEIGHT) {
+            for px in x..(x + w).min(WIDTH) {
+                let [r, g, b, _] = self.at(px, py);
+                darkest = darkest.min(r).min(g).min(b);
+            }
+        }
+        darkest
+    }
+
+    /// The rows inside `(x, y, w, h)` that hold ink (any channel below 128).
+    fn ink_rows(&self, (x, y, w, h): (usize, usize, usize, usize)) -> Vec<usize> {
+        (y..(y + h).min(HEIGHT))
+            .filter(|&py| (x..(x + w).min(WIDTH)).any(|px| self.at(px, py)[..3].iter().any(|&c| c < 128)))
+            .collect()
+    }
+}
+
+/// Renders `children` in a white StackPanel in a headless Light window and waits for idle.
+fn render(children: &[Strong<DependencyObject>]) -> Frame {
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    let panel = uno_element::StackPanel::create();
+    set(&panel, PROP_PANEL_BACKGROUND, Value::Object(solid(Color { a: 255, r: 255, g: 255, b: 255 })));
+    let collection = uno_element::Panel::children(&panel).expect("Children");
+    for child in children {
+        uno_element::UIElementCollection::append(&collection, Value::Object(child.clone())).expect("append");
+    }
+    host.set_content(panel).expect("content");
+    host.run_until_idle().expect("settles");
+    let pixels = host.pixels();
+    Frame { _host: host, pixels }
+}
+
+/// The element's integer bounds in the window: (x, y, width, height).
+fn bounds(element: &Strong<DependencyObject>) -> (usize, usize, usize, usize) {
+    let matrix = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    (
+        matrix.offset_x.round() as usize,
+        matrix.offset_y.round() as usize,
+        size.width.round() as usize,
+        size.height.round() as usize,
+    )
+}
+
+/// The inside of a TextBox, clear of its border and corners.
+fn inside((x, y, w, h): (usize, usize, usize, usize)) -> (usize, usize, usize, usize) {
+    (x + 4, y + 3, w.saturating_sub(8), h.saturating_sub(6))
+}
+
+const LONG_TEXT: &str = "A long paragraph of text that wraps across several lines inside the box, \
+    so the template's scroll host and the text layout both have work to do.";
+
+/// `TextWrapping=Wrap` disables the ContentElement ScrollViewer's horizontal scrolling (Uno
+/// `TextBoxCore.OnTextWrappingChangedPartial`), so the text view is measured at the box width and
+/// wraps: the box grows to several lines and ink is drawn on several separate line bands. The
+/// same text without wrapping stays one line high.
+#[test]
+fn wrapped_text_box_renders_multiple_lines() {
+    let single = text_box(LONG_TEXT);
+    let wrapped = text_box(LONG_TEXT);
+    set(&wrapped, PROP_TEXTBOX_TEXTWRAPPING, Value::Enum(2));
+    let frame = render(&[single.clone(), wrapped.clone()]);
+
+    let (_, _, _, single_height) = bounds(&single);
+    let wrapped_bounds = bounds(&wrapped);
+    assert!(
+        wrapped_bounds.3 >= single_height + 2 * 16,
+        "the wrapped TextBox is at least three lines high: {} vs one line {single_height}",
+        wrapped_bounds.3
+    );
+
+    let rows = frame.ink_rows(inside(wrapped_bounds));
+    let bands = rows.windows(2).filter(|pair| pair[1] > pair[0] + 1).count() + usize::from(!rows.is_empty());
+    assert!(bands >= 3, "ink on at least three separate line bands, got {bands} ({rows:?})");
+}
+
+/// An `IsEnabled=False` TextBox goes to the template's `Disabled` state, which sets
+/// `ContentElement.Foreground` to `TextControlForegroundDisabled`; the text view inherits it, so
+/// the text is drawn dimmed while an enabled TextBox draws `TextControlForeground`.
+#[test]
+fn disabled_text_box_text_is_dimmed() {
+    let enabled = text_box("Read only");
+    let disabled = text_box("Read only");
+    set(&disabled, PROP_CONTROL_ISENABLED, Value::Bool(false));
+    let frame = render(&[enabled.clone(), disabled.clone()]);
+
+    let enabled_ink = frame.darkest(inside(bounds(&enabled)));
+    let disabled_ink = frame.darkest(inside(bounds(&disabled)));
+    // TextFillColorPrimary #E4000000 over white is about 27; TextFillColorDisabled #5C000000
+    // over the disabled fill is about 160.
+    assert!(enabled_ink < 80, "enabled text is drawn dark: {enabled_ink}");
+    assert!(disabled_ink > 120, "disabled text is dimmed: {disabled_ink} (enabled {enabled_ink})");
+}

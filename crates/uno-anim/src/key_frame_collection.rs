@@ -372,6 +372,7 @@ pub(crate) fn update_animation_using_key_frames(
     }
 
     let value = coerce_object_value(interpolate_segment(kind, &from, &to, segment_progress), property);
+    let value = color_to_brush(object, value, property);
     with_state(animation, |s| {
         s.animation.from = from;
         s.animation.to = to;
@@ -379,6 +380,36 @@ pub(crate) fn update_animation_using_key_frames(
             .unwrap_or_else(|| AnimValue::Object(value.clone()));
     });
     let _ = object.set_animated_value(property, value);
+}
+
+/// A `Color` written to a `Brush` property becomes a `SolidColorBrush` (WinUI
+/// `CBrush::Create`, winui@14364e6c src/dxaml/xcp/core/core/elements/brush.cpp:31-47, forwards a
+/// `valueColor` to `CSolidColorBrush::Create`). Fluent keys such as `TextControlForegroundDisabled`
+/// are `Color` resources referenced from object key frames that target `Foreground`. The brush
+/// already in effect is reused while its colour matches, so a filling key frame does not write a
+/// new brush on every tick.
+fn color_to_brush(object: &DependencyObject, value: Value, property: PropertyIndex) -> Value {
+    let Value::Struct(uno_props::StructValue::Color(color)) = value else {
+        return value;
+    };
+    let Some(info) = uno_meta::metadata_api::property_info(property) else {
+        return value;
+    };
+    if !uno_meta::metadata_api::is_assignable_from(TypeIndex(TYPE_BRUSH), TypeIndex(info.value_type())) {
+        return value;
+    }
+    if let Value::Object(current) = object.get_value(property)
+        && uno_props::SolidColorBrush::color(&current) == Some(color)
+        && object.is_animated(property)
+    {
+        return Value::Object(current);
+    }
+    let brush = uno_props::SolidColorBrush::create();
+    let _ = brush.set_value(
+        PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+        Value::Struct(uno_props::StructValue::Color(color)),
+    );
+    Value::Object(brush)
 }
 
 /// `DiscreteObjectKeyFrame.Value` is an `object` property, so a runtime-loaded `Value="Visible"`
