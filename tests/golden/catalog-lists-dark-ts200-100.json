@@ -43,5 +43,11 @@
   "exclude": [],
   "text_scale": 2,
   "high_contrast": false,
-  "state": "normal"
+  "state": "normal",
+  "diagnostics": {
+    "ListBoxContainers": 3,
+    "ListViewContainers": 3,
+    "GridViewContainers": 4,
+    "FlipViewContainers": 2
+  }
 }
