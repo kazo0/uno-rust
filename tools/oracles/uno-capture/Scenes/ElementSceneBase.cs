@@ -42,6 +42,9 @@ public abstract class ElementSceneBase : ICaptureScene
 	/// </summary>
 	protected virtual void OnLaidOut(UIElement root) { }
 
+	/// <summary>Allows a scene to settle animations after input and layout.</summary>
+	protected virtual Task BeforeSnapshot(UIElement root) => Task.CompletedTask;
+
 	public virtual string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
 
 	public virtual string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
@@ -74,6 +77,7 @@ public abstract class ElementSceneBase : ICaptureScene
 		OnLaidOut(root);
 		root.UpdateLayout();
 		await WaitForDispatcherIdle();
+		await BeforeSnapshot(root);
 
 		var rtb = new RenderTargetBitmap();
 		await rtb.RenderAsync(root);
@@ -104,14 +108,14 @@ public abstract class ElementSceneBase : ICaptureScene
 		return bytes;
 	}
 
-	private static Task WaitForDispatcherIdle()
+	protected static Task WaitForDispatcherIdle()
 	{
 		var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		DispatcherQueue.GetForCurrentThread().TryEnqueue(DispatcherQueuePriority.Low, () => tcs.TrySetResult());
 		return tcs.Task;
 	}
 
-	private static async Task WaitForRenderedFrame(TimeSpan timeout)
+	protected static async Task WaitForRenderedFrame(TimeSpan timeout)
 	{
 		var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		EventHandler<object> handler = (_, _) => tcs.TrySetResult();

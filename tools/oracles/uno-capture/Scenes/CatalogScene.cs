@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.ApplicationModel.Resources;
 using Windows.Foundation;
 using Windows.UI;
 
@@ -38,6 +40,11 @@ public sealed class CatalogScene : ElementSceneBase
 	protected override UIElement Build()
 	{
 		ApplyTheme();
+		PinAccentPalette();
+		// The headless entry point has no generated App.InitializeComponent to register Uno.UI's
+		// localized defaults (including TEXT_TOGGLESWITCH_ON/OFF).
+		ResourceLoader.DefaultLanguage = "en-US";
+		ResourceLoader.AddLookupAssembly(typeof(Application).Assembly);
 		EnsureFluentResources();
 		ApplyHighContrast();
 		Uno.UI.FeatureConfiguration.Font.TextScaleFactor = Program.TextScale;
@@ -63,6 +70,22 @@ public sealed class CatalogScene : ElementSceneBase
 
 	public sealed record FoodGroup(string Name, string[] Items);
 
+	// Use Uno's exact SystemResources palette, as in Given_Hyperlink. Deriving the shades from
+	// the base blue alone gives different colors.
+	private static void PinAccentPalette()
+	{
+		var assembly = typeof(Uno.WinRTFeatureConfiguration).Assembly;
+		var helper = assembly.GetType("Uno.Helpers.Theming.AccentColorHelper", throwOnError: true)!;
+		var palette = assembly.GetType("Uno.Helpers.Theming.AccentColorPalette", throwOnError: true)!;
+		helper.GetMethod("SetOverridePalette", BindingFlags.Static | BindingFlags.NonPublic)!
+			.Invoke(null, [palette.GetProperty("Default")!.GetValue(null)]);
+	}
+
+	private static string[] ResolvedAccentPalette() =>
+		new[] { "", "Dark1", "Dark2", "Dark3", "Light1", "Light2", "Light3" }
+			.Select(suffix => (Color)Application.Current.Resources["SystemAccentColor" + suffix])
+			.Select(c => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}").ToArray();
+
 	/// <summary>
 	/// The base theme: Light, or Dark for Dark and HighContrast (matching the catalog settings,
 	/// which run HighContrast on the Dark base theme). Sets Uno's ambient system theme override
@@ -79,11 +102,57 @@ public sealed class CatalogScene : ElementSceneBase
 
 	/// <summary>The loaded page, kept for the sidecar diagnostics written after the snapshot.</summary>
 	private FrameworkElement? _page;
+	private int _animatedIconFallbacks;
+	private int _settledStoryboards;
 
 	protected override void OnLaidOut(UIElement root)
 	{
 		_page = (FrameworkElement)root;
 		ApplyState(root);
+	}
+
+	protected override async Task BeforeSnapshot(UIElement root)
+	{
+		foreach (var icon in Tree(root).OfType<AnimatedIcon>().ToArray())
+		{
+			icon.Source = null;
+			_animatedIconFallbacks++;
+		}
+
+		// The groups are attached to template roots. Finish the transition first, since its
+		// Completed handler can start the current state's storyboard (VisualStateGroup.cs).
+		foreach (var group in Tree(root).OfType<FrameworkElement>()
+			.SelectMany(VisualStateManager.GetVisualStateGroups).ToArray())
+		{
+			foreach (var transition in group.Transitions)
+			{
+				if (transition.Storyboard is { } running && running.GetCurrentState() == ClockState.Active)
+				{
+					Settle(running);
+				}
+			}
+			if (group.CurrentState?.Storyboard is { } storyboard)
+			{
+				Settle(storyboard);
+			}
+		}
+		root.UpdateLayout();
+		await WaitForDispatcherIdle();
+		await WaitForRenderedFrame(TimeSpan.FromSeconds(2));
+	}
+
+	private void Settle(Storyboard storyboard)
+	{
+		if (storyboard.RepeatBehavior.Type == RepeatBehaviorType.Forever)
+		{
+			storyboard.Pause();
+			storyboard.SeekAlignedToLastTick(TimeSpan.Zero);
+		}
+		else
+		{
+			storyboard.SkipToFill();
+		}
+		_settledStoryboards++;
 	}
 
 	protected override void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx)
@@ -100,7 +169,12 @@ public sealed class CatalogScene : ElementSceneBase
 		sidecar["state"] = Program.State;
 
 		var page = _page ?? throw new InvalidOperationException("the catalog page was not laid out");
-		var diagnostics = new Dictionary<string, object>();
+		var diagnostics = new Dictionary<string, object>
+		{
+			["AccentPalette"] = ResolvedAccentPalette(),
+			["AnimatedIconFallbacks"] = _animatedIconFallbacks,
+			["SettledStoryboards"] = _settledStoryboards,
+		};
 		switch (Program.Page)
 		{
 			case "Lists":
@@ -142,10 +216,7 @@ public sealed class CatalogScene : ElementSceneBase
 				break;
 		}
 
-		if (diagnostics.Count > 0)
-		{
-			sidecar["diagnostics"] = diagnostics;
-		}
+		sidecar["diagnostics"] = diagnostics;
 	}
 
 	private static T Named<T>(FrameworkElement page, string name) where T : class
@@ -154,25 +225,22 @@ public sealed class CatalogScene : ElementSceneBase
 
 	/// <summary>The <typeparamref name="TContainer"/>s in the visual tree under the named list.</summary>
 	private static int CountContainers<TContainer>(FrameworkElement page, string name) where TContainer : DependencyObject
+		=> Tree(Named<DependencyObject>(page, name)).OfType<TContainer>().Count();
+
+	private static IEnumerable<DependencyObject> Tree(DependencyObject root)
 	{
-		var count = 0;
 		var stack = new Stack<DependencyObject>();
-		stack.Push(Named<DependencyObject>(page, name));
+		stack.Push(root);
 		while (stack.Count > 0)
 		{
 			var element = stack.Pop();
-			if (element is TContainer)
-			{
-				count++;
-			}
+			yield return element;
 
 			for (var i = VisualTreeHelper.GetChildrenCount(element) - 1; i >= 0; i--)
 			{
 				stack.Push(VisualTreeHelper.GetChild(element, i));
 			}
 		}
-
-		return count;
 	}
 
 	/// <summary>Whether the selected TabViewItem's content is in the visual tree under the TabView.</summary>
