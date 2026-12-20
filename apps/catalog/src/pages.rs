@@ -80,5 +80,64 @@ pub fn load_into(page: &Strong<DependencyObject>, name: &str) -> Result<(), Stri
         return Err(format!("unknown catalog page '{name}'"));
     }
     Application::load_component_into(page, &page_uri(name))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if name == "Lists" {
+        populate_grouped_list(page)?;
+    }
+    Ok(())
+}
+
+/// The same named groups as CatalogScene.Build. Both hosts use the page's source
+/// and header template, including when the page is loaded through Frame.Navigate.
+fn populate_grouped_list(page: &Strong<DependencyObject>) -> Result<(), String> {
+    use uno_element::selectors::collection_view_source::CollectionViewSource;
+    use uno_element::{DependencyObjectCollection, FrameworkElement, ItemCollection, ItemsControl};
+    use uno_meta::dynamic_metadata::register_property;
+    use uno_meta::metadata_api::{PropertyIndex, property_by_name};
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_DEPENDENCYOBJECT, VALUE_KIND_OBJECT, VALUE_KIND_STRING};
+    use uno_props::Value;
+    use uno_styling::{ResourceDictionary, ResourceKey};
+
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)) else {
+        return Err("Lists has no resources".into());
+    };
+    let resource = |key: &str| match ResourceDictionary::lookup_own(&resources, &ResourceKey::string(key)) {
+        Some(Value::Object(value)) => Ok(value),
+        _ => Err(format!("Lists resource {key} missing")),
+    };
+    let source = resource("GroupedSource")?;
+    let list = FrameworkElement::find_name(page, "GroupedListView").ok_or("missing GroupedListView")?;
+    let ty = match type_by_name("catalog.FoodGroup") {
+        Some(ty) => ty,
+        None => {
+            let ty = register_type("catalog.FoodGroup", TypeIndex(TYPE_DEPENDENCYOBJECT))
+                .map_err(|e| format!("register FoodGroup: {e}"))?;
+            register_property(ty, "Name", VALUE_KIND_STRING, 0, 0).map_err(|e| format!("Name: {e}"))?;
+            register_property(ty, "Items", VALUE_KIND_OBJECT, 0, 0).map_err(|e| format!("Items: {e}"))?;
+            ty
+        }
+    };
+    let name = property_by_name(ty, "Name").ok_or("missing FoodGroup.Name")?;
+    let items = property_by_name(ty, "Items").ok_or("missing FoodGroup.Items")?;
+    let groups = ItemCollection::create();
+    for (label, values) in [
+        ("Fruits", ["Apple", "Pear"]),
+        ("Vegetables", ["Carrot", "Pea"]),
+        ("Grains", ["Rice", "Oats"]),
+    ] {
+        let group = uno_element::activation::activate_type(ty).map_err(|e| format!("FoodGroup: {e:?}"))?;
+        let entries = ItemCollection::create();
+        for value in values {
+            ItemCollection::append(&entries, Value::Str(value.into()));
+        }
+        group.set_value(name, Value::Str(label.into())).map_err(|e| format!("Name: {e:?}"))?;
+        group.set_value(items, Value::Object(entries)).map_err(|e| format!("Items: {e:?}"))?;
+        ItemCollection::append(&groups, Value::Object(group));
+    }
+    CollectionViewSource::set_items_path(&source, "Items");
+    CollectionViewSource::set_source(&source, Value::Object(groups)).map_err(|e| format!("Source: {e:?}"))?;
+    DependencyObjectCollection::append(&ItemsControl::group_style(&list), Value::Object(resource("FoodGroupStyle")?))
+        .map_err(|e| format!("GroupStyle: {e:?}"))?;
+    ItemsControl::set_items_source(&list, Value::Object(CollectionViewSource::view(&source)))
+        .map_err(|e| format!("ItemsSource: {e:?}"))
 }

@@ -47,6 +47,9 @@
   "diagnostics": {
     "ListBoxContainers": 3,
     "ListViewContainers": 3,
+    "GroupedListViewGroups": 3,
+    "GroupedListViewContainers": 6,
+    "GroupedListViewHeaders": 0,
     "GridViewContainers": 4,
     "FlipViewContainers": 2
   }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -42,8 +43,25 @@ public sealed class CatalogScene : ElementSceneBase
 		Uno.UI.FeatureConfiguration.Font.TextScaleFactor = Program.TextScale;
 
 		var xamlPath = Path.Combine(Program.Repo, "apps", "catalog", "pages", Program.Page + ".xaml");
-		return (UIElement)XamlReader.Load(File.ReadAllText(xamlPath));
+		var page = (FrameworkElement)XamlReader.Load(File.ReadAllText(xamlPath));
+		if (Program.Page == "Lists")
+		{
+			var source = (CollectionViewSource)page.Resources["GroupedSource"];
+			source.ItemsPath = new PropertyPath(nameof(FoodGroup.Items));
+			source.Source = new FoodGroup[]
+			{
+				new("Fruits", ["Apple", "Pear"]),
+				new("Vegetables", ["Carrot", "Pea"]),
+				new("Grains", ["Rice", "Oats"]),
+			};
+			var list = Named<ListView>(page, "GroupedListView");
+			list.GroupStyle.Add((GroupStyle)page.Resources["FoodGroupStyle"]);
+			list.ItemsSource = source.View;
+		}
+		return page;
 	}
+
+	public sealed record FoodGroup(string Name, string[] Items);
 
 	/// <summary>
 	/// The base theme: Light, or Dark for Dark and HighContrast (matching the catalog settings,
@@ -90,6 +108,14 @@ public sealed class CatalogScene : ElementSceneBase
 				// empty ItemsPresenter is not a valid reference.
 				diagnostics["ListBoxContainers"] = CountContainers<ListBoxItem>(page, "SampleListBox");
 				diagnostics["ListViewContainers"] = CountContainers<ListViewItem>(page, "SampleListView");
+				var grouped = Named<ListView>(page, "GroupedListView");
+				if (!grouped.IsGrouping || grouped.ItemsSource is not ICollectionView { CollectionGroups.Count: 3 })
+				{
+					throw new InvalidOperationException("The Lists reference needs three collection groups.");
+				}
+				diagnostics["GroupedListViewGroups"] = ((ICollectionView)grouped.ItemsSource).CollectionGroups.Count;
+				diagnostics["GroupedListViewContainers"] = CountContainers<ListViewItem>(page, "GroupedListView");
+				diagnostics["GroupedListViewHeaders"] = CountContainers<ListViewHeaderItem>(page, "GroupedListView");
 				diagnostics["GridViewContainers"] = CountContainers<GridViewItem>(page, "SampleGridView");
 				diagnostics["FlipViewContainers"] = CountContainers<FlipViewItem>(page, "SampleFlipView");
 				break;
