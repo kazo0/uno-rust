@@ -7,6 +7,10 @@
     {
       "disposition": "n/a:ContentIslandEnvironment and AppWindow are host-window APIs not in this phase",
       "name": "When_Loaded_ContentIslandEnvironment_Matches_AppWindow"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Loaded_Matches_Window_Root"
     }
   ]
 }

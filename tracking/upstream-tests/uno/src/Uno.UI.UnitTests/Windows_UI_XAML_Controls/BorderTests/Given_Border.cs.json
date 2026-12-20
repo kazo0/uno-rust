@@ -14,7 +14,19 @@
     },
     {
       "disposition": "ported",
+      "name": "When_Child_Has_Fixed_Size_Smaller_than_Parent"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Child_Is_Not_Stretch"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Is_Not_Stretch_With_MinSize"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Is_Stretch"
     },
     {
       "disposition": "ported",
@@ -23,6 +35,10 @@
     {
       "disposition": "ported",
       "name": "When_Child_Is_Stretch_With_MaxSize_And_MinSize"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Top_Align_Nested_With_Margin"
     }
   ]
 }

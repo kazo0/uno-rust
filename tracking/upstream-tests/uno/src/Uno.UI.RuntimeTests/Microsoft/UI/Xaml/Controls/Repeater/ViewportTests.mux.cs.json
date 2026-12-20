@@ -9,6 +9,10 @@
       "disposition": "ported"
     },
     {
+      "name": "ValidateItemsRepeaterScrollHostScenario",
+      "disposition": "n/a:ignored by Uno and WinUI for bug 18866003 (Rust omits the three-measure sequence, ViewChanged completion and 2x zoom)"
+    },
+    {
       "name": "ValidateOneScrollPresenterScenario",
       "disposition": "n/a:scrollpresenter-deferred (D-01, D-19, tracking/deviations/07-06-no-scroll-presenter.md)"
     },
@@ -31,6 +35,10 @@
     {
       "name": "ValidateSuggestedElement",
       "disposition": "n/a:pre-RS5 IRepeaterScrollingSurface path (D-01; SuggestedAnchor reads ScrollViewer.CurrentAnchor instead)"
+    },
+    {
+      "name": "ValidateLoadUnload",
+      "disposition": "n/a:ignored by Uno and WinUI for bug 18866003 (scrolling-surface subscriptions and cleanup across reloads)"
     }
   ]
 }

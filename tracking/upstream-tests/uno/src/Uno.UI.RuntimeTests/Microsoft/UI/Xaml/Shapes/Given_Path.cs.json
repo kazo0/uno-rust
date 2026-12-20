@@ -14,6 +14,10 @@
     },
     {
       "disposition": "ported",
+      "name": "When_EllipseGeometry_To_StreamGeometry_Round_Trips"
+    },
+    {
+      "disposition": "ported",
       "name": "When_GeometryGroup_Children_Have_Transforms"
     },
     {
@@ -43,6 +47,14 @@
     {
       "disposition": "ported",
       "name": "When_PolyLineSegment_Is_Stroked_Renders_All_Points"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StreamGeometry_PolyBezierTo_Renders"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_StreamGeometry_PolyQuadraticBezierTo_Renders"
     },
     {
       "disposition": "ported",

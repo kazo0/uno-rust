@@ -3,5 +3,14 @@
   "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Shapes/Given_Path_FillRule.cs",
   "repo": "uno",
   "sha": "2644c82a6f",
-  "tests": []
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_EvenOdd_Holes_Nested_Region"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_NonZero_Fills_Nested_Region"
+    }
+  ]
 }
