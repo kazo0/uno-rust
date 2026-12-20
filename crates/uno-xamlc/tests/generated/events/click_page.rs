@@ -31,13 +31,11 @@ impl ClickPage {
 
     fn connect(this: &std::rc::Rc<Self>) {
         extern "C" fn hook_obj2_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            if let Some(owner) = helpers::events::owner::<ClickPage>(ctx as usize) {
-                owner.on_click(_sender, _args);
-            }
+            let Some(owner) = helpers::events::owner::<ClickPage>(ctx as usize) else { return };
+            owner.on_click(_sender, _args);
         }
         if let Some(element) = this.hook_obj2_84.as_ref().and_then(Weak::upgrade) {
-            let ctx = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(84), hook_obj2_84, ctx, Some(helpers::events::release), false);
+            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(84), hook_obj2_84, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         }
     }
 }

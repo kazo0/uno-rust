@@ -5,19 +5,19 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup)",
+      "disposition": "ported",
       "name": "When_ControlTemplateEvent"
     },
     {
-      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup)",
+      "disposition": "ported",
       "name": "When_DataTemplateEvent"
     },
     {
-      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup)",
+      "disposition": "ported",
       "name": "When_DataTemplateEvent_OtherControl"
     },
     {
-      "disposition": "awaiting:phase9:code-behind event handlers wired from template XAML (x:Class event hookup)",
+      "disposition": "ported",
       "name": "When_ItemsPanelTemplateEvent"
     }
   ]

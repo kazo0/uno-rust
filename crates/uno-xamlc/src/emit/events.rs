@@ -2,7 +2,10 @@
 //!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/EventAssignment.cs
 //!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XamlFileGenerator.cs
 //! Resolve the event on the declaring type, then validate the method at the assignment.
-use super::{ident, object::Graph};
+use super::{
+    ident,
+    object::{Context, Graph},
+};
 use crate::CompileError;
 use uno_meta::{
     metadata_api::{TypeIndex, TypeRef, type_info},
@@ -26,6 +29,17 @@ fn resolve(mut ty: TypeIndex, name: &str) -> Option<&'static EventInfo> {
 }
 
 impl Graph<'_> {
+    // Forward the definition owner through nested recipes, even when a different
+    // presenter eventually instantiates the template.
+    pub(super) fn handlers(&mut self) -> &'static str {
+        self.needs_handlers = true;
+        match self.context {
+            Context::Page => "self.__handlers.clone()",
+            Context::Template => "ctx.ctx().expect(\"template handlers\").clone()",
+            Context::Entry => "helpers::resources::owner(_ctx)",
+        }
+    }
+
     pub(super) fn event(
         &mut self,
         ty: TypeIndex,
@@ -69,7 +83,7 @@ impl Graph<'_> {
                     )
                     && ["", "uno_element::", "uno_props::"]
                         .iter()
-                        .any(|path| *payload == format!("&mut{path}{args}")) =>
+                        .any(|path| *payload == format!("&mut {path}{args}")) =>
             {
                 match args {
                     "RoutedEventArgs" => format!("owner.{method}(_sender, _args);"),
@@ -90,43 +104,38 @@ impl Graph<'_> {
         };
         let id = event.id;
         let hook = format!("hook_{var}_{id}");
-        self.fields
-            .push_str(&format!("    {hook}: Option<Weak<DependencyObject>>,\n"));
-        self.init
-            .push_str(&format!("        {hook}: None,\n"));
-        self.line(format!("self.{hook} = Some({var}.downgrade())"));
-        self.connect.push_str(&format!(r#"
+        let trampoline = format!(
+            r#"
         extern "C" fn {hook}(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {{
-            if let Some(owner) = helpers::events::owner::<{class}>(ctx as usize) {{
-                {call}
-            }}
+            let Some(owner) = helpers::events::owner::<{class}>(ctx as usize) else {{ return }};
+            {call}
         }}
-        if let Some(element) = this.{hook}.as_ref().and_then(Weak::upgrade) {{
-            let ctx = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex({id}), {hook}, ctx, Some(helpers::events::release), false);
-        }}
-"#));
+"#
+        );
+        let register = |target: &str, owner: &str| {
+            format!(
+                "uno_element::UIElement::add_handler(&{target}, uno_props::EventIndex({id}), {hook}, helpers::events::insert({owner}), Some(helpers::events::release), false)"
+            )
+        };
+        if self.context == Context::Page {
+            self.fields
+                .push_str(&format!("    {hook}: Option<Weak<DependencyObject>>,\n"));
+            self.init.push_str(&format!("        {hook}: None,\n"));
+            self.line(format!("self.{hook} = Some({var}.downgrade())"));
+            let add = register(
+                "element",
+                "std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>",
+            );
+            self.connect.push_str(&format!("{trampoline}        if let Some(element) = this.{hook}.as_ref().and_then(Weak::upgrade) {{\n            {add};\n        }}\n"));
+        } else {
+            let handlers = self.handlers();
+            self.body.push_str(trampoline.trim_start_matches('\n'));
+            self.line(register(
+                var,
+                &format!("helpers::events::component(&{handlers})"),
+            ));
+        }
         Ok(true)
-    }
-}
-
-pub(super) fn connection(graph: &Graph<'_>) -> (String, String) {
-    if graph.connect.is_empty() {
-        (
-            String::new(),
-            "    uno_element::Page::set_component(page, std::rc::Rc::new(component));".into(),
-        )
-    } else {
-        (
-            format!(
-                "\n    fn connect(this: &std::rc::Rc<Self>) {{{}    }}\n",
-                graph.connect
-            ),
-            format!(
-                "    let component = std::rc::Rc::new(component);\n    uno_element::Page::set_component(page, component.clone());\n    {class}::connect(&component);",
-                class = graph.component.expect("event component").0
-            ),
-        )
     }
 }
 
@@ -136,6 +145,12 @@ pub mod events {
 
     thread_local! {
         static SLOTS: RefCell<Vec<Option<Weak<dyn Any>>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub struct TemplateHandlers(pub Weak<dyn Any>);
+
+    pub fn component(handlers: &Rc<dyn Any>) -> Weak<dyn Any> {
+        handlers.downcast_ref::<TemplateHandlers>().expect("template handlers").0.clone()
     }
 
     pub fn insert(owner: Weak<dyn Any>) -> *mut c_void {
@@ -155,7 +170,9 @@ pub mod events {
     pub extern "C" fn release(ctx: *mut c_void) {
         // Thread destruction can drop an element after the table itself.
         let _ = SLOTS.try_with(|slots| {
-            slots.borrow_mut()[ctx as usize - 1] = None;
+            if let Some(slot) = slots.borrow_mut().get_mut((ctx as usize).wrapping_sub(1)) {
+                *slot = None;
+            }
         });
     }
 

@@ -411,6 +411,7 @@ impl Graph<'_> {
             return Err(schema.error(node.pos, format!("duplicate resource key '{key}'")));
         }
         let mut entry = Graph::new(self.file);
+        entry.component = self.component;
         entry.context = Context::Entry;
         let theme_alias = node.ty == Some(TypeIndex(TYPE_THEMERESOURCE));
         let value = if theme_alias || node.ty == Some(TypeIndex(TYPE_STATICRESOURCE)) {
@@ -441,7 +442,16 @@ impl Graph<'_> {
         } else {
             "insert_lazy_with_context"
         };
-        self.line(format!("uno_styling::ResourceDictionary::{insert}(&{dict}, {key}, helpers::resources::build, helpers::resources::entry({}, {name}))", self.scope_expr()));
+        let context = if entry.needs_handlers {
+            let handlers = self.handlers();
+            format!(
+                "helpers::resources::entry_with_owner({}, {name}, Some({handlers}))",
+                self.scope_expr()
+            )
+        } else {
+            format!("helpers::resources::entry({}, {name})", self.scope_expr())
+        };
+        self.line(format!("uno_styling::ResourceDictionary::{insert}(&{dict}, {key}, helpers::resources::build, {context})"));
         Ok(())
     }
 }
@@ -497,11 +507,21 @@ pub mod resources {
     struct Entry {
         outer: Vec<Weak<DependencyObject>>,
         create: Create,
+        owner: Option<std::rc::Rc<dyn std::any::Any>>,
         active: std::cell::Cell<bool>,
     }
 
     pub fn entry(scope: &ResourceScope, create: Create) -> std::rc::Rc<dyn std::any::Any> {
+        entry_with_owner(scope, create, None)
+    }
+
+    pub fn owner(ctx: &LazyContext) -> std::rc::Rc<dyn std::any::Any> {
+        ctx.ctx().and_then(|c| c.downcast_ref::<Entry>()).and_then(|e| e.owner.clone()).expect("entry owner")
+    }
+
+    pub fn entry_with_owner(scope: &ResourceScope, create: Create, owner: Option<std::rc::Rc<dyn std::any::Any>>) -> std::rc::Rc<dyn std::any::Any> {
         std::rc::Rc::new(Entry {
+            owner,
             outer: scope.dictionaries().iter().map(Strong::downgrade).collect(),
             create,
             active: std::cell::Cell::new(false),

@@ -1,0 +1,10 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="fixtures.EventControl" SizeChanged="OnSizeChanged">
+    <UserControl.Resources>
+        <DataTemplate x:Key="Action">
+            <Button Click="OnAction" />
+        </DataTemplate>
+    </UserControl.Resources>
+    <TextBlock x:Name="Status" Text="Ready" />
+</UserControl>

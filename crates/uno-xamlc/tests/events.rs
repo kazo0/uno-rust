@@ -1,6 +1,6 @@
 //! Compile diagnostics and live event registrations on generated components.
-#[path = "fixtures/events/ClickPage.xaml.rs"]
-mod click;
+#[path = "fixtures/events/mod.rs"]
+mod code;
 #[path = "generated/events/mod.rs"]
 mod generated;
 
@@ -47,6 +47,60 @@ fn tracer_click_handler_wired() {
     assert_eq!(live_slots(), 0);
 }
 
+#[test]
+fn template_instances_do_not_keep_the_user_control_alive() {
+    use generated::event_control::{EventControl, register};
+    use uno_element::{DataTemplate, EventIndex, RoutedEventArgs, SizeChangedEventArgs};
+    use uno_meta::{metadata_api::PropertyIndex, tables::*};
+    use uno_props::events::raise_direct_event;
+    use uno_styling::ResourceDictionary;
+
+    generated::register_all();
+    let control = uno_element::activate_type(register()).unwrap();
+    let component = Page::component(&control)
+        .unwrap()
+        .downcast::<EventControl>()
+        .unwrap();
+    let mut args = RoutedEventArgs::new();
+    args.set_size_changed(Some(SizeChangedEventArgs::default()));
+    raise_direct_event(
+        &control,
+        EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+        &mut args,
+    );
+    assert_eq!(args.size_changed().unwrap().new_size.width, 1.0);
+    let Value::Object(dict) = control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("resources")
+    };
+    let Value::Object(template) = ResourceDictionary::lookup_own(&dict, &"Action".into()).unwrap()
+    else {
+        panic!("template")
+    };
+    let button = DataTemplate::load_content(&template).unwrap();
+    let click = |button: &uno_props::DependencyObject| {
+        raise_direct_event(
+            button,
+            EventIndex(EVENT_BUTTONBASE_CLICK),
+            &mut RoutedEventArgs::new(),
+        );
+    };
+    click(&button);
+    let status = component.status.clone();
+    assert!(matches!(TextBlock::text(&status), Value::Str(s) if &*s == "Clicked"));
+    TextBlock::set_text(&status, Value::Str("Detached".into())).unwrap();
+    let owner = std::rc::Rc::downgrade(&component);
+    drop(component);
+    drop(control);
+    assert!(owner.upgrade().is_none());
+    assert_eq!(live_slots(), 1);
+    click(&button);
+    click(&DataTemplate::load_content(&template).unwrap());
+    assert!(matches!(TextBlock::text(&status), Value::Str(s) if &*s == "Detached"));
+    drop(button);
+    assert_eq!(live_slots(), 0);
+}
+
 fn rejects(code: &str) -> uno_xamlc::CompileError {
     let dir = std::env::temp_dir().join(format!(
         "xamlc-event-{}-{:?}",
@@ -88,6 +142,7 @@ fn wrong_signature_is_positioned() {
     for params in [
         "(&mut self)",
         "(&self) -> bool",
+        "(&self, sender: &DependencyObject, args: &mutRoutedEventArgs)",
         "(&self, sender: &DependencyObject, args: &mut SizeChangedEventArgs)",
     ] {
         let error = rejects(&format!("impl ClickPage {{ fn on_click{params} {{}} }}"));

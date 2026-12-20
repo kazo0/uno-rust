@@ -147,7 +147,8 @@ fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> 
     let join = |start: usize, end| {
         tokens[start..end]
             .iter()
-            .map(|t| t.text)
+            // Keep the keyword distinct from a type named mutFoo.
+            .map(|t| if t.text == "mut" { "mut " } else { t.text })
             .collect::<String>()
     };
     let mut methods = Methods::new();
@@ -212,7 +213,7 @@ fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> 
                     join(start + 2, i)
                 } else {
                     let receiver = join(start, i);
-                    if !matches!(receiver.as_str(), "&self" | "&mutself" | "self") {
+                    if !matches!(receiver.as_str(), "&self" | "&mut self" | "self") {
                         return Err(error("expected name: type or self parameter"));
                     }
                     receiver

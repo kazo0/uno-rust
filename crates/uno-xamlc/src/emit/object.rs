@@ -78,6 +78,10 @@ pub struct Graph<'a> {
     pub(super) scope: Option<String>,
     pub(super) component: Option<(&'a str, &'a crate::code_behind::Methods)>,
     pub(super) connect: String,
+    pub(super) needs_handlers: bool,
+    // A plain inline UserControl is a runtime namescope boundary even though
+    // its named content belongs to the enclosing compiled component.
+    inline_scope: Option<String>,
     pub fields: String,
     pub init: String,
     pub body: String,
@@ -169,7 +173,18 @@ impl<'a> Graph<'a> {
             activation
         };
         self.line(format!("let {var} = {expr}"));
-        self.populate(node, schema, &var)?;
+        // Nonvisual storyboards resolve TargetName by walking the timing tree
+        // back to the component that declared them.
+        if self.context == Context::Page && ty.0 == TYPE_STORYBOARD {
+            self.line(format!("{var}.set_parent(Some(&page))"));
+        }
+        if self.context == Context::Page && matches!(ty.0, TYPE_USERCONTROL | TYPE_PAGE) {
+            let outer = self.inline_scope.replace(var.clone());
+            self.populate(node, schema, &var)?;
+            self.inline_scope = outer;
+        } else {
+            self.populate(node, schema, &var)?;
+        }
         Ok(Literal::object(var))
     }
 
@@ -201,6 +216,11 @@ impl<'a> Graph<'a> {
                 .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
             if !self.names.insert(field.clone()) {
                 return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
+            }
+            if let Some(scope) = &self.inline_scope
+                && scope != var
+            {
+                self.line(format!("uno_props::namescope::register_name(&{scope}, {name:?}, &{var}).expect(\"inline name\")"));
             }
             if explicit.is_some() {
                 // A root named by the document must not create a strong self-cycle.
@@ -373,7 +393,7 @@ impl<'a> Graph<'a> {
                     let child = lit
                         .into_object()
                         .ok_or_else(|| schema.error(member.pos, "expected a timeline"))?;
-                    self.line(format!("uno_anim::storyboard::Storyboard::add_child(&{var}, &{child}).expect(\"compiled timeline\")"));
+                    self.line(format!("uno_element::Storyboard::add_child(&{var}, &{child}).expect(\"compiled timeline\")"));
                 } else if matches!(
                     target,
                     TYPE_DOUBLEKEYFRAMECOLLECTION

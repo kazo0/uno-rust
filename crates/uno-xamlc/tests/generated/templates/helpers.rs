@@ -162,11 +162,21 @@ pub mod resources {
     struct Entry {
         outer: Vec<Weak<DependencyObject>>,
         create: Create,
+        owner: Option<std::rc::Rc<dyn std::any::Any>>,
         active: std::cell::Cell<bool>,
     }
 
     pub fn entry(scope: &ResourceScope, create: Create) -> std::rc::Rc<dyn std::any::Any> {
+        entry_with_owner(scope, create, None)
+    }
+
+    pub fn owner(ctx: &LazyContext) -> std::rc::Rc<dyn std::any::Any> {
+        ctx.ctx().and_then(|c| c.downcast_ref::<Entry>()).and_then(|e| e.owner.clone()).expect("entry owner")
+    }
+
+    pub fn entry_with_owner(scope: &ResourceScope, create: Create, owner: Option<std::rc::Rc<dyn std::any::Any>>) -> std::rc::Rc<dyn std::any::Any> {
         std::rc::Rc::new(Entry {
+            owner,
             outer: scope.dictionaries().iter().map(Strong::downgrade).collect(),
             create,
             active: std::cell::Cell::new(false),
