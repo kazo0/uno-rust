@@ -822,14 +822,14 @@ fn text_block_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     let measured = element
         .class_data::<TextBlockData, _>(|data| data.measured_available)
         .flatten();
-    // `UnicodeText.TryReuseForSize` / `IsLayoutValidFor`: a NoWrap, untrimmed block's lines
-    // break identically at any width, so arranging it at a different size (typically the
-    // unclipped desired width when it overflows its slot) keeps the measured layout, and the
-    // right-to-left alignment stays against the width it was measured at (the slot), letting
-    // the text overflow on the left.
-    let width_dependent = text_wrapping(element) != TextWrapping::NoWrap
+    // Even when the line breaks are reusable, center/right alignment uses the
+    // arranged width (UnicodeText.cs:AlignmentDependsOnWidth). Reuse the shaping
+    // cache while updating line offsets for painting and hit testing.
+    let size_dependent = text_wrapping(element) != TextWrapping::NoWrap
         || text_trimming(element) != TextTrimming::None;
-    if measured != Some(inner) && width_dependent {
+    let realign = measured.is_some_and(|size| size.width != inner.width)
+        && matches!(text_alignment(element), TextAlignment::Center | TextAlignment::Right | TextAlignment::Justify);
+    if (measured != Some(inner) && size_dependent) || realign {
         layout_text_block(element, inner);
         UIElement::invalidate_render(element);
     }
@@ -1211,6 +1211,22 @@ mod tests {
         reset_font_cache();
         install_font_provider(Arc::new(provider));
         install_font_source(FontSource::committed(fonts));
+    }
+
+    #[test]
+    fn unwrapped_text_aligns_to_the_arranged_width() {
+        install_fonts();
+        for (alignment, shift) in [(0, 10.0), (2, 20.0)] {
+            let block = TextBlock::create();
+            TextBlock::set_text(&block, Value::Str("Find".into())).unwrap();
+            block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXTALIGNMENT), Value::Enum(alignment)).unwrap();
+            let desired = text_block_measure(&block, SizeF { width: 100.0, height: 30.0 });
+            let start = text_block_caret_position(&block, 0).unwrap().0;
+            assert!(desired.width < 80.0);
+            text_block_arrange(&block, RectF { width: 80.0, height: 30.0, ..RectF::default() });
+            let arranged = text_block_caret_position(&block, 0).unwrap().0;
+            assert!((start - arranged - shift).abs() < 0.01, "start={start}, arranged={arranged}");
+        }
     }
 
     /// Uno `Given_TextBlock_ShapingCache.When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again`:
