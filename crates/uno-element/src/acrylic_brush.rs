@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/controls/dev/Materials/Acrylic/AcrylicBrush.idl
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Media/AcrylicBrush/AcrylicBrush.cs
 //! Implements: Microsoft.UI.Xaml.Media.AcrylicBrush
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_AcrylicBrush.cs
 //!
 //! The tint and luminosity colours (`GetEffectiveTintColor`, `GetTintOpacityModifier`,
 //! `GetEffectiveLuminosityColor`, `GetLuminosityColor`) are the same math in WinUI and Uno; the
@@ -355,14 +356,17 @@ impl AcrylicBrush {
         }
     }
 
+    /// Sets `TintLuminosityOpacity`; `None` clears it back to its null default (a value-typed
+    /// property slot takes no null write).
     pub fn set_tint_luminosity_opacity(
         brush: &DependencyObject,
         value: Option<f64>,
     ) -> Result<(), PropertyError> {
-        brush.set_value(
-            PropertyIndex(PROP_ACRYLICBRUSH_TINTLUMINOSITYOPACITY),
-            value.map_or(Value::Null, |value| Value::F64(coerce_zero_one(value))),
-        )
+        let property = PropertyIndex(PROP_ACRYLICBRUSH_TINTLUMINOSITYOPACITY);
+        match value {
+            Some(value) => brush.set_value(property, Value::F64(coerce_zero_one(value))),
+            None => brush.clear_value(property),
+        }
     }
 
     /// `AlwaysUseFallback` (default false).

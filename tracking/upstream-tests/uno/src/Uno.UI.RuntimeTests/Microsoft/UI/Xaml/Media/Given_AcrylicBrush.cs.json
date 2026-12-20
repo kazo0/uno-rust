@@ -1,0 +1,32 @@
+{
+  "blob": "79ce80a4174d5582d0e9c84858e86733722e3295",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Given_AcrylicBrush.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_AcrylicBrush_Over_Black_Background_Light_Theme"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_AcrylicBrush_Over_Saturated_Content_Keeps_Its_Hue"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Backdrop_DoesNotSampleOutsideElementBounds"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Drawn"
+    },
+    {
+      "disposition": "n/a:measures Uno's free-running render loop (CompositionTarget.FrameRendered counted over 5 s of wall time while a ScrollBar re-enters its MouseIndicator state from LayoutUpdated, uno#20634); the port's frames are host-driven (uno_tick and on-request frames), so there is no free-running loop to count",
+      "name": "When_Idle"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TintLuminosityOpacity_Is_Set_By_ThemeResources"
+    }
+  ]
+}

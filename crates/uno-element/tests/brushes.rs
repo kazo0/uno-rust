@@ -827,3 +827,207 @@ fn acrylic_brush_loads_and_paints_tinted_noise() {
         "the dark tint changes the grey backdrop: {center:?}"
     );
 }
+
+// --- Given_AcrylicBrush (uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/) ------
+
+fn acrylic_with_luminosity(tint: u32, tint_opacity: f64, luminosity: f64) -> Strong<DependencyObject> {
+    let brush = acrylic(tint, tint_opacity);
+    AcrylicBrush::set_tint_luminosity_opacity(&brush, Some(luminosity)).expect("TintLuminosityOpacity");
+    brush
+}
+
+/// Uno `When_Drawn`: an AcrylicBrush over content looks like that content blurred (sigma 30,
+/// clamped edges) with the 2% noise tiled on top (`ImageAssert.AreSimilarAsync(..., 0.04)`). Uno
+/// builds the brush with its own defaults (transparent `TintColor`, `TintOpacity` 0.5); the port's
+/// defaults are WinUI's IDL ones, so the test sets Uno's values explicitly. The backdrop is two
+/// solid halves instead of the `test_image_200_200.png` asset, the expected image is drawn with
+/// the same seam verbs Uno's test uses (a blur image filter, then the noise at 0.02), and the
+/// comparison is Uno's `AreSimilarAsync` RMSD at the test's 0.04 threshold.
+#[test]
+fn when_drawn() {
+    const W: u32 = 120;
+    const H: u32 = 60;
+    let brush = acrylic(0x0000_0000, 0.5);
+    let scene = acrylic_scene(
+        f64::from(W),
+        f64::from(H),
+        &[(0.0, 60.0, RED), (60.0, 60.0, BLUE)],
+        &brush,
+    );
+    let actual = render_root(&scene, W as f32, H as f32, 1.0);
+
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    let mut target = factory.create_software_target(W, H).expect("software target");
+    let bounds = uno_gfx::RectF { x: 0.0, y: 0.0, width: W as f32, height: H as f32 };
+    {
+        let session = target.session();
+        session.draw_rect_color(&uno_gfx::RectF { width: 60.0, ..bounds }, RED);
+        session.draw_rect_color(&uno_gfx::RectF { x: 60.0, width: 60.0, ..bounds }, BLUE);
+        let blur = uno_gfx::EffectNode::Blur {
+            source: Box::new(uno_gfx::EffectNode::SourceInput),
+            sigma: 30.0,
+            clamp_edge: true,
+        };
+        let filter = factory.create_effect_filter(&blur, &bounds).expect("blur filter");
+        session.draw_effect_backdrop(filter.as_ref(), 1.0);
+        let noise = factory
+            .create_image_decoder()
+            .decode(include_bytes!("../assets/NoiseAsset256x256.png"))
+            .expect("noise asset");
+        session.draw_image_tiled(
+            noise.frames()[0].as_ref(),
+            bounds,
+            uno_gfx::EdgeExtend::Wrap,
+            uno_gfx::EdgeExtend::Wrap,
+            0.02,
+        );
+    }
+    let expected = target.read_pixels();
+    let rmsd = similarity_rmsd(&actual, &expected);
+    assert!(
+        rmsd < 0.04,
+        "the actual image is not the same as the expected one. actual RSMD: {rmsd} threshold: 0.04"
+    );
+}
+
+/// Uno `ImageAssert.AreSimilarAsync`'s error: the root-mean-square difference of the
+/// alpha-premultiplied, 0..1-scaled RGBA channels (ImageMagick-style; 0.022 is "visible").
+fn similarity_rmsd(actual: &[u8], expected: &[u8]) -> f64 {
+    const SCALE: f64 = 1.0 / 255.0;
+    let mut squares = 0.0;
+    for (a, e) in actual.as_chunks::<4>().0.iter().zip(expected.as_chunks::<4>().0) {
+        let (aa, ea) = (f64::from(a[3]) * SCALE, f64::from(e[3]) * SCALE);
+        for c in 0..3 {
+            let d = SCALE * (ea * f64::from(e[c]) - aa * f64::from(a[c]));
+            squares += d * d;
+        }
+        squares += (ea - aa) * (ea - aa);
+    }
+    (squares / (actual.len() / 4) as f64 / 4.0).sqrt()
+}
+
+/// Uno `When_Backdrop_DoesNotSampleOutsideElementBounds` (uno#21231): a white-tinted acrylic
+/// over a white 80x80 area inside a thick black border stays uniformly white — the blur clamps
+/// to the element's own backdrop instead of bleeding the black border in.
+#[test]
+fn when_backdrop_does_not_sample_outside_element_bounds() {
+    let acrylic_border = Border::create();
+    let brush = AcrylicBrush::create();
+    AcrylicBrush::set_tint_color(&brush, color(0xFFFF_FFFF)).expect("TintColor");
+    set_background(&acrylic_border, &brush);
+
+    let white = sized_border(80.0, 80.0);
+    set_background(&white, &solid(0xFFFF_FFFF));
+    set_brush(&white, uno_meta::tables::PROP_BORDER_CHILD, &acrylic_border);
+
+    let outer = Border::create();
+    support::set_enum(&outer, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&outer, uno_meta::tables::PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(
+        &outer,
+        PROP_BORDER_BORDERTHICKNESS,
+        Thickness { left: 50.0, top: 50.0, right: 50.0, bottom: 50.0 },
+    );
+    set_brush(&outer, PROP_BORDER_BORDERBRUSH, &solid(0xFF00_0000));
+    set_brush(&outer, uno_meta::tables::PROP_BORDER_CHILD, &white);
+
+    let pixels = render_root(&outer, 180.0, 180.0, 1.0);
+    let center = pixel(&pixels, 180, 90, 90);
+    let corner = pixel(&pixels, 180, 52, 52);
+    let max_diff = (0..3)
+        .map(|i| (i32::from(center[i]) - i32::from(corner[i])).abs())
+        .max()
+        .unwrap_or(0);
+    assert!(
+        max_diff <= 10,
+        "Corner pixel ({corner:?}) differs too much from center pixel ({center:?}). Max channel \
+         diff: {max_diff}. This indicates blur is sampling outside the backdrop area."
+    );
+}
+
+/// Uno `When_AcrylicBrush_Over_Black_Background_Light_Theme`: the Light
+/// `AcrylicInAppFillColorDefaultBrush` (TintColor #FCFCFC, TintOpacity 0, TintLuminosityOpacity
+/// 0.85 — the theme lookup itself is `when_tint_luminosity_opacity_is_set_by_theme_resources` in
+/// uno-theme-fluent) over black lifts the result to a light pixel (WinUI ~#D4D4D4).
+#[test]
+fn when_acrylic_brush_over_black_background_light_theme() {
+    let brush = acrylic_with_luminosity(0xFFFC_FCFC, 0.0, 0.85);
+    let scene = acrylic_scene(100.0, 100.0, &[(0.0, 100.0, 0xFF00_0000)], &brush);
+    let pixels = render_root(&scene, 100.0, 100.0, 1.0);
+    let center = pixel(&pixels, 100, 50, 50);
+    assert!(
+        center[0] > 0x80,
+        "Expected a light pixel (R > 0x80), but got {center:?}. The acrylic luminosity layer \
+         should lift the brightness significantly."
+    );
+}
+
+/// Uno `When_AcrylicBrush_Over_Saturated_Content_Keeps_Its_Hue`: the Dark
+/// `AcrylicInAppFillColorDefaultBrush` (TintColor #2C2C2C, TintOpacity 0.15,
+/// TintLuminosityOpacity 0.96) over red leaves a dark but clearly red result (about #871818),
+/// not a flat grey: the backdrop keeps its hue and takes only the luminosity's brightness.
+#[test]
+fn when_acrylic_brush_over_saturated_content_keeps_its_hue() {
+    let brush = acrylic_with_luminosity(0xFF2C_2C2C, 0.15, 0.96);
+    let scene = acrylic_scene(100.0, 100.0, &[(0.0, 100.0, RED)], &brush);
+    let pixels = render_root(&scene, 100.0, 100.0, 1.0);
+    let center = pixel(&pixels, 100, 50, 50);
+    assert!(
+        i32::from(center[0]) - i32::from(center[1].max(center[2])) > 60,
+        "Expected the red content to keep its hue through the acrylic, but got {center:?}."
+    );
+}
+
+/// WinUI `AcrylicBrush::UpdateAcrylicBrush`: `AlwaysUseFallback` makes the brush a colour brush
+/// of `FallbackColor` (Uno at the pin re-creates the acrylic regardless; the port follows WinUI).
+#[test]
+fn acrylic_always_use_fallback_paints_fallback_color() {
+    let brush = acrylic(0xFFFF_FFFF, 0.5);
+    XamlCompositionBrushBase::set_fallback_color(&brush, color(BLUE)).expect("FallbackColor");
+    AcrylicBrush::set_always_use_fallback(&brush, true).expect("AlwaysUseFallback");
+    let scene = acrylic_scene(40.0, 40.0, &[(0.0, 40.0, RED)], &brush);
+    let pixels = render_root(&scene, 40.0, 40.0, 1.0);
+    assert_rgba(pixel(&pixels, 40, 20, 20), [0, 0, 255, 255], 0, "fallback colour");
+}
+
+/// WinUI `GetEffectiveTintColor` / `GetEffectiveLuminosityColor` on the Fluent values: an
+/// explicit `TintLuminosityOpacity` keeps the tint alpha at `A * TintOpacity` and the
+/// luminosity colour is the tint at that opacity; without it the tint opacity modifier (0.45 at
+/// white) applies and the luminosity opacity maps the tint opacity into [0.15, 1.03].
+#[test]
+fn acrylic_effective_tint_and_luminosity_colors() {
+    let dark = acrylic_with_luminosity(0xFF2C_2C2C, 0.15, 0.96);
+    assert_eq!(
+        AcrylicBrush::effective_tint_color(&dark),
+        Color { a: 38, r: 0x2C, g: 0x2C, b: 0x2C }
+    );
+    assert_eq!(
+        AcrylicBrush::effective_luminosity_color(&dark),
+        Color { a: 244, r: 0x2C, g: 0x2C, b: 0x2C }
+    );
+
+    // White at TintOpacity 1 without TintLuminosityOpacity: 255 * 0.45 = 114.75 -> 115.
+    let white = acrylic(0xFFFF_FFFF, 1.0);
+    assert_eq!(AcrylicBrush::effective_tint_color(&white).a, 115);
+    let luminosity = AcrylicBrush::effective_luminosity_color(&white);
+    // V clamps to 0.965 -> (byte)(0.965 * 255) = 246; opacity min(1.03, 1) -> 255.
+    assert_eq!(luminosity, Color { a: 255, r: 246, g: 246, b: 246 });
+
+    // The generated setter coerces to [0, 1] (CoerceToZeroOneRange).
+    AcrylicBrush::set_tint_opacity(&white, 3.0).expect("TintOpacity");
+    assert_eq!(AcrylicBrush::tint_opacity(&white), 1.0);
+}
+
+/// The IDL defaults (AcrylicBrush.h `sc_defaultTintColor` {204,255,255,255},
+/// `sc_defaultTintOpacity` 1.0), `AlwaysUseFallback` false and a null `TintLuminosityOpacity`.
+#[test]
+fn acrylic_brush_defaults_match_the_idl() {
+    let brush = AcrylicBrush::create();
+    assert_eq!(
+        AcrylicBrush::tint_color(&brush),
+        Color { a: 204, r: 255, g: 255, b: 255 }
+    );
+    assert_eq!(AcrylicBrush::tint_opacity(&brush), 1.0);
+    assert!(!AcrylicBrush::always_use_fallback(&brush));
+    assert_eq!(AcrylicBrush::tint_luminosity_opacity(&brush), None);
+}
