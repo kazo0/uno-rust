@@ -414,8 +414,8 @@ impl ListViewBase {
 
     /// `GetGroupStyle(group, level 0)` for `group_index`.
     pub fn group_style_for_group(control: &DependencyObject, group_index: u32) -> Option<Strong<DependencyObject>> {
-        Self::groups(control).get(group_index as usize)?;
-        ItemsControl::get_group_style(control, 0)
+        let group = Self::groups(control).get(group_index as usize)?.group.clone();
+        ItemsControl::get_group_style(control, &group, 0)
     }
 
     /// Whether the header of `group_index` is shown: an empty group hides its header only when

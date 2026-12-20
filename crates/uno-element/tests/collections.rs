@@ -1003,3 +1003,139 @@ fn item_collection_replace_all_drops_displaced_foreign_after_borrow_release() {
     drop(collection);
     assert_eq!(live_objects(), baseline);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Group header containers (CTRL-02, gap G10).
+//
+// Port of:
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBaseHeaderItem_Partial.cpp
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBaseHeaderItemAutomationPeer_Partial.cpp
+//   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:9413-9481
+
+mod support;
+
+#[test]
+fn list_view_header_item_gets_default_style_and_peer() {
+    use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+    use uno_element::selectors::grid_view_header_item::GridViewHeaderItem;
+    use uno_element::selectors::list_view_base_header_item::ListViewBaseHeaderItem;
+    use uno_element::selectors::list_view_header_item::ListViewHeaderItem;
+    use uno_element::{Control, Grid, activate};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_PADDING, TYPE_LISTVIEWHEADERITEM};
+    use uno_props::StructValue;
+    use uno_types::{SizeF, Thickness};
+
+    // Activation by name resolves the registered vtable.
+    let activated = activate("Microsoft.UI.Xaml.Controls.ListViewHeaderItem").expect("activatable");
+    assert_eq!(activated.type_index().0, TYPE_LISTVIEWHEADERITEM);
+
+    let root = support::TestRoot::new(SizeF { width: 300.0, height: 200.0 }, 1.0);
+    let grid = Grid::create();
+    let header = ListViewHeaderItem::create();
+    header.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), text("Group A")).expect("Content");
+    let grid_header = GridViewHeaderItem::create();
+    support::append_child(&grid, &header);
+    support::append_child(&grid, &grid_header);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    // generic.xaml:9447-9481: the StackPanel template with a named ContentPresenter, and the
+    // style's Padding setter.
+    for item in [&header, &grid_header] {
+        assert!(Control::template_root(item).is_some(), "the default style applied a template");
+        assert!(Control::get_template_child(item, "ContentPresenter").is_some());
+        assert_eq!(
+            item.get_value(PropertyIndex(PROP_CONTROL_PADDING)),
+            Value::Struct(StructValue::Thickness(Thickness { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0 })),
+        );
+    }
+
+    // OnCreateAutomationPeer: the per-type peer over ListViewBaseHeaderItemAutomationPeer.
+    let peer = FrameworkElementAutomationPeer::create_peer_for_element(&header).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&peer).expect("class"), "ListViewHeaderItem");
+    assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), 26, "Group");
+    assert_eq!(AutomationPeer::get_level(&peer).expect("level"), 1, "headers are level 1");
+    assert!(AutomationPeer::get_children(&peer).expect("children").is_empty(), "no parent ListViewBase");
+    let grid_peer = FrameworkElementAutomationPeer::create_peer_for_element(&grid_header).expect("peer");
+    assert_eq!(AutomationPeer::get_class_name(&grid_peer).expect("class"), "GridViewHeaderItem");
+
+    // SetParent/GetParent hold the owning ListViewBase weakly.
+    let owner = uno_element::selectors::list_view::ListView::create();
+    ListViewBaseHeaderItem::set_parent(&header, Some(&owner));
+    assert!(ListViewBaseHeaderItem::parent(&header).is_some_and(|parent| parent.ptr_eq(&owner)));
+    drop(owner);
+    assert!(ListViewBaseHeaderItem::parent(&header).is_none(), "the parent is held weakly");
+}
+
+// ---------------------------------------------------------------------------------------------
+// GroupStyleSelector (CTRL-02, gap G10).
+//
+// Port of:
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/GroupStyleSelector_Partial.h
+//   winui@14364e6c src/dxaml/xcp/dxaml/lib/ItemsControl_Partial.cpp (GetGroupStyle :1967-2023)
+
+/// Selects the style stored in the selector's context for level 1 of the group `"g"`, and
+/// nothing otherwise.
+fn select_level_one_group_style(
+    selector: &DependencyObject,
+    group: &Value,
+    level: u32,
+) -> Option<Strong<DependencyObject>> {
+    if level != 1 || *group != text("g") {
+        return None;
+    }
+    uno_element::GroupStyleSelector::ctx(selector)?
+        .downcast_ref::<Strong<DependencyObject>>()
+        .cloned()
+}
+
+static TEST_GROUP_STYLE_SELECTOR_OVERRIDES: uno_element::GroupStyleSelectorOverrides =
+    uno_element::GroupStyleSelectorOverrides { select_group_style_core: Some(select_level_one_group_style) };
+
+static TEST_GROUP_STYLE_SELECTOR_VTABLE: uno_props::ClassVTable = uno_props::ClassVTable {
+    type_index: uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_GROUPSTYLESELECTOR),
+    base: Some(uno_element::GroupStyleSelector::class_vtable()),
+    overrides: Some(&TEST_GROUP_STYLE_SELECTOR_OVERRIDES),
+    ..uno_props::ClassVTable::EMPTY
+};
+
+#[test]
+fn group_style_selector_chooses_style_per_level() {
+    use uno_element::{GroupStyle, GroupStyleSelector, ItemsControl};
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::TYPE_GROUPSTYLESELECTOR;
+
+    let control = ItemsControl::create();
+    let level0 = GroupStyle::create();
+    let level1 = GroupStyle::create();
+    let selected = GroupStyle::create();
+    let styles = ItemsControl::group_style(&control);
+    DependencyObjectCollection::append(&styles, Value::Object(level0.clone())).expect("append");
+    DependencyObjectCollection::append(&styles, Value::Object(level1.clone())).expect("append");
+    let group = text("g");
+
+    // Without a selector: the GroupStyle collection rule (last entry for deeper levels).
+    assert!(ItemsControl::get_group_style(&control, &group, 0).is_some_and(|s| s.ptr_eq(&level0)));
+    assert!(ItemsControl::get_group_style(&control, &group, 1).is_some_and(|s| s.ptr_eq(&level1)));
+    assert!(ItemsControl::get_group_style(&control, &group, 4).is_some_and(|s| s.ptr_eq(&level1)));
+
+    // The base GroupStyleSelector selects nothing (SelectGroupStyleCoreImpl returns null).
+    let base = GroupStyleSelector::create();
+    assert!(GroupStyleSelector::select_group_style(&base, &group, 1).is_none());
+
+    // With a selector: SelectGroupStyle(group, level) wins; a null result falls back to the
+    // collection.
+    let selector = GroupStyleSelector::create_derived(
+        TypeIndex(TYPE_GROUPSTYLESELECTOR),
+        &TEST_GROUP_STYLE_SELECTOR_VTABLE,
+        Some(Rc::new(selected.clone())),
+    );
+    ItemsControl::set_group_style_selector(&control, Some(&selector)).expect("GroupStyleSelector");
+    assert!(ItemsControl::get_group_style(&control, &group, 1).is_some_and(|s| s.ptr_eq(&selected)));
+    assert!(ItemsControl::get_group_style(&control, &group, 0).is_some_and(|s| s.ptr_eq(&level0)));
+    assert!(ItemsControl::get_group_style(&control, &text("h"), 1).is_some_and(|s| s.ptr_eq(&level1)));
+
+    ItemsControl::set_group_style_selector(&control, None).expect("clear");
+    assert!(ItemsControl::get_group_style(&control, &group, 1).is_some_and(|s| s.ptr_eq(&level1)));
+}
