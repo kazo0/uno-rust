@@ -5,6 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/MePullParser.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/MeScanner.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/markup/MarkupExtension.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/resources/ResourceResolver.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlStringParser.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlObjectBuilder.cs
 //!
@@ -366,9 +367,19 @@ impl<'a> MarkupContext<'a> {
     }
 
     /// One-shot resource lookup in WinUI order: the target's own and ancestor dictionaries,
-    /// then the template's (or enclosing) definition scope, then the application.
+    /// then the object writer's in-scope dictionaries, then the template's definition scope,
+    /// then the application.
+    ///
+    /// `ResourceResolver::ResolveStaticResource` (ResourceResolver.cpp:55-151) reads the
+    /// ambient `Resources` of every object on the writer stack (`GetAmbientValues`, :486). Inside
+    /// a template that includes the template root's `Resources`, already populated when the
+    /// root's children are written but not yet reachable from a child that is not parented:
+    /// the Fluent Slider's `{StaticResource SliderThumbStyle}`. The writer's scope ends with the
+    /// template's definition scope, so it replaces that scope here.
     fn lookup(&self, key: &ResourceKey) -> Option<Value> {
-        if let Some(template) = &self.template {
+        if let Some(template) = &self.template
+            && self.resource_scope.is_none()
+        {
             return template.lookup_resource(&self.target, key);
         }
         let theme = match uno_props::effective_theme(&self.target) {
@@ -384,10 +395,13 @@ impl<'a> MarkupContext<'a> {
         )
     }
 
+    /// The scope a live `ThemeResource` re-resolves through: the writer's in-scope dictionaries
+    /// (which end with a template's definition scope), as [`Self::lookup`].
     fn scope(&self) -> Option<ResourceScope> {
-        match &self.template {
-            Some(template) => Some(template.resource_scope().clone()),
-            None => self.resource_scope.clone(),
+        match (&self.resource_scope, &self.template) {
+            (Some(scope), _) => Some(scope.clone()),
+            (None, Some(template)) => Some(template.resource_scope().clone()),
+            (None, None) => None,
         }
     }
 }

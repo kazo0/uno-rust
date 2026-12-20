@@ -716,6 +716,46 @@ fn deep_span_nesting_measures_iteratively() {
     assert_eq!(text_of(&block), "deep");
 }
 
+/// `TextFormatting::CreateDefault` (TextFormatting.cpp:124): with no local, style or inherited
+/// value, a TextBlock reads the root text formatting's 14px, not the 11px metadata default, and
+/// measures one 14px line of the committed font. No theme is installed.
+#[test]
+fn bare_text_block_font_size_is_14_by_default() {
+    support::install_committed_fonts();
+    let bare = TextBlock::create();
+    set_family(&bare, "Noto Sans");
+    set_text(&bare, "Ag");
+    let explicit_14 = TextBlock::create();
+    set_family(&explicit_14, "Noto Sans");
+    set_font_size(&explicit_14, 14.0);
+    set_text(&explicit_14, "Ag");
+    let explicit_11 = TextBlock::create();
+    set_family(&explicit_11, "Noto Sans");
+    set_font_size(&explicit_11, 11.0);
+    set_text(&explicit_11, "Ag");
+
+    assert_eq!(
+        bare.get_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE)),
+        Value::F64(14.0),
+        "the effective FontSize is the root TextFormatting's 14"
+    );
+    let run = InlineCollection::get_at(&inlines_of(&bare), 0).expect("implicit run");
+    let Value::Object(run) = run else { panic!("run is an object") };
+    assert_eq!(
+        run.get_value(PropertyIndex(PROP_TEXTELEMENT_FONTSIZE)),
+        Value::F64(14.0),
+        "the implicit Run inherits 14 through the TextFormatting chain"
+    );
+
+    layout_blocks(&[bare.clone(), explicit_14.clone(), explicit_11.clone()], 300.0, 1.0);
+    let bare_size = UIElement::desired_size(&bare);
+    assert_eq!(bare_size, UIElement::desired_size(&explicit_14), "measures as a 14px line");
+    assert!(
+        bare_size.height > UIElement::desired_size(&explicit_11).height,
+        "taller than an 11px line"
+    );
+}
+
 // --- Translated Uno tests: Given_TextBlock_ICU.cs ------------------------------------------
 
 #[test]

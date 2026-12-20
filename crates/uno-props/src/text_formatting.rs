@@ -45,6 +45,27 @@ use uno_meta::tables::{
 };
 
 use crate::dependency_object::DependencyObject;
+use crate::value::Value;
+
+/// `defaultFontSize` of `TextFormatting::CreateDefault` (TextFormatting.cpp:124).
+pub const DEFAULT_FONT_SIZE: f64 = 14.0;
+
+/// The root text formatting value of `property`'s family, read when no ancestor sets it
+/// (`TextFormatting::CreateDefault`, TextFormatting.cpp:113-170): the core's default
+/// `TextFormatting` that every element's storage group inherits from at the root.
+///
+/// Only FontSize differs from the metadata default: the metadata (and
+/// `GetDefaultInheritedPropertyValue`, xcpcore.cpp:1518) say 11, but a text element reads its
+/// font size through the `TextFormatting` chain, whose root is 14. The other members
+/// (CharacterSpacing 0, Normal weight/style/stretch, IsTextScaleFactorEnabled true) equal the
+/// metadata defaults, and FontFamily/Foreground come from the class default hooks (ultimate
+/// font, `GetDefaultTextBrush`), so they return `None` here.
+pub fn root_default(property: PropertyIndex) -> Option<Value> {
+    match family_of(property)? {
+        TextFamily::FontSize => Some(Value::F64(DEFAULT_FONT_SIZE)),
+        _ => None,
+    }
+}
 
 /// One text formatting family slot (`TextFormatting`'s fields): every owner type's DP in the
 /// family reads and writes the same slot.

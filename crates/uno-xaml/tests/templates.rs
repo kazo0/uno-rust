@@ -157,3 +157,42 @@ fn template_content_is_not_built_at_load_time() {
     let first = templated_control(&template);
     assert!(Border::child(&Control::template_root(&first).expect("root")).is_none());
 }
+
+/// WinUI's ObjectWriter resolves `{StaticResource}` through the ResourceDictionary frames on
+/// its stack, so a template member sees the `Resources` its template root already populated
+/// (the Fluent Slider's `{StaticResource SliderThumbStyle}`). A nested template captures the
+/// same frame in its definition scope, and the lookup ends at the application (T-08-27).
+#[test]
+fn template_static_resource_sees_template_root_resources() {
+    let _ = uno_xaml::take_deferred_errors();
+    let template = load_template(
+        r#"<ControlTemplate ROOT TargetType="ContentControl">
+  <Grid>
+    <Grid.Resources>
+      <Style x:Key="S" TargetType="Border">
+        <Setter Property="Background" Value="Green"/>
+      </Style>
+    </Grid.Resources>
+    <Border x:Name="Part" Style="{StaticResource S}"/>
+    <ContentControl x:Name="Inner">
+      <ContentControl.Template>
+        <ControlTemplate TargetType="ContentControl">
+          <Border x:Name="NestedPart" Style="{StaticResource S}"/>
+        </ControlTemplate>
+      </ContentControl.Template>
+    </ContentControl>
+  </Grid>
+</ControlTemplate>"#,
+    );
+    let control = templated_control(&template);
+    let part = Control::get_template_child(&control, "Part").expect("part");
+    assert_eq!(brush_color(part.get_value(PropertyIndex(PROP_BORDER_BACKGROUND))), Some(GREEN));
+
+    let inner = Control::get_template_child(&control, "Inner").expect("inner");
+    assert!(Control::apply_template(&inner).expect("nested template applies"));
+    let nested = Control::get_template_child(&inner, "NestedPart").expect("nested part");
+    assert_eq!(brush_color(nested.get_value(PropertyIndex(PROP_BORDER_BACKGROUND))), Some(GREEN));
+
+    let errors = uno_xaml::take_deferred_errors();
+    assert!(errors.is_empty(), "no unresolved resource: {errors:?}");
+}

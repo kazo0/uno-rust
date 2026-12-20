@@ -587,10 +587,9 @@ impl DependencyObject {
             return Ok(value);
         }
         if info.flags & PROP_FLAG_INHERITS != 0 {
-            return Ok(
-                inherited_properties::inherited_walk(self, property)
-                    .unwrap_or_else(|| self.default_or_zero(property, &info)),
-            );
+            return Ok(inherited_properties::inherited_walk(self, property)
+                .or_else(|| crate::text_formatting::root_default(property))
+                .unwrap_or_else(|| self.default_or_zero(property, &info)));
         }
         self.resolve_default(property, &info)
     }

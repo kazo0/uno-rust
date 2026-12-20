@@ -146,11 +146,15 @@ pub(crate) fn inherited_walk(object: &DependencyObject, property: PropertyIndex)
     None
 }
 
-/// The inherited value of `property` on `object`: the first ancestor's own value, else the
-/// inherited default (`GetDefaultInheritedPropertyValue`, xcpcore.cpp:1468; for the properties
-/// this port models the default equals the property's registered/generated default).
+/// The inherited value of `property` on `object`: the first ancestor's own value, else for a
+/// text formatting property the root `TextFormatting` value (`TextFormatting::CreateDefault`,
+/// [`text_formatting::root_default`]), else the inherited default
+/// (`GetDefaultInheritedPropertyValue`, xcpcore.cpp:1468; for the properties this port models
+/// the default equals the property's registered/generated default).
 pub fn get_value_inherited(object: &DependencyObject, property: PropertyIndex) -> Value {
-    inherited_walk(object, property).unwrap_or_else(|| object.default_value_for(property))
+    inherited_walk(object, property)
+        .or_else(|| text_formatting::root_default(property))
+        .unwrap_or_else(|| object.default_value_for(property))
 }
 
 /// One descendant whose effective value is compared across a change on an ancestor.
