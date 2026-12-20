@@ -1,0 +1,9 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:desktop="http://uno.ui/desktop" xmlns:wasm="http://uno.ui/wasm"
+      xmlns:present="http://schemas.microsoft.com/winfx/2006/xaml/presentation?IsTypePresent(Microsoft.UI.Xaml.Controls.Border)">
+    <StackPanel>
+        <desktop:TextBlock Text="desktop"/>
+        <wasm:TextBlock Text="browser"/>
+        <present:Border desktop:Tag="desktop" wasm:Tag="browser"/>
+    </StackPanel>
+</Page>

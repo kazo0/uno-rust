@@ -117,3 +117,78 @@ fn coverage_drift_fails_check() {
     assert!(drift[0].ends_with("xamlc-coverage.json: drifted"));
     std::fs::remove_dir_all(job.out_dir).expect("cleanup");
 }
+
+const DEFERRED: &str = include_str!("fixtures/build_modes/Deferred.xaml");
+
+#[test]
+fn conditional_branches_and_coverage_are_profile_specific() {
+    let sources = [(
+        "Conditional.xaml".into(),
+        include_str!("fixtures/build_modes/Conditional.xaml").into(),
+    )]
+    .into();
+    let produce = |profile, label: &str, desktop: bool| {
+        let files = compile(&job(profile), &sources).expect("conditional");
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&files["xamlc-coverage.json"]).expect("report");
+        assert_eq!(rows[0]["mode"], "compiled");
+        assert_eq!(rows[0]["profile"], label);
+        assert_eq!(
+            rows[0]["conditional"],
+            serde_json::json!([
+                {"line":5,"column":9,"prefix":"desktop","taken":desktop},
+                {"line":6,"column":9,"prefix":"wasm","taken":!desktop},
+                {"line":7,"column":9,"prefix":"present","taken":true},
+                {"line":7,"column":25,"prefix":"desktop","taken":desktop},
+                {"line":7,"column":47,"prefix":"wasm","taken":!desktop},
+            ])
+        );
+        files["conditional.rs"].clone()
+    };
+    let desktop = produce(PlatformProfile::SkiaDesktop, "skia-desktop", true);
+    let wasm = produce(PlatformProfile::WebAssembly, "wasm", false);
+    assert_eq!(desktop.matches("\"desktop\"").count(), 2);
+    assert_eq!(desktop.replace("\"desktop\"", "\"browser\""), wasm);
+    assert_eq!(
+        desktop,
+        produce(PlatformProfile::SkiaDesktop, "skia-desktop", true)
+    );
+}
+
+#[test]
+fn deferred_recipes_use_functions_and_never_embed_markup() {
+    let output = compile(
+        &job(PlatformProfile::SkiaDesktop),
+        &[("Deferred.xaml".into(), DEFERRED.into())].into(),
+    )
+    .expect("literal deferral");
+    assert_eq!(
+        output["deferred.rs"]
+            .matches("ElementStub::create_with_builder")
+            .count(),
+        4
+    );
+    assert!(!output["deferred.rs"].contains("include_str!"));
+}
+
+#[test]
+fn invalid_or_bound_deferral_fails_at_the_directive() {
+    for (attr, message) in [
+        (r#"x:Load="{x:Bind Loaded}""#, "handled by x:Bind (09-12)"),
+        (r#"x:Load="sometimes""#, "valid x:Load"),
+        (r#"x:DeferLoadStrategy="sometimes""#, "x:DeferLoadStrategy"),
+    ] {
+        let text = format!(
+            "<Page xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n<Border x:Name=\"B\" {attr}/></Page>"
+        );
+        let err = compile(
+            &job(PlatformProfile::SkiaDesktop),
+            &[("Invalid.xaml".into(), text)].into(),
+        )
+        .expect_err("invalid");
+        assert!(
+            err.to_string().starts_with("Invalid.xaml:2:20: ") && err.message().contains(message),
+            "{err}"
+        );
+    }
+}
