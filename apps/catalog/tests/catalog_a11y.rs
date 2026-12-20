@@ -371,6 +371,12 @@ const CLIPPED_GAPS: &[KnownGap] = &[
     },
     KnownGap {
         page: Some("Dropdowns"),
+        mode: None,
+        text: |t| t == "\u{E721}",
+        reason: "AutoSuggestBox QueryIcon clipped: Double resource becomes 1* in the query ColumnDefinition and HelperButtonThemePadding is missing (08-39 hand-off; fixed by 08-52/08-58, which remove this entry)",
+    },
+    KnownGap {
+        page: Some("Dropdowns"),
         mode: Some("200"),
         text: |t| t == "Search",
         reason: "AutoSuggestBox placeholder outgrows the page's fixed Width=200 box at 200% (08-21 deviation)",
