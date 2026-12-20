@@ -17,7 +17,7 @@
       "name": "When_AppTheme_Changes_ActualTheme_Returns_New_Value_In_Handler"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_AppTheme_Changes_Nested_Elements_ThemeResources_Update"
     },
     {
