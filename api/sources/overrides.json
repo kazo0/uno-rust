@@ -1644,6 +1644,24 @@
       "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Items\")] on ItemsControl (src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Controls.cs); the extractor does not carry content properties yet, so the XAML parser (plan 06-01, XAML-01) gets it from here."
     },
     {
+      "type": "Microsoft.UI.Xaml.Controls.MenuFlyout",
+      "op": "set_content_property",
+      "member": "Items",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Items\")] on MenuFlyout (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/MenuFlyout.cs:248; also [contentproperty(\"Items\")] in src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl); the extractor does not carry content properties yet, so the XAML loader takes bare children from here (plan 08-28, G8)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem",
+      "op": "set_content_property",
+      "member": "Items",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Items\")] on MenuFlyoutSubItem (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/MenuFlyout.cs:178; also [contentproperty(\"Items\")] in src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl); the extractor does not carry content properties yet, so the XAML loader takes bare children from here (plan 08-28, G8)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.SplitView",
+      "op": "set_content_property",
+      "member": "Content",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Content\")] on SplitView (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/SplitView/SplitView.cs:44; also [contentproperty(\"Content\")] in src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl); the extractor does not carry content properties yet, so the XAML loader takes bare children from here (plan 08-28, G8)."
+    },
+    {
       "type": "Microsoft.UI.Xaml.Controls.Viewbox",
       "op": "set_content_property",
       "member": "Child",

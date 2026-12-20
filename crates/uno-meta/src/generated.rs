@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x159b9c9f8fb80e50;
+pub const API_FINGERPRINT: u64 = 0xfde074f30aca9664;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -34186,10 +34186,13 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (259, "Content"),
     (264, "Header"),
     (275, "Content"),
+    (343, "Items"),
+    (348, "Items"),
     (392, "Child"),
     (420, "Blocks"),
     (422, "Height"),
     (435, "ZoomedInView"),
+    (440, "Content"),
     (462, "Header"),
     (466, "Header"),
     (471, "Child"),

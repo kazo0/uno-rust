@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "159b9c9f8fb80e50",
+  "fingerprint": "fde074f30aca9664",
   "types": [
     {
       "id": 22,
@@ -21302,7 +21302,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Items"
     },
     {
       "id": 344,
@@ -21485,7 +21486,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Items"
     },
     {
       "id": 1076,
@@ -30994,7 +30996,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Content"
     },
     {
       "id": 441,

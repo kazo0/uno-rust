@@ -4,7 +4,8 @@
 use std::ffi::c_void;
 
 use uno_element::{
-    Border, Grid, IconElement, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection,
+    Border, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem, Panel, TextBlock,
+    UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
 use uno_element::grid_definitions::RowDefinitionCollection;
@@ -13,7 +14,7 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS,
-    PROP_SYMBOLICON_SYMBOL, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
     TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
@@ -270,4 +271,34 @@ fn uri_attribute_converts() {
         assert_eq!(error.position().line, 2, "{error}");
         assert!(error.message().contains(bad), "{error}");
     }
+}
+
+/// `[ContentProperty("Items")]` on MenuFlyout and MenuFlyoutSubItem and
+/// `[ContentProperty("Content")]` on SplitView (XamlOM, Modules/Controls/MenuFlyout.cs:178,248 and
+/// SplitView/SplitView.cs:44): bare children load without a property element.
+#[test]
+fn menu_flyout_and_split_view_take_bare_children() {
+    let root = XamlReader::load(
+        &format!(
+            r#"<StackPanel xmlns="{PRESENTATION}" xmlns:x="{XAML}">
+                 <Button Content="Menu"><Button.Flyout><MenuFlyout x:Name="Menu">
+                   <MenuFlyoutItem Text="Open"/>
+                   <MenuFlyoutSubItem x:Name="Sub" Text="More"><MenuFlyoutItem Text="A"/><MenuFlyoutItem Text="B"/></MenuFlyoutSubItem>
+                 </MenuFlyout></Button.Flyout></Button>
+                 <SplitView x:Name="Split"><SplitView.Pane><TextBlock Text="Pane"/></SplitView.Pane><TextBlock x:Name="Body" Text="Content"/></SplitView>
+               </StackPanel>"#
+        ),
+        None,
+    )
+    .expect("loads");
+    let menu = namescope::find_name(&root, "Menu").expect("MenuFlyout");
+    assert_eq!(ItemCollection::size(&MenuFlyout::items(&menu)), 2);
+    let sub = namescope::find_name(&root, "Sub").expect("MenuFlyoutSubItem");
+    assert_eq!(ItemCollection::size(&MenuFlyoutSubItem::items(&sub)), 2);
+    let split = namescope::find_name(&root, "Split").expect("SplitView");
+    let body = namescope::find_name(&root, "Body").expect("content");
+    let Value::Object(content) = split.get_value(PropertyIndex(PROP_SPLITVIEW_CONTENT)) else {
+        panic!("SplitView.Content is the bare child");
+    };
+    assert!(content.ptr_eq(&body));
 }
