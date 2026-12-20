@@ -266,6 +266,58 @@ fn resolve_step(object: &DependencyObject, step: &str) -> Option<PropertyIndex> 
         .and_then(|ty| metadata_api::property_by_name(ty, name))
 }
 
+/// `CCoreServices::ParsePropertyPath` (winui@14364e6c xcpcore.cpp:2299-2354)
+/// substitutes a private copy on the first step. Resolving the path again must
+/// find that same copy so subsequent animations can take over the property.
+fn isolate_solid_brush(
+    owner: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    brush: Strong<DependencyObject>,
+) -> Option<Strong<DependencyObject>> {
+    use uno_meta::tables::{
+        PROP_BRUSH_OPACITY, PROP_BRUSH_RELATIVETRANSFORM, PROP_BRUSH_TRANSFORM,
+        PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH,
+    };
+    use uno_props::{BaseSource, LocalValue, SolidColorBrush};
+
+    struct BrushClone;
+    if brush.type_index().0 != TYPE_SOLIDCOLORBRUSH
+        || brush.class_data::<BrushClone, _>(|_| ()).is_some()
+    {
+        return Some(brush);
+    }
+    let copy = SolidColorBrush::create();
+    copy.set_class_data(BrushClone);
+    // The private brush has one consumer. ColorAnimation walks this weak link
+    // to determine whether the animation can run independently.
+    copy.set_parent(Some(owner));
+    for index in [
+        PROP_SOLIDCOLORBRUSH_COLOR,
+        PROP_BRUSH_OPACITY,
+        PROP_BRUSH_TRANSFORM,
+        PROP_BRUSH_RELATIVETRANSFORM,
+    ] {
+        let key = PropertyIndex(index);
+        let value = brush.get_value(key);
+        if !matches!(value, Value::Null) {
+            copy.set_value(key, value).ok()?;
+        }
+    }
+    // Substitute at the supplying level, retaining template and theme expressions.
+    let value = Value::Object(copy.clone());
+    match owner.base_value_source(property) {
+        level @ (BaseSource::Style | BaseSource::BuiltInStyle) => {
+            owner.set_value_with_source(property, value, level)
+        }
+        _ if matches!(owner.read_local_value(property), LocalValue::TemplateBound) => {
+            owner.set_template_bound(property, value)
+        }
+        _ => owner.set_value_internal(property, value),
+    }
+    .ok()?;
+    Some(copy)
+}
+
 /// `CCoreServices::ParsePropertyPath` for the step forms storyboards use: `Name`,
 /// `(Owner.Name)` and dotted chains of them through object-valued properties
 /// (`(UIElement.RenderTransform).(CompositeTransform.TranslateX)`).
@@ -297,6 +349,7 @@ pub fn resolve_property_path(
             return Some((object, property));
         }
         match object.get_value(property) {
+            Value::Object(next) if i == 0 => object = isolate_solid_brush(&object, property, next)?,
             Value::Object(next) => object = next,
             _ => return None,
         }
