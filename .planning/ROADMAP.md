@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 58/61 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps)
+**Plans**: 59/61 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps)
 **UI hint**: yes
 
 Plans:
@@ -592,7 +592,7 @@ GW8:
 - [x] 08-57: Oracle alignment (pinned accent, settled storyboards, injected-input states, AnimatedIcon fallback, counted allow-list of Uno divergences) (hand-off A, F; CTRL-02, CTRL-03, A11Y-02)
 
 GW9:
-- [ ] 08-58: Provider-supplied accent palette, generic.xaml system resources, setter ThemeResource scope, QueryIcon KnownGap removed (hand-off D; CTRL-02, A11Y-02)
+- [x] 08-58: Provider-supplied accent palette, generic.xaml system resources, setter ThemeResource scope, QueryIcon KnownGap removed (hand-off D; CTRL-02, A11Y-02)
 - [x] 08-59: Re-capture all 65 catalog references; sidecar guard tightened and hash-frozen (hand-off A, F; CTRL-02, CTRL-03, A11Y-02)
 
 GW10:
@@ -631,7 +631,7 @@ Plans:
 - [x] 09-10-PLAN.md — Markup extensions at compile time, `x:Class` dictionaries, compiled-dictionary URI registry, source stamps (XAML-05)
 
 **Wave 6**
-- [ ] 09-04-PLAN.md — Event wiring to code-behind methods, template event handlers (XAML-05)
+- [x] 09-04-PLAN.md — Event wiring to code-behind methods, template event handlers (XAML-05)
 
 **Wave 7**
 - [ ] 09-11-PLAN.md — Opt-out directive and coverage report, conditional XAML per profile, deferred loads, file/line/column diagnostics (XAML-05)
@@ -695,6 +695,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 58/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 6/16 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 59/61 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 7/16 | In Progress | - |
 | 10. WebAssembly Host | 0/7 | Plans in review | - |

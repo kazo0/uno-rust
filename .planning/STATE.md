@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
-last_updated: "2026-12-20T22:42:57.8158252Z"
+stopped_at: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
+last_updated: "2026-12-20T22:53:32.7087051Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
-state_head: fe1bb6e93303acd931d693a2eb44e3d48c529b13
+last_activity_desc: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
+state_head: 3859814eb59e32fd7209932db4b6fe5c4466cd89
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 253
-  completed_plans: 233
-  percent: 92
+  completed_plans: 235
+  percent: 93
 ---
 
 # Project State
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 58 of 61 summaries. Phase 9 has 6 of 16.
+Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 7 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
+Last activity: 2026-12-20 — Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
 
-Progress: 233/253 active plans (92%). Seven of ten phases verified.
+Progress: 235/253 active plans (93%). Seven of ten phases verified.
 Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 233
+- Total plans completed: 235
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -145,6 +145,7 @@ None yet.
 | 261220-nvy | Validate annotated source paths during capture | 2026-12-20 | c42407e | [261220-nvy](./quick/261220-nvy-parse-annotated-tracker-source-paths/) |
 | 261220-nye | Correct 32 stale source citations at the upstream pins | 2026-12-20 | 830ec58 | [261220-nye](./quick/261220-nye-correct-stale-pinned-source-citations/) |
 | 261220-o7r | Retain annotated MSTest methods during tracker capture | 2026-12-20 | 4d461d6 | [261220-o7r](./quick/261220-o7r-retain-annotated-upstream-test-methods/) |
+| 261220-oiv | Isolate the shared Buttons PNG write in catalog tests | 2026-12-20 | 168d304 | [261220-oiv](./quick/261220-oiv-isolate-catalog-png-test-outputs/) |
 
 ## Deferred Items
 
@@ -156,6 +157,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:42:57.8158252Z
-Stopped at: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
+Last session: 2026-12-20T22:53:32.7087051Z
+Stopped at: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
 Resume file: .planning/ROADMAP.md
