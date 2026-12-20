@@ -36,7 +36,7 @@ use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
-    PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
+    PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH, PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
@@ -200,6 +200,19 @@ fn framework_element_update_actual_theme(
     old_theme: Theme,
     new_theme: Theme,
 ) {
+    // `CFrameworkElement::NotifyThemeChangedCore` (framework.cpp:3299-3308): an element with its
+    // own RequestedTheme freezes the theme's default text brush at its level, so its subtree does
+    // not inherit the Foreground of a parent in another theme. Also on a forced refresh, which
+    // may change the high-contrast state at the same base theme.
+    if !matches!(
+        sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)),
+        Value::Enum(ELEMENT_THEME_DEFAULT)
+    ) && new_theme != Theme::None
+    {
+        uno_styling::framework_theming::notify_theme_changed_for_inherited_properties(
+            sender, new_theme,
+        );
+    }
     if old_theme == new_theme {
         return;
     }
@@ -475,7 +488,7 @@ pub(crate) fn default_text_foreground(element: &DependencyObject) -> Option<Valu
         element,
         &uno_styling::ResourceKey::string("DefaultTextForegroundThemeBrush"),
         theme,
-        false,
+        uno_styling::framework_theming::high_contrast(),
     )
     .filter(|value| matches!(value, Value::Object(_)))
 }

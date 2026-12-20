@@ -1,10 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.SplitView",
   "style_key": "DefaultSplitViewStyle",
-  "framework_keys": [
-    "SystemControlForegroundTransparentBrush",
-    "SystemControlPageBackgroundChromeLowBrush"
-  ],
+  "framework_keys": [],
   "parts": [
     {
       "name": "PaneRoot",

@@ -305,6 +305,19 @@ impl ClassVTable {
             .filter_map(|class| class.overrides.and_then(|table| table.downcast_ref::<T>()))
     }
 
+    /// The first non-`None` child enumeration on this class or its base chain: a control
+    /// class that sets no `for_each_child` of its own (ToggleSwitch, TextBox, ...) enumerates
+    /// its template root through `Control`'s.
+    pub fn find_for_each_child(&self) -> Option<ForEachChildFn> {
+        let mut class = self;
+        loop {
+            if let Some(hook) = class.for_each_child {
+                return Some(hook);
+            }
+            class = class.base?;
+        }
+    }
+
     /// The first non-`None` measure override on this class or its base chain.
     pub fn find_measure_override(&self) -> Option<MeasureOverrideFn> {
         let mut class = self;

@@ -25,7 +25,7 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
     PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, PROP_PANEL_BACKGROUND,
-    PROP_SOLIDCOLORBRUSH_COLOR,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FOREGROUND,
 };
 use uno_props::events::{
     add_handler_record, remove_handler_record, RoutedEventArgs, RoutedEventHandlerFn,
@@ -43,7 +43,7 @@ use uno_types::{Color, SizeF};
 
 use uno_element::{
     Border, Canvas, ContentControl, Control, ControlTemplate, FrameworkElement, StackPanel,
-    TemplateContext, TemplateFactory,
+    TemplateContext, TemplateFactory, TextBlock,
 };
 
 thread_local! {
@@ -1299,3 +1299,140 @@ fn when_app_theme_changes_theme_resource_resolved_during_event_returns_new_value
         "the handler sees ActualTheme Dark and resolves the Dark dictionary value"
     );
 }
+
+// --- 08-36: the default text brush refreeze on a theme change (A11Y-02, G4) ------------------
+
+const HIGH_CONTRAST_TEXT: Color = Color {
+    a: 0xFF,
+    r: 0xFF,
+    g: 0xFF,
+    b: 0x00,
+};
+
+/// Application theme dictionaries with a distinct `DefaultTextForegroundThemeBrush` for Light,
+/// Dark and HighContrast (the keys `CCoreServices::GetDefaultTextBrush` and
+/// `NotifyThemeChangedForInheritedProperties` look up).
+fn install_default_text_brushes(light: Color, dark: Color, high_contrast: Color) {
+    let dictionary = ResourceDictionary::create();
+    for (name, color) in [("Light", light), ("Dark", dark), ("HighContrast", high_contrast)] {
+        let theme_dictionary = ResourceDictionary::create();
+        let brush = SolidColorBrush::create();
+        brush
+            .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(color))
+            .unwrap();
+        ResourceDictionary::insert(
+            &theme_dictionary,
+            "DefaultTextForegroundThemeBrush".into(),
+            Value::Object(brush),
+        );
+        ResourceDictionary::add_theme_dictionary(&dictionary, name, theme_dictionary).unwrap();
+    }
+    ResourceDictionary::merge(&Application::resources(), &dictionary).expect("merge app resources");
+}
+
+fn text_foreground(text: &DependencyObject) -> Color {
+    match text.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)) {
+        Value::Object(brush) => brush_color(&brush),
+        other => panic!("TextBlock.Foreground is not a brush: {other:?}"),
+    }
+}
+
+thread_local! {
+    static FOREGROUND_CHANGES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn count_foreground_change(
+    _ctx: *mut c_void,
+    _sender: *const DependencyObject,
+    _change: *const uno_props::PropertyChange,
+) {
+    FOREGROUND_CHANGES.with(|count| count.set(count.get() + 1));
+}
+
+fn high_contrast_provider() -> std::sync::Arc<dyn framework_theming::SystemSettingsProvider> {
+    std::sync::Arc::new(FixedSystemSettings {
+        high_contrast: true,
+        ..FixedSystemSettings::dark()
+    })
+}
+
+/// A live Light -> HighContrast -> Light -> Dark switch through the host settings path re-freezes
+/// the theme's `DefaultTextForegroundThemeBrush` at the theme root before the walk
+/// (`CCoreServices::NotifyThemeChange`, xcpcore.cpp:7763-7774;
+/// `CFrameworkElement::NotifyThemeChangedForInheritedProperties`, framework.cpp:3386-3452): a
+/// TextBlock without its own Foreground re-inherits the new brush and is notified
+/// (`MarkInheritedPropertyDirty`), so its text redraws in the HighContrast window text colour
+/// instead of keeping the Light brush. A TextBlock with a local Foreground keeps it.
+#[test]
+fn live_high_contrast_switch_updates_default_text_foreground() {
+    install_theme(Theme::Light);
+    install_default_text_brushes(LIGHT, DARK, HIGH_CONTRAST_TEXT);
+    let root = StackPanel::create();
+    let text = TextBlock::create();
+    let local = TextBlock::create();
+    let local_brush = SolidColorBrush::create();
+    local_brush
+        .set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), color_value(STATIC_COLOR))
+        .unwrap();
+    local
+        .set_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND), Value::Object(local_brush))
+        .unwrap();
+    support::append_child(&root, &text);
+    support::append_child(&root, &local);
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), LIGHT, "Light default text brush");
+
+    text.register_property_changed_callback(
+        PropertyIndex(PROP_TEXTBLOCK_FOREGROUND),
+        count_foreground_change,
+        std::ptr::null_mut(),
+    );
+    install_system_settings(high_contrast_provider());
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), HIGH_CONTRAST_TEXT, "HighContrast default text brush");
+    assert!(
+        FOREGROUND_CHANGES.with(std::cell::Cell::get) >= 1,
+        "the TextBlock is notified that its inherited Foreground changed"
+    );
+    assert_eq!(text_foreground(&local), STATIC_COLOR, "a local Foreground is kept");
+
+    install_theme(Theme::Light);
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), LIGHT, "back to the Light default text brush");
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), DARK, "Dark default text brush");
+}
+
+/// An element with its own `RequestedTheme` freezes its theme's default text brush at its level
+/// (`CFrameworkElement::NotifyThemeChangedCore`, framework.cpp:3299-3308), so its subtree does not
+/// inherit the app theme's brush frozen at the root; clearing it unfreezes
+/// (`OnRequestedThemeChanged`, framework.cpp:3517-3520).
+#[test]
+fn requested_theme_subtree_freezes_its_own_default_text_foreground() {
+    install_theme(Theme::Light);
+    install_default_text_brushes(LIGHT, DARK, HIGH_CONTRAST_TEXT);
+    let root = StackPanel::create();
+    let subtree = Border::create();
+    let text = TextBlock::create();
+    support::append_child(&root, &subtree);
+    subtree
+        .set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(text.clone()))
+        .unwrap();
+    register_theme_root(&root);
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), LIGHT);
+
+    set_requested(&subtree, 2); // ElementTheme.Dark
+    assert_eq!(text_foreground(&text), DARK, "the Dark subtree uses the Dark default text brush");
+    install_theme(Theme::Dark);
+    notify_system_settings_changed();
+    install_theme(Theme::Light);
+    notify_system_settings_changed();
+    assert_eq!(text_foreground(&text), DARK, "the override survives app-level flips");
+
+    set_requested(&subtree, 0); // ElementTheme.Default
+    assert_eq!(text_foreground(&text), LIGHT, "cleared: inherits the app theme again");
+}
+

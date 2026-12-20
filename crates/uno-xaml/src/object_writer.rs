@@ -1311,6 +1311,14 @@ fn resolve_alias(key: &ResourceKey, ctx: &LazyContext, outer: &[Strong<Dependenc
             let application = uno_styling::application_resources()?;
             ResourceDictionary::lookup(&application, key, theme, high_contrast)
         })
+        // Uno's system-dictionary fallback (the framework's generic.xaml system colors and
+        // `SystemControl*Brush`es), as the element lookup ends (`resource_resolver::lookup`).
+        .or_else(|| match key {
+            ResourceKey::String(name) => {
+                uno_styling::framework_theming::built_in_system_resource(name, theme, high_contrast)
+            }
+            ResourceKey::Type(_) => None,
+        })
 }
 
 /// The lazy factory of every XAML-built entry.

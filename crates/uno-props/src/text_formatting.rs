@@ -44,6 +44,10 @@ use uno_meta::tables::{
     TYPE_RICHTEXTBLOCK, TYPE_TEXTBLOCK, TYPE_TEXTELEMENT,
 };
 
+use std::cell::RefCell;
+
+use uno_base::Weak;
+
 use crate::dependency_object::DependencyObject;
 use crate::value::Value;
 
@@ -65,6 +69,79 @@ pub fn root_default(property: PropertyIndex) -> Option<Value> {
         TextFamily::FontSize => Some(Value::F64(DEFAULT_FONT_SIZE)),
         _ => None,
     }
+}
+
+thread_local! {
+    /// The frozen `Foreground` slots (`TextFormatting::m_pForeground` with `m_freezeForeground`
+    /// set): the theme's `DefaultTextForegroundThemeBrush` stored at a theme root or a
+    /// `RequestedTheme` subtree root by `CFrameworkElement::NotifyThemeChangedForInheritedProperties`
+    /// (framework.cpp:3386-3470). Keyed by address and held weakly, like the theme roots.
+    static FROZEN_FOREGROUND: RefCell<Vec<(usize, Weak<DependencyObject>, Value)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn address(object: &DependencyObject) -> usize {
+    std::ptr::from_ref(object) as usize
+}
+
+/// The `Foreground` frozen at `object`'s level, if any: the value an unset Foreground of
+/// `object` and of its descendants inherits instead of an ancestor's.
+pub fn frozen_foreground(object: &DependencyObject) -> Option<Value> {
+    let key = address(object);
+    FROZEN_FOREGROUND.with(|slots| {
+        slots
+            .borrow()
+            .iter()
+            .find(|(slot, weak, _)| *slot == key && weak.upgrade().is_some_and(|o| address(&o) == key))
+            .map(|(_, _, value)| value.clone())
+    })
+}
+
+fn set_frozen(object: &DependencyObject, value: Option<Value>) {
+    let key = address(object);
+    FROZEN_FOREGROUND.with(|slots| {
+        let mut slots = slots.borrow_mut();
+        // Dead entries go, including one whose address a new object now reuses.
+        slots.retain(|(slot, weak, _)| *slot != key && weak.upgrade().is_some());
+        if let Some(value) = value {
+            slots.push((key, Weak::from_ref(object), value));
+        }
+    });
+}
+
+/// The `Control.Foreground` family member every inherited-foreground snapshot is keyed on.
+const FOREGROUND: PropertyIndex = PropertyIndex(PROP_CONTROL_FOREGROUND);
+
+/// Freezes `brush` as `object`'s inherited `Foreground` (the freeze branch of
+/// `NotifyThemeChangedForInheritedProperties`, framework.cpp:3418-3452): `object` and every
+/// descendant without its own Foreground now inherit `brush` instead of an ancestor's value,
+/// and each whose effective Foreground changed is notified (`MarkInheritedPropertyDirty`). An
+/// element whose own Foreground is set locally, by a style or by an animation keeps it, and
+/// nothing is frozen.
+pub fn freeze_foreground(object: &DependencyObject, brush: Value) {
+    if corresponding_property(TextFamily::Foreground, object)
+        .is_some_and(|property| crate::inherited_properties::has_own_value(object, property))
+    {
+        return;
+    }
+    if frozen_foreground(object).as_ref() == Some(&brush) {
+        return;
+    }
+    let snapshot = crate::inherited_properties::snapshot_parent_change(object, &[FOREGROUND]);
+    set_frozen(object, Some(brush));
+    crate::inherited_properties::apply_parent_change(object, snapshot);
+}
+
+/// Clears the frozen `Foreground` at `object`'s level (the unfreeze branch,
+/// framework.cpp:3454-3465: `RequestedTheme` returned to `Default`), so the subtree inherits
+/// from `object`'s ancestors again.
+pub fn unfreeze_foreground(object: &DependencyObject) {
+    if frozen_foreground(object).is_none() {
+        return;
+    }
+    let snapshot = crate::inherited_properties::snapshot_parent_change(object, &[FOREGROUND]);
+    set_frozen(object, None);
+    crate::inherited_properties::apply_parent_change(object, snapshot);
 }
 
 /// One text formatting family slot (`TextFormatting`'s fields): every owner type's DP in the

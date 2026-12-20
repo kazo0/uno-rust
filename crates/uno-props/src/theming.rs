@@ -323,6 +323,10 @@ pub fn on_requested_theme_changed(object: &DependencyObject) {
                 .parent()
                 .map(|parent| effective_theme(&parent))
                 .unwrap_or(Theme::None);
+            // `RequestedTheme` was cleared: unfreeze the theme-related inherited properties at
+            // this level (`NotifyThemeChangedForInheritedProperties(theme, false)`,
+            // framework.cpp:3517-3520).
+            crate::text_formatting::unfreeze_foreground(object);
             if parent_theme == Theme::None {
                 base_theme()
             } else {
