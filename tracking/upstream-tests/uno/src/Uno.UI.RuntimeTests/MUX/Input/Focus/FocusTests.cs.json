@@ -17,7 +17,7 @@
       "name": "FocusShouldBeMovedWhenParentOfFocusedHyperlinkCollapsed"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs a synchronously completing TryFocusAsync",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs a synchronously completing TryFocusAsync; not ported at the Phase 8 close (08-21)",
       "name": "VerifyAsyncTaskCompletesSynchronouslyOnSameThread"
     },
     {
@@ -117,27 +117,27 @@
       "name": "VerifyTryFocusAsyncUnsuccessfulForTextBlock"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsync"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsyncForStackPanel"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsyncForTextBlock"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsyncUnsuccessful"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForStackPanel"
     },
     {
-      "disposition": "awaiting:08-21:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation",
+      "disposition": "awaiting:v2:element1 is a templated Button (08-02); needs the TryMoveFocusAsync event-order/cancellation harness of FocusAsyncValidation; not ported at the Phase 8 close (08-21)",
       "name": "VerifyTryMoveFocusAsyncUnsuccessfulForTextBlock"
     }
   ]

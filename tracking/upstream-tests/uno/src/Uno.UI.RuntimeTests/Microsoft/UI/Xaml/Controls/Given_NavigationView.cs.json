@@ -41,7 +41,7 @@
       "name": "When_Pane_Reopened_After_Close_Expanded_State_Restored"
     },
     {
-      "disposition": "awaiting:08-21:PaneToggleButtonStyle Icon is now a real AnimatedIcon and inherits the Button Foreground, but the style's ThemeResource Foreground does not re-resolve when RequestedTheme flips Light to Dark (stays the light-theme dark colour); 08-21 theme walk",
+      "disposition": "awaiting:v2:PaneToggleButtonStyle Icon is now a real AnimatedIcon and inherits the Button Foreground, but the style's ThemeResource Foreground does not re-resolve when RequestedTheme flips Light to Dark (stays the light-theme dark colour); per-element ThemeResource re-resolution is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_SelectedItem_Set_Before_Load_And_Theme_Changed"
     },
     {

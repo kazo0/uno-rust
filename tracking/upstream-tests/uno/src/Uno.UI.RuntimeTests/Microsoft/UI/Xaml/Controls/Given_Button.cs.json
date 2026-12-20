@@ -9,7 +9,7 @@
       "name": "When_AccentButtonStyle_Has_Same_Height_As_Default"
     },
     {
-      "disposition": "awaiting:08-20:compares screenshots of Button, ToggleButton and RepeatButton with BorderThickness 0 against the collapsed button; needs the golden/screenshot pipeline",
+      "disposition": "awaiting:v2:compares screenshots of Button, ToggleButton and RepeatButton with BorderThickness 0 against the collapsed button; the 08-20 golden pipeline exists but this per-test screenshot comparison is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_BorderThickness_Zero"
     },
     {
@@ -57,11 +57,11 @@
       "name": "When_DoubleTap_Timing"
     },
     {
-      "disposition": "awaiting:08-21:asserts Button.IsEnabled follows a disabled ContentControl parent; needs the tree-wide IsEnabled coercion (CUIElement::CoerceIsEnabled), not ported",
+      "disposition": "awaiting:v2:asserts Button.IsEnabled follows a disabled ContentControl parent; needs the tree-wide IsEnabled coercion (CUIElement::CoerceIsEnabled), not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Enabled_Inside_Disabled_Control"
     },
     {
-      "disposition": "awaiting:08-21:asserts Button.IsEnabled reads false while its command cannot execute; the CanExecute suppression is ported but the coerced IsEnabled value needs CUIElement::CoerceIsEnabled",
+      "disposition": "awaiting:v2:asserts Button.IsEnabled reads false while its command cannot execute; the CanExecute suppression is ported but the coerced IsEnabled value needs CUIElement::CoerceIsEnabled; not ported at the Phase 8 close (08-21)",
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {

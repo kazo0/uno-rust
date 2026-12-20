@@ -17,7 +17,7 @@
       "name": "Update_OpenPaneLength"
     },
     {
-      "disposition": "awaiting:08-21:needs the catalog page loader running AdaptiveTrigger setters over a XAML SplitView page (D-01); 08-19 built the loader, 08-21 reconciles and ports the row",
+      "disposition": "awaiting:v2:needs a XAML-loaded SplitView (Fluent template) with an AdaptiveTrigger setter inside uno-element's suite, which cannot load XAML (uno-xaml depends on uno-element); the catalog loader (08-19) runs pages only in apps/catalog. Not ported at the Phase 8 close (08-21)",
       "name": "When_AdaptiveTrigger_Inline_Deactivates_Content_Spans_Full_Width"
     },
     {

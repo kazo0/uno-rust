@@ -41,11 +41,11 @@
       "name": "When_Button_In_Themed_Region_Uses_Correct_Resources"
     },
     {
-      "disposition": "awaiting:08-21:Fluent CheckBox style now loads in a Dark subtree and the initial foreground is light, but the UncheckedPointerOver storyboard's ThemeResource resolves with the app Light theme (black); 08-21 theme walk reconciles storyboard theme resources",
+      "disposition": "awaiting:v2:Fluent CheckBox style now loads in a Dark subtree and the initial foreground is light, but the UncheckedPointerOver storyboard's ThemeResource resolves with the app Light theme (black); storyboard ThemeResource re-resolution per element theme is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_CheckBox_In_Dark_Theme_Foreground_Stays_Correct_After_PointerOver"
     },
     {
-      "disposition": "awaiting:08-21:Fluent CheckBox style now loads, but the CheckedNormal fill's ThemeResource chain (AccentFillColorDefaultBrush -> CheckBoxCheckBackgroundFillChecked) does not resolve per element RequestedTheme; 08-21 theme walk",
+      "disposition": "awaiting:v2:Fluent CheckBox style now loads, but the CheckedNormal fill's ThemeResource chain (AccentFillColorDefaultBrush -> CheckBoxCheckBackgroundFillChecked) does not resolve per element RequestedTheme; per-element ThemeResource re-resolution is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Checked_CheckBox_In_Dark_Theme_Has_Correct_Fill"
     },
     {
@@ -173,7 +173,7 @@
       "name": "When_Grandparent_Has_RequestedTheme_Grandchild_Inherits"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Grandparent_RequestedTheme_Changes_Button_Foreground_Updates"
     },
     {
@@ -217,7 +217,7 @@
       "name": "When_No_RequestedTheme_Uses_App_Theme"
     },
     {
-      "disposition": "awaiting:08-21:asserts Dark-theme Fluent text colours inside the NumberBox InputBox; a TextBox template part does not re-resolve its ThemeResources under a Dark RequestedTheme ancestor yet (a plain Fluent TextBox placeholder stays #9E000000), the theme walk 08-21 reconciles",
+      "disposition": "awaiting:v2:asserts Dark-theme Fluent text colours inside the NumberBox InputBox; a TextBox template part does not re-resolve its ThemeResources under a Dark RequestedTheme ancestor yet (a plain Fluent TextBox placeholder stays #9E000000); not ported at the Phase 8 close (08-21)",
       "name": "When_NumberBox_Focused_In_Dark_Theme_Text_Is_Light"
     },
     {
@@ -285,15 +285,15 @@
       "name": "When_RequestedTheme_Default_ActualTheme_Not_Default"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_RootTheme_Cycles_Then_Element_Dark_PointerExit_Restores_Correct_Foreground"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_RootTheme_Cycles_Then_Element_Dark_PointerOver_Uses_Correct_Theme"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_RootTheme_Cycles_Then_Element_RequestedTheme_Dark_Button_Foreground_Updates"
     },
     {
@@ -329,7 +329,7 @@
       "name": "When_Slider_Tooltip_Opens_After_Dynamic_Theme_Switch_Foreground_Matches_Theme"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Storyboard_VisualState_After_Element_Theme_Change"
     },
     {
@@ -397,11 +397,11 @@
       "name": "When_Theme_Changes_Active_Setter_Based_VisualState_Reapplies"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Theme_Changes_Active_VisualState_Background_Reapplies"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Theme_Changes_Active_VisualState_Foreground_Reapplies"
     },
     {
@@ -409,7 +409,7 @@
       "name": "When_Theme_Changes_ActualThemeChanged_Fires"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Theme_Changes_Button_Normal_Foreground_Updates"
     },
     {
@@ -425,11 +425,11 @@
       "name": "When_Theme_Changes_ThemeResource_In_Style_Preserves_BaseValue"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Theme_Changes_Then_Enter_VisualState_Uses_New_Theme"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes, which the 08-21 theme pass ports",
+      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
       "name": "When_Theme_Default_To_Dark_Button_PointerOver_Updates"
     },
     {

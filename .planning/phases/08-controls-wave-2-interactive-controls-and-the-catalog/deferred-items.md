@@ -87,3 +87,19 @@ already listed under 08-19 plus the new ones below. Thresholds were not changed.
 - **High contrast page background**: the Uno HighContrast reference paints the ScrollViewer/page
   background opaque `SystemColorWindowColor` black, while the Light/Dark references stay transparent;
   the Rust catalog renders transparent. [background brush resolution]
+
+## Found by 08-21 (catalog accessibility pass)
+
+Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
+`tracking/deviations/08-21-a11y-scope.md`:
+
+- **Live HighContrast switch leaves text invisible on every page**: TextBlock text keeps the Light
+  default text brush and draws black on the black HighContrast window colour (the HighContrast
+  page background does paint in the live switch). [theme re-resolution of the default text brush]
+- **Icon glyphs** (Segoe Fluent Icons code points) draw nothing and over-measure headlessly: the
+  committed font set has no symbol font. [headless fonts]
+- **AutoSuggestBox "Search" placeholder clipped at 200%** in the page's fixed `Width="200"` box.
+- **Shift+Tab into the shell NavigationView menu lands on the last item**:
+  `NavigationView::OnRepeaterGettingFocus` (NavigationView.cpp:2854) is not ported.
+- Fixed here: RepeatButton did not click from the keyboard (handlers did not chain to ButtonBase).
+- `cargo xtask image-diff --all` still fails on the catalog goldens (08-20); thresholds unchanged.

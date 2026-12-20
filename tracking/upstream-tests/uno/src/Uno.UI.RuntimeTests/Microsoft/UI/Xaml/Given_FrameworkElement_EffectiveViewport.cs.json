@@ -9,23 +9,23 @@
       "name": "EVP_When_BasicVisualTree"
     },
     {
-      "disposition": "awaiting:08-21:requires UIElement.Clip-aware effective viewport clipping inside a ScrollViewer (not modelled)",
+      "disposition": "awaiting:v2:requires UIElement.Clip-aware effective viewport clipping inside a ScrollViewer (not modelled); not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_ClippedInSV"
     },
     {
-      "disposition": "awaiting:08-21:DataRow alignment/size constraint matrix over a layout-slot harness; constrained effective-viewport values are not validated in this port",
+      "disposition": "awaiting:v2:DataRow alignment/size constraint matrix over a layout-slot harness; constrained effective-viewport values are not validated in this port; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_Constrained"
     },
     {
-      "disposition": "awaiting:08-21:DataRow alignment/size constraint matrix in a non-scrollable ScrollViewer",
+      "disposition": "awaiting:v2:DataRow alignment/size constraint matrix in a non-scrollable ScrollViewer; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_ConstrainedInNonScrollableSV"
     },
     {
-      "disposition": "awaiting:08-21:DataRow alignment/size constraint matrix inside a ScrollViewer",
+      "disposition": "awaiting:v2:DataRow alignment/size constraint matrix inside a ScrollViewer; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_ConstrainedInSV"
     },
     {
-      "disposition": "awaiting:08-21:requires ItemsControl/ItemsRepeater item containers (07-26/07-30) inside a ScrollViewer",
+      "disposition": "awaiting:v2:requires ItemsControl/ItemsRepeater item containers (07-26/07-30) inside a ScrollViewer; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_ItemsInSV"
     },
     {
@@ -33,7 +33,7 @@
       "name": "EVP_When_NativeOnlyElement_Then_PassThrough"
     },
     {
-      "disposition": "awaiting:08-21:nested ScrollViewers effective-viewport scenario (no ported test)",
+      "disposition": "awaiting:v2:nested ScrollViewers effective-viewport scenario (no ported test); not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_NestedSV"
     },
     {
@@ -49,19 +49,19 @@
       "name": "EVP_When_ScrollViewer"
     },
     {
-      "disposition": "awaiting:08-21:effective viewport under a RenderTransform (transforms in the viewport walk are not ported)",
+      "disposition": "awaiting:v2:effective viewport under a RenderTransform (transforms in the viewport walk are not ported); not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_Transform"
     },
     {
-      "disposition": "awaiting:08-21:effective viewport under a RenderTransform inside a ScrollViewer",
+      "disposition": "awaiting:v2:effective viewport under a RenderTransform inside a ScrollViewer; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_TransformInSV"
     },
     {
-      "disposition": "awaiting:08-21:effective viewport under a scaling RenderTransform inside a ScrollViewer",
+      "disposition": "awaiting:v2:effective viewport under a scaling RenderTransform inside a ScrollViewer; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_TransformWithScalingInSV"
     },
     {
-      "disposition": "awaiting:08-21:the effective-viewport walk clips to scroller viewports only; UIElement.Clip/layout-clip clipping of the effective viewport is not modelled",
+      "disposition": "awaiting:v2:the effective-viewport walk clips to scroller viewports only; UIElement.Clip/layout-clip clipping of the effective viewport is not modelled; not ported at the Phase 8 close (08-21)",
       "name": "EVP_When_UnconstrainedClipped"
     },
     {

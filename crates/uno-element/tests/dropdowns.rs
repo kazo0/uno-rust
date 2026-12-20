@@ -2227,3 +2227,62 @@ mod auto_suggest_box {
         );
     }
 }
+
+// ---- Given_ComboBox IsEditable rows (08-21 reconciliation) -----------------------------------
+
+/// `combo_template` plus the Fluent `EditableText` TextBox part, collapsed as the Fluent template
+/// declares it (`ComboBox_themeresources.xaml`: `<TextBox x:Name="EditableText" Visibility="Collapsed">`).
+fn editable_combo_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = combo_template(cx);
+    let editable = uno_element::text_editing::TextBox::create();
+    support::set_visibility(&editable, false);
+    cx.register_name("EditableText", &editable).expect("EditableText");
+    support::append_child(&root, &editable);
+    root
+}
+
+/// A loaded ComboBox (`UITestHelper.Load`) with the editable-capable template; `editable` sets
+/// `IsEditable` before it loads.
+fn loaded_editable_combo(editable: bool) -> (TestRoot, Strong<DependencyObject>) {
+    let root = window();
+    let combo = ComboBox::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(editable_combo_template));
+    Control::set_template(&combo, Some(&template)).expect("template");
+    if editable {
+        ComboBox::set_is_editable(&combo, true).expect("IsEditable");
+    }
+    root.set_content(&combo);
+    root.layout().expect("layout");
+    (root, combo)
+}
+
+/// `GetEditableText`: the `EditableText` TextBox part's `Visibility` (0 Visible, 1 Collapsed).
+fn editable_text_visibility(combo: &DependencyObject) -> Value {
+    let part = Control::get_template_child(combo, "EditableText").expect("EditableText part");
+    part.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY))
+}
+
+#[test]
+fn when_is_editable_false() {
+    let (_root, combo) = loaded_editable_combo(false);
+    assert!(!ComboBox::is_editable(&combo));
+    assert_eq!(editable_text_visibility(&combo), Value::Enum(1), "EditableText is Collapsed");
+}
+
+#[test]
+fn when_is_editable_true() {
+    let (_root, combo) = loaded_editable_combo(true);
+    assert!(ComboBox::is_editable(&combo));
+    assert_eq!(editable_text_visibility(&combo), Value::Enum(0), "EditableText is Visible");
+}
+
+#[test]
+fn when_is_editable_false_changes_to_true() {
+    let (root, combo) = loaded_editable_combo(false);
+    assert!(!ComboBox::is_editable(&combo));
+    assert_eq!(editable_text_visibility(&combo), Value::Enum(1), "EditableText starts Collapsed");
+    ComboBox::set_is_editable(&combo, true).expect("IsEditable");
+    root.layout().expect("layout");
+    assert!(ComboBox::is_editable(&combo));
+    assert_eq!(editable_text_visibility(&combo), Value::Enum(0), "EditableText becomes Visible");
+}

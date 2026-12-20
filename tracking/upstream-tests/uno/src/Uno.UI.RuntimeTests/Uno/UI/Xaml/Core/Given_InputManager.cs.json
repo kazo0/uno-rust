@@ -85,11 +85,11 @@
       "name": "When_ProtectedCursor_PointerCaptured"
     },
     {
-      "disposition": "awaiting:08-21:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); wheel-scroll cursor retargeting needs the protected-cursor pipeline",
+      "disposition": "awaiting:v2:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); wheel-scroll cursor retargeting needs the protected-cursor pipeline; not ported at the Phase 8 close (08-21)",
       "name": "When_ProtectedCursor_Scrolled"
     },
     {
-      "disposition": "awaiting:08-21:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); scroll with pointer capture needs the protected-cursor pipeline",
+      "disposition": "awaiting:v2:ProtectedCursor/InputSystemCursor is not ported (row [Ignore]d upstream, issue 15509); scroll with pointer capture needs the protected-cursor pipeline; not ported at the Phase 8 close (08-21)",
       "name": "When_ProtectedCursor_Scrolled_PointerCaptured"
     },
     {
@@ -101,7 +101,7 @@
       "name": "When_ReleaseOnSibling_Then_GetLeave"
     },
     {
-      "disposition": "awaiting:08-21:Button visual states exist (08-02); scrolls Buttons under the pointer in a ScrollViewer and asserts PointerOver updates without delay",
+      "disposition": "awaiting:v2:Button visual states exist (08-02); scrolls Buttons under the pointer in a ScrollViewer and asserts PointerOver updates without delay; not ported at the Phase 8 close (08-21)",
       "name": "When_Scroll_No_Delay_For_VisualState_Update"
     },
     {
@@ -109,7 +109,7 @@
       "name": "When_SwipeControlInListView_Then_VerticalScrollStillWorks"
     },
     {
-      "disposition": "awaiting:08-21:ToggleSwitch exists (08-02); toggles one inside a ScrollViewer with injected touch and asserts scrolling still works",
+      "disposition": "awaiting:v2:ToggleSwitch exists (08-02); toggles one inside a ScrollViewer with injected touch and asserts scrolling still works; not ported at the Phase 8 close (08-21)",
       "name": "When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks"
     },
     {

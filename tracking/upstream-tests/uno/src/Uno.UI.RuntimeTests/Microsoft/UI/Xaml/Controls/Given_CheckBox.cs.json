@@ -5,15 +5,15 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListView",
+      "disposition": "awaiting:v2:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListView; not ported at the Phase 8 close (08-21)",
       "name": "When_Disabled_In_Disabled_ListView_Matches_Standalone"
     },
     {
-      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem",
+      "disposition": "awaiting:v2:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem; not ported at the Phase 8 close (08-21)",
       "name": "When_ListViewItem_Disabled_After_Load_Content_Dimmed"
     },
     {
-      "disposition": "awaiting:08-21:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem",
+      "disposition": "awaiting:v2:Fluent CheckBox style now loads (static AnimatedIcon landed); still needs the Fluent ListViewItem disabled-opacity chrome and a RenderTargetBitmap pixel capture of a CheckBox inside a disabled ListViewItem; not ported at the Phase 8 close (08-21)",
       "name": "When_ListViewItem_Locally_Disabled_Matches_Enabled"
     }
   ]
