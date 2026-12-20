@@ -58,6 +58,8 @@ roxmltree = "=0.21.3"
 uno-xaml = { path = "crates/uno-xaml" }
 uno-appmodel = { path = "crates/uno-appmodel" }
 uno-theme-fluent = { path = "crates/uno-theme-fluent" }
+# Phase 9 (D-03, D-19): the XAML compiler, workspace path crates only.
+uno-xamlc = { path = "crates/uno-xamlc" }
 
 [workspace.lints.clippy]
 # TOOL-01/D-11: no stubs. `cargo xtask stub-gate` adds the `waiver:`-prefix check

@@ -56,11 +56,12 @@ use crate::loader::XamlError;
 use crate::markup_extensions::{MarkupContext, parse_markup_extension, resolve_markup_extension};
 use crate::namespace::{self, XamlNamespace};
 use crate::error::XamlParseError;
+use crate::front_end::FoldedDocument;
 use crate::node::{DirectiveKind, SourcePos, XamlDocument, XamlNode};
 use crate::type_registry;
 
 /// One element of the folded IR.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectNode {
     pub ty: Option<TypeIndex>,
     /// Qualified name as written (`Border`, `x:Double`).
@@ -71,7 +72,7 @@ pub struct ObjectNode {
 }
 
 /// One member assignment of an [`ObjectNode`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MemberNode {
     pub prop: Option<PropertyIndex>,
     pub name: String,
@@ -82,7 +83,7 @@ pub struct MemberNode {
 }
 
 /// A member value.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ValueNode {
     /// An attribute value: plain text or a `{...}` markup extension.
     Attribute(String, SourcePos),
@@ -296,23 +297,25 @@ impl Env<'_> {
     }
 }
 
-/// Builds the single root object of a parsed document.
+/// Builds the single root object of a document from the front end's output
+/// ([`crate::front_end::parse_and_fold`]): the roots are never folded a second time.
 pub(crate) fn write_document(
-    doc: &XamlDocument,
+    folded: FoldedDocument,
     base_uri: Option<&str>,
     into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
-    write_document_with(doc, base_uri, into, false)
+    write_document_with(folded, base_uri, into, false)
 }
 
 /// [`write_document`] with `ParseOptions::drop_unresolved_entries`.
 pub(crate) fn write_document_with(
-    doc: &XamlDocument,
+    folded: FoldedDocument,
     base_uri: Option<&str>,
     into: Option<&Strong<DependencyObject>>,
     drop_unresolved_entries: bool,
 ) -> Result<Strong<DependencyObject>, XamlError> {
-    let mut roots = fold(&doc.nodes, &doc.file)?;
+    let FoldedDocument { doc, mut roots } = folded;
+    let doc = &doc;
     let root = match roots.len() {
         1 => roots.remove(0),
         0 => return Err(XamlError::at(&doc.file, SourcePos::default(), "the document has no root element")),

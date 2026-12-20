@@ -10,10 +10,11 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
 //!
-//! `XamlReader::load` parses with the untrusted limits (`ParseOptions::untrusted`, 06-01) and
-//! hands the node stream to [`crate::object_writer`]. URIs (`ms-appx:///`, or relative to the
-//! document's base URI) always pass through `uno_imaging::ms_appx::resolve` before the package
-//! provider sees them, so a lookup can never leave the package root (T-06-06).
+//! `XamlReader::load` parses with the untrusted limits (`ParseOptions::untrusted`, 06-01)
+//! through the shared front end ([`crate::front_end`]) and hands its IR to
+//! [`crate::object_writer`]. URIs (`ms-appx:///`, or relative to the document's base URI)
+//! always pass through `uno_imaging::ms_appx::resolve` before the package provider sees them,
+//! so a lookup can never leave the package root (T-06-06).
 
 use std::cell::RefCell;
 use std::fmt;
@@ -27,8 +28,8 @@ use crate::context::ParseOptions;
 use crate::error::{XamlParseError, XamlParseException};
 use crate::node::SourcePos;
 use crate::object_writer;
+use crate::front_end::{FoldedDocument, parse_and_fold};
 use crate::type_registry;
-use crate::parser;
 
 /// A load failure. Every variant carries the file, line and column it happened at;
 /// `Display` is `file:line:column: message`.
@@ -114,9 +115,19 @@ impl XamlReader {
         options: &ParseOptions,
     ) -> Result<Strong<DependencyObject>, XamlError> {
         install_styling_loader();
-        let file = base_uri.unwrap_or(STRING_DOCUMENT);
-        let doc = parser::parse_with_options(text, file, options)?;
-        object_writer::write_document_with(&doc, base_uri, None, options.drop_unresolved_entries)
+        let folded = Self::parse_for_load(text, base_uri, options)?;
+        object_writer::write_document_with(folded, base_uri, None, options.drop_unresolved_entries)
+    }
+
+    /// The IR [`XamlReader::load_with_options`] builds from: exactly its call into the shared
+    /// front end ([`parse_and_fold`]), with the same file name. `uno-xamlc`'s IR equivalence
+    /// test compares this against the compiler's entry (XAML-06).
+    pub fn parse_for_load(
+        text: &str,
+        base_uri: Option<&str>,
+        options: &ParseOptions,
+    ) -> Result<FoldedDocument, XamlError> {
+        parse_and_fold(text, base_uri.unwrap_or(STRING_DOCUMENT), options)
     }
 
     /// Loads the XAML file at `uri` (`ms-appx:///...`) from the registered package provider.
@@ -188,7 +199,7 @@ pub(crate) fn load_uri_into(
     into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
     let text = package_text(uri)?;
-    let doc = parser::parse_with_options(text, uri, &ParseOptions::untrusted())?;
+    let folded = parse_and_fold(text, uri, &ParseOptions::untrusted())?;
     // A document that (transitively) loads itself through `Source` would never finish.
     let reentered = LOADING.with(|loading| {
         let mut loading = loading.borrow_mut();
@@ -201,7 +212,7 @@ pub(crate) fn load_uri_into(
     if reentered {
         return Err(XamlError::at(uri, SourcePos::default(), format!("'{uri}' is already being loaded (Source cycle)")));
     }
-    let result = object_writer::write_document(&doc, Some(uri), into);
+    let result = object_writer::write_document(folded, Some(uri), into);
     LOADING.with(|loading| loading.borrow_mut().pop());
     result
 }
