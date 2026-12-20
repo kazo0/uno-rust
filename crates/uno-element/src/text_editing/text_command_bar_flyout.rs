@@ -9,7 +9,7 @@
 //!
 //! **Buttons.** `Opening` runs `UpdateButtons`, which asks the placement target what it
 //! supports (`GetButtonsToAdd`, TextCommandBarFlyout.cpp:322-510) and lays the buttons out:
-//! Cut, Copy and Paste are primary commands, Undo, Redo and Select All secondary. The rules
+//! Mouse menus put Cut, Copy and Paste in overflow alongside Select All. The rules
 //! are WinUI's per target type:
 //!
 //! - `TextBox`: Cut (not read-only, selection), Paste (not read-only, `CanPasteClipboardContent`),
@@ -19,10 +19,9 @@
 //!   Cut or Copy (T-08-07).
 //!
 //! Each button carries its keyboard accelerator (`TextCommandKeyboardAcceleratorKey*`: Ctrl+X,
-//! C, V, Z, Y, A), which is how callers and the ported tests identify it. The `AppBarButton`
-//! objects WinUI appends to `PrimaryCommands`/`SecondaryCommands` belong to the CommandBar family
-//! (plan 08-13); until then the laid-out buttons are this flyout's typed [`TextControlButton`]
-//! list (`tracking/deviations/08-06-text-command-bar-flyout.md`).
+//! C, V, Z, Y, A), which is how callers and the ported tests identify it. The TextBlock mouse
+//! menu presents its secondary commands as an expanded list of AppBarButtons. Editable targets
+//! still expose the typed [`TextControlButton`] list (`tracking/deviations/08-06-text-command-bar-flyout.md`).
 //!
 //! **Execution.** `Execute*Command` runs the command on the target (TextBox and PasswordBox
 //! through their command entry points, TextBlock through its selection manager) and the flyout
@@ -39,17 +38,26 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FLYOUTBASE_OPENING, PROP_TEXTBOX_ISREADONLY, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK,
+    EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, PROP_APPBARBUTTON_LABEL,
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_TEMPLATE,
+    PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_ISREADONLY, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK,
     TYPE_TEXTBOX, TYPE_TEXTCOMMANDBARFLYOUT,
 };
 use uno_props::events::{self, EventIndex};
-use uno_props::{ClassVTable, DependencyObject, RoutedEventArgs, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, RoutedEventArgs, Value};
 
-use super::command_bar_flyout::{COMMAND_BAR_FLYOUT_VTABLE, create_command_bar_flyout_with};
+use super::command_bar_flyout::{COMMAND_BAR_FLYOUT_VTABLE, CommandBarFlyout, create_command_bar_flyout_with};
 use super::password_box::PasswordBox;
 use super::text_box::{TextBox, TextCommand};
 use super::text_selection;
+use crate::commands::{AppBarButton, CommandBarOverflowPresenter};
 use crate::flyout_base::flyout_base_drain_class_data;
+use crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL;
+use crate::{
+    ContentControl, ContentPresenter, ControlTemplate, DependencyObjectCollection, FocusManager,
+    FocusState, ItemsControl, KeyboardAccelerator, KeyboardAcceleratorCollection, TemplateContext,
+    TemplateFactory, TextBlock, UIElement,
+};
 
 pub(crate) static TEXT_COMMAND_BAR_FLYOUT_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TEXTCOMMANDBARFLYOUT),
@@ -182,9 +190,17 @@ extern "C" fn on_opening(_ctx: *mut c_void, sender: &DependencyObject, _args: &m
 
 /// `UpdateButtons`: clears and re-lays out the buttons for the current placement target.
 fn update_buttons(flyout: &DependencyObject) {
-    let buttons = crate::flyout_base::target(flyout)
-        .map(|target| buttons_for_target(&target))
-        .unwrap_or_default();
+    let target = crate::flyout_base::target(flyout);
+    let buttons = target.as_deref().map(buttons_for_target).unwrap_or_default();
+    if let Some(presenter) = crate::flyout_base::presenter(flyout) {
+        let secondary = CommandBarFlyout::secondary_commands(flyout);
+        DependencyObjectCollection::clear(&secondary);
+        if target.is_some_and(|target| is_type(&target, TYPE_TEXTBLOCK)) {
+            show_text_block_commands(&presenter, &secondary, &buttons);
+        } else if matches!(ContentControl::content(&presenter), Value::Object(_)) {
+            let _ = ContentControl::set_content(&presenter, Value::Null);
+        }
+    }
     let key = Weak::from_ref(flyout);
     BUTTONS.with(|table| {
         let mut table = table.borrow_mut();
@@ -194,6 +210,113 @@ fn update_buttons(flyout: &DependencyObject) {
             None => table.push((key, buttons)),
         }
     });
+}
+
+// The flyout measures before entering the live tree. Supply fallback templates at built-in
+// precedence so the host's theme can replace them when the popup opens.
+fn presenter_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let content = ContentPresenter::create();
+    cx.template_bind(
+        &content,
+        PropertyIndex(PROP_CONTENTPRESENTER_CONTENT),
+        PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+    );
+    content
+}
+
+fn command_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let label = TextBlock::create();
+    cx.template_bind(
+        &label,
+        PropertyIndex(PROP_TEXTBLOCK_TEXT),
+        PropertyIndex(PROP_APPBARBUTTON_LABEL),
+    );
+    label
+}
+
+fn fallback_template(control: &DependencyObject, factory: TemplateFactory) {
+    let template = ControlTemplate::create_for_target(control.type_index(), factory);
+    let _ = control.set_value_with_source(
+        PropertyIndex(PROP_CONTROL_TEMPLATE),
+        Value::Object(template),
+        BaseSource::BuiltInStyle,
+    );
+}
+
+/// A mouse-opened TextBlock menu places both Copy and Select All in SecondaryCommands.
+/// Host the expanded list directly in the FlyoutPresenter in the absence of a
+/// CommandBarFlyoutCommandBar template.
+fn show_text_block_commands(
+    presenter: &DependencyObject,
+    secondary: &Strong<DependencyObject>,
+    commands: &[TextControlButton],
+) {
+    if crate::Control::template(presenter).is_none() {
+        fallback_template(presenter, TemplateFactory::new(presenter_template));
+    }
+    if !matches!(ContentControl::content(presenter), Value::Object(_)) {
+        let overflow = CommandBarOverflowPresenter::create();
+        let _ = ItemsControl::set_items_source(&overflow, Value::Object(secondary.clone()));
+        let _ = ContentControl::set_content(presenter, Value::Object(overflow));
+    }
+    for &command in commands {
+        let (label, click): (&str, uno_props::events::RoutedEventHandlerFn) = match command {
+            TextControlButton::Copy => ("Copy", on_copy),
+            TextControlButton::SelectAll => ("Select all", on_select_all),
+            _ => continue,
+        };
+        let button = AppBarButton::create();
+        fallback_template(&button, TemplateFactory::new(command_template));
+        let _ = AppBarButton::set_label(&button, label);
+        crate::commands::set_use_overflow_style(&button, true);
+        let accelerator = KeyboardAccelerator::create();
+        let _ = KeyboardAccelerator::set_key(&accelerator, command.accelerator_key());
+        let _ = KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL);
+        let _ = KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&button), &accelerator);
+        events::add_handler_record(
+            &button, EventIndex(EVENT_BUTTONBASE_CLICK), click, std::ptr::null_mut(), None, false,
+        );
+        let _ = DependencyObjectCollection::append(secondary, Value::Object(button));
+    }
+}
+
+extern "C" fn on_copy(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    execute_from_button(sender, TextControlButton::Copy);
+}
+
+extern "C" fn on_select_all(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    execute_from_button(sender, TextControlButton::SelectAll);
+}
+
+fn execute_from_button(sender: &DependencyObject, command: TextControlButton) {
+    // Resolve the owning flyout through the popup's weak association, without retaining it
+    // from the button or letting detached buttons invoke a later menu.
+    let mut parent = sender.parent();
+    while let Some(node) = parent {
+        if let Some(flyout) = crate::popup::associated_flyout(&node) {
+            if TextCommandBarFlyout::is_text_command_bar_flyout(&flyout) {
+                TextCommandBarFlyout::execute(&flyout, command);
+            }
+            return;
+        }
+        parent = node.parent();
+    }
+}
+
+// The popup clears Target before Closed. Resolve the default owner through the weak cache.
+// If a handler moved focus elsewhere while the menu was open, the block gets no GotFocus
+// to clear its forced highlight (TextBlock.ForceFocusLoss).
+extern "C" fn on_block_menu_closed(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    let owner = DEFAULT_FLYOUTS.with(|table| {
+        table.borrow().iter()
+            .find(|(_, _, flyout)| std::ptr::eq(&**flyout, sender))
+            .and_then(|(owner, _, _)| owner.upgrade())
+    });
+    if let Some(block) = owner
+        && !is_open_flyout_of(&block)
+    {
+        text_selection::set_force_focused(&block, false);
+    }
 }
 
 /// The default `ContextFlyout`/`SelectionFlyout` value of a text control (`GetDefaultValue2`):
@@ -220,6 +343,16 @@ pub(crate) fn default_flyout(owner: &DependencyObject, property: u32) -> Value {
     let flyout = cached.unwrap_or_else(|| {
         // Created with no table borrow held (ADR 0003).
         let flyout = TextCommandBarFlyout::create();
+        if is_type(owner, TYPE_TEXTBLOCK) {
+            events::add_handler_record(
+                &flyout,
+                EventIndex(EVENT_FLYOUTBASE_CLOSED),
+                on_block_menu_closed,
+                std::ptr::null_mut(),
+                None,
+                false,
+            );
+        }
         DEFAULT_FLYOUTS.with(|table| table.borrow_mut().push((key, property, flyout.clone())));
         flyout
     });
@@ -304,6 +437,16 @@ impl TextCommandBarFlyout {
                 }
                 TextControlButton::SelectAll => text_selection::select_all(&target),
                 _ => {}
+            }
+            // Return focus before removing the focused command from the tree. Otherwise
+            // Control::LeaveImpl can tab to an unrelated control before Popup restores focus.
+            // Respect a SelectionChanged handler that already moved focus outside the menu.
+            if let Some(presenter) = crate::flyout_base::presenter(flyout)
+                && let Some(root) = UIElement::xaml_root(&target)
+                && let Some(focused) = FocusManager::get_focused_element(&root)
+                && crate::ui_element::is_self_or_ancestor(&focused, &presenter)
+            {
+                UIElement::focus(&target, FocusState::Pointer);
             }
         } else if is_type(&target, TYPE_PASSWORDBOX) {
             match button {

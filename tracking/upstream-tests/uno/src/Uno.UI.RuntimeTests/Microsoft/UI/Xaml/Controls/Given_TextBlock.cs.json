@@ -114,7 +114,19 @@
     },
     {
       "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Chunking_DoubleTapped"
+    },
+    {
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_ContextMenu_Copy"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_ContextMenu_SelectAll"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_DoubleTapped"
     },
     {
       "disposition": "ported",
@@ -122,7 +134,19 @@
     },
     {
       "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_PointerDrag"
+    },
+    {
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_TappedMouse_Then_ClearSelection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Wrapping_DoubleTapped"
     },
     {
       "disposition": "ported",
@@ -207,6 +231,10 @@
     {
       "disposition": "ported",
       "name": "When_TextBlock_NoSelection_Commands_Available"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TextBlock_RightTapped"
     },
     {
       "disposition": "ported",

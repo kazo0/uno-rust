@@ -492,7 +492,14 @@ extern "C" fn on_context_requested(_ctx: *mut c_void, sender: &DependencyObject,
     if !crate::flyout_base::is_flyout_base(&flyout) {
         return;
     }
-    if crate::flyout_base::show_at(&flyout, &block).is_ok() {
+    // OnRightTapped focuses the block before the popup saves its focus target. On dismissal
+    // focus then returns to the block, keeping the new selection visible.
+    if UIElement::focus_state(&block) == FocusState::Unfocused
+        && !crate::flyout_base::is_open(&flyout)
+    {
+        UIElement::focus(&block, FocusState::Pointer);
+    }
+    if crate::flyout_base::show_at(&flyout, &block).is_ok() && crate::flyout_base::is_open(&flyout) {
         set_force_focused(&block, true);
         args.set_handled(true);
     }
