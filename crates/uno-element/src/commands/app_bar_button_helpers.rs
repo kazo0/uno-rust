@@ -16,10 +16,11 @@
 //! `IsKeyboardFocusable`. `OnCommandChanged`'s `XamlUICommand` bindings arrive with
 //! `XamlUICommand` (the 08-02 `ButtonBase` note).
 //!
-//! `UpdateInternalStyles` (AppBarButton_Partial.cpp:460-503) also starts a storyboard that clears
-//! `Width` for the `LabelOnRight` style; that storyboard is not ported
-//! (`tracking/deviations/08-13-command-bar.md`), the tool-tip half is. The keyboard is assumed
-//! present (`DXamlCore::GetIsKeyboardPresent`), as for the 08-11 menu items.
+//! `UpdateInternalStyles` (AppBarButton_Partial.cpp:460-503) runs the `LabelOnRight` width
+//! storyboard (`CreateStoryboardForWidthAdjustmentsForLabelOnRightStyle` /
+//! `Start`/`StopAnimationForWidthAdjustments`, :509-575, and the AppBarToggleButton copies) and
+//! the tool tip. The keyboard is assumed present (`DXamlCore::GetIsKeyboardPresent`), as for the
+//! 08-11 menu items.
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -28,11 +29,13 @@ use uno_meta::tables::{
     PROP_APPBARBUTTON_LABELPOSITION, PROP_APPBARBUTTON_TEMPLATESETTINGS, PROP_APPBARTOGGLEBUTTON_ICON,
     PROP_APPBARTOGGLEBUTTON_KEYBOARDACCELERATORTEXTOVERRIDE, PROP_APPBARTOGGLEBUTTON_LABEL,
     PROP_APPBARTOGGLEBUTTON_LABELPOSITION, PROP_APPBARTOGGLEBUTTON_TEMPLATESETTINGS, PROP_CONTROL_ISENABLED,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_VISIBILITY, TYPE_APPBARTOGGLEBUTTON,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_WIDTH, PROP_OBJECTKEYFRAME_KEYTIME, PROP_OBJECTKEYFRAME_VALUE,
+    PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_VISIBILITY, TYPE_APPBARTOGGLEBUTTON,
 };
 use uno_props::events::HandlerToken;
-use uno_props::{DependencyObject, PropertyChange, StructValue, Value};
-use uno_types::SizeF;
+use uno_anim::{ClockState, DiscreteObjectKeyFrame, ObjectAnimationUsingKeyFrames, Storyboard, key_frame_collection};
+use uno_props::{DependencyObject, LocalValue, PropertyChange, StructValue, Value};
+use uno_types::{KeyTime, SizeF};
 
 use super::app_bar_button_template_settings::{AppBarButtonTemplateSettings, AppBarToggleButtonTemplateSettings};
 use crate::button::{update_visual_state, with_sub_data};
@@ -85,6 +88,8 @@ pub(crate) struct AppBarButtonData {
     /// `m_flyoutOpenedHandler` / `m_flyoutClosedHandler` (AppBarButton only): the flyout and
     /// its two handler tokens.
     pub(crate) flyout_handlers: Option<(Weak<DependencyObject>, HandlerToken, HandlerToken)>,
+    /// `m_widthAdjustmentsForLabelOnRightStyleStoryboard` (targets the button weakly).
+    pub(crate) width_adjustments_storyboard: Option<Strong<DependencyObject>>,
 }
 
 impl Default for AppBarButtonData {
@@ -105,6 +110,7 @@ impl Default for AppBarButtonData {
             keyboard_accelerator_text_label: None,
             setting_own_tool_tip: false,
             flyout_handlers: None,
+            width_adjustments_storyboard: None,
         }
     }
 }
@@ -231,7 +237,10 @@ pub(crate) fn set_input_mode(button: &Strong<DependencyObject>, input_device_typ
 
 /// `OnBeforeApplyTemplate` (AppBarButtonHelpers.h:66-75).
 pub(crate) fn on_before_apply_template(button: &DependencyObject) {
-    with_data(button, |data| data.is_template_applied = false);
+    if with_data(button, |data| data.is_template_applied).unwrap_or(false) {
+        stop_animation_for_width_adjustments(button);
+        with_data(button, |data| data.is_template_applied = false);
+    }
 }
 
 /// `OnApplyTemplate` (AppBarButtonHelpers.h:77-90).
@@ -267,13 +276,75 @@ pub(crate) fn on_property_changed(button: &Strong<DependencyObject>, change: &Pr
     }
 }
 
-/// `UpdateInternalStyles` (AppBarButton_Partial.cpp:460-503): the tool tip (the `LabelOnRight`
-/// width storyboard is not ported).
+/// `UpdateInternalStyles` (AppBarButton_Partial.cpp:460-503): with the label on the right (and
+/// not in the overflow), a storyboard sets `Width` to `NaN` over the style's fixed width, unless
+/// the app set `Width` itself; otherwise the storyboard stops and the previous width returns.
+/// Then the tool tip.
 pub(crate) fn update_internal_styles(button: &Strong<DependencyObject>) {
-    if !with_data(button, |data| data.is_template_applied).unwrap_or(false) {
+    let Some((applied, overflow)) = with_data(button, |data| (data.is_template_applied, data.use_overflow_style)) else {
+        return;
+    };
+    if !applied {
         return;
     }
+    let label_on_right = effective_label_position(button) == DEFAULT_LABEL_POSITION_RIGHT && !overflow;
+    let storyboard = with_data(button, |data| data.width_adjustments_storyboard.clone()).flatten();
+    // `HasLocalOrModifierValue(Width)`: a local value, or an animation that is not ours.
+    let width = PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH);
+    let ours_running = storyboard.as_ref().is_some_and(|storyboard| is_active(storyboard));
+    let width_overridden = matches!(button.read_local_value(width), LocalValue::Value(_))
+        || (button.is_animated(width) && !ours_running);
+    if label_on_right && !width_overridden {
+        let storyboard = match storyboard {
+            Some(storyboard) => storyboard,
+            None => {
+                let storyboard = create_storyboard_for_width_adjustments(button);
+                with_data(button, |data| data.width_adjustments_storyboard = Some(storyboard.clone()));
+                storyboard
+            }
+        };
+        // `StartAnimationForWidthAdjustments` (:548-557).
+        stop_animation_for_width_adjustments(button);
+        let _ = Storyboard::begin(&storyboard);
+        let _ = Storyboard::skip_to_fill(&storyboard);
+    } else if !label_on_right && storyboard.is_some() {
+        stop_animation_for_width_adjustments(button);
+    }
     update_tool_tip(button);
+}
+
+fn is_active(storyboard: &DependencyObject) -> bool {
+    matches!(Storyboard::get_current_state(storyboard), ClockState::Active | ClockState::Filling)
+}
+
+/// `CreateStoryboardForWidthAdjustmentsForLabelOnRightStyle` (:509-546): one zero-time discrete
+/// object key frame writing `NaN` to the button's `Width`.
+fn create_storyboard_for_width_adjustments(button: &DependencyObject) -> Strong<DependencyObject> {
+    let storyboard = Storyboard::create();
+    let animation = ObjectAnimationUsingKeyFrames::create();
+    let _ = Storyboard::set_target(&animation, button);
+    Storyboard::set_target_property_index(&animation, PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH));
+    if let Some(frames) = ObjectAnimationUsingKeyFrames::key_frames(&animation) {
+        let frame = DiscreteObjectKeyFrame::create();
+        let _ = frame.set_value(
+            PropertyIndex(PROP_OBJECTKEYFRAME_KEYTIME),
+            Value::Struct(StructValue::KeyTime(KeyTime { time_span_ticks: 0 })),
+        );
+        let _ = frame.set_value(PropertyIndex(PROP_OBJECTKEYFRAME_VALUE), Value::F64(f64::NAN));
+        let _ = key_frame_collection::add(&frames, &frame);
+    }
+    let _ = Storyboard::add_child(&storyboard, &animation);
+    storyboard
+}
+
+/// `StopAnimationForWidthAdjustments` (:559-575).
+fn stop_animation_for_width_adjustments(button: &DependencyObject) {
+    let Some(storyboard) = with_data(button, |data| data.width_adjustments_storyboard.clone()).flatten() else {
+        return;
+    };
+    if is_active(&storyboard) {
+        let _ = Storyboard::stop(&storyboard);
+    }
 }
 
 /// `UpdateToolTip` (AppBarButtonHelpers.h:265-321): in the primary area with accelerator text,

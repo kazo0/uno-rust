@@ -383,18 +383,31 @@ pub(crate) fn update_animation_using_key_frames(
 
 /// `DiscreteObjectKeyFrame.Value` is an `object` property, so a runtime-loaded `Value="Visible"`
 /// arrives as a string (WinUI's XAML compiler emits the typed enum for the target property).
-/// Coerce a string to the target property's enum at write time; any other value is unchanged.
+/// Coerce a string to the target property's enum or scalar (`(Grid.Row)` `Value="0"` in the
+/// Fluent AppBarButton `LabelOnRight` state) at write time; any other value is unchanged.
 fn coerce_object_value(value: Value, property: PropertyIndex) -> Value {
+    use uno_meta::tables::{VALUE_KIND_BOOL, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_I32, VALUE_KIND_I64};
     let Value::Str(text) = &value else {
         return value;
     };
     let Some(info) = uno_meta::metadata_api::property_info(property) else {
         return value;
     };
-    if info.value_kind() != uno_meta::tables::VALUE_KIND_ENUM {
+    let text = text.trim();
+    let scalar = match info.value_kind() {
+        VALUE_KIND_I32 => text.parse().ok().map(Value::I32),
+        VALUE_KIND_I64 => text.parse().ok().map(Value::I64),
+        VALUE_KIND_F64 | VALUE_KIND_F32 => text.parse().ok().map(Value::F64),
+        VALUE_KIND_BOOL => text.to_ascii_lowercase().parse().ok().map(Value::Bool),
+        VALUE_KIND_ENUM => None,
+        _ => return value,
+    };
+    if let Some(scalar) = scalar {
+        return scalar;
+    }
+    if info.value_kind() != VALUE_KIND_ENUM {
         return value;
     }
-    let text = text.trim();
     if let Ok(number) = text.parse::<i64>() {
         return Value::Enum(number);
     }

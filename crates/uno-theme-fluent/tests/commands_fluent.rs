@@ -1,0 +1,136 @@
+//! Fluent CommandBar, InfoBar and SplitView pixels (G2, CTRL-02): the catalog's CommandsLayout
+//! page draws its AppBarButton icons and labels, its InfoBar titles and messages, and its
+//! SplitView pane background under the real Fluent templates.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp
+//!   winui@14364e6c src/controls/dev/InfoBar/InfoBarPanel.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_AppBarButton.cs
+
+mod support;
+
+use uno_base::Strong;
+use uno_element::{Control, FrameworkElement, UIElement, VisualTreeHelper};
+use uno_host_headless::HeadlessHost;
+use uno_meta::metadata_api::TypeIndex;
+use uno_meta::tables::TYPE_SYMBOLICON;
+use uno_props::DependencyObject;
+
+const SIZE: (f32, f32) = (800.0, 600.0);
+
+const COMMAND_BAR: &str = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
+    <CommandBar x:Name="Bar" IsOpen="False" DefaultLabelPosition="Right">
+        <CommandBar.PrimaryCommands>
+            <AppBarButton x:Name="AddButton" Label="Add" Icon="Add" />
+            <AppBarSeparator />
+            <AppBarToggleButton x:Name="FavoriteToggle" Label="Favorite" IsChecked="True" Icon="Favorite" />
+        </CommandBar.PrimaryCommands>
+    </CommandBar>
+</StackPanel>"#;
+
+/// The window pixels of `element`'s arranged box, as RGBA quads.
+fn crop(host: &HeadlessHost, element: &Strong<DependencyObject>) -> Vec<[u8; 4]> {
+    let frame = host.pixels();
+    let m = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    let (x0, y0) = (m.offset_x.round() as usize, m.offset_y.round() as usize);
+    let (w, h) = (size.width.round() as usize, size.height.round() as usize);
+    let mut out = Vec::new();
+    for y in y0..(y0 + h).min(SIZE.1 as usize) {
+        for x in x0..(x0 + w).min(SIZE.0 as usize) {
+            let i = (y * SIZE.0 as usize + x) * 4;
+            out.push(frame[i..i + 4].try_into().expect("pixel"));
+        }
+    }
+    out
+}
+
+/// The element draws: its box holds more than one colour.
+fn draws(host: &HeadlessHost, element: &Strong<DependencyObject>) -> bool {
+    let mut colors = crop(host, element);
+    colors.sort_unstable();
+    colors.dedup();
+    colors.len() > 1
+}
+
+fn part(control: &Strong<DependencyObject>, name: &str) -> Strong<DependencyObject> {
+    Control::get_template_child(control, name).unwrap_or_else(|| panic!("template part {name}"))
+}
+
+fn find_descendant(root: &Strong<DependencyObject>, ty: u32) -> Option<Strong<DependencyObject>> {
+    if root.type_index() == TypeIndex(ty) {
+        return Some(root.clone());
+    }
+    (0..VisualTreeHelper::get_children_count(root))
+        .filter_map(|i| VisualTreeHelper::get_child(root, i as i32))
+        .find_map(|child| find_descendant(&child, ty))
+}
+
+/// With `DefaultLabelPosition="Right"` the Fluent `LabelOnRight` state moves `TextLabel` to
+/// `(Grid.Row)=0`, `(Grid.Column)=1` (attached-property storyboard targets with string key-frame
+/// values), the width storyboard frees the style's fixed 68 px width, the compact bar is 48 px
+/// and its `LayoutRoot.Clip` (bound to `TemplateSettings.ClipRect`) shows the commands: icon and
+/// label both draw, the label to the right of the icon.
+#[test]
+fn app_bar_button_draws_icon_and_label() {
+    let (host, root) = support::load_page(COMMAND_BAR, SIZE);
+    let bar = FrameworkElement::find_name(&root, "Bar").expect("Bar");
+    assert_eq!(UIElement::render_size(&bar).height, 48.0, "the compact bar is AppBarThemeCompactHeight tall");
+    for name in ["AddButton", "FavoriteToggle"] {
+        let button = FrameworkElement::find_name(&root, name).expect(name);
+        let label = part(&button, "TextLabel");
+        let icon = find_descendant(&part(&button, "ContentViewbox"), TYPE_SYMBOLICON).expect("SymbolIcon");
+        assert!(draws(&host, &label), "{name}: the label draws");
+        assert!(draws(&host, &icon), "{name}: the icon draws");
+        let label_x = UIElement::transform_to_visual(&label, None).offset_x;
+        let icon_x = UIElement::transform_to_visual(&icon, None).offset_x;
+        assert!(label_x > icon_x, "{name}: the label sits right of the icon ({label_x} > {icon_x})");
+        assert!(UIElement::render_size(&button).height <= 48.0, "{name}: LabelOnRight is compact height");
+    }
+    let favorite = FrameworkElement::find_name(&root, "FavoriteToggle").expect("FavoriteToggle");
+    assert!(UIElement::render_size(&favorite).width > 68.0, "the width storyboard lets Favorite size to its label");
+}
+
+/// InfoBarPanel enumerates its `Children` for the live tree and the renderer (Panel's child
+/// walk), so the Title and Message text blocks it arranges draw.
+#[test]
+fn info_bar_draws_title_and_message() {
+    let xaml = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
+    <InfoBar x:Name="Info" IsOpen="True" Severity="Error" Title="Error" Message="Something went wrong." />
+</StackPanel>"#;
+    let (host, root) = support::load_page(xaml, SIZE);
+    let info = FrameworkElement::find_name(&root, "Info").expect("Info");
+    for name in ["Title", "Message"] {
+        let text = part(&info, name);
+        assert!(UIElement::render_size(&text).width > 0.0, "{name} is arranged");
+        assert!(draws(&host, &text), "{name} draws");
+    }
+}
+
+/// The open inline pane draws `SplitViewPaneBackground` behind the pane content, distinct from
+/// the (transparent) content area.
+#[test]
+fn split_view_draws_pane_background() {
+    let xaml = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
+    <SplitView x:Name="Split" IsPaneOpen="True" DisplayMode="Inline" OpenPaneLength="160" Height="120">
+        <SplitView.Pane><TextBlock Text="Pane" Margin="12" /></SplitView.Pane>
+        <SplitView.Content><TextBlock Text="Content" Margin="12" /></SplitView.Content>
+    </SplitView>
+</StackPanel>"#;
+    let (host, root) = support::load_page(xaml, SIZE);
+    let split = FrameworkElement::find_name(&root, "Split").expect("Split");
+    let pane = part(&split, "PaneRoot");
+    let pixels = crop(&host, &pane);
+    let corner = pixels[pixels.len() - 4];
+    assert_eq!(corner[3], 255, "the pane background is opaque: {corner:?}");
+    let content = part(&split, "ContentRoot");
+    let content_corner = *crop(&host, &content).last().expect("content pixels");
+    assert_ne!(corner, content_corner, "the pane background differs from the content area");
+}

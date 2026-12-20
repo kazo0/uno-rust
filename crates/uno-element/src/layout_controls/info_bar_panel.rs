@@ -27,7 +27,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, PropertyError, StructValue, Value};
 use uno_types::{RectF, SizeF, Thickness};
 
-use crate::panel::{PANEL_VTABLE, Panel, PanelData};
+use crate::panel::{PANEL_VTABLE, Panel, PanelData, drain_panel_class_data, panel_default_value, panel_for_each_child};
 use crate::ui_element::UIElement;
 use crate::ui_element_collection::UIElementCollection;
 
@@ -35,6 +35,11 @@ pub(crate) static INFO_BAR_PANEL_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_INFOBARPANEL),
     base: Some(&PANEL_VTABLE),
     create: Some(create_info_bar_panel),
+    // Panel's `Children` default, class-data release and child walk (the live tree and the
+    // renderer enumerate `for_each_child` of the concrete class, as for StackPanel).
+    default_value: Some(panel_default_value),
+    drain_class_data: Some(drain_panel_class_data),
+    for_each_child: Some(panel_for_each_child),
     measure_override: Some(info_bar_panel_measure),
     arrange_override: Some(info_bar_panel_arrange),
     ..ClassVTable::EMPTY

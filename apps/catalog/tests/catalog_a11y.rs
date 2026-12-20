@@ -341,16 +341,7 @@ struct KnownGap {
     reason: &'static str,
 }
 
-const INVISIBLE_GAPS: &[KnownGap] = &[
-    KnownGap {
-        page: Some("CommandsLayout"),
-        mode: None,
-        // The labels and, now that the symbol font is in (08-31), the AppBarButton icons
-        // (Add U+E710, Edit U+E70F, Favorite U+E734) and the More button's ellipsis (U+E712).
-        text: |t| matches!(t, "Add" | "Edit" | "Favorite" | "\u{E710}" | "\u{E70F}" | "\u{E734}" | "\u{E712}"),
-        reason: "CommandBar AppBarButton labels and icons not drawn (08-19 deferred-items)",
-    },
-];
+const INVISIBLE_GAPS: &[KnownGap] = &[];
 
 const CLIPPED_GAPS: &[KnownGap] = &[
     KnownGap {

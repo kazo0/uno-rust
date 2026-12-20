@@ -270,7 +270,7 @@ fn resolve_step(object: &DependencyObject, step: &str) -> Option<PropertyIndex> 
 /// `(Owner.Name)` and dotted chains of them through object-valued properties
 /// (`(UIElement.RenderTransform).(CompositeTransform.TranslateX)`).
 // ponytail: no indexer steps (`Children[0]`); add them when a ported test needs one.
-pub(crate) fn resolve_property_path(
+pub fn resolve_property_path(
     target: &Strong<DependencyObject>,
     path: &str,
 ) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
