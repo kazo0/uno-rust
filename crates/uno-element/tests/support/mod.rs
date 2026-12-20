@@ -162,6 +162,16 @@ impl TestRoot {
     }
 }
 
+/// Runs the posted work of this thread's test `DispatcherQueue` at its current host time: the
+/// dispatcher pass that raises the queued `LostFocus`/`GotFocus` (WinUI raises them
+/// asynchronously, focusmgr.cpp:2222, 2353), as `WaitForIdle` does upstream.
+pub fn drain_posted_work() {
+    if let Some(queue) = DispatcherQueue::get_for_current_thread() {
+        let now = queue.now_ns().unwrap_or(0);
+        queue.pump(now).expect("pump on the UI thread");
+    }
+}
+
 /// Sets a `f64` dependency property on `element`.
 pub fn set_f64(element: &DependencyObject, property: u32, value: f64) {
     element

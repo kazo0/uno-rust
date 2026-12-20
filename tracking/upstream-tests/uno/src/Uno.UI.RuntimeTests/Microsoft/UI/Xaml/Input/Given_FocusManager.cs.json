@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:v2:templated Buttons exist (08-02); asserts GotFocus/LostFocus ordering with asynchronous focus event delivery; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "GotLostFocus"
     },
     {
@@ -13,7 +13,7 @@
       "name": "IsTabStop_False_Check_Inner"
     },
     {
-      "disposition": "awaiting:v2:ToggleSwitch exists (08-02); needs FocusState.Programmatic with preventScroll (FocusManager TryFocusAsync options) inside a ScrollViewer; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_FocusChanged_PreventScroll"
     },
     {

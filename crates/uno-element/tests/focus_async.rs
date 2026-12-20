@@ -3,6 +3,8 @@
 //!
 //! Ported tests:
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/MUX/Input/Focus/FocusTests.cs
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_FocusManager.cs
+//!     (GotLostFocus, When_FocusChanged_PreventScroll)
 //!
 //! The upstream trees are XAML strings; they are rebuilt in code (D-17). Buttons carry no
 //! control template here (no theme is loaded in uno-element), so each Button gets the explicit
@@ -12,23 +14,28 @@ mod support;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 
 use uno_base::Strong;
+use uno_element::buttons::ToggleSwitch;
+use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    AsyncStatus, Button, EventIndex, FindNextElementOptions, FocusManager,
+    AsyncStatus, Border, Button, ContentControl, Control, ControlTemplate, EventIndex, FindNextElementOptions, FocusManager,
     FocusManagerGotFocusEventArgs, FocusManagerLostFocusEventArgs, FocusMovementResult,
     FocusNavigationDirection, FocusState, GettingFocusEventArgs, HandlerToken,
-    LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
-    UIElementCollection, window_input,
+    Grid, LosingFocusEventArgs, Panel, RoutedEventArgs, ScrollContentPresenter, StackPanel,
+    TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection,
+    window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind};
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
     EVENT_FOCUSMANAGER_LOSTFOCUS, EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSINGFOCUS, EVENT_UIELEMENT_LOSTFOCUS,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_ISTABSTOP, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_STACKPANEL_SPACING, PROP_UIELEMENT_ISTABSTOP,
+    PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -503,3 +510,160 @@ fn verify_async_task_completes_synchronously_on_same_thread() {
     SYNC_TARGET.with(|slot| *slot.borrow_mut() = None);
 }
 
+// ---- Given_FocusManager (plan 08-27 Task 3) ----
+
+thread_local! {
+    static RECEIVED_GOT: RefCell<[bool; 4]> = const { RefCell::new([false; 4]) };
+    static RECEIVED_LOST: RefCell<[bool; 4]> = const { RefCell::new([false; 4]) };
+    static WAS_EVENT_RAISED: Cell<bool> = const { Cell::new(false) };
+    static FOCUSED_WAS_NULL: Cell<bool> = const { Cell::new(false) };
+    static WATCHED_ROOT: RefCell<Option<Rc<uno_element::ContentRoot>>> = const { RefCell::new(None) };
+}
+
+/// `FocusManager.GetFocusedElement(XamlRoot).Should().NotBeNull()` inside a handler.
+fn check_focused_not_null() {
+    let focused = WATCHED_ROOT.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|root| FocusManager::get_focused_element(&root.xaml_root()))
+    });
+    if focused.is_none() {
+        FOCUSED_WAS_NULL.with(|flag| flag.set(true));
+    }
+    WAS_EVENT_RAISED.with(|flag| flag.set(true));
+}
+
+extern "C" fn on_button_got_focus(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    RECEIVED_GOT.with(|got| got.borrow_mut()[ctx as usize] = true);
+    check_focused_not_null();
+}
+
+extern "C" fn on_button_lost_focus(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    RECEIVED_LOST.with(|lost| lost.borrow_mut()[ctx as usize] = true);
+    check_focused_not_null();
+}
+
+extern "C" fn on_focus_manager_focus(_ctx: *mut c_void, _args: &mut RoutedEventArgs) {
+    check_focused_not_null();
+}
+
+/// Given_FocusManager.GotLostFocus: `LostFocus`/`GotFocus` (element and `FocusManager`) are
+/// raised asynchronously, so three synchronous `Focus` calls raise nothing until the dispatcher
+/// runs; then every queued event fires in order with a focused element present.
+#[test]
+fn got_lost_focus() {
+    let root = new_root();
+    let panel = StackPanel::create();
+    let buttons: Vec<_> = (0..4)
+        .map(|_| {
+            let button = Button::create();
+            append(&panel, &button);
+            button
+        })
+        .collect();
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(UIElement::focus(&buttons[0], FocusState::Programmatic), "initialSuccess");
+    assert!(is_focused(&root, &buttons[0]));
+    root.pump();
+    assert!(is_focused(&root, &buttons[0]));
+
+    RECEIVED_GOT.with(|got| *got.borrow_mut() = [false; 4]);
+    RECEIVED_LOST.with(|lost| *lost.borrow_mut() = [false; 4]);
+    WAS_EVENT_RAISED.with(|flag| flag.set(false));
+    FOCUSED_WAS_NULL.with(|flag| flag.set(false));
+    WATCHED_ROOT.with(|slot| *slot.borrow_mut() = Some(root.content_root()));
+    let mut element_tokens = Vec::new();
+    for (i, button) in buttons.iter().enumerate() {
+        element_tokens.push((
+            button.clone(),
+            UIElement::add_handler(button, GOT_FOCUS, on_button_got_focus, label(i), None, false),
+        ));
+        element_tokens.push((
+            button.clone(),
+            UIElement::add_handler(button, LOST_FOCUS, on_button_lost_focus, label(i), None, false),
+        ));
+    }
+    let manager_tokens = [
+        FocusManager::add_handler(FM_GOT_FOCUS, on_focus_manager_focus, std::ptr::null_mut(), None),
+        FocusManager::add_handler(FM_LOST_FOCUS, on_focus_manager_focus, std::ptr::null_mut(), None),
+    ];
+
+    UIElement::focus(&buttons[1], FocusState::Programmatic);
+    UIElement::focus(&buttons[3], FocusState::Programmatic);
+    UIElement::focus(&buttons[2], FocusState::Programmatic);
+
+    assert!(is_focused(&root, &buttons[2]));
+    assert!(!WAS_EVENT_RAISED.with(Cell::get), "No event raised");
+    root.pump();
+    assert!(is_focused(&root, &buttons[2]));
+    assert!(WAS_EVENT_RAISED.with(Cell::get), "event raised");
+    assert!(!FOCUSED_WAS_NULL.with(Cell::get), "GetFocusedElement is never null in a handler");
+
+    assert_eq!(RECEIVED_GOT.with(|got| *got.borrow()), [false, true, true, true]);
+    assert_eq!(RECEIVED_LOST.with(|lost| *lost.borrow()), [true, true, false, true]);
+
+    for (button, token) in element_tokens {
+        UIElement::remove_handler(&button, token);
+    }
+    for token in manager_tokens {
+        FocusManager::remove_handler(token);
+    }
+    WATCHED_ROOT.with(|slot| *slot.borrow_mut() = None);
+}
+
+fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("Root", &root).expect("Root");
+    let grid = Grid::create();
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+    append(&grid, &presenter);
+    Border::set_child(&root, Some(&grid)).expect("child");
+    root
+}
+
+/// Given_FocusManager.When_FocusChanged_PreventScroll: a programmatic focus change does not
+/// bring the newly focused element into view (`focusmgr.cpp:2110-2135` brings it into view only
+/// for `FocusState::Keyboard` or `ForceBringIntoView`), in either direction.
+#[test]
+fn when_focus_changed_prevent_scroll() {
+    let ts1 = ToggleSwitch::create();
+    let ts2 = ToggleSwitch::create();
+    let content = StackPanel::create();
+    set_f64(&content, PROP_STACKPANEL_SPACING, 1200.0);
+    append(&content, &ts1);
+    append(&content, &ts2);
+    let sut = ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_SCROLLVIEWER),
+        TemplateFactory::new(scroll_viewer_template),
+    );
+    Control::set_template(&sut, Some(&template)).expect("template");
+    ContentControl::set_content(&sut, Value::Object(content.clone())).expect("content");
+
+    // UITestHelper.Load(SUT).
+    let root = new_root();
+    root.set_content(&sut);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert_eq!(ScrollViewer::vertical_offset(&sut), 0.0);
+    assert!(ScrollViewer::scrollable_height(&sut) > 0.0, "the 1200 px spacing overflows the viewport");
+
+    assert!(UIElement::focus(&ts2, FocusState::Programmatic));
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(ScrollViewer::vertical_offset(&sut), 0.0);
+
+    ScrollViewer::scroll_to_vertical_offset(&sut, 99999.0).expect("ScrollToVerticalOffset");
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(UIElement::focus(&ts1, FocusState::Programmatic));
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(ScrollViewer::vertical_offset(&sut), ScrollViewer::scrollable_height(&sut));
+}

@@ -209,6 +209,9 @@ fn mouse(kind: InputKind, x: f64, y: f64, pressed: bool) -> InputEvent<'static> 
 
 fn send(root: &TestRoot, event: &InputEvent<'_>) {
     window_input(&root.content_root(), event).expect("valid input event");
+    // A host runs the dispatcher between input events: the queued GotFocus of a keyboard move
+    // (which updates the focused item) runs before the next key.
+    support::drain_posted_work();
 }
 
 fn key_event(key: u32, modifiers: u32) -> InputEvent<'static> {
@@ -486,6 +489,7 @@ fn list_box_multiple_and_extended_selection_modes() {
     let (root, list) = list_box_with(3);
     ListBox::set_selection_mode(&list, SELECTION_MODE_MULTIPLE).expect("SelectionMode");
     assert!(UIElement::focus(&container_at(&list, 0), FocusState::Keyboard));
+    support::drain_posted_work();
     send(&root, &key_event(VK_SPACE, 0));
     send(&root, &key_event(VK_DOWN, 0));
     send(&root, &key_event(VK_SPACE, 0));
@@ -499,6 +503,7 @@ fn list_box_multiple_and_extended_selection_modes() {
 
     ListBox::set_selection_mode(&list, SELECTION_MODE_EXTENDED).expect("SelectionMode");
     assert!(UIElement::focus(&container_at(&list, 0), FocusState::Keyboard));
+    support::drain_posted_work();
     send(&root, &key_event(VK_SPACE, 0));
     assert_eq!(selector::selected_indices(&list), vec![0]);
     send(&root, &key_event(VK_DOWN, VIRTUAL_KEY_MODIFIER_SHIFT));
@@ -1950,6 +1955,7 @@ mod grouping {
         Selector::set_selected_index(&list, 3).expect("SelectedIndex");
         assert_eq!(Selector::selected_item(&list), text("c2"));
         assert!(UIElement::focus(&container_at(&list, 1), FocusState::Keyboard));
+        support::drain_posted_work();
         ListViewBase::set_single_selection_follows_focus(&list, true).expect("SingleSelectionFollowsFocus");
         send(&root, &key_event(VK_DOWN, 0));
         assert_eq!(Selector::selected_item(&list), text("c1"), "the keyboard crosses into the next non-empty group");

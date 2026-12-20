@@ -30,15 +30,21 @@
 //!    cancels; a cancelled change leaves focus and `FocusState` untouched.
 //! 4. Set the old element's `FocusState` to `Unfocused`, publish the new focused element (and
 //!    the root's keyboard target, `RootInputState::keyboard_target`), set the new element's
-//!    `FocusState`, then raise `LostFocus` on the old element and `GotFocus` on the new one
+//!    `FocusState`, then queue `LostFocus` on the old element and `GotFocus` on the new one
 //!    (each bubbling, element event then the `FocusManager` static event, focusmgr.cpp:2094-2149).
+//!    WinUI raises these asynchronously (`fRaiseSync == false`, focusmgr.cpp:2222, 2353) and Uno
+//!    posts them to the dispatcher, so they run on the next dispatcher pass, in order
+//!    (`Given_FocusManager.GotLostFocus`).
+//! 5. Complete the root's pending `TryFocusAsync`/`TryMoveFocusAsync` operation with the result
+//!    (`CancelCurrentAsyncOperation`, focusmgr.cpp:2160; plan 08-27).
 //!
 //! **Re-entrancy (T-05-28).** `CFocusManager::m_focusLocked` is set while the changing-focus
 //! events run (focusmgr.cpp:2899-2903); a focus request made from inside a focus handler is
 //! rejected with `E_FOCUS_CHANGE_NOT_ALLOWED_DURING_FOCUS_CHANGING` (focusmgr.cpp:1867). This
-//! port holds the lock for the whole `update_focus` operation — through the `LostFocus`/
-//! `GotFocus` raise as well — so a request from any focus handler returns false and changes
-//! nothing, and a handler that ping-pongs focus terminates. Window activation bypasses the
+//! port holds the lock for the whole `update_focus` operation, so a request from any
+//! changing-focus handler returns false and changes nothing, and a handler that ping-pongs
+//! focus terminates. `LostFocus`/`GotFocus` handlers run later from the dispatcher, outside the
+//! lock, as in WinUI. Window activation bypasses the
 //! lock with `ignore_focus_lock` (`m_ignoreFocusLock`, focusmgr.h:317).
 //!
 //! **Loss of the focused element.** A focused element that leaves the live tree
@@ -61,10 +67,12 @@
 //! remembered element (or focuses the first focusable element when none is remembered).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
+use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     EVENT_FOCUSMANAGER_GETTINGFOCUS, EVENT_FOCUSMANAGER_GOTFOCUS, EVENT_FOCUSMANAGER_LOSINGFOCUS,
@@ -1036,58 +1044,136 @@ fn raise_static_handlers(event: EventIndex, args: &mut RoutedEventArgs) {
     }
 }
 
+/// One `LostFocus`/`GotFocus` raise queued for a later dispatcher pass. WinUI raises them
+/// asynchronously (`CEventManager::Raise`/`RaiseRoutedEvent` with `fRaiseSync == false`,
+/// focusmgr.cpp:2222-2265, 2353-2397); Uno posts each to `CoreDispatcher.Main.RunAsync` at
+/// `Normal` priority (FocusManager.mux.cs:2060-2100, 2187-2230). Each entry is one of those
+/// posts, so the queue keeps their order. Elements are held weakly so a queued event never
+/// keeps a removed element alive (T-05-29): an element that is gone or has left the tree by
+/// the time the event runs gets no routed event, and a `FocusManager` event reports it as null.
+enum QueuedFocusEvent {
+    /// The element's `IFocusable` event (Hyperlink) then its `UIElement.LostFocus`/`GotFocus`
+    /// routed event.
+    Element { element: Weak<DependencyObject>, got: bool },
+    /// `FocusManager.LostFocus` / `FocusManager.GotFocus`.
+    Manager {
+        element: Option<Weak<DependencyObject>>,
+        got: bool,
+        correlation_id: u64,
+    },
+}
+
+thread_local! {
+    static QUEUED_FOCUS_EVENTS: RefCell<HashMap<usize, QueuedFocusEvent>> =
+        RefCell::new(HashMap::new());
+    static NEXT_QUEUED_FOCUS_EVENT: Cell<usize> = const { Cell::new(1) };
+}
+
+/// Posts `event` to the current thread's dispatcher; raises it at once when there is none.
+fn queue_focus_event(event: QueuedFocusEvent) {
+    let Some(queue) = DispatcherQueue::get_for_current_thread() else {
+        raise_queued_focus_event(event);
+        return;
+    };
+    let id = NEXT_QUEUED_FOCUS_EVENT.with(|cell| {
+        let id = cell.get();
+        cell.set(id.wrapping_add(1).max(1));
+        id
+    });
+    QUEUED_FOCUS_EVENTS.with(|events| events.borrow_mut().insert(id, event));
+    if !queue.try_enqueue(
+        DispatcherQueuePriority::Normal,
+        run_queued_focus_event,
+        id as *mut c_void,
+    ) && let Some(event) = QUEUED_FOCUS_EVENTS.with(|events| events.borrow_mut().remove(&id))
+    {
+        raise_queued_focus_event(event);
+    }
+}
+
+extern "C" fn run_queued_focus_event(ctx: *mut c_void) {
+    let id = ctx as usize;
+    if let Some(event) = QUEUED_FOCUS_EVENTS.with(|events| events.borrow_mut().remove(&id)) {
+        raise_queued_focus_event(event);
+    }
+}
+
+fn raise_queued_focus_event(event: QueuedFocusEvent) {
+    match event {
+        QueuedFocusEvent::Element { element, got } => {
+            if let Some(element) = element.upgrade()
+                && is_live_object(&element)
+            {
+                raise_focusable_event(&element, got);
+                let mut args = RoutedEventArgs::new();
+                raise_routed_event(&element, if got { GOT_FOCUS } else { LOST_FOCUS }, &mut args);
+            }
+        }
+        QueuedFocusEvent::Manager {
+            element,
+            got,
+            correlation_id,
+        } => {
+            let element = element.as_ref().and_then(Weak::upgrade);
+            let mut args = RoutedEventArgs::new();
+            if got {
+                args.set_payload(FocusManagerGotFocusEventArgs::new(element, correlation_id));
+                raise_static_handlers(FM_GOT_FOCUS, &mut args);
+            } else {
+                args.set_payload(FocusManagerLostFocusEventArgs::new(element, correlation_id));
+                raise_static_handlers(FM_LOST_FOCUS, &mut args);
+            }
+        }
+    }
+}
+
 fn raise_focus_manager_lost_focus(
     old_focused_element: Option<&Strong<DependencyObject>>,
     correlation_id: u64,
 ) {
-    let mut args = RoutedEventArgs::new();
-    args.set_payload(FocusManagerLostFocusEventArgs::new(
-        old_focused_element.cloned(),
+    queue_focus_event(QueuedFocusEvent::Manager {
+        element: old_focused_element.map(Strong::downgrade),
+        got: false,
         correlation_id,
-    ));
-    raise_static_handlers(FM_LOST_FOCUS, &mut args);
+    });
 }
 
 fn raise_focus_manager_got_focus(
     new_focused_element: Option<&Strong<DependencyObject>>,
     correlation_id: u64,
 ) {
-    let mut args = RoutedEventArgs::new();
-    args.set_payload(FocusManagerGotFocusEventArgs::new(
-        new_focused_element.cloned(),
+    queue_focus_event(QueuedFocusEvent::Manager {
+        element: new_focused_element.map(Strong::downgrade),
+        got: true,
         correlation_id,
-    ));
-    raise_static_handlers(FM_GOT_FOCUS, &mut args);
+    });
 }
 
-/// `CFocusManager::RaiseLostFocusEvent` (focusmgr.cpp:2222): the element `LostFocus` routed
-/// event then `FocusManager.LostFocus`. No routed event is raised on an element that has left
-/// the tree (T-05-29).
+/// `CFocusManager::RaiseLostFocusEvent` (focusmgr.cpp:2222): queues the element `LostFocus`
+/// routed event then `FocusManager.LostFocus`.
 fn raise_lost_focus_event(
     _root_state: &Rc<ContentRootState>,
     lost_focus_element: &Strong<DependencyObject>,
     correlation_id: u64,
 ) {
-    if is_live_object(lost_focus_element) {
-        raise_focusable_event(lost_focus_element, false);
-        let mut args = RoutedEventArgs::new();
-        raise_routed_event(lost_focus_element, LOST_FOCUS, &mut args);
-    }
+    queue_focus_event(QueuedFocusEvent::Element {
+        element: Strong::downgrade(lost_focus_element),
+        got: false,
+    });
     raise_focus_manager_lost_focus(Some(lost_focus_element), correlation_id);
 }
 
-/// `CFocusManager::RaiseGotFocusEvent` (focusmgr.cpp:2353): the element `GotFocus` routed
-/// event then `FocusManager.GotFocus`.
+/// `CFocusManager::RaiseGotFocusEvent` (focusmgr.cpp:2353): queues the element `GotFocus`
+/// routed event then `FocusManager.GotFocus`.
 fn raise_got_focus_event(
     _root_state: &Rc<ContentRootState>,
     got_focus_element: &Strong<DependencyObject>,
     correlation_id: u64,
 ) {
-    if is_live_object(got_focus_element) {
-        raise_focusable_event(got_focus_element, true);
-        let mut args = RoutedEventArgs::new();
-        raise_routed_event(got_focus_element, GOT_FOCUS, &mut args);
-    }
+    queue_focus_event(QueuedFocusEvent::Element {
+        element: Strong::downgrade(got_focus_element),
+        got: true,
+    });
     raise_focus_manager_got_focus(Some(got_focus_element), correlation_id);
 }
 
@@ -1316,10 +1402,10 @@ fn set_window_focus_inner(root_state: &Rc<ContentRootState>, is_focused: bool) {
             .is_some_and(|current| current.ptr_eq(&focused_element));
         if !focus_changed_during_events {
             let target = target.unwrap_or(focused_element);
-            if is_live_object(&target) {
-                let mut args = RoutedEventArgs::new();
-                raise_routed_event(&target, GOT_FOCUS, &mut args);
-            }
+            queue_focus_event(QueuedFocusEvent::Element {
+                element: Strong::downgrade(&target),
+                got: true,
+            });
             raise_focus_manager_lost_focus(None, correlation_id);
             raise_focus_manager_got_focus(Some(&target), correlation_id);
         }
@@ -1336,10 +1422,10 @@ fn set_window_focus_inner(root_state: &Rc<ContentRootState>, is_focused: bool) {
         );
         root_state.focus_state().borrow_mut().current_operation_cancellable = true;
         // The focused element and its FocusState stay as they were; only LostFocus is raised.
-        if is_live_object(&focused_element) {
-            let mut args = RoutedEventArgs::new();
-            raise_routed_event(&focused_element, LOST_FOCUS, &mut args);
-        }
+        queue_focus_event(QueuedFocusEvent::Element {
+            element: Strong::downgrade(&focused_element),
+            got: false,
+        });
         raise_focus_manager_lost_focus(Some(&focused_element), correlation_id);
         raise_focus_manager_got_focus(None, correlation_id);
     }
