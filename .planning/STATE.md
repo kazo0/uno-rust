@@ -148,6 +148,7 @@ None yet.
 | 261220-oiv | Isolate the shared Buttons PNG write in catalog tests | 2026-12-20 | 168d304 | [261220-oiv](./quick/261220-oiv-isolate-catalog-png-test-outputs/) |
 | 261220-ou5 | Measure Uno startup focus and Find icon bounds | 2026-12-20 | ba67a367 | [261220-ou5](./quick/261220-ou5-measure-activated-uno-combobox-focus-and/) |
 | 261220-ovl | Audit coverage of 42 newly discovered upstream methods | 2026-12-20 | 1b9ec5c1 | [261220-ovl](./quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/) |
+| 261220-p04 | Trace shared RangeProgress brushes in pinned Uno | 2026-12-20 | e129d6ef | [261220-p04](./quick/261220-p04-trace-shared-rangeprogress-brushes-in-pi/) |
 
 ## Deferred Items
 

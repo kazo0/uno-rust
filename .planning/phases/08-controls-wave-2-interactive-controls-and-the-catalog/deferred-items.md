@@ -1,5 +1,9 @@
 # Phase 8 deferred items (out of scope for the plan that found them)
 
+## RangeProgress references — independent check on 2026-12-20
+
+The [brush ownership probe](../../quick/261220-p04-trace-shared-rangeprogress-brushes-in-pi/261220-p04-SUMMARY.md) reproduced all seven reference PNG hashes. In Light and Dark the pinned Uno renderer animates a shared brush when it resolves the inherited `Shape.Fill` property on a Rectangle. The Paused bar overwrites the Error color and unrelated slider fills. The pinned WinUI code clones the target brush. A disposable isolation experiment changed five images and left both High Contrast images and all sidecars intact. Keep these five comparisons open pending a separate owner decision. The Lists approval covers a different defect.
+
 ## Grouped Lists references — owner decision on 2026-12-20
 
 The owner authorized a fix to the pinned Uno renderer in an isolated copy. Obtain independent review of that fix before regenerating only the five Lists references identified in the [08-47 handoff](08-47-golden-handoff.md). Record the base revision, reviewed patch, build and capture commands, and before and after hashes. Preserve the grouped sample, all other references, exclusions, thresholds and guard. Keep the rows open until the comparisons pass. The assigned renderer task is `261220-p2b`.
