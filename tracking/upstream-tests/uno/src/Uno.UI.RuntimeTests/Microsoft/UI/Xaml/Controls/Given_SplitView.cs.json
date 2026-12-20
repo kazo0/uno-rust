@@ -17,7 +17,7 @@
       "name": "Update_OpenPaneLength"
     },
     {
-      "disposition": "awaiting:v2:needs a XAML-loaded SplitView (Fluent template) with an AdaptiveTrigger setter inside uno-element's suite, which cannot load XAML (uno-xaml depends on uno-element); the catalog loader (08-19) runs pages only in apps/catalog. Not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_AdaptiveTrigger_Inline_Deactivates_Content_Spans_Full_Width"
     },
     {
