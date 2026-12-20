@@ -33,7 +33,7 @@
       "name": "When_Ancestor_Visibility_Changes_Then_Deep_Descendant_Follows"
     },
     {
-      "disposition": "awaiting:phase6:xaml:needs the x:Load ElementStub, a XAML-runtime feature (XAML loader is Phase 6)",
+      "disposition": "ported",
       "name": "When_ElementStub_Not_Counted"
     },
     {

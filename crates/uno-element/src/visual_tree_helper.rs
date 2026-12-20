@@ -127,7 +127,8 @@ fn open_popups_topmost_first(
     popups
 }
 
-/// A Panel's `Children` without `ElementStub` placeholders.
+/// A Panel's `Children`, or a single-child host's child, without `ElementStub` placeholders
+/// (Uno `When_ElementStub_Not_Counted`: an unloaded `x:Load="False"` Page content is no child).
 // ponytail: `get_child` scans from index 0 (O(n) per call); keep a per-panel stub count like
 // Uno's `_elementStubChildrenCount` fast path if wide-panel walks show up in a profile.
 fn visible_children(reference: &DependencyObject) -> impl Iterator<Item = Strong<DependencyObject>> {
@@ -140,7 +141,11 @@ fn visible_children(reference: &DependencyObject) -> impl Iterator<Item = Strong
         && !crate::popup::is_popup(reference)
         && let Some(for_each_child) = reference.class().for_each_child
     {
-        for_each_child(reference, &mut |child| single.push(child.clone()));
+        for_each_child(reference, &mut |child| {
+            if !ElementStub::is_element_stub(child) {
+                single.push(child.clone());
+            }
+        });
     }
     let size = children.as_ref().map_or(0, |children| UIElementCollection::size(children));
     (0..size)

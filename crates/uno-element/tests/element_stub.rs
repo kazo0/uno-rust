@@ -465,3 +465,26 @@ fn when_stubs_cleared_then_fast_path() {
     add(&panel, &a);
     assert_walk(&panel, &[&a]);
 }
+
+// --- Ported: Uno Given_VisualTreeHelper x:Load row --------------------------------------------
+
+/// Ported from Uno `Given_VisualTreeHelper.When_ElementStub_Not_Counted`: the `xLoad_Visibility`
+/// page (`<Border x:Name="LazyLoadedBorder" x:Load="False" Visibility="Visible">` as the Page's
+/// content), code-built (Phase 3 D-11), shown as the window content: the unmaterialized stub is
+/// not a visual child of the page.
+#[test]
+fn when_element_stub_not_counted() {
+    use uno_element::{Page, UserControl};
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    let page = Page::create();
+    let stub = new_stub();
+    UserControl::set_content(&page, Value::Object(stub.clone())).expect("Content");
+
+    root.set_content(&page);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(!ElementStub::is_materialized(&stub), "x:Load=\"False\" stays unloaded");
+    assert_eq!(VisualTreeHelper::get_children_count(&page), 0);
+    assert!(VisualTreeHelper::get_child(&page, 0).is_none());
+}
