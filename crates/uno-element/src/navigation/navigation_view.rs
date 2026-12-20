@@ -58,7 +58,8 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_NAVIGATIONVIEW_COLLAPSED,
+    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
+    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
     EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_PANECLOSED,
     EVENT_NAVIGATIONVIEW_PANECLOSING, EVENT_NAVIGATIONVIEW_PANEOPENED,
@@ -100,7 +101,11 @@ use crate::content_control::{
 };
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
-use crate::focus_events::FocusState;
+use crate::focus_events::{
+    FocusInputDeviceKind, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
+};
+use crate::focus_manager::{FindNextElementOptions, FocusManager};
+use crate::keyboard::KeyRoutedEventArgs;
 use crate::item_collection::ItemCollection;
 use crate::menu_flyout::MenuFlyout;
 use crate::menu_flyout_item::MenuFlyoutItem;
@@ -119,6 +124,8 @@ use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 use uno_types::SizeF;
 
+/// `VirtualKey::Tab`.
+const VK_TAB: u32 = 9;
 /// `VirtualKey` values the NavigationView item keyboard traversal handles.
 const VK_ENTER: u32 = 13;
 const VK_SPACE: u32 = 32;
@@ -351,6 +358,8 @@ struct NavigationViewData {
     top_overflow_ids: Vec<usize>,
     /// The item that last received focus (for restoring focus when the pane closes).
     last_focused_item: Option<Weak<DependencyObject>>,
+    /// `m_TabKeyPrecedesFocusChange`: the focus change in flight was started by the Tab key.
+    tab_key_precedes_focus_change: bool,
 }
 
 thread_local! {
@@ -475,6 +484,14 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
             ..NavigationViewData::default()
         }));
     });
+    // `OnPreviewKeyDown` / `OnKeyDown` overrides (:2997-3036): the instance handlers on the
+    // control itself, for the control's lifetime.
+    for (event, handler) in [
+        (EVENT_UIELEMENT_PREVIEWKEYDOWN, on_preview_key_down as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_KEYDOWN, on_key_down),
+    ] {
+        add_handler_record(&nav, EventIndex(event), handler, link_ctx(link), None, false);
+    }
     nav
 }
 
@@ -662,6 +679,25 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
                 &element,
                 EventIndex(EVENT_BUTTONBASE_CLICK),
                 handler,
+                link_ctx(link),
+                None,
+                false,
+            );
+            handlers.push((element.downgrade(), token));
+        }
+    }
+    // `m_leftNavRepeaterGettingFocusRevoker` and its top/footer siblings (:465-575).
+    for part in [
+        &parts.menu_items_host,
+        &parts.top_nav_menu_items_host,
+        &parts.footer_menu_items_host,
+        &parts.top_footer_menu_items_host,
+    ] {
+        if let Some(element) = part.as_ref().and_then(Weak::upgrade) {
+            let token = add_handler_record(
+                &element,
+                EventIndex(EVENT_UIELEMENT_GETTINGFOCUS),
+                on_repeater_getting_focus,
                 link_ctx(link),
                 None,
                 false,
@@ -900,6 +936,140 @@ extern "C" fn on_overflow_menu_item_click(
         return;
     }
     on_item_clicked(&nav, &item);
+}
+
+/// `OnPreviewKeyDown` (:2997-3001).
+extern "C" fn on_preview_key_down(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some(nav) = nav_for_ctx(ctx) {
+        with_data_mut(&nav, |data| data.tab_key_precedes_focus_change = false);
+    }
+}
+
+/// `OnKeyDown` (:3003-3036), the part the core port does not handle elsewhere: Tab marks the
+/// coming focus change as tab navigation (arrow-key navigation through the repeater never
+/// reaches here), so `OnRepeaterGettingFocus` can tell the two apart.
+extern "C" fn on_key_down(ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    let tab = args.payload::<KeyRoutedEventArgs>().is_some_and(|key| key.key() == VK_TAB);
+    with_data_mut(&nav, |data| data.tab_key_precedes_focus_change = tab);
+}
+
+/// `GetParentRootItemsRepeaterForContainer` (:1076-1095): the menu/footer repeater part (left or
+/// top) that hosts `container`, directly or through parent items.
+fn parent_root_items_repeater(nav: &DependencyObject, container: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let roots: Vec<Strong<DependencyObject>> = with_data(nav, |data| {
+        [
+            &data.parts.menu_items_host,
+            &data.parts.top_nav_menu_items_host,
+            &data.parts.footer_menu_items_host,
+            &data.parts.top_footer_menu_items_host,
+        ]
+        .into_iter()
+        .filter_map(|part| part.as_ref().and_then(Weak::upgrade))
+        .collect()
+    })
+    .unwrap_or_default();
+    let mut current = crate::VisualTreeHelper::get_parent(container);
+    while let Some(node) = current {
+        if let Some(root) = roots.iter().find(|root| root.ptr_eq(&node)) {
+            return Some(root.clone());
+        }
+        current = crate::VisualTreeHelper::get_parent(&node);
+    }
+    None
+}
+
+/// `GetContainerForIndexPath(SelectedIndex, lastVisible = true)` (:5321-5400): the selected
+/// container, or the outermost collapsed parent item that hides it.
+fn selected_container_last_visible(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let selected = selected_container(nav)?;
+    let mut visible = selected.clone();
+    let mut current = crate::navigation::find_item_ancestor(&selected);
+    while let Some(parent) = current {
+        if !NavigationViewItem::is_expanded(&parent) {
+            visible = parent.clone();
+        }
+        current = crate::navigation::find_item_ancestor(&parent);
+    }
+    Some(visible)
+}
+
+/// `OnRepeaterGettingFocus` (:2854-2955). When the Tab key moves keyboard focus into a menu
+/// repeater from outside it, and the selected item lives in that repeater, focus goes to the
+/// selected item instead of the repeater's first or last item. Tab or Shift+Tab from inside the
+/// repeater skips the rest of its items and leaves it. Redirection only ever happens for a
+/// focus change entering from outside the root repeater or leaving it, so it cannot loop
+/// (T-08-45).
+extern "C" fn on_repeater_getting_focus(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    on_repeater_getting_focus_impl(&nav, sender, args);
+    with_data_mut(&nav, |data| data.tab_key_precedes_focus_change = false);
+}
+
+fn on_repeater_getting_focus_impl(nav: &Strong<DependencyObject>, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let tab = with_data(nav, |data| data.tab_key_precedes_focus_change).unwrap_or(false);
+    let Some(focus_args) = args.payload::<GettingFocusEventArgs>() else { return };
+    if !tab || focus_args.input_device() != FocusInputDeviceKind::Keyboard {
+        return;
+    }
+    let Some(selected) = selected_container_last_visible(nav) else { return };
+    let Some(old_focused) = focus_args.old_focused_element().cloned() else { return };
+    let direction = focus_args.direction();
+    let new_is_item = focus_args.new_focused_element().is_some_and(|element| {
+        is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), element.type_index())
+    });
+    let Some(new_root) = Weak::from_ref(sender).upgrade() else { return };
+    if !is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), new_root.type_index()) {
+        return;
+    }
+
+    // Was the last focused element in the same root repeater?
+    let mut focus_outside_current_root = true;
+    let mut cursor = Some(old_focused);
+    while let Some(node) = cursor {
+        if is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), node.type_index()) {
+            focus_outside_current_root = !parent_root_items_repeater(nav, &node).is_some_and(|root| root.ptr_eq(&new_root));
+            break;
+        }
+        cursor = crate::VisualTreeHelper::get_parent(&node);
+    }
+
+    let root_for_selected = parent_root_items_repeater(nav, &selected);
+    if root_for_selected.is_some_and(|root| root.ptr_eq(&new_root)) && focus_outside_current_root {
+        // Focus enters the root repeater holding the selected item: put it on that item.
+        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
+        if payload.try_set_new_focused_element(Some(&selected)) {
+            args.set_handled(true);
+        }
+    } else if !focus_outside_current_root
+        && new_is_item
+        && matches!(direction, FocusNavigationDirection::Previous | FocusNavigationDirection::Next)
+    {
+        // Tab or Shift+Tab from within the same root repeater moves focus outside it: turn the
+        // repeater's items off as tab stops until the search finds something else.
+        let options = FindNextElementOptions {
+            search_root: crate::content_root::xaml_root_for(nav).and_then(|root| root.content()),
+            ..FindNextElementOptions::new()
+        };
+        let mut tab_stops_off: Vec<Strong<DependencyObject>> = Vec::new();
+        let mut next = FocusManager::find_next_element(direction, Some(&options));
+        while let Some(candidate) = next.clone()
+            && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), candidate.type_index())
+            && parent_root_items_repeater(nav, &candidate).is_some_and(|root| root.ptr_eq(&new_root))
+            && !tab_stops_off.iter().any(|off| off.ptr_eq(&candidate))
+        {
+            let _ = candidate.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(false));
+            tab_stops_off.push(candidate);
+            next = FocusManager::find_next_element(direction, Some(&options));
+        }
+        for item in &tab_stops_off {
+            let _ = item.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(true));
+        }
+        let payload = args.payload_mut::<GettingFocusEventArgs>().expect("GettingFocusEventArgs payload");
+        if next.is_some() && payload.try_set_new_focused_element(next.as_ref()) {
+            args.set_handled(true);
+        }
+    }
 }
 
 /// `OnNavigationViewItemOnGotFocus` (:2957-2984): `SelectionFollowsFocus` selects the focused
