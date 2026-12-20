@@ -15,7 +15,9 @@ pub struct DataTemplates {
 impl DataTemplates {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "DataTemplates.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
+        uno_styling::resource_resolver::stamp_source(&obj1, "DataTemplates.xaml#L5:10");
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));
             helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 0, g: 128, b: 0 }));

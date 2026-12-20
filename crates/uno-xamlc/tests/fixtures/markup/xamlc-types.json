@@ -1,0 +1,33 @@
+[
+  {
+    "name": "fixtures.JoinExtension",
+    "base": "Microsoft.UI.Xaml.Markup.MarkupExtension",
+    "properties": [{ "name": "Suffix", "type": "String" }]
+  },
+  {
+    "name": "fixtures.Model",
+    "base": "Control",
+    "properties": [{ "name": "Title", "type": "String", "default": "first" }]
+  },
+  {"name": "Uno.UI.Tests.App.Xaml.SourceLocation_CodeDictionary", "base": "ResourceDictionary", "properties": []},
+  {"name": "Uno.UI.Tests.App.Xaml.Subclassed_Dictionary_With_Property", "base": "ResourceDictionary", "properties": [{"name": "Test", "type": "String"}]},
+  {
+    "name": "Uno.UI.Tests.App.Xaml.MyConverter",
+    "base": "DependencyObject",
+    "properties": [
+      { "name": "Value", "type": "Object" },
+      { "name": "Values", "type": "DependencyObjectCollection" }
+    ]
+  },
+  {"name": "Uno.UI.Tests.App.Xaml.MyConverterItem", "base": "DependencyObject", "properties": [{"name": "Value", "type": "Object"}]},
+  {"name": "Uno.UI.Tests.Windows_UI_Xaml_Data.xBindTests.Controls.XBind_ResourceDictionary", "base": "ResourceDictionary", "properties": []},
+  {"name": "Uno.UI.Tests.App.Views.MyPoco", "base": "DependencyObject", "properties": [{"name": "Bogosity", "type": "Double"}]},
+  {"name": "Uno.UI.Tests.App.Views.ResourceTestControl", "base": "Control", "properties": [{"name": "MyStringDP", "type": "String"}]},
+  {"name": "Uno.UI.Tests.App.Views.StylesTestControl", "base": "Control", "properties": [{"name": "Rugosity", "type": "String"}]},
+  {"name": "Uno.UI.Tests.App.Views.StylesTestButton", "base": "Control", "properties": [{"name": "Animosity", "type": "String"}]},
+  {"name": "Uno.UI.Tests.App.Views.StylesTestButtonCustomKey", "base": "Control", "properties": []},
+  {"name": "Uno.UI.Tests.App.Views.SpiffyItemsControl", "base": "ItemsControl", "properties": []},
+  {"name": "Uno.UI.Tests.App.Views.MyControl", "base": "Control", "properties": [{"name": "MyInterval", "type": "Object"}]},
+  {"name": "Uno.UI.Tests.App.Views.MustNeverBeCreated", "base": "DependencyObject", "properties": [{"name": "BackForeground", "type": "Brush"}]},
+  {"name": "Uno.UI.Tests.App.Views.MustNeverBeCreatedResourceDictionary", "base": "ResourceDictionary", "properties": []}
+]

@@ -3,6 +3,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/resources/ResourceResolver.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/ResourceDictionary.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/ResourceResolver.cs
 //!
 //! `lookup` walks the element's own `Resources` dictionary and then its parent chain
 //! iteratively (`GetAmbientValuesRuntime`), looking a key up in each dictionary with WinUI's
@@ -32,6 +33,117 @@ use uno_props::{DependencyObject, Theme, Value};
 use crate::framework_theming::ColorAndBrushResourceInfo;
 use crate::resource_dictionary::{ResourceDictionary, ResourceKey};
 use crate::scoped_resources::{self, ResourceScope};
+
+type Builder = fn(&Strong<DependencyObject>);
+type Factory = fn() -> Strong<DependencyObject>;
+
+thread_local! {
+    static DICTIONARIES: RefCell<HashMap<String, Builder>> = RefCell::new(HashMap::new());
+    static COMPONENTS: RefCell<HashMap<String, Factory>> = RefCell::new(HashMap::new());
+    static LOADING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static LOCATION: PropertyIndex = uno_meta::dynamic_metadata::register_property(
+        TypeIndex(uno_meta::tables::TYPE_RESOURCEDICTIONARY), "OriginalSourceLocation",
+        uno_meta::tables::VALUE_KIND_STRING, 0, uno_meta::tables::PROP_FLAG_ATTACHED,
+    ).expect("source location property");
+}
+
+/// Uno ResourceResolver.RegisterResourceDictionaryBySource uses OrdinalIgnoreCase.
+/// The generator emits ASCII package paths. Preserve the original Source on the
+/// instance and normalize only the lookup key.
+fn package_key(uri: &str) -> Option<String> {
+    for prefix in ["ms-appx:///", "ms-resource:///Files/"] {
+        if let Some((scheme, path)) = uri.split_at_checked(prefix.len())
+            && scheme.eq_ignore_ascii_case(prefix)
+            && !path.is_empty()
+        {
+            return Some(path.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+/// Add a generated dictionary builder. Repeating register_all is harmless.
+pub fn register_compiled_dictionary(uri: &str, build: fn(&Strong<DependencyObject>)) {
+    let key = package_key(uri).expect("compiled dictionary URI");
+    DICTIONARIES.with(|map| { map.borrow_mut().entry(key).or_insert(build); });
+}
+
+/// Factory for Application.LoadComponent(uri), including typed pages and dictionaries.
+pub fn register_compiled_component(uri: &str, create: fn() -> Strong<DependencyObject>) {
+    let key = package_key(uri).expect("compiled component URI");
+    COMPONENTS.with(|map| { map.borrow_mut().entry(key).or_insert(create); });
+}
+
+struct Loading(String);
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        LOADING.with(|set| set.borrow_mut().remove(&self.0));
+    }
+}
+
+pub(crate) fn load_compiled(
+    uri: &str,
+    into: Option<&Strong<DependencyObject>>,
+) -> Option<Result<Strong<DependencyObject>, crate::resource_dictionary::XamlLoadError>> {
+    let key = package_key(uri)?;
+    // Release the table borrow before a builder loads its merged dictionaries.
+    let factory = COMPONENTS.with(|map| map.borrow().get(&key).copied());
+    let builder = DICTIONARIES.with(|map| map.borrow().get(&key).copied());
+    if builder.is_none() && (factory.is_none() || into.is_some()) {
+        return None;
+    }
+    if !LOADING.with(|set| set.borrow_mut().insert(key.clone())) {
+        return Some(Err(crate::resource_dictionary::XamlLoadError {
+            file: uri.into(), line: 1, column: 1, message: "cyclic compiled dictionary source".into(),
+        }));
+    }
+    let _guard = Loading(key);
+    if into.is_none() && let Some(create) = factory {
+        return Some(Ok(create()));
+    }
+    let build = builder?;
+    let target = match into {
+        Some(obj) if ResourceDictionary::is_resource_dictionary(obj) => obj.clone(),
+        Some(_) => return None,
+        None => ResourceDictionary::create(),
+    };
+    build(&target);
+    Some(Ok(target))
+}
+
+/// Uno's OriginalSourceLocation stamp. A subclass that initialized itself
+/// already owns its declaration site, which takes precedence over a use site.
+pub fn stamp_source(obj: &DependencyObject, location: &str) {
+    LOCATION.with(|p| {
+        if !matches!(obj.get_value(*p), Value::Str(_)) {
+            obj.set_value_internal(*p, Value::Str(location.into())).expect("source location");
+        }
+    });
+}
+
+pub fn source_location(obj: &DependencyObject) -> Option<std::rc::Rc<str>> {
+    LOCATION.with(|p| match obj.get_value(*p) {
+        Value::Str(s) => Some(s),
+        _ => None,
+    })
+}
+
+/// App implementation of Uno's CustomXamlResourceLoader.GetResource. An unset
+/// result leaves the target property at its existing value.
+pub type CustomResourceLoader = fn(&str, &DependencyObject, Option<PropertyIndex>) -> Option<Value>;
+
+thread_local! {
+    static CUSTOM_LOADER: std::cell::Cell<Option<CustomResourceLoader>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn set_custom_resource_loader(loader: Option<CustomResourceLoader>) {
+    CUSTOM_LOADER.with(|slot| slot.set(loader));
+}
+
+pub fn custom_resource(key: &str, target: &DependencyObject, property: Option<PropertyIndex>) -> Option<Value> {
+    CUSTOM_LOADER.with(std::cell::Cell::get)?(key, target, property)
+}
 
 /// The application-level dictionary seam (`CCoreServices::GetApplicationResourceDictionary`).
 /// Returns `None` until plan 04-05 installs `Application.Resources`.

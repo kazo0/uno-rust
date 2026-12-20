@@ -18,6 +18,7 @@ pub struct BorderCornerRadiusClipping {
 impl BorderCornerRadiusClipping {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "Border_CornerRadius_Clipping.xaml#L2:2");
         let obj1 = helpers::activate(TypeIndex(6));
         helpers::set_struct(&obj1, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 50.0, top: 50.0, right: 50.0, bottom: 50.0 }));
         let obj2 = self.main_border.clone();

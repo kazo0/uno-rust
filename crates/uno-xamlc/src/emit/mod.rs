@@ -1,7 +1,8 @@
 //! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
-//! Type/Null belong to 09-10, Load/DeferLoadStrategy
+//! The Type and Null markup extensions are supported. Load/DeferLoadStrategy belong
 //! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
 mod ident;
+mod markup;
 mod object;
 mod page;
 mod resources;
@@ -54,7 +55,7 @@ pub fn modules(
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
-        let stem = &file[..file.len() - 5];
+        let stem = file[..file.len() - 5].rsplit('/').next().expect("filename");
         let module = ident::snake(stem)
             .filter(|m| m != "helpers")
             .ok_or_else(|| schema.error(root.pos, "invalid module name"))?;
@@ -67,7 +68,7 @@ pub fn modules(
         let base = root
             .ty
             .ok_or_else(|| schema.error(root.pos, format!("unknown type '{}'", root.name)))?;
-        if !resources::is_dictionary(root) {
+        if !resources::is_dictionary(root) || root.directive(DirectiveKind::Class).is_some() {
             let ty = register_type(&name, base)
                 .map_err(|e| schema.error(root.pos, format!("{name}: {e}")))?;
             pages.insert(ty, module.clone());
@@ -83,6 +84,7 @@ pub fn modules(
         register.push_str("    register_app_types();\n");
     }
     let mut pending = BTreeMap::new();
+    let mut uris = String::new();
     let mut needs_uid = false;
     for (file, text, module, name, class) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
@@ -110,11 +112,22 @@ pub fn modules(
         for dep in &deps {
             setup.push_str(&format!("        super::{dep}::register();\n"));
         }
-        let code = if resources::is_dictionary(root) {
+        let uri = format!("ms-appx:///{file}");
+        let dictionary = resources::is_dictionary(root);
+        if dictionary {
+            uris.push_str(&format!("    uno_styling::resource_resolver::register_compiled_dictionary({uri:?}, {module}::populate);\n"));
+        }
+        let code = if dictionary && root.directive(DirectiveKind::Class).is_none() {
+            uris.push_str(&format!("    uno_styling::resource_resolver::register_compiled_component({uri:?}, {module}::build);\n"));
             resources::emit(root, &schema, &setup, file)?
         } else {
             pending.insert(module.clone(), (deps, file, root.pos));
-            page::emit(root, &schema, &name, &class, &setup, file)?
+            uris.push_str(&format!("    uno_styling::resource_resolver::register_compiled_component({uri:?}, || uno_element::activate_type({module}::register()).expect(\"compiled component\"));\n"));
+            if dictionary || root.ty == Some(TypeIndex(uno_meta::tables::TYPE_APPLICATION)) {
+                page::non_visual(root, &schema, &name, &class, &setup, file)?
+            } else {
+                page::emit(root, &schema, &name, &class, &setup, file)?
+            }
         };
         if files
             .insert(format!("{module}.rs"), header(file) + &code)
@@ -139,6 +152,12 @@ pub fn modules(
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
     if files
         .values()
+        .any(|code| code.contains("helpers::provide_value("))
+    {
+        helpers.push_str(markup::HELPERS);
+    }
+    if files
+        .values()
         .any(|code| code.contains("helpers::resources::"))
     {
         helpers.push_str(resources::HELPERS);
@@ -147,6 +166,6 @@ pub fn modules(
         helpers.push_str(include_str!("uid.rs.in"));
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
-    files.insert("mod.rs".into(), index + &register + "}\n");
+    files.insert("mod.rs".into(), index + &register + &uris + "}\n");
     Ok(files)
 }

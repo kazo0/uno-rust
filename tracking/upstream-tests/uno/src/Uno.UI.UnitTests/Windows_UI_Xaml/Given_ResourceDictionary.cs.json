@@ -33,7 +33,7 @@
       "name": "When_CreateWithCapacity_NegativeCapacity_Throws"
     },
     {
-      "disposition": "awaiting:phase9:ms-resource:///Files/ ResourceDictionary.Source (Uno resolves it through ResourceResolver's generator-registered dictionary table; ResourceDictionary::set_source accepts only ms-appx:///; no Phase 7/8 plan adds it)",
+      "disposition": "ported",
       "name": "When_Created_From_Local_Source_In_Codebehind"
     },
     {
@@ -41,7 +41,7 @@
       "name": "When_Created_From_Local_Source_In_Codebehind_AppX"
     },
     {
-      "disposition": "awaiting:phase9:ms-resource:///Files/ Source of Test_Dictionary_Lazy.xaml (set_source accepts only ms-appx:///) plus the test-app types views:MustNeverBeCreated / MustNeverBeCreatedResourceDictionary whose constructors throw",
+      "disposition": "ported",
       "name": "When_Created_From_Local_Source_In_Codebehind_Ensure_Lazy"
     },
     {
@@ -97,7 +97,7 @@
       "name": "When_External_Source"
     },
     {
-      "disposition": "awaiting:phase9:miscased ms-appx Source in Test_Page_Other resolves through Uno ResourceResolver's OrdinalIgnoreCase registry of generator-registered dictionaries; the package provider lookup here is exact-match and no Phase 7/8 plan adds a case-insensitive one",
+      "disposition": "ported",
       "name": "When_External_Source_Miscased"
     },
     {
@@ -225,7 +225,7 @@
       "name": "When_Resource_In_Merged_Source_Xaml"
     },
     {
-      "disposition": "awaiting:phase9:asserts Source.AbsoluteUri ms-resource:///Files/App/Xaml/Test_Dictionary.xaml, the URI Uno's XAML generator emits for App.xaml's relative merged Source; the loader stores ms-appx:///App/Xaml/Test_Dictionary.xaml",
+      "disposition": "ported",
       "name": "When_Resource_In_Merged_Source_Xaml_Check_Source"
     },
     {

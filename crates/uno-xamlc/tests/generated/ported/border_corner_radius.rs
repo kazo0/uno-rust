@@ -15,6 +15,7 @@ pub struct BorderCornerRadius {
 impl BorderCornerRadius {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "Border_CornerRadius.xaml#L2:2");
         let obj1 = helpers::activate(TypeIndex(428));
         let obj2 = helpers::activate(TypeIndex(12));
         helpers::set_object(&obj2, PropertyIndex(75), uno_props::SolidColorBrush::from_string("#FFFFFF").expect("compiled brush"));

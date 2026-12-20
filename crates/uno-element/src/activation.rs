@@ -356,6 +356,12 @@ fn create_foreign(
     type_index: TypeIndex,
     vtable: &'static ClassVTable,
 ) -> Result<Strong<DependencyObject>, ActivationError> {
+    // An exact host factory (e.g. a compiled x:Class ResourceDictionary)
+    // allocates its own subclass and runs InitializeComponent. Never inherit
+    // that factory into a different dynamic type.
+    if vtable.type_index == type_index && let Some(create) = vtable.create {
+        return Ok(create(type_index));
+    }
     let base = std::iter::successors(Some(vtable), |class| class.base)
         .find(|class| class.type_index.0 < DYNAMIC_BASE);
     let Some(base) = base.filter(|base| base.create.is_some()) else {

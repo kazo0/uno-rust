@@ -18,4 +18,12 @@ pub fn register_all() {
     when_name_scope_inner::register();
     when_name_scope::register();
     when_name_scope_data_template::register();
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Border_CornerRadius.xaml", || uno_element::activate_type(border_corner_radius::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Border_CornerRadius_BorderThickness.xaml", || uno_element::activate_type(border_corner_radius_border_thickness::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Border_CornerRadius_Clipping.xaml", || uno_element::activate_type(border_corner_radius_clipping::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Canvas_In_Canvas.xaml", || uno_element::activate_type(canvas_in_canvas::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Canvas_With_Outer_Clip.xaml", || uno_element::activate_type(canvas_with_outer_clip::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///When_NameScope.xaml", || uno_element::activate_type(when_name_scope::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///When_NameScope_DataTemplate.xaml", || uno_element::activate_type(when_name_scope_data_template::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///When_NameScope_Inner.xaml", || uno_element::activate_type(when_name_scope_inner::register()).expect("compiled component"));
 }

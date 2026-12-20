@@ -41,4 +41,9 @@ pub fn register_all() {
     values::register();
     widget::register();
     nested_user_control::register();
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Empty.xaml", || uno_element::activate_type(empty::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Hello.xaml", || uno_element::activate_type(hello::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///NestedUserControl.xaml", || uno_element::activate_type(nested_user_control::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Values.xaml", || uno_element::activate_type(values::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Widget.xaml", || uno_element::activate_type(widget::register()).expect("compiled component"));
 }

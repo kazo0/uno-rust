@@ -15,6 +15,7 @@ pub struct WhenNameScopeInner {
 impl WhenNameScopeInner {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "When_NameScope_Inner.xaml#L2:2");
         helpers::register_name(&page, "InnerElementTopLevel", &page);
         let obj1 = helpers::activate(TypeIndex(6));
         let obj2 = self.inner_border.clone();

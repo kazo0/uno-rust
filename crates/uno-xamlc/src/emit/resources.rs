@@ -16,7 +16,8 @@ use uno_xaml::{
 };
 
 pub(super) fn is_dictionary(node: &ObjectNode) -> bool {
-    node.ty == Some(TypeIndex(TYPE_RESOURCEDICTIONARY))
+    node.ty
+        .is_some_and(|ty| metadata_api::is_assignable_from(TypeIndex(TYPE_RESOURCEDICTIONARY), ty))
 }
 
 pub(super) fn is_resources(member: &MemberNode) -> bool {
@@ -36,7 +37,7 @@ pub(super) fn first(member: &MemberNode) -> bool {
         )
 }
 
-/// Standalone dictionaries need no page class or registration.
+/// Populate both new standalone dictionaries and existing Source targets.
 pub(super) fn emit(
     root: &ObjectNode,
     schema: &SchemaContext,
@@ -44,7 +45,7 @@ pub(super) fn emit(
     file: &str,
 ) -> Result<String, CompileError> {
     let mut graph = Graph::new(file);
-    graph.dictionary(root, schema, "dictionary")?;
+    graph.dictionary_body(root, schema, "dictionary")?;
     let mut code = String::from("use uno_base::Strong;\nuse uno_props::DependencyObject;\n");
     for (token, import) in [
         ("helpers::", "super::helpers"),
@@ -55,12 +56,23 @@ pub(super) fn emit(
             code.push_str(&format!("use {import};\n"));
         }
     }
-    code.push_str("\npub fn build() -> Strong<DependencyObject> {\n");
+    code.push_str(
+        r#"
+pub fn build() -> Strong<DependencyObject> {
+    let obj = uno_styling::ResourceDictionary::create();
+    populate(&obj);
+    obj
+}
+
+pub(super) fn populate(target: &Strong<DependencyObject>) {
+    let dictionary = target.clone();
+"#,
+    );
     for line in setup.lines().chain(graph.body.lines()) {
         code.push_str(line.strip_prefix("    ").unwrap_or(line));
         code.push('\n');
     }
-    code.push_str("    dictionary\n}\n");
+    code.push_str("}\n");
     Ok(code)
 }
 
@@ -150,7 +162,7 @@ impl Graph<'_> {
             .push_str(&format!("            {value}\n        }}\n"));
     }
 
-    fn resolve(&self, schema: &SchemaContext, name: &str) -> Option<PropertyIndex> {
+    pub(super) fn resolve(&self, schema: &SchemaContext, name: &str) -> Option<PropertyIndex> {
         let name = name.trim().trim_start_matches('(').trim_end_matches(')');
         match name.rsplit_once('.') {
             Some((owner, prop)) => {
@@ -206,85 +218,6 @@ impl Graph<'_> {
         })
     }
 
-    pub(super) fn extension(
-        &mut self,
-        ext: &MarkupExtensionValue,
-        schema: &SchemaContext,
-        var: &str,
-        prop: PropertyIndex,
-        args: &str,
-    ) -> Result<(), CompileError> {
-        let template = self.context == Context::Template;
-        match ext.name.as_str() {
-            "TemplateBinding" => {
-                let name = argument(ext, "Property", schema)?;
-                let source = if template && self.target.is_none() && !name.contains('.') {
-                    format!(
-                        "uno_meta::metadata_api::property_by_name(ctx.templated_parent().expect(\"templated parent\").type_index(), {name:?}).expect(\"template source\")"
-                    )
-                } else {
-                    self.resolve(schema, name)
-                        .and_then(property)
-                        .ok_or_else(|| {
-                            schema.error(
-                                ext.pos,
-                                format!("TemplateBinding: unknown property '{name}'"),
-                            )
-                        })?
-                };
-                if prop.0 == PROP_SETTER_VALUE {
-                    self.assign(var,prop,args,&format!("uno_props::Value::Object(uno_element::TemplateBinding::create({source}))"));
-                } else if template {
-                    self.line(format!("ctx.template_bind({args}, {source})"));
-                } else {
-                    return Err(schema.error(ext.pos, "TemplateBinding outside a template"));
-                }
-            }
-            "StaticResource" | "ThemeResource" => {
-                let key = argument(ext, "ResourceKey", schema)?;
-                let in_definition = template && self.scope.is_none();
-                let scope = self.scope_expr();
-                if ext.name == "StaticResource" {
-                    let lookup = if in_definition {
-                        format!(
-                            "ctx.lookup_resource(&{var}, &uno_styling::ResourceKey::string({key:?}))"
-                        )
-                    } else {
-                        format!("helpers::resources::lookup(&{var}, {key:?}, {scope})")
-                    };
-                    self.assign(
-                        var,
-                        prop,
-                        args,
-                        &format!("{lookup}.expect(\"static resource\")"),
-                    );
-                } else if prop.0 == PROP_SETTER_VALUE {
-                    // Setters install this live reference at style or animation precedence.
-                    self.assign(
-                        var,
-                        prop,
-                        args,
-                        &format!("uno_styling::theme_resource_value({key:?})"),
-                    );
-                } else if in_definition {
-                    self.template_theme(args, key);
-                } else {
-                    self.line(format!("assert!(uno_styling::set_theme_resource_with_scope({args}, {key:?}, uno_props::BaseSource::Local, Some({scope})), \"theme resource\")"));
-                }
-            }
-            "x:Bind" if template => {
-                return Err(schema.error(ext.pos, "x:Bind is not supported in a ControlTemplate"));
-            }
-            _ => {
-                return Err(schema.error(
-                    ext.pos,
-                    "markup extension not supported by the compiler yet",
-                ));
-            }
-        }
-        Ok(())
-    }
-
     pub(super) fn resources(
         &mut self,
         member: &MemberNode,
@@ -321,14 +254,64 @@ impl Graph<'_> {
         schema: &SchemaContext,
         dict: &str,
     ) -> Result<(), CompileError> {
+        let ty = node.ty.expect("dictionary type");
+        if ty.0 != TYPE_RESOURCEDICTIONARY {
+            self.line(format!("let {dict} = helpers::activate({})", type_expr(ty)));
+        } else {
+            self.line(format!(
+                "let {dict} = uno_styling::ResourceDictionary::create()"
+            ));
+        }
+        self.dictionary_body(node, schema, dict)
+    }
+
+    pub(super) fn stamp(&mut self, node: &ObjectNode, var: &str) {
+        // The scanner points to '<'. Uno stamps the first character of the name.
+        let location = format!("{}#L{}:{}", self.file, node.pos.line, node.pos.column + 1);
         self.line(format!(
-            "let {dict} = uno_styling::ResourceDictionary::create()"
+            "uno_styling::resource_resolver::stamp_source(&{var}, {location:?})"
         ));
+    }
+
+    pub(super) fn dictionary_body(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+        dict: &str,
+    ) -> Result<(), CompileError> {
+        if node.attribute("Source").is_none() {
+            self.stamp(node, dict);
+        }
         let mut keys = BTreeSet::new();
         for member in &node.members {
             match member.prop.map(|p| p.0) {
                 Some(PROP_RESOURCEDICTIONARY_SOURCE) => {
-                    return Err(schema.error(member.pos, "dictionary URIs are compiled by 09-10"));
+                    if node.members.len() != 1 {
+                        return Err(schema.error(
+                            member.pos,
+                            "dictionary URIs cannot be combined with inline entries",
+                        ));
+                    }
+                    let source = node
+                        .attribute("Source")
+                        .ok_or_else(|| schema.error(member.pos, "expected Source URI"))?;
+                    let source = if let Some(ext) = parse_markup_extension(source, member.pos)
+                        .map_err(|e| schema.error(member.pos, e.message))?
+                    {
+                        let call = self
+                            .provide_value(&ext, schema, dict, member.prop)
+                            .map_err(|e| schema.error(member.pos, e.to_string()))?;
+                        format!(
+                            "if let Some(uno_props::Value::Str(uri)) = {call} {{ helpers::resources::source(&{dict}, {:?}, &uri); }}",
+                            self.file
+                        )
+                    } else {
+                        format!(
+                            "helpers::resources::source(&{dict}, {:?}, {source:?})",
+                            self.file
+                        )
+                    };
+                    self.line(source);
                 }
                 Some(
                     kind @ (PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES
@@ -344,6 +327,25 @@ impl Graph<'_> {
                             return Err(schema.error(child.pos, "expected a ResourceDictionary"));
                         }
                         let nested = self.variable();
+                        if kind == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES
+                            && child.ty != Some(TypeIndex(TYPE_RESOURCEDICTIONARY))
+                            && child.members.is_empty()
+                        {
+                            let key = child.directive(DirectiveKind::Key).ok_or_else(|| {
+                                schema.error(child.pos, "a theme dictionary needs an x:Key")
+                            })?;
+                            let mut lazy = Graph::new(self.file);
+                            lazy.dictionary(child, schema, &nested)?;
+                            self.function(
+                                &format!("{nested}_theme"),
+                                "_: &uno_styling::LazyContext",
+                                "uno_props::Value",
+                                &lazy.body,
+                                &format!("uno_props::Value::Object({nested})"),
+                            );
+                            self.line(format!("assert!(uno_styling::ResourceDictionary::add_theme_dictionary_lazy(&{dict}, {key:?}, {nested}_theme))"));
+                            continue;
+                        }
                         self.dictionary(child, schema, &nested)?;
                         if kind == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES {
                             let key = child.directive(DirectiveKind::Key).ok_or_else(|| {
@@ -357,6 +359,17 @@ impl Graph<'_> {
                     self.scope = old;
                 }
                 _ if member.implicit => self.entries(dict, member, schema, &mut keys)?,
+                Some(id) if id >= DYNAMIC_BASE => {
+                    // A code-defined dictionary can also declare ordinary properties.
+                    let single = ObjectNode {
+                        ty: node.ty,
+                        name: node.name.clone(),
+                        pos: node.pos,
+                        directives: Vec::new(),
+                        members: vec![member.clone()],
+                    };
+                    self.populate(&single, schema, dict)?;
+                }
                 _ => {
                     return Err(schema.error(
                         member.pos,
@@ -439,6 +452,18 @@ pub mod resources {
     use super::*;
     use uno_base::Weak;
     use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+
+    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
+        use uno_styling::ResourceDictionary;
+        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
+        let uri = if source.starts_with('/') {
+            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
+        } else {
+            base.combine(source).expect("dictionary URI").to_string()
+        };
+        ResourceDictionary::set_source(dict, &uri).expect("package URI");
+        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+    }
 
     pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
         super::set(obj, prop, value);

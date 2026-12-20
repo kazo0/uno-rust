@@ -77,7 +77,11 @@ pub fn snake(name: &str) -> Option<String> {
         result.push(c.to_ascii_lowercase());
         prev = c;
     }
-    valid(&result).then_some(result)
+    // A legal XAML name such as Box can become a Rust keyword after folding.
+    if !valid(&result) {
+        result.push('_');
+    }
+    Some(result)
 }
 
 pub fn class(name: &str) -> Option<String> {

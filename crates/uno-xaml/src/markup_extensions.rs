@@ -406,7 +406,10 @@ impl<'a> MarkupContext<'a> {
     }
 }
 
-enum Builtin {
+/// Shared by the object writer and compiler so aliases use the same dispatch.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Builtin {
+    CustomResource,
     StaticResource,
     ThemeResource,
     Binding,
@@ -416,8 +419,9 @@ enum Builtin {
     Type,
 }
 
-fn builtin(value: &MarkupExtensionValue, ctx: &MarkupContext<'_>) -> Option<Builtin> {
-    match (ctx.namespace(value.prefix()), value.local_name()) {
+pub fn builtin(value: &MarkupExtensionValue, namespace: XamlNamespace<'_>) -> Option<Builtin> {
+    match (namespace, value.local_name()) {
+        (XamlNamespace::Presentation, "CustomResource") => Some(Builtin::CustomResource),
         (XamlNamespace::Presentation, "StaticResource") => Some(Builtin::StaticResource),
         (XamlNamespace::Presentation, "ThemeResource") => Some(Builtin::ThemeResource),
         (XamlNamespace::Presentation, "Binding") => Some(Builtin::Binding),
@@ -436,7 +440,10 @@ pub fn resolve_markup_extension(
     value: &MarkupExtensionValue,
     ctx: &mut MarkupContext<'_>,
 ) -> Result<Option<Value>, MarkupExtensionError> {
-    match builtin(value, ctx) {
+    match builtin(value, ctx.namespace(value.prefix())) {
+        Some(Builtin::CustomResource) => Ok(uno_styling::resource_resolver::custom_resource(
+            &resource_key(value)?, &ctx.target, ctx.property,
+        )),
         Some(Builtin::StaticResource) => {
             let key = resource_key(value)?;
             match ctx.lookup(&ResourceKey::from(key.as_str())) {
@@ -474,7 +481,7 @@ pub fn apply_markup_extension(
     Ok(())
 }
 
-fn text_argument<'v>(
+pub fn text_argument<'v>(
     value: &'v MarkupExtensionValue,
     key: &str,
     index: usize,
@@ -489,7 +496,7 @@ fn text_argument<'v>(
     }
 }
 
-fn resource_key(value: &MarkupExtensionValue) -> Result<String, MarkupExtensionError> {
+pub fn resource_key(value: &MarkupExtensionValue) -> Result<String, MarkupExtensionError> {
     text_argument(value, "ResourceKey", 0)?
         .filter(|key| !key.is_empty())
         .map(str::to_owned)
@@ -534,7 +541,7 @@ fn invalid(message: String) -> MarkupExtensionError {
     MarkupExtensionError::InvalidArgument(message)
 }
 
-fn argument_text<'v>(
+pub fn argument_text<'v>(
     value: &MarkupExtensionValue,
     key: &str,
     argument: &'v MarkupArgument,
@@ -563,7 +570,7 @@ fn argument_value(
 }
 
 /// The key of a nested `{ThemeResource Key}` argument.
-fn live_theme_argument(argument: &MarkupArgument) -> Option<&str> {
+pub fn live_theme_argument(argument: &MarkupArgument) -> Option<&str> {
     match argument {
         MarkupArgument::Extension(nested) if nested.name == "ThemeResource" => {
             text_argument(nested, "ResourceKey", 0).ok().flatten().filter(|key| !key.is_empty())
