@@ -666,6 +666,28 @@ fn release_on_unload_keeps_the_drawn_surface_and_opens_once() {
     assert_eq!(log(), vec!["Image_ImageOpened".to_string()], "ImageOpened once per source");
 }
 
+/// Given_Image.When_Image_Is_Monochromatic is ignored on Uno Skia. The Rust Image
+/// renderer supports the tint, so check all five samples on the actual Skia surface.
+#[test]
+fn when_image_is_monochromatic() {
+    let factory = install_host(1.0);
+    let root = window(100.0, 150.0, 1.0);
+    let parent = Border::create();
+    set_size(&parent, 100.0, 150.0);
+    set_object(&parent, PROP_BORDER_BACKGROUND, &solid(0xFF00_00FF));
+    let image = image_with("ms-appx:///Assets/test_image_100_150.png", 3); // UniformToFill
+    set_size(&image, 100.0, 150.0);
+    Image::set_monochrome_color(&image, Some(0xFFFF_0000));
+    Border::set_child(&parent, Some(&image)).unwrap();
+    root.set_content(&parent);
+    settle(&root);
+
+    let shot = Shot::take(&root, &factory, 100, 150);
+    for (x, y) in [(50, 75), (0, 0), (99, 0), (0, 149), (99, 149)] {
+        assert_eq!(shot.at(x, y), [255, 0, 0, 255], "pixel ({x}, {y})");
+    }
+}
+
 /// `NineGrid` draws a nine-slice (WinUI): the 10px corners keep their pixel size when the image
 /// is stretched (Uno's Skia Image ignores NineGrid, `tracking/deviations/03-22-images.md`).
 #[test]

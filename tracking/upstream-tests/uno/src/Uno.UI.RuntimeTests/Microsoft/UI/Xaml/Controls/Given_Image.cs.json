@@ -66,6 +66,10 @@
     },
     {
       "disposition": "ported",
+      "name": "When_Image_Is_Monochromatic"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Image_Never_In_Tree_Then_Source_Not_Opened"
     },
     {
