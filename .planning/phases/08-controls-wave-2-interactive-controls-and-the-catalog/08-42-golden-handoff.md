@@ -24,8 +24,8 @@ catalog-toggles-highcontrast-ts100-checked-100.png | crates/uno-meta (CornerRadi
 catalog-settings-light-ts100-100.png | crates/uno-element/src/text_block.rs | R1 only: the "Theme" and "Text scale" headings; the RadioButtons match (0.0494%, was 0.6791%) | closed by bd1296c
 catalog-settings-light-ts150-100.png | crates/uno-element/src/text_block.rs | R1 only (0.0846%, was 1.0061%) | closed by bd1296c
 catalog-settings-dark-ts100-100.png | crates/uno-element/src/text_block.rs; crates/uno-element/src/shapes/ellipse.rs | R1 (headings black, not white) + T6 radio-ring edge compositing (0.0713%, was 0.6882%)
-catalog-buttons-highcontrast-ts100-100.png | crates/uno-styling/src/default_styles.rs | R2 only: Accent Button 68x33 against 62x31 shifts Disabled and the long-label button by 6 px (0.7366%)
-catalog-buttons-highcontrast-ts100-pointerover-100.png | crates/uno-styling/src/default_styles.rs | R2 only (0.7366%)
+catalog-buttons-highcontrast-ts100-100.png | crates/uno-styling/src/default_styles.rs | R2 only: Accent Button 68x33 against 62x31 shifts Disabled and the long-label button by 6 px (0.7366%) | closed by e491a089
+catalog-buttons-highcontrast-ts100-pointerover-100.png | crates/uno-styling/src/default_styles.rs | R2 only (0.7366%) | closed by e491a089
 catalog-buttons-dark-ts100-100.png | crates/uno-element/src/text_block.rs; crates/uno-styling/src/default_styles.rs; crates/uno-styling/src/framework_theming.rs | re-run after 08-36: unchanged from 08-35, R1 + R2 + R3 (1.1114%) | closed by eca4688
 catalog-buttons-dark-ts100-pointerover-100.png | crates/uno-element/src/text_block.rs; crates/uno-styling/src/default_styles.rs; crates/uno-styling/src/framework_theming.rs | re-run: R1 + R2 + R3 (1.1114%) | closed by eca4688
 catalog-buttons-dark-ts200-100.png | crates/uno-element/src/text_block.rs; crates/uno-styling/src/default_styles.rs; crates/uno-styling/src/framework_theming.rs | re-run: R1 + R2 + R3 (2.1936%) | closed by eca4688
