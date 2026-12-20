@@ -1,0 +1,206 @@
+diff --git a/src/Uno.UI/UI/Xaml/Controls/ListViewBase/VirtualizingPanelLayout.managed.cs b/src/Uno.UI/UI/Xaml/Controls/ListViewBase/VirtualizingPanelLayout.managed.cs
+index d872628c2695ab2a791886b20e84685ee3d360c0..2c7cd63632a0f7053bdd7ea3bd3eaf566b4fdd1b 100644
+--- a/src/Uno.UI/UI/Xaml/Controls/ListViewBase/VirtualizingPanelLayout.managed.cs
++++ b/src/Uno.UI/UI/Xaml/Controls/ListViewBase/VirtualizingPanelLayout.managed.cs
+@@ -55,0 +56,9 @@
++		// A layout-only row before item zero in each display section. Keep it distinct
++		// from Uno.UI.IndexPath.NotFound and never send it to the item generator.
++		private const int HeaderRow = -2;
++		private Dictionary<int, ContentControl>? _scrappedHeaders;
++
++		private bool HasGroupHeaders => this is ItemsStackPanelLayout &&
++			ItemsControl is ListView { IsGrouping: true, GroupStyle.Count: > 0 } &&
++			RelativeGroupHeaderPlacement == RelativeHeaderPlacement.Inline;
++
+@@ -293 +302,9 @@
+-				SetDynamicSeed(Uno.UI.IndexPath.FromRowSection(index - 1, 0), index * _averageLineHeight);
++				if (HasGroupHeaders)
++				{
++					index = Min(index, ItemsControl!.NumberOfItems + ItemsControl.NumberOfDisplayGroups - 1);
++					SetDynamicSeed(GetGroupedLine(index - 1), index * _averageLineHeight);
++				}
++				else
++				{
++					SetDynamicSeed(Uno.UI.IndexPath.FromRowSection(index - 1, 0), index * _averageLineHeight);
++				}
+@@ -504,0 +522,8 @@
++			if (_scrappedHeaders is { Count: > 0 } headers)
++			{
++				foreach (var unused in headers.Values)
++				{
++					OwnerPanel.Children.Remove(unused);
++				}
++				headers.Clear();
++			}
+@@ -551 +576 @@
+-					GetNextUnmaterializedItem(Backward, GetFirstMaterializedIndexPath()) is { } nextItem)
++					GetNextLine(Backward, GetFirstMaterializedIndexPath()) is { } nextItem)
+@@ -561 +586 @@
+-					GetNextUnmaterializedItem(Forward, seed ?? GetLastMaterializedIndexPath()) is { } nextItem)
++					GetNextLine(Forward, seed ?? GetLastMaterializedIndexPath()) is { } nextItem)
+@@ -611,0 +637,6 @@
++			if (line.FirstItem.Row == HeaderRow)
++			{
++				OwnerPanel.Children.Remove(line.FirstView);
++				return;
++			}
++
+@@ -622,0 +654,6 @@
++			if (line.FirstItem.Row == HeaderRow)
++			{
++				(_scrappedHeaders ??= new())[line.FirstItem.Section] = (ContentControl)line.FirstView;
++				return;
++			}
++
+@@ -639 +676,3 @@
+-				if (firstLine.FirstItemFlat == 0)
++				if (HasGroupHeaders
++					? firstLine.FirstItem is { Section: 0, Row: HeaderRow }
++					: firstLine.FirstItemFlat == 0)
+@@ -806 +845,4 @@
+-			var lastItem = GetFlatItemIndex(lastIndexPath.Value);
++			var last = lastIndexPath.Value;
++			var lastItem = last.Row == HeaderRow
++				? GetFlatItemIndex(Uno.UI.IndexPath.FromRowSection(0, last.Section)) - 1
++				: GetFlatItemIndex(last);
+@@ -812,0 +855,4 @@
++			if (HasGroupHeaders)
++			{
++				remainingLines += ItemsControl!.NumberOfDisplayGroups - last.Section - 1;
++			}
+@@ -957,0 +1004,7 @@
++			if (HasGroupHeaders)
++			{
++				return firstVisibleItem is { } first && first.Section < ItemsControl!.NumberOfDisplayGroups
++					? GetNextLine(Backward, first)
++					: null;
++			}
++
+@@ -976 +1029,6 @@
+-			return GetFirstMaterializedLine()?.FirstItem ?? Uno.UI.IndexPath.NotFound;
++			var line = GetFirstMaterializedLine();
++			if (line?.FirstItem.Row == HeaderRow)
++			{
++				line = _materializedLines.FirstOrDefault(candidate => candidate.FirstItem.Row != HeaderRow);
++			}
++			return line?.FirstItem ?? Uno.UI.IndexPath.NotFound;
+@@ -981 +1039,6 @@
+-			return GetLastMaterializedLine()?.LastItem ?? Uno.UI.IndexPath.NotFound;
++			var line = GetLastMaterializedLine();
++			if (line?.LastItem.Row == HeaderRow)
++			{
++				line = _materializedLines.LastOrDefault(candidate => candidate.FirstItem.Row != HeaderRow);
++			}
++			return line?.LastItem ?? Uno.UI.IndexPath.NotFound;
+@@ -990,0 +1054,86 @@
++		// ItemsControl walks items only, skipping empty groups. A stack with inline
++		// headers also visits one measured line for every visible group, even empty ones.
++		private Uno.UI.IndexPath? GetNextLine(GeneratorDirection direction, Uno.UI.IndexPath? current)
++		{
++			if (!HasGroupHeaders)
++			{
++				return GetNextUnmaterializedItem(direction, current);
++			}
++
++			var next = Step(current);
++			return next is { } && next == GetAndUpdateReorderingIndex() ? Step(next) : next;
++
++			Uno.UI.IndexPath? Step(Uno.UI.IndexPath? from)
++			{
++				var owner = ItemsControl!;
++				if (direction == Forward)
++				{
++					if (from is { } previous)
++					{
++						var row = previous.Row == HeaderRow ? 0 : previous.Row + 1;
++						if (row < owner.GetDisplayGroupCount(previous.Section))
++						{
++							return Uno.UI.IndexPath.FromRowSection(row, previous.Section);
++						}
++					}
++					var section = (from?.Section ?? -1) + 1;
++					return section < owner.NumberOfDisplayGroups ? Uno.UI.IndexPath.FromRowSection(HeaderRow, section) : null;
++				}
++
++				if (from is not { } following)
++				{
++					return null;
++				}
++				if (following.Row != HeaderRow)
++				{
++					return Uno.UI.IndexPath.FromRowSection(following.Row == 0 ? HeaderRow : following.Row - 1, following.Section);
++				}
++				if (following.Section == 0)
++				{
++					return null;
++				}
++				var count = owner.GetDisplayGroupCount(following.Section - 1);
++				return Uno.UI.IndexPath.FromRowSection(count == 0 ? HeaderRow : count - 1, following.Section - 1);
++			}
++		}
++
++		private Uno.UI.IndexPath? GetGroupedLine(int index)
++		{
++			for (int section = 0; index >= 0 && section < ItemsControl!.NumberOfDisplayGroups; section++)
++			{
++				var count = ItemsControl.GetDisplayGroupCount(section);
++				if (index <= count)
++				{
++					return Uno.UI.IndexPath.FromRowSection(index == 0 ? HeaderRow : index - 1, section);
++				}
++				index -= count + 1;
++			}
++			return null;
++		}
++
++		private Line CreateHeaderLine(GeneratorDirection direction, double offset, Uno.UI.IndexPath index)
++		{
++			var owner = ItemsControl!;
++			var group = owner.GetGroupAtDisplaySection(index.Section).Group;
++			var style = owner.GetGroupStyle();
++			if (_scrappedHeaders is null || !_scrappedHeaders.Remove(index.Section, out var header))
++			{
++				header = owner.GetGroupHeaderContainer(group);
++			}
++
++			header.DataContext = group;
++			header.Content = group;
++			header.ContentTemplate = style.HeaderTemplate;
++			header.ContentTemplateSelector = style.HeaderTemplateSelector;
++			if (style.HeaderContainerStyle is { } containerStyle)
++			{
++				header.Style = containerStyle;
++			}
++			else if (header.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)
++			{
++				header.ClearValue(FrameworkElement.StyleProperty);
++			}
++			AddView(header, direction, offset, 0);
++			return new Line(-1, (header, index));
++		}
++
+@@ -994 +1143,3 @@
+-			var line = CreateLine(fillDirection, extentOffset, AvailableBreadth, nextVisibleItem);
++			var line = nextVisibleItem.Row == HeaderRow
++				? CreateHeaderLine(fillDirection, extentOffset, nextVisibleItem)
++				: CreateLine(fillDirection, extentOffset, AvailableBreadth, nextVisibleItem);
+@@ -1321,0 +1473 @@
++					.Where(line => line.FirstItem.Row != HeaderRow)
+@@ -1383 +1535,2 @@
+-			var path = Uno.UI.IndexPath.FromRowSection(index, 0);
++			var itemPath = HasGroupHeaders ? ItemsControl!.GetIndexPathFromIndex(index) : Uno.UI.IndexPath.FromRowSection(index, 0);
++			if (itemPath is not { } path) { return; }
+@@ -1408,2 +1561,2 @@
+-				adjustedOffset = index * _averageLineHeight;
+-				SetDynamicSeed(Uno.UI.IndexPath.FromRowSection(index - 1, 0), adjustedOffset);
++				adjustedOffset = (HasGroupHeaders ? index + path.Section + 1 : index) * _averageLineHeight;
++				SetDynamicSeed(HasGroupHeaders ? GetNextLine(Backward, path) : Uno.UI.IndexPath.FromRowSection(index - 1, 0), adjustedOffset);
+@@ -1413 +1566 @@
+-				while (GetLastMaterializedIndexPath() is { } lm && path > lm && GetNextUnmaterializedItem(Forward, lm) is { })
++				while (GetLastMaterializedIndexPath() is { } lm && path > lm && GetNextLine(Forward, lm) is { })
+@@ -1418 +1571 @@
+-				while (GetFirstMaterializedIndexPath() is { } lm && path < lm && GetNextUnmaterializedItem(Backward, lm) is { })
++				while (GetFirstMaterializedIndexPath() is { } lm && path < lm && GetNextLine(Backward, lm) is { })
+@@ -1459 +1612 @@
+-				if (GetLastVisibleIndexPath() == path && GetNextUnmaterializedItem(Forward, path) is null)
++				if (GetLastVisibleIndexPath() == path && GetNextLine(Forward, path) is null)
