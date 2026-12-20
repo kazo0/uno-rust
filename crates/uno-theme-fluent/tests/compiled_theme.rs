@@ -220,3 +220,64 @@ fn compiled_cache_tracks_unit_selection() {
     assert!(Dict::lookup_own(&empty, &key).is_none());
     assert!(Dict::lookup_own(&full, &key).is_some());
 }
+
+fn frames(name: &str, compiled_backend: bool) -> Vec<Vec<u8>> {
+    use std::sync::Arc;
+    use uno_element::{Control, activation};
+    use uno_host_headless::HeadlessHost;
+    use uno_styling::framework_theming::{
+        FixedSystemSettings, install_system_settings, notify_system_settings_changed,
+    };
+
+    let mut host = HeadlessHost::new(220.0, 64.0, 1.0).unwrap();
+    install_system_settings(Arc::new(FixedSystemSettings::light()));
+    let dict = if compiled_backend {
+        install_compiled(compiled::ALL)
+    } else {
+        uno_theme_fluent::install().unwrap()
+    };
+    Dict::merge(&Application::resources(), &dict).unwrap();
+    let control = activation::activate(&format!("Microsoft.UI.Xaml.Controls.{name}")).unwrap();
+    host.set_content(control.clone()).unwrap();
+    host.run_until_idle().unwrap();
+    let template = Control::template_root(&control).expect("Fluent template");
+    let mut result = vec![host.pixels()];
+    for settings in [
+        FixedSystemSettings::dark(),
+        FixedSystemSettings {
+            high_contrast: true,
+            ..FixedSystemSettings::dark()
+        },
+    ] {
+        install_system_settings(Arc::new(settings));
+        notify_system_settings_changed();
+        host.run_until_idle().unwrap();
+        assert!(Control::template_root(&control).unwrap().ptr_eq(&template));
+        result.push(host.pixels());
+    }
+    result
+}
+
+#[test]
+fn live_template_theme_flips_match_loader_pixels() {
+    for name in ["Button", "CheckBox", "ToggleSwitch", "TextBox"] {
+        let compiled = std::thread::spawn(move || frames(name, true))
+            .join()
+            .unwrap();
+        let loader = std::thread::spawn(move || frames(name, false))
+            .join()
+            .unwrap();
+        for (i, theme) in ["Light", "Dark", "HighContrast"].into_iter().enumerate() {
+            assert_eq!(compiled[i].len(), 220 * 64 * 4);
+            assert_eq!(compiled[i].len(), loader[i].len());
+            let difference = compiled[i].iter().zip(&loader[i]).position(|(a, b)| a != b);
+            assert_eq!(difference, None, "{name} {theme} first different byte");
+            if i > 0 {
+                assert!(
+                    compiled[i] != compiled[i - 1],
+                    "{name} did not change on flip to {theme}"
+                );
+            }
+        }
+    }
+}
