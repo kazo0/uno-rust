@@ -423,6 +423,36 @@ fn selected_index_selects_and_updates_the_content_presenter() {
     root.layout().expect("layout");
 }
 
+/// G2 (08-41): the selected tab's UIElement `Content` (a `TextBlock` in XAML, so the
+/// TabViewItem is its logical parent) is presented by `TabContentPresenter` on load and after a
+/// selection change (`UpdateTabContent`): it becomes the presenter's visual child and is laid out.
+#[test]
+fn selected_tab_content_is_presented() {
+    let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    let first = uno_element::TextBlock::create();
+    let second = uno_element::TextBlock::create();
+    ContentControl::set_content(&tabs[0], Value::Object(first.clone())).expect("content 1");
+    ContentControl::set_content(&tabs[1], Value::Object(second.clone())).expect("content 2");
+    let presenter = Control::get_template_child(&tab_view, "TabContentPresenter").expect("TabContentPresenter");
+    let presented = |element: &Strong<DependencyObject>| {
+        uno_element::VisualTreeHelper::get_parent(element).is_some_and(|parent| parent.ptr_eq(&presenter))
+    };
+
+    TabView::set_selected_index(&tab_view, 1).expect("SelectedIndex");
+    root.layout().expect("layout");
+    assert!(presented(&second), "the selected tab's content is in the presenter");
+    assert!(UIElement::layout_slot(&second).is_some(), "the presented content is laid out");
+
+    TabView::set_selected_index(&tab_view, 0).expect("SelectedIndex");
+    root.layout().expect("layout");
+    assert!(presented(&first), "the newly selected tab's content replaces it");
+    assert!(!presented(&second), "the previous tab's content left the presenter");
+
+    TabView::set_selected_index(&tab_view, 1).expect("SelectedIndex");
+    root.layout().expect("layout");
+    assert!(presented(&second), "reselecting presents the content again");
+}
+
 #[test]
 fn add_button_click_raises_add_tab_button_click() {
     let (root, tab_view, _tabs) = laid_out_tab_view(&["Tab 1"]);

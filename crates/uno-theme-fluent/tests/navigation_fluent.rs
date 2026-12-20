@@ -4,6 +4,9 @@
 //! The NavigationView template is the Fluent one, so these rows live here (uno-element's own
 //! suite cannot load the theme).
 //!
+//! 08-41 also ports Given_NavigationView `When_SelectedItem_Set_Before_Load_And_Theme_Changed`
+//! (A11Y-02, G4): the pane toggle button's AnimatedIcon foreground follows `RequestedTheme`.
+//!
 //! 08-41 (CTRL-03, G2) adds the left-compact rendering rows: the RootSplitView follows the
 //! display mode (`UpdateVisualStateForDisplayModeGroup`), the selected item shows its selection
 //! indicator (`AnimateSelectionChanged`), and the pane background is the acrylic
@@ -14,11 +17,15 @@
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.cs
 
 mod support;
 
 use uno_base::Strong;
-use uno_element::navigation::{NavigationView, NavigationViewItem, PANE_DISPLAY_MODE_LEFT};
+use uno_element::navigation::{
+    BACK_BUTTON_VISIBLE_COLLAPSED, NavigationView, NavigationViewItem, PANE_DISPLAY_MODE_LEFT,
+    PANE_DISPLAY_MODE_LEFT_MINIMAL,
+};
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{ContentControl, FocusManager, FocusState, ItemCollection, UIElement, VisualTreeHelper};
 use uno_host::input_event::{InputEvent, InputKind};
@@ -26,7 +33,9 @@ use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SPLITVIEW_PANEBACKGROUND,
-    PROP_UIELEMENT_OPACITY, TYPE_ACRYLICBRUSH, TYPE_SCROLLVIEWER,
+    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_ICONELEMENT_FOREGROUND, PROP_NAVIGATIONVIEW_SELECTEDITEM, PROP_UIELEMENT_OPACITY, TYPE_ACRYLICBRUSH,
+    TYPE_ANIMATEDICON, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
 
@@ -253,3 +262,70 @@ fn top_in(element: &Strong<DependencyObject>, ancestor: &Strong<DependencyObject
     let ancestor_to_root = UIElement::transform_to_visual(ancestor, None);
     to_root.offset_y - ancestor_to_root.offset_y
 }
+
+/// The `SolidColorBrush` colour of `element.property`, if it holds one.
+fn brush_color(element: &DependencyObject, property: u32) -> Option<uno_types::Color> {
+    match element.get_value(PropertyIndex(property)) {
+        Value::Object(brush) => uno_props::SolidColorBrush::color(&brush),
+        _ => None,
+    }
+}
+
+/// Ported from Given_NavigationView `When_SelectedItem_Set_Before_Load_And_Theme_Changed`: a
+/// LeftMinimal NavigationView whose `SelectedItem` is set before it loads, then opened, re-themes
+/// its pane toggle button's AnimatedIcon when `RequestedTheme` goes Light -> Dark.
+#[test]
+fn when_selected_item_set_before_load_and_theme_changed() {
+    support::install_fluent();
+    let nav = NavigationView::create();
+    let menu = NavigationView::menu_items(&nav).expect("MenuItems");
+    let mut items = Vec::new();
+    for name in ["Item 1", "Item 2", "Item 3"] {
+        let item = NavigationViewItem::create();
+        ContentControl::set_content(&item, Value::Str(name.into())).expect("Content");
+        ItemCollection::append(&menu, Value::Object(item.clone()));
+        items.push(item);
+    }
+    NavigationView::set_pane_display_mode(&nav, PANE_DISPLAY_MODE_LEFT_MINIMAL).expect("PaneDisplayMode");
+    NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("IsBackButtonVisible");
+    nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Object(items[1].clone())).expect("SelectedItem");
+
+    let host_grid = uno_element::Grid::create();
+    host_grid.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MINWIDTH), Value::F64(20.0)).expect("MinWidth");
+    host_grid.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MINHEIGHT), Value::F64(20.0)).expect("MinHeight");
+    let mut host = HeadlessHost::new(1024.0, 720.0, 1.0).expect("host");
+    host.set_content(host_grid.clone()).expect("content");
+    host.run_until_idle().expect("host grid loads");
+    let children = uno_element::Panel::children(&host_grid).expect("Children");
+    uno_element::UIElementCollection::append(&children, Value::Object(nav.clone())).expect("append");
+    host.run_until_idle().expect("NavigationView loads");
+
+    NavigationView::set_is_pane_open(&nav, true).expect("IsPaneOpen");
+    host.run_until_idle().expect("idle");
+
+    let toggle = descendant_named(&nav, "TogglePaneButton").pop().expect("TogglePaneButton");
+    let icon = descendant_named(&toggle, "Icon")
+        .into_iter()
+        .find(|element| element.type_index() == TypeIndex(TYPE_ANIMATEDICON))
+        .expect("the toggle's AnimatedIcon");
+
+    nav.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), Value::Enum(ELEMENT_THEME_LIGHT)).expect("Light");
+    host.run_until_idle().expect("idle");
+    let light = brush_color(&icon, PROP_ICONELEMENT_FOREGROUND).expect("Foreground is a SolidColorBrush");
+    assert!(luminance(light) < 0.5, "Light theme icon is dark, got {light:?}");
+
+    nav.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), Value::Enum(ELEMENT_THEME_DARK)).expect("Dark");
+    host.run_until_idle().expect("idle");
+    let dark = brush_color(&icon, PROP_ICONELEMENT_FOREGROUND).expect("Foreground is a SolidColorBrush");
+    assert_eq!((dark.r, dark.g, dark.b, dark.a), (255, 255, 255, 255), "Colors.White");
+    assert!(luminance(dark) > 0.5, "Dark theme icon is light");
+}
+
+/// `ColorAssert.IsDark`/`IsLight`'s relative luminance.
+fn luminance(color: uno_types::Color) -> f64 {
+    (0.299 * f64::from(color.r) + 0.587 * f64::from(color.g) + 0.114 * f64::from(color.b)) / 255.0
+}
+
+/// `ElementTheme.Light` / `ElementTheme.Dark`.
+const ELEMENT_THEME_LIGHT: i64 = 1;
+const ELEMENT_THEME_DARK: i64 = 2;
