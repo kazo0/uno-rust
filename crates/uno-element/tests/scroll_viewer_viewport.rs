@@ -1356,6 +1356,82 @@ fn when_padded_element_in_scroll_viewer_then_transform_to_visual() {
     }
 }
 
+/// Given_UIElement.TransformToVisual.When_PaddedElementBiggerThanParentScrollViewer_Then_TransformToVisual.
+/// The Skia rows allow Center and Right/Bottom only on a scrollable axis.
+#[test]
+fn when_padded_element_bigger_than_parent_scroll_viewer_then_transform_to_visual() {
+    use uno_meta::tables::{
+        PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+        PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+    };
+
+    let axes = [(0, false), (3, false), (0, true), (1, true), (2, true), (3, true)];
+    let uniform = |v| Thickness { left: v, top: v, right: v, bottom: v };
+    let brush = |color| Value::Object(uno_props::SolidColorBrush::from_string(color).unwrap());
+    for (h, horizontal) in axes {
+        for (v, vertical) in axes {
+            for (border, margin) in [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)] {
+                let sut = Border::create();
+                align(&sut, h, v);
+                set_f64(&sut, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+                set_f64(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, 300.0);
+                support::set_thickness(&sut, PROP_FRAMEWORKELEMENT_MARGIN, uniform(margin));
+                support::set_thickness(&sut, PROP_BORDER_BORDERTHICKNESS, uniform(border));
+                set(&sut, PROP_BORDER_BORDERBRUSH, brush("#FFFF0000"));
+                set(&sut, PROP_BORDER_BACKGROUND, brush("#FFFFC0CB"));
+
+                let sv = scroll_viewer(200.0, 200.0, &sut);
+                // Auto / Disabled visibility and Enabled / Disabled scroll mode.
+                set_enum(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, horizontal.into());
+                set_enum(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, horizontal.into());
+                set_enum(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, vertical.into());
+                set_enum(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, vertical.into());
+                let outer = Border::create();
+                set_f64(&outer, PROP_FRAMEWORKELEMENT_WIDTH, 204.0);
+                set_f64(&outer, PROP_FRAMEWORKELEMENT_HEIGHT, 204.0);
+                support::set_thickness(&outer, PROP_BORDER_BORDERTHICKNESS, uniform(2.0));
+                set(&outer, PROP_BORDER_BORDERBRUSH, brush("#FF0000FF"));
+                Border::set_child(&outer, Some(&sv)).unwrap();
+                let root = load(&outer);
+
+                let width = ScrollViewer::scrollable_width(&sv);
+                let height = ScrollViewer::scrollable_height(&sv);
+                let mut offsets = vec![(0.0, 0.0)];
+                if horizontal {
+                    assert!(width > 0.0);
+                    offsets.extend([(width / 2.0, 0.0), (width, 0.0)]);
+                }
+                if vertical {
+                    assert!(height > 0.0);
+                    offsets.extend([(0.0, height / 2.0), (0.0, height)]);
+                }
+                if horizontal && vertical {
+                    offsets.extend([(width / 2.0, height / 2.0), (width, height)]);
+                }
+                for (x, y) in offsets {
+                    ScrollViewer::change_view_with_animation(&sv, Some(x), Some(y), None, true).unwrap();
+                    root.layout().expect("layout after ChangeView");
+                    let m = UIElement::transform_to_visual(&sut, Some(&sv));
+                    // TransformBounds of (0, 0, 300, 300) under the affine matrix.
+                    let actual = [
+                        m.offset_x + 300.0 * (m.m11.min(0.0) + m.m21.min(0.0)),
+                        m.offset_y + 300.0 * (m.m12.min(0.0) + m.m22.min(0.0)),
+                        300.0 * (m.m11.abs() + m.m21.abs()),
+                        300.0 * (m.m12.abs() + m.m22.abs()),
+                    ];
+                    let expected = [margin - x, margin - y, 300.0, 300.0];
+                    assert!(
+                        actual.iter().zip(expected).all(|(a, e)| (a - e).abs() <= 1.0),
+                        "align=({h},{v}) scroll=({horizontal},{vertical}) border={border} margin={margin} \
+                         offset=({x},{y}): {actual:?} != {expected:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The triple-nesting scene: outer > middle > inner > item, each ScrollViewer with 20 px Padding.
 fn triple_scene() -> (
     support::TestRoot,

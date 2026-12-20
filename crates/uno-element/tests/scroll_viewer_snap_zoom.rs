@@ -185,6 +185,54 @@ fn snap_changed() -> u32 {
     SNAP_CHANGED.with(Cell::get)
 }
 
+fn horizontal_stack(width: f64, height: f64, margins: [[f64; 4]; 3]) -> (support::TestRoot, Strong<DependencyObject>) {
+    let grid = uno_element::Grid::create();
+    size(&grid, 500.0, 500.0);
+    let panel = StackPanel::create();
+    support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, HORIZONTAL);
+    support::set_thickness(
+        &panel,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness { left: 29.0, top: 29.0, right: 29.0, bottom: 29.0 },
+    );
+    for ([left, top, right, bottom], color) in margins.into_iter().zip(["#FFFF0000", "#FF008000", "#FF0000FF"]) {
+        let child = border(width, height);
+        support::set_thickness(&child, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left, top, right, bottom });
+        let ellipse = uno_element::Ellipse::create();
+        set(
+            &ellipse,
+            uno_meta::tables::PROP_SHAPE_FILL,
+            Value::Object(uno_props::SolidColorBrush::from_string(color).unwrap()),
+        );
+        Border::set_child(&child, Some(&ellipse)).unwrap();
+        support::append_child(&panel, &child);
+    }
+    support::append_child(&grid, &panel);
+    (load(&grid), panel)
+}
+
+/// Given_StackPanel.When_Big_Elements_Horizontal_SnapPoints.
+#[test]
+fn when_big_elements_horizontal_snap_points() {
+    let (_root, panel) =
+        horizontal_stack(400.0, 300.0, [[1.0, 2.0, 3.0, 4.0], [10.0, 20.0, 30.0, 40.0], [100.0, 200.0, 300.0, 400.0]]);
+    let points = |alignment| StackPanel::get_irregular_snap_points(&panel, HORIZONTAL, alignment);
+    assert_eq!(points(NEAR), [0.0, 433.0, 873.0]);
+    assert_eq!(points(FAR), [433.0, 873.0, 1673.0]);
+    assert_eq!(points(CENTER), [231.0, 653.0, 1273.0]);
+}
+
+/// Given_StackPanel.When_Small_Elements_Horizontal_SnapPoints.
+#[test]
+fn when_small_elements_horizontal_snap_points() {
+    let (_root, panel) =
+        horizontal_stack(40.0, 30.0, [[1.0, 2.0, 3.0, 4.0], [9.0, 11.0, 13.0, 15.0], [10.0, 20.0, 30.0, 40.0]]);
+    let points = |alignment| StackPanel::get_irregular_snap_points(&panel, HORIZONTAL, alignment);
+    assert_eq!(points(NEAR), [0.0, 73.0, 135.0]);
+    assert_eq!(points(FAR), [73.0, 135.0, 215.0]);
+    assert_eq!(points(CENTER), [51.0, 104.0, 175.0]);
+}
+
 /// `Given_StackPanel.When_No_Children_SnapPoints`.
 #[test]
 fn when_no_children_snap_points() {

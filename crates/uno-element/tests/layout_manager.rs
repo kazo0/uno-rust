@@ -828,6 +828,46 @@ fn when_layout_updated() {
     assert_eq!(sut_update_5, 1, "sut-5");
 }
 
+/// Given_FrameworkElement_Layouting.When_LayoutUpdated_Not_In_Visual_Tree.
+#[test]
+fn when_layout_updated_not_in_visual_tree() {
+    use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH};
+
+    thread_local! {
+        static CALLS: RefCell<Vec<(usize, bool)>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn record(ctx: *mut c_void, _owner: &DependencyObject, args: &mut RoutedEventArgs) {
+        // The direct-event ABI always supplies the subscription owner and an envelope.
+        // LayoutUpdated carries neither an event source nor an event-specific payload.
+        let empty = args.original_source().is_none() && args.size_changed().is_none() && args.take_payload().is_none();
+        CALLS.with(|calls| calls.borrow_mut().push((ctx as usize, empty)));
+    }
+
+    let button = uno_element::Button::create();
+    let border = uno_element::Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(uno_props::SolidColorBrush::from_string("#FFFF0000").unwrap()),
+        )
+        .unwrap();
+    CALLS.with(|calls| calls.borrow_mut().clear());
+    for (owner, id) in [(&button, 1), (&button, 2), (&border, 3), (&border, 4)] {
+        UIElement::add_handler(owner, FrameworkElement::LAYOUT_UPDATED, record, id as *mut c_void, None, false);
+    }
+    let root = support::TestRoot::new(WINDOW, 1.0);
+    root.set_content(&border);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(button.parent().is_none());
+    let calls = CALLS.with(|calls| calls.take());
+    assert!(calls.iter().all(|&(_, empty)| empty), "unexpected LayoutUpdated data: {calls:?}");
+    let order: Vec<_> = calls.iter().map(|&(id, _)| id).collect();
+    assert!(order == [1, 2, 3, 4] || order == [3, 4, 1, 2], "handler order: {order:?}");
+}
+
 extern "C" fn noop_layout_updated(
     _ctx: *mut c_void,
     _sender: &DependencyObject,

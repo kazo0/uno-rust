@@ -403,6 +403,120 @@ fn scroll_content_presenter_not_hit_outside_bounds() {
     assert!(inside[0].ptr_eq(&presenter), "empty viewport space hits the presenter");
 }
 
+/// Given_Border.When_Border_CornerRadius_HitTesting (Skia). A child can receive a press
+/// through the inner curve, but the outer curve clips the entire subtree.
+#[test]
+fn when_border_corner_radius_hit_testing() {
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use uno_element::{EventIndex, RoutedEventArgs, window_input};
+    use uno_host::input_event::{
+        InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
+        UNO_INPUT_FLAG_PRIMARY,
+    };
+    use uno_meta::tables::{
+        EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS, PROP_BORDER_CORNERRADIUS,
+    };
+    use uno_types::CornerRadius;
+
+    const BORDER: usize = 0;
+    const RECTANGLE: usize = 1;
+    const GRID: usize = 2;
+    thread_local! {
+        static PRESSES: Cell<[usize; 3]> = const { Cell::new([0; 3]) };
+    }
+    extern "C" fn pressed(ctx: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        let index = ctx as usize;
+        let mut counts = PRESSES.get();
+        counts[index] += 1;
+        PRESSES.set(counts);
+        if index != GRID {
+            args.set_handled(true);
+        }
+    }
+    let listen = |element: &Strong<DependencyObject>, index: usize| {
+        UIElement::add_handler(
+            element,
+            EventIndex(EVENT_UIELEMENT_POINTERPRESSED),
+            pressed,
+            index as *mut c_void,
+            None,
+            false,
+        );
+    };
+
+    for (child, background) in [(true, true), (false, true), (false, false)] {
+        PRESSES.set([0; 3]);
+        let root = window(150.0, 150.0);
+        let grid = Grid::create();
+        if background {
+            set_brush(&grid, PROP_PANEL_BACKGROUND, &SolidColorBrush::from_string("#00000000").unwrap());
+        }
+        listen(&grid, GRID);
+        let border = Border::create();
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 150.0);
+        support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 150.0);
+        support::set_thickness(&border, PROP_BORDER_BORDERTHICKNESS, margin(20.0));
+        border
+            .set_value(
+                PropertyIndex(PROP_BORDER_CORNERRADIUS),
+                Value::Struct(StructValue::CornerRadius(CornerRadius {
+                    top_left: 50.0,
+                    top_right: 50.0,
+                    bottom_left: 50.0,
+                    bottom_right: 50.0,
+                })),
+            )
+            .unwrap();
+        set_brush(&border, PROP_BORDER_BORDERBRUSH, &SolidColorBrush::from_string("#FFFF0000").unwrap());
+        listen(&border, BORDER);
+        if child {
+            let rectangle = Rectangle::create();
+            support::set_f64(&rectangle, PROP_FRAMEWORKELEMENT_WIDTH, 150.0);
+            support::set_f64(&rectangle, PROP_FRAMEWORKELEMENT_HEIGHT, 150.0);
+            set_brush(&rectangle, PROP_SHAPE_FILL, &SolidColorBrush::from_string("#FF008000").unwrap());
+            listen(&rectangle, RECTANGLE);
+            Border::set_child(&border, Some(&rectangle)).unwrap();
+        }
+        support::append_child(&grid, &border);
+        root.set_content(&grid);
+        root.layout().unwrap();
+
+        let mut expected = [0; 3];
+        assert_eq!(PRESSES.get(), expected);
+        let outside = background.then_some(GRID);
+        let inner_curve = Some(if child { RECTANGLE } else { BORDER });
+        let inside = if child { Some(RECTANGLE) } else { outside };
+        let mut time = 0;
+        for (target, points) in [
+            (
+                outside,
+                &[(12, 11), (7, 21), (7, 127), (19, 138), (9, 143), (125, 144), (140, 134), (145, 27), (134, 13)][..],
+            ),
+            (Some(BORDER), &[(140, 77), (122, 135), (74, 143), (19, 125), (10, 80), (24, 18)]),
+            (inner_curve, &[(24, 25), (21, 125), (122, 126), (121, 22), (29, 123), (118, 123), (117, 29), (27, 33)]),
+            (inside, &[(35, 39), (33, 112), (73, 126), (113, 119), (127, 73), (116, 37), (74, 26), (33, 35)]),
+        ] {
+            for &(x, y) in points {
+                let host = absolute_point(&grid, x.into(), y.into());
+                for kind in [InputKind::PointerMove, InputKind::PointerDown, InputKind::PointerUp] {
+                    time += 1_000_000;
+                    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+                    if kind == InputKind::PointerDown {
+                        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+                    }
+                    let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, host.x, host.y, time);
+                    window_input(&root.content_root(), &event.with_flags(flags)).unwrap();
+                }
+                if let Some(index) = target {
+                    expected[index] += 1;
+                }
+                assert_eq!(PRESSES.get(), expected, "({x}, {y}), child={child}, background={background}");
+            }
+        }
+    }
+}
+
 /// Canvas.ZIndex raises the earlier sibling above the later one (GetChildrenInRenderOrder).
 #[test]
 fn z_index_raises_earlier_sibling() {
