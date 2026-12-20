@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 21/51 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10)
+**Plans**: 24/51 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10)
 **UI hint**: yes
 
 Plans:
@@ -541,9 +541,9 @@ Plans:
 **Gap closure** *(from 08-VERIFICATION.md; gap waves GW1..GW9, each blocked on the previous)*
 
 GW1:
-- [ ] 08-22: Fluent default text 14px (TextFormatting::CreateDefault) and template-scope StaticResource (G1; CTRL-02, A11Y-02)
-- [ ] 08-23: Realize x:DeferLoadStrategy/x:Load template parts from GetTemplateChild and visual states (G1; CTRL-02)
-- [ ] 08-25: AcrylicBrush and the Skia acrylic material, in scope by owner decision (G3; CTRL-03)
+- [x] 08-22: Fluent default text 14px (TextFormatting::CreateDefault) and template-scope StaticResource (G1; CTRL-02, A11Y-02)
+- [x] 08-23: Realize x:DeferLoadStrategy/x:Load template parts from GetTemplateChild and visual states (G1; CTRL-02)
+- [x] 08-25: AcrylicBrush and the Skia acrylic material, in scope by owner decision (G3; CTRL-03)
 
 GW2:
 - [ ] 08-24: Synthetic hover drives ButtonBase PointerOver; 2 Given_InputManager rows (G3; CTRL-02, A11Y-02)
@@ -680,6 +680,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 21/21 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 24/51 | In Progress | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
