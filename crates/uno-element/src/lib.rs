@@ -110,6 +110,7 @@ pub mod radio_menu_flyout_item_automation_peer;
 pub mod range;
 pub mod rectangle_geometry;
 pub mod relative_panel;
+pub mod render_target_bitmap;
 pub mod repeater;
 pub mod routed_event;
 pub mod routed_event_args;
@@ -305,6 +306,7 @@ pub use observable_vector::{CollectionChange, CollectionError, ObservableVector,
 pub use panel::Panel;
 pub use popup::Popup;
 pub use relative_panel::RelativePanel;
+pub use render_target_bitmap::RenderTargetBitmap;
 pub use routed_event::{EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 pub use rp_graph::{RPGraph, RelativePanelError};
 pub use rp_node::RPNode;

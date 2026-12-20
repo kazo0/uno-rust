@@ -189,6 +189,28 @@ impl Compositor {
         size_px: (u32, u32),
         scale: f32,
     ) -> FrameSnapshot {
+        self.snapshot(root, factory, size_px, scale, false)
+    }
+
+    /// RenderTargetBitmap draws in the root's local coordinates. It must not consume
+    /// damage or replace the window's last committed bounds with offscreen bounds.
+    pub fn snapshot_subtree(
+        &self,
+        root: &Visual,
+        factory: &dyn DrawingFactory,
+        size_px: (u32, u32),
+    ) -> FrameSnapshot {
+        self.snapshot(root, factory, size_px, 1.0, true)
+    }
+
+    fn snapshot(
+        &self,
+        root: &Visual,
+        factory: &dyn DrawingFactory,
+        size_px: (u32, u32),
+        scale: f32,
+        offscreen: bool,
+    ) -> FrameSnapshot {
         let mut items = Vec::new();
         let mut nodes: Vec<NodeInfo> = Vec::new();
         let mut stack = vec![FrameAction::Enter {
@@ -214,7 +236,7 @@ impl Compositor {
                     if !object.kind.is_visual() {
                         continue;
                     }
-                    let state = read_visual_state(&object);
+                    let state = read_visual_state(&object, offscreen && parent.is_none());
                     let node_index = nodes.len();
                     let world = mat_mul(&state.local, &parent_world);
                     let suppressed = parent_suppressed || state.suppressed;
@@ -271,30 +293,27 @@ impl Compositor {
                     let mut record_for_snapshot: Option<Arc<dyn RenderRecord>> = None;
                     if !suppressed {
                         let needs_record = !state.recorded || state.dirty_content;
-                        if needs_record {
-                            let own = self.record_own_content(&object, &state, factory);
-                            let stored = own.clone();
-                            let old = {
-                                let mut data = object.data.borrow_mut();
-                                match &mut *data {
-                                    KindData::Visual(visual) => {
-                                        visual.recorded = true;
-                                        visual.dirty_content = false;
-                                        std::mem::replace(&mut visual.record, stored)
-                                    }
-                                    _ => None,
-                                }
-                            };
-                            drop(old);
-                            record_for_snapshot = own;
+                        record_for_snapshot = if needs_record {
+                            self.record_own_content(&object, &state, factory)
                         } else {
-                            record_for_snapshot = state.cached_record;
-                        }
-                        let mut data = object.data.borrow_mut();
-                        if let KindData::Visual(visual) = &mut *data {
+                            state.cached_record
+                        };
+                        if !offscreen {
+                            let mut data = object.data.borrow_mut();
+                            let KindData::Visual(visual) = &mut *data else {
+                                unreachable!("a visual object always carries visual data");
+                            };
+                            let old = if needs_record {
+                                visual.recorded = true;
+                                std::mem::replace(&mut visual.record, record_for_snapshot.clone())
+                            } else {
+                                None
+                            };
                             visual.dirty_content = false;
                             visual.dirty_transform = false;
                             visual.has_committed = true;
+                            drop(data);
+                            drop(old);
                         }
                     }
 
@@ -384,6 +403,10 @@ impl Compositor {
                     });
                 }
             }
+        }
+
+        if offscreen {
+            return FrameSnapshot { items, damage: Vec::new(), size_px, scale };
         }
 
         // Pass B: bottom-up. Union subtree bounds into parents and accumulate damage from the
@@ -608,14 +631,18 @@ struct VisualState {
     dirty_content: bool,
 }
 
-fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
+fn read_visual_state(object: &Strong<CompositionObject>, capture_root: bool) -> VisualState {
     let data = object.data.borrow();
     let KindData::Visual(visual) = &*data else {
         unreachable!("a visual object always carries visual data");
     };
     VisualState {
         suppressed: !visual.is_visible || visual.opacity <= 0.0,
-        local: local_matrix(visual),
+        local: if capture_root {
+            crate::visual::visual_transform(visual)
+        } else {
+            local_matrix(visual)
+        },
         opacity: visual.opacity,
         size: visual.size,
         children: visual.children.clone(),
@@ -625,7 +652,7 @@ fn read_visual_state(object: &Strong<CompositionObject>) -> VisualState {
         view_box: visual.view_box.clone(),
         shapes: visual.shapes.clone(),
         clip: visual.clip.clone(),
-        layout_clip: visual.layout_clip,
+        layout_clip: if capture_root { None } else { visual.layout_clip },
         children_clip: visual.children_clip.clone(),
         recorded: visual.recorded,
         dirty_content: visual.dirty_content,
