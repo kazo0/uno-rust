@@ -262,3 +262,46 @@ fn when_slider_tooltip_opens_after_dynamic_theme_switch_foreground_matches_theme
     assert!(text > 200, "the TextBlock inherits the light foreground: {text}");
     uno_element::ToolTip::set_is_open(&tooltip, false).expect("close");
 }
+
+/// The Fluent Slider template's thumbs use `{StaticResource SliderThumbStyle}`, defined in the
+/// template root Grid's `Resources` (Slider_themeresources.xaml). The template-scope lookup
+/// finds it, so the thumb gets that style's template (the `-2` margin outer Border with
+/// `SliderThumbCornerRadius` 10 around the `SliderInnerThumb` Ellipse) and BorderThickness 1,
+/// not the generic Thumb style.
+#[test]
+fn fluent_slider_thumb_uses_slider_thumb_style() {
+    use uno_meta::tables::{PROP_BORDER_CORNERRADIUS, PROP_CONTROL_BORDERTHICKNESS};
+    use uno_props::StructValue;
+    use uno_types::{CornerRadius, Thickness};
+    let _ = uno_xaml::take_deferred_errors();
+    let window = Window::new(400.0, 400.0);
+    let slider = Slider::create();
+    slider.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    window.load(&host(&slider, None, None));
+    let unresolved: Vec<String> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .filter(|error| error.contains("SliderThumbStyle"))
+        .collect();
+    assert!(unresolved.is_empty(), "SliderThumbStyle resolves: {unresolved:?}");
+
+    let thumb = part(&slider, "HorizontalThumb");
+    assert!(matches!(thumb.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)), Value::Object(_)), "Style set");
+    assert_eq!(
+        thumb.get_value(PropertyIndex(PROP_CONTROL_BORDERTHICKNESS)),
+        Value::Struct(StructValue::Thickness(Thickness { left: 1.0, top: 1.0, right: 1.0, bottom: 1.0 })),
+        "SliderThumbStyle BorderThickness"
+    );
+    assert!(Control::get_template_child(&thumb, "SliderInnerThumb").is_some(), "SliderThumbStyle template");
+    let outer = Control::template_root(&thumb).expect("thumb template root");
+    assert_eq!(
+        outer.get_value(PropertyIndex(PROP_BORDER_CORNERRADIUS)),
+        Value::Struct(StructValue::CornerRadius(CornerRadius {
+            top_left: 10.0,
+            top_right: 10.0,
+            bottom_right: 10.0,
+            bottom_left: 10.0
+        })),
+        "SliderThumbCornerRadius"
+    );
+}
