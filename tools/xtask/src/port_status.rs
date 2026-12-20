@@ -187,7 +187,8 @@ fn write_porting_json(root: &Path, report: &CheckReport) -> Result<(), String> {
 fn parse_header(text: &str) -> Option<Header> {
     let mut h = Header::default();
     let mut seen = false;
-    for line in text.lines() {
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
         let Some(rest) = line.trim_start().strip_prefix("//!") else {
             continue;
         };
@@ -196,8 +197,19 @@ fn parse_header(text: &str) -> Option<Header> {
             seen = true;
         } else if seen
             && rest.starts_with("  ")
-            && let Some(r) = parse_source_ref(t)
+            && let Some(mut r) = parse_source_ref(t)
         {
+            // A long source note can wrap onto a more deeply indented doc line.
+            if let Some((_, note)) = r.path.rsplit_once(" (")
+                && !note.contains(')')
+                && let Some(end) = lines
+                    .peek()
+                    .and_then(|l| l.trim_start().strip_prefix("//!     "))
+                && end.trim_end().ends_with(')')
+            {
+                r.path.push(' ');
+                r.path.push_str(end.trim());
+            }
             h.port_of.push(r);
         } else if let Some(list) = t.strip_prefix("Implements:") {
             h.implements = list
@@ -861,6 +873,25 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
     Ok(report)
 }
 
+/// Alternate spelling for a Port of citation: path[:line[-line]] [(note)].
+fn annotated_source_path(citation: &str) -> Option<&str> {
+    let mut path = citation;
+    if let Some((base, note)) = citation.strip_suffix(')').and_then(|s| s.rsplit_once(" ("))
+        && !note.trim().is_empty()
+        && !note.contains(['(', ')'])
+    {
+        path = base;
+    }
+    if let Some((base, range)) = path.rsplit_once(':') {
+        let (start, end) = range.split_once('-').unwrap_or((range, range));
+        let is_line = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        if is_line(start) && is_line(end) {
+            path = base;
+        }
+    }
+    (!path.is_empty() && path != citation).then_some(path)
+}
+
 fn run_capture(root: &Path, winui: Option<PathBuf>, uno: Option<PathBuf>) -> Result<(), String> {
     let files = ported_files(root)?;
     let winui_dir = winui.unwrap_or_else(|| PathBuf::from(DEFAULT_WINUI_REPO));
@@ -875,7 +906,13 @@ fn run_capture(root: &Path, winui: Option<PathBuf>, uno: Option<PathBuf>) -> Res
 
     // Pitfall 1: every cited path must exist at the cited commit, never the working tree.
     for f in &files {
-        for r in f.header.port_of.iter().chain(&f.header.tests) {
+        let sources = f
+            .header
+            .port_of
+            .iter()
+            .map(|r| (r, annotated_source_path(&r.path)));
+        let tests = f.header.tests.iter().map(|r| (r, None));
+        for (r, alternate) in sources.chain(tests) {
             let dir = dir_for(&r.repo)?;
             let spec = format!("{}:{}", r.sha, r.path);
             let ok = Command::new("git")
@@ -885,6 +922,13 @@ fn run_capture(root: &Path, winui: Option<PathBuf>, uno: Option<PathBuf>) -> Res
                 .output()
                 .map_err(|e| format!("cannot run git: {e}"))?;
             if !ok.status.success() {
+                // Prefer the literal path, including any spaces or parentheses.
+                if let Some(path) = alternate
+                    && git_output(dir, &["cat-file", "-t", &format!("{}:{path}", r.sha)])
+                        .is_ok_and(|kind| kind.trim() == "blob")
+                {
+                    continue;
+                }
                 return Err(format!(
                     "{}: {}@{} {} does not exist at that commit in {}",
                     f.rel,
@@ -1672,6 +1716,62 @@ public class Given_Foo
                 ("When_B".to_string(), "undecided".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn capture_accepts_source_annotations_and_literal_paths() {
+        let root = fixture("source-notes", &[("crates/demo/Cargo.toml", CRATE_TOML)]);
+        let repo = root.join("upstream");
+        let sha = git_repo(
+            &repo,
+            &[
+                ("src/ValueBuffer.cpp", "// x\n"),
+                ("src/My File (v2).cpp", "// x\n"),
+                ("src/File (literal)", "// x\n"),
+            ],
+        );
+        let header = format!(
+            concat!(
+                "//! Port of:\n",
+                "//!   winui@{sha} src/ValueBuffer.cpp (RepackageValue_String)\n",
+                "//!   winui@{sha} src/ValueBuffer.cpp (SomeMethod,\n",
+                "//!     another method)\n",
+                "//!   winui@{sha} src/ValueBuffer.cpp:18 (hover time)\n",
+                "//!   winui@{sha} src/My File (v2).cpp:46-72\n",
+                "//!   winui@{sha} src/File (literal)\n",
+            ),
+            sha = sha
+        );
+        fs::write(root.join("crates/demo/lib.rs"), header).unwrap();
+        run_capture(&root, Some(repo), None).unwrap();
+    }
+
+    #[test]
+    fn capture_rejects_invalid_annotated_citations() {
+        let root = fixture("invalid-notes", &[("crates/demo/Cargo.toml", CRATE_TOML)]);
+        let repo = root.join("upstream");
+        let sha = git_repo(&repo, &[("src/Foo.cs", "// x\n")]);
+        for citation in [
+            format!("  uno@{sha} src/Missing.cs:18 (method)"),
+            format!("  uno@{sha} src/Foo.cs (missing).cs"),
+            format!("  uno@{sha} src/Foo.cs (unclosed"),
+            format!("  uno@{sha} src/Foo.cs:18-bad (method)"),
+            format!("  other@{sha} src/Foo.cs (method)"),
+            "  uno@deadbeef src/Foo.cs (method)".into(),
+            format!("Tests: uno@{sha} src/Foo.cs (method)"),
+        ] {
+            fs::write(
+                root.join("crates/demo/lib.rs"),
+                format!("//! Port of:\n//! {citation}\n"),
+            )
+            .unwrap();
+            let err = run_capture(&root, None, Some(repo.clone())).unwrap_err();
+            let expected = citation.trim_start_matches("Tests:").trim();
+            assert!(
+                err.contains(expected) || err == "unknown repo `other`",
+                "{err}"
+            );
+        }
     }
 
     #[test]
