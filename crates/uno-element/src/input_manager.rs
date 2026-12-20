@@ -58,6 +58,56 @@ pub(crate) struct RootInputState {
     pub(crate) composition: crate::text_input::CompositionState,
     /// The root's managed direct manipulations (plan 07-13, Uno `InputManager.PointerManager`).
     pub(crate) direct_manipulations: crate::direct_manipulation::DirectManipulationCollection,
+    /// The last pointer update/down/up message, replayed as an update after a scroll moved
+    /// content under a resting pointer (WinUI `m_previousPointerPoint`, InputSiteAdapter.h:65).
+    previous_pointer_update: Option<OwnedInputEvent>,
+    /// `CCoreServices::m_replayPointerUpdateAfterTick` (xcpcore.cpp:1020).
+    replay_pointer_update_after_tick: bool,
+    /// `CCoreServices::m_lastPointerReplayTime`, on the host's frame clock.
+    last_pointer_replay_ns: Option<u64>,
+}
+
+/// `MIN_POINTER_REPLAY_PERIOD_IN_MS` (xcpcore.cpp:108): replays are at least 500 ms apart.
+const MIN_POINTER_REPLAY_PERIOD_NS: u64 = 500_000_000;
+
+/// `CCoreServices::RequestReplayPreviousPointerUpdate` (xcpcore.cpp:1017-1025): replay the last
+/// pointer message after the current tick, so the over state follows content that moved under
+/// a resting pointer (`CScrollViewer::OnContentOffsetChanged`, ScrollViewer.cpp:68-70).
+pub(crate) fn request_replay_previous_pointer_update(state: &std::cell::RefCell<RootInputState>) {
+    state.borrow_mut().replay_pointer_update_after_tick = true;
+}
+
+/// The end-of-tick replay (`CCoreServices::Tick`, xcpcore.cpp:6567-6585, then
+/// `CJupiterWindow::ReplayPointerUpdate`): the previous pointer message is processed again as a
+/// pointer update at its position, throttled to one replay per 500 ms; a throttled request
+/// stays pending and asks for another frame. Returns whether another frame is needed.
+///
+/// Only a pointer the root still tracks and that is not pressed is replayed (a released touch
+/// contact has no state left; a pressed contact belongs to its capture or manipulation).
+pub(crate) fn replay_previous_pointer_update_after_tick(root: &ContentRoot, now_ns: u64) -> bool {
+    let replay = {
+        let mut state = root.input_state().borrow_mut();
+        if !state.replay_pointer_update_after_tick {
+            return false;
+        }
+        if state.dispatching
+            || state.last_pointer_replay_ns.is_some_and(|last| now_ns.saturating_sub(last) < MIN_POINTER_REPLAY_PERIOD_NS)
+        {
+            return true;
+        }
+        state.replay_pointer_update_after_tick = false;
+        state.last_pointer_replay_ns = Some(now_ns);
+        let Some(previous) = state.previous_pointer_update.as_ref() else { return false };
+        if !state.pointers.get(&previous.pointer_id).is_some_and(|pointer| !pointer.pressed) {
+            return false;
+        }
+        let mut replay = previous.clone();
+        replay.kind = InputKind::PointerMove;
+        replay
+    };
+    // The replayed message passed validation when it first arrived.
+    let _ = window_input(root, &replay.as_event());
+    false
 }
 
 /// `InputManager.PointerManager.RegisterDirectManipulationHandler` (Uno
@@ -81,6 +131,7 @@ pub fn unregister_direct_manipulation_handler(id: crate::direct_manipulation::Dm
 
 /// An owned copy of an [`InputEvent`], so a re-entrant event can wait in the root's queue
 /// past the borrow of the caller's text and clause slices.
+#[derive(Clone)]
 struct OwnedInputEvent {
     kind: InputKind,
     timestamp_ns: u64,
@@ -242,6 +293,11 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             // Uno's managed direct-manipulation layer (plan 07-13) runs inside the one input
             // path: a press is offered to registered handlers before routed dispatch, and once
             // a manipulation starts it owns the contact (no routed pointer events).
+            // The message a later replay re-processes (WinBrowserHost.cpp:1069-1073 counts
+            // update, down and up messages as replayable).
+            if matches!(event.kind, InputKind::PointerMove | InputKind::PointerDown | InputKind::PointerUp) {
+                root.input_state().borrow_mut().previous_pointer_update = Some(OwnedInputEvent::from_event(event));
+            }
             if let Some(result) = crate::direct_manipulation::before_pointer_dispatch(root, event)
             {
                 return result;

@@ -101,7 +101,7 @@
       "name": "When_ReleaseOnSibling_Then_GetLeave"
     },
     {
-      "disposition": "awaiting:v2:Button visual states exist (08-02); scrolls Buttons under the pointer in a ScrollViewer and asserts PointerOver updates without delay; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Scroll_No_Delay_For_VisualState_Update"
     },
     {
@@ -109,7 +109,7 @@
       "name": "When_SwipeControlInListView_Then_VerticalScrollStillWorks"
     },
     {
-      "disposition": "awaiting:v2:ToggleSwitch exists (08-02); toggles one inside a ScrollViewer with injected touch and asserts scrolling still works; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks"
     },
     {

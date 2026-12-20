@@ -103,3 +103,17 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `NavigationView::OnRepeaterGettingFocus` (NavigationView.cpp:2854) is not ported.
 - Fixed here: RepeatButton did not click from the keyboard (handlers did not chain to ButtonBase).
 - `cargo xtask image-diff --all` still fails on the catalog goldens (08-20); thresholds unchanged.
+
+## Found by 08-24 (synthetic hover, pointer rows)
+
+- **BrushTransition animates the shared theme brush**: `simple_transitions::on_background_changed`
+  begins a `ColorAnimation` on the new `SolidColorBrush` itself (Uno registers the transition on
+  the element's `BorderVisual`), and it also fires on the first template-bound `Background`
+  (Uno sets `Background` before `BackgroundTransition` is parsed, so no fade-in). Every Button
+  sharing `ButtonBackground` fades from transparent after load; the normal catalog candidates are
+  captured mid-fade (Accent label invisible). Now visible because ContentPresenter draws its
+  chrome. [08-35 golden iteration; simple_transitions.rs]
+- **Headless `Finger` sends no left-button flag**: `uno-host-headless` `Mouse::flags` adds
+  `UNO_INPUT_FLAG_LEFT_BUTTON` only for the mouse, so a headless touch contact reports
+  `IsLeftButtonPressed = false` and a `Thumb` (ToggleSwitch, Slider) ignores it; WinUI and the
+  Win32 host report a touch contact as the first button. [uno-host-headless input.rs]
