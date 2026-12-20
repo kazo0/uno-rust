@@ -3,6 +3,7 @@
 use super::object::{Context, Graph};
 use super::resources::type_name;
 use crate::CompileError;
+use uno_meta::tables::{TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE};
 use uno_xaml::{
     DirectiveKind, SchemaContext,
     object_writer::{ObjectNode, ValueNode},
@@ -47,6 +48,7 @@ impl Graph<'_> {
         schema: &SchemaContext,
         var: &str,
     ) -> Result<(), CompileError> {
+        let ty = node.ty.expect("resolved template").0;
         let mut content = None;
         for member in &node.members {
             if !member.implicit {
@@ -104,14 +106,21 @@ impl Graph<'_> {
                 &root,
             );
             let factory = format!("uno_element::TemplateFactory::new({name})");
-            self.line(format!("let {var} = uno_element::ControlTemplate::create_with_scope({target_expr}, {factory}, {scope})"));
+            match ty {
+                TYPE_CONTROLTEMPLATE => self.line(format!("let {var} = uno_element::ControlTemplate::create_with_scope({target_expr}, {factory}, {scope})")),
+                TYPE_DATATEMPLATE => self.line(format!("let {var} = uno_element::DataTemplate::create_with_scope({factory}, {scope})")),
+                _ => {
+                    self.line(format!("let {var} = uno_element::ItemsPanelTemplate::create({factory})"));
+                    self.line(format!("uno_element::FrameworkTemplate::set_resource_scope(&{var}, {scope})"));
+                }
+            }
         } else {
-            self.line(format!(
-                "let {var} = helpers::activate(TypeIndex(uno_meta::tables::TYPE_CONTROLTEMPLATE))"
-            ));
-            self.line(format!(
-                "uno_element::ControlTemplate::set_target_type(&{var}, {target_expr})"
-            ));
+            self.line(format!("let {var} = helpers::activate(TypeIndex({ty}))"));
+            if ty == TYPE_CONTROLTEMPLATE {
+                self.line(format!(
+                    "uno_element::ControlTemplate::set_target_type(&{var}, {target_expr})"
+                ));
+            }
             self.line(format!(
                 "uno_element::FrameworkTemplate::set_resource_scope(&{var}, {scope})"
             ));

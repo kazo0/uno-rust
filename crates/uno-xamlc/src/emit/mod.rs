@@ -1,5 +1,5 @@
-//! Supported constructs (09-02). Class, Name, FieldModifier, Key and Uid are retained.
-//! Shared and dictionaries belong to 09-03, Type/Null to 09-10, Load/DeferLoadStrategy
+//! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
+//! Type/Null belong to 09-10, Load/DeferLoadStrategy
 //! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
 mod ident;
 mod object;
@@ -67,9 +67,11 @@ pub fn modules(
         let base = root
             .ty
             .ok_or_else(|| schema.error(root.pos, format!("unknown type '{}'", root.name)))?;
-        let ty = register_type(&name, base)
-            .map_err(|e| schema.error(root.pos, format!("{name}: {e}")))?;
-        pages.insert(ty, module.clone());
+        if !resources::is_dictionary(root) {
+            let ty = register_type(&name, base)
+                .map_err(|e| schema.error(root.pos, format!("{name}: {e}")))?;
+            pages.insert(ty, module.clone());
+        }
         declarations.push((file, text, module, name, class));
     }
     let app = types::register(job.types_file.as_deref())?;
@@ -88,7 +90,7 @@ pub fn modules(
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
-        object::check_directives(root, &schema)?;
+        object::check_directives(root, &schema, false)?;
         needs_uid |= folded.doc.nodes.iter().any(|node| {
             matches!(
                 node,
@@ -108,7 +110,12 @@ pub fn modules(
         for dep in &deps {
             setup.push_str(&format!("        super::{dep}::register();\n"));
         }
-        let code = page::emit(root, &schema, &name, &class, &setup, file)?;
+        let code = if resources::is_dictionary(root) {
+            resources::emit(root, &schema, &setup, file)?
+        } else {
+            pending.insert(module.clone(), (deps, file, root.pos));
+            page::emit(root, &schema, &name, &class, &setup, file)?
+        };
         if files
             .insert(format!("{module}.rs"), header(file) + &code)
             .is_some()
@@ -116,7 +123,6 @@ pub fn modules(
             return Err(schema.error(root.pos, "duplicate module name"));
         }
         index.push_str(&format!("pub mod {module};\n"));
-        pending.insert(module, (deps, file, root.pos));
     }
     // Emit dependencies first and reject recursive activation before it can reach the app.
     while let Some((_, (_, file, pos))) = pending.first_key_value() {
@@ -131,7 +137,10 @@ pub fn modules(
         pending.remove(&module);
     }
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
-    if files.values().any(|code| code.contains("helpers::resources::")) {
+    if files
+        .values()
+        .any(|code| code.contains("helpers::resources::"))
+    {
         helpers.push_str(resources::HELPERS);
     }
     if needs_uid {

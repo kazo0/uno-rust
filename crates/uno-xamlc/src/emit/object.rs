@@ -18,11 +18,16 @@ use uno_xaml::{
     type_registry,
 };
 
-pub fn check_directives(node: &ObjectNode, schema: &SchemaContext) -> Result<(), CompileError> {
+pub fn check_directives(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+    entry: bool,
+) -> Result<(), CompileError> {
     use DirectiveKind::*;
     for (kind, text, pos) in &node.directives {
         match kind {
             Class | Name | Uid | Key => {}
+            Shared if entry => {}
             FieldModifier if matches!(text.as_str(), "private" | "public") => {}
             FieldModifier => {
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
@@ -38,7 +43,9 @@ pub fn check_directives(node: &ObjectNode, schema: &SchemaContext) -> Result<(),
     for m in &node.members {
         for v in &m.values {
             if let ValueNode::Object(child) = v {
-                check_directives(child, schema)?;
+                let entry = (m.implicit && resources::is_dictionary(node))
+                    || (resources::is_resources(m) && !resources::is_dictionary(child));
+                check_directives(child, schema, entry)?;
             }
         }
     }
@@ -109,8 +116,15 @@ impl<'a> Graph<'a> {
             .ty
             .ok_or_else(|| schema.error(node.pos, "unknown type"))?;
         let var = self.variable();
-        if ty.0 == TYPE_CONTROLTEMPLATE {
+        if matches!(
+            ty.0,
+            TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE
+        ) {
             self.template(node, schema, &var)?;
+            return Ok(Literal::object(var));
+        }
+        if resources::is_dictionary(node) {
+            self.dictionary(node, schema, &var)?;
             return Ok(Literal::object(var));
         }
         let activation = if ty.0 < DYNAMIC_BASE {

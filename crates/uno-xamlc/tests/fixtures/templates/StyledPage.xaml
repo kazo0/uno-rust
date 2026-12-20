@@ -11,7 +11,12 @@
                                 BorderBrush="{ThemeResource SystemControlBackgroundBaseLowBrush}">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="CommonStates">
-                                    <VisualState x:Name="Normal"/>
+                                    <VisualState x:Name="Normal">
+                                        <VisualState.StateTriggers>
+                                            <StateTrigger IsActive="False"/>
+                                        </VisualState.StateTriggers>
+                                        <Storyboard/>
+                                    </VisualState>
                                     <VisualState x:Name="PointerOver">
                                         <VisualState.Setters>
                                             <Setter Target="Root.Background" Value="{ThemeResource SystemControlHighlightBaseMediumBrush}"/>

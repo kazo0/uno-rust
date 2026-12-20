@@ -15,14 +15,84 @@ use uno_xaml::{
     type_registry,
 };
 
+pub(super) fn is_dictionary(node: &ObjectNode) -> bool {
+    node.ty == Some(TypeIndex(TYPE_RESOURCEDICTIONARY))
+}
+
+pub(super) fn is_resources(member: &MemberNode) -> bool {
+    member
+        .prop
+        .and_then(metadata_api::property_info)
+        .is_some_and(|i| i.value_type() == TYPE_RESOURCEDICTIONARY)
+}
+
 pub(super) fn first(member: &MemberNode) -> bool {
-    member.prop.is_some_and(|p| {
-        matches!(
-            p.0,
-            PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET
-        ) || metadata_api::property_info(p)
-            .is_some_and(|i| i.value_type() == TYPE_RESOURCEDICTIONARY)
-    })
+    is_resources(member)
+        || matches!(
+            member.prop,
+            Some(PropertyIndex(
+                PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET
+            ))
+        )
+}
+
+/// Standalone dictionaries need no page class or registration.
+pub(super) fn emit(
+    root: &ObjectNode,
+    schema: &SchemaContext,
+    setup: &str,
+    file: &str,
+) -> Result<String, CompileError> {
+    let mut graph = Graph::new(file);
+    graph.dictionary(root, schema, "dictionary")?;
+    let mut code = String::from("use uno_base::Strong;\nuse uno_props::DependencyObject;\n");
+    for (token, import) in [
+        ("helpers::", "super::helpers"),
+        ("PropertyIndex(", "uno_meta::metadata_api::PropertyIndex"),
+        ("TypeIndex(", "uno_meta::metadata_api::TypeIndex"),
+    ] {
+        if graph.body.contains(token) {
+            code.push_str(&format!("use {import};\n"));
+        }
+    }
+    code.push_str("\npub fn build() -> Strong<DependencyObject> {\n");
+    for line in setup.lines().chain(graph.body.lines()) {
+        code.push_str(line.strip_prefix("    ").unwrap_or(line));
+        code.push('\n');
+    }
+    code.push_str("    dictionary\n}\n");
+    Ok(code)
+}
+
+fn entry_key(node: &ObjectNode, schema: &SchemaContext) -> Result<String, CompileError> {
+    if let Some(key) = node
+        .directive(DirectiveKind::Key)
+        .or_else(|| node.directive(DirectiveKind::Name))
+    {
+        return Ok(format!("uno_styling::ResourceKey::string({key:?})"));
+    }
+    let implicit = match node.ty.map(|ty| ty.0) {
+        Some(TYPE_STYLE) => node.attribute("TargetType"),
+        Some(TYPE_DATATEMPLATE) => node
+            .attribute("DataType")
+            .or_else(|| node.attribute("x:DataType")),
+        Some(TYPE_STATICRESOURCE | TYPE_THEMERESOURCE) | None => {
+            return Err(schema.error(
+                node.pos,
+                format!("'{}' in a resource dictionary needs an x:Key", node.name),
+            ));
+        }
+        _ => None,
+    };
+    let ty = if let Some(name) = implicit {
+        type_name(name, schema, node.pos)?
+    } else {
+        node.ty.expect("resolved resource")
+    };
+    Ok(format!(
+        "uno_styling::ResourceKey::type_key({})",
+        type_expr(ty)
+    ))
 }
 
 pub(super) fn type_name(
@@ -222,24 +292,97 @@ impl Graph<'_> {
         args: &str,
     ) -> Result<(), CompileError> {
         let dict = self.variable();
+        if let [ValueNode::Object(child)] = member.values.as_slice()
+            && is_dictionary(child)
+        {
+            self.dictionary(child, schema, &dict)?;
+        } else {
+            self.line(format!(
+                "let {dict} = uno_styling::ResourceDictionary::create()"
+            ));
+            self.entries(&dict, member, schema, &mut BTreeSet::new())?;
+        }
+        self.line(format!("helpers::set_object({args}, {dict}.clone())"));
+        self.push_scope(&dict);
+        Ok(())
+    }
+
+    fn push_scope(&mut self, dict: &str) {
+        self.line(format!(
+            "let _{dict}_scope = helpers::resources::nested(&{dict}, {})",
+            self.scope_expr()
+        ));
+        self.scope = Some(format!("&_{dict}_scope"));
+    }
+
+    pub(super) fn dictionary(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+        dict: &str,
+    ) -> Result<(), CompileError> {
         self.line(format!(
             "let {dict} = uno_styling::ResourceDictionary::create()"
         ));
         let mut keys = BTreeSet::new();
+        for member in &node.members {
+            match member.prop.map(|p| p.0) {
+                Some(PROP_RESOURCEDICTIONARY_SOURCE) => {
+                    return Err(schema.error(member.pos, "dictionary URIs are compiled by 09-10"));
+                }
+                Some(
+                    kind @ (PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES
+                    | PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES),
+                ) => {
+                    let old = self.scope.clone();
+                    self.push_scope(dict);
+                    for value in &member.values {
+                        let ValueNode::Object(child) = value else {
+                            return Err(schema.error(member.pos, "expected a ResourceDictionary"));
+                        };
+                        if !is_dictionary(child) {
+                            return Err(schema.error(child.pos, "expected a ResourceDictionary"));
+                        }
+                        let nested = self.variable();
+                        self.dictionary(child, schema, &nested)?;
+                        if kind == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES {
+                            let key = child.directive(DirectiveKind::Key).ok_or_else(|| {
+                                schema.error(child.pos, "a theme dictionary needs an x:Key")
+                            })?;
+                            self.line(format!("uno_styling::ResourceDictionary::add_theme_dictionary(&{dict}, {key:?}, {nested}).expect(\"theme dictionary\")"));
+                        } else {
+                            self.line(format!("uno_styling::ResourceDictionary::merge(&{dict}, &{nested}).expect(\"merged dictionary\")"));
+                        }
+                    }
+                    self.scope = old;
+                }
+                _ if member.implicit => self.entries(dict, member, schema, &mut keys)?,
+                _ => {
+                    return Err(schema.error(
+                        member.pos,
+                        format!("unknown dictionary member '{}'", member.name),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn entries(
+        &mut self,
+        dict: &str,
+        member: &MemberNode,
+        schema: &SchemaContext,
+        keys: &mut BTreeSet<String>,
+    ) -> Result<(), CompileError> {
         for value in &member.values {
             let ValueNode::Object(entry) = value else {
                 return Err(
                     schema.error(member.pos, "a resource dictionary takes elements, not text")
                 );
             };
-            self.entry(&dict, entry, schema, &mut keys)?;
+            self.entry(dict, entry, schema, keys)?;
         }
-        self.line(format!("helpers::set_object({args}, {dict}.clone())"));
-        self.line(format!(
-            "let _{dict}_scope = helpers::resources::nested(&{dict}, {})",
-            self.scope_expr()
-        ));
-        self.scope = Some(format!("&_{dict}_scope"));
         Ok(())
     }
 
@@ -250,24 +393,42 @@ impl Graph<'_> {
         schema: &SchemaContext,
         keys: &mut BTreeSet<String>,
     ) -> Result<(), CompileError> {
-        let key = node
-            .directive(DirectiveKind::Key)
-            .ok_or_else(|| schema.error(node.pos, "expected a resource key"))?;
-        if !keys.insert(key.into()) {
+        let key = entry_key(node, schema)?;
+        if !keys.insert(key.clone()) {
             return Err(schema.error(node.pos, format!("duplicate resource key '{key}'")));
         }
         let mut entry = Graph::new(self.file);
         entry.context = Context::Entry;
-        let value = entry.child(node, schema)?.expression();
+        let theme_alias = node.ty == Some(TypeIndex(TYPE_THEMERESOURCE));
+        let value = if theme_alias || node.ty == Some(TypeIndex(TYPE_STATICRESOURCE)) {
+            let name = node
+                .attribute("ResourceKey")
+                .filter(|k| !k.is_empty())
+                .ok_or_else(|| {
+                    schema.error(node.pos, format!("{} needs a ResourceKey", node.name))
+                })?;
+            format!("helpers::resources::alias(_ctx, _scope, {name:?})")
+        } else {
+            entry.child(node, schema)?.expression()
+        };
         let name = format!("{}_entry", self.variable());
         self.function(
             &name,
-            "_scope: &uno_styling::ResourceScope",
+            "_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope",
             "uno_props::Value",
             &entry.body,
             &value,
         );
-        self.line(format!("uno_styling::ResourceDictionary::insert_lazy_with_context(&{dict}, uno_styling::ResourceKey::string({key:?}), helpers::resources::build, helpers::resources::entry({}, {name}))",self.scope_expr()));
+        let insert = if theme_alias
+            || node
+                .directive(DirectiveKind::Shared)
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+        {
+            "insert_not_shared_with_context"
+        } else {
+            "insert_lazy_with_context"
+        };
+        self.line(format!("uno_styling::ResourceDictionary::{insert}(&{dict}, {key}, helpers::resources::build, helpers::resources::entry({}, {name}))", self.scope_expr()));
         Ok(())
     }
 }
@@ -295,13 +456,26 @@ pub mod resources {
         ResourceScope::from_dictionaries(std::iter::once(dict.clone()).chain(outer.dictionaries().iter().cloned()).collect())
     }
 
+    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
+        use uno_styling::ResourceDictionary;
+        let key = ResourceKey::string(name);
+        let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
+        framework_theming::system_resource(name)
+            .or_else(|| scope.dictionaries().iter().skip(usize::from(&key == ctx.key())).find_map(lookup))
+            .or_else(|| uno_styling::application_resources().as_ref().and_then(lookup))
+            .or_else(|| framework_theming::built_in_system_resource(name, ctx.theme(), ctx.high_contrast()))
+            .unwrap_or(Value::Null)
+    }
+
+    type Create = fn(&LazyContext, &ResourceScope) -> Value;
+
     struct Entry {
         outer: Vec<Weak<DependencyObject>>,
-        create: fn(&ResourceScope) -> Value,
+        create: Create,
         active: std::cell::Cell<bool>,
     }
 
-    pub fn entry(scope: &ResourceScope, create: fn(&ResourceScope) -> Value) -> std::rc::Rc<dyn std::any::Any> {
+    pub fn entry(scope: &ResourceScope, create: Create) -> std::rc::Rc<dyn std::any::Any> {
         std::rc::Rc::new(Entry {
             outer: scope.dictionaries().iter().map(Strong::downgrade).collect(),
             create,
@@ -316,7 +490,7 @@ pub mod resources {
         }
         let scope = ResourceScope::from_dictionaries(std::iter::once(ctx.dictionary().clone())
             .chain(entry.outer.iter().filter_map(Weak::upgrade)).collect());
-        let value = (entry.create)(&scope);
+        let value = (entry.create)(ctx, &scope);
         entry.active.set(false);
         value
     }
