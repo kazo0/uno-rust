@@ -7,7 +7,13 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+compiled = []
+
 [dependencies]
+uno-meta.workspace = true
+uno-anim.workspace = true
+uno-types.workspace = true
 uno-base.workspace = true
 uno-props.workspace = true
 uno-styling.workspace = true
@@ -24,10 +30,7 @@ roxmltree.workspace = true
 [dev-dependencies]
 # Template-contract suite (CTRL-04): the contracts are JSON data (`tests/contract/*.json`).
 serde_json.workspace = true
-uno-anim.workspace = true
-uno-meta.workspace = true
 uno-dispatch.workspace = true
 uno-host.workspace = true
-uno-types.workspace = true
 # Renders the deferred-part tests' pixels (08-23); a workspace crate (D-10).
 uno-host-headless.workspace = true

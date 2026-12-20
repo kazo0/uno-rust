@@ -10,8 +10,8 @@
 //!   Uno does not commit that file (#23399), so it is regenerated here rather than vendored.
 //!   `DensityStyles/` stays out of the merge, as in `FluentMerge.targets`.
 //! - `corpus_table.rs`: `CORPUS`, a sorted `ms-appx:///`-relative path -> `include_str!` table
-//!   holding every vendored file plus the merged dictionary. The XAML is never inlined as Rust
-//!   literals (Pitfall 10) and never compiled to Rust (XAML-05 is Phase 9).
+//!   holding every vendored file plus the merged dictionary for the runtime loader.
+//!   Separately, uno-xamlc generates the checked-in per-file units in src/compiled/.
 //!
 //! The merge follows `MergedDictionary.cs`: an entry's key is `x:Key`, else `x:Name`, else a
 //! `Style`'s `TargetType`, prefixed by the `IsApiContract...` condition of a conditional element;

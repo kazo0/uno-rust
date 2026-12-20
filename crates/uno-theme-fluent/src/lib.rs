@@ -39,6 +39,41 @@ pub const THEME_RESOURCES_URI: &str = "ms-appx:///Microsoft.UI.Xaml/Themes/theme
 /// The key the Fluent dictionary is registered under with `register_library_generic`.
 pub const LIBRARY_KEY: &str = "Uno.UI.FluentTheme";
 
+/// Independent per-file builders, in the same order as the loader's merge.
+#[cfg(feature = "compiled")]
+pub mod compiled;
+
+#[cfg(feature = "compiled")]
+type Builder = fn(&Strong<DependencyObject>);
+
+/// Installs a whole or trimmed Fluent theme without loading the embedded XAML.
+/// Cache only the current ordered selection so a different selection never
+/// inherits resources from a previously installed unit.
+#[cfg(feature = "compiled")]
+pub fn install_compiled(units: &[fn(&Strong<DependencyObject>)]) -> Strong<DependencyObject> {
+    type Installed = (Vec<Builder>, Strong<DependencyObject>);
+    thread_local! {
+        static COMPILED: RefCell<Option<Installed>> = const { RefCell::new(None) };
+    }
+    let cached = COMPILED.with_borrow(|slot| {
+        let (previous, dictionary) = slot.as_ref()?;
+        (previous.len() == units.len()
+            && previous.iter().zip(units).all(|(&left, &right)| std::ptr::fn_addr_eq(left, right)))
+            .then(|| dictionary.clone())
+    });
+    let dictionary = cached.unwrap_or_else(|| {
+        let dictionary = ResourceDictionary::create();
+        for build in units {
+            build(&dictionary);
+        }
+        set_font_families(&dictionary);
+        COMPILED.with_borrow_mut(|slot| *slot = Some((units.to_vec(), dictionary.clone())));
+        dictionary
+    });
+    assert!(uno_styling::register_library_generic(LIBRARY_KEY, &dictionary));
+    dictionary
+}
+
 /// Every embedded file as `(package path, text)`, sorted by path: the 114 vendored Uno files
 /// under `Uno.UI.FluentTheme/`, Material's files under `Uno.Material/`, and the generated
 /// `Microsoft.UI.Xaml/Themes/themeresources.xaml`.
