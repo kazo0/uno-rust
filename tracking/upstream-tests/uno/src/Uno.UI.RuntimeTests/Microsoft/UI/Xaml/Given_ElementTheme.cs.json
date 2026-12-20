@@ -409,7 +409,7 @@
       "name": "When_Theme_Changes_ActualThemeChanged_Fires"
     },
     {
-      "disposition": "awaiting:v2:Button and its Fluent style run (08-02); asserts the Fluent theme brushes and Normal/PointerOver visual states re-resolve after RequestedTheme/root theme changes; per-element ThemeResource and visual-state re-resolution on a theme change is not ported; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Theme_Changes_Button_Normal_Foreground_Updates"
     },
     {
