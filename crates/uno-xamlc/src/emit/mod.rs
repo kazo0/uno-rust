@@ -4,6 +4,8 @@
 mod ident;
 mod object;
 mod page;
+mod resources;
+mod templates;
 pub(crate) mod value;
 
 use crate::{CompileError, Job, front_end, types};
@@ -106,7 +108,7 @@ pub fn modules(
         for dep in &deps {
             setup.push_str(&format!("        super::{dep}::register();\n"));
         }
-        let code = page::emit(root, &schema, &name, &class, &setup)?;
+        let code = page::emit(root, &schema, &name, &class, &setup, file)?;
         if files
             .insert(format!("{module}.rs"), header(file) + &code)
             .is_some()
@@ -129,6 +131,9 @@ pub fn modules(
         pending.remove(&module);
     }
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
+    if files.values().any(|code| code.contains("helpers::resources::")) {
+        helpers.push_str(resources::HELPERS);
+    }
     if needs_uid {
         helpers.push_str(include_str!("uid.rs.in"));
     }

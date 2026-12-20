@@ -11,13 +11,14 @@ pub fn emit(
     name: &str,
     class: &str,
     setup: &str,
+    file: &str,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
         Some(TypeIndex(TYPE_USERCONTROL)) => "UserControl",
         _ => return Err(schema.error(root.pos, "expected a Page or UserControl")),
     };
-    let mut graph = Graph::default();
+    let mut graph = Graph::new(file);
     graph.populate(root, schema, "page")?;
     let Graph {
         fields, init, body, ..
