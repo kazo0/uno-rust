@@ -1597,3 +1597,43 @@ fn when_viewport_resized_during_touch_scroll_then_overscroll_trimmed_from_presen
     root.pump();
     assert!((ScrollViewer::horizontal_offset(&sv) - 640.0).abs() <= 0.5);
 }
+
+/// Given_ScrollViewer.When_ScrollViewer_Pressed: a left mouse press and release in the middle of
+/// a scrollable ScrollViewer focuses the ItemsControl inside its content. The Fluent style's
+/// `IsTabStop=False` is set explicitly (no theme is loaded here), so `Focus(FocusState.Pointer)`
+/// on the ScrollViewer lands on its first focusable descendant
+/// (ScrollViewer_Partial.cpp:2501-2580, Uno ScrollViewer.MuxInternal.cs:113-180).
+#[test]
+fn when_scroll_viewer_pressed() {
+    let items = ItemsControl::create();
+    let content = tall_border(2000.0, 2000.0);
+    Border::set_child(&content, Some(&items)).expect("child");
+    let sv = templated(&content);
+    scroll_settings(&sv, SCROLL_BAR_VISIBLE, SCROLL_MODE_ENABLED, SCROLL_BAR_AUTO, SCROLL_MODE_ENABLED);
+    set(&sv, uno_meta::tables::PROP_UIELEMENT_ISTABSTOP, Value::Bool(false));
+    let host = Border::create();
+    size(&host, 175.0, 175.0);
+    align(&host, 0, 0);
+    Border::set_child(&host, Some(&sv)).expect("child");
+    let root = load(&host);
+    let focused = || uno_element::FocusManager::get_focused_element(&root.content_root().xaml_root());
+    assert!(focused().is_none(), "nothing has focus before the press");
+
+    let (x, y) = center(&host);
+    let left = uno_host::input_event::UNO_INPUT_FLAG_LEFT_BUTTON;
+    send(
+        &root,
+        support::pointer_event(InputKind::PointerDown, 1, PointerDeviceKind::Mouse, x, y, TS)
+            .with_flags(left | UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_IN_RANGE)
+            .with_update_kind(1),
+    );
+    send(
+        &root,
+        support::pointer_event(InputKind::PointerUp, 1, PointerDeviceKind::Mouse, x, y, TS + 1_000_000)
+            .with_flags(UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_RANGE)
+            .with_update_kind(2),
+    );
+    root.pump();
+
+    assert!(focused().is_some_and(|element| element.ptr_eq(&items)), "the ItemsControl has focus");
+}

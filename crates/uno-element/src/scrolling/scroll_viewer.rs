@@ -86,7 +86,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_ANCHORREQUESTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_ANCHORREQUESTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
     EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_CONTENTCONTROL_CONTENT,
     PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
     PROP_SCROLLVIEWER_ZOOMFACTOR, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -189,6 +189,8 @@ pub(crate) struct ScrollViewerData {
     is_internal_offset_adjustment: bool,
     /// `ScrollViewer.Anchoring.cs` state.
     pub(crate) anchoring: AnchoringState,
+    /// `m_isPointerLeftButtonPressed` (ScrollViewer.MuxInternal.cs:21).
+    pub(crate) is_pointer_left_button_pressed: bool,
 }
 
 thread_local! {
@@ -223,6 +225,22 @@ fn create_scroll_viewer(type_index: TypeIndex) -> Strong<DependencyObject> {
     );
     add_handler_record(&scroll_viewer, EventIndex(EVENT_FRAMEWORKELEMENT_UNLOADED), on_unloaded, std::ptr::null_mut(), None, false);
     add_handler_record(&scroll_viewer, EventIndex(EVENT_UIELEMENT_KEYDOWN), on_key_down, std::ptr::null_mut(), None, false);
+    add_handler_record(
+        &scroll_viewer,
+        EventIndex(EVENT_UIELEMENT_POINTERPRESSED),
+        scroll_viewer_mux_internal::on_pointer_pressed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    add_handler_record(
+        &scroll_viewer,
+        EventIndex(EVENT_UIELEMENT_POINTERRELEASED),
+        scroll_viewer_mux_internal::on_pointer_released,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     scroll_viewer
 }
 
