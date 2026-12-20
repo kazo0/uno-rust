@@ -6,7 +6,7 @@
   "tests": [
     {
       "name": "ValidateBindingAndTemplateSelection",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateCorrectSizeWhenEmptyDataTemplateInSelector",
