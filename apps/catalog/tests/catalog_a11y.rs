@@ -349,6 +349,11 @@ const INVISIBLE_GAPS: &[KnownGap] = &[
         // (Add U+E710, Edit U+E70F, Favorite U+E734) and the More button's ellipsis (U+E712).
         text: |t| matches!(t, "Add" | "Edit" | "Favorite" | "\u{E710}" | "\u{E70F}" | "\u{E734}" | "\u{E712}"),
         reason: "CommandBar AppBarButton labels and icons not drawn (08-19 deferred-items)",
+    },    KnownGap {
+        page: Some("NavigationView"),
+        mode: Some("highcontrast"),
+        text: |t| matches!(t, "Home" | "Mail"),
+        reason: "not a defect: the closed LeftCompact pane clips its item labels to CompactPaneLength, as WinUI does (SplitView PaneClipRectangle, 08-41 deviation)",
     },
 ];
 
@@ -358,6 +363,12 @@ const CLIPPED_GAPS: &[KnownGap] = &[
         mode: None,
         text: |t| t == "\u{E700}",
         reason: "PaneToggleButton hamburger glyph: the FontIcon's TextBlock measures taller than its 20x20 icon box with the symbol font (08-31 deviation)",
+    },
+    KnownGap {
+        page: Some("NavigationView"),
+        mode: None,
+        text: |t| matches!(t, "Home" | "Mail"),
+        reason: "not a defect: the closed LeftCompact pane clips its item labels to CompactPaneLength, as WinUI does (SplitView PaneClipRectangle, 08-41 deviation)",
     },
     KnownGap {
         page: Some("Lists"),
