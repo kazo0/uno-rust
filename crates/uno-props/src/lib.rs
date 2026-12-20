@@ -26,6 +26,7 @@ pub mod solid_color_brush;
 pub mod text_formatting;
 pub mod theming;
 pub mod value;
+mod value_buffer;
 
 pub use class_vtable::{
     BringIntoViewRequestedFn, ClassVTable, CollectionFn, ConnectionFn, GoToElementStateCoreFn, GoToStateCoreFn,

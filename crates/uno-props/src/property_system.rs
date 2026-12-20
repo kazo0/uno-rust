@@ -57,6 +57,7 @@ use crate::inherited_properties;
 use crate::modified_value::{BaseSource, ModifiedValue};
 use crate::theming;
 use crate::value::{Value, zero_of_type};
+use crate::value_buffer;
 
 /// One sparse store entry: the settable base levels, the animation modifier and the
 /// template-bound bit. An entry holding none of them is removed.
@@ -482,15 +483,18 @@ impl DependencyObject {
         }
     }
 
-    /// Validation shared by every base-level write (T-02-22).
-    fn check_writable(&self, property: PropertyIndex, value: &Value) -> Result<(), PropertyError> {
+    /// Validation shared by every base-level write (T-02-22). Returns the value repackaged for
+    /// the property's storage type (`ValueBuffer::RepackageValue`), which is what gets stored.
+    fn check_writable(&self, property: PropertyIndex, value: Value) -> Result<Value, PropertyError> {
         let info = self.resolve(property)?;
         if info.flags & PROP_FLAG_READ_ONLY != 0 {
             return Err(PropertyError::ReadOnly);
         }
-        validate_for_set(property, value, &info)?;
-        validate_float_value(property, value)?;
-        self.validate_class(property, value)
+        let value = value_buffer::repackage(value, &info);
+        validate_for_set(property, &value, &info)?;
+        validate_float_value(property, &value)?;
+        self.validate_class(property, &value)?;
+        Ok(value)
     }
 
     /// Internal write for read-only properties (F-6): repeats [`check_writable`] minus the
@@ -502,6 +506,7 @@ impl DependencyObject {
         value: Value,
     ) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
+        let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
         validate_float_value(property, &value)?;
         self.validate_class(property, &value)?;
@@ -521,7 +526,7 @@ impl DependencyObject {
         value: Value,
         template_bound: bool,
     ) -> Result<(), PropertyError> {
-        self.check_writable(property, &value)?;
+        let value = self.check_writable(property, value)?;
         let value = self.coerce_class(property, value);
         if !template_bound
             && !self
@@ -661,7 +666,7 @@ impl DependencyObject {
         match source {
             BaseSource::Local => self.set_value(property, value),
             BaseSource::Style | BaseSource::BuiltInStyle => {
-                self.check_writable(property, &value)?;
+                let value = self.check_writable(property, value)?;
                 let value = self.coerce_class(property, value);
                 self.update(property, |entry| {
                     let old = entry.style_level(source).replace(value);
@@ -735,6 +740,7 @@ impl DependencyObject {
         value: Value,
     ) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
+        let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
         self.validate_class(property, &value)?;
         self.update(property, |entry| match &mut entry.modifier {
@@ -782,6 +788,7 @@ impl DependencyObject {
         value: Option<Value>,
     ) -> Result<(), PropertyError> {
         let info = self.resolve(property)?;
+        let value = value.map(|value| value_buffer::repackage(value, &info));
         if let Some(value) = &value {
             validate_for_set(property, value, &info)?;
         }
