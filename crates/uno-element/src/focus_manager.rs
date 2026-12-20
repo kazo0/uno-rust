@@ -1221,7 +1221,7 @@ pub(crate) fn clear_focus(root_state: &Rc<ContentRootState>) {
 
 /// `CFocusManager::SetFocusOnNextFocusableElement` (focusmgr.cpp:2429): move focus to the
 /// next focusable element (or the first from the root), or clear it when none exists.
-fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_state: FocusState) {
+pub(crate) fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_state: FocusState) {
     {
         let state = root_state.focus_state().borrow();
         if state.focus_locked && !state.ignore_focus_lock {
@@ -1257,7 +1257,7 @@ fn set_focus_on_next_focusable_element(root_state: &Rc<ContentRootState>, focus_
 
 /// Whether `focused` is `element` or a descendant of it (`FocusProperties::HasFocusedElement`,
 /// FocusProperties.cpp:301).
-fn has_focused_element_in(element: &DependencyObject, focused: &DependencyObject) -> bool {
+pub(crate) fn has_focused_element_in(element: &DependencyObject, focused: &DependencyObject) -> bool {
     let mut current = Some(Weak::from_ref(focused).upgrade());
     while let Some(Some(object)) = current {
         if std::ptr::eq(&*object, element) {
