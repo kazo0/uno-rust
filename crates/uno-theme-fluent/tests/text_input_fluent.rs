@@ -218,12 +218,25 @@ fn auto_suggest_box_query_button_shows_the_query_icon() {
     assert!(ink < 160, "the Find glyph is drawn in the query button: darkest {ink}");
 }
 
+#[test]
+fn auto_suggest_box_query_button_uses_helper_padding() {
+    let query = uno_xaml::XamlReader::load(
+        r#"<AutoSuggestBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Width="200" QueryIcon="Find" />"#,
+        None,
+    ).expect("AutoSuggestBox");
+    let _frame = render(std::slice::from_ref(&query));
+    let button = find_named_descendant(&query, "QueryButton").expect("QueryButton");
+    let padding = button.get_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_PADDING));
+    let Value::Struct(StructValue::Thickness(padding)) = padding else { panic!("{padding:?}") };
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (0.0, 0.0, -2.0, 0.0));
+}
+
 /// 08-39 H6: the AutoSuggestBox TextBox template's last column is
 /// `Width="{ThemeResource AutoSuggestBoxRightButtonMargin}"`, an x:Double 4. WinUI
 /// `ValueBuffer::RepackageValue_Double` makes it a 4 px column, so the QueryButton (column 2)
 /// sits against it at the right edge of the box rather than splitting the free width with
-/// column 0. The Find glyph clipping from the missing `HelperButtonThemePadding` is 08-58's;
-/// only the position is asserted here.
+/// column 0.
 #[test]
 fn auto_suggest_box_query_button_at_right_edge() {
     let root = uno_xaml::XamlReader::load(
@@ -280,6 +293,70 @@ fn find_named_descendant(root: &DependencyObject, name: &str) -> Option<Strong<D
         }
     }
     None
+}
+
+fn control_brush(element: &DependencyObject, property: u32) -> Color {
+    let value = element.get_value(PropertyIndex(property));
+    let Value::Object(brush) = value else { panic!("expected a brush, got {value:?}") };
+    SolidColorBrush::color(&brush).expect("SolidColorBrush")
+}
+
+#[test]
+fn number_box_spin_buttons_use_template_scope_brushes() {
+    use uno_meta::tables::{PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH};
+    let number = uno_xaml::XamlReader::load(
+        r#"<NumberBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Value="42" SpinButtonPlacementMode="Inline" />"#,
+        None,
+    ).expect("NumberBox");
+    let _frame = render(std::slice::from_ref(&number));
+    for name in ["UpSpinButton", "DownSpinButton"] {
+        let spin = find_named_descendant(&number, name).expect(name);
+        for property in [PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH] {
+            let color = control_brush(&spin, property);
+            assert_eq!(color.a, 0, "{name} property {property}: {color:?}");
+        }
+    }
+}
+
+#[test]
+fn setter_theme_resource_prefers_ancestor_scope() {
+    use uno_meta::tables::{PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME};
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    let app_fill = solid(Color { a: 255, r: 0, g: 255, b: 0 });
+    ResourceDictionary::insert(&Application::resources(), "ScopedFill".into(), Value::Object(app_fill));
+    let root = uno_xaml::XamlReader::load(
+        r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <Grid.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light"><Color x:Key="ScopedFill">Red</Color></ResourceDictionary>
+                        <ResourceDictionary x:Key="Dark"><Color x:Key="ScopedFill">Blue</Color></ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                    <Style x:Key="ScopedStyle" TargetType="Button">
+                        <Setter Property="Background" Value="{ThemeResource ScopedFill}" />
+                    </Style>
+                </ResourceDictionary>
+            </Grid.Resources>
+            <ContentControl>
+                <ContentControl.Template>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Button x:Name="Target" Style="{StaticResource ScopedStyle}" />
+                    </ControlTemplate>
+                </ContentControl.Template>
+            </ContentControl>
+        </Grid>"#,
+        None,
+    ).expect("Grid");
+    host.set_content(root.clone()).expect("content");
+    host.run_until_idle().expect("settles");
+    let target = find_named_descendant(&root, "Target").expect("Target");
+    assert_eq!(control_brush(&target, PROP_CONTROL_BACKGROUND), Color { a: 255, r: 255, g: 0, b: 0 });
+    set(&root, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, Value::Enum(2));
+    host.run_until_idle().expect("settles");
+    assert_eq!(control_brush(&target, PROP_CONTROL_BACKGROUND), Color { a: 255, r: 0, g: 0, b: 255 });
 }
 
 fn foreground_color(element: &DependencyObject) -> Option<Color> {

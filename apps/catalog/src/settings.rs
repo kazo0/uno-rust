@@ -91,20 +91,16 @@ pub fn current() -> CatalogSettings {
 /// Applies `settings` through the host settings path (D-04): the provider and
 /// `notify_system_settings_changed`, then `set_text_scale_factor`.
 pub fn apply(settings: &CatalogSettings) {
-    let palette = if settings.high_contrast {
-        HIGH_CONTRAST_PALETTE
-            .iter()
-            .map(|&(key, rgb)| (key, Color { a: 0xFF, r: (rgb >> 16) as u8, g: (rgb >> 8) as u8, b: rgb as u8 }))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let provider = FixedSystemSettings {
+    let mut provider = FixedSystemSettings {
         base_theme: settings.base_theme,
         high_contrast: settings.high_contrast,
-        palette,
         ..FixedSystemSettings::light()
     };
+    if settings.high_contrast {
+        provider.palette.extend(HIGH_CONTRAST_PALETTE.iter().map(|&(key, rgb)| {
+            (key, Color { a: 0xFF, r: (rgb >> 16) as u8, g: (rgb >> 8) as u8, b: rgb as u8 })
+        }));
+    }
     CURRENT.with(|current| current.set(*settings));
     uno_host_headless::apply_system_settings(Arc::new(provider), settings.text_scale);
 }

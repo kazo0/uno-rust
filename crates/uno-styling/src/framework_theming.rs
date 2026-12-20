@@ -65,7 +65,7 @@ impl FixedSystemSettings {
             base_theme: Theme::Light,
             high_contrast: false,
             accent_color: DEFAULT_ACCENT,
-            palette: Vec::new(),
+            palette: DEFAULT_ACCENT_SHADES.to_vec(),
         }
     }
 
@@ -73,9 +73,7 @@ impl FixedSystemSettings {
     pub fn dark() -> Self {
         FixedSystemSettings {
             base_theme: Theme::Dark,
-            high_contrast: false,
-            accent_color: DEFAULT_ACCENT,
-            palette: Vec::new(),
+            ..Self::light()
         }
     }
 }
@@ -94,6 +92,9 @@ impl SystemSettingsProvider for FixedSystemSettings {
     }
 
     fn system_color(&self, key: &str) -> Option<Color> {
+        if key == "SystemAccentColor" {
+            return Some(self.accent_color);
+        }
         self.palette
             .iter()
             .find(|(name, _)| *name == key)
@@ -101,13 +102,16 @@ impl SystemSettingsProvider for FixedSystemSettings {
     }
 }
 
-/// The accent used when a provider supplies none (Windows' default blue accent).
-const DEFAULT_ACCENT: Color = Color {
-    a: 0xFF,
-    r: 0x00,
-    g: 0x78,
-    b: 0xD4,
-};
+// uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/SystemResources.xaml:9-15.
+const DEFAULT_ACCENT: Color = from_argb(0xFF00_78D7);
+const DEFAULT_ACCENT_SHADES: [(&str, Color); 6] = [
+    ("SystemAccentColorDark1", from_argb(0xFF00_5A9E)),
+    ("SystemAccentColorDark2", from_argb(0xFF00_4275)),
+    ("SystemAccentColorDark3", from_argb(0xFF00_2642)),
+    ("SystemAccentColorLight1", from_argb(0xFF42_9CE3)),
+    ("SystemAccentColorLight2", from_argb(0xFF76_B9ED)),
+    ("SystemAccentColorLight3", from_argb(0xFFA6_D8FF)),
+];
 
 thread_local! {
     static PROVIDER: RefCell<Option<Arc<dyn SystemSettingsProvider>>> = const { RefCell::new(None) };
@@ -392,6 +396,8 @@ fn derive_system_color(key: &str) -> Option<Color> {
     let accent = accent_color();
     match key {
         "SystemColorControlAccentColor" | "SystemAccentColor" => Some(accent),
+        // FrameworkTheming.cpp:239-244 gets all six variants from the host. Only
+        // providers supplying an accent without variants need this approximation.
         "SystemAccentColorDark1" => Some(scale_color(accent, 0.8)),
         "SystemAccentColorDark2" => Some(scale_color(accent, 0.6)),
         "SystemAccentColorDark3" => Some(scale_color(accent, 0.4)),
@@ -439,16 +445,39 @@ const BUILT_IN_SYSTEM_COLORS: [(&str, u32, u32, u32); 25] = [
     ("SystemListMediumColor", 0x33FFFFFF, 0x33FFFFFF, 0x33000000),
 ];
 
-fn from_argb(argb: u32) -> Color {
+const fn from_argb(argb: u32) -> Color {
     let [a, r, g, b] = argb.to_be_bytes();
     Color { a, r, g, b }
 }
 
-/// The framework's built-in generic.xaml `x:Double` theme resources the Fluent corpus refers to
-/// but does not define (winui@14364e6c `src/dxaml/xcp/dxaml/themes/generic.xaml` :110-111 and
-/// the matching theme-dictionary rows: the `GridViewItem` container minimums).
-const BUILT_IN_GENERIC_DOUBLES: [(&str, f64); 2] =
-    [("GridViewItemMinWidth", 44.0), ("GridViewItemMinHeight", 44.0)];
+/// winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml:7-200,328,989-990. These values
+/// are identical in Default, HighContrast and Light.
+fn generic_value(key: &str) -> Option<Value> {
+    let thickness = |left, top, right, bottom| {
+        Value::Struct(StructValue::Thickness(uno_types::Thickness { left, top, right, bottom }))
+    };
+    Some(match key {
+        "AppBarExpandButtonThemeWidth" => Value::F64(48.0),
+        "AppBarThemeMinimalHeight" => Value::F64(24.0),
+        "AutoSuggestListMaxHeight" => Value::F64(374.0),
+        "ControlContentThemeFontSize" => Value::F64(14.0),
+        "FlyoutThemeMinWidth" => Value::F64(96.0),
+        "GridViewItemMinWidth" | "GridViewItemMinHeight" => Value::F64(44.0),
+        "GridViewItemReorderHintThemeOffset" => Value::F64(16.0),
+        "ListViewHeaderItemMinHeight" => Value::F64(44.0),
+        "ListViewHeaderItemThemeFontSize" => Value::F64(20.0),
+        "TextControlThemeMinHeight" => Value::F64(32.0),
+        "TextControlThemeMinWidth" => Value::F64(64.0),
+        "AutoSuggestListBorderThemeThickness" => thickness(1.0, 1.0, 1.0, 1.0),
+        "AutoSuggestListMargin" => thickness(0.0, 2.0, 0.0, 2.0),
+        "AutoSuggestListPadding" => thickness(-1.0, 0.0, -1.0, 0.0),
+        "HelperButtonThemePadding" => thickness(0.0, 0.0, -2.0, 0.0),
+        "GridViewItemCheckMode" => Value::Enum(1), // ListViewItemPresenterCheckMode.Overlay
+        "GridViewItemSelectionCheckMarkVisualEnabled" => Value::Bool(true),
+        "IsApplicationFocusVisualKindReveal" => Value::Bool(false),
+        _ => return None,
+    })
+}
 
 /// The last step of resource lookup (Uno's system-dictionary fallback): a built-in system color
 /// for `key` under `theme`/`high_contrast`, after every app dictionary missed. An installed
@@ -469,8 +498,8 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
     if key.starts_with("SystemControl") || key == "DefaultTextForegroundThemeBrush" {
         return built_in_system_brush(key, theme, high_contrast);
     }
-    if let Some((_, value)) = BUILT_IN_GENERIC_DOUBLES.iter().find(|(name, _)| *name == key) {
-        return Some(Value::F64(*value));
+    if let Some(value) = generic_value(key) {
+        return Some(value);
     }
     let (name, dark, contrast, light) = BUILT_IN_SYSTEM_COLORS
         .iter()
@@ -495,10 +524,12 @@ type SystemBrushDefinition = (&'static str, (&'static str, f64), (&'static str, 
 /// a `SolidColorBrush` of a system color key and its `Opacity`. In HighContrast every one of them
 /// is a `SystemColor*Color` of the provider's palette, which is what keeps control text visible
 /// on the high-contrast window colour. Only the keys the embedded Fluent corpus refers to are
-/// listed (`SystemControlDescriptionTextForegroundBrush` is not in generic.xaml either), plus
+/// listed, plus
 /// `DefaultTextForegroundThemeBrush` (:1101, :3066, :5027), the default text brush
 /// `CCoreServices::GetDefaultTextBrush` resolves when no app dictionary defines it.
-const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 63] = [
+const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 65] = [
+    ("SystemControlBackgroundAltMediumBrush", ("SystemAltMediumColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltMediumColor", 1.0)),
+    ("SystemControlTransparentBrush", ("Transparent", 1.0), ("Transparent", 1.0), ("Transparent", 1.0)),
     ("DefaultTextForegroundThemeBrush", ("SystemBaseHighColor", 1.0), ("SystemColorWindowTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
     ("SystemControlBackgroundAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAccentColor", 1.0)),
     ("SystemControlBackgroundAltHighBrush", ("SystemAltHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltHighColor", 1.0)),
@@ -570,7 +601,20 @@ const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 63] = [
 /// HighContrast target, Light target)`. Uno resolves them from its generic.xaml system
 /// dictionary after the app dictionaries miss; without them a HighContrast lookup of, e.g.,
 /// `TextControlForegroundDisabled` finds nothing.
-const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 27] = [
+const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 40] = [
+    ("ListViewHeaderItemBackground", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("ListViewHeaderItemDividerStroke", "SystemControlForegroundBaseLowBrush", "SystemControlForegroundBaseLowBrush", "SystemControlForegroundBaseLowBrush"),
+    ("SliderContainerBackground", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("SystemControlDescriptionTextForegroundBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush"),
+    ("TextControlBackgroundPointerOver", "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumBrush"),
+    ("TextControlButtonBackground", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("TextControlButtonBackgroundPointerOver", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("TextControlButtonBorderBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("TextControlButtonBorderBrushPointerOver", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("TextControlButtonBorderBrushPressed", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("TextControlSelectionHighlightColor", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush"),
+    ("ThumbBackground", "SystemControlBackgroundBaseLowBrush", "SystemControlBackgroundBaseLowBrush", "SystemControlBackgroundBaseLowBrush"),
+    ("ThumbBorderBrush", "SystemControlHighlightTransparentBrush", "SystemControlHighlightTransparentBrush", "SystemControlHighlightTransparentBrush"),
     ("AppBarEllipsisButtonForeground", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
     ("AppBarEllipsisButtonForegroundDisabled", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush"),
     ("AppBarEllipsisButtonForegroundPointerOver", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),

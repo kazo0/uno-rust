@@ -1,9 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.ToggleSwitch",
   "style_key": "DefaultToggleSwitchStyle",
-  "framework_keys": [
-    "ContentControlThemeFontFamily"
-  ],
+  "framework_keys": [],
   "parts": [
     {
       "name": "SwitchKnob",

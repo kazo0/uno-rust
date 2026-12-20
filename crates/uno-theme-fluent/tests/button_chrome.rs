@@ -105,6 +105,19 @@ fn close(a: [u8; 4], b: [u8; 4], tolerance: u8) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tolerance)
 }
 
+#[test]
+fn headless_accent_fill_is_system_resources_dark1() {
+    let mut host = HeadlessHost::new(WIDTH as f32, 200.0, 1.0).expect("headless host");
+    let accent = with_style(button("Button", "Accent"), "AccentButtonStyle");
+    host.set_content(accent.clone()).expect("content");
+    host.run_until_idle().expect("settles");
+    let frame = Frame { pixels: host.pixels(), _host: host };
+    let (x, y, _, h) = bounds(&accent);
+    let dark1 = [0, 0x5A, 0x9E, 0xFF];
+    assert_eq!(rgba(brush_color("AccentFillColorDefaultBrush")), dark1);
+    assert_eq!(frame.at(x + 4, y + h / 2), dark1);
+}
+
 /// The Fluent Standard Button draws its chrome: `ButtonBackground` fills the inside, the
 /// `ButtonBorderBrush` ring is drawn on its edges, and the 4 px `ControlCornerRadius` leaves the
 /// very corner pixel (nearly) empty. The AccentButtonStyle Button shows its accent fill right

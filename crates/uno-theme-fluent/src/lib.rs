@@ -100,7 +100,7 @@ pub fn install() -> Result<Strong<DependencyObject>, XamlError> {
         "themeresources.xaml has a ResourceDictionary root"
     );
     debug_assert!(ResourceDictionary::is_resource_dictionary(&dictionary));
-    set_symbols_font_family(&dictionary);
+    set_font_families(&dictionary);
     INSTALLED.with(|installed| *installed.borrow_mut() = Some(dictionary.clone()));
     Ok(dictionary)
 }
@@ -111,14 +111,22 @@ pub fn install() -> Result<Strong<DependencyObject>, XamlError> {
 /// one `FontFamily` shared by the three. Uno finds the merged dictionary whose theme dictionaries
 /// define the key (its generic.xaml system dictionary); the port has no generic.xaml system
 /// dictionary, so the Fluent dictionary's theme dictionaries carry it.
-fn set_symbols_font_family(dictionary: &DependencyObject) {
+/// This also supplies generic.xaml's ContentControlThemeFontFamily (winui@14364e6c)
+/// here, where the element layer can construct the FontFamily object.
+fn set_font_families(dictionary: &DependencyObject) {
     let family = uno_element::font_family::FontFamily::create(uno_text::SYMBOLS_FONT);
+    let content = uno_element::font_family::FontFamily::create("XamlAutoFontFamily");
     for theme in ["Default", "Light", "HighContrast"] {
         if let Some(theme_dictionary) = ResourceDictionary::theme_dictionary(dictionary, theme) {
             ResourceDictionary::insert(
                 &theme_dictionary,
                 uno_styling::ResourceKey::string("SymbolThemeFontFamily"),
                 uno_props::Value::Object(family.clone()),
+            );
+            ResourceDictionary::insert(
+                &theme_dictionary,
+                uno_styling::ResourceKey::string("ContentControlThemeFontFamily"),
+                uno_props::Value::Object(content.clone()),
             );
         }
     }
