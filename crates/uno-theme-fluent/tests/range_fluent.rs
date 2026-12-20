@@ -571,3 +571,54 @@ fn fluent_progress_bar_draws_track_line() {
         "the track line draws ControlStrongStrokeColorDefault: {drawn:?} vs {expected:?}"
     );
 }
+
+/// 08-38 A4: the Fluent ProgressBar `Indeterminate` storyboard's `SplineDoubleKeyFrame`s carry
+/// `KeySpline="0.4, 0.0, 0.6, 1.0"`. With the KeySpline string converter
+/// (`CKeySpline::Create`) the storyboard keeps both key-frame animations, and at its start the
+/// first indicator sits at `TemplateSettings.ContainerAnimationStartPosition` (its
+/// `KeyTime="0"` DiscreteDoubleKeyFrame, bound to the templated parent), not at TranslateX 0.
+#[test]
+fn fluent_indeterminate_progress_bar_storyboard_has_children() {
+    use uno_element::{VisualState, VisualStateGroup};
+    use uno_meta::tables::{
+        PROP_COMPOSITETRANSFORM_TRANSLATEX, PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES,
+        PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONSTARTPOSITION, PROP_UIELEMENT_RENDERTRANSFORM,
+    };
+    let _ = uno_xaml::take_deferred_errors();
+    let bar = ProgressBar::create();
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let _frame = render(std::slice::from_ref(&bar));
+    let spline_errors: Vec<String> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .filter(|error| error.contains("KeySpline"))
+        .collect();
+    assert!(spline_errors.is_empty(), "KeySpline converts: {spline_errors:?}");
+
+    let root = Control::template_root(&bar).expect("template root");
+    let state = VisualStateManager::visual_state_groups(&root)
+        .iter()
+        .flat_map(|group| VisualStateGroup::states(group))
+        .find(|state| VisualState::name(state).as_deref() == Some("Indeterminate"))
+        .expect("Indeterminate state");
+    let storyboard = VisualState::storyboard(&state).expect("Indeterminate storyboard");
+    let animations = uno_anim::Storyboard::children(&storyboard);
+    assert_eq!(animations.len(), 2, "both indicator animations load");
+    for animation in &animations {
+        let Value::Object(frames) = animation.get_value(PropertyIndex(PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES)) else {
+            panic!("KeyFrames collection");
+        };
+        assert_eq!(uno_anim::key_frame_collection::len(&frames), 3, "every key frame loads");
+    }
+    assert_eq!(uno_anim::Storyboard::get_current_time(&storyboard), 0, "the capture is at the storyboard start");
+
+    let settings = ProgressBar::template_settings(&bar).expect("TemplateSettings");
+    let start = f64_of(&settings, PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONSTARTPOSITION);
+    assert!(start < 0.0, "the indicator starts left of the track: {start}");
+    let indicator = part(&bar, "IndeterminateProgressBarIndicator");
+    let Value::Object(transform) = indicator.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) else {
+        panic!("CompositeTransform");
+    };
+    assert_eq!(f64_of(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX), start);
+}

@@ -3,6 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/animation/KeySpline.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/animation/KeySpline.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/inc/KeySpline.h
 //! Implements: Microsoft.UI.Xaml.Media.Animation.KeySpline
 //!
@@ -77,6 +78,24 @@ impl KeySpline {
     /// `new KeySpline()`.
     pub fn create() -> Strong<DependencyObject> {
         create_key_spline(TypeIndex(TYPE_KEYSPLINE))
+    }
+
+    /// `CKeySpline::Create` from a string (core/animation/KeySpline.cpp:9-37) through
+    /// `InitFromString` (:39-88): two control points, four numbers separated by whitespace and/or
+    /// one comma (`"0.4, 0.0, 0.6, 1.0"`, `"0.4,0 0.6,1"`), with nothing left over. An empty
+    /// string keeps the default points. A malformed string or a point outside [0, 1]
+    /// (`IsControlPointValid`) is an error.
+    pub fn from_string(text: &str) -> Result<Strong<DependencyObject>, String> {
+        let spline = Self::create();
+        if text.is_empty() {
+            return Ok(spline);
+        }
+        let v = uno_types::array_from_string(text.as_bytes(), 4)
+            .map_err(|error| format!("'{text}' is not a valid KeySpline: {error:?}"))?;
+        let invalid = |_| format!("'{text}': KeySpline control points must lie in [0, 1]");
+        Self::set_control_point1(&spline, Point { x: v[0], y: v[1] }).map_err(invalid)?;
+        Self::set_control_point2(&spline, Point { x: v[2], y: v[3] }).map_err(invalid)?;
+        Ok(spline)
     }
 
     /// `KeySpline.ControlPoint1` (default (0,0)).
