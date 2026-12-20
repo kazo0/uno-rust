@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "awaiting:v2:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
@@ -169,15 +169,15 @@
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {

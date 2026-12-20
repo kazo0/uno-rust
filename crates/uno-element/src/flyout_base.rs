@@ -1414,19 +1414,43 @@ pub fn set_attached_flyout(
     element.set_value(PropertyIndex(PROP_FLYOUTBASE_ATTACHEDFLYOUT), value)
 }
 
-/// `FlyoutBase.TryInvokeKeyboardAccelerator` (FlyoutBase_partial.cpp:3878-3882): searches the
-/// open flyout's presenter subtree for a matching accelerator.
+thread_local! {
+    /// The flyouts whose `TryInvokeKeyboardAccelerator` is running on this thread.
+    static TRY_INVOKE_IN_PROGRESS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `FlyoutBase::TryInvokeKeyboardAcceleratorImpl` (FlyoutBase_partial.cpp:3878-3882): runs the
+/// `OnProcessKeyboardAccelerators` virtual (`OnProcessKeyboardAcceleratorsImpl`, :3884: the base
+/// does nothing; `Flyout` searches its content, `MenuFlyout` its items). Open or not: a closed
+/// flyout's content is searched too, which is how `Button.Flyout` accelerators fire.
+///
+/// A flyout already being searched on this thread is skipped (T-08-50): a flyout whose content
+/// holds an element that owns the same flyout would otherwise recurse without end. WinUI has no
+/// such guard; the shape cannot arise from markup, only from code sharing one flyout.
 pub fn try_invoke_keyboard_accelerator(
     flyout: &Strong<DependencyObject>,
     args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
 ) {
-    if !is_open(flyout) {
+    let key = &**flyout as *const DependencyObject as usize;
+    let entered = TRY_INVOKE_IN_PROGRESS.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        if stack.contains(&key) {
+            return false;
+        }
+        stack.push(key);
+        true
+    });
+    if !entered {
         return;
     }
-    let Some(presenter) = presenter(flyout) else {
-        return;
-    };
-    crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(&presenter, args);
+    if is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index()) {
+        crate::menu_flyout::on_process_keyboard_accelerators(flyout, args);
+    } else if is_assignable_from(TypeIndex(TYPE_FLYOUT), flyout.type_index()) {
+        crate::flyout::on_process_keyboard_accelerators(flyout, args);
+    }
+    TRY_INVOKE_IN_PROGRESS.with(|stack| {
+        stack.borrow_mut().retain(|entry| *entry != key);
+    });
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase`.

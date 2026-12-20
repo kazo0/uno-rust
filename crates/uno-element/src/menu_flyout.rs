@@ -31,6 +31,10 @@
 //!   clamped inside the root bounds (D-10, T-05-54).
 //! - `MenuFlyoutPresenterStyle` (`OnPropertyChanged2`, MenuFlyout_Partial.cpp:62-72) is applied
 //!   to the presenter's `Style`.
+//! - Keyboard accelerators: `CMenuFlyout::EnterImpl` (core MenuFlyout.cpp:65-71,
+//!   `KeyboardAcceleratorFlyoutItemEnter` :9-34) dead-enters the items so their accelerators
+//!   join the live list, and `OnProcessKeyboardAcceleratorsImpl` (MenuFlyout_Partial.cpp:439-455)
+//!   calls `TryInvokeKeyboardAccelerator` on every item in order.
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -111,6 +115,32 @@ fn menu_flyout_property_changed(object: &DependencyObject, change: &PropertyChan
     };
     if let Some(presenter) = crate::flyout_base::presenter(&flyout) {
         apply_presenter_style(&presenter, &change.new_value);
+    }
+}
+
+/// `CMenuFlyout::KeyboardAcceleratorFlyoutItemEnter` (core MenuFlyout.cpp:9-34): the items of a
+/// `MenuFlyoutItemBase` collection a dead enter reaches, in order.
+pub(crate) fn keyboard_accelerator_flyout_items(items: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    (0..ItemCollection::size(items))
+        .filter_map(|index| match ItemCollection::get_at(items, index) {
+            Ok(Value::Object(item)) => Some(item),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `MenuFlyout::OnProcessKeyboardAcceleratorsImpl` (MenuFlyout_Partial.cpp:439-455): every item's
+/// `TryInvokeKeyboardAccelerator`, in order. As upstream, the loop does not stop at a handled
+/// item and each call writes `Handled`.
+pub(crate) fn on_process_keyboard_accelerators(
+    flyout: &DependencyObject,
+    args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
+) {
+    let Some(items) = crate::flyout_base::menu_items(flyout) else {
+        return;
+    };
+    for item in keyboard_accelerator_flyout_items(&items) {
+        crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(&item, args);
     }
 }
 

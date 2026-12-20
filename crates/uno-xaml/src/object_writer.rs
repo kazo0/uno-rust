@@ -966,6 +966,12 @@ fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value)
             .map_err(|e| format!("{e:?}")),
         PROP_STYLE_SETTERS => SetterBaseCollection::add(&Style::setters(object), &as_object(&item)?)
             .map_err(|e| format!("{e:?}")),
+        // `UIElement.KeyboardAccelerators` is created on first read (`GetDefaultValue2`).
+        uno_meta::tables::PROP_UIELEMENT_KEYBOARDACCELERATORS => uno_element::KeyboardAcceleratorCollection::add(
+            &uno_element::UIElement::keyboard_accelerators(object),
+            &as_object(&item)?,
+        )
+        .map_err(|e| format!("{e:?}")),
         _ => match object.get_value(prop) {
             Value::Object(collection) => add_to_collection(&collection, &item),
             _ => Err("the property has no collection to add to".to_owned()),

@@ -330,6 +330,15 @@ pub(crate) fn is_collapsed(element: &DependencyObject) -> bool {
     )
 }
 
+/// `UIElement::OnProcessKeyboardAcceleratorsProtected` (the protected virtual
+/// `KeyboardAcceleratorUtility` runs before the public `ProcessKeyboardAccelerators` event).
+pub(crate) fn on_process_keyboard_accelerators_protected(
+    element: &Strong<DependencyObject>,
+    args: &mut ProcessKeyboardAcceleratorEventArgs,
+) {
+    UIElement::on_process_keyboard_accelerators_base(element, args);
+}
+
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`
 /// like every other object.
 pub struct UIElement;
@@ -932,6 +941,29 @@ impl UIElement {
             Value::Object(collection.clone()),
         );
         collection
+    }
+
+    /// `UIElement::OnProcessKeyboardAcceleratorsImpl` (UIElement_Partial.cpp:1593-1615), the
+    /// base `OnProcessKeyboardAccelerators`: `TryInvokeKeyboardAccelerator` on the
+    /// `ContextFlyout`, then, while unhandled and the element is a `Button`,
+    /// `Button::OnProcessKeyboardAcceleratorsImplLocal` (the `Button.Flyout`).
+    pub fn on_process_keyboard_accelerators_base(
+        element: &Strong<DependencyObject>,
+        args: &mut ProcessKeyboardAcceleratorEventArgs,
+    ) {
+        if let Value::Object(flyout) =
+            element.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_CONTEXTFLYOUT))
+        {
+            crate::flyout_base::try_invoke_keyboard_accelerator(&flyout, args);
+            if args.handled() {
+                return;
+            }
+        }
+        // If event is not yet handled and current element is Button then TryInvoke on Flyout if
+        // it exists.
+        if is_assignable_from(TypeIndex(uno_meta::tables::TYPE_BUTTON), element.type_index()) {
+            crate::button::on_process_keyboard_accelerators_impl_local(element, args);
+        }
     }
 
     /// `UIElement.TryInvokeKeyboardAccelerator(args)` (`UIElement_Partial.cpp:1617`): searches

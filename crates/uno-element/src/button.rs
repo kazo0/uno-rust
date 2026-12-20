@@ -45,8 +45,11 @@
 //! (`buttons/button_automation_peer.rs`). `m_suppressFlyoutOpening` (`SuppressFlyoutOpening`,
 //! :167-179) is set by the core when a click dismisses the flyout the button opened; no caller
 //! exists in this port, so the flag and its pointer-exit/capture-lost resets are not carried.
-//! `OnProcessKeyboardAcceleratorsImplLocal` (:157-165) arrives with `FlyoutBase.
-//! TryInvokeKeyboardAccelerator` (08-06).
+//! `OnProcessKeyboardAcceleratorsImplLocal` (:157-165, [`on_process_keyboard_accelerators_impl_local`])
+//! forwards `TryInvokeKeyboardAccelerator` to `Button.Flyout`; `UIElement`'s base
+//! `OnProcessKeyboardAccelerators` calls it after the `ContextFlyout` (08-37). Accelerators in
+//! the flyout's content or menu items also join the live accelerator list through the flyout's
+//! dead enter (`keyboard_accelerator_utility`).
 //!
 //! Not ported yet: `IsPressed` tracking while a captured pointer moves off the button
 //! (`OnPointerMoved`, `IsValidPointerPosition`) and the right-tap pending path
@@ -767,6 +770,19 @@ impl ButtonBase {
     pub fn command(button: &DependencyObject) -> Option<Strong<DependencyObject>> {
         command_of(button)
     }
+}
+
+/// `Button::OnProcessKeyboardAcceleratorsImplLocal` (Button_Partial.cpp:157-169): the
+/// non-virtual stand-in for a Button override of `OnProcessKeyboardAcceleratorsImpl`, called by
+/// `UIElement::OnProcessKeyboardAcceleratorsImpl`: `Flyout.TryInvokeKeyboardAccelerator(args)`.
+pub(crate) fn on_process_keyboard_accelerators_impl_local(
+    button: &Strong<DependencyObject>,
+    args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
+) {
+    let Value::Object(flyout) = button.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) else {
+        return;
+    };
+    crate::flyout_base::try_invoke_keyboard_accelerator(&flyout, args);
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Button`.

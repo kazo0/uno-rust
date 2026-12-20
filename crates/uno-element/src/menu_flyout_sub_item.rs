@@ -3,10 +3,14 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/MenuFlyoutSubItem_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/MenuFlyoutSubItem.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/MenuFlyout/MenuFlyoutSubItem/MenuFlyoutSubItem.partial.mux.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/MenuFlyout/CascadingMenuHelper.mux.cs
 //! Implements: Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_MenuFlyout.cs
+//!
+//! `CMenuFlyoutSubItem::EnterImpl` (core MenuFlyoutSubItem.cpp) dead-enters `Items` for keyboard
+//! accelerator registration; `keyboard_accelerator_utility`'s live walk follows it.
 //!
 //! The sub-item owns an `Items` collection (`PROP_MENUFLYOUTSUBITEM_ITEMS`; an `ItemCollection`
 //! of `MenuFlyoutItemBase`) and,
