@@ -4,7 +4,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/StackPanel.cpp
-//!   winui@14364e6c src/dxaml/xcp/core/core/elements/StackPanel_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/StackPanel_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/StackPanel/StackPanel.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/StackPanel/StackPanel.mux.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/StackPanel/StackPanel.mux.partial.cs

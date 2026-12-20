@@ -5,7 +5,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewAutomationPeer_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewItemAutomationPeer_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/ListViewAutomationPeer.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewItem.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListView/ListViewItem.cs
 //! Implements: Microsoft.UI.Xaml.Automation.Peers.ListViewAutomationPeer, Microsoft.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_ListViewBaseAutomationPeer.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Automation/Given_AccessibleListView.cs

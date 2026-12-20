@@ -4,7 +4,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_ContainerContentChangingIterator.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBase_Partial_ContainerPhase.cpp (the raise and phase callbacks)
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ContainerContentChangingEventArgs.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ContainerContentChangingEventArgs.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ContainerContentChangingEventArgs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs
 //!

@@ -5,7 +5,10 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewItemPresenter_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp (the chrome layers)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewItemPresenter.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChrome*.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChrome.h.mux.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChrome.mux.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChrome.uno.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/ListViewBaseItemChromeVisual.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter
 //!
 //! The presenter is a `ContentPresenter` subclass: it hosts the item's content (its inherited

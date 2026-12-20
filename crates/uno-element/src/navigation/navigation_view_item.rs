@@ -4,7 +4,7 @@
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationViewItem.cpp
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationViewItem.h
-//!   winui@14364e6c src/controls/dev/NavigationView/NavigationViewItem_Partial.cpp
+//!   winui@14364e6c src/controls/dev/Generated/NavigationViewItem.properties.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/NavigationView/NavigationViewItem.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/NavigationView/NavigationViewItem.Properties.cs
 //! Implements: Microsoft.UI.Xaml.Controls.NavigationViewItem

@@ -3,7 +3,7 @@
 //! Port of:
 //!   winui@14364e6c src/controls/dev/TabView/TabViewItem.cpp
 //!   winui@14364e6c src/controls/dev/TabView/TabViewItem.h
-//!   winui@14364e6c src/controls/dev/TabView/TabViewItem.Properties.cpp
+//!   winui@14364e6c src/controls/dev/Generated/TabViewItem.properties.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TabView/TabViewItem.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TabView/TabViewItem.Properties.cs
 //! Implements: Microsoft.UI.Xaml.Controls.TabViewItem

@@ -6,7 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/UIElement_Partial.cpp
 //!     (get_ProtectedCursor / put_ProtectedCursor)
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Win32/Devices/Input/Win32WindowWrapper.Pointers.cs:46-72
-//!   uno@2644c82a6f src/Uno.WinRT/Generated/3.0.0.0/Microsoft.UI.Input/InputSystemCursorShape.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Input/InputSystemCursorShape.cs
 //! Implements: Microsoft.UI.Input.InputCursor, Microsoft.UI.Input.InputSystemCursor, Microsoft.UI.Input.InputSystemCursorShape
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Uno/UI/Xaml/Core/Given_InputManager.cs
 //!

@@ -3,7 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/InfoBar/InfoBarAutomationPeer.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/InfoBarAutomationPeer.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/InfoBar/InfoBarAutomationPeer.cs
 //! Implements: Microsoft.UI.Xaml.Automation.Peers.InfoBarAutomationPeer
 //!
 //! `GetAutomationControlTypeCore` is `AutomationControlType.StatusBar` (:14-17) and
