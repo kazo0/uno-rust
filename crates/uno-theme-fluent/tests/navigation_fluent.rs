@@ -4,6 +4,12 @@
 //! The NavigationView template is the Fluent one, so these rows live here (uno-element's own
 //! suite cannot load the theme).
 //!
+//! 08-41 (CTRL-03, G2) adds the left-compact rendering rows: the RootSplitView follows the
+//! display mode (`UpdateVisualStateForDisplayModeGroup`), the selected item shows its selection
+//! indicator (`AnimateSelectionChanged`), and the pane background is the acrylic
+//! `NavigationViewDefaultPaneBackground` while it overlays and the transparent
+//! `NavigationViewExpandedPaneBackground` (a Color resource on a Brush property) otherwise.
+//!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
@@ -18,10 +24,112 @@ use uno_element::{ContentControl, FocusManager, FocusState, ItemCollection, UIEl
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_SCROLLVIEWER};
+use uno_meta::tables::{
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_NAME, PROP_FRAMEWORKELEMENT_WIDTH, PROP_SPLITVIEW_PANEBACKGROUND,
+    PROP_UIELEMENT_OPACITY, TYPE_ACRYLICBRUSH, TYPE_SCROLLVIEWER,
+};
 use uno_props::{DependencyObject, Value};
 
 const VK_DOWN: u32 = 40;
+
+/// The catalog's left-compact NavigationView (`apps/catalog/pages/NavigationView.xaml`).
+const LEFT_COMPACT_XAML: &str = r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <NavigationView PaneDisplayMode="LeftCompact" IsSettingsVisible="False" IsBackButtonVisible="Collapsed" Height="200" VerticalAlignment="Top">
+        <NavigationView.MenuItems>
+            <NavigationViewItem Content="Home" IsSelected="True" Icon="Home" />
+            <NavigationViewItem Content="Mail" Icon="Mail" />
+        </NavigationView.MenuItems>
+        <TextBlock Text="Compact pane content" Margin="12" />
+    </NavigationView>
+</Grid>"#;
+
+/// The first element named `name` in `root`'s visual subtree (template parts included).
+fn descendant_named(root: &Strong<DependencyObject>, name: &str) -> Vec<Strong<DependencyObject>> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        if matches!(node.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)), Value::Str(n) if &*n == name) {
+            found.push(node.clone());
+        }
+        for index in (0..VisualTreeHelper::get_children_count(&node)).rev() {
+            if let Some(child) = VisualTreeHelper::get_child(&node, index as i32) {
+                stack.push(child);
+            }
+        }
+    }
+    found
+}
+
+/// The rendered RGBA pixel at `(x, y)` of a 1x-scale `width`-wide frame.
+fn pixel(host: &HeadlessHost, width: usize, x: usize, y: usize) -> [u8; 4] {
+    let pixels = host.pixels();
+    let at = (y * width + x) * 4;
+    [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
+}
+
+fn opacity(element: &DependencyObject) -> f64 {
+    match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
+        Value::F64(value) => value,
+        _ => 1.0,
+    }
+}
+
+/// G2: the left-compact NavigationView lays its content out after the 48px compact pane
+/// (`RootSplitView.DisplayMode = CompactOverlay`, `ClosedCompactLeft`), draws the Home and Mail
+/// icons in that pane, and shows the selection indicator of the item that is `IsSelected` in
+/// XAML (`UpdateSelectionForMenuItems` -> `AnimateSelectionChanged`).
+#[test]
+fn left_compact_navigation_view_draws_items_and_indicator() {
+    let (mut host, root) = support::load_page(LEFT_COMPACT_XAML, (400.0, 240.0));
+    // The initial pane close runs the SplitView's Open -> ClosedCompact transition.
+    host.pump_frames(60).expect("pane state transitions settle");
+    let content_root = descendant_named(&root, "ContentRoot").pop().expect("SplitView ContentRoot");
+    let offset = UIElement::transform_to_visual(&content_root, None).offset_x;
+    assert_eq!(offset, 48.0, "content starts after the compact pane");
+
+    let indicators = descendant_named(&root, "SelectionIndicator");
+    assert_eq!(indicators.len(), 2, "one indicator per item");
+    let tops: Vec<f64> = indicators.iter().map(|i| UIElement::transform_to_visual(i, None).offset_y).collect();
+    let (home, mail) = if tops[0] < tops[1] { (&indicators[0], &indicators[1]) } else { (&indicators[1], &indicators[0]) };
+    assert_eq!(opacity(home), 1.0, "the selected Home item shows its indicator");
+    assert_eq!(opacity(mail), 0.0, "Mail is not selected");
+
+    // The indicator is drawn in the accent colour at the pane's left edge.
+    let matrix = UIElement::transform_to_visual(home, None);
+    let size = UIElement::render_size(home);
+    let [r, g, b, a] = pixel(&host, 400, (matrix.offset_x + 1.0) as usize, (matrix.offset_y + f64::from(size.height) / 2.0) as usize);
+    assert!(a > 200 && b > 120 && r < 60 && g < 140, "accent indicator pixel, got {r},{g},{b},{a}");
+
+    // Both icons draw inside the compact pane.
+    for indicator in [home, mail] {
+        let y = UIElement::transform_to_visual(indicator, None).offset_y as usize + 8;
+        let ink = (16..32).flat_map(|x| (y - 8..y + 8).map(move |y| (x, y))).filter(|&(x, y)| pixel(&host, 400, x, y)[3] > 80).count();
+        assert!(ink > 10, "an icon is drawn in the pane at row {y} ({ink} px)");
+    }
+
+    // Closed compact: the pane background is the transparent expanded-pane brush.
+    assert_eq!(pixel(&host, 400, 24, 190)[3], 0, "no pane background below the items");
+}
+
+/// G2: while the left-compact pane is open it overlays the content with the acrylic
+/// `NavigationViewDefaultPaneBackground` (08-25 AcrylicBrush); closed, the pane is transparent.
+#[test]
+fn navigation_view_pane_draws_acrylic_background() {
+    let (mut host, root) = support::load_page(LEFT_COMPACT_XAML, (400.0, 240.0));
+    let nav = descendant_named(&root, "RootSplitView").pop().expect("RootSplitView");
+    host.pump_frames(60).expect("pane state transitions settle");
+    assert_eq!(pixel(&host, 400, 24, 190)[3], 0, "closed compact pane is transparent");
+
+    let navigation_view = VisualTreeHelper::get_child(&root, 0).expect("NavigationView");
+    NavigationView::set_is_pane_open(&navigation_view, true).expect("IsPaneOpen");
+    host.pump_frames(60).expect("pane opens");
+
+    let background = nav.get_value(PropertyIndex(PROP_SPLITVIEW_PANEBACKGROUND));
+    let Value::Object(brush) = background else { panic!("PaneBackground is a brush") };
+    assert_eq!(brush.type_index(), TypeIndex(TYPE_ACRYLICBRUSH), "the overlaying pane is acrylic");
+    let [r, g, b, a] = pixel(&host, 400, 200, 190);
+    assert!(a > 150 && r > 200 && g > 200 && b > 200, "acrylic tint drawn over the content, got {r},{g},{b},{a}");
+}
 /// Frames rendered after each key (0.2 s on the fake clock), past every Fluent transition.
 const KEY_FRAMES: u32 = 12;
 

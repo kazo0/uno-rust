@@ -58,7 +58,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
+    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
     EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_PANECLOSED,
@@ -84,10 +84,10 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEW_PANETITLE, PROP_NAVIGATIONVIEW_PANETOGGLEBUTTONSTYLE,
     PROP_NAVIGATIONVIEW_SELECTEDITEM, PROP_NAVIGATIONVIEW_SELECTIONFOLLOWSFOCUS,
     PROP_NAVIGATIONVIEW_SETTINGSITEM, PROP_NAVIGATIONVIEW_SHOULDERNAVIGATIONENABLED,
-    PROP_NAVIGATIONVIEW_TEMPLATESETTINGS, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON,
+    PROP_NAVIGATIONVIEW_TEMPLATESETTINGS, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON,
     TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_ELEMENTFACTORY, TYPE_FRAMEWORKELEMENT,
     TYPE_GRID, TYPE_ITEMSREPEATER, TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM,
-    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_TEXTBLOCK,
+    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_SPLITVIEW, TYPE_TEXTBLOCK,
 };
 use uno_props::events::{HandlerToken, RoutedEventArgs, RoutedEventHandlerFn, raise_direct_event};
 use uno_props::{
@@ -107,6 +107,7 @@ use crate::focus_events::{
 use crate::focus_manager::{FindNextElementOptions, FocusManager};
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::item_collection::ItemCollection;
+use crate::layout_controls::{SplitView, SplitViewDisplayMode};
 use crate::menu_flyout::MenuFlyout;
 use crate::menu_flyout_item::MenuFlyoutItem;
 use crate::navigation::navigation_view_item::NavigationViewItem;
@@ -315,6 +316,8 @@ struct Parts {
     pane_header_on_top_pane: Option<Weak<DependencyObject>>,
     pane_custom_content_on_top_pane: Option<Weak<DependencyObject>>,
     pane_footer_on_top_pane: Option<Weak<DependencyObject>>,
+    /// `m_rootSplitView` (`c_rootSplitViewName`).
+    root_split_view: Option<Weak<DependencyObject>>,
 }
 
 /// Per-NavigationView state (`NavigationView.h` members).
@@ -328,6 +331,14 @@ struct NavigationViewData {
     was_force_closed: bool,
     /// `m_InitialNonForcedModeUpdate`.
     initial_non_forced_mode_update: bool,
+    /// `m_fromOnApplyTemplate`.
+    from_on_apply_template: bool,
+    /// `m_updateVisualStateForDisplayModeFromOnLoaded`.
+    update_visual_state_for_display_mode_from_on_loaded: bool,
+    /// `Loaded` has been raised (the port can raise it before the template is applied).
+    loaded: bool,
+    /// `m_activeIndicator`: the selection indicator currently shown.
+    active_indicator: Option<Weak<DependencyObject>>,
     /// `m_settingsItem`, held weakly (the SettingsItem property owns it).
     settings_item: Option<Weak<DependencyObject>>,
     /// `MenuItems`: the read-only `IVector` collection (kept in class data: the model types it
@@ -347,6 +358,9 @@ struct NavigationViewData {
     updating_selection: bool,
     /// `m_shouldRaiseItemInvokedAfterSelection`.
     should_raise_item_invoked_after_selection: bool,
+    /// `m_shouldIgnoreNextSelectionChange` around `UpdateSelectedItemFromMenuItems`'s
+    /// `SelectedItem` write: that selection never closes the pane (:4742).
+    ignore_next_selection_change: bool,
     /// Top mode: the primary (fitted) items shown in `TopNavMenuItemsHost`.
     top_primary: Option<Strong<DependencyObject>>,
     /// Top mode: the overflow items moved out of the primary list.
@@ -489,6 +503,8 @@ fn create_navigation_view(type_index: TypeIndex) -> Strong<DependencyObject> {
     for (event, handler) in [
         (EVENT_UIELEMENT_PREVIEWKEYDOWN, on_preview_key_down as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_KEYDOWN, on_key_down),
+        // `Loaded({ this, &NavigationView::OnLoaded })` in the constructor.
+        (EVENT_FRAMEWORKELEMENT_LOADED, on_loaded),
     ] {
         add_handler_record(&nav, EventIndex(event), handler, link_ctx(link), None, false);
     }
@@ -635,6 +651,18 @@ pub(crate) fn create_items_factory() -> Option<Strong<DependencyObject>> {
 
 /// `NavigationView::OnApplyTemplate` (:389-707), the core part.
 fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
+    with_data_mut(nav, |data| data.from_on_apply_template = true);
+    navigation_view_on_apply_template_core(nav);
+    with_data_mut(nav, |data| data.from_on_apply_template = false);
+    // WinUI applies the template before `Loaded`, so `OnLoaded` always finds the deferred
+    // update. The port raises `Loaded` on entering the live tree, before the first measure
+    // applies the template; a template applied after `Loaded` runs the deferred update now.
+    if with_data(nav, |data| data.loaded).unwrap_or(false) {
+        apply_deferred_display_mode(nav);
+    }
+}
+
+fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     let old = with_data_mut(nav, |data| std::mem::take(&mut data.part_handlers)).unwrap_or_default();
     for (element, token) in old {
         if let Some(element) = element.upgrade() {
@@ -665,6 +693,7 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
         pane_header_on_top_pane: template_part(nav, "PaneHeaderOnTopPane", TYPE_CONTENTCONTROL),
         pane_custom_content_on_top_pane: template_part(nav, "PaneCustomContentOnTopPane", TYPE_CONTENTCONTROL),
         pane_footer_on_top_pane: template_part(nav, "PaneFooterOnTopPane", TYPE_CONTENTCONTROL),
+        root_split_view: template_part(nav, "RootSplitView", TYPE_SPLITVIEW),
     };
 
     let link = with_data(nav, |data| data.link).unwrap_or(0);
@@ -679,6 +708,25 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
                 &element,
                 EventIndex(EVENT_BUTTONBASE_CLICK),
                 handler,
+                link_ctx(link),
+                None,
+                false,
+            );
+            handlers.push((element.downgrade(), token));
+        }
+    }
+    // `m_leftNavItemsRepeaterLoadedRevoker` and its top/footer siblings (:465-575).
+    for part in [
+        &parts.menu_items_host,
+        &parts.top_nav_menu_items_host,
+        &parts.footer_menu_items_host,
+        &parts.top_footer_menu_items_host,
+    ] {
+        if let Some(element) = part.as_ref().and_then(Weak::upgrade) {
+            let token = add_handler_record(
+                &element,
+                EventIndex(EVENT_FRAMEWORKELEMENT_LOADED),
+                on_repeater_loaded,
                 link_ctx(link),
                 None,
                 false,
@@ -754,6 +802,9 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
 /// Points the left/top menu and footer repeaters at the right collections for the current
 /// pane display mode, through the items factory.
 fn bind_items_sources(nav: &Strong<DependencyObject>) {
+    // `UpdateRepeaterItemsSource`/`UpdateFooterRepeaterItemsSource` (:805-825): an items
+    // collection (not an `ItemsSource`) takes its selection from `IsSelected`.
+    update_selection_for_menu_items(nav);
     let top = is_top_navigation_view(nav);
     let factory = with_data(nav, |data| data.item_factory.clone()).flatten();
     let menu_source = if top {
@@ -1000,6 +1051,65 @@ fn selected_container_last_visible(nav: &DependencyObject) -> Option<Strong<Depe
 /// repeater skips the rest of its items and leaves it. Redirection only ever happens for a
 /// focus change entering from outside the root repeater or leaving it, so it cannot loop
 /// (T-08-45).
+/// `OnRepeaterLoaded` (:4207-4223): a repeater that loads after `SelectedItem` was set shows
+/// the selection indicator of the selected item's container.
+extern "C" fn on_repeater_loaded(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    let Some(container) = selected_container(&nav) else { return };
+    if !NavigationViewItem::selects_on_invoked(&container) {
+        animate_selection_changed(&nav, Some(&container));
+        return;
+    }
+    with_data_mut(&nav, |data| data.updating_selection = true);
+    NavigationViewItemBase::set_is_selected(&container, true);
+    with_data_mut(&nav, |data| data.updating_selection = false);
+    animate_selection_changed(&nav, Some(&container));
+}
+
+/// `FindSelectionIndicator` (:2269-2292): the container's indicator, applying its template
+/// first when the container has not been laid out yet.
+fn find_selection_indicator(container: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    if !is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), container.type_index()) {
+        return None;
+    }
+    if let Some(indicator) = NavigationViewItem::selection_indicator(container) {
+        return Some(indicator);
+    }
+    let _ = Control::apply_template(container);
+    NavigationViewItem::selection_indicator(container)
+}
+
+/// `ResetElementAnimationProperties` (:2232-2244): the indicator's opacity. The port never
+/// offsets or scales the indicator's visual, so there is no visual transform to reset.
+fn reset_element_animation_properties(element: Option<&Strong<DependencyObject>>, opacity: f64) {
+    if let Some(element) = element {
+        let _ = element.set_value(PropertyIndex(PROP_UIELEMENT_OPACITY), Value::F64(opacity));
+    }
+}
+
+/// `AnimateSelectionChanged` (:1989-2111): hides the previous selection indicator and shows the
+/// next one. WinUI slides the indicator between two items with composition animations when
+/// `SharedHelpers::IsAnimationsEnabled()`; the port takes WinUI's no-animation branch
+/// ("if animations are turned off, attempt to correctly set the positions and opacities"),
+/// which leaves the same end state.
+fn animate_selection_changed(nav: &Strong<DependencyObject>, next_item: Option<&Strong<DependencyObject>>) {
+    if !with_data(nav, |data| data.applied_template).unwrap_or(false) {
+        return;
+    }
+    let prev = with_data(nav, |data| data.active_indicator.as_ref().and_then(Weak::upgrade)).flatten();
+    let next = next_item.and_then(find_selection_indicator);
+    let same = match (&prev, &next) {
+        (Some(a), Some(b)) => a.ptr_eq(b),
+        (None, None) => true,
+        _ => false,
+    };
+    if !same {
+        reset_element_animation_properties(prev.as_ref(), 0.0);
+        reset_element_animation_properties(next.as_ref(), 1.0);
+    }
+    with_data_mut(nav, |data| data.active_indicator = next.as_ref().map(|n| n.downgrade()));
+}
+
 extern "C" fn on_repeater_getting_focus(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
     on_repeater_getting_focus_impl(&nav, sender, args);
@@ -1230,6 +1340,42 @@ fn enum_property(nav: &DependencyObject, property: u32) -> i64 {
     match nav.get_value(PropertyIndex(property)) {
         Value::Enum(value) => value,
         _ => 0,
+    }
+}
+
+/// `UpdateSelectionForMenuItems` (:4676-4700): with no `SelectedItem`, the first
+/// `NavigationViewItem` of `MenuItems` (then `FooterMenuItems`) with `IsSelected` becomes the
+/// selected item, and any later one is unselected.
+fn update_selection_for_menu_items(nav: &Strong<DependencyObject>) {
+    if !matches!(selected_item(nav), Value::Null) {
+        return;
+    }
+    let mut found_first_selected = false;
+    for (collection, source) in [
+        (menu_items(nav), PROP_NAVIGATIONVIEW_MENUITEMSSOURCE),
+        (footer_menu_items(nav), PROP_NAVIGATIONVIEW_FOOTERMENUITEMSSOURCE),
+    ] {
+        let Some(collection) = collection else { continue };
+        if !matches!(nav.get_value(PropertyIndex(source)), Value::Null) {
+            continue;
+        }
+        // `UpdateSelectedItemFromMenuItems` (:4702-4727).
+        for index in 0..ItemCollection::size(&collection) {
+            let Ok(Value::Object(item)) = ItemCollection::get_at(&collection, index) else { continue };
+            if !is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), item.type_index())
+                || !NavigationViewItemBase::is_selected(&item)
+            {
+                continue;
+            }
+            if found_first_selected {
+                NavigationViewItemBase::set_is_selected(&item, false);
+            } else {
+                with_data_mut(nav, |data| data.ignore_next_selection_change = true);
+                let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Object(item));
+                with_data_mut(nav, |data| data.ignore_next_selection_change = false);
+                found_first_selected = true;
+            }
+        }
     }
 }
 
@@ -1568,25 +1714,57 @@ fn display_mode(nav: &DependencyObject) -> i64 {
     enum_property(nav, PROP_NAVIGATIONVIEW_DISPLAYMODE)
 }
 
-/// `GetVisualStateDisplayMode`/`UpdateVisualStateForDisplayModeGroup` (:2626-2679).
+/// `GetVisualStateDisplayMode`/`UpdateVisualStateForDisplayModeGroup` (:2626-2684).
 fn update_visual_state_for_display_mode_group(nav: &Strong<DependencyObject>, display: i64) {
     let pane_display_mode = enum_property(nav, PROP_NAVIGATIONVIEW_PANEDISPLAYMODE);
-    let state = if is_top_navigation_view(nav) {
-        "TopNavigationMinimal"
+    let (state, mut split_view_mode) = if is_top_navigation_view(nav) {
+        ("TopNavigationMinimal", SplitViewDisplayMode::Overlay)
     } else if pane_display_mode == PANE_DISPLAY_MODE_LEFT
         || (pane_display_mode == PANE_DISPLAY_MODE_AUTO && display == DISPLAY_MODE_EXPANDED)
     {
-        "Expanded"
+        ("Expanded", SplitViewDisplayMode::CompactInline)
     } else if pane_display_mode == PANE_DISPLAY_MODE_LEFT_COMPACT
         || (pane_display_mode == PANE_DISPLAY_MODE_AUTO && display == DISPLAY_MODE_COMPACT)
     {
-        "Compact"
+        ("Compact", SplitViewDisplayMode::CompactOverlay)
     } else if should_show_back_button(nav) || should_show_close_button(nav) {
-        "MinimalWithBackButton"
+        ("MinimalWithBackButton", SplitViewDisplayMode::Overlay)
     } else {
-        "Minimal"
+        ("Minimal", SplitViewDisplayMode::Overlay)
     };
+    // When the pane is made invisible the pane part of the SplitView collapses (:2655-2659).
+    if !bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEVISIBLE) {
+        split_view_mode = SplitViewDisplayMode::CompactOverlay;
+    }
     VisualStateManager::go_to_state(nav, state, false);
+    // `splitView.DisplayMode(splitViewDisplayMode)` after the visual states, deferred to
+    // `OnLoaded` for every call that comes from `OnApplyTemplate` (:2672-2682).
+    if with_data(nav, |data| data.from_on_apply_template).unwrap_or(false) {
+        with_data_mut(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded = true);
+    } else if let Some(split_view) = root_split_view(nav) {
+        let _ = SplitView::set_display_mode(&split_view, split_view_mode);
+    }
+}
+
+fn root_split_view(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(nav, |data| data.parts.root_split_view.as_ref().and_then(Weak::upgrade)).flatten()
+}
+
+/// `OnLoaded` (:4234-4249): the deferred SplitView display mode, then the pane button widths.
+extern "C" fn on_loaded(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    with_data_mut(&nav, |data| data.loaded = true);
+    apply_deferred_display_mode(&nav);
+    update_pane_buttons_widths(&nav);
+}
+
+fn apply_deferred_display_mode(nav: &Strong<DependencyObject>) {
+    let deferred = with_data(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded)
+        .unwrap_or(false);
+    if deferred {
+        with_data_mut(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded = false);
+        update_visual_state_for_display_mode_group(nav, display_mode(nav));
+    }
 }
 
 /// `UpdatePaneDisplayMode` (:4302-4347).
@@ -1805,15 +1983,18 @@ fn update_single_selection_follows_focus_template_setting(nav: &Strong<Dependenc
     let _ = NavigationViewTemplateSettings::set_single_selection_follows_focus(&settings, follows);
 }
 
-/// `UpdatePaneOverlayGroup` (:4970-4984): the pane is overlaying when it is open in a compact or
-/// minimal mode.
+/// `UpdatePaneOverlayGroup` (:4970-4984): the pane is overlaying when it is open and the
+/// SplitView overlays it (`CompactOverlay`/`Overlay`).
 fn update_pane_overlay_group(nav: &Strong<DependencyObject>) {
     if !with_data(nav, |data| data.applied_template).unwrap_or(false) {
         return;
     }
-    let display = display_mode(nav);
+    let Some(split_view) = root_split_view(nav) else { return };
     let overlay = bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEOPEN)
-        && matches!(display, DISPLAY_MODE_COMPACT | DISPLAY_MODE_MINIMAL);
+        && matches!(
+            SplitView::display_mode(&split_view),
+            SplitViewDisplayMode::CompactOverlay | SplitViewDisplayMode::Overlay
+        );
     VisualStateManager::go_to_state(
         nav,
         if overlay { "PaneOverlaying" } else { "PaneNotOverlaying" },
@@ -2151,6 +2332,9 @@ fn change_selection(nav: &Strong<DependencyObject>, old: &Value, new: &Value) {
         }
         _ => None,
     };
+    // "If this item has an associated container ... AnimateSelectionChanged(nvi)" (:2396-2399);
+    // with none, the pending path hides the previous indicator (:2437).
+    animate_selection_changed(nav, container.as_ref());
     raise_selection_changed(nav, new, container.as_ref(), is_settings);
     if let Some(container) = &container
         && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), container.type_index())
@@ -2209,6 +2393,7 @@ fn close_pane_if_necessary_after_item_is_clicked(
     if bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEOPEN)
         && display_mode(nav) != DISPLAY_MODE_EXPANDED
         && !NavigationViewItem::has_children(container)
+        && !with_data(nav, |data| data.ignore_next_selection_change).unwrap_or(false)
     {
         close_pane(nav);
     }
