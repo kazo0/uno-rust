@@ -39,13 +39,10 @@
 //!   a grouped `CollectionViewSource` (or its `View`) as `ItemsSource` turns `IsGrouping` on;
 //!   the items are the view's flattened group items, so selection and keyboard indices run over
 //!   every group in order. [`ListViewBase::groups`], [`ListViewBase::group_index_from_item_index`]
-//!   and [`ListViewBase::group_style_for_group`] (`GetGroupStyle(group, 0)`; the
-//!   `GroupStyleSelector` path is not ported) expose the groups;
+//!   and [`ListViewBase::group_style_for_group`] (`GetGroupStyle(group, 0)`) expose the groups;
 //!   [`ListViewBase::is_group_header_visible`] applies `GroupStyle.HidesIfEmpty`;
 //!   [`ListViewBase::configure_group_header`] hands a realised group header to the
-//!   `ModernCollectionBasePanel` sticky-header module. Generating the header containers inside
-//!   the panel's virtualised grouped layout is not ported yet
-//!   (`tracking/deviations/08-08-mcbp-listview-only-files.md`).
+//!   `ModernCollectionBasePanel` sticky-header module.
 //! - `ContainerContentChanging` on container preparation and clearing
 //!   (`virtualization::modern_collection_base_panel_container_content_changing`).
 //!
@@ -397,6 +394,36 @@ impl ListViewBase {
     /// `ListViewBase.DeselectRange` over the whole collection.
     pub fn deselect_all(control: &Strong<DependencyObject>) {
         selector::request_deselect_all(control);
+    }
+
+    /// GetGroupHeaderContainerForItemOverride and PrepareContainerForGroupHeader.
+    pub(crate) fn prepare_group_header(control: &DependencyObject, group: &Value) -> Strong<DependencyObject> {
+        use crate::selectors::grid_view_header_item::GridViewHeaderItem;
+        use crate::selectors::list_view_base_header_item::ListViewBaseHeaderItem;
+        use crate::selectors::list_view_header_item::ListViewHeaderItem;
+        use crate::{ContentControl, GroupStyle};
+        use uno_meta::tables::{PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, PROP_FRAMEWORKELEMENT_STYLE};
+
+        let header = if is_assignable_from(TypeIndex(TYPE_GRIDVIEW), control.type_index()) {
+            GridViewHeaderItem::create()
+        } else {
+            ListViewHeaderItem::create()
+        };
+        ListViewBaseHeaderItem::set_parent(&header, Some(control));
+        if let Some(style) = ItemsControl::get_group_style(control, group, 0) {
+            if let Some(container_style) = GroupStyle::header_container_style(&style) {
+                let _ = header.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE), Value::Object(container_style));
+            }
+            if let Some(template) = GroupStyle::header_template(&style) {
+                let _ = ContentControl::set_content_template(&header, Some(&template));
+            } else if let Some(selector) = GroupStyle::header_template_selector(&style) {
+                let _ = header.set_value(
+                    PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR), Value::Object(selector),
+                );
+            }
+        }
+        let _ = ContentControl::set_content(&header, group.clone());
+        header
     }
 
     /// The `CollectionViewGroup`s of a grouped `ItemsSource` (empty when not grouping).
