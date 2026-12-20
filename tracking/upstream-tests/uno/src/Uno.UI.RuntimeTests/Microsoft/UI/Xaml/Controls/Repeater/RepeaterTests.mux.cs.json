@@ -42,7 +42,7 @@
     },
     {
       "name": "VerifyFocusedItemIsRecycledOnCollectionReset",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyCorrectionsInNonScrollableDirection",

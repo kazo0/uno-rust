@@ -6,11 +6,11 @@
   "tests": [
     {
       "name": "CanChangeFocusAfterUniqueIdReset",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "CanPinFocusedElements",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "CanQueryElementFactory",
@@ -22,7 +22,7 @@
     },
     {
       "name": "CanReuseElementsDuringUniqueIdReset",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateBringIntoViewOperations",
@@ -58,11 +58,11 @@
     },
     {
       "name": "ValidateFocusMoveOnElementCleared",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateFocusMoveOnElementClearedWithUniqueIds",
-      "disposition": "awaiting:v2:ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate) not ported (deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateGetElementAtCachingForLayout",
