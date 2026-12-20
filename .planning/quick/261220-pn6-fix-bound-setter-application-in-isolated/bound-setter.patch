@@ -1,0 +1,16 @@
+diff --git a/src/Uno.UI/UI/Xaml/Setter.cs b/src/Uno.UI/UI/Xaml/Setter.cs
+--- a/src/Uno.UI/UI/Xaml/Setter.cs
++++ b/src/Uno.UI/UI/Xaml/Setter.cs
+@@ -166 +166,2 @@
+-				RefreshBindingPath();
++				var binding = GetBindingExpressionInternal(InternalValueProperty);
++				binding?.RefreshTarget();
+@@ -174 +175,2 @@
+-				path.Value = Value;
++				// Bindings update the dependency property, while literals and providers use Value.
++				path.Value = binding is null ? Value : GetValue(InternalValueProperty);
+@@ -200,4 +201,0 @@
+-		private void RefreshBindingPath()
+-			// force binding value to re-evaluate the source and use converters
+-			=> GetBindingExpressionInternal(InternalValueProperty)?.RefreshTarget();
+-
