@@ -2,7 +2,6 @@
   "type": "Microsoft.UI.Xaml.Controls.ToolTip",
   "style_key": "DefaultToolTipStyle",
   "framework_keys": [
-    "ToolTipBackgroundBrush",
     "ContentControlThemeFontFamily"
   ],
   "parts": [

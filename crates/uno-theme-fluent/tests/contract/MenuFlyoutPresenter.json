@@ -2,8 +2,7 @@
   "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter",
   "style_key": "DefaultMenuFlyoutPresenterStyle",
   "framework_keys": [
-    "property 1676",
-    "MenuFlyoutPresenterBackground"
+    "property 1676"
   ],
   "parts": [
     {

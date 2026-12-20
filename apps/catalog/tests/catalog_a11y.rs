@@ -357,12 +357,6 @@ const INVISIBLE_GAPS: &[KnownGap] = &[
     KnownGap {
         page: Some("CommandsLayout"),
         mode: None,
-        text: |t| matches!(t, "Note" | "An informational message." | "Error" | "Something went wrong." | "Done" | "Saved."),
-        reason: "InfoBar title/message not drawn (08-19 deferred-items)",
-    },
-    KnownGap {
-        page: Some("CommandsLayout"),
-        mode: None,
         text: |t| matches!(t, "Add" | "Edit" | "Favorite"),
         reason: "CommandBar AppBarButton labels not drawn (08-19 deferred-items)",
     },
