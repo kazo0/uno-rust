@@ -1144,18 +1144,36 @@ fn group_style_selector_chooses_style_per_level() {
 fn grouped_list_view_realizes_a_header_per_group() {
     use uno_element::selectors::collection_view_source::CollectionViewSource;
     use uno_element::selectors::grid_view::GridView;
+    use uno_element::selectors::grid_view_item::GridViewItem;
     use uno_element::selectors::list_view::ListView;
+    use uno_element::selectors::list_view_item::ListViewItem;
     use uno_element::{ContentControl, GroupStyle, ItemsControl, ModernCollectionBasePanel as Panel, UIElement};
-    use uno_meta::tables::{TYPE_GRIDVIEWHEADERITEM, TYPE_LISTVIEWHEADERITEM};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_GRIDVIEWHEADERITEM, TYPE_LISTVIEWHEADERITEM,
+    };
     use uno_types::SizeF;
 
-    for (list, expected) in [(ListView::create(), TYPE_LISTVIEWHEADERITEM), (GridView::create(), TYPE_GRIDVIEWHEADERITEM)] {
+    for (list, expected) in [
+        (ListView::create(), TYPE_LISTVIEWHEADERITEM),
+        (GridView::create(), TYPE_GRIDVIEWHEADERITEM),
+    ] {
         let source = ItemCollection::create();
         let mut groups = Vec::new();
         for items in [vec!["Apple", "Pear"], vec![], vec!["Rice"]] {
             let group = ItemCollection::create();
             for item in items {
-                ItemCollection::append(&group, text(item));
+                // Without the catalog's Fluent theme, default item containers can measure
+                // zero. Give both layouts real rows so overlap would fail this test.
+                let row = if expected == TYPE_LISTVIEWHEADERITEM {
+                    ListViewItem::create()
+                } else {
+                    GridViewItem::create()
+                };
+                ContentControl::set_content(&row, text(item)).expect("item");
+                row.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(60.0)).expect("width");
+                row.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(30.0)).expect("height");
+                ItemCollection::append(&group, Value::Object(row));
             }
             ItemCollection::append(&source, Value::Object(group.clone()));
             groups.push(Value::Object(group));
@@ -1192,7 +1210,13 @@ fn grouped_list_view_realizes_a_header_per_group() {
                 let item = Panel::container_from_index(&panel, i).expect("container");
                 assert!(Panel::group_header_container_from_item_container(&panel, &item).expect("owner").ptr_eq(&header));
                 let item_slot = UIElement::layout_slot(&item).expect("item slot");
+                assert_eq!(item_slot.height, 30.0);
                 assert!(item_slot.y >= slot.y + slot.height, "{item_slot:?} below {slot:?}");
+                if expected == TYPE_GRIDVIEWHEADERITEM {
+                    assert_eq!(item_slot.x, (i - first) as f32 * 60.0, "each group starts a new row");
+                } else {
+                    assert!(item_slot.y >= bottom, "stacked items do not overlap");
+                }
                 bottom = bottom.max(item_slot.y + item_slot.height);
             }
         }
@@ -1210,5 +1234,17 @@ fn grouped_list_view_realizes_a_header_per_group() {
         assert_eq!(Panel::group_from_header(&panel, &header), groups[2]);
         assert_eq!(Panel::index_from_header(&panel, &header, true), 1);
         assert_eq!(Panel::index_from_header(&panel, &header, false), 2);
+
+        ItemCollection::clear(&source);
+        ItemCollection::append(&source, Value::Object(ItemCollection::create()));
+        settle();
+        assert_eq!(Panel::index_from_header(&panel, &header, false), -1);
+        assert!(Panel::header_from_index(&panel, 0).is_none());
+        GroupStyle::set_hides_if_empty(&style, false).expect("show the only group");
+        UIElement::invalidate_measure(&panel);
+        settle();
+        let only_header = Panel::header_from_index(&panel, 0).expect("header-only view");
+        assert!(UIElement::layout_slot(&only_header).expect("slot").height > 0.0);
+        assert_eq!(Panel::realized_container_count(&panel), 0);
     }
 }
