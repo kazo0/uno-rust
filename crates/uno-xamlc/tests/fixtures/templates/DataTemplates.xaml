@@ -1,0 +1,27 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.DataTemplates">
+    <Page.Resources>
+        <ResourceDictionary>
+            <SolidColorBrush x:Key="TitleBrush" Color="Green"/>
+        </ResourceDictionary>
+    </Page.Resources>
+    <StackPanel>
+        <ContentControl x:Name="Host" Content="Item">
+            <ContentControl.ContentTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <TextBlock x:Name="Title" Text="From template" Foreground="{StaticResource TitleBrush}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+        <ItemsControl x:Name="Items">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <Grid x:Name="PanelRoot"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+    </StackPanel>
+</Page>

@@ -1,7 +1,7 @@
 //! Emit the folded member walk. A named child is activated into the component field
 //! and then populated in document order, so field and namescope share one instance.
 use super::{
-    ident,
+    ident, resources,
     value::{self, Literal},
 };
 use crate::CompileError;
@@ -13,15 +13,21 @@ use uno_meta::{
 };
 use uno_xaml::{
     DirectiveKind, SchemaContext,
+    markup_extensions::parse_markup_extension,
     object_writer::{ObjectNode, ValueNode},
     type_registry,
 };
 
-pub fn check_directives(node: &ObjectNode, schema: &SchemaContext) -> Result<(), CompileError> {
+pub fn check_directives(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+    entry: bool,
+) -> Result<(), CompileError> {
     use DirectiveKind::*;
     for (kind, text, pos) in &node.directives {
         match kind {
             Class | Name | Uid | Key => {}
+            Shared if entry => {}
             FieldModifier if matches!(text.as_str(), "private" | "public") => {}
             FieldModifier => {
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
@@ -37,15 +43,30 @@ pub fn check_directives(node: &ObjectNode, schema: &SchemaContext) -> Result<(),
     for m in &node.members {
         for v in &m.values {
             if let ValueNode::Object(child) = v {
-                check_directives(child, schema)?;
+                let entry = (m.implicit && resources::is_dictionary(node))
+                    || (resources::is_resources(m) && !resources::is_dictionary(child));
+                check_directives(child, schema, entry)?;
             }
         }
     }
     Ok(())
 }
 
+#[derive(Default, PartialEq)]
+pub(super) enum Context {
+    #[default]
+    Page,
+    Template,
+    Entry,
+}
+
 #[derive(Default)]
-pub struct Graph {
+pub struct Graph<'a> {
+    pub(super) file: &'a str,
+    pub(super) context: Context,
+    pub(super) target: Option<TypeIndex>,
+    // The current generated ResourceScope, including any captured definition scope.
+    pub(super) scope: Option<String>,
     pub fields: String,
     pub init: String,
     pub body: String,
@@ -53,7 +74,7 @@ pub struct Graph {
     next: usize,
 }
 
-fn property(prop: PropertyIndex) -> Option<String> {
+pub(super) fn property(prop: PropertyIndex) -> Option<String> {
     if prop.0 < DYNAMIC_BASE {
         return Some(format!("PropertyIndex({})", prop.0));
     }
@@ -66,12 +87,24 @@ fn property(prop: PropertyIndex) -> Option<String> {
     ))
 }
 
-impl Graph {
-    fn line(&mut self, code: String) {
+impl<'a> Graph<'a> {
+    pub fn new(file: &'a str) -> Self {
+        Self {
+            file,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn line(&mut self, code: String) {
         self.body.push_str(&format!("        {code};\n"));
     }
 
-    fn child(
+    pub(super) fn variable(&mut self) -> String {
+        self.next += 1;
+        format!("obj{}", self.next)
+    }
+
+    pub(super) fn child(
         &mut self,
         node: &ObjectNode,
         schema: &SchemaContext,
@@ -82,8 +115,18 @@ impl Graph {
         let ty = node
             .ty
             .ok_or_else(|| schema.error(node.pos, "unknown type"))?;
-        self.next += 1;
-        let var = format!("obj{}", self.next);
+        let var = self.variable();
+        if matches!(
+            ty.0,
+            TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE
+        ) {
+            self.template(node, schema, &var)?;
+            return Ok(Literal::object(var));
+        }
+        if resources::is_dictionary(node) {
+            self.dictionary(node, schema, &var)?;
+            return Ok(Literal::object(var));
+        }
         let activation = if ty.0 < DYNAMIC_BASE {
             if uno_element::find_vtable(ty).is_none() {
                 return Err(schema.error(
@@ -97,7 +140,9 @@ impl Graph {
                 .ok_or_else(|| schema.error(node.pos, "unknown component"))?;
             format!("helpers::activate(helpers::type_named({:?}))", info.name())
         };
-        let expr = if let Some(name) = node.directive(DirectiveKind::Name) {
+        let expr = if self.context == Context::Page
+            && let Some(name) = node.directive(DirectiveKind::Name)
+        {
             let field = ident::snake(name)
                 .filter(|s| s != "page")
                 .ok_or_else(|| schema.error(node.pos, format!("invalid field name '{name}'")))?;
@@ -129,11 +174,20 @@ impl Graph {
         let ty = node
             .ty
             .ok_or_else(|| schema.error(node.pos, "unknown type"))?;
+        let inherited_scope = self.scope.clone();
+        let inherited_target = self.target;
+        if ty.0 == TYPE_STYLE {
+            self.target = None;
+        }
         let explicit = node.directive(DirectiveKind::Name);
         let plain = node.attribute("Name").filter(|s| {
             !s.is_empty() && metadata_api::is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), ty)
         });
-        if let Some(name) = explicit.or(plain) {
+        if self.context != Context::Page {
+            if let Some(name) = explicit {
+                self.recipe_name(name, var);
+            }
+        } else if let Some(name) = explicit.or(plain) {
             let field = ident::snake(name)
                 .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
             if !self.names.insert(field.clone()) {
@@ -158,7 +212,10 @@ impl Graph {
                 self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
             }
         }
-        for member in &node.members {
+        let mut setter_property = None;
+        let mut members: Vec<_> = node.members.iter().collect();
+        members.sort_by_key(|member| !resources::first(member));
+        for member in members {
             let Some(prop) = member.prop else {
                 if member.implicit && type_registry::is_collection_type(ty) {
                     for v in &member.values {
@@ -182,6 +239,17 @@ impl Graph {
             let p = property(prop).ok_or_else(|| schema.error(member.pos, "unknown property"))?;
             let args = format!("&{var}, {p}");
             let target = metadata_api::property_info(prop).map_or(0, |info| info.value_type());
+            if target == TYPE_RESOURCEDICTIONARY {
+                self.resources(member, schema, &args)?;
+                continue;
+            }
+            if matches!(
+                prop.0,
+                PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET
+            ) {
+                setter_property = self.style_member(member, schema, var)?;
+                continue;
+            }
             // The collection itself can be supplied as a single property element.
             let whole = match member.values.as_slice() {
                 [ValueNode::Object(child)] if target != 0 => child
@@ -202,7 +270,7 @@ impl Graph {
                         })?,
                     );
                 }
-                self.line(format!("uno_element::VisualStateManager::set_visual_state_groups(&{var}, &[{}]).expect(\"compiled groups\")",groups.join(", ")));
+                self.visual_states(var, &groups);
                 continue;
             }
             if !collection && member.values.len() > 1 {
@@ -216,11 +284,11 @@ impl Graph {
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
-                            if text.trim_start().starts_with('{') && !text.starts_with("{}") {
-                                return Err(schema.error(
-                                    *pos,
-                                    "markup extension not supported by the compiler yet",
-                                ));
+                            if let Some(extension) = parse_markup_extension(text, *pos)
+                                .map_err(|e| schema.error(*pos, e.to_string()))?
+                            {
+                                self.extension(&extension, schema, var, prop, &args)?;
+                                continue;
                             }
                             text.strip_prefix("{}").unwrap_or(text)
                         } else {
@@ -258,11 +326,18 @@ impl Graph {
                             ));
                             continue;
                         } else {
-                            value::attribute(prop, text).map_err(|m| schema.error(*pos, m))?
+                            let conversion = if prop.0 == PROP_SETTER_VALUE {
+                                setter_property.unwrap_or(prop)
+                            } else {
+                                prop
+                            };
+                            value::attribute(conversion, text).map_err(|m| schema.error(*pos, m))?
                         }
                     }
                 };
-                if prop.0 == PROP_STORYBOARD_CHILDREN {
+                if prop.0 == PROP_SETTER_VALUE {
+                    self.assign(var, prop, &args, &lit.expression());
+                } else if prop.0 == PROP_STORYBOARD_CHILDREN {
                     let child = lit
                         .into_object()
                         .ok_or_else(|| schema.error(member.pos, "expected a timeline"))?;
@@ -289,11 +364,17 @@ impl Graph {
         if explicit.is_none()
             && let Some(name) = plain
         {
-            self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
+            if self.context == Context::Page {
+                self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
+            } else {
+                self.recipe_name(name, var);
+            }
         }
         if let Some(uid) = node.directive(DirectiveKind::Uid) {
             self.line(format!("helpers::apply_uid(&{var}, {uid:?})"));
         }
+        self.scope = inherited_scope;
+        self.target = inherited_target;
         Ok(())
     }
 }

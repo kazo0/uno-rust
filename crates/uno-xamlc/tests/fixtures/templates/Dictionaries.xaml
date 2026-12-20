@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="Surface" Color="Black"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="Surface" Color="White"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="Surface" Color="Yellow"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary>
+            <Style x:Key="Merged" TargetType="Button" BasedOn="{StaticResource Base}"/>
+        </ResourceDictionary>
+    </ResourceDictionary.MergedDictionaries>
+    <Style TargetType="Button" BasedOn="{StaticResource Base}">
+        <Setter Property="Height" Value="42"/>
+    </Style>
+    <Style x:Key="Base" TargetType="Button">
+        <Setter Value="8" Property="Padding"/>
+    </Style>
+    <SolidColorBrush x:Key="SharedBrush" Color="Green"/>
+    <SolidColorBrush x:Key="FreshBrush" x:Shared="False" Color="Red"/>
+    <StaticResource x:Key="Alias" ResourceKey="SharedBrush"/>
+    <ThemeResource x:Key="Themed" ResourceKey="Surface"/>
+</ResourceDictionary>

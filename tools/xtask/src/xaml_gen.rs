@@ -4,14 +4,22 @@ use std::process::ExitCode;
 use uno_xaml::namespace::PlatformProfile;
 use uno_xamlc::Job;
 
-fn jobs(root: &Path) -> [Job; 1] {
+fn jobs(root: &Path) -> [Job; 2] {
     let tests = root.join("crates/uno-xamlc/tests");
-    [Job {
-        xaml_dir: tests.join("fixtures/pages"),
-        out_dir: tests.join("generated/pages"),
-        profile: PlatformProfile::SkiaDesktop,
-        types_file: Some(tests.join("fixtures/pages/xamlc-types.json")),
-    }]
+    [
+        Job {
+            xaml_dir: tests.join("fixtures/pages"),
+            out_dir: tests.join("generated/pages"),
+            profile: PlatformProfile::SkiaDesktop,
+            types_file: Some(tests.join("fixtures/pages/xamlc-types.json")),
+        },
+        Job {
+            xaml_dir: tests.join("fixtures/templates"),
+            out_dir: tests.join("generated/templates"),
+            profile: PlatformProfile::SkiaDesktop,
+            types_file: None,
+        },
+    ]
 }
 
 pub fn run_gen(root: &Path) -> Result<ExitCode, String> {
