@@ -23,6 +23,7 @@ use uno_element::theme_generator::{
     TAS_FADEOUT, ThemeGenerator, ThemeGeneratorHelper, TimingFunction,
 };
 use uno_element::simple_transitions::{
+    self,
     TRIGGER_LAYOUT, TRIGGER_LOAD, TRIGGER_UNLOAD, VECTOR3_COMPONENT_X, VECTOR3_COMPONENT_Y,
 };
 use uno_element::{
@@ -1425,6 +1426,12 @@ fn background_of(element: &DependencyObject, property: u32) -> Strong<Dependency
     }
 }
 
+/// The background colour an element renders: the running transition's colour, else its brush.
+fn rendered_background(element: &DependencyObject) -> Color {
+    simple_transitions::effective_background_color(element)
+        .expect("a background transition is running")
+}
+
 fn set_brush_transition(
     element: &DependencyObject,
     transition_property: u32,
@@ -1510,11 +1517,16 @@ fn when_has_brush_transition() {
             .expect("blue background");
 
         scene.frame(base);
-        let start = SolidColorBrush::color(&blue_brush).expect("color");
+        let start = rendered_background(&control);
         assert_eq!((start.r, start.g, start.b), (255, 0, 0), "{name} starts at red");
+        assert_eq!(
+            SolidColorBrush::color(&blue_brush).expect("color"),
+            blue,
+            "{name}: the transition never animates the brush itself"
+        );
 
         scene.frame(base + 950);
-        let mid = SolidColorBrush::color(&blue_brush).expect("color");
+        let mid = rendered_background(&control);
         assert!(
             (i32::from(mid.r) - 134).abs() <= 3 && (i32::from(mid.b) - 121).abs() <= 3,
             "{name}: expected mid purple around (134, 0, 121), got ({}, {}, {})",
@@ -1524,6 +1536,11 @@ fn when_has_brush_transition() {
         );
 
         scene.frame(base + 2_000);
+        assert_eq!(
+            simple_transitions::effective_background_color(&control),
+            None,
+            "{name}: the completed transition hands back to the brush"
+        );
         let end = SolidColorBrush::color(&blue_brush).expect("color");
         assert_eq!(
             (end.r, end.g, end.b, end.a),
@@ -1607,10 +1624,10 @@ fn when_animation_with_brush_transition() {
     let restored = background_of(&border, PROP_BORDER_BACKGROUND);
     assert!(restored.ptr_eq(&blue_brush));
     scene.frame(2_000);
-    let in_flight_start = SolidColorBrush::color(&blue_brush).expect("color");
+    let in_flight_start = rendered_background(&border);
     assert_eq!(in_flight_start.r, 255, "transition starts from red");
     scene.frame(3_000);
-    let in_flight = SolidColorBrush::color(&blue_brush).expect("color");
+    let in_flight = rendered_background(&border);
     assert!(
         in_flight.b > 0 && in_flight.b < 200 && in_flight.r > 50 && in_flight.r < 255,
         "expected an in-flight red->blue colour, got ({}, {}, {})",

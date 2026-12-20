@@ -1162,3 +1162,80 @@ fn when_content_presenter_is_text_scale_factor_enabled_default_is_true() {
         "ContentPresenter.IsTextScaleFactorEnabled defaults to true"
     );
 }
+
+/// A code-built `ContentPresenter` draws its own chrome (Uno `ContentPresenter.OnBackgroundChanged`
+/// / `UpdateBorderBrush` -> `BorderHelper` -> `BorderVisual`): `Background` fills inside the
+/// `BorderThickness` ring, `BorderBrush` fills the ring, and `CornerRadius` rounds the corners.
+#[test]
+fn content_presenter_draws_background_and_border() {
+    use uno_meta::tables::{
+        PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BORDERBRUSH,
+        PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_CORNERRADIUS,
+        PROP_SOLIDCOLORBRUSH_COLOR,
+    };
+    use uno_props::{SolidColorBrush, StructValue};
+    use uno_types::{Color, CornerRadius};
+
+    fn brush(r: u8, g: u8, b: u8) -> Strong<DependencyObject> {
+        let brush = SolidColorBrush::create();
+        brush
+            .set_value(
+                PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+                Value::Struct(StructValue::Color(Color { a: 255, r, g, b })),
+            )
+            .expect("Color");
+        brush
+    }
+
+    let root = support::TestRoot::new(size(200.0, 200.0), 1.0);
+    let presenter = ContentPresenter::create();
+    support::set_f64(&presenter, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&presenter, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    support::set_enum(&presenter, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&presenter, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    presenter
+        .set_value(PropertyIndex(PROP_CONTENTPRESENTER_BACKGROUND), Value::Object(brush(0, 0, 255)))
+        .expect("Background");
+    presenter
+        .set_value(PropertyIndex(PROP_CONTENTPRESENTER_BORDERBRUSH), Value::Object(brush(255, 0, 0)))
+        .expect("BorderBrush");
+    support::set_thickness(
+        &presenter,
+        PROP_CONTENTPRESENTER_BORDERTHICKNESS,
+        Thickness { left: 4.0, top: 4.0, right: 4.0, bottom: 4.0 },
+    );
+    presenter
+        .set_value(
+            PropertyIndex(PROP_CONTENTPRESENTER_CORNERRADIUS),
+            Value::Struct(StructValue::CornerRadius(CornerRadius {
+                top_left: 12.0,
+                top_right: 12.0,
+                bottom_right: 12.0,
+                bottom_left: 12.0,
+            })),
+        )
+        .expect("CornerRadius");
+    let grid = Grid::create();
+    support::append_child(&grid, &presenter);
+    root.set_content(&grid);
+
+    let factory = uno_gfx_skia::SkiaDrawingFactory::load_default().expect("load skia");
+    let snapshot =
+        uno_element::composition_target::frame(&root.content_root(), &factory, 0).expect("frame");
+    let mut target = {
+        use uno_gfx::DrawingFactory;
+        factory.create_software_target(200, 200).expect("software target")
+    };
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    let pixels = target.read_pixels();
+    let at = |x: usize, y: usize| -> [u8; 4] {
+        let i = (y * 200 + x) * 4;
+        pixels[i..i + 4].try_into().expect("pixel")
+    };
+    assert_eq!(at(50, 30), [0, 0, 255, 255], "Background fills the inside");
+    assert_eq!(at(50, 1), [255, 0, 0, 255], "BorderBrush fills the top ring");
+    assert_eq!(at(1, 30), [255, 0, 0, 255], "BorderBrush fills the left ring");
+    assert_eq!(at(98, 30), [255, 0, 0, 255], "BorderBrush fills the right ring");
+    assert_eq!(at(0, 0)[3], 0, "CornerRadius leaves the corner empty");
+    assert_eq!(at(99, 59)[3], 0, "CornerRadius leaves the far corner empty");
+}

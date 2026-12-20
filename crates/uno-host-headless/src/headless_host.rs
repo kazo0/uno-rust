@@ -520,7 +520,12 @@ impl HeadlessHost {
             let snapshot = composition_target::frame(&self.root, &self.factory, self.clock_ns)?;
             self.replay(&snapshot)?;
             let pending_work = self.dispatcher.next_wake().is_some();
-            if !pending_work && composition_target::layout_is_clean(&self.root) {
+            // Wait-for-idle also waits for brush transitions (WinUI's
+            // m_brushTransitionsCompleteEvent), so a capture never lands mid-fade.
+            if !pending_work
+                && composition_target::layout_is_clean(&self.root)
+                && !uno_element::simple_transitions::has_active_brush_transitions()
+            {
                 return Ok(());
             }
             self.clock_ns += FRAME_STEP_NS;
