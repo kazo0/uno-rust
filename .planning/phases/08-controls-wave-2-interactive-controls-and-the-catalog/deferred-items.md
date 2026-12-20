@@ -131,4 +131,9 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   rectangle behind each text run (`CTextBlock::RenderBackplateIfRequired`,
   winui@14364e6c src/dxaml/xcp/core/text/TextBlock/TextBlock.cpp:3866). The Rust TextBlock draws
   no backplate, which is most of the remaining HighContrast golden difference. [08-38..08-49
-  HighContrast page plans / TextBlock backplate port]
+  HighContrast page plans / TextBlock backplate port] **Resolved in 08-43 (`a87833b`,
+  `feat(text): HighContrast TextBlock backplate`):** backplate and its high-contrast text
+  foreground (`GetHighContrastTextColors()`) ported into the TextBlock record /
+  `UnicodeText::draw_with_highlighters`; every HighContrast catalog golden moved closer, two now
+  pass (table in 08-43-SUMMARY.md). Not ported with it: the HC opacity override
+  (`IsHighContrastOpacityOverrideActive`) and HC selection colours.
