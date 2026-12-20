@@ -92,6 +92,7 @@ use crate::virtualization::modern_collection_base_panel_container_mapper::{
 use crate::virtualization::modern_collection_base_panel_iicg2 as iicg2;
 use crate::virtualization::modern_collection_base_panel_layout_data_info_provider::layout_data_info;
 use crate::virtualization::modern_collection_base_panel_snap_points::{SnapPointState, update_snap_points};
+use crate::virtualization::modern_collection_base_panel_sticky_headers as sticky_headers;
 use crate::virtualization::modern_collection_base_panel_viewport_management::{self as viewport_management, ViewportBehavior};
 use crate::virtualization::modern_collection_base_panel_window_management::are_close;
 use crate::virtualization::modern_collection_base_panel_window_management::{
@@ -962,11 +963,21 @@ fn arrange_headers(panel: &Strong<DependencyObject>, final_size: SizeF) {
                 let cross = *rect_point_nv(d, &mut bounds);
                 *rect_size_nv(d, &mut bounds) = (get_size_nv(d, final_size) - cross).max(0.0);
             }
-            Some((header, bounds))
+            let index = cm.get_data_index_from_valid_index(ty, slot);
+            Some((state.group_cache.layout_index_to_data_index(ty, index), header, bounds))
         }).collect::<Vec<_>>()
     }).unwrap_or_default();
-    for (header, bounds) in headers {
-        UIElement::arrange(&header, bounds);
+    let host = items_host(panel).filter(|_| sticky_headers::uses_sticky_headers(panel));
+    for (slot, (index, header, bounds)) in headers.iter().enumerate() {
+        UIElement::arrange(header, *bounds);
+        if let Some(host) = &host {
+            // A floating header may precede the window by many viewports. Use the
+            // panel extent until the next realized header gives us an exact limit.
+            let bottom = headers.get(slot + 1).map_or(final_size.height, |(_, _, next)| next.y);
+            ListViewBase::configure_group_header(host, header, *index as u32, *bounds, Some(f64::from(bottom)));
+        } else {
+            sticky_headers::remove_sticky_header(header);
+        }
     }
 }
 

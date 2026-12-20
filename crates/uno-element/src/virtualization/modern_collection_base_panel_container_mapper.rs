@@ -565,6 +565,9 @@ pub(crate) fn remove_all_valid_elements(panel: &Strong<DependencyObject>, ty: El
             state.container_manager.element_indices_for_children[ty as usize].pop_back();
         });
         if ty == ElementType::GroupHeader || force_remove {
+            if ty == ElementType::GroupHeader {
+                super::modern_collection_base_panel_sticky_headers::remove_sticky_header(&child);
+            }
             let _ = UIElementCollection::remove_at(&children, child_collection_index);
             with_state(panel, |state| {
                 state.virtualization_information.remove(&element_key(&child));
@@ -638,6 +641,9 @@ pub(crate) fn remove_from_visual_children(
     });
     let mut removed = false;
     if remove_item_container || remove_group_header {
+        if remove_group_header {
+            super::modern_collection_base_panel_sticky_headers::remove_sticky_header(element);
+        }
         let _ = UIElementCollection::remove_at(&children, child_index as u32);
         removed = true;
     } else {
