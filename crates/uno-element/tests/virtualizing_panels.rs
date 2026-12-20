@@ -1057,6 +1057,62 @@ fn horizontal_snap_points_follow_the_columns() {
     assert_eq!(ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0), None);
 }
 
+#[test]
+fn group_header_sticks_while_scrolling() {
+    use uno_element::selectors::collection_view_source::CollectionViewSource;
+    use uno_element::selectors::list_view::ListView;
+    use uno_element::virtualization::modern_collection_base_panel_sticky_headers::sticky_offset;
+    use uno_element::{DependencyObjectCollection, GroupStyle};
+
+    let source = ItemCollection::create();
+    for label in ["first", "second", "third"] {
+        let group = ItemCollection::create();
+        for _ in 0..8 {
+            let item = uno_element::selectors::list_view_item::ListViewItem::create();
+            set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, ITEM_HEIGHT);
+            ContentControl::set_content(&item, text(label)).expect("label");
+            ItemCollection::append(&group, Value::Object(item));
+        }
+        ItemCollection::append(&source, Value::Object(group));
+    }
+    let cvs = CollectionViewSource::create();
+    CollectionViewSource::set_is_source_grouped(&cvs, true).expect("grouped");
+    CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("source");
+    let list = ListView::create();
+    DependencyObjectCollection::append(&ItemsControl::group_style(&list), Value::Object(GroupStyle::create()))
+        .expect("style");
+    ItemsControl::set_items_source(&list, Value::Object(cvs)).expect("view");
+    let sv = scroll_viewer(240.0, 120.0, &list);
+    let root = load(&sv);
+    let panel = ItemsControl::items_panel_root(&list).expect("panel");
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    settle(&root);
+    let first = ModernCollectionBasePanel::header_from_index(&panel, 0).expect("first");
+    let height = f64::from(UIElement::layout_slot(&first).expect("slot").height);
+    let item = ModernCollectionBasePanel::container_from_index(&panel, 0).expect("first item");
+    let item_height = f64::from(UIElement::layout_slot(&item).expect("item slot").height);
+    assert!(height > 0.0 && item_height > 0.0, "header {height}, item {item_height}");
+    let scroll = |offset| {
+        ScrollViewer::change_view_with_animation(&sv, None, Some(offset), None, true).expect("change view");
+        settle(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), offset);
+    };
+    scroll(50.0);
+    assert_eq!(sticky_offset(&first), 50.0, "sticks at the visible top");
+    let next_top = height + 8.0 * item_height;
+    scroll(next_top - 5.0);
+    let second = ModernCollectionBasePanel::header_from_index(&panel, 1).expect("second");
+    assert_eq!(f64::from(UIElement::layout_slot(&second).expect("slot").y), next_top);
+    assert_eq!(sticky_offset(&first), next_top - height, "pushed up by the next header");
+    scroll(next_top + 20.0);
+    assert_eq!(sticky_offset(&second), 20.0);
+    assert_eq!(sticky_offset(&first), 0.0, "released header loses its transform");
+    assert!(ModernCollectionBasePanel::header_from_index(&panel, 0).is_none());
+    assert!(ModernCollectionBasePanel::realized_container_count(&panel) < 8);
+    scroll(0.0);
+    assert_eq!(sticky_offset(&second), 0.0);
+}
+
 /// An `ItemCollection` holding `values`.
 fn collection_of(values: &[Value]) -> Strong<DependencyObject> {
     let collection = ItemCollection::create();
