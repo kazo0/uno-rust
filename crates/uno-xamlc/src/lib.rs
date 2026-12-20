@@ -8,3 +8,108 @@
 #![forbid(unsafe_code)]
 
 pub mod front_end;
+
+mod emit;
+mod types;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use uno_xaml::SourcePos;
+use uno_xaml::namespace::PlatformProfile;
+
+pub use uno_xaml::XamlError as CompileError;
+
+/// One compile set, with a dedicated directory for generated modules.
+pub struct Job {
+    pub xaml_dir: PathBuf,
+    pub out_dir: PathBuf,
+    pub profile: PlatformProfile,
+    pub types_file: Option<PathBuf>,
+}
+
+fn error(path: &Path, message: impl ToString) -> CompileError {
+    CompileError::at(
+        &path.to_string_lossy(),
+        SourcePos {
+            line: 1,
+            column: 1,
+            file: 0,
+        },
+        message.to_string(),
+    )
+}
+
+fn entries(dir: &Path) -> Result<Vec<PathBuf>, CompileError> {
+    let mut paths = fs::read_dir(dir)
+        .map_err(|e| error(dir, e))?
+        .map(|entry| entry.map(|e| e.path()).map_err(|e| error(dir, e)))
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort();
+    Ok(paths)
+}
+
+fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
+    let mut sources = BTreeMap::new();
+    for path in entries(&job.xaml_dir)? {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("xaml"))
+        {
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| error(&path, "invalid filename"))?;
+            sources.insert(
+                name.to_owned(),
+                fs::read_to_string(&path).map_err(|e| error(&path, e))?,
+            );
+        }
+    }
+    if sources.is_empty() {
+        return Err(error(&job.xaml_dir, "no XAML files"));
+    }
+    // The dynamic registry is thread-local and append-only. Give each job a fresh
+    // registry so successive checks can compile different definitions of the same name.
+    uno_meta::dynamic_metadata::with_compiler_registry(|| emit::modules(job, &sources))
+}
+
+/// Render the whole set before writing anything, so invalid input never produces a partial set.
+pub fn generate(job: &Job) -> Result<(), CompileError> {
+    let files = render(job)?;
+    fs::create_dir_all(&job.out_dir).map_err(|e| error(&job.out_dir, e))?;
+    for (name, source) in files {
+        let path = job.out_dir.join(name);
+        fs::write(&path, source).map_err(|e| error(&path, e))?;
+    }
+    Ok(())
+}
+
+/// Compare bytes, including line endings, without touching the output.
+pub fn check(job: &Job) -> Result<Vec<String>, CompileError> {
+    let files = render(job)?;
+    let mut drift = Vec::new();
+    for (name, source) in &files {
+        let path = job.out_dir.join(name);
+        let reason = match fs::read(&path) {
+            Ok(bytes) if bytes == source.as_bytes() => continue,
+            Ok(_) => "drifted",
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing",
+            Err(e) => return Err(error(&path, e)),
+        };
+        drift.push(format!("{}: {reason}", path.display()));
+    }
+    if job.out_dir.is_dir() {
+        for path in entries(&job.out_dir)? {
+            if path.is_file()
+                && !path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| files.contains_key(n))
+            {
+                drift.push(format!("{}: extra", path.display()));
+            }
+        }
+    }
+    Ok(drift)
+}

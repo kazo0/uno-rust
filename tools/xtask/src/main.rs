@@ -18,6 +18,7 @@ mod port_status;
 mod skia_gate;
 mod stub_gate;
 mod template_contract;
+mod xaml_gen;
 mod xaml_strict;
 
 use std::path::{Path, PathBuf};
@@ -35,13 +36,15 @@ fn main() -> ExitCode {
         Some("core-purity") => core_purity::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
         Some("xaml-strict") => xaml_strict::run(&args[1..], &workspace_root()),
+        Some("xaml-gen") if args.len() == 1 => xaml_gen::run_gen(&workspace_root()),
+        Some("xaml-check") if args.len() == 1 => xaml_gen::run_check(&workspace_root()),
         Some("corpus-unknowns") => corpus_unknowns::run(&args[1..], &workspace_root()),
         Some("template-contract") => template_contract::run(&args[1..], &workspace_root()),
         Some("capi-header-check") => capi::header_check(&workspace_root()),
         Some("capi-harness") => capi::harness(&workspace_root()),
         Some("capi-readiness-gate") => capi::readiness_gate(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
+            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
                 .into(),
         ),
     };

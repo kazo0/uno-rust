@@ -2332,9 +2332,22 @@ dependencies = [
 name = "uno-xamlc"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+ "uno-appmodel",
+ "uno-base",
+ "uno-binding",
+ "uno-composition",
+ "uno-dispatch",
+ "uno-element",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-host",
+ "uno-imaging",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-theme-fluent",
+ "uno-types",
  "uno-xaml",
 ]
 
@@ -2907,6 +2920,7 @@ dependencies = [
  "uno-props",
  "uno-theme-fluent",
  "uno-xaml",
+ "uno-xamlc",
 ]
 
 [[package]]

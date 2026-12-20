@@ -1,0 +1,54 @@
+
+/// Localized entries win over XAML members, including attached and qualified members.
+pub fn apply_uid(obj: &Strong<DependencyObject>, uid: &str) {
+    use uno_appmodel::ResourceLoader;
+    use uno_meta::metadata_api::{property_info, type_by_name};
+    use uno_meta::tables::*;
+    let uid = uid.trim();
+    let (file, uid) = uid.strip_prefix('/').and_then(|rest| rest.split_once('/'))
+        .map_or((None, uid), |(file, uid)| (Some(file), uid));
+    let loader = ResourceLoader::get_for_current_view(file);
+    let keys = loader.suffixes_for(uid).unwrap_or_default();
+    if keys.is_empty() {
+        uno_props::diagnostics::record(uno_props::diagnostics::DiagnosticKind::ResourceUnresolved,
+            obj, None, uid, "no resource entries for this x:Uid");
+    }
+    for key in keys {
+        let member = key.strip_prefix('[').and_then(|s| s.split_once(']')).map_or(key.as_str(), |(_, m)| m);
+        let member = member.trim_matches(['(', ')']);
+        let prop = match member.rsplit_once('.') {
+            Some((owner, name)) => ["Microsoft.UI.Xaml.Controls", "Microsoft.UI.Xaml",
+                "Microsoft.UI.Xaml.Controls.Primitives", "Microsoft.UI.Xaml.Media",
+                "Microsoft.UI.Xaml.Media.Animation", "Microsoft.UI.Xaml.Media.Imaging",
+                "Microsoft.UI.Xaml.Shapes", "Microsoft.UI.Xaml.Documents", "Microsoft.UI.Xaml.Data",
+                "Microsoft.UI.Xaml.Input", "Microsoft.UI.Xaml.Markup", "Microsoft.UI.Xaml.Navigation",
+                "Microsoft.UI.Xaml.Automation", "Microsoft.UI.Xaml.Automation.Peers", "Windows.UI",
+                "Windows.Foundation", "Windows.UI.Text"]
+                .iter().find_map(|ns| type_by_name(&format!("{ns}.{owner}")))
+                .or_else(|| type_by_name(owner)).and_then(|ty| property_by_name(ty, name)),
+            None => property_by_name(obj.type_index(), member),
+        };
+        let Some(prop) = prop else { continue };
+        let Some(info) = property_info(prop) else { continue };
+        let Ok(Some(text)) = loader.lookup(&format!("{uid}.{key}")) else { continue };
+        let ty = info.value_type();
+        let is = |base| ty != 0 && uno_meta::metadata_api::is_assignable_from(TypeIndex(base), TypeIndex(ty));
+        let value = match info.value_kind() {
+            VALUE_KIND_STRING => Some(Value::Str(text.into())),
+            VALUE_KIND_OBJECT if is(TYPE_BRUSH) => uno_props::SolidColorBrush::from_string(&text).ok().map(Value::Object),
+            VALUE_KIND_OBJECT if is(TYPE_FONTFAMILY) => Some(Value::Object(uno_element::FontFamily::create(&text))),
+            VALUE_KIND_OBJECT if is(TYPE_GEOMETRY) => uno_element::PathGeometry::parse(&text).ok().map(Value::Object),
+            VALUE_KIND_OBJECT if is(TYPE_IMAGESOURCE) => {
+                let image = uno_imaging::BitmapImage::create();
+                uno_imaging::BitmapImage::set_uri_source_from_string(&image, Some(&text));
+                Some(Value::Object(image))
+            }
+            VALUE_KIND_OBJECT => Some(Value::Str(text.into())),
+            VALUE_KIND_F64 | VALUE_KIND_F32 if text.trim().eq_ignore_ascii_case("auto") => Some(Value::F64(f64::NAN)),
+            kind => uno_binding::default_value_converter::convert(&Value::Str(text.into()), kind, ty).ok(),
+        };
+        if let Some(value) = value {
+            let _ = obj.set_value(prop, value);
+        }
+    }
+}

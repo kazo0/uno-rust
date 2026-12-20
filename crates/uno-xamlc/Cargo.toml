@@ -7,11 +7,24 @@ publish = false
 [lints]
 workspace = true
 
-# D-19: workspace path crates only, no external crate.
+# D-19: reuse the workspace JSON reader for explicit app type manifests.
 [dependencies]
+serde_json.workspace = true
+uno-binding.workspace = true
 uno-xaml.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+uno-element.workspace = true
+uno-base.workspace = true
+uno-styling.workspace = true
 
 [dev-dependencies]
 uno-theme-fluent.workspace = true
+uno-host.workspace = true
+uno-dispatch.workspace = true
+uno-types.workspace = true
+uno-appmodel.workspace = true
+uno-imaging.workspace = true
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+uno-composition.workspace = true

@@ -1,0 +1,52 @@
+use std::process::ExitCode;
+use uno_xaml::namespace::PlatformProfile;
+use uno_xamlc::{Job, check, generate};
+
+const USAGE: &str =
+    "usage: uno-xamlc gen|check --xaml DIR --out DIR [--profile skia-desktop|wasm] [--types FILE]";
+
+fn run() -> Result<Vec<String>, String> {
+    let mut args = std::env::args().skip(1);
+    let cmd = args.next().ok_or(USAGE)?;
+    let (mut xaml, mut out, mut types_file) = (None, None, None);
+    let mut profile = PlatformProfile::SkiaDesktop;
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or(USAGE)?;
+        match flag.as_str() {
+            "--xaml" => xaml = Some(value.into()),
+            "--out" => out = Some(value.into()),
+            "--types" => types_file = Some(value.into()),
+            "--profile" if value == "skia-desktop" => profile = PlatformProfile::SkiaDesktop,
+            "--profile" if value == "wasm" => profile = PlatformProfile::WebAssembly,
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let job = Job {
+        xaml_dir: xaml.ok_or(USAGE)?,
+        out_dir: out.ok_or(USAGE)?,
+        profile,
+        types_file,
+    };
+    match cmd.as_str() {
+        "gen" => generate(&job).map(|()| Vec::new()),
+        "check" => check(&job),
+        _ => return Err(USAGE.into()),
+    }
+    .map_err(|e| e.to_string())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(lines) if lines.is_empty() => ExitCode::SUCCESS,
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        }
+    }
+}
