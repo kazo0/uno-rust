@@ -157,3 +157,28 @@ fn disabled_text_box_text_is_dimmed() {
     assert!(enabled_ink < 80, "enabled text is drawn dark: {enabled_ink}");
     assert!(disabled_ink > 120, "disabled text is dimmed: {disabled_ink} (enabled {enabled_ink})");
 }
+
+fn delete_button_visible(text_box: &Strong<DependencyObject>) -> bool {
+    let button = uno_element::Control::get_template_child(text_box, "DeleteButton").expect("DeleteButton part");
+    matches!(button.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), Value::Enum(0))
+}
+
+/// Uno `TextBoxCore.UpdateButtonStatesCore` (`CanShowButton`): the Fluent template's delete
+/// button is collapsed on an unfocused TextBox with text and on a wrapping one, and shows once a
+/// single-line TextBox with text has focus.
+#[test]
+fn delete_button_shows_only_on_a_focused_single_line_text_box() {
+    let single = text_box("Hello, Uno");
+    let wrapped = text_box("Hello, Uno");
+    set(&wrapped, PROP_TEXTBOX_TEXTWRAPPING, Value::Enum(2));
+    let mut frame = render(&[single.clone(), wrapped.clone()]);
+    assert!(!delete_button_visible(&single), "unfocused: no delete button");
+
+    UIElement::focus(&single, uno_element::FocusState::Keyboard);
+    frame._host.pump_frames(2).expect("renders");
+    assert!(delete_button_visible(&single), "focused with text: delete button shown");
+    UIElement::focus(&wrapped, uno_element::FocusState::Keyboard);
+    frame._host.pump_frames(2).expect("renders");
+    assert!(!delete_button_visible(&single), "focus moved away: delete button collapsed");
+    assert!(!delete_button_visible(&wrapped), "a wrapping TextBox never shows the delete button");
+}
