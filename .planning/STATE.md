@@ -144,6 +144,7 @@ None yet.
 | 261220-nm9 | Index tracker test lookups once per crate | 2026-12-20 | dd848b9 | [261220-nm9](./quick/261220-nm9-index-port-status-test-lookups-once-per-crate/) |
 | 261220-nvy | Validate annotated source paths during capture | 2026-12-20 | c42407e | [261220-nvy](./quick/261220-nvy-parse-annotated-tracker-source-paths/) |
 | 261220-nye | Correct 32 stale source citations at the upstream pins | 2026-12-20 | 830ec58 | [261220-nye](./quick/261220-nye-correct-stale-pinned-source-citations/) |
+| 261220-o7r | Retain annotated MSTest methods during tracker capture | 2026-12-20 | 4d461d6 | [261220-o7r](./quick/261220-o7r-retain-annotated-upstream-test-methods/) |
 
 ## Deferred Items
 
