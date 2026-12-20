@@ -65,3 +65,25 @@ worked around in markup except the loader rows, which use equivalent property-el
   selection is not visible; GridView items render clipped; TabView shows the tab strip but not
   the selected tab's content. [the owning control plans / 08-20 goldens will pin them]
 - **ProgressRing** keeps no Fluent style (AnimatedVisualPlayer, v2), as known.
+
+## Found by 08-20 (catalog goldens)
+
+The catalog golden pipeline is in place: 65 Uno references (`tools/oracles/uno-capture --scene catalog`,
+`tests/golden/catalog-*.png/.json`) and 65 Rust candidates (`apps/catalog/tests/goldens_catalog.rs`).
+None of the 65 diffs passes the frozen policy (T=4, F=0.0001); the mismatches are the rendering gaps
+already listed under 08-19 plus the new ones below. Thresholds were not changed.
+
+- **Rust TextBlock default Fluent style is not applied.** A bare `<TextBlock>` renders at the metadata
+  default `FontSize = 11` instead of the Fluent theme's 14 (`TextBlock_themeresources.xaml`
+  `BodyTextBlockFontSize`). This shifts text size and line height on every catalog page. [uno-theme-fluent /
+  text style lookup for non-Control elements]
+- **Button / AppBarButton PointerOver is not driven by synthetic hover.** `Mouse::move_to` over
+  `DefaultButton` (Buttons) or `FlyoutButton` (FlyoutsDialogs) changes 0 pixels in the Rust candidate,
+  while the Uno reference enters `PointerOver`. [buttons / uno-element pointer state]
+- **Uno oracle: ListViewBase containers are not realized under `XamlReader.Load`.** `ListBox.Items.Count`
+  is 3, but `ItemsPresenter` has no children, so the oracle's Lists reference draws empty list boxes
+  (ListBox, ListView, GridView, FlipView). `TabView` likewise renders only its first tab in the oracle.
+  The Rust catalog renders the items. [tools/oracles/uno-capture (oracle limitation, flagged A2)]
+- **High contrast page background**: the Uno HighContrast reference paints the ScrollViewer/page
+  background opaque `SystemColorWindowColor` black, while the Light/Dark references stay transparent;
+  the Rust catalog renders transparent. [background brush resolution]

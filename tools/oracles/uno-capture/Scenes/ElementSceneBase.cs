@@ -36,6 +36,12 @@ public abstract class ElementSceneBase : ICaptureScene
 	/// </summary>
 	protected virtual Task WhenContentReady(UIElement root) => Task.CompletedTask;
 
+	/// <summary>
+	/// Runs after the first layout settles and before the snapshot: a scene can drive visual
+	/// states on realized template parts here (the catalog's state sheets).
+	/// </summary>
+	protected virtual void OnLaidOut(UIElement root) { }
+
 	public virtual string GoldenStem(float scale) => $"{Name}-{(int)Math.Round(scale * 100)}";
 
 	public virtual string CandidatePath(float scale) => $"target/golden-candidates/{GoldenStem(scale)}.png";
@@ -65,6 +71,9 @@ public abstract class ElementSceneBase : ICaptureScene
 		await WaitForDispatcherIdle();
 		root.UpdateLayout();
 		await WaitForRenderedFrame(TimeSpan.FromSeconds(2));
+		OnLaidOut(root);
+		root.UpdateLayout();
+		await WaitForDispatcherIdle();
 
 		var rtb = new RenderTargetBitmap();
 		await rtb.RenderAsync(root);

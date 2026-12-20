@@ -1,0 +1,47 @@
+{
+  "scene": "catalog-buttons-highcontrast-ts100-100",
+  "candidate": "target/golden-candidates/catalog-buttons-highcontrast-ts100-100.png",
+  "host": "uno-headless",
+  "backend": "skia-software",
+  "scale": 1,
+  "dpi": 96,
+  "theme": "HighContrast",
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    }
+  ],
+  "uno_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+  "skiasharp": "4.158.1",
+  "os": "Microsoft Windows 10.0.26300",
+  "cpu": "X64 AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "exclude": [],
+  "text_scale": 1,
+  "high_contrast": true,
+  "state": "normal"
+}

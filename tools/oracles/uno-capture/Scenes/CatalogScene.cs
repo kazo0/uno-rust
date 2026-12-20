@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
 
@@ -35,20 +36,30 @@ public sealed class CatalogScene : ElementSceneBase
 
 	protected override UIElement Build()
 	{
+		ApplyTheme();
 		EnsureFluentResources();
 		ApplyHighContrast();
 		Uno.UI.FeatureConfiguration.Font.TextScaleFactor = Program.TextScale;
 
 		var xamlPath = Path.Combine(Program.Repo, "apps", "catalog", "pages", Program.Page + ".xaml");
-		var root = (UIElement)XamlReader.Load(File.ReadAllText(xamlPath));
-		if (root is FrameworkElement element)
-		{
-			element.RequestedTheme = Program.Theme == "light" ? ElementTheme.Light : ElementTheme.Dark;
-		}
-
-		ApplyState(root);
-		return root;
+		return (UIElement)XamlReader.Load(File.ReadAllText(xamlPath));
 	}
+
+	/// <summary>
+	/// The base theme: Light, or Dark for Dark and HighContrast (matching the catalog settings,
+	/// which run HighContrast on the Dark base theme). Sets Uno's ambient system theme override
+	/// before the page loads, so its templates and ThemeResources resolve in that theme.
+	/// </summary>
+	private static void ApplyTheme()
+	{
+		var assembly = typeof(Uno.WinRTFeatureConfiguration).Assembly;
+		var helper = assembly.GetType("Uno.Helpers.Theming.SystemThemeHelper", throwOnError: true)!;
+		var themeType = assembly.GetType("Uno.Helpers.Theming.SystemTheme", throwOnError: true)!;
+		var theme = Enum.Parse(themeType, Program.Theme == "light" ? "Light" : "Dark");
+		helper.GetProperty("SystemThemeOverride", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, theme);
+	}
+
+	protected override void OnLaidOut(UIElement root) => ApplyState(root);
 
 	protected override void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx)
 	{
@@ -95,7 +106,12 @@ public sealed class CatalogScene : ElementSceneBase
 			?? throw new InvalidOperationException("Uno.WinRTFeatureConfiguration.Accessibility not found");
 		var colorsType = typeof(Uno.WinRTFeatureConfiguration).Assembly.GetType("Uno.Helpers.Theming.HighContrastSystemColors", throwOnError: true)!;
 		var palette = HighContrastBlack();
-		var colors = Activator.CreateInstance(colorsType, palette)!;
+		var colors = Activator.CreateInstance(
+			colorsType,
+			BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+			binder: null,
+			args: palette.Cast<object>().ToArray(),
+			culture: null)!;
 		var colorsOverride = accessibility.GetProperty("HighContrastSystemColorsOverride", BindingFlags.Static | BindingFlags.NonPublic)!;
 		colorsOverride.SetValue(null, colors);
 		var highContrast = accessibility.GetProperty("HighContrast", BindingFlags.Static | BindingFlags.Public)!;
@@ -128,9 +144,46 @@ public sealed class CatalogScene : ElementSceneBase
 		];
 	}
 
+	/// <summary>
+	/// The state-sheet target per family: the page element and the VisualState the Rust candidate
+	/// drives through synthetic input (D-03). The oracle calls <c>GoToState</c> as a
+	/// reference-rendering device only; the page has no state-override mode.
+	/// </summary>
+	private static readonly Dictionary<(string Page, string State), (string Target, string Vsm)> StateTargets = new()
+	{
+		[("Buttons", "pointerover")] = ("DefaultButton", "PointerOver"),
+		[("Toggles", "checked")] = ("CheckUnchecked", "CheckedNormal"),
+		[("RangeProgress", "pointerover")] = ("SliderDefault", "PointerOver"),
+		[("TextInput", "focused")] = ("TextFilled", "Focused"),
+		[("Dropdowns", "pointerover")] = ("ComboSelected", "PointerOver"),
+		[("FlyoutsDialogs", "pointerover")] = ("FlyoutButton", "PointerOver"),
+	};
+
 	/// <summary>Drives a transient state for the state sheets (reference-rendering device only).</summary>
 	private static void ApplyState(UIElement root)
 	{
-		// Task 2 adds the per-family state table.
+		if (Program.State == "normal")
+		{
+			return;
+		}
+
+		if (!StateTargets.TryGetValue((Program.Page, Program.State), out var target))
+		{
+			throw new InvalidOperationException($"no state '{Program.State}' for catalog page '{Program.Page}'");
+		}
+
+		var element = ((FrameworkElement)root).FindName(target.Target) as UIElement
+			?? throw new InvalidOperationException($"catalog page '{Program.Page}' has no element '{target.Target}'");
+
+		if (element is not Control control)
+		{
+			throw new InvalidOperationException($"state target '{target.Target}' is not a Control");
+		}
+
+		if (!VisualStateManager.GoToState(control, target.Vsm, false))
+		{
+			throw new InvalidOperationException($"GoToState({target.Vsm}) on '{target.Target}' returned false");
+		}
 	}
+
 }

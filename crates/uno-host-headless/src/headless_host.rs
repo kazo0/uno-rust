@@ -508,6 +508,19 @@ impl HeadlessHost {
         Ok(())
     }
 
+    /// Pumps and renders `frames` frames on the fake clock without requiring the scene to go
+    /// idle. For transient visual states whose transition storyboards outlast the idle budget
+    /// (e.g. the catalog golden state sheets after synthetic pointer input).
+    pub fn pump_frames(&mut self, frames: u32) -> Result<(), HostError> {
+        for _ in 0..frames {
+            self.dispatcher.pump(self.clock_ns)?;
+            let snapshot = composition_target::frame(&self.root, &self.factory, self.clock_ns)?;
+            self.replay(&snapshot)?;
+            self.clock_ns += FRAME_STEP_NS;
+        }
+        Ok(())
+    }
+
     /// The last rendered frame as RGBA8, unpremultiplied, tightly packed.
     pub fn pixels(&self) -> Vec<u8> {
         self.target
