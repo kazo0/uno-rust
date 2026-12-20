@@ -1,7 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.Primitives.RepeatButton",
   "style_key": "DefaultRepeatButtonStyle",
-  "framework_keys": ["ContentControlThemeFontFamily"],
+  "framework_keys": [],
   "parts": [
     {
       "name": "ContentPresenter",

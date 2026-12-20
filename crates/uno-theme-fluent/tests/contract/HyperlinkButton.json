@@ -1,9 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.HyperlinkButton",
   "style_key": "DefaultHyperlinkButtonStyle",
-  "framework_keys": [
-    "ContentControlThemeFontFamily"
-  ],
+  "framework_keys": [],
   "parts": [
     {
       "name": "ContentPresenter",

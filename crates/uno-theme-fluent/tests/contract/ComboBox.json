@@ -1,9 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.ComboBox",
   "style_key": "DefaultComboBoxStyle",
-  "framework_keys": [
-    "ContentControlThemeFontFamily"
-  ],
+  "framework_keys": [],
   "parts": [
     {
       "name": "Background",

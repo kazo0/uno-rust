@@ -1,7 +1,7 @@
 {
   "type": "Microsoft.UI.Xaml.Controls.Button",
   "style_key": "DefaultButtonStyle",
-  "framework_keys": ["ContentControlThemeFontFamily"],
+  "framework_keys": [],
   "parts": [
     {
       "name": "ContentPresenter",
