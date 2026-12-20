@@ -52,7 +52,9 @@ impl Coverage {
                 PlatformProfile::SkiaDesktop => "skia-desktop",
                 PlatformProfile::WebAssembly => "wasm",
             },
-            "conditional": [],
+            "conditional": doc.conditional.iter().map(|(pos, prefix, taken)| json!({
+                "line": pos.line, "column": pos.column, "prefix": prefix, "taken": taken,
+            })).collect::<Vec<_>>(),
         }));
         Ok(opt_out)
     }

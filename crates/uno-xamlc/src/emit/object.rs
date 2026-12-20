@@ -32,6 +32,9 @@ pub fn check_directives(
     entry: bool,
 ) -> Result<(), CompileError> {
     use DirectiveKind::*;
+    if entry {
+        uno_xaml::front_end::check_not_root(node, schema)?;
+    }
     for (kind, text, pos) in &node.directives {
         match kind {
             Class | Name | Uid | Key | Compile => {}
@@ -40,7 +43,8 @@ pub fn check_directives(
             FieldModifier => {
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
             }
-            Shared | Type | Null | Load | DeferLoadStrategy | Phase => {
+            Load | DeferLoadStrategy => {}
+            Shared | Type | Null | Phase => {
                 return Err(schema.error(
                     *pos,
                     format!("x:{kind:?} is not supported by the compiler yet"),
@@ -51,6 +55,14 @@ pub fn check_directives(
     for m in &node.members {
         for v in &m.values {
             if let ValueNode::Object(child) = v {
+                if m.implicit
+                    && matches!(
+                        node.ty.map(|t| t.0),
+                        Some(TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE)
+                    )
+                {
+                    uno_xaml::front_end::check_not_root(child, schema)?;
+                }
                 let entry = (m.implicit && resources::is_dictionary(node))
                     || (resources::is_resources(m) && !resources::is_dictionary(child));
                 check_directives(child, schema, entry)?;
@@ -79,13 +91,14 @@ pub struct Graph<'a> {
     pub(super) component: Option<(&'a str, &'a crate::code_behind::Methods)>,
     pub(super) connect: String,
     pub(super) needs_handlers: bool,
+    pub(super) replay: bool,
     // A plain inline UserControl is a runtime namescope boundary even though
     // its named content belongs to the enclosing compiled component.
     inline_scope: Option<String>,
     pub fields: String,
     pub init: String,
     pub body: String,
-    names: BTreeSet<String>,
+    pub(super) names: BTreeSet<String>,
     next: usize,
 }
 
@@ -120,6 +133,17 @@ impl<'a> Graph<'a> {
     }
 
     pub(super) fn child(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+    ) -> Result<Literal, CompileError> {
+        if super::deferred::is_deferred(node, schema)? {
+            return self.stub(node, schema);
+        }
+        self.eager_child(node, schema)
+    }
+
+    pub(super) fn eager_child(
         &mut self,
         node: &ObjectNode,
         schema: &SchemaContext,
@@ -207,6 +231,16 @@ impl<'a> Graph<'a> {
         let plain = node.attribute("Name").filter(|s| {
             !s.is_empty() && metadata_api::is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), ty)
         });
+        if self.replay
+            && self.context == Context::Entry
+            && let Some(name) = explicit.or(plain)
+        {
+            let field = ident::snake(name)
+                .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
+            if !self.names.insert(field) {
+                return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
+            }
+        }
         if self.context != Context::Page {
             if let Some(name) = explicit {
                 self.recipe_name(name, var);

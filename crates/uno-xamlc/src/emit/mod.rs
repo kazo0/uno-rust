@@ -1,6 +1,7 @@
 //! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
 //! The Type and Null markup extensions are supported. Load/DeferLoadStrategy belong
 //! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
+mod deferred;
 mod events;
 mod ident;
 mod markup;
@@ -96,8 +97,16 @@ pub fn modules(
         };
         let opt_out = coverage.record(file, &name, job.profile, &folded.doc, root, &schema)?;
         if !opt_out {
-            object::check_directives(root, &schema, false)?;
             uno_xaml::front_end::validate(root, &schema)?;
+            if deferred::is_deferred(root, &schema)? {
+                let (_, _, pos) = root
+                    .directives
+                    .iter()
+                    .find(|(kind, ..)| *kind == DirectiveKind::DeferLoadStrategy)
+                    .expect("validated root has no x:Load");
+                return Err(schema.error(*pos, "x:DeferLoadStrategy cannot defer a component root"));
+            }
+            object::check_directives(root, &schema, false)?;
         }
         needs_uid |= folded.doc.nodes.iter().any(|node| {
             matches!(
@@ -164,6 +173,12 @@ pub fn modules(
         pending.remove(&module);
     }
     let mut helpers = header(&input) + include_str!("helpers.rs.in");
+    if files
+        .values()
+        .any(|code| code.contains("helpers::Deferred"))
+    {
+        helpers.push_str(deferred::HELPERS);
+    }
     if files
         .values()
         .any(|code| code.contains("helpers::provide_value("))

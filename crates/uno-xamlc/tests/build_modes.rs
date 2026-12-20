@@ -90,6 +90,67 @@ fn tracer_opt_out_recorded_and_required() {
 }
 
 #[test]
+fn literal_loads_realize_in_place_like_the_loader() {
+    use uno_element::{DataTemplate, Panel, UIElementCollection, element_stub::ElementStub};
+    use uno_meta::{metadata_api::PropertyIndex, tables::*};
+    let compiled = uno_element::activate_type(generated::deferred::register()).expect("page");
+    let loaded = XamlReader::load(DEFERRED, None).expect("loader");
+    let object = |value| match value {
+        Value::Object(obj) => obj,
+        _ => panic!("object"),
+    };
+    for page in [compiled, loaded] {
+        let host = FrameworkElement::find_name(&page, "Host").expect("panel");
+        let children = Panel::children(&host).expect("children");
+        let child = |i| object(UIElementCollection::get_at(&children, i).expect("child"));
+        let later = child(0);
+        let lazy = child(1);
+        for stub in [&later, &lazy] {
+            assert!(ElementStub::is_element_stub(stub));
+            assert!(!ElementStub::is_materialized(stub));
+        }
+        assert!(!ElementStub::is_element_stub(&child(2)));
+        assert!(
+            FrameworkElement::find_name(&page, "Now")
+                .expect("eager")
+                .ptr_eq(&child(2))
+        );
+        assert!(FrameworkElement::find_name(&page, "Inner").is_none());
+        let real = FrameworkElement::find_name(&page, "Later").expect("realized");
+        assert!(ElementStub::is_materialized(&later));
+        assert!(real.ptr_eq(&child(0)));
+        assert!(real.ptr_eq(&FrameworkElement::find_name(&page, "Later").expect("again")));
+        let brush = object(real.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)));
+        assert_eq!(
+            uno_props::SolidColorBrush::color(&brush).expect("brush").r,
+            255
+        );
+        let inner = FrameworkElement::find_name(&page, "Inner").expect("nested");
+        assert!(inner.parent().expect("parent").ptr_eq(&real));
+        assert!(!ElementStub::is_materialized(&lazy));
+        ElementStub::set_load(&lazy, true);
+        assert!(ElementStub::is_materialized(&lazy));
+        assert_eq!(child(1).type_index().0, TYPE_BORDER);
+
+        let template =
+            object(child(3).get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATE)));
+        let instance = DataTemplate::load_content(&template).expect("template");
+        let items = Panel::children(&instance).expect("template children");
+        let stub = object(UIElementCollection::get_at(&items, 0).expect("stub"));
+        assert!(ElementStub::is_element_stub(&stub));
+        assert_eq!(
+            ElementStub::materialize(&stub)
+                .expect("materialize")
+                .type_index()
+                .0,
+            TYPE_BORDER
+        );
+        assert!(FrameworkElement::find_name(&page, "Nested").is_none());
+    }
+    assert!(uno_xaml::take_deferred_errors().is_empty());
+}
+
+#[test]
 fn only_the_private_root_directive_can_select_the_loader() {
     for text in [
         OPT.replace("xamlc:Compile", "x:Compile"),

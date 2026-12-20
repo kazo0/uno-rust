@@ -141,4 +141,6 @@ pub struct XamlDocument {
     pub namespaces: Vec<NamespaceDecl>,
     /// Every name the schema could not resolve, in document order.
     pub unknowns: Vec<Unknown>,
+    /// Evaluated platform/predicate branches in source order (position, prefix, taken).
+    pub conditional: Vec<(SourcePos, String, bool)>,
 }

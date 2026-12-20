@@ -1,7 +1,32 @@
 [
   {
     "class": "UnitTestsApp.App",
-    "conditional": [],
+    "conditional": [
+      {
+        "column": 5,
+        "line": 14,
+        "prefix": "not_win",
+        "taken": true
+      },
+      {
+        "column": 5,
+        "line": 15,
+        "prefix": "not_win",
+        "taken": true
+      },
+      {
+        "column": 5,
+        "line": 16,
+        "prefix": "win",
+        "taken": false
+      },
+      {
+        "column": 5,
+        "line": 17,
+        "prefix": "win",
+        "taken": false
+      }
+    ],
     "file": "App/App.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
@@ -36,7 +61,14 @@
   },
   {
     "class": "Test_Dictionary_IsolatedPage",
-    "conditional": [],
+    "conditional": [
+      {
+        "column": 2,
+        "line": 13,
+        "prefix": "win",
+        "taken": false
+      }
+    ],
     "file": "App/Xaml/Test_Dictionary_Isolated.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"

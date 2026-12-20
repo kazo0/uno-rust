@@ -217,6 +217,18 @@ impl Parser {
         XamlParseError::new(&self.doc.file, pos, message)
     }
 
+    fn inclusion<'a>(&mut self, raw: &str, ns: Option<&'a str>, pos: SourcePos) -> Result<Inclusion<'a>, XamlParseError> {
+        let prefix = prefix_of(raw);
+        let decision = self.scope.decide(prefix, ns).map_err(|m| self.error(pos, m))?;
+        let profile = self.scope.profile;
+        if ns.is_some_and(|uri| uri.contains('?'))
+            || prefix.is_some_and(|p| profile.included_prefixes().contains(&p) || profile.excluded_prefixes().contains(&p))
+        {
+            self.doc.conditional.push((pos, prefix.unwrap_or_default().to_owned(), matches!(decision, Inclusion::Keep(_))));
+        }
+        Ok(decision)
+    }
+
     fn token(&mut self, token: Token, next: Option<&Token>) -> Result<(), XamlParseError> {
         if self.skipping > 0 {
             match token {
@@ -241,11 +253,7 @@ impl Parser {
                         .evaluate_uri(&decl.uri)
                         .map_err(|m| self.error(decl.pos, m))?;
                 }
-                let ns = match self
-                    .scope
-                    .decide(prefix_of(&raw), ns.as_deref())
-                    .map_err(|m| self.error(pos, m))?
-                {
+                let ns = match self.inclusion(&raw, ns.as_deref(), pos)? {
                     Inclusion::Skip => {
                         self.skipping = 1;
                         return Ok(());
@@ -295,11 +303,7 @@ impl Parser {
                     }
                     return Ok(());
                 }
-                match self
-                    .scope
-                    .decide(prefix_of(&raw), ns.as_deref())
-                    .map_err(|m| self.error(pos, m))?
-                {
+                match self.inclusion(&raw, ns.as_deref(), pos)? {
                     Inclusion::Skip => {}
                     Inclusion::Keep(uri) => self.attribute(uri, &local, raw, value, pos),
                 }
