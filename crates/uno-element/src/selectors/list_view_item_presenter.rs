@@ -19,6 +19,7 @@
 //! - for a `GridViewItem` parent, the selected border: an outer ring of
 //!   `SelectedBorderThickness`/`SelectedBorderBrush` plus the 1px `SelectedInnerBorderBrush`
 //!   ring just inside it (`EnsureOuterBorder`/`EnsureInnerSelectionBorder`).
+//!
 //! Since 08-45 the selected-state layers draw; the multi-select check glyph, drag/reorder hint
 //! and check-box chrome remain unported (tracking/deviations/08-07).
 //!
