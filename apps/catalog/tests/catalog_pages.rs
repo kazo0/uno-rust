@@ -93,6 +93,56 @@ fn theme_settings_change_the_rendered_page() {
     assert!(high_contrast != light && high_contrast != dark, "HighContrast changes the page");
 }
 
+/// A11Y-02 (deferred-items 08-20, 08-36): under HighContrast the page background brush is the
+/// window colour. Fluent's HighContrast `ApplicationPageBackgroundThemeBrush` is
+/// `{ThemeResource SystemColorWindowColor}` (Common_themeresources.xaml:42), which resolves to
+/// the provider's high-contrast window colour (Windows' COLOR_WINDOW, `FrameworkTheming`
+/// `GetHwndBackground`, FrameworkTheming.cpp:315-331), and it re-resolves on a live switch. The
+/// bare catalog `Page` sets no `Background`, so, as in the Uno HighContrast references (whose
+/// empty page area stays transparent; their opaque `SystemColorWindowColor` pixels are the
+/// TextBlock backplates behind each text run), the page itself paints nothing.
+#[test]
+fn high_contrast_page_background_is_window_color() {
+    let mut host = show("Settings");
+    let base = CatalogSettings::DEFAULT;
+    let page_background = |page: &DependencyObject| -> Option<uno_types::Color> {
+        let theme = match uno_props::effective_theme(page) {
+            Theme::None => uno_styling::framework_theming::effective_base_theme(),
+            theme => theme,
+        };
+        match uno_styling::lookup(
+            page,
+            &uno_styling::ResourceKey::string("ApplicationPageBackgroundThemeBrush"),
+            theme,
+            uno_styling::framework_theming::high_contrast(),
+        )? {
+            Value::Object(brush) => uno_props::SolidColorBrush::color(&brush),
+            _ => None,
+        }
+    };
+    let window_color = || match uno_styling::framework_theming::system_resource("SystemColorWindowColor") {
+        Some(Value::Struct(uno_props::StructValue::Color(color))) => color,
+        other => panic!("SystemColorWindowColor is {other:?}"),
+    };
+
+    apply(&mut host, &base.with_theme("highcontrast").expect("highcontrast"));
+    let page = shell::current_page().expect("page");
+    let black = uno_types::Color { a: 0xFF, r: 0, g: 0, b: 0 };
+    assert_eq!(window_color(), black, "the HighContrast Black window colour");
+    assert_eq!(page_background(&page), Some(black), "HighContrast page background = SystemColorWindowColor");
+    assert_eq!(
+        page.get_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_BACKGROUND)),
+        Value::Null,
+        "the bare page sets no Background, like the Uno reference"
+    );
+
+    // Light -> HighContrast -> Light: the brush follows the live switch both ways.
+    apply(&mut host, &base);
+    assert_ne!(page_background(&page), Some(black), "Light page background is not the window colour");
+    apply(&mut host, &base.with_theme("highcontrast").expect("highcontrast"));
+    assert_eq!(page_background(&page), Some(black), "HighContrast again");
+}
+
 /// D-04: text scale 150% and 200% re-lay out text (the button grows with its label) and change
 /// the rendered page.
 #[test]
