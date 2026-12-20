@@ -6,7 +6,9 @@ At `2bcf3bf`, a full capture on disposable copies of 248 inventories preserved a
 
 The [capture summary](../../quick/261220-o7r-retain-annotated-upstream-test-methods/261220-o7r-SUMMARY.md) records how to reproduce the comparison on copies. The [method audit](../../quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/261220-ovl-SUMMARY.md) classified all 42 findings.
 
-At `b80fd57e`, 33 rows have been imported across 13 inventories. [261220-p25](../../quick/261220-p25-port-missing-layout-input-and-image-cove/261220-p25-SUMMARY.md) added seven new ports, including the Skia monochrome case. [261220-p59](../../quick/261220-p59-restore-audited-passing-rows-in-upstream/261220-p59-SUMMARY.md) restored 17 passing equivalents and documented the two tests ignored at both pins. [261220-p26](../../quick/261220-p26-port-textblock-mouse-selection-and-conte/261220-p26-SUMMARY.md) added seven mouse and menu ports. The remaining nine Given_TextBlock rows cover seven single-finger selection cases and two cases under the accepted ProtectedCursor deferral.
+At `b80fd57e`, 33 rows have been imported across 13 inventories. [261220-p25](../../quick/261220-p25-port-missing-layout-input-and-image-cove/261220-p25-SUMMARY.md) added seven new ports, including the Skia monochrome case. [261220-p59](../../quick/261220-p59-restore-audited-passing-rows-in-upstream/261220-p59-SUMMARY.md) restored 17 passing equivalents and documented the two tests ignored at both pins. [261220-p26](../../quick/261220-p26-port-textblock-mouse-selection-and-conte/261220-p26-SUMMARY.md) added seven mouse and menu ports. [261220-pjf](../../quick/261220-pjf-port-textblock-touch-selection-and-gripp/261220-pjf-SUMMARY.md) added the final seven touch selection ports and recorded the two accepted ProtectedCursor deferrals.
+
+The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. Of those, 38 are ported, two are ignored by both upstream pins and two await v2. All 216 prior dispositions and the metadata in the 13 affected inventories matched `620cfef8`.
 
 ## 09-01 — dependency lint failures
 

@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Merged TextBlock mouse and menu fixes. All 562 focused tests passed. Lists renderer review passed. Independent fixes for RangeProgress and NavigationView are in progress.
-last_updated: "2026-12-20T23:29:21.6571965Z"
+stopped_at: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
+last_updated: "2026-12-20T23:47:32.8443644Z"
 last_activity: 2026-12-20
-last_activity_desc: Merged TextBlock mouse and menu fixes. All 562 focused tests passed. Lists renderer review passed. Independent fixes for RangeProgress and NavigationView are in progress.
-state_head: 5e0f8c05d67ee2c84224068277a922d8d8baeb82
+last_activity_desc: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
+state_head: ae73ee8593cbc8f79119c920d291185859b5d534
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 254
-  completed_plans: 236
+  completed_plans: 237
   percent: 93
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 8 of 16.
+Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 9 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Merged TextBlock mouse and menu fixes. All 562 focused tests passed. Lists renderer review passed. Independent fixes for RangeProgress and NavigationView are in progress.
+Last activity: 2026-12-20 — Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
 
-Progress: 236/254 active plans (93%). Seven of ten phases verified.
-Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
+Progress: 237/254 active plans (93%). Seven of ten phases verified.
+Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 236
+- Total plans completed: 237
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -156,6 +156,10 @@ None yet.
 | 261220-p2b | Review the isolated managed ListView header renderer | 2026-12-20 | 80b7effd | [261220-p2b](./quick/261220-p2b-repair-grouped-headers-in-an-isolated-pi/) |
 | 261220-pb1 | Trace Settings radio geometry and rounded clipping | 2026-12-20 | 983a35eb | [261220-pb1](./quick/261220-pb1-measure-settings-radio-geometry-in-pinne/) |
 | 261220-pfs | Isolate the NavigationView bound width discrepancy | 2026-12-20 | 1ccc12e7 | [261220-pfs](./quick/261220-pfs-isolate-the-navigationview-width-setter-/) |
+| 261220-pjf | Port single-finger TextBlock selection and grippers | 2026-12-20 | 36c420e7 | [261220-pjf](./quick/261220-pjf-port-textblock-touch-selection-and-gripp/) |
+| 261220-pn1 | Review the isolated RangeProgress brush ownership fix | 2026-12-20 | c241b770 | [261220-pn1](./quick/261220-pn1-fix-animated-brush-ownership-in-isolated/) |
+| 261220-pn2 | Regenerate the five grouped Lists references | 2026-12-20 | 41fec493 | [261220-pn2](./quick/261220-pn2-regenerate-reviewed-lists-references-wit/) |
+| 261220-py4 | Retire the resolved NavigationView clipping exception | 2026-12-20 | 9d364aec | [261220-py4](./quick/261220-py4-retire-stale-navigationview-clipping-exc/) |
 
 ## Deferred Items
 
@@ -167,6 +171,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T23:29:21.6571965Z
-Stopped at: Merged TextBlock mouse and menu fixes. All 562 focused tests passed. Lists renderer review passed. Independent fixes for RangeProgress and NavigationView are in progress.
+Last session: 2026-12-20T23:47:32.8443644Z
+Stopped at: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
 Resume file: .planning/ROADMAP.md
