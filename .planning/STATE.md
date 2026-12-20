@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 08-47 grouped lists and sticky headers. Five Lists comparisons remain open because the pinned Uno renderer omits group headers. Running 08-57 and 09-14.
-last_updated: "2026-12-20T22:04:01.7611522Z"
+stopped_at: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
+last_updated: "2026-12-20T22:12:48.2853604Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 08-47 grouped lists and sticky headers. Five Lists comparisons remain open because the pinned Uno renderer omits group headers. Running 08-57 and 09-14.
-state_head: 6af56189c7270cdbc2449acc07001ef917270542
+last_activity_desc: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
+state_head: 6c38a13e3c4257d44d77aa911c2ae5d491cd3dcb
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 246
-  completed_plans: 229
+  completed_plans: 230
   percent: 93
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 56 of 61 summaries. Phase 9 has 4 of 16.
+Plan: Phase 8 has 56 of 61 summaries. Phase 9 has 5 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 08-47 grouped lists and sticky headers. Five Lists comparisons remain open because the pinned Uno renderer omits group headers. Running 08-57 and 09-14.
+Last activity: 2026-12-20 — Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
 
-Progress: 229/246 active plans with plan files (93%). Seven of ten phases verified.
+Progress: 230/246 active plans with plan files (93%). Seven of ten phases verified.
 Also planned: Phase 10 (WebAssembly Host) has seven roadmap entries pending detailed plans.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 229
+- Total plans completed: 230
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -141,6 +141,7 @@ None yet.
 | 2 | Make the Win32 stress page example visible (white backdrop, continuous redraw, --capture) | 2026-12-19 | 060727b | — |
 | 261219-oaa | Add a minimal static AnimatedIcon (v1): API type, fallback rendering, Fluent styles restored, contracts and tracker rows | 2026-12-19 | d9ce055 | [261219-oaa-add-a-minimal-static-animatedicon-v1-api](./quick/261219-oaa-add-a-minimal-static-animatedicon-v1-api/) |
 | 261220-m4w | Clear four Clippy diagnostics in controls and rendering tests | 2026-12-20 | a32e384 | [261220-m4w](./quick/261220-m4w-fix-phase-8-clippy-gate-warnings-in-cont/) |
+| 261220-nm9 | Index tracker test lookups once per crate | 2026-12-20 | dd848b9 | [261220-nm9](./quick/261220-nm9-index-port-status-test-lookups-once-per-crate/) |
 
 ## Deferred Items
 
@@ -152,6 +153,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:04:01.7611522Z
-Stopped at: Integrated 08-47 grouped lists and sticky headers. Five Lists comparisons remain open because the pinned Uno renderer omits group headers. Running 08-57 and 09-14.
+Last session: 2026-12-20T22:12:48.2853604Z
+Stopped at: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
 Resume file: .planning/ROADMAP.md

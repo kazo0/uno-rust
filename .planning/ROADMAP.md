@@ -625,7 +625,7 @@ Plans:
 - [x] 09-03-PLAN.md — Template, Style, VisualStateManager and ThemeResource emission through TemplateFactory; dictionaries, `x:Shared`, DataTemplate and ItemsPanelTemplate on fixtures (XAML-05)
 
 **Wave 4**
-- [ ] 09-14-PLAN.md — Port the x:Class Border, Canvas and NameScope rows through compiled upstream pages (XAML-05)
+- [x] 09-14-PLAN.md — Port the x:Class Border, Canvas and NameScope rows through compiled upstream pages (XAML-05)
 
 **Wave 5**
 - [ ] 09-10-PLAN.md — Markup extensions at compile time, `x:Class` dictionaries, compiled-dictionary URI registry, source stamps (XAML-05)
@@ -695,5 +695,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 56/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 4/16 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 5/16 | In Progress | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
