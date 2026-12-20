@@ -18,6 +18,14 @@ use uno_xaml::{
     type_registry,
 };
 
+fn field_visibility(modifier: Option<&str>) -> Option<&'static str> {
+    match modifier {
+        None | Some("public" | "Public") => Some("pub "),
+        Some("private" | "Private") => Some(""),
+        _ => None,
+    }
+}
+
 pub fn check_directives(
     node: &ObjectNode,
     schema: &SchemaContext,
@@ -28,7 +36,7 @@ pub fn check_directives(
         match kind {
             Class | Name | Uid | Key => {}
             Shared if entry => {}
-            FieldModifier if matches!(text.as_str(), "private" | "public") => {}
+            FieldModifier if field_visibility(Some(text)).is_some() => {}
             FieldModifier => {
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
             }
@@ -146,11 +154,8 @@ impl<'a> Graph<'a> {
             let field = ident::snake(name)
                 .filter(|s| s != "page")
                 .ok_or_else(|| schema.error(node.pos, format!("invalid field name '{name}'")))?;
-            let visibility = if node.directive(DirectiveKind::FieldModifier) == Some("private") {
-                ""
-            } else {
-                "pub "
-            };
+            let visibility = field_visibility(node.directive(DirectiveKind::FieldModifier))
+                .expect("validated x:FieldModifier");
             self.fields.push_str(&format!(
                 "    {visibility}{field}: Strong<DependencyObject>,\n"
             ));
@@ -199,11 +204,8 @@ impl<'a> Graph<'a> {
                     if field == "page" {
                         return Err(schema.error(node.pos, "reserved field name 'page'"));
                     }
-                    let vis = if node.directive(DirectiveKind::FieldModifier) == Some("private") {
-                        ""
-                    } else {
-                        "pub "
-                    };
+                    let vis = field_visibility(node.directive(DirectiveKind::FieldModifier))
+                        .expect("validated x:FieldModifier");
                     self.fields
                         .push_str(&format!("    {vis}{field}: Weak<DependencyObject>,\n"));
                     self.init

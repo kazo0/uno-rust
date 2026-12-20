@@ -89,6 +89,40 @@ fn invalid_and_duplicate_names_fail_before_writing_rust() {
 }
 
 #[test]
+fn field_modifier_controls_root_and_child_visibility() {
+    for (modifier, visibility) in [
+        ("public", "pub "),
+        ("Public", "pub "),
+        ("private", ""),
+        ("Private", ""),
+    ] {
+        let markup = format!(
+            r#"<Page NS x:Name="Root" x:FieldModifier="{modifier}"><Border x:Name="Child" x:FieldModifier="{modifier}"/></Page>"#
+        );
+        with_job(&markup, |job| {
+            generate(job).expect("field modifier");
+            let source = fs::read_to_string(job.out_dir.join("example.rs")).expect("page");
+            for field in [
+                "root: Weak<DependencyObject>,",
+                "child: Strong<DependencyObject>,",
+            ] {
+                let declaration = format!("{visibility}{field}");
+                assert!(
+                    source.lines().any(|line| line.trim() == declaration),
+                    "{declaration}"
+                );
+            }
+        });
+    }
+    for modifier in ["internal", "PUBLIC", ""] {
+        assert!(
+            rejects(&format!(r#"<Page NS x:FieldModifier="{modifier}"/>"#))
+                .contains("expected public or private x:FieldModifier")
+        );
+    }
+}
+
+#[test]
 fn positioned_errors_match_the_loader() {
     for text in [
         "<Page NS><Bogus/></Page>",
