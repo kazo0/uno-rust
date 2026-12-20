@@ -634,7 +634,7 @@ Plans:
 - [x] 09-04-PLAN.md — Event wiring to code-behind methods, template event handlers (XAML-05)
 
 **Wave 7**
-- [ ] 09-11-PLAN.md — Opt-out directive and coverage report, conditional XAML per profile, deferred loads, file/line/column diagnostics (XAML-05)
+- [x] 09-11-PLAN.md — Opt-out directive and coverage report, conditional XAML per profile, deferred loads, file/line/column diagnostics (XAML-05)
 
 **Wave 8**
 - [ ] 09-16-PLAN.md — Fluent corpus compiled to per-file units, `install_compiled`, contract suite and theme flips on both backends (XAML-05)
@@ -697,5 +697,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 59/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 7/16 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 8/16 | In Progress | - |
 | 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
