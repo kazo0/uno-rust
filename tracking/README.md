@@ -55,6 +55,15 @@ disposition fails when `<token>` names a plan that has completed (a `<token>-SUM
 exists under `.planning/phases/`): an awaiting disposition must not point at finished work —
 port the test or re-disposition it with a reason grounded in the upstream body.
 
+### Where XAML-page tests live
+
+Upstream tests that need XAML-loaded pages (`XamlReader.Load`, page markup) or the Fluent theme
+(`XamlControlsResources`, default templates) live in `crates/uno-theme-fluent/tests`, which can
+depend on uno-xaml, uno-element, the Fluent theme and the headless host together. Load a page
+with `support::load_page(xaml, size)` (or `support::load_page_wrapped`) from
+`crates/uno-theme-fluent/tests/support/mod.rs`; see `tests/xaml_pages.rs`. uno-element's own
+suite cannot load XAML (uno-xaml depends on uno-element).
+
 ## Running the tracker
 
 ```text
