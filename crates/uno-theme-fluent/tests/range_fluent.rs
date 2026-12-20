@@ -305,3 +305,207 @@ fn fluent_slider_thumb_uses_slider_thumb_style() {
         "SliderThumbCornerRadius"
     );
 }
+
+// ---- rendered pixels (G2) ------------------------------------------------------------------------
+
+/// A rendered headless frame: RGBA8, unpremultiplied, [`FRAME_WIDTH`] px wide.
+struct Frame {
+    _host: uno_host_headless::HeadlessHost,
+    pixels: Vec<u8>,
+}
+
+const FRAME_WIDTH: usize = 500;
+
+impl Frame {
+    fn at(&self, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * FRAME_WIDTH + x) * 4;
+        self.pixels[i..i + 4].try_into().expect("pixel")
+    }
+}
+
+/// Renders `children` in a StackPanel in a 500x200 headless window under the Fluent theme
+/// (transparent clear) and waits for idle.
+fn render(children: &[Strong<DependencyObject>]) -> Frame {
+    let mut host = uno_host_headless::HeadlessHost::new(FRAME_WIDTH as f32, 200.0, 1.0).expect("headless host");
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    let panel = uno_element::StackPanel::create();
+    let collection = uno_element::Panel::children(&panel).expect("Children");
+    for child in children {
+        uno_element::UIElementCollection::append(&collection, Value::Object(child.clone())).expect("append");
+    }
+    host.set_content(panel).expect("content");
+    host.run_until_idle().expect("settles");
+    let pixels = host.pixels();
+    Frame { _host: host, pixels }
+}
+
+/// The element's window bounds, rounded: (x, y, width, height).
+fn bounds(element: &Strong<DependencyObject>) ->(usize, usize, usize, usize) {
+    let matrix = uno_element::UIElement::transform_to_visual(element, None);
+    let size = uno_element::UIElement::render_size(element);
+    (
+        matrix.offset_x.round() as usize,
+        matrix.offset_y.round() as usize,
+        size.width.round() as usize,
+        size.height.round() as usize,
+    )
+}
+
+/// The colour of the SolidColorBrush in `property` of `element`, as unpremultiplied RGBA.
+fn rgba_of(element: &DependencyObject, property: u32) -> [u8; 4] {
+    let color = brush_color(&element.get_value(PropertyIndex(property)))
+        .unwrap_or_else(|| panic!("property {property} holds a SolidColorBrush"));
+    [color.r, color.g, color.b, color.a]
+}
+
+fn close(a: [u8; 4], b: [u8; 4], tolerance: u8) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= tolerance)
+}
+
+/// G2: the enabled Fluent Slider draws its value fill (`HorizontalDecreaseRect`, the Slider's
+/// `Foreground` = `SliderTrackValueFill`) up to the thumb, the thumb's accent inner ellipse
+/// (`SliderThumbBackground`), and the remaining track (`HorizontalTrackRect`, the Slider's
+/// `Background` = `SliderTrackFill`). The decrease rect is `Value` of the trackable length
+/// (`UpdateTrackLayout`, Slider_Partial.cpp:1344-1572).
+#[test]
+fn fluent_slider_draws_thumb_and_value_fill() {
+    use uno_meta::tables::{PROP_CONTROL_FOREGROUND, PROP_SHAPE_FILL};
+    let slider = Slider::create();
+    RangeBase::set_maximum(&slider, 100.0).expect("Maximum");
+    RangeBase::set_value(&slider, 30.0).expect("Value");
+    slider.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let frame = render(std::slice::from_ref(&slider));
+
+    let thumb = part(&slider, "HorizontalThumb");
+    let decrease = part(&slider, "HorizontalDecreaseRect");
+    let track = part(&slider, "HorizontalTrackRect");
+    let (tx, ty, tw, th) = bounds(&thumb);
+    let (dx, _, dw, _) = bounds(&decrease);
+    let (_, track_y, _, track_h) = bounds(&track);
+    assert!(tw > 0 && th > 0, "the thumb is laid out: {tw}x{th}");
+    let expected = 0.3 * (400.0 - tw as f64);
+    assert!((dw as f64 - expected).abs() <= 1.0, "value fill {dw} px, expected {expected}");
+    assert_eq!(dx + dw, tx, "the value fill ends where the thumb starts");
+
+    let track_centre = track_y + track_h / 2;
+    let value_fill = rgba_of(&slider, PROP_CONTROL_FOREGROUND);
+    let fill = frame.at(dx + dw / 2, track_centre);
+    assert!(value_fill[3] > 0, "SliderTrackValueFill resolves to a visible colour");
+    assert!(close(fill, value_fill, 2), "the value fill draws SliderTrackValueFill: {fill:?} vs {value_fill:?}");
+
+    let inner = part(&thumb, "SliderInnerThumb");
+    let thumb_fill = rgba_of(&inner, PROP_SHAPE_FILL);
+    let centre = frame.at(tx + tw / 2, ty + th / 2);
+    assert!(close(centre, thumb_fill, 2), "the thumb draws its inner ellipse: {centre:?} vs {thumb_fill:?}");
+
+    let track_fill = rgba_of(&slider, PROP_CONTROL_BACKGROUND);
+    let rest = frame.at(tx + tw + 100, track_centre);
+    assert!(close(rest, track_fill, 2), "the track beyond the thumb draws SliderTrackFill: {rest:?} vs {track_fill:?}");
+}
+
+/// G2: both Fluent ProgressBars draw their indicator. The determinate bar sizes
+/// `DeterminateProgressBarIndicator` to `Value` of the track (`SetProgressBarIndicatorWidth`,
+/// ProgressBar.cpp:128-202) and draws it in the bar's `Foreground` (`ProgressBarForeground`);
+/// the indeterminate bar's `Indeterminate` state shows both indeterminate indicators at 40% and
+/// 60% of the track, hides the determinate one (zero width) and the track (`Opacity` 0).
+#[test]
+fn fluent_progress_bar_draws_indicator() {
+    use uno_meta::tables::{PROP_CONTROL_FOREGROUND, PROP_UIELEMENT_OPACITY};
+    let determinate = ProgressBar::create();
+    RangeBase::set_maximum(&determinate, 100.0).expect("Maximum");
+    RangeBase::set_value(&determinate, 40.0).expect("Value");
+    determinate.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let indeterminate = ProgressBar::create();
+    ProgressBar::set_is_indeterminate(&indeterminate, true).expect("IsIndeterminate");
+    indeterminate.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let frame = render(&[determinate.clone(), indeterminate.clone()]);
+
+    let foreground = rgba_of(&determinate, PROP_CONTROL_FOREGROUND);
+    assert!(foreground[3] > 0, "ProgressBarForeground resolves to a visible colour");
+    let indicator = part(&determinate, "DeterminateProgressBarIndicator");
+    let (ix, iy, iw, ih) = bounds(&indicator);
+    assert_eq!((iw, ih), (160, 3), "the determinate indicator is 40% of the 400 px track, ProgressBarMinHeight tall");
+    let drawn = frame.at(ix + iw / 2, iy + ih / 2);
+    assert!(close(drawn, foreground, 2), "the indicator draws ProgressBarForeground: {drawn:?} vs {foreground:?}");
+    let beyond = frame.at(ix + iw + 40, iy + ih / 2);
+    assert!(!close(beyond, foreground, 2), "past Value the indicator is not drawn: {beyond:?}");
+
+    let opacity = |name: &str| f64_of(&part(&indeterminate, name), PROP_UIELEMENT_OPACITY);
+    let width = |name: &str| f64_of(&part(&indeterminate, name), PROP_FRAMEWORKELEMENT_ACTUALWIDTH);
+    assert_eq!(opacity("IndeterminateProgressBarIndicator"), 1.0, "Indeterminate shows the first indicator");
+    assert_eq!(opacity("IndeterminateProgressBarIndicator2"), 1.0, "Indeterminate shows the second indicator");
+    assert_eq!(opacity("ProgressBarTrack"), 0.0, "Indeterminate hides the track");
+    assert_eq!(width("IndeterminateProgressBarIndicator"), 160.0);
+    assert_eq!(width("IndeterminateProgressBarIndicator2"), 240.0);
+    assert_eq!(width("DeterminateProgressBarIndicator"), 0.0);
+    let second = part(&indeterminate, "IndeterminateProgressBarIndicator2");
+    assert_eq!(rgba_of(&second, uno_meta::tables::PROP_SHAPE_FILL), rgba_of(&indeterminate, PROP_CONTROL_FOREGROUND));
+}
+
+// ---- ProgressRing ---------------------------------------------------------------------------------
+
+/// The Fluent ProgressRing template contract without the Lottie player (REND-05 v2, orchestrator
+/// ruling in tracking/deviations/08-03-progress-ring-lottie.md): the implicit style applies its
+/// template, `LayoutRoot` (`s_LayoutRootName`, ProgressRing.cpp:46) is a Grid, the `LottiePlayer`
+/// slot (`s_LottiePlayerName`, :47) holds no player (no `AnimatedVisualPlayer` and no fallback
+/// drawing), and `UpdateStates` (:327-364) moves through the template's `CommonStates`:
+/// `Active` while active and indeterminate, `DeterminateActive` while active and determinate,
+/// `Inactive` (whose setter hides `LayoutRoot`) otherwise.
+#[test]
+fn fluent_progress_ring_template_contract_without_player() {
+    use uno_element::range::ProgressRing;
+    use uno_element::{VisualState, VisualStateGroup};
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_STYLE, PROP_UIELEMENT_OPACITY, TYPE_GRID};
+    let window = Window::new(400.0, 400.0);
+    let ring = ProgressRing::create();
+    window.load(&host(&ring, None, None));
+
+    assert!(matches!(ring.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE)), Value::Null), "implicit style only");
+    let layout_root = Control::get_template_child(&ring, "LayoutRoot").expect("the Fluent template applies");
+    assert!(
+        uno_meta::metadata_api::is_assignable_from(uno_meta::metadata_api::TypeIndex(TYPE_GRID), layout_root.type_index()),
+        "LayoutRoot is a Grid"
+    );
+    // The slot keeps its x:Name as the loader's content-less placeholder for the unported type,
+    // so the Inactive setter's `LottiePlayer.(AutomationProperties.AccessibilityView)` target
+    // resolves; it is no AnimatedVisualPlayer (WinUI's typed `GetTemplateChildT` would return
+    // null) and draws nothing.
+    let slot = Control::get_template_child(&ring, "LottiePlayer").expect("the LottiePlayer slot");
+    assert!(
+        uno_meta::metadata_api::is_assignable_from(
+            uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_CONTENTCONTROL),
+            slot.type_index()
+        ),
+        "the slot is the placeholder, not a player"
+    );
+    assert_eq!(uno_element::ContentControl::content(&slot), Value::Null, "the slot draws nothing");
+    assert_eq!(f64_of(&ring, PROP_FRAMEWORKELEMENT_ACTUALWIDTH), 32.0, "the style's Width");
+    assert_eq!(f64_of(&ring, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT), 32.0, "the style's Height");
+
+    let groups = VisualStateManager::visual_state_groups(&layout_root);
+    let common = groups
+        .iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some("CommonStates"))
+        .expect("CommonStates");
+    let names: Vec<String> = VisualStateGroup::states(common).iter().filter_map(|state| VisualState::name(state)).collect();
+    assert_eq!(names, ["Inactive", "DeterminateActive", "Active"]);
+    let current = || VisualStateGroup::current_state(common).and_then(|state| VisualState::name(&state));
+
+    assert_eq!(current().as_deref(), Some("Active"), "IsActive and IsIndeterminate default to true");
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 1.0);
+    ProgressRing::set_is_indeterminate(&ring, false).expect("IsIndeterminate");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("DeterminateActive"));
+    ProgressRing::set_is_active(&ring, false).expect("IsActive");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("Inactive"));
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 0.0, "Inactive hides LayoutRoot");
+    ProgressRing::set_is_active(&ring, true).expect("IsActive");
+    window.idle();
+    assert_eq!(current().as_deref(), Some("DeterminateActive"));
+    assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 1.0, "leaving Inactive restores LayoutRoot");
+}
