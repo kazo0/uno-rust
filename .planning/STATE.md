@@ -3,15 +3,15 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
-last_updated: "2026-12-20T22:53:32.7087051Z"
+stopped_at: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
+last_updated: "2026-12-20T22:58:13.1201461Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
-state_head: 3859814eb59e32fd7209932db4b6fe5c4466cd89
+last_activity_desc: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
+state_head: 9bd7ca937e7e31571847c585e51b2616e720e4a5
 progress:
   total_phases: 10
   completed_phases: 7
-  total_plans: 253
+  total_plans: 254
   completed_plans: 235
   percent: 93
 ---
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 7 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
+Last activity: 2026-12-20 — Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
 
-Progress: 235/253 active plans (93%). Seven of ten phases verified.
+Progress: 235/254 active plans (93%). Seven of ten phases verified.
 Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
@@ -157,6 +157,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:53:32.7087051Z
-Stopped at: Integrated 08-58 and 09-04. Workspace build and strict Clippy passed. Running 08-60 catalog fixes, 09-11 compiler work and Phase 10 plan revision.
+Last session: 2026-12-20T22:58:13.1201461Z
+Stopped at: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
 Resume file: .planning/ROADMAP.md
