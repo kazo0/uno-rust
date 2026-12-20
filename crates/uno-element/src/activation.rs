@@ -90,6 +90,7 @@ use crate::transition::Transition;
 use crate::transition_collection::TransitionCollection;
 use crate::stack_panel::StackPanel;
 use crate::style_selector::StyleSelector;
+use crate::group_style_selector::GroupStyleSelector;
 use crate::template_binding_expression::TemplateBinding;
 use crate::text_block::TextBlock;
 use crate::theme_animations::{
@@ -160,6 +161,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     Flyout::class_vtable(),                     // 275 TYPE_FLYOUT
     FlyoutPresenter::class_vtable(),            // 276 TYPE_FLYOUTPRESENTER
     GroupStyle::class_vtable(),                 // 286
+    GroupStyleSelector::class_vtable(),         // 287
     ItemCollection::class_vtable(),             // 319
     ItemsPanelTemplate::class_vtable(),         // 321
     ItemsPresenter::class_vtable(),             // 322

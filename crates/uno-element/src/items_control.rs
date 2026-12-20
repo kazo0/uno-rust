@@ -78,6 +78,7 @@ use crate::items_panel_template::ItemsPanelTemplate;
 use crate::items_presenter::ItemsPresenter;
 use crate::panel::Panel;
 use crate::stack_panel::StackPanel;
+use crate::group_style_selector::GroupStyleSelector;
 use crate::style_selector::StyleSelector;
 use crate::text_block::TextBlock;
 use crate::ui_element::{UIElement, is_ui_element};
@@ -1035,13 +1036,27 @@ impl ItemsControl {
     }
 
     /// `IGeneratorHost::GetGroupStyle(group, level)` (`ItemsControl_Partial.cpp:1967-2023`):
-    /// the `GroupStyle` at `level` (the last entry for deeper levels); the `GroupStyleSelector`
-    /// path is not implemented yet.
+    /// a. the `GroupStyleSelector`'s `SelectGroupStyle(group, level)`; b. when that is unset or
+    /// null, the `GroupStyle` at `level` (the last entry for deeper levels).
     pub fn get_group_style(
         control: &DependencyObject,
+        group: &Value,
         level: u32,
     ) -> Option<Strong<DependencyObject>> {
-        Self::group_style_for_level(control, level)
+        object_value(control.get_value(PropertyIndex(PROP_ITEMSCONTROL_GROUPSTYLESELECTOR)))
+            .and_then(|selector| GroupStyleSelector::select_group_style(&selector, group, level))
+            .or_else(|| Self::group_style_for_level(control, level))
+    }
+
+    /// Sets `GroupStyleSelector`.
+    pub fn set_group_style_selector(
+        control: &DependencyObject,
+        selector: Option<&Strong<DependencyObject>>,
+    ) -> Result<(), PropertyError> {
+        control.set_value(
+            PropertyIndex(PROP_ITEMSCONTROL_GROUPSTYLESELECTOR),
+            selector.map_or(Value::Null, |selector| Value::Object(selector.clone())),
+        )
     }
 
     /// `IGeneratorHost::SetIsGrouping(isGrouping)` (`ItemsControl_Partial.cpp:2026-2040`): the
