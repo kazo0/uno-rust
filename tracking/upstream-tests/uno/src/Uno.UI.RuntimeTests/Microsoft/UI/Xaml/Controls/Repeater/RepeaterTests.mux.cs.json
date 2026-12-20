@@ -38,7 +38,7 @@
     },
     {
       "name": "NestedRepeaterWithDataTemplateScenario",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyFocusedItemIsRecycledOnCollectionReset",
@@ -46,11 +46,11 @@
     },
     {
       "name": "VerifyCorrectionsInNonScrollableDirection",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyStoreScenarioCache",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyUIElementsInItemsSource",

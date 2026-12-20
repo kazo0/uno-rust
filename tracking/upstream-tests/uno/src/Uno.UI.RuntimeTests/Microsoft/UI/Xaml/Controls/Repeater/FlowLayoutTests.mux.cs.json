@@ -34,27 +34,27 @@
     },
     {
       "name": "ValidateEstimations_Flow_Horizontal",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateEstimations_Flow_Vertical",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateEstimations_Grid_Horizontal",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateEstimations_Grid_Vertical",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateEstimations_Stack_Horizontal",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateEstimations_Stack_Vertical",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateFlowLayout",
@@ -90,23 +90,23 @@
     },
     {
       "name": "ValidateGridLayoutWithSameOrientationAsScrolling",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateIntersectionWithRealizationWindow",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateLayoutSharing",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateLayoutWithInfiniteMeasureSizeInNonVirtualizingDirection",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateMakeAnchor",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateResizingFirstItemResizesOtherItemsInGridLayout",
@@ -118,11 +118,11 @@
     },
     {
       "name": "ValidateStackLayoutArrangeWithInsertion",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateStackLayoutArrangeWithStretch",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateUniformGridWithAvailableWidthNarrowerThanOneItem",
@@ -130,7 +130,7 @@
     },
     {
       "name": "ValidateUniformGridWithItemsRelyingOnAspectRatio",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:AspectRatioRespectingControl belongs to the MUXControlsTestApp.Utilities test assembly and is absent from the public API model"
     },
     {
       "name": "ValidateUniformGridWithNoItems",
@@ -146,7 +146,7 @@
     },
     {
       "name": "VerifyUnconstrainedUniformGridLayout",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "awaiting:v2:CTRL-05 remaining controls, Microsoft.UI.Xaml.Controls.LayoutPanel is absent from the API model"
     }
   ]
 }

@@ -6,27 +6,27 @@
   "tests": [
     {
       "name": "CanMoveItem",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CanRemoveAndInsertItemsInRealizedRange",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CanRemoveItemsAfterRealizedRange",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CanRemoveItemsStartingBeforeRealizedRangeAsync",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CanRemoveItemsStartingInRealizedRange",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CanReplaceSingleItem",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "CollectionChangeWithoutLayoutStateDoesNotThrow",
@@ -34,7 +34,7 @@
     },
     {
       "name": "EnsureReplaceOfAnchorDoesNotResetAllContainers",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ReplaceMultipleItems",
@@ -42,27 +42,27 @@
     },
     {
       "name": "ValidateClear",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateInserts",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateRegularResets",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:fourth reset read conflicts with the pinned StackLayout warm size estimate (StackLayout.cpp:354-375), see 09-08 deviation"
     },
     {
       "name": "ValidateSentinelsDuringInserts",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateStableResets",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyElement0OwnershipInUniformGridLayout",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     }
   ]
 }

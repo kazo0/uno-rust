@@ -144,7 +144,7 @@ impl ViewportManagerState {
         self.scroller.as_ref().is_some_and(|s| s.upgrade().is_some())
     }
 
-    fn make_anchor(&self) -> Option<Strong<DependencyObject>> {
+    pub(super) fn make_anchor(&self) -> Option<Strong<DependencyObject>> {
         self.make_anchor_element.as_ref().and_then(Weak::upgrade)
     }
 

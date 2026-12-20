@@ -18,7 +18,7 @@
     },
     {
       "name": "CanResetLayoutAfterUniqueIdReset",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:ignored upstream, expects null Layout to suppress realization contrary to the WinUI default StackLayout contract"
     },
     {
       "name": "CanReuseElementsDuringUniqueIdReset",
@@ -26,7 +26,7 @@
     },
     {
       "name": "ValidateBringIntoViewOperations",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:ignored upstream, ordered cache growth requires CompositionPropertySpy.SynchronouslyTickUIThread"
     },
     {
       "name": "ValidateDataContextDoesNotGetOverwritten",
@@ -42,19 +42,19 @@
     },
     {
       "name": "ValidateElementClearingOrderFromFlowLayout",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateElementCreationUponRemovals",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:ignored upstream, the CompositionPropertySpy vertical cache tick contract is unavailable on the headless dispatcher"
     },
     {
       "name": "ValidateElementEvents",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateElementIndexChangedEventOnStableReset",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateFocusMoveOnElementCleared",
