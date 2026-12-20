@@ -6,7 +6,35 @@
   "tests": [
     {
       "disposition": "ported",
+      "name": "When_Animate"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_BeginTime"
+    },
+    {
+      "disposition": "ported",
       "name": "When_FirstFrameTimeIsZero_Then_ItsAppliedSyncOnStart"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_PauseResume"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatCount"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatDuration"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RepeatForever"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Stop"
     },
     {
       "disposition": "n/a:requires-live-theme-and-controls",
