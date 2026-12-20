@@ -17,7 +17,7 @@
       "name": "When_AppTheme_Changes_ActualTheme_Returns_New_Value_In_Handler"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_AppTheme_Changes_Nested_Elements_ThemeResources_Update"
     },
     {
@@ -25,19 +25,19 @@
       "name": "When_AppTheme_Changes_ThemeResource_Resolved_During_Event_Returns_New_Value"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_AppTheme_Changes_ThemeResource_Values_Update"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_App_Theme_Changes_Element_With_Explicit_Theme_Keeps_Correct_Foreground"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_App_Theme_Changes_Explicit_Element_Keeps_Own_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Button_In_Themed_Region_Uses_Correct_Resources"
     },
     {
@@ -49,11 +49,11 @@
       "name": "When_Checked_CheckBox_In_Dark_Theme_Has_Correct_Fill"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_Added_To_Light_Parent_In_Dark_App_Uses_Light_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_Added_To_Nested_Theme_Boundary_Uses_Nearest_Ancestor_Theme"
     },
     {
@@ -65,19 +65,19 @@
       "name": "When_Child_Has_Explicit_RequestedTheme_Parent_Theme_Walk_Still_Reaches_It"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_Has_Explicit_Theme_Parent_Change_Does_Not_Affect_Child_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_Inherits_Theme_Uses_Correct_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_Loads_After_Parent_Uses_Inherited_Theme_For_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Child_With_Themed_Resource_Added_After_Load"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_ComboBox_Theme_Changes_At_Runtime_Dropdown_Updates"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_ContentTemplate_Materialized_In_Themed_Subtree_Uses_Subtree_Theme"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_DataTemplate_LoadContent_Inside_Light_Subtree_Resolves_Light"
     },
     {
@@ -129,7 +129,7 @@
       "name": "When_Element_Has_Explicit_Theme_ActualThemeChanged_Fires_On_Direct_Change"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Element_Has_Light_Theme_Uses_Light_Resources"
     },
     {
@@ -165,7 +165,7 @@
       "name": "When_Freeze_Ordering_Foreground_Resolves_Correctly"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Grandchild_Loads_After_Ancestor_Uses_Inherited_Theme_For_Resources"
     },
     {
@@ -177,11 +177,11 @@
       "name": "When_Grandparent_RequestedTheme_Changes_Button_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Grandparent_Theme_Changes_Grandchild_Resources_Update"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Local_ThemeResource_In_Different_Regions_Uses_Correct_Theme_Dictionary"
     },
     {
@@ -209,7 +209,7 @@
       "name": "When_Nested_Themes_Each_Uses_Own_Resources"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_New_Style_Without_ThemeResource_Clears_Old_ThemeExpression"
     },
     {
@@ -225,7 +225,7 @@
       "name": "When_Only_Some_Children_Have_Explicit_Theme"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_Page_Theme_Changes_Runtime_Default_Column_Inherits_And_Explicit_Column_Keeps"
     },
     {
@@ -277,7 +277,7 @@
       "name": "When_Popup_Owner_Theme_Changes_At_Runtime_Popup_Content_Updates"
     },
     {
-      "disposition": "awaiting:phase6:xaml: the test builds its tree with XamlReader; needs the Phase 6 XAML loader",
+      "disposition": "ported",
       "name": "When_RequestedTheme_Changes_At_Runtime_TextBlock_Foreground_Updates"
     },
     {

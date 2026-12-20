@@ -478,6 +478,8 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
     Some(Value::Struct(StructValue::Color(color)))
 }
 
+type SystemBrushDefinition = (&'static str, (&'static str, f64), (&'static str, f64), (&'static str, f64));
+
 /// The framework's built-in `SystemControl*Brush` resources the Fluent theme dictionaries refer
 /// to (winui@14364e6c `src/dxaml/xcp/dxaml/themes/generic.xaml` :7-1969 `Default`,
 /// :1970-3931 `HighContrast`, :3932- `Light`): `(key, Default (dark), HighContrast, Light)`, each
@@ -487,7 +489,7 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
 /// listed (`SystemControlDescriptionTextForegroundBrush` is not in generic.xaml either), plus
 /// `DefaultTextForegroundThemeBrush` (:1101, :3066, :5027), the default text brush
 /// `CCoreServices::GetDefaultTextBrush` resolves when no app dictionary defines it.
-const BUILT_IN_SYSTEM_BRUSHES: [(&str, (&str, f64), (&str, f64), (&str, f64)); 63] = [
+const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 63] = [
     ("DefaultTextForegroundThemeBrush", ("SystemBaseHighColor", 1.0), ("SystemColorWindowTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
     ("SystemControlBackgroundAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAccentColor", 1.0)),
     ("SystemControlBackgroundAltHighBrush", ("SystemAltHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltHighColor", 1.0)),
@@ -589,10 +591,12 @@ const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 27] = [
     ("ToggleMenuFlyoutItemForegroundPressed", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
 ];
 
+type CachedSystemBrush = (&'static str, Color, u64, Strong<DependencyObject>);
+
 thread_local! {
     /// One shared brush per resolved `(key, color, opacity)`, like the single instance a
     /// generic.xaml entry is (a theme walk that resolves the same value gets the same brush).
-    static SYSTEM_BRUSHES: RefCell<Vec<(&'static str, Color, u64, Strong<DependencyObject>)>> =
+    static SYSTEM_BRUSHES: RefCell<Vec<CachedSystemBrush>> =
         const { RefCell::new(Vec::new()) };
 }
 
