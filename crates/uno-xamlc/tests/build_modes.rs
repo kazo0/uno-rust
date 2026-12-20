@@ -62,7 +62,7 @@ fn tracer_opt_out_recorded_and_required() {
     assert_eq!(page.type_index(), ty);
     assert!(FrameworkElement::find_name(&page, "Card").is_some());
     let pixels = render(frame);
-    assert!(pixels.chunks_exact(4).any(|p| p != &pixels[..4]));
+    assert!(pixels.as_chunks::<4>().0.iter().any(|p| p != &pixels[..4]));
     assert!(pixels == render(XamlReader::load(OPT, None).expect("loader")));
 
     let rows: Vec<serde_json::Value> = serde_json::from_str(REPORT).expect("coverage");
@@ -169,14 +169,24 @@ fn only_the_private_root_directive_can_select_the_loader() {
 #[test]
 fn coverage_drift_fails_check() {
     let mut job = job(PlatformProfile::SkiaDesktop);
-    job.out_dir = std::env::temp_dir().join(format!("xamlc-coverage-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("xamlc-coverage-{}", std::process::id()));
+    job.xaml_dir = dir.join("in");
+    job.out_dir = dir.join("out");
+    std::fs::create_dir_all(&job.xaml_dir).expect("input");
+    std::fs::write(job.xaml_dir.join("OptOut.xaml"), OPT).expect("page");
     uno_xamlc::generate(&job).expect("generate");
     assert!(uno_xamlc::check(&job).expect("clean").is_empty());
+    job.profile = PlatformProfile::WebAssembly;
+    let drift = uno_xamlc::check(&job).expect("wrong profile");
+    for suffix in ["opt_out.rs: drifted", "xamlc-coverage.json: drifted"] {
+        assert!(drift.iter().any(|line| line.ends_with(suffix)), "{drift:?}");
+    }
+    job.profile = PlatformProfile::SkiaDesktop;
     std::fs::write(job.out_dir.join("xamlc-coverage.json"), "[]").expect("alter");
     let drift = uno_xamlc::check(&job).expect("check");
     assert_eq!(drift.len(), 1);
     assert!(drift[0].ends_with("xamlc-coverage.json: drifted"));
-    std::fs::remove_dir_all(job.out_dir).expect("cleanup");
+    std::fs::remove_dir_all(dir).expect("cleanup");
 }
 
 const DEFERRED: &str = include_str!("fixtures/build_modes/Deferred.xaml");

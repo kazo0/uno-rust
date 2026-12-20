@@ -61,8 +61,7 @@ impl DeferredPage {
         fn obj6_deferred(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let _context = ctx.ctx().expect("deferred context").clone();
             let _recipe = _context.downcast_ref::<helpers::Deferred>().expect("deferred recipe");
-            let obj1 = helpers::activate(TypeIndex(2));
-            obj1
+            helpers::activate(TypeIndex(2))
         }
         let obj6 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj6_deferred, std::rc::Rc::new(helpers::Deferred { owner: Some(page.downgrade()), scope: uno_styling::ResourceScope::clone(&_obj1_scope), handlers: None })));
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj6));

@@ -35,6 +35,19 @@ pub fn check_directives(
     if entry {
         uno_xaml::front_end::check_not_root(node, schema)?;
     }
+    // Distinct XML prefixes can resolve to one property after profile filtering.
+    let mut assigned = BTreeSet::new();
+    for member in &node.members {
+        if !member.implicit
+            && let Some(prop) = member.prop
+            && !assigned.insert(prop.0)
+        {
+            return Err(schema.error(
+                member.pos,
+                format!("'{}' is set more than once", member.name),
+            ));
+        }
+    }
     for (kind, text, pos) in &node.directives {
         match kind {
             Class | Name | Uid | Key | Compile => {}
@@ -179,6 +192,15 @@ impl<'a> Graph<'a> {
                 .ok_or_else(|| schema.error(node.pos, "unknown component"))?;
             format!("helpers::activate(helpers::type_named({:?}))", info.name())
         };
+        // A bare deferred root can return the activation directly.
+        if self.replay
+            && self.root.is_none()
+            && node.members.is_empty()
+            && node.directive(DirectiveKind::Name).is_none()
+            && node.directive(DirectiveKind::Uid).is_none()
+        {
+            return Ok(Literal::object(activation));
+        }
         let expr = if self.context == Context::Page
             && let Some(name) = node.directive(DirectiveKind::Name)
         {
@@ -212,6 +234,20 @@ impl<'a> Graph<'a> {
         Ok(Literal::object(var))
     }
 
+    fn reserve_name(
+        &mut self,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+        name: &str,
+    ) -> Result<String, CompileError> {
+        let field = ident::snake(name)
+            .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
+        if !self.names.insert(field.clone()) {
+            return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
+        }
+        Ok(field)
+    }
+
     pub fn populate(
         &mut self,
         node: &ObjectNode,
@@ -235,22 +271,14 @@ impl<'a> Graph<'a> {
             && self.context == Context::Entry
             && let Some(name) = explicit.or(plain)
         {
-            let field = ident::snake(name)
-                .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
-            if !self.names.insert(field) {
-                return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
-            }
+            self.reserve_name(node, schema, name)?;
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
                 self.recipe_name(name, var);
             }
         } else if let Some(name) = explicit.or(plain) {
-            let field = ident::snake(name)
-                .ok_or_else(|| schema.error(node.pos, format!("invalid name '{name}'")))?;
-            if !self.names.insert(field.clone()) {
-                return Err(schema.error(node.pos, format!("duplicate name '{name}'")));
-            }
+            let field = self.reserve_name(node, schema, name)?;
             if let Some(scope) = &self.inline_scope
                 && scope != var
             {

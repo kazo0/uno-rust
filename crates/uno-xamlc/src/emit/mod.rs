@@ -1,6 +1,12 @@
-//! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
-//! The Type and Null markup extensions are supported. Load/DeferLoadStrategy belong
-//! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
+//! Port of:
+//!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/XamlDomValidator.cs
+//!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/CompileError.cs
+//! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.Errors.cs
+//!
+//! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
+//! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
+//! extensions. Bound Load (09-12) and Phase (09-13) are positioned errors.
+//! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
 mod events;
 mod ident;

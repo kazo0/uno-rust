@@ -280,3 +280,12 @@ fn when_binding_on_resolved_or_ignorable_attached_property_ok() {
     let code = compile_body(r#"<ListView Grid.Row="{Binding Row}" ToolTipService.ToolTip="{Binding Tip}" d:DesignItems="{Binding Samples}"/>"#).expect("attached and ignored");
     assert!(code.contains("\"Row\"") && code.contains("\"Tip\"") && !code.contains("Samples"));
 }
+
+#[test]
+fn deferred_descendant_names_are_reserved_before_realization() {
+    let error = compile_body(r#"<Grid><Border x:Name="Later" x:Load="False"><Border x:Name="Inner"/></Border><Border x:Name="Inner"/></Grid>"#).expect_err("duplicate");
+    assert!(
+        error.message().contains("duplicate name 'Inner'"),
+        "{error}"
+    );
+}
