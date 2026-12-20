@@ -1,12 +1,20 @@
 # Phase 8 deferred items (out of scope for the plan that found them)
 
-## RangeProgress references — independent check on 2026-12-20
+## Isolated renderer corrections authorized on 2026-12-20
 
-The [brush ownership probe](../../quick/261220-p04-trace-shared-rangeprogress-brushes-in-pi/261220-p04-SUMMARY.md) reproduced all seven reference PNG hashes. In Light and Dark the pinned Uno renderer animates a shared brush when it resolves the inherited `Shape.Fill` property on a Rectangle. The Paused bar overwrites the Error color and unrelated slider fills. The pinned WinUI code clones the target brush. A disposable isolation experiment changed five images and left both High Contrast images and all sidecars intact. Keep these five comparisons open pending a separate owner decision. The Lists approval covers a different defect.
+The owner approved three independent fixes to isolated copies of the pinned Uno renderer. Each patch requires its own review before regeneration. Limit replacements to five Lists, five Light or Dark RangeProgress and four NavigationView pairs. Record the original pin, exact patch, renderer assembly, commands and before and after hashes. Keep all other references, masks, thresholds and the sidecar guard unchanged. Verify the full matrix before closing the handoffs.
 
-## Grouped Lists references — owner decision on 2026-12-20
+### NavigationView
 
-The owner authorized a fix to the pinned Uno renderer in an isolated copy. Obtain independent review of that fix before regenerating only the five Lists references identified in the [08-47 handoff](08-47-golden-handoff.md). Record the base revision, reviewed patch, build and capture commands, and before and after hashes. Preserve the grouped sample, all other references, exclusions, thresholds and guard. Keep the rows open until the comparisons pass. The assigned renderer task is `261220-p2b`.
+The [setter probe](../../quick/261220-pfs-isolate-the-navigationview-width-setter-/261220-pfs-SUMMARY.md) found that the compact pane's width binding resolves to 48 DIPs but Uno applies Auto. Applying the bound value to PaneContentGrid alone eliminated every left-pane difference in the four comparisons at `a9456daa`. The owner authorized an isolated setter fix for those four references only. Task `261220-pn6` prepares it for review.
+
+### RangeProgress
+
+The [brush ownership probe](../../quick/261220-p04-trace-shared-rangeprogress-brushes-in-pi/261220-p04-SUMMARY.md) reproduced all seven reference PNG hashes. In Light and Dark the pinned Uno renderer animates a shared brush when it resolves the inherited `Shape.Fill` property on a Rectangle. The Paused bar overwrites the Error color and unrelated slider fills. The pinned WinUI code clones the target brush. A disposable isolation experiment changed five images and left both High Contrast images and all sidecars intact. Task `261220-pn1` prepares the isolated fix for review. Both High Contrast sheets stay frozen.
+
+### Grouped Lists
+
+Independent review approved [261220-p2b](../../quick/261220-p2b-repair-grouped-headers-in-an-isolated-pi/261220-p2b-SUMMARY.md) at `80b7effd` for the five [08-47](08-47-golden-handoff.md) captures only. Reviewed patch SHA-256 `5D34FF0DD30C34FC31B3F3D48F35050B42314B8CA1491F3F21B916B847280B21`. A fresh build passed the six controls and two runs of all five captures. Changes were confined to the grouped viewport. Each capture contained three headers and six indexed items. The reviewer also verified clipping and remeasurement after scrolling. Task `261220-pn2` performs the documented regeneration from a fresh export.
 
 ## Found by 08-03 (range family)
 

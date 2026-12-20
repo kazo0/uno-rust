@@ -6,7 +6,7 @@ At `2bcf3bf`, a full capture on disposable copies of 248 inventories preserved a
 
 The [capture summary](../../quick/261220-o7r-retain-annotated-upstream-test-methods/261220-o7r-SUMMARY.md) records how to reproduce the comparison on copies. The [method audit](../../quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/261220-ovl-SUMMARY.md) classified all 42 findings.
 
-At `7ff5a264`, 26 rows have been imported across 12 inventories. [261220-p25](../../quick/261220-p25-port-missing-layout-input-and-image-cove/261220-p25-SUMMARY.md) added seven new ports, including the Skia monochrome case. [261220-p59](../../quick/261220-p59-restore-audited-passing-rows-in-upstream/261220-p59-SUMMARY.md) restored 17 passing equivalents and documented the two tests ignored at both pins. The remaining 16 rows are in Given_TextBlock. Seven cover mouse and menu behavior, seven cover single-finger selection, and two fall under the accepted ProtectedCursor deferral.
+At `b80fd57e`, 33 rows have been imported across 13 inventories. [261220-p25](../../quick/261220-p25-port-missing-layout-input-and-image-cove/261220-p25-SUMMARY.md) added seven new ports, including the Skia monochrome case. [261220-p59](../../quick/261220-p59-restore-audited-passing-rows-in-upstream/261220-p59-SUMMARY.md) restored 17 passing equivalents and documented the two tests ignored at both pins. [261220-p26](../../quick/261220-p26-port-textblock-mouse-selection-and-conte/261220-p26-SUMMARY.md) added seven mouse and menu ports. The remaining nine Given_TextBlock rows cover seven single-finger selection cases and two cases under the accepted ProtectedCursor deferral.
 
 ## 09-01 — dependency lint failures
 
