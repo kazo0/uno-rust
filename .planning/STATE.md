@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 09-10 markup extensions and compiled dictionary URIs. Running 09-04 event wiring alongside 08-58 and 08-59.
-last_updated: "2026-12-20T22:35:16.0532555Z"
+stopped_at: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
+last_updated: "2026-12-20T22:42:57.8158252Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 09-10 markup extensions and compiled dictionary URIs. Running 09-04 event wiring alongside 08-58 and 08-59.
-state_head: c51f63a41e497a7421bfab799a499c67bc9e92a0
+last_activity_desc: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
+state_head: fe1bb6e93303acd931d693a2eb44e3d48c529b13
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 253
-  completed_plans: 232
+  completed_plans: 233
   percent: 92
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 57 of 61 summaries. Phase 9 has 6 of 16.
+Plan: Phase 8 has 58 of 61 summaries. Phase 9 has 6 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 09-10 markup extensions and compiled dictionary URIs. Running 09-04 event wiring alongside 08-58 and 08-59.
+Last activity: 2026-12-20 — Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
 
-Progress: 232/253 active plans (92%). Seven of ten phases verified.
+Progress: 233/253 active plans (92%). Seven of ten phases verified.
 Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 232
+- Total plans completed: 233
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -156,6 +156,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:35:16.0532555Z
-Stopped at: Integrated 09-10 markup extensions and compiled dictionary URIs. Running 09-04 event wiring alongside 08-58 and 08-59.
+Last session: 2026-12-20T22:42:57.8158252Z
+Stopped at: Integrated 08-59 and verified all 65 Uno reference hashes. Running 08-58, 09-04 and the parallel PNG test fix. Revised Phase 10 plans are in review.
 Resume file: .planning/ROADMAP.md
