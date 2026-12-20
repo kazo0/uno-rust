@@ -3,12 +3,19 @@ files: tools/oracles/uno-capture/Scenes/CatalogScene.cs, tools/oracles/uno-captu
 upstream: winui@14364e6c src/dxaml/xcp/components/theming/FrameworkTheming.cpp:39-51
 upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/SystemResources.xaml:9-15
 allowed-excludes: 2
+golden_sidecars blob: 03b17e9fc9d51b382e170bf8874c96b9bac63254
 
 # Catalog oracle alignment
 
 All Uno paths below refer to 2644c82a6f and all WinUI paths to 14364e6c.
 The only reference replaced in 08-57 is Toggles light at 100%. The other
 measurements came from temporary captures of the same catalog XAML.
+
+08-59 regenerated all 65 pairs with this oracle in `a99d7cf`. A second
+run reproduced all 65 PNG and 65 JSON hashes. Every sidecar reports the
+seven colors below and nonnegative integer counts for settled storyboards
+and fallback icons. The guard also requires every measured bounds key for
+its matching prefix. Only the seven RangeProgress sidecars have exclusions.
 
 ## Palette, symbols and switch content
 
@@ -126,7 +133,7 @@ with right labels. Uno `Controls/AppBar/AppBar.Partial.cs:351-372` returns
 48 despite a taller template. Use the measured template height as the
 minimum. The 150% bar now measures 50, correcting the two-pixel shift below it.
 
-## Open for 08-59 and 08-60 — grouped Lists
+## Open for 08-60 — grouped Lists
 
 WinUI `src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_Partial.cpp:1181,1387`
 calls GenerateHeaderAtGroupIndex. Uno `Controls/ListView/ListView.cs:25`
@@ -137,9 +144,11 @@ The normal ItemsStackPanel, an explicit sticky ItemsStackPanel, StackPanel
 and ItemsWrapGrid each reported 3 groups, 6 items and 0 ListViewHeaderItems
 on the light 100% page. No supported managed Skia panel tested generated
 headers. Preserve the real grouped source, GroupStyle and Rust header
-generation. All five Lists pairs remain exposed to comparison. 08-59 should
-record the counts again and 08-60 must carry this upstream limitation into
-the gate decision. See also 08-47-golden-handoff.md.
+generation. In 08-59 all five sidecars again recorded three groups, six
+items and zero headers. All five comparisons failed without exclusions.
+High contrast alone had 64,701 differing pixels in the grouped area.
+See 08-47-golden-handoff.md and 08-59-SUMMARY.md for the per-pair counts.
+08-60 must carry this upstream limitation into the gate decision.
 
 ## Exclusion: catalog-rangeprogress- RingDeterminateBounds
 

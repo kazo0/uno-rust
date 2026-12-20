@@ -2,6 +2,7 @@
 //! `tools/oracles/uno-capture --scene catalog`), so a later re-capture cannot silently regress the
 //! oracle (08-31, gap G3):
 //!
+//! - Every capture must record the pinned accent palette and the two animation counts.
 //! - Each exclusion must be documented, allow-listed and equal to an oracle-measured element.
 //!   See tracking/deviations/08-57-catalog-oracle-alignment.md.
 //! - Validity: the Lists references realized every list's containers and the TabView references
@@ -37,7 +38,9 @@ fn catalog_sidecars() -> Vec<(String, Value)> {
 
 /// `{left, top, right, bottom}` as the image-diff `rect` order.
 fn bounds_rect(name: &str, diagnostics: &Value, key: &str) -> [u64; 4] {
-    let bounds = &diagnostics[key];
+    let bounds = diagnostics
+        .get(key)
+        .unwrap_or_else(|| panic!("{name}: missing diagnostics.{key}"));
     ["left", "top", "right", "bottom"].map(|side| {
         bounds[side].as_u64().unwrap_or_else(|| panic!("{name}: diagnostics.{key}.{side} is missing"))
     })
@@ -121,25 +124,40 @@ fn catalog_exclusions_match_measured_bounds() {
 }
 
 #[test]
-fn toggles_tracer_records_capture_conditions() {
+fn catalog_sidecars_record_capture_conditions() {
+    // uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/SystemResources.xaml:9-15
+    let palette = serde_json::json!([
+        "#FF0078D7",
+        "#FF005A9E",
+        "#FF004275",
+        "#FF002642",
+        "#FF429CE3",
+        "#FF76B9ED",
+        "#FFA6D8FF"
+    ]);
+    for (name, sidecar) in catalog_sidecars() {
+        let diagnostics = &sidecar["diagnostics"];
+        assert_eq!(
+            diagnostics["AccentPalette"], palette,
+            "{name}: accent palette"
+        );
+        for key in ["SettledStoryboards", "AnimatedIconFallbacks"] {
+            assert!(
+                diagnostics[key].is_u64(),
+                "{name}: invalid or missing {key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn toggles_tracer_settles_storyboards_and_uses_fallbacks() {
     let name = "catalog-toggles-light-ts100-100.json";
     let (_, sidecar) = catalog_sidecars()
         .into_iter()
         .find(|(file, _)| file == name)
         .expect("Toggles tracer");
     let diagnostics = &sidecar["diagnostics"];
-    assert_eq!(
-        diagnostics["AccentPalette"],
-        serde_json::json!([
-            "#FF0078D7",
-            "#FF005A9E",
-            "#FF004275",
-            "#FF002642",
-            "#FF429CE3",
-            "#FF76B9ED",
-            "#FFA6D8FF"
-        ])
-    );
     for key in ["SettledStoryboards", "AnimatedIconFallbacks"] {
         assert!(
             diagnostics[key].as_u64().unwrap_or_default() > 0,

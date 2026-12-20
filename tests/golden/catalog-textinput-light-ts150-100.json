@@ -43,5 +43,18 @@
   "exclude": [],
   "text_scale": 1.5,
   "high_contrast": false,
-  "state": "normal"
+  "state": "normal",
+  "diagnostics": {
+    "AccentPalette": [
+      "#FF0078D7",
+      "#FF005A9E",
+      "#FF004275",
+      "#FF002642",
+      "#FF429CE3",
+      "#FF76B9ED",
+      "#FFA6D8FF"
+    ],
+    "AnimatedIconFallbacks": 0,
+    "SettledStoryboards": 3
+  }
 }
