@@ -19,6 +19,7 @@ mod shell;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 use uno_base::Strong;
 use uno_element::activation::activate_type;
@@ -74,6 +75,8 @@ impl Case {
         Case { page, theme, text_scale, state, scale }
     }
 }
+
+const BUTTONS_TRACER: Case = Case::new("Buttons", "light", 100, "normal", 100);
 
 /// The tiered matrix (RESEARCH Pattern 5, flagged assumption A7):
 /// - every page in Light, Dark and HighContrast at 100% text scale;
@@ -198,7 +201,14 @@ fn render(case: Case) -> PathBuf {
     let path = repo_root()
         .join("target/golden-candidates")
         .join(format!("{}.png", stem(case.page, case.theme, case.text_scale, case.state, case.scale)));
-    host.write_png(&path).expect("write candidate PNG");
+    let write = || host.write_png(&path).expect("write candidate PNG");
+    if case == BUTTONS_TRACER {
+        // The tracer and matrix share this path. Finish one write before either test reads it.
+        static WRITE_BUTTONS: Once = Once::new();
+        WRITE_BUTTONS.call_once(write);
+    } else {
+        write();
+    }
     path
 }
 
@@ -223,7 +233,7 @@ fn assert_png(path: &Path, width: f32, height: f32, scale: f32) {
 /// reference `tests/golden/catalog-buttons-light-ts100-100.png` is diffed against.
 #[test]
 fn buttons_page_light_ts100_candidate() {
-    let path = render(Case::new("Buttons", "light", 100, "normal", 100));
+    let path = render(BUTTONS_TRACER);
     let (width, height) = shell::WINDOW;
     assert_png(&path, width, height, 1.0);
 }
