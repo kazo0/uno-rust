@@ -6,9 +6,17 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::metadata_api::TypeIndex;
 
 pub fn build() -> Strong<DependencyObject> {
-    let dictionary = uno_styling::ResourceDictionary::create();
+    let obj = uno_styling::ResourceDictionary::create();
+    populate(&obj);
+    obj
+}
+
+pub(super) fn populate(target: &Strong<DependencyObject>) {
+    let dictionary = target.clone();
+    uno_styling::resource_resolver::stamp_source(&dictionary, "Dictionaries.xaml#L1:2");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
+    uno_styling::resource_resolver::stamp_source(&obj1, "Dictionaries.xaml#L4:10");
     fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));
         helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 0, g: 0, b: 0 }));
@@ -17,6 +25,7 @@ pub fn build() -> Strong<DependencyObject> {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Surface"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj2_entry));
     uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Default", obj1).expect("theme dictionary");
     let obj3 = uno_styling::ResourceDictionary::create();
+    uno_styling::resource_resolver::stamp_source(&obj3, "Dictionaries.xaml#L7:10");
     fn obj4_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));
         helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 255, g: 255, b: 255 }));
@@ -25,6 +34,7 @@ pub fn build() -> Strong<DependencyObject> {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj3, uno_styling::ResourceKey::string("Surface"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj4_entry));
     uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj3).expect("theme dictionary");
     let obj5 = uno_styling::ResourceDictionary::create();
+    uno_styling::resource_resolver::stamp_source(&obj5, "Dictionaries.xaml#L10:10");
     fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));
         helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 255, g: 255, b: 0 }));
@@ -34,6 +44,7 @@ pub fn build() -> Strong<DependencyObject> {
     uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "HighContrast", obj5).expect("theme dictionary");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj7 = uno_styling::ResourceDictionary::create();
+    uno_styling::resource_resolver::stamp_source(&obj7, "Dictionaries.xaml#L15:10");
     fn obj8_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
         uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
@@ -83,5 +94,4 @@ pub fn build() -> Strong<DependencyObject> {
         helpers::resources::alias(_ctx, _scope, "Surface")
     }
     uno_styling::ResourceDictionary::insert_not_shared_with_context(&dictionary, uno_styling::ResourceKey::string("Themed"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj14_entry));
-    dictionary
 }

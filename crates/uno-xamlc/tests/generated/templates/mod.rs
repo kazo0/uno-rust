@@ -7,4 +7,8 @@ pub mod styled_page;
 pub fn register_all() {
     data_templates::register();
     styled_page::register();
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///DataTemplates.xaml", || uno_element::activate_type(data_templates::register()).expect("compiled component"));
+    uno_styling::resource_resolver::register_compiled_dictionary("ms-appx:///Dictionaries.xaml", dictionaries::populate);
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///Dictionaries.xaml", dictionaries::build);
+    uno_styling::resource_resolver::register_compiled_component("ms-appx:///StyledPage.xaml", || uno_element::activate_type(styled_page::register()).expect("compiled component"));
 }

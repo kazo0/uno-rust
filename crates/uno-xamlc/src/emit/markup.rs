@@ -253,7 +253,7 @@ impl Graph<'_> {
         Ok(b)
     }
 
-    fn provide_value(
+    pub(super) fn provide_value(
         &mut self,
         e: &Ext,
         schema: &SchemaContext,
@@ -263,11 +263,15 @@ impl Graph<'_> {
         let p = prop
             .and_then(property)
             .map_or("None".into(), |p| format!("Some({p})"));
-        if kind(e, schema) == Some(Builtin::CustomResource) {
-            return Ok(format!(
-                "uno_styling::resource_resolver::custom_resource({:?}, &{var}, {p})",
-                resource_key(e)?
-            ));
+        match kind(e, schema) {
+            Some(Builtin::CustomResource) => {
+                return Ok(format!(
+                    "uno_styling::resource_resolver::custom_resource({:?}, &{var}, {p})",
+                    resource_key(e)?
+                ));
+            }
+            Some(_) => return Ok(format!("Some({})", self.provided(e, schema, var)?)),
+            None => {}
         }
         let name = &e.name;
         let ty = schema

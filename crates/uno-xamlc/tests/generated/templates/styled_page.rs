@@ -15,6 +15,7 @@ pub struct StyledPage {
 impl StyledPage {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "StyledPage.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));

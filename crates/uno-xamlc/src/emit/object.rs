@@ -285,6 +285,26 @@ impl<'a> Graph<'a> {
             }
             for v in &member.values {
                 let lit = match v {
+                    ValueNode::Object(child)
+                        if matches!(
+                            child.ty,
+                            Some(TypeIndex(TYPE_STATICRESOURCE | TYPE_THEMERESOURCE))
+                        ) =>
+                    {
+                        let key = child
+                            .attribute("ResourceKey")
+                            .ok_or_else(|| schema.error(child.pos, "missing ResourceKey"))?;
+                        let ext = uno_xaml::markup_extensions::MarkupExtensionValue {
+                            name: child.name.clone(),
+                            pos: child.pos,
+                            positional: vec![uno_xaml::markup_extensions::MarkupArgument::Text(
+                                key.into(),
+                            )],
+                            named: Vec::new(),
+                        };
+                        self.extension(&ext, schema, var, prop, &args)?;
+                        continue;
+                    }
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {

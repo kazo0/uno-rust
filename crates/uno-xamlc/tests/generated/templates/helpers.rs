@@ -118,6 +118,18 @@ pub mod resources {
     use uno_base::Weak;
     use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
 
+    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
+        use uno_styling::ResourceDictionary;
+        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
+        let uri = if source.starts_with('/') {
+            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
+        } else {
+            base.combine(source).expect("dictionary URI").to_string()
+        };
+        ResourceDictionary::set_source(dict, &uri).expect("package URI");
+        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+    }
+
     pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
         super::set(obj, prop, value);
     }

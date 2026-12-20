@@ -5,7 +5,7 @@ use serde_json::Value as Json;
 use std::path::Path;
 use uno_meta::{
     dynamic_metadata::{DYNAMIC_BASE, register_property, register_type},
-    metadata_api::{type_by_name, type_info},
+    metadata_api::{TypeIndex, type_by_name, type_info},
     tables::*,
 };
 use uno_xaml::{namespace::XamlNamespace, type_registry::resolve_element};
@@ -120,8 +120,13 @@ fn register_app_types() {
             let tag = required(prop, "type")?;
             let (kind, id) = property_type(&tag)
                 .ok_or_else(|| error(path, format!("unknown property type '{tag}'")))?;
-            let p = register_property(ty, &key, kind, id, 0).map_err(|e| error(path, e))?;
-            output.push_str(&format!("        register_property(ty, {key:?}, {kind}, {id}, 0).expect(\"app property\");\n"));
+            let flags = if id != 0 && uno_xaml::type_registry::is_collection_type(TypeIndex(id)) {
+                PROP_FLAG_COLLECTION
+            } else {
+                0
+            };
+            let p = register_property(ty, &key, kind, id, flags).map_err(|e| error(path, e))?;
+            output.push_str(&format!("        register_property(ty, {key:?}, {kind}, {id}, {flags}).expect(\"app property\");\n"));
             if !prop["default"].is_null() {
                 let text = match &prop["default"] {
                     Json::String(s) => s.clone(),
@@ -137,13 +142,17 @@ fn register_app_types() {
         if extension {
             continue;
         }
+        let default_value = if defaults.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "            default_value: Some(|obj, prop| {{\n{defaults}                None\n            }}),\n"
+            )
+        };
         output.push_str(&format!(r#"        uno_element::register_foreign_vtable(Box::leak(Box::new(uno_props::ClassVTable {{
             type_index: ty,
             base: Some(base),
-            default_value: Some(|obj, prop| {{
-{defaults}                None
-            }}),
-            validate_set: base.validate_set,
+{default_value}            validate_set: base.validate_set,
             on_property_changed: base.on_property_changed,
             for_each_child: base.for_each_child,
             drain_class_data: base.drain_class_data,

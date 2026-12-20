@@ -14,6 +14,7 @@ pub struct HelloPage {
 impl HelloPage {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "Hello.xaml#L1:2");
         let obj1 = helpers::activate(TypeIndex(12));
         let obj2 = self.greeting.clone();
         helpers::register_name(&page, "Greeting", &obj2);

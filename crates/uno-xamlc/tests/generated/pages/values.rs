@@ -19,6 +19,7 @@ pub struct ValuesPage {
 impl ValuesPage {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+        uno_styling::resource_resolver::stamp_source(&page, "Values.xaml#L1:2");
         let obj1 = self.layout.clone();
         helpers::register_name(&page, "Layout", &obj1);
         helpers::set_object(&obj1, PropertyIndex(75), uno_props::SolidColorBrush::from_string("#FFEEEEDD").expect("compiled brush"));

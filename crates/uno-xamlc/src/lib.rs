@@ -51,19 +51,31 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>, CompileError> {
 
 fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
     let mut sources = BTreeMap::new();
-    for path in entries(&job.xaml_dir)? {
+    let mut pending = entries(&job.xaml_dir)?;
+    while let Some(path) = pending.pop() {
+        if path.is_dir() && !path.is_symlink() && path != job.out_dir {
+            pending.extend(entries(&path)?);
+            continue;
+        }
         if path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("xaml"))
         {
             let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| error(&path, "invalid filename"))?;
-            sources.insert(
-                name.to_owned(),
-                fs::read_to_string(&path).map_err(|e| error(&path, e))?,
-            );
+                .strip_prefix(&job.xaml_dir)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or_else(|| error(&path, "invalid filename"))?
+                .replace('\\', "/");
+            if !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_./".contains(&c))
+            {
+                return Err(error(&path, "invalid XAML package path"));
+            }
+            let text = fs::read_to_string(&path).map_err(|e| error(&path, e))?;
+            // A UTF-8 signature is not a character in the first line of markup.
+            sources.insert(name, text.trim_start_matches('\u{feff}').to_owned());
         }
     }
     if sources.is_empty() {

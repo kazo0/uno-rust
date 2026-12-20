@@ -18,8 +18,8 @@
 //! is an explicit stack with a visited guard, never recursion, and merge cycles are rejected
 //! before the link is made (Uno `Given_ResourceDictionary_MergeCycle`).
 //!
-//! `Source` stores and validates an `ms-appx:///` URI; [`ResourceDictionary::load_source`]
-//! loads its XAML payload through the loader seam ([`install_xaml_loader`]). `uno-xaml`
+//! `Source` stores a package URI. [`ResourceDictionary::load_source`] consults
+//! compiled builders before the loader seam ([`install_xaml_loader`]). `uno-xaml`
 //! depends on this crate, so the loader is installed from above as a plain function pointer
 //! instead of being called directly (the dependency edge would cycle).
 
@@ -294,6 +294,9 @@ pub(crate) fn load_xaml_uri(
     uri: &str,
     into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlLoadError> {
+    if let Some(result) = crate::resource_resolver::load_compiled(uri, into) {
+        return result;
+    }
     match XAML_LOADER.with(Cell::get) {
         Some(loader) => loader(uri, into),
         None => Err(XamlLoadError {
@@ -535,6 +538,13 @@ impl ResourceDictionary {
         Self::with_data(dictionary, |data| data.theme_dictionaries.borrow_mut().clear());
     }
 
+    /// ThemeDictionaries.ContainsKey does not run the lazy factory.
+    pub fn contains_theme_dictionary(dictionary: &DependencyObject, key: &str) -> bool {
+        Self::with_data(dictionary, |data| {
+            data.theme_dictionaries.borrow().iter().any(|(name, _)| &**name == key)
+        }).unwrap_or(false)
+    }
+
     /// The theme dictionary registered under `key`, materializing a lazy one
     /// (`TryGetThemeDictionary`).
     pub fn theme_dictionary(
@@ -568,7 +578,7 @@ impl ResourceDictionary {
         })
     }
 
-    /// Sets `ResourceDictionary.Source` after validating the `ms-appx:///` URI; see
+    /// Sets `ResourceDictionary.Source` after validating the package URI. See
     /// [`ResourceDictionary::load_source`] for loading its payload.
     pub fn set_source(
         dictionary: &DependencyObject,
@@ -576,12 +586,15 @@ impl ResourceDictionary {
     ) -> Result<uno_types::Uri, ResourceDictionaryError> {
         let parsed = uno_types::Uri::parse(uri)
             .map_err(|error| ResourceDictionaryError::InvalidSource(error.to_string()))?;
-        if parsed.scheme() != "ms-appx"
+        let files = parsed.scheme() == "ms-resource"
+            && parsed.path().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("/Files/"))
+            && parsed.path().len() > 7;
+        if (parsed.scheme() != "ms-appx" && !files)
             || !parsed.host().is_empty()
             || !parsed.path().starts_with('/')
         {
             return Err(ResourceDictionaryError::InvalidSource(format!(
-                "`{uri}` is not an ms-appx:/// URI"
+                "`{uri}` is not an ms-appx:/// or ms-resource:///Files/ URI"
             )));
         }
         Self::with_data(dictionary, |data| {
