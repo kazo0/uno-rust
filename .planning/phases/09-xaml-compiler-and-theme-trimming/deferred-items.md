@@ -4,7 +4,9 @@
 
 At `2bcf3bf`, a full capture on disposable copies of 248 inventories preserved all 3,357 existing rows and all upstream metadata. The four ViewManager methods with comments after their test attributes kept their `ported` dispositions. The capture also identified 42 additional methods in 13 inventories, including two annotated ViewportTests methods. None of the new methods were assigned a disposition in this check.
 
-The checked-in tracker passes with the workspace and focused test logs. A wholesale refresh would add 42 `undecided` rows and fail the tracker gate. Review the fresh rows against the pinned tests and actual Rust coverage before importing them. The [capture summary](../../quick/261220-o7r-retain-annotated-upstream-test-methods/261220-o7r-SUMMARY.md) records how to reproduce the comparison on copies.
+The [capture summary](../../quick/261220-o7r-retain-annotated-upstream-test-methods/261220-o7r-SUMMARY.md) records how to reproduce the comparison on copies. The [method audit](../../quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/261220-ovl-SUMMARY.md) classified all 42 findings.
+
+At `7ff5a264`, 26 rows have been imported across 12 inventories. [261220-p25](../../quick/261220-p25-port-missing-layout-input-and-image-cove/261220-p25-SUMMARY.md) added seven new ports, including the Skia monochrome case. [261220-p59](../../quick/261220-p59-restore-audited-passing-rows-in-upstream/261220-p59-SUMMARY.md) restored 17 passing equivalents and documented the two tests ignored at both pins. The remaining 16 rows are in Given_TextBlock. Seven cover mouse and menu behavior, seven cover single-finger selection, and two fall under the accepted ProtectedCursor deferral.
 
 ## 09-01 — dependency lint failures
 

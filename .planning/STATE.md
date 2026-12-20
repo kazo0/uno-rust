@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 09-11. Workspace build, strict Clippy, 484 focused tests and tracker checks passed. Running 08-60 catalog fixes and 09-16 compiled Fluent parity.
-last_updated: "2026-12-20T23:15:02.8239402Z"
+stopped_at: Integrated the Border hit test fix and 26 audited tracker rows. Workspace build, strict Clippy, 320 focused tests and tracker checks passed. Running 08-60 and 09-16.
+last_updated: "2026-12-20T23:20:17.0465049Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 09-11. Workspace build, strict Clippy, 484 focused tests and tracker checks passed. Running 08-60 catalog fixes and 09-16 compiled Fluent parity.
-state_head: 41272056d72245c3aa93d423c5a52f84d840cf0b
+last_activity_desc: Integrated the Border hit test fix and 26 audited tracker rows. Workspace build, strict Clippy, 320 focused tests and tracker checks passed. Running 08-60 and 09-16.
+state_head: 7ff5a264733b11243e951e59c980e57cb8132cf9
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 8 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 09-11. Workspace build, strict Clippy, 484 focused tests and tracker checks passed. Running 08-60 catalog fixes and 09-16 compiled Fluent parity.
+Last activity: 2026-12-20 — Integrated the Border hit test fix and 26 audited tracker rows. Workspace build, strict Clippy, 320 focused tests and tracker checks passed. Running 08-60 and 09-16.
 
 Progress: 236/254 active plans (93%). Seven of ten phases verified.
 Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
@@ -149,6 +149,9 @@ None yet.
 | 261220-ou5 | Measure Uno startup focus and Find icon bounds | 2026-12-20 | ba67a367 | [261220-ou5](./quick/261220-ou5-measure-activated-uno-combobox-focus-and/) |
 | 261220-ovl | Audit coverage of 42 newly discovered upstream methods | 2026-12-20 | 1b9ec5c1 | [261220-ovl](./quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/) |
 | 261220-p04 | Trace shared RangeProgress brushes in pinned Uno | 2026-12-20 | e129d6ef | [261220-p04](./quick/261220-p04-trace-shared-rangeprogress-brushes-in-pi/) |
+| 261220-p25 | Fix hollow Border hit testing and port seven upstream cases | 2026-12-20 | a1ec7628 | [261220-p25](./quick/261220-p25-port-missing-layout-input-and-image-cove/) |
+| 261220-p3n | Measure NavigationView and CommandBar icon layout in pinned Uno | 2026-12-20 | 28fd694e | [261220-p3n](./quick/261220-p3n-measure-navigation-and-command-icon-layo/) |
+| 261220-p59 | Restore 17 passing ports and two upstream-disabled tracker rows | 2026-12-20 | a5ad4e6d | [261220-p59](./quick/261220-p59-restore-audited-passing-rows-in-upstream/) |
 
 ## Deferred Items
 
@@ -160,6 +163,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T23:15:02.8239402Z
-Stopped at: Integrated 09-11. Workspace build, strict Clippy, 484 focused tests and tracker checks passed. Running 08-60 catalog fixes and 09-16 compiled Fluent parity.
+Last session: 2026-12-20T23:20:17.0465049Z
+Stopped at: Integrated the Border hit test fix and 26 audited tracker rows. Workspace build, strict Clippy, 320 focused tests and tracker checks passed. Running 08-60 and 09-16.
 Resume file: .planning/ROADMAP.md
