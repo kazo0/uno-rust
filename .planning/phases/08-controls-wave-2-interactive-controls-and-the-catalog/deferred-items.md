@@ -137,3 +137,9 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `UnicodeText::draw_with_highlighters`; every HighContrast catalog golden moved closer, two now
   pass (table in 08-43-SUMMARY.md). Not ported with it: the HC opacity override
   (`IsHighContrastOpacityOverrideActive`) and HC selection colours.
+
+- **08-52 (out of scope, pre-existing):** `cargo clippy -p uno-props -p uno-anim -p uno-xaml --all-targets -- -D warnings`
+  also lints the path dependency `uno-styling`, which fails on two pre-existing `clippy::type_complexity`
+  errors in `crates/uno-styling/src/framework_theming.rs` (`BUILT_IN_SYSTEM_BRUSHES` :488 and
+  `SYSTEM_BRUSHES` :592). The three plan crates are clean with `--no-deps`. Owner: whichever plan
+  next edits `framework_theming.rs` (08-44 / 08-49 / 08-58).
