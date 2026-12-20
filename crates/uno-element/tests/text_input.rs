@@ -3144,6 +3144,13 @@ fn ts_mouse(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
     InputEvent::new(kind, ts).with_pointer(1, TsDevice::Mouse, x, y).with_flags(flags)
 }
 
+fn ts_hover(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
+    let event = InputEvent::new(InputKind::PointerMove, ts)
+        .with_pointer(1, TsDevice::Mouse, x, y)
+        .with_flags(TS_IN_RANGE | TS_PRIMARY);
+    send(root, &event);
+}
+
 fn ts_mouse_right(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'static> {
     let mut flags = TS_IN_RANGE | TS_PRIMARY;
     if kind == InputKind::PointerDown {
@@ -3154,7 +3161,7 @@ fn ts_mouse_right(kind: InputKind, x: f64, y: f64, ts: u64) -> InputEvent<'stati
 
 /// A mouse click (press + release) at `(x, y)` starting at host time `ts`.
 fn ts_click(root: &support::TestRoot, x: f64, y: f64, ts: u64) {
-    send(root, &ts_mouse(InputKind::PointerMove, x, y, ts));
+    ts_hover(root, x, y, ts);
     send(root, &ts_mouse(InputKind::PointerDown, x, y, ts + TS_MS));
     send(root, &ts_mouse(InputKind::PointerUp, x, y, ts + 2 * TS_MS));
 }
@@ -3224,10 +3231,20 @@ fn ts_shot(root: &support::TestRoot, element: &DependencyObject) -> (u32, u32, V
 
 /// `ImageAssert.HasColorInRectangle` over `[x0, x1)` of the shot, exact within `tolerance`.
 fn ts_has_color(shot: &(u32, u32, Vec<u8>), x0: u32, x1: u32, argb: u32, tolerance: i32) -> bool {
+    ts_has_color_in_rect(shot, x0..x1, 0..shot.1, argb, tolerance)
+}
+
+fn ts_has_color_in_rect(
+    shot: &(u32, u32, Vec<u8>),
+    columns: std::ops::Range<u32>,
+    rows: std::ops::Range<u32>,
+    argb: u32,
+    tolerance: i32,
+) -> bool {
     let (width, height, rgba) = shot;
     let expected = [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8];
-    (0..*height).any(|y| {
-        (x0..x1.min(*width)).any(|x| {
+    (rows.start..rows.end.min(*height)).any(|y| {
+        (columns.start..columns.end.min(*width)).any(|x| {
             let index = ((y * width + x) * 4) as usize;
             rgba[index..index + 3]
                 .iter()
@@ -3235,6 +3252,96 @@ fn ts_has_color(shot: &(u32, u32, Vec<u8>), x0: u32, x1: u32, argb: u32, toleran
                 .all(|(a, e)| (i32::from(*a) - i32::from(e)).abs() <= tolerance)
         })
     })
+}
+
+/// Given_TextBlock uses integer tenths and skips slice 5 for the two half selections.
+fn ts_assert_slices(shot: &(u32, u32, Vec<u8>), slices: std::ops::Range<u32>, highlighted: bool) {
+    assert!(shot.0 >= 10 && shot.1 > 0);
+    for i in slices {
+        let x = shot.0 * i / 10;
+        assert_eq!(
+            ts_has_color(shot, x, x + shot.0 / 10, TS_HIGHLIGHT, 0),
+            highlighted,
+            "highlight in slice {i}"
+        );
+    }
+}
+
+#[test]
+fn when_is_text_selection_enabled_pointer_drag() {
+    let block = ts_selectable("Hello world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    let (right, cy) = (f64::from(size.width), f64::from(size.height) / 2.0);
+    ts_hover(&root, right / 2.0, cy, TS);
+    root.pump();
+    send(&root, &ts_mouse(InputKind::PointerDown, right / 2.0, cy, TS + TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerMove, right, cy, TS + 2 * TS_MS));
+    send(&root, &ts_mouse(InputKind::PointerUp, right, cy, TS + 3 * TS_MS));
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), "world");
+    let shot = ts_shot(&root, &block);
+    ts_assert_slices(&shot, 0..5, false);
+    ts_assert_slices(&shot, 6..10, true);
+}
+
+#[test]
+fn when_is_text_selection_enabled_tapped_mouse_then_clear_selection() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    text_selection::select_all(&block);
+    assert_eq!(text_selection::selected_text(&block), "hello uno");
+    ts_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    assert_eq!(text_selection::selected_text(&block), "");
+}
+
+#[test]
+fn when_is_text_selection_enabled_double_tapped() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_double_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), "hello ");
+    let shot = ts_shot(&root, &block);
+    ts_assert_slices(&shot, 0..5, true);
+    ts_assert_slices(&shot, 6..10, false);
+}
+
+#[test]
+fn when_is_text_selection_enabled_chunking_double_tapped() {
+    let block = ts_selectable("Hello_world");
+    let root = ts_load(&block);
+    let size = UIElement::render_size(&block);
+    ts_double_click(&root, f64::from(size.width / 4.0), f64::from(size.height / 2.0), TS);
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), "Hello_world");
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, true);
+}
+
+#[test]
+fn when_is_text_selection_enabled_wrapping_double_tapped() {
+    let word = "Awordthatislongerthananentireline";
+    let block = ts_selectable(word);
+    support::set_f64(&block, TS_WIDTH, 50.0);
+    support::set_enum(&block, TS_TEXTWRAPPING, 2); // Wrap
+    let root = ts_load(&block);
+    let before = ts_shot(&root, &block);
+    assert!(!ts_has_color(&before, 0, before.0, TS_HIGHLIGHT, 0));
+
+    let size = UIElement::render_size(&block);
+    ts_double_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), word);
+    let shot = ts_shot(&root, &block);
+    let (width, height) = (shot.0, shot.1);
+    for y in [0, height * 5 / 6] {
+        assert!(
+            ts_has_color_in_rect(&shot, 0..width, y..y + height / 6, TS_HIGHLIGHT, 0),
+            "highlight in the sixth starting at y={y}"
+        );
+    }
 }
 
 /// Given_TextBlock.When_IsTextSelectionEnabled_SurrogatePair_Copy: a double tap at the centre of
