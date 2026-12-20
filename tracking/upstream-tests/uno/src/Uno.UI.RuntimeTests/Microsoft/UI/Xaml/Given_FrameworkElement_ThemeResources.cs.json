@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:v2:Button exists (08-02); asserts a detached Button's Fluent ThemeResource Foreground after an application theme change; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Detached_From_Window_While_Theme_Changed"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the ButtonUserControl XAML page whose MyButton Foreground must be white in Dark theme; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Styled_And_Not_Loaded_While_Theme_Changed"
     },
     {

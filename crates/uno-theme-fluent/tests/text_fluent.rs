@@ -97,10 +97,8 @@ fn foreground_argb(element: &DependencyObject) -> (u8, u8, u8, u8) {
 /// The Fluent NumberBox template end to end: the `InputBox` TextBox (with the nested
 /// `NumberBoxTextBoxStyle`) is found, its placeholder takes the Light
 /// `TextControlPlaceholderForeground` (#9E000000, as `When_NB_Fluent_And_Theme_Changed` asserts),
-/// and `Value` reaches the display text block. The Dark half of that row and
-/// `When_NumberBox_Focused_In_Dark_Theme_Text_Is_Light` wait on the theme walk (a TextBox
-/// template part does not re-resolve its ThemeResources under a Dark `RequestedTheme`
-/// ancestor), tracked as `awaiting:08-21`.
+/// and `Value` reaches the display text block. `When_NumberBox_Focused_In_Dark_Theme_Text_Is_Light`
+/// is ported in `element_theme.rs`.
 #[test]
 fn number_box_fluent_template_shows_value_and_light_placeholder() {
     let window = Window::new();

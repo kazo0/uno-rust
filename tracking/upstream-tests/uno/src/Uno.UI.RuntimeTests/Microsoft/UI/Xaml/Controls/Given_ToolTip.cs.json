@@ -137,7 +137,7 @@
       "name": "When_String_ToolTip_Set_To_Null"
     },
     {
-      "disposition": "awaiting:v2:AcrylicBrush: the Fluent ToolTipBackgroundBrush is AcrylicInAppFillColorDefaultBrush, an AcrylicBrush the corpus does not resolve, and the test reads AcrylicBrush.TintColor before and after the theme switch; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Switch_Theme_Fluent"
     },
     {
