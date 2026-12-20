@@ -296,7 +296,7 @@ fn live_win32_dark_selected_navigation_item_is_readable() {
     let contrast = (ink + 0.05) / (luminance(pill) + 0.05);
     eprintln!("selected pill RGBA {pill:?}, label contrast {contrast:.2}:1");
     assert!(
-        live().pixels.chunks_exact(4).all(|p| p[3] == 255),
+        live().pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
         "translucent Win32 frame"
     );
     assert!(luminance(pill) <= 0.05, "bright selected pill {pill:?}");
