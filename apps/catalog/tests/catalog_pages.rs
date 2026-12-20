@@ -289,3 +289,31 @@ fn tab_view_page() {
 fn settings_page() {
     check_page("Settings", &["RadioButton"]);
 }
+
+/// G8 (D-01): the pages are plain WinUI XAML, so the same files feed the Uno references. None
+/// carries a property element the WinUI parser makes unnecessary (string -> IconElement,
+/// `[ContentProperty]` on MenuFlyout/MenuFlyoutSubItem/SplitView), and the HyperlinkButton's
+/// `NavigateUri` string loads as a URI.
+#[test]
+fn pages_use_plain_winui_syntax() {
+    const WORKAROUNDS: &[&str] = &[
+        "<AppBarButton.Icon>",
+        "<AppBarToggleButton.Icon>",
+        "<NavigationViewItem.Icon>",
+        "<AutoSuggestBox.QueryIcon>",
+        "<MenuFlyout.Items>",
+        "<MenuFlyoutSubItem.Items>",
+        "<SplitView.Content>",
+    ];
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pages");
+    let mut found = Vec::new();
+    for name in pages::all_pages() {
+        let text = std::fs::read_to_string(dir.join(format!("{name}.xaml"))).expect("page source");
+        found.extend(WORKAROUNDS.iter().filter(|w| text.contains(*w)).map(|w| format!("{name}.xaml: {w}")));
+    }
+    assert!(found.is_empty(), "property-element workarounds left:\n{}", found.join("\n"));
+
+    let _host = show("Buttons");
+    let uri = uno_element::buttons::HyperlinkButton::navigate_uri(&named("Hyperlink")).expect("NavigateUri loads");
+    assert_eq!(uri.to_string(), "https://platform.uno/");
+}

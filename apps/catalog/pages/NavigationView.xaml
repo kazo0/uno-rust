@@ -6,16 +6,8 @@
             <TextBlock Text="Left compact" />
             <NavigationView x:Name="NavLeftCompact" PaneDisplayMode="LeftCompact" IsSettingsVisible="False" IsBackButtonVisible="Collapsed" Height="200">
                 <NavigationView.MenuItems>
-                    <NavigationViewItem Content="Home" IsSelected="True">
-                        <NavigationViewItem.Icon>
-                            <SymbolIcon Symbol="Home" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                    <NavigationViewItem Content="Mail">
-                        <NavigationViewItem.Icon>
-                            <SymbolIcon Symbol="Mail" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
+                    <NavigationViewItem Content="Home" IsSelected="True" Icon="Home" />
+                    <NavigationViewItem Content="Mail" Icon="Mail" />
                 </NavigationView.MenuItems>
                 <TextBlock Text="Compact pane content" Margin="12" />
             </NavigationView>

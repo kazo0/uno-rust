@@ -21,9 +21,7 @@
                 <SplitView.Pane>
                     <TextBlock Text="Pane" Margin="12" />
                 </SplitView.Pane>
-                <SplitView.Content>
-                    <TextBlock Text="Content" Margin="12" />
-                </SplitView.Content>
+                <TextBlock Text="Content" Margin="12" />
             </SplitView>
 
             <TextBlock Text="Expander" />
