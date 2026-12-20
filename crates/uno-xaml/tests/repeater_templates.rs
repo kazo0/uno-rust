@@ -7,6 +7,9 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/RecyclePoolTests.mux.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/RepeaterTests.mux.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/Given_ItemsRepeater.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/FlowLayoutCollectionChangeTests.mux.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/FlowLayoutTests.mux.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/LayoutTests.mux.cs
 
 use std::rc::Rc;
 
@@ -1048,7 +1051,6 @@ impl Source {
         ItemsSourceView::ctx(view)
             .expect("source")
             .downcast::<Self>()
-            .ok()
             .expect("source type")
     }
     fn new_view(n: i32, stable: bool) -> Object {
@@ -1222,4 +1224,857 @@ fn validate_element_clearing_order_from_flow_layout() {
     assert!(events().cleared.starts_with(&[0, 1, 2, 3]));
     scroll(&window, &viewer, false, 0.0, true);
     assert!(events().cleared.starts_with(&[14, 13, 12, 11]));
+}
+
+// FlowLayoutCollectionChangeTests
+
+use uno_element::repeater::{FlowLayout, NotifyCollectionChangedAction};
+
+fn data_template(body: &str) -> Object {
+    load(&format!(
+        "<DataTemplate
+                            xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+                           {body}
+                        </DataTemplate>"
+    ))
+}
+
+struct Fixture {
+    window: Window,
+    source: Object,
+    view: Object,
+    viewer: Object,
+}
+
+impl Fixture {
+    fn new(n: i32, stable: bool, layout: &Object, template: &Object) -> Self {
+        let window = Window::new(200.0, 200.0);
+        let source = Source::new_view(n, stable);
+        let (view, viewer) = setup(&window, &source, layout, template);
+        let result = Self {
+            window,
+            source,
+            view,
+            viewer,
+        };
+        if n > 0 {
+            assert!(result.verify() > 0);
+        }
+        result
+    }
+
+    fn stack(n: i32) -> Self {
+        Self::new(n, false, &StackLayout::create(), &text_factory())
+    }
+
+    fn verify(&self) -> usize {
+        let data = Source::of(&self.source);
+        let mut realized = 0;
+        for (index, value) in data.data.borrow().iter().enumerate() {
+            if let Some(item) = ItemsRepeater::try_get_element(&self.view, index as i32) {
+                assert_eq!(item.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+                assert_eq!(TextBlock::text(&item), string(value), "index {index}");
+                realized += 1;
+            }
+        }
+        realized
+    }
+
+    fn notify(&self, args: Change) {
+        ItemsSourceView::on_items_source_changed(&self.source, &args);
+    }
+
+    fn apply(&self, args: Change) -> usize {
+        let source = Source::of(&self.source);
+        let mut data = source.data.borrow_mut();
+        let new = args.new_starting_index as usize;
+        let old = args.old_starting_index as usize;
+        let end = old + args.old_items_count as usize;
+        match args.action {
+            NotifyCollectionChangedAction::Add => {
+                data.splice(new..new, 1000..1000 + args.new_items_count);
+            }
+            NotifyCollectionChangedAction::Remove => {
+                data.drain(old..end);
+            }
+            NotifyCollectionChangedAction::Replace => {
+                data.splice(old..end, 10000..10000 + args.new_items_count);
+            }
+            NotifyCollectionChangedAction::Move => {
+                let moved: Vec<_> = data.drain(old..end).collect();
+                data.splice(new..new, moved);
+            }
+            NotifyCollectionChangedAction::Reset => {}
+        }
+        drop(data);
+        self.notify(args);
+        self.window.idle();
+        self.verify()
+    }
+}
+
+fn text_factory() -> Object {
+    factory(
+        &data_template("<TextBlock Text='{Binding}' Height='100' />"),
+        &RecyclePool::create(),
+    )
+}
+
+#[test]
+fn validate_inserts() {
+    let f = Fixture::stack(10);
+    for index in [4, 0, 10] {
+        assert!(f.apply(Change::add(index, 3)) > 0);
+    }
+}
+
+#[test]
+fn can_remove_items_starting_in_realized_range() {
+    let f = Fixture::stack(10);
+    assert_eq!(f.verify(), 3);
+    assert_eq!(f.apply(Change::remove(1, 3)), 3);
+    assert_eq!(f.apply(Change::remove(1, 6)), 1);
+}
+
+#[test]
+fn can_remove_and_insert_items_in_realized_range() {
+    let f = Fixture::stack(3);
+    assert_eq!(f.verify(), 3);
+    assert_eq!(f.apply(Change::remove(1, 1)), 2);
+    assert_eq!(f.apply(Change::add(1, 5)), 3);
+}
+
+#[test]
+fn can_remove_items_after_realized_range() {
+    let f = Fixture::stack(10);
+    assert_eq!(f.verify(), 3);
+    assert_eq!(f.apply(Change::remove(8, 2)), 3);
+}
+
+#[test]
+fn can_remove_items_starting_before_realized_range_async() {
+    let f = Fixture::stack(20);
+    scroll(&f.window, &f.viewer, false, 600.0, true);
+    assert_eq!(f.apply(Change::remove(0, 2)), 4);
+    assert_eq!(f.apply(Change::remove(0, 5)), 3);
+    f.apply(Change::add(0, 10));
+    f.apply(Change::add(19, 10));
+    assert!(f.apply(Change::remove(5, 20)) >= 2);
+}
+
+fn assert_one_replacement() {
+    let log = events();
+    assert_eq!(log.prepared.len(), 1);
+    assert_eq!(log.cleared.len(), 1);
+}
+
+#[test]
+fn can_replace_single_item() {
+    let f = Fixture::stack(10);
+    record(&f.view);
+    scroll(&f.window, &f.viewer, false, 200.0, true);
+    assert_eq!(f.verify(), 4);
+    assert_eq!(f.apply(Change::replace(0, 1, 1)), 4);
+    events();
+    assert_eq!(f.apply(Change::replace(2, 1, 1)), 4);
+    assert_one_replacement();
+    assert_eq!(f.apply(Change::replace(8, 1, 1)), 4);
+}
+
+#[test]
+fn can_move_item() {
+    let f = Fixture::stack(10);
+    scroll(&f.window, &f.viewer, false, 400.0, true);
+    assert_eq!(f.verify(), 4);
+    for (old, new) in [(0, 1), (3, 5), (7, 8)] {
+        let change = Change {
+            action: NotifyCollectionChangedAction::Move,
+            old_starting_index: old,
+            new_starting_index: new,
+            old_items_count: 2,
+            new_items_count: 2,
+        };
+        assert_eq!(f.apply(change), 4);
+    }
+}
+
+#[test]
+fn ensure_replace_of_anchor_does_not_reset_all_containers() {
+    let f = Fixture::stack(10);
+    assert_eq!(f.verify(), 3);
+    record(&f.view);
+    assert_eq!(f.apply(Change::replace(0, 1, 1)), 3);
+    assert_one_replacement();
+}
+
+#[test]
+fn validate_stable_resets() {
+    let f = Fixture::new(3, true, &StackLayout::create(), &text_factory());
+    let source = Source::of(&f.source);
+    // Random(123) in CustomItemsSource.Reset produces [1, 0, 2] for three items.
+    source.data.borrow_mut().swap(0, 1);
+    source.reads.set(0);
+    f.notify(Change::RESET);
+    f.window.idle();
+    assert_eq!(source.reads.get(), 0);
+    assert_eq!(f.verify(), 3);
+}
+
+#[test]
+fn regular_reset_retains_stack_layout_size_estimate() {
+    let f = Fixture::stack(3);
+    let source = Source::of(&f.source);
+    // WinUI StackLayout.cpp:354-375 samples element zero only on a cold layout.
+    assert_eq!(source.reads.get(), 4);
+    // Random(123) in CustomItemsSource.Reset produces [1, 0, 2] for three items.
+    source.data.borrow_mut().swap(0, 1);
+    source.reads.set(0);
+    f.notify(Change::RESET);
+    f.window.idle();
+    assert_eq!(source.reads.get(), 3);
+    assert_eq!(f.verify(), 3);
+}
+
+#[test]
+fn verify_element0_ownership_in_uniform_grid_layout() {
+    let f = Fixture::new(0, false, &UniformGridLayout::create(), &text_factory());
+    record(&f.view);
+    let source = Source::of(&f.source);
+    for i in 0..2 {
+        source.data.borrow_mut().push(1000);
+        f.notify(Change::add(i, 1));
+    }
+    f.window.idle();
+    assert_eq!(f.verify(), 2);
+    assert_eq!(f.apply(Change::replace(0, 1, 1)), 2);
+    for i in [1, 0] {
+        source.data.borrow_mut().remove(i);
+        f.notify(Change::remove(i as i32, 1));
+    }
+    f.window.idle();
+    assert_eq!(f.verify(), 0);
+    let log = events();
+    assert_eq!(log.prepared.len(), log.cleared.len());
+}
+
+#[test]
+fn validate_clear() {
+    let f = Fixture::new(3, false, &FlowLayout::create(), &text_factory());
+    Source::of(&f.source).data.borrow_mut().clear();
+    assert_eq!(f.apply(Change::RESET), 0);
+    assert!(ItemsRepeater::try_get_element(&f.view, 0).is_none());
+}
+
+// FlowLayoutTests. Orientation is the scrolling axis. Grid and Flow run lines across it.
+use uno_element::repeater::FlowLayoutOverrides;
+use uno_meta::tables::{
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+    PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+    PROP_STACKPANEL_ORIENTATION, TYPE_FLOWLAYOUT,
+};
+
+fn orient(viewer: &Object, horizontal: bool) {
+    for (mode, bar, enabled) in [
+        (
+            PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+            PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+            horizontal,
+        ),
+        (
+            PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
+            PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+            !horizontal,
+        ),
+    ] {
+        set(viewer, mode, Value::Enum(i64::from(enabled)));
+        set(viewer, bar, Value::Enum(if enabled { 2 } else { 0 }));
+    }
+}
+
+fn host(content: &Object, horizontal: bool) -> (Object, Object) {
+    let host = scroll_host(content);
+    let viewer = ItemsRepeaterScrollHost::scroll_viewer(&host).expect("viewer");
+    orient(&viewer, horizontal);
+    (host, viewer)
+}
+
+fn rect(horizontal: bool, minor: f32, major: f32, width: f32, height: f32) -> RectF {
+    if horizontal {
+        RectF {
+            x: major,
+            y: minor,
+            width: height,
+            height: width,
+        }
+    } else {
+        RectF {
+            x: minor,
+            y: major,
+            width,
+            height,
+        }
+    }
+}
+
+fn major(view: &Object, horizontal: bool) -> f32 {
+    let size = UIElement::desired_size(view);
+    if horizontal { size.width } else { size.height }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Stack,
+    Grid,
+    Flow,
+}
+
+impl Kind {
+    fn layout(self, horizontal: bool, item: f64, spacing: f64, across: f64) -> Object {
+        let (row, column) = if horizontal {
+            (across, spacing)
+        } else {
+            (spacing, across)
+        };
+        match self {
+            Kind::Stack => {
+                let layout = StackLayout::create();
+                StackLayout::set_orientation(&layout, i64::from(horizontal)).expect("orientation");
+                StackLayout::set_spacing(&layout, spacing).expect("spacing");
+                layout
+            }
+            Kind::Grid => {
+                let layout = UniformGridLayout::create();
+                UniformGridLayout::set_orientation(&layout, i64::from(!horizontal))
+                    .expect("orientation");
+                UniformGridLayout::set_min_item_width(&layout, item).expect("width");
+                UniformGridLayout::set_min_item_height(&layout, item).expect("height");
+                UniformGridLayout::set_min_row_spacing(&layout, row).expect("row");
+                UniformGridLayout::set_min_column_spacing(&layout, column).expect("column");
+                layout
+            }
+            Kind::Flow => {
+                let layout = FlowLayout::create();
+                FlowLayout::set_orientation(&layout, i64::from(!horizontal)).expect("orientation");
+                FlowLayout::set_min_row_spacing(&layout, row).expect("row");
+                FlowLayout::set_min_column_spacing(&layout, column).expect("column");
+                layout
+            }
+        }
+    }
+}
+
+thread_local! {static EXTENT:Cell<Option<RectF>>=const {Cell::new(None)};}
+
+fn estimation_flow(horizontal: bool) -> Object {
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_FLOWLAYOUT),
+        base: Some(FlowLayout::class_vtable()),
+        overrides: Some(&FlowLayoutOverrides {
+            on_line_arranged: Some(|layout, start, n, size, ctx| {
+                FlowLayout::on_line_arranged(layout, start, n, size, ctx);
+                assert_eq!(start % 4, 0);
+                assert_eq!(n, 4);
+                assert_eq!(size, 90.0);
+            }),
+            get_extent: Some(|layout, available, ctx, first, i, a, last, j, b| {
+                let base = FlowLayout::get_extent(layout, available, ctx, first, i, a, last, j, b);
+                EXTENT.get().unwrap_or(base)
+            }),
+            ..FlowLayoutOverrides::NONE
+        }),
+        ..ClassVTable::EMPTY
+    };
+    let layout = FlowLayout::create_derived(TypeIndex(TYPE_FLOWLAYOUT), &VTABLE, None);
+    FlowLayout::set_orientation(&layout, i64::from(!horizontal)).expect("orientation");
+    if horizontal {
+        FlowLayout::set_min_column_spacing(&layout, 10.0)
+    } else {
+        FlowLayout::set_min_row_spacing(&layout, 10.0)
+    }
+    .expect("spacing");
+    layout
+}
+
+fn assert_estimations(kind: Kind, horizontal: bool) {
+    let window = Window::new(400.0, 400.0);
+    let layout = if kind == Kind::Flow {
+        estimation_flow(horizontal)
+    } else {
+        kind.layout(horizontal, 90.0, 10.0, 0.0)
+    };
+    let template = data_template("<Button Content='{Binding}' Width='90' Height='90'/>");
+    let view = repeater(
+        &numbers(1000),
+        Some(&factory(&template, &RecyclePool::create())),
+        &layout,
+    );
+    cache(&view, 0.0);
+    let (root, viewer) = host(&view, horizontal);
+    window.mount(&root);
+    let expected = if kind == Kind::Stack {
+        99990.0
+    } else {
+        24990.0
+    };
+    assert_eq!(major(&view, horizontal), expected);
+    for offset in [200.0, 20000.0] {
+        scroll(&window, &viewer, horizontal, offset, true);
+        assert_eq!(major(&view, horizontal), expected);
+    }
+    let realized: Vec<_> = (0..1000)
+        .filter(|&i| {
+            !(kind == Kind::Grid && i == 0) && ItemsRepeater::try_get_element(&view, i).is_some()
+        })
+        .collect();
+    let range = if kind == Kind::Stack {
+        199..205
+    } else {
+        799..817
+    };
+    assert_eq!(realized, range.collect::<Vec<_>>());
+    if kind == Kind::Flow {
+        EXTENT.set(Some(rect(horizontal, 0.0, 0.0, 400.0, 22500.0)));
+    }
+    scroll(&window, &viewer, horizontal, 10000.0, true);
+    assert_eq!(
+        major(&view, horizontal),
+        if kind == Kind::Flow {
+            22500.0
+        } else {
+            expected
+        }
+    );
+}
+
+#[test]
+fn validate_estimations_stack_horizontal() {
+    assert_estimations(Kind::Stack, true);
+}
+
+#[test]
+fn validate_estimations_stack_vertical() {
+    assert_estimations(Kind::Stack, false);
+}
+
+#[test]
+fn validate_estimations_grid_horizontal() {
+    assert_estimations(Kind::Grid, true);
+}
+
+#[test]
+fn validate_estimations_grid_vertical() {
+    assert_estimations(Kind::Grid, false);
+}
+
+#[test]
+fn validate_estimations_flow_horizontal() {
+    assert_estimations(Kind::Flow, true);
+}
+
+#[test]
+fn validate_estimations_flow_vertical() {
+    assert_estimations(Kind::Flow, false);
+}
+
+#[test]
+fn validate_stack_layout_arrange_with_stretch() {
+    let window = Window::new(1000.0, 400.0);
+    let viewer = ScrollViewer::create();
+    apply_presenter(&viewer);
+    set(&viewer, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(1000.0));
+    set(
+        &viewer,
+        PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+        Value::Enum(1),
+    );
+    let view = repeater(
+        &numbers(10),
+        Some(&data_template(
+            "<TextBlock HorizontalAlignment='Stretch' Text='{Binding}' />",
+        )),
+        &StackLayout::create(),
+    );
+    ContentControl::set_content(&viewer, Value::Object(view.clone())).expect("content");
+    window.mount(&viewer);
+    assert_eq!(
+        UIElement::layout_slot(&element(&view, 0))
+            .expect("slot")
+            .width,
+        1000.0
+    );
+}
+
+#[test]
+fn validate_stack_layout_arrange_with_insertion() {
+    let window = Window::new(800.0, 400.0);
+    let source = numbers(3);
+    let layout = Kind::Stack.layout(true, 0.0, 0.0, 0.0);
+    let view = repeater(
+        &source,
+        Some(&data_template(
+            "<TextBlock Width='64' Height='32' Text='{Binding}'/>",
+        )),
+        &layout,
+    );
+    let stack = StackPanel::create();
+    append(&stack, &view);
+    window.mount(&stack);
+    for n in 3..=6 {
+        if n > 3 {
+            ItemCollection::insert_at(&source, (n - 4) as u32, Value::I32(n - 1)).expect("insert");
+            window.idle();
+        }
+        for i in 0..n {
+            assert_eq!(
+                UIElement::layout_slot(&element(&view, i)),
+                Some(rect(false, 64.0 * i as f32, 0.0, 64.0, 32.0))
+            );
+        }
+    }
+}
+
+#[test]
+fn validate_layout_sharing() {
+    for horizontal in [false, true] {
+        let window = Window::new(400.0, 400.0);
+        let kinds = [Kind::Stack, Kind::Grid, Kind::Flow];
+        let layouts = kinds.map(|kind| kind.layout(horizontal, 20.0, 0.0, 0.0));
+        for a in 0..3 {
+            let shared = factory(
+                &data_template("<Button Content='{Binding}' Width='20' Height='20'/>"),
+                &RecyclePool::create(),
+            );
+            let stack = StackPanel::create();
+            set(
+                &stack,
+                PROP_STACKPANEL_ORIENTATION,
+                Value::Enum(i64::from(horizontal)),
+            );
+            let views = [(a, 5), ((a + 1) % 3, 10)].map(|(j, n)| {
+                let view = repeater(&numbers(n), Some(&shared), &layouts[j]);
+                cache(&view, 0.0);
+                append(&stack, &view);
+                (view, kinds[j], n)
+            });
+            window.mount(&host(&stack, horizontal).0);
+            for (view, kind, n) in views {
+                let stacked = kind == Kind::Stack;
+                for i in 0..n {
+                    let pos = 20.0 * i as f32;
+                    let expected = if stacked {
+                        rect(horizontal, 0.0, pos, 400.0, 20.0)
+                    } else {
+                        rect(horizontal, pos, 0.0, 20.0, 20.0)
+                    };
+                    assert_eq!(UIElement::layout_slot(&element(&view, i)), Some(expected));
+                }
+                assert_eq!(
+                    major(&view, horizontal),
+                    if stacked { 20.0 * n as f32 } else { 20.0 }
+                );
+            }
+        }
+    }
+}
+
+fn mapped_factory(items: Vec<Object>) -> Object {
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_ELEMENTFACTORY),
+        base: Some(ElementFactory::class_vtable()),
+        overrides: Some(&ElementFactoryOverrides {
+            get_element_core: Some(|factory, data, parent| {
+                let index = index_of(parent, data);
+                let items = ElementFactory::ctx(factory)
+                    .expect("mapping")
+                    .downcast::<Vec<Object>>()
+                    .expect("mapped elements");
+                Ok(Some(items[index as usize].clone()))
+            }),
+            recycle_element_core: Some(|_, _, _| Ok(())),
+        }),
+        ..ClassVTable::EMPTY
+    };
+    ElementFactory::create_derived(
+        TypeIndex(TYPE_ELEMENTFACTORY),
+        &VTABLE,
+        Some(Rc::new(items)),
+    )
+}
+
+fn control(side: f64) -> Object {
+    let item = ContentControl::create();
+    size(&item, side, side);
+    item
+}
+
+#[test]
+fn validate_layout_with_infinite_measure_size_in_non_virtualizing_direction() {
+    for horizontal in [false, true] {
+        let window = Window::new(600.0, 600.0);
+        let template = mapped_factory((1..=4).map(|i| control(40.0 * f64::from(i))).collect());
+        let view = repeater(&numbers(4), Some(&template), &StackLayout::create());
+        let root = scroll_host(&view);
+        let viewer = ItemsRepeaterScrollHost::scroll_viewer(&root).expect("viewer");
+        set(
+            &viewer,
+            PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
+            Value::Enum(1),
+        );
+        set(
+            &viewer,
+            PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+            Value::Enum(2),
+        );
+        size(&viewer, 600.0, 600.0);
+        window.mount(&root);
+        for (kind, minor, major) in [
+            (Kind::Stack, 160.0, 430.0),
+            (Kind::Grid, 190.0, 40.0),
+            (Kind::Flow, 430.0, 160.0),
+        ] {
+            let layout = kind.layout(horizontal, 40.0, 10.0, 10.0);
+            ItemsRepeater::set_layout(&view, Some(&layout)).expect("layout");
+            window.idle();
+            let bounds = rect(horizontal, 0.0, 0.0, minor, major);
+            assert_eq!(
+                UIElement::desired_size(&view),
+                SizeF {
+                    width: bounds.width,
+                    height: bounds.height
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn validate_intersection_with_realization_window() {
+    for horizontal in [false, true] {
+        let window = Window::new(200.0, 200.0);
+        for kind in [Kind::Stack, Kind::Grid, Kind::Flow] {
+            let mapping: Vec<_> = (0..4).map(|_| control(40.0)).collect();
+            let template = mapped_factory(mapping.clone());
+            let view = repeater(
+                &numbered(4),
+                Some(&template),
+                &kind.layout(horizontal, 40.0, 10.0, 10.0),
+            );
+            cache(&view, 3.0);
+            let stack = StackPanel::create();
+            set(
+                &stack,
+                PROP_STACKPANEL_ORIENTATION,
+                Value::Enum(i64::from(horizontal)),
+            );
+            let border = Border::create();
+            size(&border, 300.0, 300.0);
+            append(&stack, &border);
+            append(&stack, &view);
+            record(&view);
+            window.mount(&host(&stack, horizontal).0);
+            assert!(events().prepared.contains(&3));
+            for (i, item) in mapping.iter().enumerate() {
+                assert!(item.ptr_eq(&element(&view, i as i32)));
+            }
+        }
+    }
+}
+
+#[test]
+fn validate_grid_layout_with_same_orientation_as_scrolling() {
+    fn assert_span() {
+        let indices = events().prepared;
+        if let (Some(first), Some(last)) = (indices.iter().min(), indices.iter().max()) {
+            assert!(last - first < 10);
+        }
+    }
+    let window = Window::new(400.0, 200.0);
+    let template = data_template("<Button Content='{Binding}' Width='100' Height='100'/>");
+    let grid = UniformGridLayout::create();
+    UniformGridLayout::set_orientation(&grid, 0).expect("vertical");
+    let view = repeater(
+        &collection((1..=1000).map(Value::I32)),
+        Some(&template),
+        &grid,
+    );
+    cache(&view, 0.0);
+    record(&view);
+    let root = scroll_host(&view);
+    let viewer = ItemsRepeaterScrollHost::scroll_viewer(&root).expect("viewer");
+    set(&viewer, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(200.0));
+    window.mount(&root);
+    assert_span();
+    for i in 1..=3 {
+        scroll(&window, &viewer, false, f64::from(i * 80), true);
+        assert_span();
+    }
+}
+
+#[derive(Default)]
+struct Calls {
+    gets: Cell<usize>,
+    recycles: Cell<usize>,
+}
+
+fn counting_factory(template: &Object) -> (Object, Rc<Calls>) {
+    fn calls(factory: &DependencyObject) -> Rc<Calls> {
+        RecyclingElementFactory::ctx(factory)
+            .expect("calls")
+            .downcast::<Calls>()
+            .expect("counts")
+    }
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_RECYCLINGELEMENTFACTORY),
+        base: Some(RecyclingElementFactory::class_vtable()),
+        overrides: Some(&ElementFactoryOverrides {
+            get_element_core: Some(|factory, data, parent| {
+                let item = RecyclingElementFactory::base_get_element_core(factory, data, parent)?;
+                let state = calls(factory);
+                state.gets.set(state.gets.get() + 1);
+                Ok(item)
+            }),
+            recycle_element_core: Some(|factory, item, parent| {
+                let state = calls(factory);
+                state.recycles.set(state.recycles.get() + 1);
+                RecyclingElementFactory::base_recycle_element_core(factory, item, parent)
+            }),
+        }),
+        ..ClassVTable::EMPTY
+    };
+    let counts = Rc::new(Calls::default());
+    let factory = RecyclingElementFactory::create_derived(
+        TypeIndex(TYPE_RECYCLINGELEMENTFACTORY),
+        &VTABLE,
+        Some(counts.clone()),
+    );
+    RecyclingElementFactory::set_recycle_pool(&factory, Some(&RecyclePool::create()));
+    RecyclingElementFactory::set_template(&factory, "key", template);
+    (factory, counts)
+}
+
+#[test]
+fn validate_sentinels_during_inserts() {
+    let (template, calls) = counting_factory(&data_template(
+        "<TextBlock Text='{Binding}' Height='100' />",
+    ));
+    let f = Fixture::new(10, false, &StackLayout::create(), &template);
+    calls.gets.set(0);
+    calls.recycles.set(0);
+    assert!(f.apply(Change::add(1, 100)) > 0);
+    assert!(calls.gets.get() < 6);
+    assert!(calls.recycles.get() < 6);
+}
+
+#[test]
+fn validate_make_anchor() {
+    for horizontal in [false, true] {
+        let window = Window::new(400.0, 400.0);
+        // Unstyled buttons have no content presenter in the headless host.
+        let styles = uno_xaml::loader::load_dictionary_from_string(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Style TargetType="Button">
+                <Setter Property="MinWidth" Value="64"/>
+                <Setter Property="MinHeight" Value="32"/>
+            </Style>
+        </ResourceDictionary>"#, None).expect("button sizing");
+        uno_styling::Application::set_resources(&styles).expect("resources");
+        let (template, calls) = counting_factory(&data_template("<Button Content='{Binding}' />"));
+        let view = repeater(
+            &numbers(1000),
+            Some(&template),
+            &Kind::Flow.layout(horizontal, 0.0, 0.0, 0.0),
+        );
+        cache(&view, 0.0);
+        window
+            .root
+            .set_root_visual(Some(host(&view, horizontal).0))
+            .expect("host");
+        uno_element::update_layout(&window.root).expect("layout");
+        let realized = || {
+            (0..1000)
+                .filter(|&i| ItemsRepeater::try_get_element(&view, i).is_some())
+                .count()
+        };
+        let before = realized();
+        assert!(before < 1000);
+        calls.gets.set(0);
+        let anchor = ItemsRepeater::get_or_create_element(&view, 1).expect("visible");
+        assert_eq!(ItemsRepeater::get_element_index(&view, &anchor), 1);
+        assert_eq!(calls.gets.get(), 0);
+        calls.recycles.set(0);
+        let anchor = ItemsRepeater::get_or_create_element(&view, 900).expect("outside");
+        assert_eq!(ItemsRepeater::get_element_index(&view, &anchor), 900);
+        assert_eq!(calls.gets.get(), 1);
+        uno_element::update_layout(&window.root).expect("anchor layout");
+        assert!(element(&view, 900).ptr_eq(&anchor));
+        assert_eq!(calls.recycles.get(), before);
+        assert!((2..150).contains(&realized()));
+        assert!(ItemsRepeater::get_or_create_element(&view, 1010).is_none());
+    }
+}
+
+use uno_element::repeater::virtualizing_layout_context::{
+    ELEMENT_REALIZATION_FORCE_CREATE, ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE,
+};
+use uno_element::repeater::{
+    VirtualizingLayout, VirtualizingLayoutContext as Context, VirtualizingLayoutOverrides,
+};
+use uno_meta::tables::TYPE_VIRTUALIZINGLAYOUT;
+
+#[test]
+fn validate_mapping_and_auto_recycling() {
+    static VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+        base: Some(VirtualizingLayout::class_vtable()),
+        overrides: Some(&VirtualizingLayoutOverrides {
+            measure_override: Some(|layout, context, available| {
+                let enabled = VirtualizingLayout::ctx(layout)
+                    .expect("state")
+                    .downcast::<Cell<bool>>()
+                    .expect("flag");
+                if enabled.get() {
+                    let a = Context::get_or_create_element_at(context, 0).expect("item 0");
+                    let same = Context::get_or_create_element_at_with_options(context, 0, 0)
+                        .expect("lookup");
+                    let flags = ELEMENT_REALIZATION_FORCE_CREATE
+                        | ELEMENT_REALIZATION_SUPPRESS_AUTO_RECYCLE;
+                    let b = Context::get_or_create_element_at_with_options(context, 1, flags)
+                        .expect("first");
+                    let c = Context::get_or_create_element_at_with_options(context, 1, flags)
+                        .expect("second");
+                    assert!(a.ptr_eq(&same));
+                    assert!(!b.ptr_eq(&c));
+                    for item in [a, b, c] {
+                        UIElement::measure(&item, available);
+                    }
+                }
+                SizeF {
+                    width: 100.0,
+                    height: 100.0,
+                }
+            }),
+            ..VirtualizingLayoutOverrides::NONE
+        }),
+        ..ClassVTable::EMPTY
+    };
+    let enabled = Rc::new(Cell::new(true));
+    let layout = VirtualizingLayout::create_derived(
+        TypeIndex(TYPE_VIRTUALIZINGLAYOUT),
+        &VTABLE,
+        Some(enabled.clone()),
+    );
+    let window = Window::new(400.0, 400.0);
+    let (view, _) = setup(
+        &window,
+        &numbers(5),
+        &layout,
+        &data_template("<Button>Hello</Button>"),
+    );
+    assert!(ItemsRepeater::try_get_element(&view, 0).is_some());
+    assert!(ItemsRepeater::try_get_element(&view, 1).is_some());
+    enabled.set(false);
+    UIElement::invalidate_measure(&view);
+    window.idle();
+    assert!(ItemsRepeater::try_get_element(&view, 0).is_none());
+    assert!(ItemsRepeater::try_get_element(&view, 1).is_some());
 }
