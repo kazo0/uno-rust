@@ -81,7 +81,7 @@ use crate::virtualization::layout_strategy_base::{
     EstimationReference, GroupHeaderStrategy, LayoutDataInfo, LayoutReference, Orientation,
     ReferenceIdentity, get_rect_size_v, rect_point_nv, rect_point_v, rect_size_v,
 };
-use crate::virtualization::modern_collection_base_panel_cache_manager as cache_manager;
+use crate::virtualization::modern_collection_base_panel_cache_manager::{self as cache_manager, GroupCacheState};
 pub(crate) use crate::virtualization::modern_collection_base_panel_cache_manager::{
     get_item, items_host, total_item_count,
 };
@@ -155,8 +155,9 @@ pub trait LayoutStrategy {
         container_reference: EstimationReference,
         window: RectF,
     ) -> RectF;
+    /// `&mut`: the wrapping strategy's `EnsureGroupCache` fills its group locations here.
     fn estimate_panel_extent(
-        &self,
+        &mut self,
         last_header_reference: EstimationReference,
         last_container_reference: EstimationReference,
         window_constraint: RectF,
@@ -175,6 +176,9 @@ pub trait LayoutStrategy {
     fn set_group_header_strategy(&mut self, strategy: GroupHeaderStrategy);
     fn set_virtualization_direction(&mut self, direction: Orientation);
     fn set_group_padding(&mut self, padding: Thickness);
+    /// `WrappingLayoutStrategy::InvalidateGroupCache`, called from `OnCollectionChangeProcessed`
+    /// (only `ItemsWrapGrid` overrides it).
+    fn invalidate_group_cache(&mut self) {}
 }
 
 /// `UIElement::VirtualizationInformation` for an element the panel manages.
@@ -200,6 +204,8 @@ pub(crate) struct McbpState {
     pub(crate) recycle_queue: Vec<Weak<DependencyObject>>,
     /// The cache manager's `m_spFocusedChild`, `None` while `m_isFocusedChildValid` is false.
     pub(crate) focused_child: Option<Option<Weak<DependencyObject>>>,
+    /// The cache manager's group cache (`m_cachedGroupInformation` and friends).
+    pub(crate) group_cache: GroupCacheState,
     pub(crate) cache_length: f64,
     pub(crate) estimated_size: SizeF,
     pub(crate) element_count_at_last_measure: i32,
@@ -303,6 +309,7 @@ pub(crate) fn create_modern_collection_base_panel(
             virtualization_information: HashMap::new(),
             recycle_queue: Vec::new(),
             focused_child: None,
+            group_cache: GroupCacheState::default(),
             cache_length: WINDOWS_DEFAULT_CACHE_LENGTH,
             estimated_size: SizeF::default(),
             element_count_at_last_measure: 0,

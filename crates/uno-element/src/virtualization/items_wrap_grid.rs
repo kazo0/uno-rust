@@ -11,8 +11,9 @@
 //! (`:42-166`), `get_LogicalOrientation`/`get_PhysicalOrientation` (`:168-210`),
 //! `GetItemsPerPageImpl` (`:212-226`), the special-element overrides (`:228-297`),
 //! `SetGroupHeaderStrategy` (`:299-310`) and `OnCollectionChangeProcessed`'s group-cache
-//! invalidation (`:312-326`, a no-op until grouping). `ReevaluateGroupHeaderStrategy` in the
-//! Orientation handler and the group-cache invalidation land with grouping in 08-04; the
+//! invalidation (`:312-326`, `LayoutStrategy::invalidate_group_cache` after each collection
+//! change since 08-51). `ReevaluateGroupHeaderStrategy` in the Orientation handler lands with
+//! grouped generation; the
 //! `GroupHeaderPlacement`/`GroupPadding` properties are stored and handed to the panel/strategy
 //! until then.
 //!

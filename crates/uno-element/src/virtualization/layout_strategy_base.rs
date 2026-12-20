@@ -87,9 +87,48 @@ impl Default for EstimationReference {
 /// The `ILayoutDataInfoProvider` answers a strategy reads
 /// (`ModernCollectionBasePanel_LayoutDataInfoProvider.cpp`): the panel refreshes this snapshot
 /// before each strategy call instead of the strategy calling back into the panel.
-#[derive(Clone, Copy, Debug, Default)]
+///
+/// `layout_groups` holds `(start_item_index, item_count)` per *layout* group (empty groups
+/// removed when the group style hides them), which is what the provider's
+/// `GetGroupInformationFromGroupIndexImpl` answers after `LayoutIndexToDataIndex`.
+#[derive(Clone, Debug, Default)]
 pub struct LayoutDataInfo {
     pub total_item_count: i32,
+    pub layout_groups: Vec<(i32, i32)>,
+}
+
+impl LayoutDataInfo {
+    /// `GetTotalGroupCount`: the layout group count.
+    pub fn get_total_group_count(&self) -> i32 {
+        self.layout_groups.len() as i32
+    }
+
+    /// `GetGroupInformationFromGroupIndex`: `(start_item_index, item_count)`, `(-1, -1)` for an
+    /// index outside the groups (T-08-43: never indexes out of range).
+    pub fn get_group_information_from_group_index(&self, group_index: i32) -> (i32, i32) {
+        usize::try_from(group_index)
+            .ok()
+            .and_then(|index| self.layout_groups.get(index).copied())
+            .unwrap_or((-1, -1))
+    }
+
+    /// `GetGroupInformationFromItemIndex`: `(index_of_group, index_inside_group,
+    /// item_count_in_group)`, all -1 for an item outside the groups. The same `upper_bound` on
+    /// the exclusive group end as the cache manager, so an empty group never claims an item.
+    pub fn get_group_information_from_item_index(&self, item_index: i32) -> (i32, i32, i32) {
+        if item_index < 0 {
+            return (-1, -1, -1);
+        }
+        let position = self
+            .layout_groups
+            .partition_point(|&(start, count)| start + count <= item_index);
+        match self.layout_groups.get(position) {
+            Some(&(start, count)) if item_index >= start => {
+                (position as i32, item_index - start, count)
+            }
+            _ => (-1, -1, -1),
+        }
+    }
 }
 
 /// `PointFromRectInVirtualizingDirection` (`:87-100`).
