@@ -72,6 +72,26 @@ pub(crate) struct ControlData {
     /// `CContentControl::m_pTemplatePresenter`: the template's ContentPresenter showing this
     /// control's content (ContentControl only; cleared with the template child).
     pub(crate) content_template_presenter: Option<uno_base::Weak<DependencyObject>>,
+    /// `CControl::m_fSuppressIsEnabled` (CControl.h:289): a command that cannot execute holds
+    /// `IsEnabled` at false (`SuppressIsEnabled`).
+    pub(crate) suppress_is_enabled: bool,
+}
+
+/// Whether `control` suppresses its `IsEnabled` (`CControl::m_fSuppressIsEnabled`).
+pub(crate) fn is_enabled_suppressed(control: &DependencyObject) -> bool {
+    control.class_data::<ControlData, _>(|data| data.suppress_is_enabled).unwrap_or(false)
+}
+
+/// `CControl::SuppressIsEnabled` (Control.cpp:1541-1548): a change re-coerces `IsEnabled`
+/// (and the controls below it). Like Uno's `Control.CoerceIsEnabled`, lifting the suppression
+/// re-enables the control only when its parent passes down an enabled value.
+pub(crate) fn suppress_is_enabled(control: &DependencyObject, suppress: bool) {
+    let changed = control
+        .class_data_mut::<ControlData, _>(|data| std::mem::replace(&mut data.suppress_is_enabled, suppress) != suppress)
+        .unwrap_or(false);
+    if changed {
+        crate::ui_element::coerce_is_enabled(control, crate::ui_element::parent_is_enabled(control, None));
+    }
 }
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
