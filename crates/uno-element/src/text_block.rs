@@ -945,9 +945,83 @@ fn text_block_record(
                     y: top,
                 },
                 &highlights,
+                high_contrast_text_colors(element),
             );
         }
     });
+}
+
+/// `CTextBlock::RenderBackplateIfRequired` (TextBlock.cpp:3866): under high contrast with the
+/// adjustment enabled (`UIElement.UseHighContrastAdjustment`, uno UIElement.HighContrast.cs), the
+/// text draws in `SystemColorWindowTextColor` (`SystemColorDisabledTextColor` in a disabled
+/// subtree) on a `SystemColorWindowColor` backplate (`GetHighContrastTextColors()`), as
+/// `(foreground, backplate)`.
+fn high_contrast_text_colors(element: &DependencyObject) -> Option<(Color, Color)> {
+    use uno_meta::tables::{PROP_APPLICATION_HIGHCONTRASTADJUSTMENT, PROP_UIELEMENT_HIGHCONTRASTADJUSTMENT};
+    use uno_props::LocalValue;
+    const AUTO: i64 = -1;
+    const APPLICATION: i64 = i32::MIN as i64;
+    if !uno_styling::framework_theming::high_contrast() {
+        return None;
+    }
+    // `IsHighContrastAdjustmentEnabled`: Auto, or Application while the application's
+    // `HighContrastAdjustment` is Auto (its default).
+    let enabled = match element.get_value(PropertyIndex(PROP_UIELEMENT_HIGHCONTRASTADJUSTMENT)) {
+        Value::Enum(AUTO) => true,
+        Value::Enum(APPLICATION) => uno_styling::Application::existing().is_none_or(|application| {
+            matches!(
+                application.read_local_value(PropertyIndex(PROP_APPLICATION_HIGHCONTRASTADJUSTMENT)),
+                LocalValue::Unset | LocalValue::Value(Value::Enum(AUTO))
+            )
+        }),
+        _ => false,
+    };
+    if !enabled {
+        return None;
+    }
+    let theme = uno_props::effective_theme(element);
+    let foreground = if is_in_disabled_subtree(element) {
+        // FrameworkTheming.cpp publishes SystemColorDisabledTextColor from COLOR_GRAYTEXT, the
+        // provider's SystemColorGrayTextColor.
+        resolve_high_contrast_color("SystemColorDisabledTextColor", theme)
+            .or_else(|| resolve_high_contrast_color("SystemColorGrayTextColor", theme))
+    } else {
+        resolve_high_contrast_color("SystemColorWindowTextColor", theme)
+    };
+    Some((
+        foreground?,
+        resolve_high_contrast_color("SystemColorWindowColor", theme)?,
+    ))
+}
+
+/// `UIElement.ResolveHighContrastColor`: the top-level resource, then the provider's system palette.
+fn resolve_high_contrast_color(key: &str, theme: uno_props::Theme) -> Option<Color> {
+    let resolved = uno_styling::Application::existing_resources()
+        .and_then(|resources| {
+            uno_styling::ResourceDictionary::lookup_with_system(&resources, &uno_styling::ResourceKey::string(key), theme, true)
+        })
+        .or_else(|| uno_styling::framework_theming::system_resource(key));
+    match resolved {
+        Some(Value::Struct(StructValue::Color(c))) => Some(u32::from_be_bytes([c.a, c.r, c.g, c.b])),
+        _ => None,
+    }
+}
+
+/// `UIElement.IsInDisabledSubtree`: a `Control` with `IsEnabled = false` on the visual parent chain.
+fn is_in_disabled_subtree(element: &DependencyObject) -> bool {
+    use uno_meta::tables::{PROP_CONTROL_ISENABLED, TYPE_CONTROL};
+    let disabled = |node: &DependencyObject| {
+        is_assignable_from(TypeIndex(TYPE_CONTROL), node.type_index())
+            && matches!(node.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(false))
+    };
+    let mut current = crate::VisualTreeHelper::get_parent(element);
+    while let Some(node) = current {
+        if disabled(&node) {
+            return true;
+        }
+        current = crate::VisualTreeHelper::get_parent(&node);
+    }
+    disabled(element)
 }
 
 /// The laid-out lines as UTF-16 `(start, end)` pairs (end includes the line break), or empty

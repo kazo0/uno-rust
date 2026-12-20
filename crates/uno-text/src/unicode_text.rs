@@ -500,22 +500,71 @@ impl UnicodeText {
     /// Underline/strikethrough decorations are filled rects at the font's decoration metrics,
     /// drawn before the glyphs (`UnicodeText.Draw`'s `textDecorationLines`).
     pub fn draw(&self, session: &mut dyn DrawingSession, origin: PointF) {
-        self.draw_with_highlighters(session, origin, &[]);
+        self.draw_with_highlighters(session, origin, &[], None);
     }
 
     /// [`UnicodeText::draw`] with `TextBlock.TextHighlighters` ranges: each range's background
     /// rects are painted from the cluster geometry before the glyphs, and its foreground
     /// replaces the run's glyph color (`UnicodeText.Draw`'s highlighter slices).
+    ///
+    /// `high_contrast` is the owner's `(foreground, backplate)` high-contrast text colours when
+    /// `UseHighContrastAdjustment` holds (WinUI `CTextBlock::RenderBackplateIfRequired` and the
+    /// alternative foreground brush): a backplate rectangle is drawn behind every rendered cluster
+    /// outside a highlighter, adjacent rectangles merged, before decorations and glyphs, and the
+    /// glyphs and decorations take the high-contrast foreground.
     pub fn draw_with_highlighters(
         &self,
         session: &mut dyn DrawingSession,
         origin: PointF,
         highlights: &[TextHighlight],
+        high_contrast: Option<(Color, Color)>,
     ) {
         let Some(layout) = &self.layout else {
             return;
         };
         let highlight_slices = build_highlight_slices(layout.text_len, highlights);
+        if let Some((_, color)) = high_contrast {
+            let mut pending: Option<uno_gfx::RectF> = None;
+            for (line_index, line) in layout.lines.iter().enumerate() {
+                let line_top = layout.line_tops[line_index];
+                let alignment_offset = self.alignment_offset_for_line(layout, Some(line_index));
+                let visual = &layout.line_visuals[line_index];
+                let mut previous_prefix = 0.0f32;
+                for (position, &cluster_index) in visual.clusters.iter().enumerate() {
+                    let cluster = &layout.clusters[cluster_index];
+                    let cluster_x = previous_prefix + alignment_offset;
+                    previous_prefix = visual.prefix_widths[position];
+                    // `shouldRenderCluster && highlighter.Value.background is null`.
+                    if cluster.contains_tab
+                        || cluster.contains_only_whitespace
+                        || highlight_slice_at(&highlight_slices, cluster.start).is_some()
+                    {
+                        flush_backplate(session, &mut pending, color);
+                        continue;
+                    }
+                    let rect = cluster_background_rect(
+                        origin,
+                        cluster_x,
+                        cluster.width,
+                        line_top,
+                        line.line_height,
+                    );
+                    match &mut pending {
+                        Some(current) if can_merge_backplates(current, &rect) => {
+                            let left = current.x.min(rect.x);
+                            let right = (current.x + current.width).max(rect.x + rect.width);
+                            current.x = left;
+                            current.width = right - left;
+                        }
+                        _ => {
+                            flush_backplate(session, &mut pending, color);
+                            pending = Some(rect);
+                        }
+                    }
+                }
+            }
+            flush_backplate(session, &mut pending, color);
+        }
         let mut decoration_lines: Vec<(f32, f32, f32, f32, Color)> = Vec::new();
         for (line_index, line) in layout.lines.iter().enumerate() {
             let line_top = layout.line_tops[line_index];
@@ -554,7 +603,7 @@ impl UnicodeText {
                 let font = cluster.font.font();
                 let font_size = cluster.font.font_size();
                 let fallback_thickness = (font_size / 20.0).max(1.0);
-                let color = run_break.foreground;
+                let color = high_contrast.map_or(run_break.foreground, |(foreground, _)| foreground);
                 if decorations & 1 != 0 {
                     let top = decoration_baseline
                         + font
@@ -614,19 +663,14 @@ impl UnicodeText {
                 previous_prefix = visual.prefix_widths[position];
                 let highlight = highlight_slice_at(&highlight_slices, cluster.start);
                 if let Some((background, _)) = highlight {
-                    // Uno floors every edge and +1s the trailing edges so adjacent background
-                    // rects overlap by 1 px (no antialiased-edge seams).
-                    let left = (origin.x + cluster_x).floor();
-                    let right = (origin.x + cluster_x + cluster.width).floor() + 1.0;
-                    let top = (origin.y + line_top).floor();
-                    let bottom = (origin.y + line_top + line.line_height).floor() + 1.0;
                     session.draw_rect_color(
-                        &uno_gfx::RectF {
-                            x: left,
-                            y: top,
-                            width: right - left,
-                            height: bottom - top,
-                        },
+                        &cluster_background_rect(
+                            origin,
+                            cluster_x,
+                            cluster.width,
+                            line_top,
+                            line.line_height,
+                        ),
                         background,
                     );
                 }
@@ -644,6 +688,7 @@ impl UnicodeText {
                     .run_index
                     .and_then(|index| layout.run_breaks.get(index))
                     .map_or(layout.default_foreground, |run| run.foreground);
+                let run_foreground = high_contrast.map_or(run_foreground, |(foreground, _)| foreground);
                 let color = highlight.map_or(run_foreground, |(_, foreground)| foreground);
                 let baseline_y = origin.y + line_top + line.baseline_offset;
                 let mut glyphs = Vec::with_capacity(cluster.glyphs.len());
@@ -1350,6 +1395,42 @@ fn build_highlight_slices(text_len: usize, highlights: &[TextHighlight]) -> Vec<
         segments = next;
     }
     segments
+}
+
+/// A cluster's background rect: Uno floors every edge and +1s the trailing edges so adjacent
+/// background rects overlap by 1 px (no antialiased-edge seams).
+fn cluster_background_rect(
+    origin: PointF,
+    cluster_x: f32,
+    width: f32,
+    line_top: f32,
+    line_height: f32,
+) -> uno_gfx::RectF {
+    let left = (origin.x + cluster_x).floor();
+    let right = (origin.x + cluster_x + width).floor() + 1.0;
+    let top = (origin.y + line_top).floor();
+    let bottom = (origin.y + line_top + line_height).floor() + 1.0;
+    uno_gfx::RectF {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
+/// `UnicodeText.CanMergeHighContrastBackplates`.
+fn can_merge_backplates(current: &uno_gfx::RectF, next: &uno_gfx::RectF) -> bool {
+    (current.y - next.y).abs() <= 1.0
+        && ((current.y + current.height) - (next.y + next.height)).abs() <= 1.0
+        && next.x <= current.x + current.width + 1.0
+        && next.x + next.width >= current.x - 1.0
+}
+
+/// `UnicodeText.FlushHighContrastBackplate`.
+fn flush_backplate(session: &mut dyn DrawingSession, pending: &mut Option<uno_gfx::RectF>, color: Color) {
+    if let Some(backplate) = pending.take() {
+        session.draw_rect_color(&backplate, color);
+    }
 }
 
 fn highlight_slice_at(slices: &[HighlightSlice], offset: usize) -> Option<(Color, Color)> {
