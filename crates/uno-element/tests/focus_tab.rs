@@ -37,9 +37,12 @@ fn send_key(root: &support::TestRoot, key: u32, modifiers: u32) -> bool {
     let event = InputEvent::new(InputKind::KeyDown, TS)
         .with_key(key, 0x0F, 1)
         .with_modifiers(modifiers);
-    window_input(&root.content_root(), &event)
+    let handled = window_input(&root.content_root(), &event)
         .expect("valid input event")
-        .handled
+        .handled;
+    // The upstream Simulate*Async helpers wait for idle: the queued GotFocus/LostFocus run.
+    root.pump();
+    handled
 }
 
 fn send_tab(root: &support::TestRoot) -> bool {
@@ -172,6 +175,8 @@ fn new_root() -> support::TestRoot {
 
 fn focus_keyboard(element: &Strong<DependencyObject>) {
     assert!(UIElement::focus(element, FocusState::Keyboard));
+    // FocusHelper.EnsureFocusAsync waits for the queued GotFocus.
+    support::drain_posted_work();
 }
 
 fn root_visual(root: &support::TestRoot) -> Strong<DependencyObject> {
@@ -188,6 +193,7 @@ fn simulate_direction(root: &support::TestRoot, direction: FocusNavigationDirect
     if let Some(next) = FocusManager::find_next_element(direction, Some(&options)) {
         UIElement::focus(&next, FocusState::Keyboard);
     }
+    root.pump();
 }
 
 fn register_name(element: &DependencyObject, name: &'static str) {

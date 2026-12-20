@@ -345,6 +345,7 @@ fn keyboard_focus_opens_tooltip_after_keyboard_delay() {
     watch_tooltip(&tooltip);
 
     assert!(UIElement::focus(&owner, FocusState::Keyboard), "keyboard focus");
+    support::drain_posted_work();
     root.pump_at(799 * TS);
     assert!(open_popups(&root).is_empty(), "no popup before 2 x 400ms");
     root.pump_at(800 * TS);
@@ -578,14 +579,18 @@ fn lost_focus_closes_keyboard_opened_tooltip() {
     let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
 
     assert!(UIElement::focus(&owner, FocusState::Keyboard));
+    support::drain_posted_work();
     root.pump_at(800 * TS);
     assert!(ToolTip::is_open(&tooltip));
     assert!(UIElement::focus(&other, FocusState::Keyboard));
+    support::drain_posted_work();
     assert!(!ToolTip::is_open(&tooltip), "lost focus closes the keyboard-opened tooltip");
 
     // Pending timer: losing focus cancels it.
     assert!(UIElement::focus(&owner, FocusState::Keyboard));
+    support::drain_posted_work();
     assert!(UIElement::focus(&other, FocusState::Keyboard));
+    support::drain_posted_work();
     root.pump_at(1600 * TS);
     assert!(open_popups(&root).is_empty(), "pending keyboard tooltip cancelled on lost focus");
     uninstall();
@@ -1181,6 +1186,7 @@ fn when_keyboard_focus_shows_tool_tip_above_button() {
     let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
 
     assert!(UIElement::focus(&owner, FocusState::Keyboard));
+    support::drain_posted_work();
     root.pump_at(800 * TS);
     assert!(ToolTip::is_open(&tooltip), "keyboard focus opens the tooltip");
     let (_, vertical) = popup_offsets(&root);

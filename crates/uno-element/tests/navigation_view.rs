@@ -1471,6 +1471,7 @@ fn selection_follows_focus_selects_the_focused_item() {
     let _root = layout(&nav);
 
     assert!(UIElement::focus(&second, FocusState::Programmatic));
+    support::drain_posted_work();
     assert_eq!(INVOKED.with(Cell::get), 1, "focusing invokes the item");
     assert!(NavigationViewItemBase::is_selected(&second));
     assert!(matches!(
@@ -1483,6 +1484,7 @@ fn selection_follows_focus_selects_the_focused_item() {
 
     // A SelectsOnInvoked=false item takes focus without changing selection.
     assert!(UIElement::focus(&toggle, FocusState::Programmatic));
+    support::drain_posted_work();
     assert!(!NavigationViewItemBase::is_selected(&toggle));
     assert!(NavigationViewItemBase::is_selected(&second));
 }
@@ -1511,6 +1513,7 @@ fn closing_the_pane_restores_focus_to_the_pane_toggle_button() {
     let _root = layout(&nav);
     NavigationView::set_is_pane_open(&nav, true).expect("open pane");
     assert!(UIElement::focus(&item, FocusState::Programmatic));
+    support::drain_posted_work();
     assert!(is_focused(&item));
     NavigationView::set_is_pane_open(&nav, false).expect("close pane");
     let toggle = part(&nav, "TogglePaneButton").expect("TogglePaneButton");

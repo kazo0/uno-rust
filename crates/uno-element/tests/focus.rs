@@ -12,7 +12,7 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
+    AsyncStatus, ContentControl, EventIndex, FocusManager, FocusManagerGotFocusEventArgs,
     FocusManagerLostFocusEventArgs, FocusMovementResult, FocusState, GettingFocusEventArgs,
     LosingFocusEventArgs, Panel, RoutedEventArgs, StackPanel, TextBlock, UIElement,
     UIElementCollection, window_input,
@@ -74,6 +74,10 @@ fn push(entry: Entry) {
 
 fn take_log() -> Vec<Entry> {
     EVENT_LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+fn take_log_peek() -> Vec<Entry> {
+    EVENT_LOG.with(|log| log.borrow().clone())
 }
 
 fn names(log: &[Entry]) -> Vec<&'static str> {
@@ -357,6 +361,8 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
             .is_some_and(|focused| focused.ptr_eq(&a)),
         "a is the focused element"
     );
+    // LostFocus/GotFocus are raised asynchronously (focusmgr.cpp:2222, 2353).
+    root.pump();
     let log = take_log();
     assert_eq!(
         names(&log),
@@ -372,6 +378,7 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
             .is_some_and(|focused| focused.ptr_eq(&b)),
         "b is the focused element"
     );
+    root.pump();
     let log = take_log();
     assert_eq!(
         log.iter().map(|e| (e.name, e.label)).collect::<Vec<_>>(),
@@ -400,15 +407,19 @@ fn focus_moves_between_controls_with_focus_state_and_events() {
 
 #[test]
 fn focus_change_event_order_and_correlation_id() {
-    let (_root, a, b) = two_controls();
+    let (root, a, b) = two_controls();
     watch(&a);
     watch(&b);
     watch_manager();
 
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     assert!(UIElement::focus(&b, FocusState::Keyboard));
+    // The changing-focus pair is synchronous; LostFocus/GotFocus run on the next dispatcher pass.
+    assert_eq!(names(&take_log_peek()), vec!["losing", "fm_losing", "getting", "fm_getting"]);
+    root.pump();
     let log = take_log();
     assert_eq!(
         names(&log),
@@ -477,6 +488,7 @@ fn getting_focus_redirect_moves_focus_to_new_element() {
     watch(&c);
     watch_manager();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     set_target(1, &c);
@@ -488,6 +500,7 @@ fn getting_focus_redirect_moves_focus_to_new_element() {
     assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
     assert_eq!(UIElement::focus_state(&b), FocusState::Unfocused);
     assert_eq!(UIElement::focus_state(&c), FocusState::Keyboard);
+    root.pump();
     let log = take_log();
     assert_eq!(
         names(&log),
@@ -628,6 +641,7 @@ fn focusing_focused_element_with_different_state_updates_state() {
     watch(&a);
     watch_manager();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     assert!(
@@ -636,6 +650,7 @@ fn focusing_focused_element_with_different_state_updates_state() {
     );
     assert!(is_focused(&root, &a));
     assert_eq!(UIElement::focus_state(&a), FocusState::Keyboard);
+    root.pump();
     let log = take_log();
     assert!(
         log.iter().all(|e| !matches!(e.name, "losing" | "getting" | "lost" | "fm_losing" | "fm_getting" | "fm_lost")),
@@ -649,6 +664,7 @@ fn focusing_focused_element_with_different_state_updates_state() {
 
     // Same state again: nothing raised.
     assert!(UIElement::focus(&a, FocusState::Keyboard));
+    root.pump();
     assert!(take_log().is_empty(), "no event when nothing changed");
 }
 
@@ -683,9 +699,11 @@ fn focused_element_collapsed_releases_focus() {
     watch(&a);
     watch(&b);
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     support::set_visibility(&a, false);
+    root.pump();
 
     assert!(!is_focused(&root, &a), "the collapsed element lost focus");
     assert!(is_focused(&root, &b), "focus moves to the next focusable element");
@@ -751,6 +769,7 @@ fn reentrant_focus_from_losing_focus_handler_is_rejected() {
 fn reentrant_focus_from_got_focus_handler_terminates() {
     let (root, a, b) = two_controls();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     // a's GotFocus handler asks for b; b's GotFocus handler asks back for a.
@@ -760,13 +779,22 @@ fn reentrant_focus_from_got_focus_handler_terminates() {
     UIElement::add_handler(&b, GOT_FOCUS, focus_target_on_got, label(5), None, false);
 
     assert!(UIElement::focus(&b, FocusState::Keyboard));
-    let calls = REENTRANT_CALLS.with(Cell::get);
-    assert!(calls <= 2, "bounded handler iterations, got {calls}");
-    let results = REENTRANT_RESULTS.with(|results| results.borrow().clone());
-    assert!(results.iter().all(|moved| !moved), "re-entrant requests are rejected");
-    assert!(is_focused(&root, &b), "the outer target keeps focus");
+    assert_eq!(REENTRANT_CALLS.with(Cell::get), 0, "GotFocus has not run yet");
+    assert!(is_focused(&root, &b), "the change itself completes on b");
     assert_eq!(UIElement::focus_state(&b), FocusState::Keyboard);
     assert_eq!(UIElement::focus_state(&a), FocusState::Unfocused);
+
+    // GotFocus runs outside the focus lock on a later dispatcher pass (WinUI raises it
+    // asynchronously), so b's handler moves focus back to a. a's own GotFocus is queued for
+    // the following pass: each pass runs one hop and the ping-pong never recurses.
+    root.pump();
+    assert_eq!(REENTRANT_CALLS.with(Cell::get), 1, "one handler per dispatcher pass");
+    assert!(is_focused(&root, &a));
+    root.pump();
+    assert_eq!(REENTRANT_CALLS.with(Cell::get), 2);
+    assert!(is_focused(&root, &b));
+    let results = REENTRANT_RESULTS.with(|results| results.borrow().clone());
+    assert_eq!(results, vec![true, true], "GotFocus handlers may move focus");
 }
 
 #[test]
@@ -775,6 +803,7 @@ fn focus_manager_static_events_observe_every_change() {
     watch_manager();
 
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let first = take_log();
     assert_eq!(
         names(&first),
@@ -787,6 +816,7 @@ fn focus_manager_static_events_observe_every_change() {
     assert_eq!(first[2].cid, first[3].cid);
 
     assert!(UIElement::focus(&b, FocusState::Keyboard));
+    root.pump();
     let second = take_log();
     assert_eq!(
         names(&second),
@@ -807,9 +837,11 @@ fn window_deactivation_and_activation_remember_focus() {
     watch(&b);
     watch_manager();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
+    root.pump();
     let _ = take_log();
 
     send_window_event(&root, InputKind::Deactivated);
+    root.pump();
     assert!(!root.content_root().is_activated());
     assert!(is_focused(&root, &a), "the focused element is remembered while deactivated");
     assert_eq!(
@@ -829,6 +861,7 @@ fn window_deactivation_and_activation_remember_focus() {
     );
 
     send_window_event(&root, InputKind::Activated);
+    root.pump();
     assert!(root.content_root().is_activated());
     assert!(is_focused(&root, &a), "the same element is focused again");
     assert_eq!(UIElement::focus_state(&a), FocusState::Programmatic);
@@ -872,30 +905,21 @@ fn pointer_focus_honours_allow_focus_on_interaction() {
 }
 
 #[test]
-fn try_focus_async_completes_on_later_pump() {
+fn try_focus_async_completes_synchronously() {
+    // WinUI creates the focus operation without a dispatcher so it completes synchronously
+    // (FocusAsyncOperation.h, CreateFocusAsyncOperation).
     let (root, a, b) = two_controls();
     assert!(UIElement::focus(&a, FocusState::Programmatic));
     ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
 
-    assert!(
-        FocusManager::try_focus_async(
-            &b,
-            FocusState::Keyboard,
-            on_async_focus,
-            std::ptr::null_mut()
-        ),
-        "the async focus request is queued"
-    );
-    assert!(
-        ASYNC_RESULT.with(|slot| slot.borrow().is_none()),
-        "the callback does not run synchronously"
-    );
-    assert!(is_focused(&root, &a), "focus has not moved yet");
-
-    root.pump();
+    let operation = FocusManager::try_focus_async(&b, FocusState::Keyboard);
+    assert_eq!(operation.status(), AsyncStatus::Completed);
+    assert!(is_focused(&root, &b), "focus moved before TryFocusAsync returned");
+    operation.set_completed(on_async_focus, std::ptr::null_mut());
     let result = ASYNC_RESULT
         .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+        .expect("Completed runs at once on a completed operation");
+    assert_eq!(operation.get_results(), Some(result));
     assert!(result.succeeded);
     assert!(result.was_moved);
     assert!(is_focused(&root, &b));
@@ -910,16 +934,9 @@ fn try_focus_async_on_non_focusable_element_completes_failed() {
     support::set_visibility(&b, false);
     ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
 
-    assert!(FocusManager::try_focus_async(
-        &b,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
-    root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+    let result = FocusManager::try_focus_async(&b, FocusState::Keyboard)
+        .get_results()
+        .expect("completed");
     assert!(!result.succeeded);
     assert!(!result.was_moved);
     assert!(is_focused(&root, &a), "focus is unchanged");
@@ -1536,6 +1553,7 @@ fn verify_focus_event_order_on_uielement() {
     }
     root.set_content(&panel);
     assert!(UIElement::focus(&inner1, FocusState::Keyboard));
+    root.pump();
 
     reset_order();
     watch_order(&inner1, 1, "innerSP1");
@@ -1548,6 +1566,7 @@ fn verify_focus_event_order_on_uielement() {
 
     assert!(UIElement::focus(&inner3, FocusState::Keyboard));
     assert!(is_focused(&root, &inner3));
+    root.pump();
     assert_eq!(
         order(),
         "[innerSP1LosingFocus:1][FocusManagerLosingFocus][innerSP3GettingFocus][FocusManagerGettingFocus][innerSP1LostFocus][FocusManagerLostFocus][innerSP3GotFocus][FocusManagerGotFocus]"
@@ -1609,6 +1628,8 @@ fn focus_async_validation(
     root.set_content(&panel);
 
     assert!(UIElement::focus(&element1, FocusState::Keyboard));
+    // FocusHelper.EnsureFocusAsync waits for the queued GotFocus.
+    root.pump();
     reset_order();
     watch_order(&element1, 1, "element1");
     watch_order(&element2, 2, "element2");
@@ -1622,17 +1643,10 @@ fn focus_async_validation(
         false,
     );
 
-    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
-    assert!(FocusManager::try_focus_async(
-        &element2,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
+    let result = FocusManager::try_focus_async(&element2, FocusState::Keyboard)
+        .get_results()
+        .expect("TryFocusAsync completes synchronously");
     root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
 
     assert_eq!(result.succeeded, !should_cancel);
     if should_cancel {
@@ -1708,17 +1722,9 @@ fn verify_try_focus_async_fails_on_non_focusable_elements() {
     root.set_content(&panel);
     assert!(UIElement::focus(&button2, FocusState::Keyboard));
 
-    ASYNC_RESULT.with(|slot| *slot.borrow_mut() = None);
-    assert!(FocusManager::try_focus_async(
-        &panel,
-        FocusState::Keyboard,
-        on_async_focus,
-        std::ptr::null_mut()
-    ));
-    root.pump();
-    let result = ASYNC_RESULT
-        .with(|slot| *slot.borrow())
-        .expect("the callback ran on the pump");
+    let result = FocusManager::try_focus_async(&panel, FocusState::Keyboard)
+        .get_results()
+        .expect("completed");
     assert!(!result.succeeded);
     assert!(is_focused(&root, &button2));
 }

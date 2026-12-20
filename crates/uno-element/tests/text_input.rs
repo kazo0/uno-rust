@@ -781,6 +781,8 @@ fn tb_tree() -> (support::TestRoot, Strong<DependencyObject>) {
 
 fn tb_focus(text_box: &Strong<DependencyObject>) {
     assert!(UIElement::focus(text_box, FocusState::Programmatic));
+    // The queued GotFocus (OnGotFocus: visual states, caret) runs on the next dispatcher pass.
+    support::drain_posted_work();
 }
 
 fn tb_set_bool(text_box: &DependencyObject, property: u32, value: bool) {
@@ -2419,12 +2421,15 @@ fn when_password_box_focus_changes() {
     let button = Button::create();
     let _root = tb_tree_with(&[&password_box, &button]);
     assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    support::drain_posted_work();
     let empty = PasswordBox::display_text(&password_box);
     PasswordBox::set_password(&password_box, "1234567890").expect("Password");
     let filled = PasswordBox::display_text(&password_box);
     assert_ne!(empty, filled);
     assert!(UIElement::focus(&button, FocusState::Pointer));
+    support::drain_posted_work();
     assert!(UIElement::focus(&password_box, FocusState::Pointer));
+    support::drain_posted_work();
     assert_eq!(PasswordBox::display_text(&password_box), filled);
     assert!(!PasswordBox::is_reveal_button_visible(&password_box));
     assert_eq!(tb_current_state(&password_box, "ButtonStates").as_deref(), Some("ButtonCollapsed"));
@@ -2461,6 +2466,7 @@ fn password_box_reveal_modes_and_prefilled_password() {
     let (_root, password_box) = pb_tree();
     PasswordBox::set_password(&password_box, SECRET).expect("Password");
     assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    support::drain_posted_work();
     assert_eq!(PasswordBox::password_reveal_mode(&password_box), PASSWORD_REVEAL_MODE_PEEK);
     assert!(!PasswordBox::is_reveal_button_visible(&password_box), "a pre-filled password cannot be peeked");
     PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_VISIBLE).expect("mode");
@@ -3014,10 +3020,13 @@ fn password_box_is_password_reveal_button_enabled_without_reveal_mode() {
     let other = Button::create();
     let _root = tb_tree_with(&[&password_box, &other]);
     assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    support::drain_posted_work();
     assert!(PasswordBox::is_reveal_button_visible(&password_box));
     assert!(UIElement::focus(&other, FocusState::Programmatic));
+    support::drain_posted_work();
     PasswordBox::set_password_reveal_mode(&password_box, PASSWORD_REVEAL_MODE_PEEK).expect("mode");
     assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+    support::drain_posted_work();
     assert!(!PasswordBox::is_reveal_button_visible(&password_box), "Peek with a pre-filled password");
 }
 
@@ -3272,6 +3281,7 @@ fn when_is_text_selection_enabled_keyboard_select_all_copy() {
     let root = ts_load(&block);
     let size = UIElement::render_size(&block);
     ts_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+    support::drain_posted_work();
     assert_ne!(UIElement::focus_state(&block), FocusState::Unfocused, "the click focuses the block");
     tb_key(&root, TB_VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
     assert_eq!(text_selection::selected_text(&block), "Hello world");
@@ -3304,11 +3314,13 @@ fn when_focus_changes_selection_is_not_shown() {
     let root = ts_load(&panel);
 
     assert!(UIElement::focus(&block, FocusState::Programmatic));
+    support::drain_posted_work();
     text_selection::select_all(&block);
     let shot = ts_shot(&root, &block);
     assert!(ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection shown while focused");
 
     assert!(UIElement::focus(&button, FocusState::Programmatic));
+    support::drain_posted_work();
     let shot = ts_shot(&root, &block);
     assert!(!ts_has_color(&shot, 0, shot.0, TS_HIGHLIGHT, 2), "selection hidden after focus moved");
     assert_eq!(text_selection::selected_text(&block), "Some text", "the selection itself is kept");
@@ -3588,10 +3600,12 @@ fn hl_button_and_link() -> (support::TestRoot, Strong<DependencyObject>, Strong<
 /// GotFocus and reports `FocusState.Keyboard`.
 #[test]
 fn verify_hyperlink_focus_state() {
-    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    let (root, button, _block, hyperlink) = hl_button_and_link();
     assert!(UIElement::focus(&button, FocusState::Keyboard));
     hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
     assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    // GotFocus is raised asynchronously (focusmgr.cpp:2353).
+    root.pump();
     assert_eq!(hl_take_counts(), vec!["got"]);
     assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
 }
@@ -3600,14 +3614,16 @@ fn verify_hyperlink_focus_state() {
 /// focused hyperlink with another state raises GotFocus again and updates `FocusState`.
 #[test]
 fn verify_hyperlink_focus_state_changes_even_after_focusing_same_hyperlink() {
-    let (_root, button, _block, hyperlink) = hl_button_and_link();
+    let (root, button, _block, hyperlink) = hl_button_and_link();
     assert!(UIElement::focus(&button, FocusState::Keyboard));
     hl_watch(&hyperlink, EVENT_HYPERLINK_GOTFOCUS, 1);
     assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
+    root.pump();
     assert_eq!(hl_take_counts(), vec!["got"]);
     assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Keyboard);
 
     assert!(Hyperlink::focus(&hyperlink, FocusState::Pointer));
+    root.pump();
     assert_eq!(hl_take_counts(), vec!["got"]);
     assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Pointer);
 }
@@ -3616,10 +3632,11 @@ fn verify_hyperlink_focus_state_changes_even_after_focusing_same_hyperlink() {
 /// of a keyboard-focused hyperlink moves keyboard focus to the button.
 #[test]
 fn focus_should_be_moved_when_parent_of_focused_hyperlink_collapsed() {
-    let (_root, button, block, hyperlink) = hl_button_and_link();
+    let (root, button, block, hyperlink) = hl_button_and_link();
     assert!(Hyperlink::focus(&hyperlink, FocusState::Keyboard));
     hl_watch(&button, uno_meta::tables::EVENT_UIELEMENT_GOTFOCUS, 1);
     support::set_enum(&block, HL_VISIBILITY, 1);
+    root.pump();
     assert!(hl_take_counts().contains(&"got"), "the button got focus");
     assert_eq!(UIElement::focus_state(&button), FocusState::Keyboard);
     assert_eq!(Hyperlink::focus_state(&hyperlink), FocusState::Unfocused);
@@ -3699,6 +3716,7 @@ fn verify_hyperlink_tab_index() {
 
     hl_watch(&hyperlink1, EVENT_HYPERLINK_GOTFOCUS, 1);
     assert!(Hyperlink::focus(&hyperlink1, FocusState::Keyboard));
+    root.pump();
     assert_eq!(hl_take_counts(), vec!["got"]);
 
     let options = FindNextElementOptions::with_search_root(panel.clone());
@@ -3718,6 +3736,7 @@ fn verify_hyperlink_tab_index() {
     let got = FocusManager::add_handler(EventIndex(EVENT_FOCUSMANAGER_GOTFOCUS), hl_order_fm_got, std::ptr::null_mut(), None);
     for _ in 0..3 {
         tb_key(&root, HL_VK_TAB, 0);
+        root.pump();
     }
     FocusManager::remove_handler(lost);
     FocusManager::remove_handler(got);

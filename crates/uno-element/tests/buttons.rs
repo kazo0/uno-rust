@@ -406,9 +406,11 @@ fn button_lost_focus_clears_a_keyboard_press() {
     support::append_child(&grid, &other);
     root.layout().expect("layout");
     assert!(UIElement::focus(&button, FocusState::Keyboard));
+    support::drain_posted_work();
     send(&root, key(InputKind::KeyDown, VK_SPACE));
     assert!(ButtonBase::is_pressed(&button));
     assert!(UIElement::focus(&other, FocusState::Keyboard));
+    support::drain_posted_work();
     assert!(!ButtonBase::is_pressed(&button), "OnLostFocus clears IsPressed");
     assert_eq!(current_state(&button, 1).as_deref(), Some("Unfocused"));
     send(&root, key(InputKind::KeyUp, VK_SPACE));

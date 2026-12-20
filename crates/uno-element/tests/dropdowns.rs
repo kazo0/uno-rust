@@ -1112,9 +1112,11 @@ fn combo_box_losing_focus_closes_the_dropdown() {
     root.layout().expect("layout");
 
     assert!(UIElement::focus(&combo, FocusState::Keyboard));
+    support::drain_posted_work();
     open_dropdown(&root, &combo);
     assert!(ComboBox::is_drop_down_open(&combo));
     assert!(UIElement::focus(&button, FocusState::Keyboard));
+    support::drain_posted_work();
     root.layout().expect("layout");
     assert!(!ComboBox::is_drop_down_open(&combo), "focus leaving the ComboBox closes the dropdown");
 }
@@ -1530,6 +1532,7 @@ mod auto_suggest_box {
         assert!(AutoSuggestBox::is_suggestion_list_open(&asb), "focused user input opens the list");
 
         assert!(UIElement::focus(&button, FocusState::Programmatic));
+        support::drain_posted_work();
         assert!(
             !AutoSuggestBox::is_suggestion_list_open(&asb),
             "focus loss closes the suggestion list"
@@ -1752,6 +1755,7 @@ mod auto_suggest_box {
         root.set_content(&panel);
         root.layout().expect("layout");
         assert!(UIElement::focus(&button, FocusState::Programmatic));
+        support::drain_posted_work();
         assert!(!AutoSuggestBox::is_suggestion_list_open(&asb), "focus loss closes the list");
     }
 
