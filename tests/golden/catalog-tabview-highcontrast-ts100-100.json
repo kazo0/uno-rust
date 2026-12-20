@@ -43,5 +43,8 @@
   "exclude": [],
   "text_scale": 1,
   "high_contrast": true,
-  "state": "normal"
+  "state": "normal",
+  "diagnostics": {
+    "TabViewSelectedContentLoaded": true
+  }
 }

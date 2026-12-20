@@ -40,8 +40,41 @@
   "skiasharp": "4.158.1",
   "os": "Microsoft Windows 10.0.26300",
   "cpu": "X64 AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
-  "exclude": [],
+  "exclude": [
+    {
+      "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+      "rect": [
+        72,
+        360,
+        104,
+        392
+      ]
+    },
+    {
+      "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+      "rect": [
+        24,
+        360,
+        56,
+        392
+      ]
+    }
+  ],
   "text_scale": 1,
   "high_contrast": false,
-  "state": "pointerover"
+  "state": "pointerover",
+  "diagnostics": {
+    "RingDeterminateBounds": {
+      "left": 72,
+      "top": 360,
+      "right": 104,
+      "bottom": 392
+    },
+    "RingIndeterminateBounds": {
+      "left": 24,
+      "top": 360,
+      "right": 56,
+      "bottom": 392
+    }
+  }
 }

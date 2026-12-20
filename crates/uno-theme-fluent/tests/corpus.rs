@@ -291,3 +291,23 @@ fn animated_icon_styles_load_with_a_real_animated_icon_part() {
         fallback.type_index().0
     );
 }
+
+/// `ResourceResolver.SetSymbolsFontFamily`: `SymbolThemeFontFamily` is Uno's symbols font in the
+/// Default, Light and HighContrast theme dictionaries, one shared `FontFamily` (08-31).
+#[test]
+fn symbol_theme_font_family_is_the_uno_symbols_font() {
+    let dictionary = uno_theme_fluent::install().expect("themeresources.xaml loads");
+    let key = ResourceKey::string("SymbolThemeFontFamily");
+    let mut families = Vec::new();
+    for theme in [Theme::Light, Theme::Dark] {
+        let Some(Value::Object(family)) = ResourceDictionary::lookup(&dictionary, &key, theme, false) else {
+            panic!("SymbolThemeFontFamily resolves under {theme:?}");
+        };
+        assert_eq!(
+            uno_element::font_family::FontFamily::source(&family).as_deref(),
+            Some("ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf")
+        );
+        families.push(family);
+    }
+    assert!(families[0].ptr_eq(&families[1]), "one FontFamily shared by the theme dictionaries");
+}
