@@ -128,6 +128,11 @@ struct TextBlockData {
     /// next record re-parses at the last available size so glyphs pick up the new colour (Uno's
     /// `UnicodeText.Draw` resolves the run brushes at draw time).
     foreground_stale: bool,
+    /// The TextBlock's effective Foreground colour the layout's runs were baked with. Record
+    /// re-bakes when the Foreground resolves differently now without a property change on the
+    /// block (the default `DefaultTextForegroundThemeBrush` resolved after load or in another
+    /// theme), so the drawn colour is the one the property reads at draw time.
+    baked_foreground: Option<Color>,
     /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
     /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
     custom_text_layout: bool,
@@ -513,8 +518,12 @@ fn block_run_properties(element: &DependencyObject) -> TextRunProperties {
 }
 
 /// The text formatting of one leaf inline, resolved through the inherited text-formatting family
-/// (`InlineState.Read` in `UnicodeText.ShapedText.cs`).
-fn inline_run_properties(element: &DependencyObject) -> TextRunProperties {
+/// (`InlineState.Read` in `UnicodeText.ShapedText.cs`). An inline whose Foreground no ancestor
+/// sets takes `block_foreground`, the owning TextBlock's effective Foreground: in WinUI the
+/// inline's `TextFormatting` inherits the block's, whose root is `GetDefaultTextBrush`
+/// (`TextFormatting::CreateDefault`), so an unset Foreground is the theme's
+/// `DefaultTextForegroundThemeBrush`, never opaque black.
+fn inline_run_properties(element: &DependencyObject, block_foreground: Color) -> TextRunProperties {
     let family = font_family(element, PROP_TEXTELEMENT_FONTFAMILY);
     TextRunProperties {
         font_family: family,
@@ -522,7 +531,10 @@ fn inline_run_properties(element: &DependencyObject) -> TextRunProperties {
         font_weight: font_weight(element, PROP_TEXTELEMENT_FONTWEIGHT),
         font_stretch: font_stretch(element, PROP_TEXTELEMENT_FONTSTRETCH),
         font_style: font_style(element, PROP_TEXTELEMENT_FONTSTYLE),
-        foreground: foreground_color(element, PROP_TEXTELEMENT_FOREGROUND),
+        foreground: match element.get_value(PropertyIndex(PROP_TEXTELEMENT_FOREGROUND)) {
+            Value::Object(brush) => crate::brush_paint::text_color(&brush),
+            _ => block_foreground,
+        },
         character_spacing: i32_value(element, PROP_TEXTELEMENT_CHARACTERSPACING) as f32,
         features: Vec::new(),
         language: None,
@@ -666,7 +678,10 @@ fn inline_flow_direction(inline: &DependencyObject, block_direction: FlowDirecti
 
 /// Flattens the inline tree into `UnicodeText` runs (leaf `Run`s and `LineBreak`s with their
 /// inherited formatting and direction), iterative with an explicit stack (T-03-36).
-fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties, FlowDirection)> {
+fn collect_runs(
+    block: &DependencyObject,
+    block_foreground: Color,
+) -> Vec<(Vec<u16>, TextRunProperties, FlowDirection)> {
     let collection = inlines_collection(block);
     let block_direction = flow_direction(block);
     let mut runs = Vec::new();
@@ -677,13 +692,13 @@ fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties, F
             let units: Vec<u16> = Run::text(&inline).encode_utf16().collect();
             runs.push((
                 units,
-                inline_run_properties(&inline),
+                inline_run_properties(&inline, block_foreground),
                 inline_flow_direction(&inline, block_direction),
             ));
         } else if LineBreak::is_line_break(&inline) {
             runs.push((
                 vec![0x000A],
-                inline_run_properties(&inline),
+                inline_run_properties(&inline, block_foreground),
                 inline_flow_direction(&inline, block_direction),
             ));
         } else if Span::is_span(&inline) {
@@ -705,8 +720,8 @@ fn collect_runs(block: &DependencyObject) -> Vec<(Vec<u16>, TextRunProperties, F
 
 /// Builds the `UnicodeText` for the TextBlock's current inlines and formatting
 /// (`TextBlock.GetDefaultFontDetails` + `UnicodeText` constructor inputs).
-fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
-    let runs = collect_runs(element);
+fn build_unicode_text(element: &DependencyObject, block_foreground: Color) -> UnicodeText {
+    let runs = collect_runs(element, block_foreground);
     let paragraph = TextParagraphProperties {
         max_lines: i32_value(element, PROP_TEXTBLOCK_MAXLINES),
         line_height: f64_value(element, PROP_TEXTBLOCK_LINEHEIGHT),
@@ -720,7 +735,7 @@ fn build_unicode_text(element: &DependencyObject) -> UnicodeText {
         include_trailing_whitespace_in_measurement: false,
         default_tab_stop: 0.0,
         alignment_includes_trailing_whitespace: false,
-        default_foreground: foreground_color(element, PROP_TEXTBLOCK_FOREGROUND),
+        default_foreground: block_foreground,
     };
     UnicodeText::with_directed_runs(runs, paragraph)
 }
@@ -740,9 +755,11 @@ fn layout_text_block(element: &DependencyObject, inner_available: SizeF) -> Size
         });
         return SizeF::default();
     }
-    let mut layout = build_unicode_text(element);
+    let block_foreground = foreground_color(element, PROP_TEXTBLOCK_FOREGROUND);
+    let mut layout = build_unicode_text(element, block_foreground);
     let (calculated, baseline) = element
         .class_data_mut::<TextBlockData, _>(|data| {
+            data.baked_foreground = Some(block_foreground);
             let calculated = uno_text::with_font_source(|source| {
                 layout.measure(source, inner_available, Some(&mut data.shaping_cache))
             })
@@ -921,9 +938,12 @@ fn text_block_record(
     session: &mut dyn DrawingSession,
     _factory: &dyn DrawingFactory,
 ) {
+    // One brush read per record (not per frame: record runs only for a dirty element).
+    let current_foreground = foreground_color(element, PROP_TEXTBLOCK_FOREGROUND);
     let stale = element
         .class_data_mut::<TextBlockData, _>(|data| {
-            let stale = data.foreground_stale;
+            let stale = data.foreground_stale
+                || data.baked_foreground.is_some_and(|baked| baked != current_foreground);
             data.foreground_stale = false;
             stale.then_some(data.measured_available).flatten()
         })
