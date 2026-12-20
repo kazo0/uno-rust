@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
-last_updated: "2026-12-20T22:12:48.2853604Z"
+stopped_at: Integrated 08-57 and verified upstream capture on disposable data. Running 08-58, 08-59 and 09-10. Checking four missing ViewManager test rows before updating inventories.
+last_updated: "2026-12-20T22:26:43.6123610Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
-state_head: 6c38a13e3c4257d44d77aa911c2ae5d491cd3dcb
+last_activity_desc: Integrated 08-57 and verified upstream capture on disposable data. Running 08-58, 08-59 and 09-10. Checking four missing ViewManager test rows before updating inventories.
+state_head: 6c3559b4d1bea180d685604d5866469f09891873
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 246
-  completed_plans: 230
-  percent: 93
+  completed_plans: 231
+  percent: 94
 ---
 
 # Project State
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 56 of 61 summaries. Phase 9 has 5 of 16.
+Plan: Phase 8 has 57 of 61 summaries. Phase 9 has 5 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
+Last activity: 2026-12-20 — Integrated 08-57 and verified upstream capture on disposable data. Running 08-58, 08-59 and 09-10. Checking four missing ViewManager test rows before updating inventories.
 
-Progress: 230/246 active plans with plan files (93%). Seven of ten phases verified.
+Progress: 231/246 active plans with plan files (94%). Seven of ten phases verified.
 Also planned: Phase 10 (WebAssembly Host) has seven roadmap entries pending detailed plans.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 230
+- Total plans completed: 231
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -142,6 +142,8 @@ None yet.
 | 261219-oaa | Add a minimal static AnimatedIcon (v1): API type, fallback rendering, Fluent styles restored, contracts and tracker rows | 2026-12-19 | d9ce055 | [261219-oaa-add-a-minimal-static-animatedicon-v1-api](./quick/261219-oaa-add-a-minimal-static-animatedicon-v1-api/) |
 | 261220-m4w | Clear four Clippy diagnostics in controls and rendering tests | 2026-12-20 | a32e384 | [261220-m4w](./quick/261220-m4w-fix-phase-8-clippy-gate-warnings-in-cont/) |
 | 261220-nm9 | Index tracker test lookups once per crate | 2026-12-20 | dd848b9 | [261220-nm9](./quick/261220-nm9-index-port-status-test-lookups-once-per-crate/) |
+| 261220-nvy | Validate annotated source paths during capture | 2026-12-20 | c42407e | [261220-nvy](./quick/261220-nvy-parse-annotated-tracker-source-paths/) |
+| 261220-nye | Correct 32 stale source citations at the upstream pins | 2026-12-20 | 830ec58 | [261220-nye](./quick/261220-nye-correct-stale-pinned-source-citations/) |
 
 ## Deferred Items
 
@@ -153,6 +155,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:12:48.2853604Z
-Stopped at: Integrated 09-14 upstream XAML page tests and indexed tracker lookups. Running 09-10 markup compilation and 08-57 reference capture alignment.
+Last session: 2026-12-20T22:26:43.6123610Z
+Stopped at: Integrated 08-57 and verified upstream capture on disposable data. Running 08-58, 08-59 and 09-10. Checking four missing ViewManager test rows before updating inventories.
 Resume file: .planning/ROADMAP.md
