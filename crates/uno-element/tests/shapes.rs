@@ -315,23 +315,9 @@ fn rectangle_without_stroke_fills_to_the_edge() {
     assert_eq!(pixel(&pixels, 20, 19, 19), [0, 0, 255, 255]);
 }
 
-/// A stroked, filled Ellipse composites its stroke over its fill exactly as Uno's Skia path does
-/// (08-42 T6, the Settings Dark RadioButton ring: a 20x20 `Ellipse` with `Fill` #19000000, 1 px
-/// `Stroke` #8BFFFFFF on a transparent target). The ring is placed at a half-pixel slot
-/// (10.5, 10.5) so the antialiased band edges land mid-pixel, like the catalog page's ring.
-///
-/// Measured against the `catalog-settings-dark-ts100-100` reference ring: the equator row's
-/// band and blend pixels match the reference values exactly — the outer band pixel
-/// (245,245,245,130), the stroke-over-fill blend (92,92,92,36), the interior pure fill
-/// (0,0,0,25) — and every pixel in the ring is a grayscale white blend: the black fill never
-/// tints the white stroke (a fill-over-stroke order bug would leave high-alpha black pixels in
-/// the band), and the stroke never erases the fill (alpha is monotonic across the band).
-///
-/// The residual catalog difference (36 px at T=16, ~1-3 alpha units at off-equator band pixels)
-/// is not a compositing-order defect: a SkiaSharp re-implementation of Uno's exact calls
-/// (`AddOval` CW, `GetFillPath` resScale 1, fill then stroke-fill `DrawPath`) reproduces the
-/// same last-unit slivers, which move with the ring's sub-pixel placement phase. Recorded in
-/// 08-56-SUMMARY.md as a finding owned outside the shape files.
+/// Settings Dark RadioButton ring (08-42 T6). Check the reference equator and isolate
+/// the white stroke's contribution at every pixel, including the off-equator edges where
+/// the catalog still differs from the Uno capture.
 #[test]
 fn ellipse_stroke_edge_does_not_bleed_fill() {
     support::slot_panel::clear();
@@ -367,21 +353,18 @@ fn ellipse_stroke_edge_does_not_bleed_fill() {
     assert_eq!(pixel(&pixels, 44, 30, 21), [245, 245, 245, 130], "outer band on the right");
     assert_eq!(pixel(&pixels, 44, 31, 21), [0, 0, 0, 0], "outside the ring on the right");
 
-    // Every ring pixel is a grayscale blend of the two colours: no black high-alpha pixel
-    // (the fill drawn over the stroke), no coloured pixel (a foreign brush).
+    // With a black fill, each premultiplied colour channel comes entirely from the white
+    // stroke. Compare with the same stroke on transparent so the check works even where
+    // Skia gives the stroke just one unit of coverage (e.g. catalog (30,64) here at (17,13)).
+    set_brush(&ellipse, PROP_SHAPE_FILL, &solid(0));
+    let stroke = render(&root, &factory(), 44, 44);
+    assert_eq!(pixel(&stroke, 44, 21, 21), [0; 4], "the second frame has no fill");
     for y in 11..=30 {
-        for x in 8..34 {
+        for x in 11..=30 {
             let [r, g, b, a] = pixel(&pixels, 44, x, y);
-            if a == 0 {
-                assert_eq!([r, g, b], [0, 0, 0], "transparent is pure zero at ({x},{y})");
-            } else {
-                let px = [r, g, b, a];
-                assert_eq!(r, g, "grayscale blend at ({x},{y}): {px:?}");
-                assert_eq!(g, b, "grayscale blend at ({x},{y}): {px:?}");
-                if a > 25 {
-                    assert!(r > 0, "alpha above the fill carries white stroke at ({x},{y}): {px:?}");
-                }
-            }
+            let rgb = [r, g, b].map(|c| (u16::from(c) * u16::from(a) + 127) / 255);
+            let alpha = pixel(&stroke, 44, x, y)[3];
+            assert_eq!(rgb, [u16::from(alpha); 3], "stroke contribution at ({x},{y})");
         }
     }
 }
