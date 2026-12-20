@@ -3,6 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NumberBox/NumberBox.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/text/common/TextFormatting.cpp
 
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -15,7 +16,8 @@ use uno_host::HostCallbacks;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_NUMBERBOX_PLACEHOLDERTEXT, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK,
+    PROP_NUMBERBOX_PLACEHOLDERTEXT, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND, PROP_TEXTBLOCK_TEXT,
+    TYPE_TEXTBLOCK,
 };
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary};
@@ -117,4 +119,31 @@ fn number_box_fluent_template_shows_value_and_light_placeholder() {
         matches!(block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)), Value::Str(text) if &*text == "888")
     });
     assert!(display.is_some(), "the display text block shows the value");
+}
+
+fn text_is(block: &DependencyObject, text: &str) -> bool {
+    matches!(block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)), Value::Str(value) if &*value == text)
+}
+
+/// Default text under the Fluent theme is 14px (`TextFormatting::CreateDefault`): a bare
+/// TextBlock and the text block a Fluent Button's ContentPresenter creates for string content
+/// both read FontSize 14, not the 11px metadata default.
+#[test]
+fn fluent_button_and_bare_text_block_text_is_14px() {
+    let window = Window::new();
+    let panel = uno_xaml::XamlReader::load(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Button Content="Standard"/>
+            <TextBlock Text="Bare"/>
+        </StackPanel>"#,
+        None,
+    )
+    .expect("XamlReader.Load");
+    let host = themed_host(&panel, 1);
+    window.load(&host);
+
+    let label = find_text_block(&host, &|block| text_is(block, "Standard")).expect("the Button's label");
+    assert_eq!(label.get_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE)), Value::F64(14.0), "Button label");
+    let bare = find_text_block(&host, &|block| text_is(block, "Bare")).expect("the bare TextBlock");
+    assert_eq!(bare.get_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE)), Value::F64(14.0), "bare TextBlock");
 }
