@@ -3304,7 +3304,13 @@ use uno_element::scrolling::ScrollViewer;
 use uno_meta::tables::{PROP_FRAMEWORKELEMENT_HEIGHT, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED, TYPE_SCROLLVIEWER};
 
 /// One contact through window_input. A tap has no moves. Each drag step takes 20 ms.
-fn ts_finger(root: &support::TestRoot, (x, y): (f64, f64), (dx, dy): (f64, f64), ts: u64) {
+fn ts_finger(
+    root: &support::TestRoot,
+    (x, y): (f64, f64),
+    (dx, dy): (f64, f64),
+    ts: u64,
+    gripper: Option<&DependencyObject>,
+) {
     let steps: u32 = if dx == 0.0 && dy == 0.0 { 0 } else { 15 };
     for i in 0..=steps + 1 {
         let kind = if i == 0 {
@@ -3323,6 +3329,11 @@ fn ts_finger(root: &support::TestRoot, (x, y): (f64, f64), (dx, dy): (f64, f64),
             event.with_flags(TS_IN_RANGE | TS_PRIMARY | TS_IN_CONTACT).with_pressure(1.0)
         };
         send(root, &event);
+        if let Some(popup) = gripper {
+            let grid = Popup::child(popup).expect("gripper");
+            let captured = UIElement::pointer_captures(&grid);
+            assert_eq!(captured.iter().any(|p| p.pointer_id() == 7), kind != InputKind::PointerUp);
+        }
     }
     root.pump();
     root.layout().expect("touch layout");
@@ -3348,7 +3359,7 @@ fn ts_scroll_viewer(content: &Strong<DependencyObject>, width: f64, height: f64)
     viewer
 }
 
-fn ts_pan_wrapped_text(select_first: bool) {
+fn ts_pan_wrapped_text(select_first: bool) -> (String, String) {
     let text = (0..4096).map(|i| format!("Hello uno #{i:04}!")).collect::<Vec<_>>().join(" ");
     let block = ts_selectable(&text);
     support::set_enum(&block, TS_TEXTWRAPPING, 3); // WrapWholeWords
@@ -3371,20 +3382,157 @@ fn ts_pan_wrapped_text(select_first: bool) {
     assert_eq!(!selected.is_empty(), select_first);
     assert_eq!(range.0 < range.1, select_first);
     assert_eq!(ScrollViewer::vertical_offset(&viewer), 0.0);
-    ts_finger(&root, (cx, cy), (0.0, -300.0), TS + 500 * TS_MS);
+    ts_finger(&root, (cx, cy), (0.0, -300.0), TS + 500 * TS_MS, None);
     assert!(ScrollViewer::vertical_offset(&viewer) > 250.0);
-    assert_eq!(text_selection::selected_text(&block), selected);
     assert_eq!(text_selection::selection_range(&block), range);
+    (selected, text_selection::selected_text(&block))
 }
 
 #[test]
 fn when_is_text_selection_enabled_touch_scroll_then_does_not_select_text() {
-    ts_pan_wrapped_text(false);
+    let (_, after) = ts_pan_wrapped_text(false);
+    assert_eq!(after, "");
 }
 
 #[test]
 fn when_is_text_selection_enabled_touch_scroll_then_does_not_alter_selection() {
-    ts_pan_wrapped_text(true);
+    let (before, after) = ts_pan_wrapped_text(true);
+    assert!(!before.is_empty());
+    assert_eq!(after, before);
+}
+
+fn ts_grippers(root: &support::TestRoot) -> [Strong<DependencyObject>; 2] {
+    let mut popups = VisualTreeHelper::get_open_popups_for_xaml_root(&root.content_root().xaml_root());
+    assert_eq!(popups.len(), 2);
+    popups.sort_by(|a, b| ts_handle_bounds(a).x.total_cmp(&ts_handle_bounds(b).x));
+    let pair = [popups.remove(0), popups.remove(0)];
+    assert!(pair.iter().all(|p| Popup::is_open(p)));
+    pair
+}
+
+fn ts_handle_bounds(popup: &DependencyObject) -> RectF {
+    let child = Popup::child(popup).expect("gripper");
+    let matrix = UIElement::transform_to_visual(&child, None);
+    let size = UIElement::render_size(&child);
+    assert_eq!(size.width, 16.0);
+    assert!(size.height > 16.0);
+    RectF { x: matrix.offset_x as f32, y: matrix.offset_y as f32, width: size.width, height: size.height }
+}
+
+fn ts_tap_first(root: &support::TestRoot, block: &Strong<DependencyObject>) -> [Strong<DependencyObject>; 2] {
+    let m = UIElement::transform_to_visual(block, None);
+    let size = UIElement::render_size(block);
+    let point = (m.offset_x + f64::from(size.width / 4.0), m.offset_y + f64::from(size.height / 2.0));
+    ts_finger(root, point, (0.0, 0.0), TS, None);
+    assert_eq!(text_selection::selected_text(block), "hello ");
+    assert_eq!(text_selection::selection_range(block), (0, 6));
+    assert!(text_selection::is_selection_rendered(block), "focus {:?}", UIElement::focus_state(block));
+    ts_grippers(root)
+}
+
+#[test]
+fn when_is_text_selection_enabled_tapped_finger_then_selects_word() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let [start, end] = ts_tap_first(&root, &block);
+    assert!(ts_handle_bounds(&start).x < ts_handle_bounds(&end).x);
+    let shot = ts_shot(&root, &block);
+    ts_assert_slices(&shot, 0..5, true);
+    ts_assert_slices(&shot, 6..10, false);
+}
+
+#[test]
+fn when_is_text_selection_enabled_finger_drag_gripper_extends_selection() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let [_, end] = ts_tap_first(&root, &block);
+    let r = ts_handle_bounds(&end);
+    let centre = (f64::from(r.x + r.width / 2.0), f64::from(r.y + r.height / 2.0));
+    ts_finger(&root, centre, (f64::from(UIElement::render_size(&block).width), 0.0), TS + 500 * TS_MS, Some(&end));
+    assert_eq!(text_selection::selected_text(&block), "hello uno");
+    assert_eq!(text_selection::selection_range(&block), (0, 9));
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, true);
+}
+
+#[test]
+fn when_is_text_selection_enabled_tap_gripper_keeps_selection() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let [start, end] = ts_tap_first(&root, &block);
+    let r = ts_handle_bounds(&end);
+    let bottom = (f64::from(r.x + r.width / 2.0), f64::from(r.y + r.height - 2.0));
+    ts_finger(&root, bottom, (0.0, 0.0), TS + 500 * TS_MS, Some(&end));
+    assert_eq!(text_selection::selected_text(&block), "hello ");
+    assert_eq!(text_selection::selection_range(&block), (0, 6));
+    assert!(Popup::is_open(&start) && Popup::is_open(&end));
+}
+
+#[test]
+fn mouse_click_after_touch_dismisses_both_selection_grippers() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let pair = ts_tap_first(&root, &block);
+    let size = UIElement::render_size(&block);
+    ts_click(&root, f64::from(size.width * 0.8), f64::from(size.height / 2.0), TS + 500 * TS_MS);
+    root.pump();
+    assert_eq!(text_selection::selected_text(&block), "");
+    assert!(pair.iter().all(|p| !Popup::is_open(p)));
+}
+
+#[test]
+fn dragged_start_gripper_tracks_the_finger_past_the_other_endpoint() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let [start, end] = ts_tap_first(&root, &block);
+    let r = ts_handle_bounds(&start);
+    let centre = (f64::from(r.x + r.width / 2.0), f64::from(r.y + r.height / 2.0));
+    ts_finger(&root, centre, (f64::from(UIElement::render_size(&block).width), 0.0), TS + 500 * TS_MS, Some(&start));
+    assert_eq!(text_selection::selection_range(&block), (6, 9));
+    assert_eq!(text_selection::selected_text(&block), "uno");
+    assert!(ts_handle_bounds(&start).x > ts_handle_bounds(&end).x);
+}
+
+#[test]
+fn when_is_text_selection_enabled_disabled_hides_grippers() {
+    let block = ts_selectable("hello uno");
+    let root = ts_load(&block);
+    let pair = ts_tap_first(&root, &block);
+    block.set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), TbValue::Bool(false)).expect("disable");
+    root.pump();
+    assert!(pair.iter().all(|p| !Popup::is_open(p)));
+    assert!(VisualTreeHelper::get_open_popups_for_xaml_root(&root.content_root().xaml_root()).is_empty());
+    ts_assert_slices(&ts_shot(&root, &block), 0..10, false);
+}
+
+#[test]
+fn when_is_text_selection_enabled_scrolled_out_of_view_then_hides_grippers() {
+    let block = ts_selectable("hello uno");
+    let stack = StackPanel::create();
+    let spacer = Border::create();
+    support::set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 800.0);
+    support::append_child(&stack, &block);
+    support::append_child(&stack, &spacer);
+    let viewer = ts_scroll_viewer(&stack, 320.0, 150.0);
+    let root = ts_load(&viewer);
+    let pair = ts_tap_first(&root, &block);
+    let bounds = pair.each_ref().map(|popup| ts_handle_bounds(popup));
+    let check = |visible| {
+        let shot = ts_shot(&root, &viewer);
+        for (popup, r) in pair.iter().zip(bounds) {
+            assert_eq!(Popup::is_open(popup), visible);
+            assert_eq!(ts_has_color_in_rect(&shot, r.x.max(0.0) as u32..(r.x + r.width) as u32,
+                (r.y + r.height - 16.0) as u32..(r.y + r.height) as u32, 0xFF00_78D7, 0), visible);
+        }
+        assert_eq!(text_selection::selection_range(&block), (0, 6));
+    };
+    check(true);
+    for offset in [400.0, 0.0] {
+        ScrollViewer::change_view_with_animation(&viewer, None, Some(offset), None, true).expect("ChangeView");
+        root.layout().expect("scroll layout");
+        root.pump();
+        assert_eq!(ScrollViewer::vertical_offset(&viewer), offset);
+        check(offset == 0.0);
+    }
 }
 
 #[test]

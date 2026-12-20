@@ -6,6 +6,8 @@
 //!   winui@14364e6c src/dxaml/xcp/core/text/common/TextSelectionManager.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBlock/TextSelectionManager.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBlock/TextBlock.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/TextSelectionGripperPresenter.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/CaretWithStemAndThumb.cs
 //! Implements: Microsoft.UI.Xaml.Controls.TextBlock
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBlock.cs
 //!
@@ -18,7 +20,8 @@
 //! drives through `CTextBlock`), a mouse press puts a caret at the hit index and captures the
 //! pointer, a move extends the moving end, a mouse tap clears the selection, a double tap
 //! selects the word under the pointer with its trailing spaces (`UnicodeText.GetWordAt`),
-//! Ctrl+A selects all and Ctrl+C copies. WinUI's `TextSelectionManager::OnKeyDown` also extends
+//! touch taps select a word with draggable grippers, Ctrl+A selects all and Ctrl+C copies.
+//! WinUI's `TextSelectionManager::OnKeyDown` also extends
 //! the selection with Shift+Left/Right (one code point) and Shift+Home/End. The handlers are
 //! installed on the first `IsTextSelectionEnabled = true` (Uno's `SubscribeToPointerEvents`),
 //! so a plain TextBlock pays nothing.
@@ -90,6 +93,8 @@ pub(crate) struct SelectionState {
     render_selection: bool,
     /// `_forceFocusedForContextFlyout`: a text flyout opened from the block holds focus.
     force_focused: bool,
+    /// Nonempty touch selection, including when the viewport culls both handles.
+    grippers: Option<Rc<gripper::Pair>>,
 }
 
 fn state<R>(block: &DependencyObject, f: impl FnOnce(&mut SelectionState) -> R) -> Option<R> {
@@ -156,6 +161,11 @@ pub fn select(block: &DependencyObject, anchor: u32, end: u32) {
     );
     if !changed {
         return;
+    }
+    if start == stop {
+        gripper::hide(block);
+    } else if let Some(block) = upgrade(block) {
+        gripper::update(&block);
     }
     UIElement::invalidate_render(block);
     if let Some(block) = Weak::from_ref(block).upgrade() {
@@ -233,6 +243,9 @@ pub(crate) fn update_selection_rendering(block: &DependencyObject) {
     if changed {
         UIElement::invalidate_render(block);
     }
+    if !render {
+        gripper::hide(block);
+    }
 }
 
 /// Keeps the highlight while a text flyout opened from the block takes focus
@@ -272,6 +285,7 @@ pub(crate) fn ensure_input_handlers(block: &DependencyObject) {
         (EVENT_UIELEMENT_KEYDOWN, on_key_down as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_GOTFOCUS, on_focus_changed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_focus_changed as RoutedEventHandlerFn),
+        (crate::FrameworkElement::UNLOADED.0, gripper::on_unloaded as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_RIGHTTAPPED, on_context_requested as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_CONTEXTREQUESTED, on_context_requested as RoutedEventHandlerFn),
     ] {
@@ -297,22 +311,34 @@ extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, a
         return;
     };
     let point = pointer_args.get_current_point(Some(&block));
-    if !point.properties.is_left_button_pressed {
+    let mouse = pointer_args.pointer().pointer_device_type() == PointerDeviceType::Mouse;
+    if !point.properties.is_left_button_pressed && (mouse || !pointer_args.pointer().is_in_contact()) {
         return;
     }
-    state(&block, |s| s.is_pressed = true);
     if crate::text_editing::parsed_text::get_hyperlink_at(&block, point.position.x, point.position.y).is_some() {
         // `FindHyperlinkAt`: the hyperlink takes the press (`Hyperlink.SetPointerPressed`).
+        state(&block, |s| s.is_pressed = true);
         if UIElement::capture_pointer(&block, &pointer_args.pointer()) {
             args.set_handled(true);
         }
         return;
     }
-    if !is_text_selection_enabled(&block) || pointer_args.pointer().pointer_device_type() != PointerDeviceType::Mouse {
+    if !is_text_selection_enabled(&block) {
         return;
     }
+    if !mouse {
+        // Leave the contact to ScrollViewer. Only a recognized tap may change the selection.
+        if !crate::text_editing::text_command_bar_flyout::is_open_flyout_of(&block) {
+            UIElement::focus(&block, FocusState::Pointer);
+        }
+        return;
+    }
+    gripper::hide(&block);
     let previous = selection(&block);
-    state(&block, |s| s.on_pressed = previous);
+    state(&block, |s| {
+        s.is_pressed = true;
+        s.on_pressed = previous;
+    });
     if let Some(index) = index_at(&block, point.position.x, point.position.y) {
         select(&block, index, index);
     }
@@ -389,9 +415,29 @@ extern "C" fn on_tapped(_ctx: *mut c_void, sender: &DependencyObject, args: &mut
     let Some(tap) = args.payload::<TappedRoutedEventArgs>().copied() else {
         return;
     };
-    if is_text_selection_enabled(&block) && tap.pointer_device_type() == PointerDeviceType::Mouse {
-        select(&block, 0, 0);
+    if !is_text_selection_enabled(&block) {
+        return;
     }
+    if tap.pointer_device_type() == PointerDeviceType::Mouse {
+        select(&block, 0, 0);
+    } else {
+        let position = tap.get_position(Some(&block));
+        touch_tap(&block, position.x, position.y);
+    }
+}
+
+/// TextBlock.TouchTap keeps the existing range when tapping within it.
+fn touch_tap(block: &Strong<DependencyObject>, x: f64, y: f64) {
+    if crate::text_editing::parsed_text::get_hyperlink_at(block, x, y).is_some() {
+        return;
+    }
+    let Some(index) = index_at(block, x, y) else { return };
+    let (start, end) = selection_range(block);
+    if !(start..end).contains(&index) {
+        let (start, length) = word_at(&text_block::text_units(block), index, true);
+        select(block, start, start + length);
+    }
+    gripper::show(block);
 }
 
 extern "C" fn on_double_tapped(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
@@ -411,6 +457,9 @@ extern "C" fn on_double_tapped(_ctx: *mut c_void, sender: &DependencyObject, arg
         let (start, length) = word_at(&units, index, true);
         // `ParsedText.GetWordAt` (`parsed_text::get_word_at`) over the same units.
         select(&block, start, start + length);
+        if tap.pointer_device_type() != PointerDeviceType::Mouse {
+            gripper::show(&block);
+        }
     }
 }
 
@@ -560,6 +609,228 @@ pub(crate) fn word_at(units: &[u16], index: u32, right: bool) -> (u32, u32) {
         found
     };
     (start as u32, (end - start) as u32)
+}
+
+/// TextSelectionGripperPresenter, Both mode. Each popup stays independent of the text's
+/// layout and clipping. The owner keeps the pair while either or both popups are culled.
+mod gripper {
+    use super::*;
+    use std::cell::Cell;
+    use uno_meta::tables::{
+        EVENT_UIELEMENT_POINTERCANCELED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
+        PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL, PROP_SHAPE_STROKE,
+        PROP_SHAPE_STROKETHICKNESS, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_VISIBILITY,
+    };
+    use uno_props::{SolidColorBrush, StructValue};
+    use uno_types::{Rect, Thickness};
+    use crate::{Ellipse, FrameworkElement, Grid, HandlerToken, MatrixTransform, Panel, Popup, Rectangle, UIElementCollection};
+    use crate::scrolling::scroll_viewer_focus::transform_bounds;
+
+    const SIZE: f64 = 16.0;
+
+    pub(super) struct Pair {
+        handles: [Handle; 2],
+        /// Physical handle that owns the lower index. Crossing swaps roles without losing capture.
+        lower: Cell<usize>,
+        grab_offset_y: Cell<f64>,
+        layout: HandlerToken,
+    }
+
+    struct Handle {
+        popup: Strong<DependencyObject>,
+        grid: Strong<DependencyObject>,
+        stem: Strong<DependencyObject>,
+        transform: Strong<DependencyObject>,
+    }
+
+    fn set(element: &DependencyObject, property: u32, value: Value) {
+        let _ = element.set_value(PropertyIndex(property), value);
+    }
+
+    impl Handle {
+        fn new(root: &Rc<crate::content_root::ContentRootState>) -> Self {
+            let grid = Grid::create();
+            set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(SIZE));
+            let brush = |color| Value::Object(SolidColorBrush::from_string(color).expect("gripper color"));
+            set(&grid, PROP_PANEL_BACKGROUND, brush("#00000000"));
+            let transform = MatrixTransform::create();
+            set(&grid, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(transform.clone()));
+
+            let blue = brush("#FF0078D7");
+            let stem = Rectangle::create();
+            set(&stem, PROP_SHAPE_FILL, blue.clone());
+            set(&stem, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(2.0));
+            set(&stem, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+            set(&stem, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+            let thumb = Ellipse::create();
+            set(&thumb, PROP_SHAPE_FILL, brush("#FFFFFFFF"));
+            let ring = Ellipse::create();
+            set(&ring, PROP_SHAPE_STROKE, blue);
+            set(&ring, PROP_SHAPE_STROKETHICKNESS, Value::F64(2.0));
+            let inset = Thickness { left: 1.0, top: 1.0, right: 1.0, bottom: 1.0 };
+            set(&ring, PROP_FRAMEWORKELEMENT_MARGIN, Value::Struct(StructValue::Thickness(inset)));
+            for (part, side) in [(&thumb, SIZE), (&ring, SIZE - 2.0)] {
+                set(part, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(side));
+                set(part, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(side));
+                set(part, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(2));
+            }
+            let children = Panel::children(&grid).expect("grid children");
+            for child in [stem.clone(), thumb, ring] {
+                let _ = UIElementCollection::append(&children, Value::Object(child));
+            }
+            for (event, handler) in [
+                (EVENT_UIELEMENT_POINTERPRESSED, pressed as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTERMOVED, moved as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTERRELEASED, released as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTERCANCELED, released as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTERCAPTURELOST, released as RoutedEventHandlerFn),
+            ] {
+                add_handler_record(&grid, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+            }
+            let popup = Popup::create();
+            crate::popup::set_visual_tree_root(&popup, root);
+            crate::popup::set_should_take_focus(&popup, false);
+            let _ = Popup::set_child(&popup, Some(&grid));
+            Self { popup, grid, stem, transform }
+        }
+
+        fn position(&self, block: &Strong<DependencyObject>, index: u32, clip: uno_types::RectF) {
+            let Some((left, top, height)) = text_block::text_block_caret_position(block, index) else {
+                crate::popup::set_open(&self.popup, false);
+                return;
+            };
+            let (x, y, h) = (f64::from(left), f64::from(top), f64::from(height));
+            let mut matrix = UIElement::transform_to_visual(block, None);
+            // Probe a 1 DIP square at the caret's bottom centre, including a flush last line.
+            let probe = transform_bounds(&matrix, Rect { x, y: y + h - 0.5, width: 1.0, height: 1.0 });
+            let visible = clip.width > 0.0 && clip.height > 0.0
+                && probe.x < f64::from(clip.x + clip.width) && probe.x + probe.width > f64::from(clip.x)
+                && probe.y < f64::from(clip.y + clip.height) && probe.y + probe.height > f64::from(clip.y);
+            if !visible && UIElement::pointer_captures(&self.grid).is_empty() {
+                crate::popup::set_open(&self.popup, false);
+                return;
+            }
+            let left = x + 0.5 - SIZE / 2.0;
+            matrix.offset_x += matrix.m11 * left + matrix.m21 * y;
+            matrix.offset_y += matrix.m12 * left + matrix.m22 * y;
+            let _ = MatrixTransform::set_matrix(&self.transform, matrix);
+            set(&self.grid, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(h + SIZE));
+            set(&self.stem, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(h));
+            crate::popup::set_open(&self.popup, true);
+        }
+    }
+
+    fn pair(block: &DependencyObject) -> Option<Rc<Pair>> {
+        state(block, |s| s.grippers.clone()).flatten()
+    }
+
+    pub(super) fn show(block: &Strong<DependencyObject>) {
+        let (lo, hi) = selection(block);
+        // GotFocus is queued. The highlight flag can still be false when the tap arrives.
+        if lo == hi || !is_text_selection_enabled(block) || UIElement::focus_state(block) == FocusState::Unfocused {
+            return;
+        }
+        if pair(block).is_none() {
+            let Some(root) = crate::content_root::root_state_for_element(block) else { return };
+            // Managed scroll offsets invalidate arrange. Reposition after layout even while culled.
+            let layout = add_handler_record(block, FrameworkElement::LAYOUT_UPDATED, on_layout,
+                std::ptr::null_mut(), None, false);
+            let pair = Rc::new(Pair {
+                handles: [Handle::new(&root), Handle::new(&root)],
+                lower: Cell::new(0),
+                grab_offset_y: Cell::new(0.0),
+                layout,
+            });
+            state(block, |s| s.grippers = Some(pair));
+        }
+        update(block);
+    }
+
+    pub(super) fn hide(block: &DependencyObject) {
+        if let Some(pair) = state(block, |s| s.grippers.take()).flatten() {
+            UIElement::remove_handler(block, pair.layout);
+            for handle in &pair.handles {
+                crate::popup::set_open(&handle.popup, false);
+            }
+        }
+    }
+
+    pub(super) extern "C" fn on_unloaded(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        hide(sender);
+    }
+
+    extern "C" fn on_layout(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        if let Some(block) = upgrade(sender) {
+            update(&block);
+        }
+    }
+
+    pub(super) fn update(block: &Strong<DependencyObject>) {
+        let Some(pair) = pair(block) else { return };
+        let (start, end) = selection_range(block);
+        let clip = crate::focus_rect::global_bounds_with_clipping(block);
+        let lower = pair.lower.get();
+        pair.handles[lower].position(block, start, clip);
+        pair.handles[1 - lower].position(block, end, clip);
+    }
+
+    // Non-focusable popups leave focus on the TextBlock. Check identity as a stale capture
+    // notification can arrive after a different block takes focus.
+    fn owner(sender: &DependencyObject) -> Option<(Strong<DependencyObject>, Rc<Pair>, usize)> {
+        let block = crate::focus_manager::focused_element_for(sender)?;
+        let pair = pair(&block)?;
+        let id = pair.handles.iter().position(|h| std::ptr::eq(&*h.grid, sender))?;
+        Some((block, pair, id))
+    }
+
+    extern "C" fn pressed(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let Some((block, pair, id)) = owner(sender) else { return };
+        let Some(event) = args.payload::<PointerRoutedEventArgs>().cloned() else { return };
+        args.set_handled(true);
+        let (start, end) = selection_range(&block);
+        let index = if id == pair.lower.get() { start } else { end };
+        if let Some((_, y, height)) = text_block::text_block_caret_position(&block, index)
+            && UIElement::capture_pointer(&pair.handles[id].grid, &event.pointer())
+        {
+            let point = event.get_current_point(Some(&block)).position;
+            pair.grab_offset_y.set(point.y - f64::from(y + height / 2.0));
+            set(&pair.handles[id].stem, PROP_UIELEMENT_VISIBILITY, Value::Enum(0));
+        }
+    }
+
+    extern "C" fn moved(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let Some((block, pair, id)) = owner(sender) else { return };
+        let Some(event) = args.payload::<PointerRoutedEventArgs>().cloned() else { return };
+        if UIElement::pointer_captures(&pair.handles[id].grid).is_empty() {
+            return;
+        }
+        args.set_handled(true);
+        let point = event.get_current_point(Some(&block)).position;
+        let Some(index) = index_at(&block, point.x, point.y - pair.grab_offset_y.get()) else { return };
+        let (mut start, mut end) = selection_range(&block);
+        if id == pair.lower.get() {
+            start = index;
+        } else {
+            end = index;
+        }
+        if start != end {
+            if start > end {
+                pair.lower.set(1 - pair.lower.get());
+            }
+            select(&block, start, end);
+        }
+    }
+
+    extern "C" fn released(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let Some((block, pair, id)) = owner(sender) else { return };
+        args.set_handled(true);
+        // Only moves sample text. A thumb tap is below the line and must keep its anchor.
+        let handle = &pair.handles[id];
+        set(&handle.stem, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+        UIElement::release_pointer_captures(&handle.grid);
+        update(&block);
+    }
 }
 
 #[cfg(test)]
