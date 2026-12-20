@@ -96,3 +96,42 @@ fn headless_host_installs_fake_app_services_for_the_windows_subset() {
     let _ = std::fs::remove_file(outside);
     let _ = std::fs::remove_dir_all(scratch);
 }
+
+/// Renders a 48 px `FontIcon` with `glyph` in a 64x64 window served from `package_root` and
+/// returns its RGBA pixels.
+fn render_font_icon(package_root: &std::path::Path, glyph: &str) -> Vec<u8> {
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_FONTICON_FONTSIZE, PROP_FONTICON_GLYPH};
+    use uno_props::Value;
+
+    let mut host = HeadlessHost::new(64.0, 64.0, 1.0)
+        .expect("headless host")
+        .with_package_root(package_root)
+        .expect("package root");
+    let icon = uno_element::FontIcon::create();
+    icon.set_value(PropertyIndex(PROP_FONTICON_GLYPH), Value::Str(std::rc::Rc::from(glyph)))
+        .expect("glyph");
+    icon.set_value(PropertyIndex(PROP_FONTICON_FONTSIZE), Value::F64(48.0)).expect("size");
+    host.set_content(icon).expect("content");
+    host.run_until_idle().expect("idle");
+    host.pixels()
+}
+
+/// Uno's Skia head draws symbols from `FeatureConfiguration.Font.SymbolsFont`
+/// (`ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf`, Uno.Fonts.Fluent 2.9.4), which
+/// the test package commits at that path: the CheckBox check glyph (U+E73E) draws from it, and
+/// draws something else (fallback) when the package lacks the font (CTRL-02, A11Y-02).
+#[test]
+fn symbol_font_glyph_draws_from_package() {
+    let package = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/assets/package");
+    assert!(package.join("Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf").is_file());
+    let with_font = render_font_icon(&package, "\u{E73E}");
+    let inked = with_font.chunks(4).filter(|px| px[3] != 0).count();
+    assert!(inked > 20, "the check glyph drew {inked} pixels");
+
+    let empty = std::env::temp_dir().join(format!("uno-headless-empty-package-{}", std::process::id()));
+    std::fs::create_dir_all(&empty).unwrap();
+    let without_font = render_font_icon(&empty, "\u{E73E}");
+    let _ = std::fs::remove_dir_all(&empty);
+    assert_ne!(with_font, without_font, "the glyph comes from the package's symbol font");
+}

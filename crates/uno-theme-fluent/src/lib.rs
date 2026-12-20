@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI.FluentTheme/XamlControlsResources.cs
 //!   uno@2644c82a6f src/Uno.UI.FluentTheme/FluentMerge.targets
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/ResourceResolver.cs (SetSymbolsFontFamily)
 //!
 //! `build.rs` embeds every vendored corpus file and the merged `themeresources.xaml` it
 //! generates as a path -> `&'static str` table (D-01, D-03). [`install`] registers that table as
@@ -94,6 +95,26 @@ pub fn install() -> Result<Strong<DependencyObject>, XamlError> {
         "themeresources.xaml has a ResourceDictionary root"
     );
     debug_assert!(ResourceDictionary::is_resource_dictionary(&dictionary));
+    set_symbols_font_family(&dictionary);
     INSTALLED.with(|installed| *installed.borrow_mut() = Some(dictionary.clone()));
     Ok(dictionary)
+}
+
+/// `ResourceResolver.SetSymbolsFontFamily` (ResourceResolver.cs:160-185): Uno points
+/// `SymbolThemeFontFamily` in the Default, Light and HighContrast theme dictionaries at
+/// `FeatureConfiguration.Font.SymbolsFont` (`ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf`),
+/// one `FontFamily` shared by the three. Uno finds the merged dictionary whose theme dictionaries
+/// define the key (its generic.xaml system dictionary); the port has no generic.xaml system
+/// dictionary, so the Fluent dictionary's theme dictionaries carry it.
+fn set_symbols_font_family(dictionary: &DependencyObject) {
+    let family = uno_element::font_family::FontFamily::create(uno_text::SYMBOLS_FONT);
+    for theme in ["Default", "Light", "HighContrast"] {
+        if let Some(theme_dictionary) = ResourceDictionary::theme_dictionary(dictionary, theme) {
+            ResourceDictionary::insert(
+                &theme_dictionary,
+                uno_styling::ResourceKey::string("SymbolThemeFontFamily"),
+                uno_props::Value::Object(family.clone()),
+            );
+        }
+    }
 }

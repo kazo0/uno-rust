@@ -2296,6 +2296,7 @@ dependencies = [
  "uno-meta",
  "uno-props",
  "uno-styling",
+ "uno-text",
  "uno-types",
  "uno-xaml",
 ]

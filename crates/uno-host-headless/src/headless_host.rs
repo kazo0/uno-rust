@@ -4,6 +4,7 @@
 //!   uno@2644c82a6f src/Uno.UI.Runtime.Headless
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -18,7 +19,10 @@ use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
 use uno_host::services::{BytesSink, DisplayInfo, HostServices, StrSink};
 use uno_host::input_event::InputEvent;
-use uno_imaging::{AssetLoader, LoadError, complete_load, install_asset_loader, install_image_decoder};
+use uno_imaging::{
+    AssetLoader, LoadError, PackagePath, complete_load, install_asset_loader, install_image_decoder,
+    install_package_bytes_provider,
+};
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
@@ -79,6 +83,10 @@ thread_local! {
     static FRAME_REQUESTED: Cell<bool> = const { Cell::new(false) };
     /// The canonical package root the asset loader reads under (T-03-48).
     static PACKAGE_ROOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// Package font files read inline (see [`package_font_bytes`]), by canonical path.
+    static PACKAGE_FONTS: RefCell<HashMap<PathBuf, &'static [u8]>> = RefCell::new(HashMap::new());
+    /// Whether [`package_font_bytes`] is registered on this thread (registration is append-only).
+    static PACKAGE_FONTS_INSTALLED: Cell<bool> = const { Cell::new(false) };
     /// Loads read by the asset loader, completed on the next pump of this thread.
     static COMPLETIONS: RefCell<Vec<(u64, AssetResult)>> = const { RefCell::new(Vec::new()) };
 }
@@ -273,7 +281,32 @@ pub fn install_package_loader(root: &Path) -> Result<(), HostError> {
     PACKAGE_ROOT.with(|slot| *slot.borrow_mut() = Some(canonical));
     COMPLETIONS.with(|completions| completions.borrow_mut().clear());
     install_asset_loader(AssetLoader::new(std::ptr::null_mut(), load_package_asset));
+    if !PACKAGE_FONTS_INSTALLED.with(|installed| installed.replace(true)) {
+        install_package_bytes_provider(std::ptr::null_mut(), package_font_bytes);
+    }
     Ok(())
+}
+
+/// Serves font files under the package root synchronously, as Uno's
+/// `FontDetailsCache.LoadFontFileAsync` reads `ms-appx:///` fonts "inline on purpose" so the
+/// first layout already measures with them (Uno's symbols font,
+/// `FeatureConfiguration.Font.SymbolsFont`, is one). Images keep the asynchronous loader.
+fn package_font_bytes(_ctx: *mut std::ffi::c_void, path: &PackagePath) -> Option<&'static [u8]> {
+    let extension = Path::new(path.as_str()).extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(extension.as_str(), "ttf" | "otf" | "ttc" | "otc" | "woff" | "woff2") {
+        return None;
+    }
+    let root = PACKAGE_ROOT.with(|root| root.borrow().clone())?;
+    let key = root.join(path.as_str());
+    if let Some(bytes) = PACKAGE_FONTS.with(|fonts| fonts.borrow().get(&key).copied()) {
+        return Some(bytes);
+    }
+    let bytes = read_package_file(&root, path.as_str()).ok()?;
+    // ponytail: leaked once per font file per thread (the provider seam hands out `'static`
+    // slices); a handful of test fonts, never per frame.
+    let bytes: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
+    PACKAGE_FONTS.with(|fonts| fonts.borrow_mut().insert(key, bytes));
+    Some(bytes)
 }
 
 extern "C" fn noop_wake(_: *mut std::ffi::c_void) {}

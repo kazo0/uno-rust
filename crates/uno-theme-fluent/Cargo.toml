@@ -13,6 +13,9 @@ uno-props.workspace = true
 uno-styling.workspace = true
 uno-imaging.workspace = true
 uno-xaml.workspace = true
+# `ResourceResolver.SetSymbolsFontFamily`: the symbols FontFamily and its ms-appx URI (08-31).
+uno-element.workspace = true
+uno-text.workspace = true
 
 [build-dependencies]
 # Already a workspace dependency (D-15, plan 06-01); build.rs folds the corpus with it.
@@ -23,7 +26,6 @@ roxmltree.workspace = true
 serde_json.workspace = true
 uno-anim.workspace = true
 uno-meta.workspace = true
-uno-element.workspace = true
 uno-dispatch.workspace = true
 uno-host.workspace = true
 uno-types.workspace = true

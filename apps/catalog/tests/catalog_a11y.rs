@@ -333,7 +333,7 @@ fn visible_text_blocks() -> Vec<(String, Strong<DependencyObject>)> {
 /// One recorded rendering gap the theme / text-scale checks report (A11Y-02 ratchet): a failure
 /// that matches a gap is expected, any other failure fails the test, and a gap that no longer
 /// reproduces fails it too so the entry is removed when the gap is fixed. Every entry is listed,
-/// with its owner, in tracking/deviations/08-21-a11y-scope.md.
+/// with its owner, in tracking/deviations/08-21-a11y-scope.md (08-31: tracking/deviations/08-31-catalog-oracle.md).
 struct KnownGap {
     page: Option<&'static str>,
     mode: Option<&'static str>,
@@ -341,24 +341,18 @@ struct KnownGap {
     reason: &'static str,
 }
 
-/// An icon glyph: every character is in the Private Use Area (Segoe Fluent Icons code points).
-fn icon_glyph(text: &str) -> bool {
-    text.chars().all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c))
-}
-
 fn any_text(_: &str) -> bool {
     true
 }
 
-const ICON_FONT: &str = "icon glyph: the headless committed font set has no Segoe Fluent Icons";
-
 const INVISIBLE_GAPS: &[KnownGap] = &[
-    KnownGap { page: None, mode: None, text: icon_glyph, reason: ICON_FONT },
     KnownGap {
         page: Some("CommandsLayout"),
         mode: None,
-        text: |t| matches!(t, "Add" | "Edit" | "Favorite"),
-        reason: "CommandBar AppBarButton labels not drawn (08-19 deferred-items)",
+        // The labels and, now that the symbol font is in (08-31), the AppBarButton icons
+        // (Add U+E710, Edit U+E70F, Favorite U+E734) and the More button's ellipsis (U+E712).
+        text: |t| matches!(t, "Add" | "Edit" | "Favorite" | "\u{E710}" | "\u{E70F}" | "\u{E734}" | "\u{E712}"),
+        reason: "CommandBar AppBarButton labels and icons not drawn (08-19 deferred-items)",
     },
     KnownGap {
         page: None,
@@ -369,7 +363,12 @@ const INVISIBLE_GAPS: &[KnownGap] = &[
 ];
 
 const CLIPPED_GAPS: &[KnownGap] = &[
-    KnownGap { page: None, mode: None, text: icon_glyph, reason: ICON_FONT },
+    KnownGap {
+        page: Some("NavigationView"),
+        mode: None,
+        text: |t| t == "\u{E700}",
+        reason: "PaneToggleButton hamburger glyph: the FontIcon's TextBlock measures taller than its 20x20 icon box with the symbol font (08-31 deviation)",
+    },
     KnownGap {
         page: Some("Lists"),
         mode: None,
