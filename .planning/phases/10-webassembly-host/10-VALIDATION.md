@@ -30,8 +30,8 @@ The planning snapshot selected `uno-skia-sys/dynamic` through `uno-host-headless
 ## Wave 0 requirements
 
 - [ ] Read the latest `08-VERIFICATION.md` in `.planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/`. Require passed verification, completed 08-49, Windows image evidence and the final frozen inventory after 08-59 and residual fixes. At planning time verification says `gaps_found`. Check 08-57 through 08-60 against current summaries and freeze the exact stem, PNG, sidecar and exclusion hashes. Do not accept a lower bound or today's open cases.
-- [ ] Require explicit owner approval before any structural or dependency edits, covering the proposed `crates/uno-host-wasm` member and feature-gated adapter_smoke binary under the existing glob, local Cargo edges and lock delta, web and test tooling, and isolated Mono fixture with the existing SDK and Skia pins. Record scope and decision in execution evidence. No approval was supplied during planning. If withheld, pause affected implementation. Do not add another package, change target frameworks or widen purity exceptions.
-- [ ] Keep the separate ADR 0002 Ubuntu Playwright requirement visible. Before adding its tooling files, dependency or downloaded browsers, verify exact provenance, registry ownership, pin, lock integrity and requested browser revisions and obtain owner approval. Continue built-in Node/CDP checks where possible. Only explicit owner resolution can dispose of unavailable coverage. CDP alone cannot close the ADR.
+- [x] On 2026-12-20 the owner approved the planned Rust browser host crate and CI-only Playwright. Keep `crates/uno-host-wasm` under the existing workspace glob with the planned feature-gated adapter smoke target and required local Cargo links. Retain the pinned SDK and Skia versions. No additional package, framework or purity exception was approved.
+- [ ] Restrict Playwright to Ubuntu CI for Firefox and WebKit under ADR 0002. Before adding the CI tooling or downloading browsers, verify provenance, registry ownership, pin, lock integrity and browser revisions. Keep local verification on built-in Node/CDP. CDP alone cannot close the ADR.
 - [ ] Materialize LFS and existing SDK prerequisites, verify pinned tools, establish the Windows interactive and Ubuntu browser environments, and run `pwsh -File tools/fetch-skia.ps1` for Desktop. Use the toolchain below. Treat a missing required environment as blocked. Run the first failing test before implementing each behavior and retain the diagnostic.
 - [ ] Record the structure decision in 10-08 and recheck scope in 10-01 and 10-07. Establish the runner in 10-01-3 before consumers. The owner of each new scenario creates its failing probe with the first task. 10-04-3 creates the metrics export and 10-05-2 creates shared capture and transfer validation. These remain pending until execution.
 
@@ -62,7 +62,7 @@ Use per-plan target, cache, output and profile directories. Never share mutable 
 | GOAL SC4 | Transfer, instantiation, first frame, production Mono link | 06, 07 | Covered |
 | REQ APP-06 | Rust-owned Emscripten host and SPIKE-02/03 decisions | 08, 01–04, 06, 07 | Covered |
 | REQ TOOL-03 | Live ported Fluent catalog on Desktop then Wasm | 05 | Covered |
-| RESEARCH | Pins, graph and dispatch adapter, recovery, bounded host events, bundled fonts, CI transfer, baseline and EH controls | 01–08 | Covered, approvals open |
+| RESEARCH | Pins, graph and dispatch adapter, recovery, bounded host events, bundled fonts, CI transfer, baseline and EH controls | 01–08 | Covered. Host and CI-only Playwright approved |
 | CONTEXT | No Phase 10 CONTEXT supplied | All | No additional decisions |
 
 ## Build and runner contract
@@ -179,4 +179,4 @@ Use exact font metrics and discrete results. Preserve repeatability samples and 
 - [ ] Review the Windows, browser and Mono evidence, including failure controls and manual checks.
 - [ ] Update the validation status and compliance fields after review.
 
-**Approval pending**
+**Execution evidence pending.** Independent plan review passed at `c964eb89` for eight plans, 21 tasks and six waves. Phase 8 verification remains a prerequisite.

@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
-last_updated: "2026-12-20T22:58:13.1201461Z"
+stopped_at: Integrated 08-58 and 09-04. Workspace passed 4,485 tests with one ignored doc test. Image comparison still fails for 30 catalog pairs. Phase 10 plans reviewed. Running 08-60 and 09-11.
+last_updated: "2026-12-20T23:05:11.4353163Z"
 last_activity: 2026-12-20
-last_activity_desc: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
-state_head: 9bd7ca937e7e31571847c585e51b2616e720e4a5
+last_activity_desc: Integrated 08-58 and 09-04. Workspace passed 4,485 tests with one ignored doc test. Image comparison still fails for 30 catalog pairs. Phase 10 plans reviewed. Running 08-60 and 09-11.
+state_head: 4a16e1be2ef8006a57e32a582aec18bb1ce3b297
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 7 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
+Last activity: 2026-12-20 — Integrated 08-58 and 09-04. Workspace passed 4,485 tests with one ignored doc test. Image comparison still fails for 30 catalog pairs. Phase 10 plans reviewed. Running 08-60 and 09-11.
 
 Progress: 235/254 active plans (93%). Seven of ten phases verified.
 Phase 10: Seven draft plans in five waves are under independent review. Implementation depends on Phase 8 verification.
@@ -146,6 +146,8 @@ None yet.
 | 261220-nye | Correct 32 stale source citations at the upstream pins | 2026-12-20 | 830ec58 | [261220-nye](./quick/261220-nye-correct-stale-pinned-source-citations/) |
 | 261220-o7r | Retain annotated MSTest methods during tracker capture | 2026-12-20 | 4d461d6 | [261220-o7r](./quick/261220-o7r-retain-annotated-upstream-test-methods/) |
 | 261220-oiv | Isolate the shared Buttons PNG write in catalog tests | 2026-12-20 | 168d304 | [261220-oiv](./quick/261220-oiv-isolate-catalog-png-test-outputs/) |
+| 261220-ou5 | Measure Uno startup focus and Find icon bounds | 2026-12-20 | ba67a367 | [261220-ou5](./quick/261220-ou5-measure-activated-uno-combobox-focus-and/) |
+| 261220-ovl | Audit coverage of 42 newly discovered upstream methods | 2026-12-20 | 1b9ec5c1 | [261220-ovl](./quick/261220-ovl-audit-the-42-newly-discovered-upstream-t/) |
 
 ## Deferred Items
 
@@ -157,6 +159,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T22:58:13.1201461Z
-Stopped at: Reproduced 35 of 65 passing catalog images on the merged code. Running 08-60 and 09-11. Phase 10 has eight draft plans under review.
+Last session: 2026-12-20T23:05:11.4353163Z
+Stopped at: Integrated 08-58 and 09-04. Workspace passed 4,485 tests with one ignored doc test. Image comparison still fails for 30 catalog pairs. Phase 10 plans reviewed. Running 08-60 and 09-11.
 Resume file: .planning/ROADMAP.md

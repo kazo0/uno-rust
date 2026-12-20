@@ -1,5 +1,9 @@
 # Phase 8 deferred items (out of scope for the plan that found them)
 
+## Grouped Lists references — owner decision on 2026-12-20
+
+The owner authorized a fix to the pinned Uno renderer in an isolated copy. Obtain independent review of that fix before regenerating only the five Lists references identified in the [08-47 handoff](08-47-golden-handoff.md). Record the base revision, reviewed patch, build and capture commands, and before and after hashes. Preserve the grouped sample, all other references, exclusions, thresholds and guard. Keep the rows open until the comparisons pass. The assigned renderer task is `261220-p2b`.
+
 ## Found by 08-03 (range family)
 
 - **`cargo xtask port-status --capture` aborts on a pre-existing citation.**

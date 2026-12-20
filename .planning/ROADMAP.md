@@ -669,7 +669,7 @@ Plans:
   2. Pointer, keyboard, clipboard and IME input (through a hidden input element) work in the browser, and a bundled default font gives text metrics within tolerance of Desktop.
   3. The catalog's golden images in the browser match Desktop within tolerance, so the catalog has run on Skia Desktop and then on WASM (TOOL-03).
   4. Compressed download size, instantiate time and time to first frame are recorded in CI next to the Phase 1 baseline with no claim published. If SPIKE-02 passed, the core's staticlib build with the pinned toolchain keeps linking against the .NET WASM runtime in CI (the hosted app is milestone two); if it failed, the milestone-two WASM re-scope is recorded.
-**Plans**: 8 draft plans in 6 waves. [Validation and dependencies](phases/10-webassembly-host/10-VALIDATION.md)
+**Plans**: 8 reviewed plans in 6 waves. [Validation and dependencies](phases/10-webassembly-host/10-VALIDATION.md)
 
 Run 10-08 before 10-01. After 10-01, run 10-02, 10-03 and 10-07 in parallel. Join 10-02 and 10-03 for 10-04, then run 10-05 and 10-06. Phase verification requires both 10-06 and 10-07.
 
@@ -698,4 +698,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 59/61 | In Progress | - |
 | 9. XAML Compiler and Theme Trimming | 7/16 | In Progress | - |
-| 10. WebAssembly Host | 0/8 | Plans in review | - |
+| 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
