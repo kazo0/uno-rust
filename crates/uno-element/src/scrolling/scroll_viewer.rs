@@ -1172,6 +1172,13 @@ fn update(scroll_viewer: &Strong<DependencyObject>, is_intermediate: bool) {
     if !is_intermediate && (old_horizontal != horizontal || old_vertical != vertical) {
         UIElement::invalidate_arrange(scroll_viewer);
     }
+    // `CScrollViewer::OnContentOffsetChanged` (ScrollViewer.cpp:68-70): content moved under the
+    // pointer, so the previous pointer message is replayed after the tick.
+    if (old_horizontal != horizontal || old_vertical != vertical)
+        && let Some(root) = crate::content_root::root_state_for_element(scroll_viewer)
+    {
+        crate::input_manager::request_replay_previous_pointer_update(root.input_state());
+    }
     let mut args = RoutedEventArgs::new();
     args.set_payload(ScrollViewerViewChangedEventArgs { is_intermediate });
     raise_direct_event(scroll_viewer, EventIndex(EVENT_SCROLLVIEWER_VIEWCHANGED), &mut args);

@@ -1370,3 +1370,80 @@ fn when_toggle_switch_automation_peer_get_clickable_point() {
     assert!((point.y - (bounds.y + bounds.height / 2.0)).abs() <= 0.5, "{point:?} {bounds:?}");
     assert!((point.x - 60.0).abs() <= 0.5 && (point.y - 60.0).abs() <= 0.5, "the thumb's center, not the switch's: {point:?}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Synthetic hover (08-24, G3)
+
+/// `<ContentPresenter x:Name="ContentPresenter" Background="Blue">` whose `PointerOver` state sets
+/// `ContentPresenter.Background` to red: the shape of the Fluent Button template, whose root is
+/// a ContentPresenter carrying the chrome.
+fn presenter_template_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = uno_element::ContentPresenter::create();
+    presenter
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_CONTENTPRESENTER_BACKGROUND),
+            Value::Object(SolidColorBrush::from_string("#FF0000FF").expect("brush")),
+        )
+        .expect("Background");
+    cx.register_name("ContentPresenter", &presenter).expect("register ContentPresenter");
+    let group = VisualStateGroup::create_named("CommonStates");
+    for name in BUTTON_STATES {
+        let state = VisualState::create_named(name);
+        if *name == "PointerOver" {
+            let setter = uno_styling::Setter::create();
+            uno_styling::Setter::set_target(&setter, Some(Value::Str("ContentPresenter.Background".into()))).expect("Target");
+            uno_styling::Setter::set_value(&setter, Value::Object(SolidColorBrush::from_string("#FFFF0000").expect("brush")))
+                .expect("Value");
+            VisualState::add_setter(&state, &setter).expect("setter");
+        }
+        VisualStateGroup::add_state(&group, &state).expect(name);
+    }
+    VisualStateManager::set_visual_state_groups(&presenter, &[group]).expect("groups");
+    presenter
+}
+
+/// The root's current frame as RGBA pixels (a software Skia target, as the headless host draws).
+fn render_pixels(root: &support::TestRoot, factory: &uno_gfx_skia::SkiaDrawingFactory, now_ns: u64) -> Vec<u8> {
+    use uno_gfx::DrawingFactory;
+    let snapshot = uno_element::composition_target::frame(&root.content_root(), factory, now_ns).expect("frame");
+    let mut target = factory.create_software_target(200, 200).expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    target.read_pixels()
+}
+
+/// A mouse move over a Button whose template root is a ContentPresenter (the Fluent Button) enters
+/// `PointerOver` (`ButtonBase::OnPointerEntered` sets `IsPointerOver`, `UpdateVisualState` picks
+/// `PointerOver`) and the presenter's chrome repaints with the state's background, so a hover is
+/// visible in the rendered pixels (the catalog `pointerover` golden sheets, D-03).
+#[test]
+fn synthetic_hover_puts_button_in_pointer_over() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let button = Button::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(presenter_template_root));
+    Control::set_template(&button, Some(&template)).expect("Template");
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    support::set_enum(&button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&button, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    support::set_thickness(&button, PROP_FRAMEWORKELEMENT_MARGIN, Thickness { left: 20.0, top: 20.0, right: 0.0, bottom: 0.0 });
+    let grid = Grid::create();
+    support::append_child(&grid, &button);
+    root.set_content(&grid);
+    root.layout().expect("layout");
+    let factory = uno_gfx_skia::SkiaDrawingFactory::load_default().expect("load skia");
+
+    let normal = render_pixels(&root, &factory, 0);
+    let at = |pixels: &[u8]| -> [u8; 4] {
+        let i = (70 * 200 + 70) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+    };
+    assert_eq!(current_state(&button, 0).as_deref(), Some("Normal"));
+    assert_eq!(at(&normal), [0, 0, 255, 255], "the presenter paints its Background");
+
+    send(&root, mouse(InputKind::PointerMove, 70.0, 70.0, false));
+    assert!(ButtonBase::is_pointer_over(&button), "the move raised PointerEntered on the button");
+    assert_eq!(current_state(&button, 0).as_deref(), Some("PointerOver"));
+    let hovered = render_pixels(&root, &factory, 16_000_000);
+    assert_eq!(at(&hovered), [255, 0, 0, 255], "the PointerOver background is drawn");
+    assert_ne!(normal, hovered);
+}

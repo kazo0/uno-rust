@@ -50,7 +50,9 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, type_info};
 use uno_meta::tables::{
-    PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION,
+    PROP_CONTENTPRESENTER_BACKGROUND, PROP_CONTENTPRESENTER_BACKGROUNDSIZING,
+    PROP_CONTENTPRESENTER_BACKGROUNDTRANSITION, PROP_CONTENTPRESENTER_BORDERBRUSH,
+    PROP_CONTENTPRESENTER_BORDERTHICKNESS, PROP_CONTENTPRESENTER_CORNERRADIUS,
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
     PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, PROP_CONTENTPRESENTER_CONTENT,
     PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR,
@@ -105,8 +107,42 @@ pub(crate) static CONTENT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     measure_override: Some(content_presenter_measure),
     arrange_override: Some(content_presenter_arrange),
     hit_test_local: Some(content_presenter_hit_test_local),
+    record: Some(content_presenter_record),
     ..ClassVTable::EMPTY
 };
+
+/// The presenter's own chrome: Uno's `ContentPresenter` paints `Background`/`BorderBrush`/
+/// `BorderThickness`/`CornerRadius` through `BorderHelper` into the same `BorderVisual` a
+/// `Border` uses (`CContentPresenter` renders them as `CBorder` does). The thickness is
+/// layout-rounded like `BorderHelper.UpdateBorderThickness`.
+fn content_presenter_record(
+    element: &DependencyObject,
+    session: &mut dyn uno_gfx::DrawingSession,
+    factory: &dyn uno_gfx::DrawingFactory,
+) {
+    let (left, top, right, bottom) = crate::border::element_border_thickness(element);
+    let round = |value: f32| {
+        f64::from(if crate::ui_element::use_layout_rounding(element) { UIElement::layout_round(element, value) } else { value })
+    };
+    let corner_radius = match element.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CORNERRADIUS)) {
+        Value::Struct(uno_props::StructValue::CornerRadius(value)) => value,
+        _ => uno_types::CornerRadius::default(),
+    };
+    let background_sizing = match element.get_value(PropertyIndex(PROP_CONTENTPRESENTER_BACKGROUNDSIZING)) {
+        Value::Enum(value) => value,
+        _ => 0,
+    };
+    crate::border::paint_border_box(
+        element,
+        PROP_CONTENTPRESENTER_BACKGROUND,
+        PROP_CONTENTPRESENTER_BORDERBRUSH,
+        (round(left), round(top), round(right), round(bottom)),
+        corner_radius,
+        background_sizing,
+        session,
+        factory,
+    );
+}
 
 /// `CContentPresenter::HitTestLocalInternal` (ContentPresenter.cpp:1411): `CBorder`'s test over
 /// the presenter's own `Background`/`BorderBrush`, so a template whose root is a presenter
@@ -442,6 +478,13 @@ fn content_presenter_property_changed(object: &DependencyObject, change: &Proper
             object,
             &change.new_value,
         );
+    }
+    // The chrome geometry repaints (the brushes are linked through `brush_paint`).
+    if change.property == PropertyIndex(PROP_CONTENTPRESENTER_BORDERTHICKNESS)
+        || change.property == PropertyIndex(PROP_CONTENTPRESENTER_CORNERRADIUS)
+        || change.property == PropertyIndex(PROP_CONTENTPRESENTER_BACKGROUNDSIZING)
+    {
+        UIElement::invalidate_render(object);
     }
     // Uno `ContentPresenter.OnBackgroundChanged` -> `BorderHelper.SetUpBrushTransitionIfAllowed`.
     crate::simple_transitions::on_background_changed(

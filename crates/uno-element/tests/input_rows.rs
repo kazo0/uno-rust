@@ -546,3 +546,269 @@ fn when_protected_cursor_set_reset() {
     );
     uno_host::services::uninstall();
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pointer-over after a scroll, ToggleSwitch inside a ScrollViewer (08-24)
+
+mod scrolling_rows {
+    use super::support;
+
+    use uno_base::Strong;
+    use uno_element::buttons::ToggleSwitch;
+    use uno_element::scrolling::{ScrollViewer, Thumb};
+    use uno_element::{
+        Border, Button, ContentControl, Control, ControlTemplate, Grid, ScrollContentPresenter, StackPanel,
+        TemplateContext, TemplateFactory, TranslateTransform, UIElement, VisualState, VisualStateGroup,
+        VisualStateManager, prepare_frame, window_input,
+    };
+    use uno_host::input_event::{
+        InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+        UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+    };
+    use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+    use uno_meta::tables::{
+        PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_TOGGLESWITCH_HEADER,
+        PROP_UIELEMENT_RENDERTRANSFORM, TYPE_BUTTON, TYPE_SCROLLVIEWER, TYPE_THUMB, TYPE_TOGGLESWITCH,
+    };
+    use uno_props::{DependencyObject, SolidColorBrush, Value};
+    use uno_types::SizeF;
+
+    const FRAME_NS: u64 = 16_666_667;
+
+    fn set(element: &DependencyObject, property: u32, value: Value) {
+        element.set_value(PropertyIndex(property), value).expect("property");
+    }
+
+    fn hit_testable(element: &DependencyObject, color: &str) {
+        set(element, PROP_BORDER_BACKGROUND, Value::Object(SolidColorBrush::from_string(color).expect("brush")));
+    }
+
+    fn templated(control: &Strong<DependencyObject>, type_index: u32, factory: fn(&mut TemplateContext) -> Strong<DependencyObject>) {
+        let template = ControlTemplate::create_for_target(TypeIndex(type_index), TemplateFactory::new(factory));
+        Control::set_template(control, Some(&template)).expect("Template");
+    }
+
+    /// The Fluent ScrollViewer's layout: `Root` > Grid > `ScrollContentPresenter`.
+    fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        cx.register_name("Root", &root).expect("Root");
+        let grid = Grid::create();
+        let presenter = ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
+        support::append_child(&grid, &presenter);
+        Border::set_child(&root, Some(&grid)).expect("child");
+        root
+    }
+
+    fn scroll_viewer(content: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        let sv = ScrollViewer::create();
+        templated(&sv, TYPE_SCROLLVIEWER, scroll_viewer_template);
+        ContentControl::set_content(&sv, Value::Object(content.clone())).expect("content");
+        sv
+    }
+
+    /// A hit-testable Border with the Button `CommonStates` group (the WinUI `GoToState` names).
+    fn button_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        hit_testable(&root, "#FF0000FF");
+        cx.register_name("Root", &root).expect("Root");
+        let group = VisualStateGroup::create_named("CommonStates");
+        for name in ["Normal", "PointerOver", "Pressed", "Disabled"] {
+            VisualStateGroup::add_state(&group, &VisualState::create_named(name)).expect(name);
+        }
+        VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+        root
+    }
+
+    fn common_state(control: &DependencyObject) -> Option<String> {
+        let root = Control::template_root(control)?;
+        let group = VisualStateManager::visual_state_groups(&root).into_iter().next()?;
+        VisualStateGroup::current_state(&group).and_then(|state| VisualState::name(&state))
+    }
+
+    fn load(content: &Strong<DependencyObject>, width: f32, height: f32) -> support::TestRoot {
+        let root = support::TestRoot::new(SizeF { width, height }, 1.0);
+        root.set_content(content);
+        root.layout().expect("layout");
+        root.pump();
+        root
+    }
+
+    fn send(root: &support::TestRoot, event: &InputEvent<'_>) {
+        window_input(&root.content_root(), event).expect("valid input event");
+    }
+
+    /// Runs 60 Hz frames (pump time, then the dispatcher) for `duration_ns` from `*now`.
+    fn frames(root: &support::TestRoot, now: &mut u64, duration_ns: u64) {
+        let end = *now + duration_ns;
+        while *now < end {
+            *now += FRAME_NS;
+            prepare_frame(&root.content_root(), *now).expect("frame");
+            root.pump_at(*now);
+        }
+    }
+
+    fn centre(element: &Strong<DependencyObject>) -> (f64, f64) {
+        let matrix = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        (matrix.offset_x + f64::from(size.width) / 2.0, matrix.offset_y + f64::from(size.height) / 2.0)
+    }
+
+    /// `When_Scroll_No_Delay_For_VisualState_Update`: ten Buttons in a 50 px ScrollViewer; the
+    /// mouse rests on Button 1, one wheel event scrolls Button 2 under it, and once the scroll has
+    /// settled Button 1 is `Normal` and Button 2 `PointerOver` with no further pointer input.
+    /// D-17: the Buttons are 6 px tall code-built templates (upstream: "Button N" text in the
+    /// Fluent template) so that the -50 wheel delta, which scrolls 0.15 * viewport * 50 / 120 =
+    /// 3.125 px in this port's Skia wheel model, moves Button 2 (6-12 px) under the pointer at 3 px.
+    #[test]
+    fn when_scroll_no_delay_for_visual_state_update() {
+        let stack = StackPanel::create();
+        let buttons: Vec<_> = (0..10)
+            .map(|_| {
+                let button = Button::create();
+                templated(&button, TYPE_BUTTON, button_template);
+                set(&button, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(6.0));
+                set(&button, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(80.0));
+                support::append_child(&stack, &button);
+                button
+            })
+            .collect();
+        let sv = scroll_viewer(&stack);
+        set(&sv, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(50.0));
+        set(&sv, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+        let border = Border::create();
+        Border::set_child(&border, Some(&sv)).expect("child");
+        set(&border, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+        set(&border, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+        let root = load(&border, 200.0, 200.0);
+        let (button1, button2) = (&buttons[0], &buttons[1]);
+
+        assert_eq!(common_state(button1).as_deref(), Some("Normal"));
+        let (x, y) = centre(button1);
+        send(&root, &support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, x, y, super::TS)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY));
+        assert_eq!(common_state(button1).as_deref(), Some("PointerOver"));
+
+        send(&root, &support::pointer_event(InputKind::PointerWheel, 1, PointerDeviceKind::Mouse, x, y, super::TS)
+            .with_flags(UNO_INPUT_FLAG_IN_RANGE)
+            .with_wheel_delta(-50));
+        // Wait for the scroll animation to complete.
+        let mut now = 0;
+        frames(&root, &mut now, 1_000_000_000);
+        assert!(ScrollViewer::vertical_offset(&sv) > 3.0, "the wheel scrolled Button 2 under the pointer");
+
+        assert_eq!(common_state(button1).as_deref(), Some("Normal"));
+        assert_eq!(common_state(button2).as_deref(), Some("PointerOver"));
+    }
+
+    /// The Fluent ToggleSwitch parts the drag uses: a 40 px `SwitchKnobBounds` with a 20 px
+    /// `SwitchKnob` (translated by a `TranslateTransform`) and a `SwitchThumb` spanning the switch.
+    fn toggle_switch_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        fn thumb_template(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            let rect = Border::create();
+            hit_testable(&rect, "#00000000");
+            rect
+        }
+        let root = Grid::create();
+        set(&root, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(40.0));
+        let knob_bounds = Border::create();
+        set(&knob_bounds, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(40.0));
+        set(&knob_bounds, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(20.0));
+        set(&knob_bounds, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+        cx.register_name("SwitchKnobBounds", &knob_bounds).expect("SwitchKnobBounds");
+        let knob = Border::create();
+        set(&knob, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(20.0));
+        set(&knob, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(20.0));
+        set(&knob, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+        set(&knob, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(TranslateTransform::create()));
+        cx.register_name("SwitchKnob", &knob).expect("SwitchKnob");
+        let thumb = Thumb::create();
+        templated(&thumb, TYPE_THUMB, thumb_template);
+        cx.register_name("SwitchThumb", &thumb).expect("SwitchThumb");
+        for part in [&knob_bounds, &knob, &thumb] {
+            support::append_child(&root, part);
+        }
+        root
+    }
+
+    fn finger(kind: InputKind, (x, y): (f64, f64), ts_ms: f64) -> InputEvent<'static> {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind != InputKind::PointerUp {
+            // A touch contact is the first button (POINTER_FLAG_FIRSTBUTTON), as the Win32 host maps it.
+            flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+        }
+        let event = InputEvent::new(kind, (ts_ms * 1_000_000.0) as u64)
+            .with_pointer(7, PointerDeviceKind::Touch, x, y)
+            .with_flags(flags);
+        if kind == InputKind::PointerUp { event } else { event.with_pressure(1.0) }
+    }
+
+    /// `Finger.Drag(from, to, steps)`: press, `steps` moves, release; returns the release time.
+    fn drag(root: &support::TestRoot, from: (f64, f64), to: (f64, f64), steps: u32, start_ms: f64) -> f64 {
+        send(root, &finger(InputKind::PointerDown, from, start_ms));
+        for i in 1..=steps {
+            let t = f64::from(i) / f64::from(steps);
+            let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+            send(root, &finger(InputKind::PointerMove, at, start_ms + 16.0 * f64::from(i)));
+        }
+        let release = start_ms + 16.0 * f64::from(steps) + 100.0;
+        send(root, &finger(InputKind::PointerUp, to, release));
+        release
+    }
+
+    /// `When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks`: a touch drag scrolls a
+    /// ScrollViewer, a horizontal touch drag across a ToggleSwitch inside it toggles the switch,
+    /// and a touch drag still scrolls the ScrollViewer afterwards.
+    #[test]
+    fn when_toggle_switch_toggled_in_scroll_viewer_then_scroll_still_works() {
+        let toggle = ToggleSwitch::create();
+        templated(&toggle, TYPE_TOGGLESWITCH, toggle_switch_template);
+        set(&toggle, PROP_TOGGLESWITCH_HEADER, Value::Str("Toggle".into()));
+        let filler = Border::create();
+        hit_testable(&filler, "#FFD3D3D3");
+        set(&filler, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(2000.0));
+        let stack = StackPanel::create();
+        support::append_child(&stack, &toggle);
+        support::append_child(&stack, &filler);
+        let sv = scroll_viewer(&stack);
+        let grid = Grid::create();
+        set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(300.0));
+        set(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(300.0));
+        set(&grid, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(0));
+        set(&grid, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+        support::append_child(&grid, &sv);
+        let root = load(&grid, 400.0, 400.0);
+        let mut now = 0;
+        let settle = |now: &mut u64| frames(&root, now, 1_000_000_000);
+
+        // 1. Scrolling works initially.
+        let (cx, cy) = centre(&sv);
+        let mut t = drag(&root, (cx, cy), (cx, cy - 100.0), 10, 1000.0);
+        settle(&mut now);
+        assert!(ScrollViewer::vertical_offset(&sv) > 0.0, "scrolling should work before toggling");
+
+        // 2. Scroll back to the top so the toggle is visible.
+        ScrollViewer::change_view_with_animation(&sv, None, Some(0.0), None, true).expect("ChangeView");
+        settle(&mut now);
+        assert_eq!(ScrollViewer::vertical_offset(&sv), 0.0);
+
+        // 3. Toggle the switch by dragging horizontally across it.
+        let initial = ToggleSwitch::is_on(&toggle);
+        let matrix = UIElement::transform_to_visual(&toggle, None);
+        let size = UIElement::render_size(&toggle);
+        let (left, right) = (matrix.offset_x, matrix.offset_x + f64::from(size.width));
+        let mid_y = matrix.offset_y + f64::from(size.height) / 2.0;
+        t = drag(&root, (left + 10.0, mid_y), (right - 10.0, mid_y), 5, t + 1000.0);
+        settle(&mut now);
+        assert_ne!(ToggleSwitch::is_on(&toggle), initial, "the horizontal drag should toggle the ToggleSwitch");
+
+        // 4. Scrolling must still work after the toggle.
+        ScrollViewer::change_view_with_animation(&sv, None, Some(0.0), None, true).expect("ChangeView");
+        settle(&mut now);
+        let (cx, cy) = centre(&sv);
+        drag(&root, (cx, cy), (cx, cy - 100.0), 10, t + 1000.0);
+        settle(&mut now);
+        assert!(ScrollViewer::vertical_offset(&sv) > 0.0, "scrolling should still work after toggling a ToggleSwitch");
+    }
+}

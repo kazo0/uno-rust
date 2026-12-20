@@ -181,8 +181,12 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     } else {
         container.children().remove_all();
     }
+    // The end of the tick replays the previous pointer message when a scroll asked for it
+    // (xcpcore.cpp:6567-6585); a throttled replay asks for another frame.
+    let replay_pending = crate::input_manager::replay_previous_pointer_update_after_tick(root, now_ns);
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
-    Ok(uno_anim::time_manager::has_active_timelines()
+    Ok(replay_pending
+        || uno_anim::time_manager::has_active_timelines()
         || !layout_is_clean(root)
         || key_tips_changed
         || has_rendering_handlers()
