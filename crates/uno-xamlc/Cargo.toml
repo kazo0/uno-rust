@@ -1,0 +1,17 @@
+[package]
+name = "uno-xamlc"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# D-19: workspace path crates only, no external crate.
+[dependencies]
+uno-xaml.workspace = true
+uno-meta.workspace = true
+uno-props.workspace = true
+
+[dev-dependencies]
+uno-theme-fluent.workspace = true
