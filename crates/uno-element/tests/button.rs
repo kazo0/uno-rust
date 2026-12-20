@@ -103,6 +103,42 @@ fn send(root: &support::TestRoot, event: InputEvent<'_>) {
     window_input(&root.content_root(), &event).expect("valid input event");
 }
 
+/// Given_Grid.When_Grid_Child_Canvas_ZIndex. The Button's template supplies the hit surface.
+#[test]
+fn when_grid_child_canvas_zindex() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let grid = Grid::create();
+    let button = Button::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(button_template_root));
+    Control::set_template(&button, Some(&template)).expect("Template");
+    let border = Border::create();
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    border
+        .set_value(
+            PropertyIndex(PROP_BORDER_BACKGROUND),
+            Value::Object(SolidColorBrush::from_string("#FF0000FF").unwrap()),
+        )
+        .unwrap();
+    support::append_child(&grid, &button);
+    support::append_child(&grid, &border);
+    button.set_value(PropertyIndex(uno_meta::tables::PROP_CANVAS_ZINDEX), Value::I32(1)).unwrap();
+    UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+    let before = clicks();
+    root.set_content(&grid);
+    root.layout().expect("layout");
+
+    let bounds = support::arranged_rect(&button);
+    let x = f64::from(bounds.x + bounds.width / 2.0);
+    let y = f64::from(bounds.y + bounds.height / 2.0);
+    send(&root, mouse(InputKind::PointerMove, x, y, false));
+    send(&root, mouse(InputKind::PointerDown, x, y, true));
+    send(&root, mouse(InputKind::PointerUp, x, y, false));
+    root.pump();
+    assert_eq!(clicks() - before, 1);
+}
+
 #[test]
 fn button_is_activatable_by_name_and_starts_in_normal() {
     let button = activate("Microsoft.UI.Xaml.Controls.Button").expect("Button activates");
