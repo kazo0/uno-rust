@@ -16,18 +16,14 @@
             <Button x:Name="MenuButton" Content="Show menu">
                 <Button.Flyout>
                     <MenuFlyout>
-                        <MenuFlyout.Items>
                         <MenuFlyoutItem Text="Open" />
                         <MenuFlyoutSeparator />
                         <ToggleMenuFlyoutItem Text="Word wrap" IsChecked="True" />
                         <RadioMenuFlyoutItem Text="Small" GroupName="Size" IsChecked="True" />
                         <RadioMenuFlyoutItem Text="Large" GroupName="Size" />
                         <MenuFlyoutSubItem Text="More">
-                            <MenuFlyoutSubItem.Items>
-                                <MenuFlyoutItem Text="Settings" />
-                            </MenuFlyoutSubItem.Items>
+                            <MenuFlyoutItem Text="Settings" />
                         </MenuFlyoutSubItem>
-                        </MenuFlyout.Items>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

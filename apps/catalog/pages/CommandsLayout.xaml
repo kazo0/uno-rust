@@ -6,29 +6,13 @@
             <TextBlock Text="CommandBar" />
             <CommandBar x:Name="SampleCommandBar" IsOpen="False" DefaultLabelPosition="Right">
                 <CommandBar.PrimaryCommands>
-                    <AppBarButton x:Name="AddButton" Label="Add">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Add" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Label="Edit">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Edit" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
+                    <AppBarButton x:Name="AddButton" Label="Add" Icon="Add" />
+                    <AppBarButton Label="Edit" Icon="Edit" />
                     <AppBarSeparator />
-                    <AppBarToggleButton x:Name="FavoriteToggle" Label="Favorite" IsChecked="True">
-                        <AppBarToggleButton.Icon>
-                            <SymbolIcon Symbol="Favorite" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
+                    <AppBarToggleButton x:Name="FavoriteToggle" Label="Favorite" IsChecked="True" Icon="Favorite" />
                 </CommandBar.PrimaryCommands>
                 <CommandBar.SecondaryCommands>
-                    <AppBarButton Label="Settings">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Setting" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
+                    <AppBarButton Label="Settings" Icon="Setting" />
                 </CommandBar.SecondaryCommands>
             </CommandBar>
 
@@ -37,9 +21,7 @@
                 <SplitView.Pane>
                     <TextBlock Text="Pane" Margin="12" />
                 </SplitView.Pane>
-                <SplitView.Content>
-                    <TextBlock Text="Content" Margin="12" />
-                </SplitView.Content>
+                <TextBlock Text="Content" Margin="12" />
             </SplitView>
 
             <TextBlock Text="Expander" />

@@ -18,11 +18,7 @@
             </ComboBox>
 
             <TextBlock Text="AutoSuggestBox" />
-            <AutoSuggestBox x:Name="SuggestQuery" PlaceholderText="Search" Width="200">
-                <AutoSuggestBox.QueryIcon>
-                    <SymbolIcon Symbol="Find" />
-                </AutoSuggestBox.QueryIcon>
-            </AutoSuggestBox>
+            <AutoSuggestBox x:Name="SuggestQuery" PlaceholderText="Search" Width="200" QueryIcon="Find" />
         </StackPanel>
     </ScrollViewer>
 </Page>

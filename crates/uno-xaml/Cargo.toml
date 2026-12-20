@@ -18,9 +18,9 @@ uno-element.workspace = true
 uno-imaging.workspace = true
 uno-anim.workspace = true
 uno-appmodel.workspace = true
+uno-types.workspace = true
 
 [dev-dependencies]
-uno-types.workspace = true
 uno-dispatch.workspace = true
 uno-host.workspace = true
 uno-gfx.workspace = true

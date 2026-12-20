@@ -8,17 +8,21 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/XamlSchemaContext.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/icon.cpp (`CIconElement::Create`: a string
+//!     makes a `SymbolIcon`, `CSymbolIcon::Create` parses the `Symbol` name)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlTypeResolver.cs
 
 use uno_binding::default_value_converter;
-use uno_element::{FontFamily, PathGeometry};
+use uno_element::{FontFamily, PathGeometry, SymbolIcon};
 use uno_imaging::{BitmapImage, ImageSource};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_IMAGESOURCE, VALUE_KIND_F32,
-    VALUE_KIND_F64, VALUE_KIND_OBJECT, VALUE_KIND_STRING,
+    PROP_SYMBOLICON_SYMBOL, TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_ICONELEMENT,
+    TYPE_IMAGESOURCE, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
+    VALUE_KIND_STRING,
 };
 use uno_props::{SolidColorBrush, Value};
+use uno_types::Uri;
 
 use crate::namespace::XamlNamespace;
 
@@ -143,6 +147,11 @@ pub enum Converter {
     Geometry,
     /// `ImageSource` from a URI string: a `BitmapImage` (relative paths are `ms-appx:///`).
     ImageSource,
+    /// `IconElement` from a `Symbol` name: a `SymbolIcon` (`CIconElement::Create`).
+    IconElement,
+    /// `Windows.Foundation.Uri` from an absolute URI string. The value is the canonical text;
+    /// the object writer stores the parsed `Uri` in the owner's class data.
+    Uri,
     /// An object type with no string form: reported as an unknown converter.
     Unknown { value_type: u32 },
 }
@@ -155,11 +164,13 @@ pub fn converter_for(prop: PropertyIndex) -> Option<Converter> {
     Some(match kind {
         VALUE_KIND_STRING => Converter::String,
         VALUE_KIND_F64 | VALUE_KIND_F32 => Converter::Number,
+        VALUE_KIND_OBJECT if value_type == TYPE_URI => Converter::Uri,
         VALUE_KIND_OBJECT if value_type == 0 || !is(TYPE_DEPENDENCYOBJECT) => Converter::Object,
         VALUE_KIND_OBJECT if is(TYPE_BRUSH) => Converter::Brush,
         VALUE_KIND_OBJECT if is(TYPE_FONTFAMILY) => Converter::FontFamily,
         VALUE_KIND_OBJECT if is(TYPE_GEOMETRY) => Converter::Geometry,
         VALUE_KIND_OBJECT if is(TYPE_IMAGESOURCE) => Converter::ImageSource,
+        VALUE_KIND_OBJECT if is(TYPE_ICONELEMENT) => Converter::IconElement,
         VALUE_KIND_OBJECT => Converter::Unknown { value_type },
         _ => Converter::Core { kind, value_type },
     })
@@ -182,6 +193,8 @@ pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> 
         Converter::FontFamily => Ok(Value::Object(FontFamily::create(text))),
         Converter::Geometry => PathGeometry::parse(text).map(Value::Object).map_err(|_| bad()),
         Converter::ImageSource => convert_image_source(text),
+        Converter::IconElement => convert_icon_element(text),
+        Converter::Uri => convert_uri(text).map(|uri| Value::Str(uri.to_string().into())),
         Converter::Unknown { value_type } => Err(format!(
             "{name}: no string converter for '{}'",
             metadata_api::type_info(TypeIndex(value_type)).map(|t| t.name().to_owned()).unwrap_or_default()
@@ -198,6 +211,25 @@ pub fn convert_image_source(text: &str) -> Result<Value, String> {
     Ok(Value::Object(image))
 }
 
+/// `CIconElement::Create` (icon.cpp:21-36) then `CSymbolIcon::Create` (icon.cpp:258-290): a
+/// string makes a `SymbolIcon` whose `Symbol` is the named enum value. An unknown name fails.
+pub fn convert_icon_element(text: &str) -> Result<Value, String> {
+    let symbol = default_value_converter::convert(&Value::Str(text.into()), VALUE_KIND_ENUM, TYPE_SYMBOL)
+        .map_err(|_| format!("'{text}' is not a valid Symbol"))?;
+    let icon = SymbolIcon::create();
+    icon.set_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL), symbol).map_err(|e| format!("Symbol: {e:?}"))?;
+    Ok(Value::Object(icon))
+}
+
+/// A `Windows.Foundation.Uri` from XAML text (WinURI `CWinUriImpl::Create`). The loader has no
+/// base URI for these properties, so a relative reference is an error, not a guess.
+pub fn convert_uri(text: &str) -> Result<Uri, String> {
+    match Uri::parse(text.trim()) {
+        Ok(uri) if !uri.scheme().is_empty() => Ok(uri),
+        _ => Err(format!("'{text}' is not a valid absolute URI")),
+    }
+}
+
 /// The XAML string form of an object type (`ImageSource`, `Brush`, `FontFamily`, `Geometry`),
 /// for the binding's string-to-object conversion.
 pub fn convert_string_to_object(text: &str, value_type: u32) -> Option<Value> {
@@ -210,6 +242,8 @@ pub fn convert_string_to_object(text: &str, value_type: u32) -> Option<Value> {
         Some(Value::Object(FontFamily::create(text)))
     } else if is(TYPE_GEOMETRY) {
         PathGeometry::parse(text).ok().map(Value::Object)
+    } else if is(TYPE_ICONELEMENT) {
+        convert_icon_element(text).ok()
     } else {
         None
     }

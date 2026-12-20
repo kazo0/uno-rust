@@ -19,7 +19,7 @@
 
             <TextBlock Text="HyperlinkButton" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <HyperlinkButton x:Name="Hyperlink" Content="Uno Platform" />
+                <HyperlinkButton x:Name="Hyperlink" Content="Uno Platform" NavigateUri="https://platform.uno/" />
                 <HyperlinkButton x:Name="DisabledHyperlink" Content="Disabled link" IsEnabled="False" />
             </StackPanel>
         </StackPanel>
