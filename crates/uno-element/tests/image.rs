@@ -19,7 +19,7 @@ use uno_element::automation::automation_properties as ap;
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer, window_root_children};
 use uno_element::{
     Border, GeometryCollections, Grid, Image, ImageBrush, Panel, Path, PathFigure, PathGeometry,
-    PathSegments, Rectangle, UIElement, UIElementCollection, composition_target,
+    PathSegments, Rectangle, RenderTargetBitmap, UIElement, UIElementCollection, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -338,6 +338,73 @@ fn solid(argb: u32) -> Strong<DependencyObject> {
         )
         .expect("Color");
     brush
+}
+
+#[test]
+fn render_target_bitmap_captures_border_pixels() {
+    use uno_element::AsyncStatus;
+    use uno_element::render_target_bitmap::CaptureError;
+
+    let factory = install_host(1.5);
+    let root = window(40.0, 40.0, 1.5);
+    let parent = Border::create();
+    set_object(&parent, PROP_BORDER_BACKGROUND, &solid(WHITE));
+    let border = Border::create();
+    set_size(&border, 12.0, 8.0);
+    set_object(&border, PROP_BORDER_BACKGROUND, &solid(0xffff_0000));
+    Border::set_child(&parent, Some(&border)).expect("Child");
+    let mut bitmap = RenderTargetBitmap::new(&factory);
+    assert!(matches!(bitmap.render_async(&border), Err(CaptureError::DetachedElement)));
+    root.set_content(&parent);
+    settle(&root);
+    assert!(UIElement::layout_offset(&border).x > 0.0);
+    let empty = bitmap.get_pixels_async().expect("initial pixels");
+    let action = bitmap.render_async(&border).expect("render");
+    assert_eq!(action.status(), AsyncStatus::Started);
+    root.pump();
+    assert!(empty.get_results().expect("empty buffer").is_empty());
+    assert_eq!(action.status(), AsyncStatus::Completed);
+    assert_eq!((bitmap.pixel_width(), bitmap.pixel_height()), (18, 12));
+    let red = bitmap.get_pixels_async().expect("pixels");
+    assert!(red.get_results().is_none());
+    root.pump();
+    assert_eq!(red.get_results().unwrap().as_ref(), [0, 0, 255, 255].repeat(18 * 12));
+    let frame = composition_target::frame(&root.content_root(), &factory, 0).expect("window frame");
+    assert!(!frame.damage.is_empty());
+
+    // The white parent must not composite behind the translucent child.
+    set_object(&border, PROP_BORDER_BACKGROUND, &solid(0x80ff_0000));
+    let scaled = bitmap.render_to_size_async(&border, 7, 3).expect("scaled render");
+    root.pump();
+    assert!(scaled.get_results().is_some());
+    assert_eq!((bitmap.pixel_width(), bitmap.pixel_height()), (7, 3));
+    let pixels = bitmap.get_pixels_async().expect("pixels");
+    root.pump();
+    assert_eq!(pixels.get_results().unwrap().as_ref(), [0, 0, 128, 128].repeat(7 * 3));
+    let frame = composition_target::frame(&root.content_root(), &factory, 0).expect("window frame");
+    assert!(!frame.damage.is_empty(), "capture must not consume window damage");
+    assert_eq!(red.get_results().unwrap().as_ref(), [0, 0, 255, 255].repeat(18 * 12));
+    for (width, height) in [(0, 1), (1, 0), (4097, 1), (1, u32::MAX)] {
+        assert!(matches!(
+            bitmap.render_to_size_async(&border, width, height),
+            Err(CaptureError::InvalidSize)
+        ));
+    }
+    assert_eq!((bitmap.pixel_width(), bitmap.pixel_height()), (7, 3));
+}
+
+#[test]
+fn render_target_bitmap_limits_natural_size_proportionally() {
+    let factory = install_host(1.0);
+    let root = window(8192.0, 8.0, 1.0);
+    let border = Border::create();
+    root.set_content(&border);
+    settle(&root);
+    let mut bitmap = RenderTargetBitmap::new(&factory);
+    let action = bitmap.render_async(&border).expect("render");
+    root.pump();
+    assert!(action.get_results().is_some());
+    assert_eq!((bitmap.pixel_width(), bitmap.pixel_height()), (4096, 4));
 }
 
 /// A rendered frame (`UITestHelper.ScreenShot` of a root-sized element).

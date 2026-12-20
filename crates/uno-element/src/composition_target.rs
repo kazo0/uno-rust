@@ -340,6 +340,19 @@ pub(crate) fn reconcile_children(parent: &Visual, desired: &[Visual]) {
     }
 }
 
+/// Prepare only the requested subtree, without ticking the window or including popup roots.
+pub(crate) fn snapshot_subtree(
+    root: &Strong<DependencyObject>,
+    factory: &dyn DrawingFactory,
+    size_px: (u32, u32),
+) -> FrameSnapshot {
+    sync_subtree(root);
+    let mut elements = Vec::new();
+    collect_elements(root, &mut elements);
+    record_dirty_elements(&elements, factory);
+    shared_compositor().snapshot_subtree(&UIElement::visual(root), factory, size_px)
+}
+
 /// Re-records every render-dirty element whose class has a `record` hook and returns how many
 /// were recorded.
 fn record_dirty_elements(

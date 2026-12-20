@@ -479,6 +479,11 @@ impl HeadlessHost {
         &self.root
     }
 
+    /// The same backend used by the window, for offscreen element capture.
+    pub fn drawing_factory(&self) -> &dyn DrawingFactory {
+        &self.factory
+    }
+
     /// Sends one host event to the host's content root through the same `window_input` entry
     /// the Win32 host uses (D-02).
     pub fn input(&mut self, event: &InputEvent<'_>) -> Result<InputResult, HostError> {

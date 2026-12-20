@@ -13,6 +13,8 @@ pub trait SoftwareRenderTarget {
     fn session(&mut self) -> &mut dyn DrawingSession;
     /// Reads the framebuffer back as RGBA8, unpremultiplied, tightly packed.
     fn read_pixels(&self) -> Vec<u8>;
+    /// Reads tightly packed premultiplied BGRA8 for RenderTargetBitmap.
+    fn read_pixels_bgra_premul(&self) -> Vec<u8>;
     /// Encodes the framebuffer as PNG bytes.
     fn encode_png(&self) -> Result<Vec<u8>, GfxError>;
 }

@@ -45,6 +45,22 @@ impl SkiaSoftwareTarget {
             height,
         })
     }
+
+    fn read_as(&self, mut info: sys::sk_imageinfo_t) -> Vec<u8> {
+        let mut pixels = vec![0u8; (self.width as usize) * (self.height as usize) * 4];
+        // SAFETY: surface is live; pixels matches info's size and row stride.
+        let ok = unsafe {
+            self.lib.sk.sk_surface_read_pixels(
+                self.surface.raw(),
+                &mut info,
+                pixels.as_mut_ptr().cast(),
+                (self.width as usize) * 4,
+                0,
+                0,
+            )
+        };
+        if ok { pixels } else { Vec::new() }
+    }
 }
 
 impl SoftwareRenderTarget for SkiaSoftwareTarget {
@@ -61,26 +77,17 @@ impl SoftwareRenderTarget for SkiaSoftwareTarget {
     }
 
     fn read_pixels(&self) -> Vec<u8> {
-        let mut pixels = vec![0u8; (self.width as usize) * (self.height as usize) * 4];
-        let mut info = sys::sk_imageinfo_t {
+        self.read_as(sys::sk_imageinfo_t {
             colorspace: null_mut(),
             width: self.width as i32,
             height: self.height as i32,
             colorType: sys::sk_colortype_t_RGBA_8888_SK_COLORTYPE,
             alphaType: sys::sk_alphatype_t_UNPREMUL_SK_ALPHATYPE,
-        };
-        // SAFETY: surface is live; pixels matches info's size and row stride.
-        let ok = unsafe {
-            self.lib.sk.sk_surface_read_pixels(
-                self.surface.raw(),
-                &mut info,
-                pixels.as_mut_ptr().cast(),
-                (self.width as usize) * 4,
-                0,
-                0,
-            )
-        };
-        if ok { pixels } else { Vec::new() }
+        })
+    }
+
+    fn read_pixels_bgra_premul(&self) -> Vec<u8> {
+        self.read_as(crate::skia_image::bgra_premul_info(self.width as i32, self.height as i32))
     }
 
     fn encode_png(&self) -> Result<Vec<u8>, GfxError> {

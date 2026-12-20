@@ -2,8 +2,11 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CheckBox.cs
 
 use uno_base::Strong;
+use uno_dispatch::DispatcherQueue;
+use uno_element::buttons::{CheckBox, ToggleButton};
 use uno_element::selectors::grid_view::GridView;
 use uno_element::selectors::grid_view_item::GridViewItem;
 use uno_element::selectors::list_box::ListBox;
@@ -11,9 +14,13 @@ use uno_element::selectors::list_view::ListView;
 use uno_element::selectors::list_view_item::ListViewItem;
 use uno_element::selectors::selector::Selector;
 use uno_element::{ContentControl, ContentPresenter, Control, ItemCollection, ItemsControl, UIElement};
+use uno_element::{Panel, RenderTargetBitmap, StackPanel, UIElementCollection};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::PROP_CONTROL_BACKGROUND;
+use uno_meta::tables::{
+    PROP_CONTROL_BACKGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
+    PROP_LISTVIEWITEMPRESENTER_DISABLEDOPACITY, PROP_PANEL_BACKGROUND,
+};
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::{Application, ResourceDictionary};
 
@@ -143,4 +150,130 @@ fn list_box_draws_background() {
         pixel(&host.pixels(), 300, 150, 70),
         [color.r, color.g, color.b, color.a]
     );
+}
+
+// Given_CheckBox.cs uses the same disabled, checked control in all three comparisons.
+fn set_enabled(control: &DependencyObject, enabled: bool) {
+    control.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(enabled)).expect("IsEnabled");
+}
+
+fn disabled_check_box(label: &str) -> Strong<DependencyObject> {
+    let check = CheckBox::create();
+    ContentControl::set_content(&check, Value::Str(label.into())).expect("Content");
+    ToggleButton::set_is_checked(&check, Some(true)).expect("IsChecked");
+    set_enabled(&check, false);
+    check
+}
+
+fn add_item(list: &DependencyObject, check: &Strong<DependencyObject>, enabled: bool) -> Strong<DependencyObject> {
+    let item = ListViewItem::create();
+    ContentControl::set_content(&item, Value::Object(check.clone())).expect("Content");
+    if !enabled {
+        set_enabled(&item, false);
+    }
+    ItemCollection::append(&ItemsControl::items(list), Value::Object(item.clone()));
+    item
+}
+
+fn load_checks(host: &mut HeadlessHost, controls: &[&Strong<DependencyObject>]) -> Strong<DependencyObject> {
+    let root = StackPanel::create();
+    root.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), Value::Enum(2)).expect("Dark");
+    let black = SolidColorBrush::from_string("#FF000000").expect("black");
+    root.set_value(PropertyIndex(PROP_PANEL_BACKGROUND), Value::Object(black)).expect("Background");
+    let children = Panel::children(&root).expect("Children");
+    for control in controls {
+        UIElementCollection::append(&children, Value::Object((*control).clone())).expect("append");
+    }
+    host.set_content(root.clone()).expect("StackPanel");
+    host.run_until_idle().expect("loaded");
+    root
+}
+
+fn screenshot(host: &HeadlessHost, root: &Strong<DependencyObject>) -> std::rc::Rc<[u8]> {
+    let queue = DispatcherQueue::get_for_current_thread().expect("dispatcher");
+    let mut bitmap = RenderTargetBitmap::new(host.drawing_factory());
+    let render = bitmap.render_async(root).expect("RenderAsync");
+    queue.pump(queue.now_ns().unwrap_or(0)).expect("render pump");
+    render.get_results().expect("rendered");
+    assert_eq!(bitmap.pixel_width(), 300);
+    let pixels = bitmap.get_pixels_async().expect("GetPixelsAsync");
+    queue.pump(queue.now_ns().unwrap_or(0)).expect("pixel pump");
+    pixels.get_results().expect("BGRA8").clone()
+}
+
+/// GetCheckFillPoint samples three pixels below the top, clear of the check glyph.
+fn fill_point(check: &Strong<DependencyObject>, root: &Strong<DependencyObject>) -> (usize, usize) {
+    let fill = Control::get_template_child(check, "NormalRectangle").expect("NormalRectangle");
+    let transform = UIElement::transform_to_visual(&fill, Some(root));
+    let x = f64::from(UIElement::render_size(&fill).width) / 2.0;
+    (
+        (x * transform.m11 + 3.0 * transform.m21 + transform.offset_x) as usize,
+        (x * transform.m12 + 3.0 * transform.m22 + transform.offset_y) as usize,
+    )
+}
+
+fn check_fill(pixels: &[u8], (x, y): (usize, usize)) -> [u8; 4] {
+    let color = pixel(pixels, 300, x, y);
+    assert!(color[..3].iter().any(|&channel| channel > 12), "black background at ({x}, {y})");
+    color
+}
+
+fn assert_fill(pixels: &[u8], (x, y): (usize, usize), expected: [u8; 4]) {
+    let actual = pixel(pixels, 300, x, y);
+    assert!(
+        actual.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 8),
+        "CheckBox fill at ({x}, {y}) expected {expected:?}, got {actual:?}"
+    );
+}
+
+#[test]
+fn when_disabled_in_disabled_list_view_matches_standalone() {
+    let mut host = window(300);
+    let standalone = disabled_check_box("Standalone");
+    let in_list = disabled_check_box("InList");
+    let list = ListView::create();
+    set_enabled(&list, false);
+    add_item(&list, &in_list, true);
+    let root = load_checks(&mut host, &[&standalone, &list]);
+    let pixels = screenshot(&host, &root);
+    let expected = check_fill(&pixels, fill_point(&standalone, &root));
+    assert_fill(&pixels, fill_point(&in_list, &root), expected);
+}
+
+#[test]
+fn when_list_view_item_locally_disabled_matches_enabled() {
+    let mut host = window(300);
+    let enabled = disabled_check_box("Enabled item");
+    let disabled = disabled_check_box("Disabled item");
+    let list = ListView::create();
+    add_item(&list, &enabled, true);
+    add_item(&list, &disabled, false);
+    let root = load_checks(&mut host, &[&list]);
+    let pixels = screenshot(&host, &root);
+    let expected = check_fill(&pixels, fill_point(&enabled, &root));
+    assert_fill(&pixels, fill_point(&disabled, &root), expected);
+}
+
+#[test]
+fn when_list_view_item_disabled_after_load_content_dimmed() {
+    let mut host = window(300);
+    let check = disabled_check_box("Item");
+    let list = ListView::create();
+    let item = add_item(&list, &check, true);
+    let root = load_checks(&mut host, &[&list]);
+    let point = fill_point(&check, &root);
+    let enabled = check_fill(&screenshot(&host, &root), point);
+    set_enabled(&item, false);
+    host.run_until_idle().expect("disabled");
+    let presenter = Control::template_root(&item).expect("ListViewItemPresenter");
+    let Value::F64(opacity) = presenter.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_DISABLEDOPACITY)) else {
+        panic!("missing DisabledOpacity");
+    };
+    assert!((opacity - 0.3).abs() < 1e-6, "Fluent ListViewItemDisabledThemeOpacity");
+    let dim = |channel: u8| (f64::from(channel) * opacity).round() as u8;
+    let dimmed = [dim(enabled[0]), dim(enabled[1]), dim(enabled[2]), 255];
+    assert_fill(&screenshot(&host, &root), point, dimmed);
+    set_enabled(&item, true);
+    host.run_until_idle().expect("enabled");
+    assert_fill(&screenshot(&host, &root), point, enabled);
 }
