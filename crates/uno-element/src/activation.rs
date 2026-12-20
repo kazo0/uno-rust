@@ -333,6 +333,7 @@ pub fn find_vtable(type_index: TypeIndex) -> Option<&'static ClassVTable> {
         .or_else(|| search_vtables(crate::commands::vtables(), type_index))
         .or_else(|| search_vtables(crate::layout_controls::vtables(), type_index))
         .or_else(|| search_vtables(crate::tabs::vtables(), type_index))
+        .or_else(|| search_vtables(crate::corner_radius_filter_converter::vtables(), type_index))
         .or_else(|| search_vtables(uno_styling::vtables(), type_index))
         .or_else(|| search_vtables(uno_anim::vtables(), type_index))
         .or_else(|| search_vtables(uno_binding::vtables(), type_index))

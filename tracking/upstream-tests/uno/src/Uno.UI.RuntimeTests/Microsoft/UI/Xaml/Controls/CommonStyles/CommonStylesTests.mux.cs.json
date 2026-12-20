@@ -1,0 +1,12 @@
+{
+  "blob": "0524397ce4425ef34061610bb885d6c4b0dcffdd",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/CommonStyles/CommonStylesTests.mux.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "CornerRadiusFilterConverterTest"
+    }
+  ]
+}

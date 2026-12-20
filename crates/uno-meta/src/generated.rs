@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xfde074f30aca9664;
+pub const API_FINGERPRINT: u64 = 0xc042c12c987b86b1;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6635,6 +6635,17 @@ pub const PROP_ACRYLICBRUSH_TINTCOLOR: u32 = 5405;
 pub const PROP_ACRYLICBRUSH_TINTLUMINOSITYOPACITY: u32 = 5406;
 pub const PROP_ACRYLICBRUSH_TINTOPACITY: u32 = 5407;
 pub const PROP_ACRYLICBRUSH_TINTTRANSITIONDURATION: u32 = 5408;
+pub const TYPE_CORNERRADIUSFILTERCONVERTER: u32 = 1122;
+pub const PROP_CORNERRADIUSFILTERCONVERTER_FILTER: u32 = 5409;
+pub const PROP_CORNERRADIUSFILTERCONVERTER_SCALE: u32 = 5410;
+pub const TYPE_CORNERRADIUSFILTERKIND: u32 = 1123;
+pub const ENUM_CORNERRADIUSFILTERKIND_BOTTOM: u32 = 5411;
+pub const ENUM_CORNERRADIUSFILTERKIND_BOTTOMRIGHTVALUE: u32 = 5412;
+pub const ENUM_CORNERRADIUSFILTERKIND_LEFT: u32 = 5413;
+pub const ENUM_CORNERRADIUSFILTERKIND_NONE: u32 = 5414;
+pub const ENUM_CORNERRADIUSFILTERKIND_RIGHT: u32 = 5415;
+pub const ENUM_CORNERRADIUSFILTERKIND_TOP: u32 = 5416;
+pub const ENUM_CORNERRADIUSFILTERKIND_TOPLEFTVALUE: u32 = 5417;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -30249,6 +30260,49 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1122,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter",
+        base: 15,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5409, name: "Filter", value_kind: 9, value_type: 1123, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
+            PropInfo { id: 5410, name: "Scale", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(1.0) },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
+    TypeInfo {
+        id: 1123,
+        name: "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+        base: 0,
+        kind: TypeKind::Enum,
+        flags: 0,
+        properties: &[
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+            EnumValueInfo { id: 5411, name: "Bottom", value: 3 },
+            EnumValueInfo { id: 5412, name: "BottomRightValue", value: 6 },
+            EnumValueInfo { id: 5413, name: "Left", value: 4 },
+            EnumValueInfo { id: 5414, name: "None", value: 0 },
+            EnumValueInfo { id: 5415, name: "Right", value: 2 },
+            EnumValueInfo { id: 5416, name: "Top", value: 1 },
+            EnumValueInfo { id: 5417, name: "TopLeftValue", value: 5 },
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -30715,6 +30769,8 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Controls.Primitives.ComboBoxTemplateSettings", 363),
     ("Microsoft.UI.Xaml.Controls.Primitives.CommandBarTemplateSettings", 364),
     ("Microsoft.UI.Xaml.Controls.Primitives.ComponentResourceLocation", 365),
+    ("Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter", 1122),
+    ("Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind", 1123),
     ("Microsoft.UI.Xaml.Controls.Primitives.DragCompletedEventArgs", 366),
     ("Microsoft.UI.Xaml.Controls.Primitives.DragDeltaEventArgs", 367),
     ("Microsoft.UI.Xaml.Controls.Primitives.DragStartedEventArgs", 368),
@@ -34161,6 +34217,8 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5406, 1121),
     (5407, 1121),
     (5408, 1121),
+    (5409, 1122),
+    (5410, 1122),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns

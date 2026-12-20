@@ -30,6 +30,7 @@ pub mod content_control;
 pub mod content_presenter;
 pub mod control;
 pub mod control_template;
+pub mod corner_radius_filter_converter;
 pub mod data_template;
 pub mod data_template_selector;
 pub mod dependency_object_collection;
@@ -182,6 +183,7 @@ pub use content_control::{ContentControl, ContentControlOverrides, OnContentProp
 pub use content_presenter::ContentPresenter;
 pub use control::{Control, ControlOverrides, OnRightTappedUnhandledFn};
 pub use control_template::ControlTemplate;
+pub use corner_radius_filter_converter::{CornerRadiusFilterConverter, CornerRadiusFilterKind};
 pub use data_template::DataTemplate;
 pub use data_template_selector::{DataTemplateSelector, DataTemplateSelectorOverrides};
 pub use double_collection::DoubleCollection;

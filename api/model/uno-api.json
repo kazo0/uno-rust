@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "fde074f30aca9664",
+  "fingerprint": "c042c12c987b86b1",
   "types": [
     {
       "id": 22,
@@ -24128,6 +24128,91 @@
           "id": 1790,
           "name": "Nested",
           "value": 1
+        }
+      ],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1122,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.DependencyObject",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5409,
+          "name": "Filter",
+          "value_type": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+          "default": "None",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5410,
+          "name": "Scale",
+          "value_type": "f64",
+          "default": "1",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1123,
+      "name": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+      "kind": "enum",
+      "base": null,
+      "flags": [],
+      "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [
+        {
+          "id": 5411,
+          "name": "Bottom",
+          "value": 3
+        },
+        {
+          "id": 5412,
+          "name": "BottomRightValue",
+          "value": 6
+        },
+        {
+          "id": 5413,
+          "name": "Left",
+          "value": 4
+        },
+        {
+          "id": 5414,
+          "name": "None",
+          "value": 0
+        },
+        {
+          "id": 5415,
+          "name": "Right",
+          "value": 2
+        },
+        {
+          "id": 5416,
+          "name": "Top",
+          "value": 1
+        },
+        {
+          "id": 5417,
+          "name": "TopLeftValue",
+          "value": 5
         }
       ],
       "fields": [],

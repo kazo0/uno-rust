@@ -7825,6 +7825,76 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Media.AcrylicBrush is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/Materials/Acrylic/AcrylicBrush.idl:9, transcribed from that block (D-09): the parameterless constructor sets `activatable` and each static `XProperty` sets `dp_handle_public` on X. Defaults are the IDL's MUX_DEFAULT_VALUEs (AcrylicBrush.h:42-44: TintColor {A=204,R=G=B=255}, TintOpacity 1.0, TintTransitionDuration 500 ms as 100 ns ticks); TintLuminosityOpacity is IReference<Double> modelled as f64 with a null default (the IsChecked convention). Owner decision 2026-12-20 moves AcrylicBrush from REND-04 v2 into milestone 1 (plan 08-25, tracking/deviations/08-25-acrylic-in-scope.md); DesktopAcrylicBackdrop stays v2."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+        "kind": "enum",
+        "enum_values": [
+          {
+            "name": "None",
+            "value": 0
+          },
+          {
+            "name": "Top",
+            "value": 1
+          },
+          {
+            "name": "Right",
+            "value": 2
+          },
+          {
+            "name": "Bottom",
+            "value": 3
+          },
+          {
+            "name": "Left",
+            "value": 4
+          },
+          {
+            "name": "TopLeftValue",
+            "value": 5
+          },
+          {
+            "name": "BottomRightValue",
+            "value": 6
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind is a public enum at winui@14364e6c src/controls/dev/Common/CornerRadiusFilterConverters.idl:21 (members copied from that IDL block). Plan 08-55 (CTRL-02, CTRL-03): the Fluent templates bind CornerRadius through primitives:CornerRadiusFilterConverter."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.DependencyObject",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "Filter",
+            "value_type": "Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterKind",
+            "default": "None",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "Scale",
+            "value_type": "f64",
+            "default": "1",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter is a public unsealed runtimeclass (DependencyObject, IValueConverter) at winui@14364e6c src/controls/dev/Common/CornerRadiusFilterConverters.idl:7, transcribed from that block (D-09): the parameterless constructor sets `activatable` and each static `XProperty` sets `dp_handle_public` on X. Defaults are the IDL's MUX_DEFAULT_VALUEs (Filter None, Scale 1.0). The model has no interface list; IValueConverter is implemented through uno_binding::ValueConverter. Plan 08-55 (CTRL-02, CTRL-03)."
     }
   ]
 }
