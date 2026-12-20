@@ -6,6 +6,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ContentPresenter/ContentPresenter.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/BorderHelper.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_LayoutSlot.cs
 
 use uno_base::Strong;
 use uno_element::{StackPanel, UIElement};
@@ -205,4 +206,72 @@ fn when_border_thickness_zero() {
             "{kind}: BorderThickness=1 draws the border (control for the comparison)"
         );
     }
+}
+
+// Given_FrameworkElement_LayoutSlot.cs
+
+/// The upstream scene: a red 100x100 Border as the content of a top-aligned Button with a blue
+/// 50 px `BorderThickness` and zero Padding/Margin. The thickness reaches the Fluent template's
+/// root ContentPresenter through its TemplateBinding, which insets the content.
+fn bordered_button_with_border_content() -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+    use uno_meta::tables::{
+        PROP_BORDER_BACKGROUND, PROP_CONTROL_BORDERBRUSH, PROP_CONTROL_BORDERTHICKNESS, PROP_CONTROL_PADDING,
+        PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
+        PROP_FRAMEWORKELEMENT_WIDTH,
+    };
+    let set = |o: &DependencyObject, p: u32, v: Value| o.set_value(PropertyIndex(p), v).expect("set");
+    let thickness = |v: f64| {
+        Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: v, top: v, right: v, bottom: v }))
+    };
+    let sut = uno_element::Border::create();
+    set(&sut, PROP_BORDER_BACKGROUND, Value::Object(solid(Color { a: 255, r: 255, g: 0, b: 0 })));
+    set(&sut, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    set(&sut, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(100.0));
+    let button = uno_element::Button::create();
+    set(&button, PROP_CONTROL_BORDERBRUSH, Value::Object(solid(Color { a: 255, r: 0, g: 0, b: 255 })));
+    set(&button, PROP_CONTROL_BORDERTHICKNESS, thickness(50.0));
+    set(&button, PROP_CONTENTCONTROL_CONTENT, Value::Object(sut.clone()));
+    set(&button, PROP_CONTROL_PADDING, thickness(0.0));
+    set(&button, PROP_FRAMEWORKELEMENT_MARGIN, thickness(0.0));
+    set(&button, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
+    (sut, button)
+}
+
+/// `TransformToVisual(null).TransformPoint((0, 0))` of `element`, once `content` has loaded.
+fn window_origin(content: Strong<DependencyObject>, element: &Strong<DependencyObject>) -> (f64, f64) {
+    let mut host = HeadlessHost::new(WIDTH as f32, 200.0, 1.0).expect("headless host");
+    install_fluent();
+    host.set_content(content).expect("content");
+    host.run_until_idle().expect("settles");
+    let matrix = UIElement::transform_to_visual(element, None);
+    (matrix.offset_x, matrix.offset_y)
+}
+
+/// Ported from uno@2644c82a6f Given_FrameworkElement_LayoutSlot.cs
+/// `When_Border_Applied_In_Templated_Control`: the Button's 50 px BorderThickness, applied by
+/// its Fluent template, puts the content Border at (50, 50) in the window.
+#[test]
+fn when_border_applied_in_templated_control() {
+    let (sut, button) = bordered_button_with_border_content();
+    assert_eq!(window_origin(button, &sut), (50.0, 50.0));
+}
+
+/// Ported from uno@2644c82a6f Given_FrameworkElement_LayoutSlot.cs
+/// `When_Border_Applied_In_Templated_Control_And_Page`: the same Button as the content of a Page
+/// with a pink 50 px BorderThickness. A Page (UserControl) has no template that applies its
+/// border, so the content Border is still at (50, 50).
+#[test]
+fn when_border_applied_in_templated_control_and_page() {
+    use uno_meta::tables::{PROP_CONTROL_BORDERBRUSH, PROP_CONTROL_BORDERTHICKNESS};
+    let (sut, button) = bordered_button_with_border_content();
+    let page = uno_element::page::Page::create();
+    page.set_value(PropertyIndex(PROP_CONTROL_BORDERBRUSH), Value::Object(solid(Color { a: 255, r: 255, g: 192, b: 203 })))
+        .expect("BorderBrush");
+    page.set_value(
+        PropertyIndex(PROP_CONTROL_BORDERTHICKNESS),
+        Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 50.0, top: 50.0, right: 50.0, bottom: 50.0 })),
+    )
+    .expect("BorderThickness");
+    uno_element::UserControl::set_content(&page, Value::Object(button)).expect("Page.Content");
+    assert_eq!(window_origin(page, &sut), (50.0, 50.0));
 }

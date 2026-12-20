@@ -403,7 +403,15 @@ fn update_hosted_child(presenter: &DependencyObject) {
         return;
     };
     let content = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENT));
-    set_data_context(presenter, &content);
+    // Uno `ContentPresenter.OnContentChanged` (ContentPresenter.cs:737-745): a Content bound to
+    // the inherited DataContext must not become the DataContext, or the binding re-evaluates
+    // against its own value and never settles (WinUI breaks the same recursion with
+    // `m_bInOnApplyTemplate`, ContentPresenter.cpp:79-89). TemplateBindings are not Bindings.
+    if uno_binding::get_binding_expression(presenter, PropertyIndex(PROP_CONTENTPRESENTER_CONTENT))
+        .is_none_or(|expression| expression.is_explicitly_sourced())
+    {
+        set_data_context(presenter, &content);
+    }
     let template = select_content_template(presenter, &content);
     let unchanged = presenter
         .class_data::<ContentPresenterData, _>(|data| {

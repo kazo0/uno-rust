@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:v2:Button exists (08-02); the SUT sits in a Button whose BorderThickness applies through its Fluent template Border, asserted through LayoutInformation.GetLayoutSlot on a bordered Page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Border_Applied_In_Templated_Control"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); the SUT sits in a Button whose BorderThickness applies through its Fluent template Border, asserted through LayoutInformation.GetLayoutSlot on a bordered Page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Border_Applied_In_Templated_Control_And_Page"
     },
     {

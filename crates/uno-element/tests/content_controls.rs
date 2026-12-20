@@ -587,14 +587,31 @@ fn data_context(element: &DependencyObject) -> Value {
     element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT))
 }
 
-/// Five of the six elements of `When_ContentPresenter_ContentBindingNonPath`'s page: `{Binding}`
-/// content on presenters directly, in a ContentControl's DataTemplate and in a Button's
-/// explicit ControlTemplate, asserted against the WinAppSdk reference tree recorded in the
-/// upstream test (the implicit text of a host object is its type name here; the projection
-/// supplies `ToString`). The sixth element, a ControlTemplate presenter with
-/// `Content="{Binding Text}"`, keeps the row awaiting (see its inventory disposition).
+/// `<ContentPresenter Content="{Binding Text}"/>` (the Button ControlTemplate body of
+/// `Button_ControlTemplate_CPContentBindingPath`).
+fn text_path_presenter(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let presenter = ContentPresenter::create();
+    bind(&presenter, PROP_CONTENTPRESENTER_CONTENT, Some("Text"));
+    presenter
+}
+
+thread_local! {
+    static DATA_CONTEXT_SETS: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn count_data_context(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+    DATA_CONTEXT_SETS.with(|count| count.set(count.get() + 1));
+}
+
+/// `When_ContentPresenter_ContentBindingNonPath`: `{Binding}` content on presenters directly, in
+/// a ContentControl's DataTemplate and in a Button's explicit ControlTemplate, and a
+/// ControlTemplate presenter with `Content="{Binding Text}"`, asserted against the upstream
+/// expected tree (the implicit text of a host object is its type name here; the projection
+/// supplies `ToString`). The `{Binding Text}` presenter keeps the inherited DataContext (Uno
+/// `ContentPresenter.OnContentChanged` does not push a DataContext-sourced binding's value into
+/// DataContext), so its binding settles: a further layout pass sets no DataContext.
 #[test]
-fn content_binding_elements_without_path_match_the_winappsdk_tree() {
+fn when_content_presenter_content_binding_non_path() {
     let page = Page::create();
     let panel = StackPanel::create();
     let test_data = Model::value(&[("Text", text("lalala~"))]);
@@ -617,11 +634,16 @@ fn content_binding_elements_without_path_match_the_winappsdk_tree() {
     let control_template =
         ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(bound_presenter));
     set(&button, PROP_CONTROL_TEMPLATE, Value::Object(control_template));
-    for child in [&cp_binding, &cp_some_path, &cc_raw, &cc_bound, &button] {
+    let button_path = Button::create();
+    bind(&button_path, PROP_CONTENTCONTROL_CONTENT, None);
+    let path_template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(text_path_presenter));
+    set(&button_path, PROP_CONTROL_TEMPLATE, Value::Object(path_template));
+    for child in [&cp_binding, &cp_some_path, &cc_raw, &cc_bound, &button, &button_path] {
         append(&panel, child);
     }
     UserControl::set_content(&page, Value::Object(panel.clone())).expect("Page.Content");
-    let _root = load(&page);
+    let root = load(&page);
 
     // ContentPresenter#CP_Content_Binding: DC=TestData, Content=TestData, an implicit TextBlock.
     assert!(data_context(&cp_binding) == test_data);
@@ -653,6 +675,31 @@ fn content_binding_elements_without_path_match_the_winappsdk_tree() {
     assert!(data_context(&presenter) == test_data);
     assert!(ContentPresenter::content(&presenter) == test_data);
     assert!(ContentPresenter::has_generated_text_block(&presenter));
+    // Button#Button_ControlTemplate_CPContentBindingPath (DC=TestData, Content=TestData) >
+    // ContentPresenter (DC=TestData, Content='lalala~') > TextBlock (DC=TestData, 'lalala~').
+    assert!(data_context(&button_path) == test_data);
+    assert!(ContentControl::content(&button_path) == test_data);
+    let presenter = Control::template_root(&button_path).expect("ControlTemplate root");
+    assert!(data_context(&presenter) == test_data);
+    assert!(ContentPresenter::content(&presenter) == text("lalala~"));
+    let text_block = hosted(&presenter).expect("implicit TextBlock");
+    assert!(ContentPresenter::has_generated_text_block(&presenter));
+    assert!(data_context(&text_block) == test_data);
+    assert_eq!(text_of(&text_block), "lalala~");
+
+    // The binding has settled: another layout pass sets no DataContext on the presenter.
+    let data_context_property = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    let token = presenter.register_property_changed_callback(
+        data_context_property,
+        count_data_context,
+        std::ptr::null_mut(),
+    );
+    UIElement::invalidate_measure(&presenter);
+    root.layout().expect("layout");
+    root.layout().expect("layout");
+    presenter.unregister_property_changed_callback(data_context_property, token);
+    assert_eq!(DATA_CONTEXT_SETS.with(Cell::get), 0);
+    assert!(ContentPresenter::content(&presenter) == text("lalala~"));
 }
 
 // Given_UserControl.cs (runtime)
