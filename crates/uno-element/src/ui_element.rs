@@ -330,6 +330,44 @@ pub(crate) fn is_collapsed(element: &DependencyObject) -> bool {
     )
 }
 
+/// `OnProcessKeyboardAccelerators(args)`: called with the accelerator key before the public
+/// `ProcessKeyboardAccelerators` event; setting `Handled` stops accelerator processing and skips
+/// the event.
+pub type OnProcessKeyboardAcceleratorsFn =
+    fn(element: &Strong<DependencyObject>, args: &mut ProcessKeyboardAcceleratorEventArgs);
+
+/// The `UIElement` overridables a subclass replaces, on the subclass's `overrides` slot. A `None`
+/// slot inherits the base behaviour; an override that wants it calls the matching `*_base`
+/// entry point (C#'s `base.OnProcessKeyboardAccelerators(args)`).
+pub struct UIElementOverrides {
+    /// `OnProcessKeyboardAccelerators` (`UIElement::OnProcessKeyboardAcceleratorsImpl`,
+    /// UIElement_Partial.cpp:1593); the base is [`UIElement::on_process_keyboard_accelerators_base`].
+    pub on_process_keyboard_accelerators: Option<OnProcessKeyboardAcceleratorsFn>,
+}
+
+impl UIElementOverrides {
+    /// A table that overrides nothing.
+    pub const NONE: UIElementOverrides = UIElementOverrides {
+        on_process_keyboard_accelerators: None,
+    };
+}
+
+/// `UIElementGenerated::OnProcessKeyboardAcceleratorsProtected`: the most derived
+/// `OnProcessKeyboardAccelerators` override, else the base implementation.
+pub(crate) fn on_process_keyboard_accelerators_protected(
+    element: &Strong<DependencyObject>,
+    args: &mut ProcessKeyboardAcceleratorEventArgs,
+) {
+    match element
+        .class()
+        .overrides_chain::<UIElementOverrides>()
+        .find_map(|table| table.on_process_keyboard_accelerators)
+    {
+        Some(on_process_keyboard_accelerators) => on_process_keyboard_accelerators(element, args),
+        None => UIElement::on_process_keyboard_accelerators_base(element, args),
+    }
+}
+
 /// Entry points for `Microsoft.UI.Xaml.UIElement`; instances are `Strong<DependencyObject>`
 /// like every other object.
 pub struct UIElement;
@@ -932,6 +970,29 @@ impl UIElement {
             Value::Object(collection.clone()),
         );
         collection
+    }
+
+    /// `UIElement::OnProcessKeyboardAcceleratorsImpl` (UIElement_Partial.cpp:1593-1615), the
+    /// base `OnProcessKeyboardAccelerators`: `TryInvokeKeyboardAccelerator` on the
+    /// `ContextFlyout`, then, while unhandled and the element is a `Button`,
+    /// `Button::OnProcessKeyboardAcceleratorsImplLocal` (the `Button.Flyout`).
+    pub fn on_process_keyboard_accelerators_base(
+        element: &Strong<DependencyObject>,
+        args: &mut ProcessKeyboardAcceleratorEventArgs,
+    ) {
+        if let Value::Object(flyout) =
+            element.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_CONTEXTFLYOUT))
+        {
+            crate::flyout_base::try_invoke_keyboard_accelerator(&flyout, args);
+            if args.handled() {
+                return;
+            }
+        }
+        // If event is not yet handled and current element is Button then TryInvoke on Flyout if
+        // it exists.
+        if is_assignable_from(TypeIndex(uno_meta::tables::TYPE_BUTTON), element.type_index()) {
+            crate::button::on_process_keyboard_accelerators_impl_local(element, args);
+        }
     }
 
     /// `UIElement.TryInvokeKeyboardAccelerator(args)` (`UIElement_Partial.cpp:1617`): searches

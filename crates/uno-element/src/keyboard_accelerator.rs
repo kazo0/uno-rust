@@ -221,8 +221,8 @@ impl KeyboardAccelerator {
 /// `KeyboardAccelerator_Partial.cpp RaiseKeyboardAcceleratorInvoked`: raises `Invoked` with the
 /// owner `element` and the accelerator, and returns whether the handler marked it handled. An
 /// unhandled `Invoked` falls through to the parent element's automation action
-/// (`KeyboardAutomationInvoker::InvokeAutomationAction`, e.g. `Button.Click`); no automation peer
-/// exists in this phase, so that step contributes nothing until the control phase.
+/// (`KeyboardAutomationInvoker::InvokeAutomationAction`, e.g. `Button.Click`), which
+/// `keyboard_accelerator_utility::raise_keyboard_accelerator_invoked` runs (08-37).
 pub(crate) fn raise_keyboard_accelerator_invoked(
     accelerator: &Strong<DependencyObject>,
     element: &Strong<DependencyObject>,

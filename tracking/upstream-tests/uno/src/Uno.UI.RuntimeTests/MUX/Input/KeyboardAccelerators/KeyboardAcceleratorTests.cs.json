@@ -21,7 +21,7 @@
       "name": "ValidateEqualsKeyCanBeAKeyboardAccelerator"
     },
     {
-      "disposition": "awaiting:v2:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateHandlingKeyboardAcceleratorsCanPreventAutomationAction"
     },
     {
@@ -37,7 +37,7 @@
       "name": "ValidateKeyboardAcceleratorBehaviorWithNoModifiers"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the accelerator-invokes-automation-action path; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateKeyboardAcceleratorEventInvoked"
     },
     {
@@ -81,7 +81,7 @@
       "name": "ValidateKeyboardAcceleratorsCanBeScoped"
     },
     {
-      "disposition": "awaiting:v2:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction"
     },
     {
@@ -101,15 +101,15 @@
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrdering"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrderingWhenHandlingArgs"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ValidateOrderOfAcceleratorOperations"
     },
     {
@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "awaiting:v2:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
@@ -169,15 +169,15 @@
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
-      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {

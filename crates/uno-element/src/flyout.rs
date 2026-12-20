@@ -18,6 +18,11 @@
 //! `ControlTemplate` is involved (D-11): the presenter hosts `Content` directly. Content set
 //! after the presenter exists is forwarded to it; changing `FlyoutPresenterStyle` updates the
 //! presenter's `Style`.
+//!
+//! Keyboard accelerators: `CFlyout::EnterImpl` (core Flyout.cpp:9-30) dead-enters the content so
+//! its accelerators join the content root's live list ([`keyboard_accelerator_content`], walked by
+//! `keyboard_accelerator_utility`), and `Flyout::OnProcessKeyboardAcceleratorsImpl`
+//! (Flyout_partial.cpp:102-112) forwards `TryInvokeKeyboardAccelerator` to the content.
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -97,6 +102,29 @@ pub(crate) fn apply_presenter_style(presenter: &Strong<DependencyObject>, style:
             let _ = presenter.clear_value(PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE));
         }
         _ => {}
+    }
+}
+
+/// `CFlyout::EnterImpl` (core Flyout.cpp:9-30): the `Content` a flyout's Enter dead-enters for
+/// keyboard accelerator registration, when `object` is a `Flyout` whose content is a UIElement.
+pub(crate) fn keyboard_accelerator_content(object: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    if !uno_meta::metadata_api::is_assignable_from(TypeIndex(TYPE_FLYOUT), object.type_index()) {
+        return None;
+    }
+    match object.get_value(PropertyIndex(PROP_FLYOUT_CONTENT)) {
+        Value::Object(content) if is_ui_element(&content) => Some(content),
+        _ => None,
+    }
+}
+
+/// `Flyout::OnProcessKeyboardAcceleratorsImpl` (Flyout_partial.cpp:102-112): searches the
+/// content's subtree (`UIElement.TryInvokeKeyboardAccelerator`).
+pub(crate) fn on_process_keyboard_accelerators(
+    flyout: &DependencyObject,
+    args: &mut crate::keyboard_accelerator::ProcessKeyboardAcceleratorEventArgs,
+) {
+    if let Some(content) = keyboard_accelerator_content(flyout) {
+        crate::keyboard_accelerator_utility::try_invoke_keyboard_accelerator(&content, args);
     }
 }
 

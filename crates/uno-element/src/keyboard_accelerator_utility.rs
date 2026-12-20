@@ -17,7 +17,14 @@
 //! depth-first with locally scoped accelerators skipped (`IsAcceleratorLocallyScoped`).
 //!
 //! The live tree is walked from the root visual in pre-order, the same order WinUI registers
-//! live collections (`KeyboardAcceleratorCollection.Enter`).
+//! live collections (`KeyboardAcceleratorCollection.Enter`). WinUI's Enter also walks object-valued
+//! properties, and `CFlyout::EnterImpl` / `CMenuFlyout::EnterImpl` / `CMenuFlyoutSubItem::EnterImpl`
+//! (core `Flyout.cpp`, `MenuFlyout.cpp`, `MenuFlyoutSubItem.cpp`) give a flyout's content or items
+//! a "dead enter" (`fIsForKeyboardAccelerator`, not live) that registers their accelerators too;
+//! the walk follows `UIElement.ContextFlyout`, `Button.Flyout` and `FlyoutBase.AttachedFlyout` the
+//! same way. A dead-entered collection's visibility is checked on its first live ancestor
+//! (`ProcessAllLiveAccelerators` walks `GetParentInternal` to the first `IsActive` parent), which
+//! for content of a closed flyout is the element holding the flyout.
 //!
 //! Every candidate list is snapshotted before an `Invoked` or `ProcessKeyboardAccelerators`
 //! handler runs (T-05-41): a handler may remove or add accelerators without a borrow panic or an
@@ -25,15 +32,18 @@
 //! leaves `Handled` false (`ProcessAllLiveAccelerators`: "We found an accelerator to try
 //! invoking - even if it wasn't handled, we don't need to look any further").
 
+use std::collections::HashSet;
+
 use uno_base::Strong;
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_UIELEMENT_KEYBOARDACCELERATORS,
+    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_BUTTON_FLYOUT, PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_UIELEMENT_KEYBOARDACCELERATORS, TYPE_BUTTON,
 };
 use uno_props::events::EventIndex;
 use uno_props::{DependencyObject, RoutedEventArgs, Value};
 
-use crate::content_root::{ContentRoot, root_state_for_element};
+use crate::content_root::{ContentRoot, most_recent_root_state, root_state_for_element};
 use crate::event_manager::raise_direct_event;
 use crate::focus_properties::{are_all_ancestors_visible, is_enabled, is_visible};
 use crate::keyboard::{
@@ -42,7 +52,6 @@ use crate::keyboard::{
 };
 use crate::keyboard_accelerator::{
     KeyboardAccelerator, KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs,
-    raise_keyboard_accelerator_invoked,
 };
 use crate::live_tree::{children_of, is_live};
 use crate::ui_element::is_ui_element;
@@ -202,12 +211,26 @@ fn is_accelerator_locally_scoped(
     true
 }
 
+/// `RaiseKeyboardAcceleratorInvoked` (KeyboardAcceleratorUtility.cpp:69-89): raises the
+/// accelerator's `Invoked`; when no handler marks it handled, the default action runs on the
+/// accelerator's parent element (`KeyboardAutomationInvoker::InvokeAutomationAction`, e.g. a
+/// Button's Click, a ToggleButton's toggle). Returns whether either handled the key.
+fn raise_keyboard_accelerator_invoked(
+    accelerator: &Strong<DependencyObject>,
+    accelerator_parent_element: &Strong<DependencyObject>,
+) -> bool {
+    crate::keyboard_accelerator::raise_keyboard_accelerator_invoked(
+        accelerator,
+        accelerator_parent_element,
+    ) || crate::keyboard_automation_invoker::invoke_automation_action(accelerator_parent_element)
+}
+
 /// `ProcessAllLiveAccelerators`: walks the live accelerator collections in order; the first
 /// enabled, visible match that the policy accepts is invoked. Returns whether it was handled.
 fn process_all_live_accelerators(
     original_key: u32,
     key_modifiers: u32,
-    all_live_accelerators: &[Strong<DependencyObject>],
+    all_live_accelerators: &[LiveAcceleratorCollection],
     owner: Option<&Strong<DependencyObject>>,
     policy_fn: KeyboardAcceleratorPolicyFn,
     focused_element: Option<&Strong<DependencyObject>>,
@@ -216,22 +239,29 @@ fn process_all_live_accelerators(
     // Snapshot every candidate before raising any event (T-05-41): an `Invoked` handler may
     // mutate a collection. Dead collections need no cleanup here: every collection in the list
     // was collected from a live tree and stays alive in the snapshot.
-    let candidates: Vec<(Strong<DependencyObject>, Vec<Strong<DependencyObject>>)> =
-        all_live_accelerators
-            .iter()
-            .filter_map(|collection| {
-                let parent = collection.parent()?;
-                Some((parent, KeyboardAcceleratorCollection::items(collection)))
-            })
-            .collect();
-    for (accelerator_parent, accelerators) in candidates {
+    let candidates: Vec<(
+        Strong<DependencyObject>,
+        Strong<DependencyObject>,
+        Vec<Strong<DependencyObject>>,
+    )> = all_live_accelerators
+        .iter()
+        .filter_map(|live| {
+            let parent = live.collection.parent()?;
+            Some((
+                parent,
+                live.visibility_owner.clone(),
+                KeyboardAcceleratorCollection::items(&live.collection),
+            ))
+        })
+        .collect();
+    for (accelerator_parent, visibility_owner, accelerators) in candidates {
         for accelerator in accelerators {
             if policy_fn(&accelerator, owner)
                 && should_raise_accelerator_event(
                     original_key,
                     key_modifiers,
                     &accelerator,
-                    &accelerator_parent,
+                    &visibility_owner,
                 )
             {
                 // If the parent is disabled search for the next accelerator with enabled parent.
@@ -254,23 +284,121 @@ fn process_all_live_accelerators(
     false
 }
 
+/// One entry of the content root's live accelerator list (`KACollectionAndRefCountPair`).
+#[derive(Clone)]
+pub(crate) struct LiveAcceleratorCollection {
+    collection: Strong<DependencyObject>,
+    /// The element `ShouldRaiseAcceleratorEvent` checks for visibility: the collection's first
+    /// live ancestor, or, for a dead-entered collection whose parent chain does not reach the
+    /// live tree (content of a closed flyout), the live element holding the flyout.
+    visibility_owner: Strong<DependencyObject>,
+}
+
+/// The flyouts an element's Enter reaches through its object-valued properties:
+/// `UIElement.ContextFlyout`, `Button.Flyout` and the attached `FlyoutBase.AttachedFlyout`.
+// ponytail: WinUI enters every object-valued property; only these three can hold a flyout in
+// this port. Walk the element's effective values if another flyout-valued property arrives.
+fn flyouts_of(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let mut flyouts = Vec::new();
+    if let Value::Object(flyout) = element.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)) {
+        flyouts.push(flyout);
+    }
+    if is_assignable_from(TypeIndex(TYPE_BUTTON), element.type_index())
+        && let Value::Object(flyout) = element.get_value(PropertyIndex(PROP_BUTTON_FLYOUT))
+    {
+        flyouts.push(flyout);
+    }
+    if let Some(flyout) = crate::flyout_base::get_attached_flyout(element) {
+        flyouts.push(flyout);
+    }
+    flyouts
+}
+
+/// The elements a dead enter reaches from `object` besides its visual children: a flyout's
+/// content (`CFlyout::EnterImpl`) or menu items (`CMenuFlyout::EnterImpl`), and a
+/// `MenuFlyoutSubItem`'s items (`CMenuFlyoutSubItem::EnterImpl`).
+fn dead_enter_targets(object: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    if crate::menu_flyout_sub_item::MenuFlyoutSubItem::is_menu_flyout_sub_item(object) {
+        return crate::menu_flyout::keyboard_accelerator_flyout_items(
+            &crate::menu_flyout_sub_item::MenuFlyoutSubItem::items(object),
+        );
+    }
+    if crate::menu_flyout::MenuFlyout::is_menu_flyout(object) {
+        return crate::menu_flyout::keyboard_accelerator_flyout_items(
+            &crate::menu_flyout::MenuFlyout::items(object),
+        );
+    }
+    crate::flyout::keyboard_accelerator_content(object)
+        .into_iter()
+        .collect()
+}
+
+fn address(object: &DependencyObject) -> usize {
+    object as *const DependencyObject as usize
+}
+
+/// The first live element on `element`'s parent chain, `element` included.
+fn first_live_ancestor(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if is_live(&node) {
+            return Some(node);
+        }
+        current = node.parent();
+    }
+    None
+}
+
 /// The accelerator collections in the live tree rooted at `root`, in pre-order (WinUI's live
-/// collection registration order).
-fn live_accelerator_collections(root: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+/// collection registration order), with the dead-entered collections of the flyouts the live
+/// elements hold (an element's properties enter before its children, `CDependencyObject::
+/// EnterImpl` before `CUIElement::EnterImpl`'s child walk). A flyout shared by several elements
+/// or reachable from its own content registers once (T-08-50: no endless walk).
+fn live_accelerator_collections(root: &Strong<DependencyObject>) -> Vec<LiveAcceleratorCollection> {
     let mut collections = Vec::new();
-    let mut stack = vec![root.clone()];
-    while let Some(element) = stack.pop() {
-        if !is_live(&element) {
+    let mut visited = HashSet::new();
+    // (element, the live element whose property started the dead enter, if any)
+    let mut stack: Vec<(Strong<DependencyObject>, Option<Strong<DependencyObject>>)> =
+        vec![(root.clone(), None)];
+    while let Some((element, dead_enter_origin)) = stack.pop() {
+        if dead_enter_origin.is_none() && !is_live(&element) {
+            continue;
+        }
+        if !visited.insert(address(&element)) {
             continue;
         }
         if let Value::Object(collection) =
             element.get_value(PropertyIndex(PROP_UIELEMENT_KEYBOARDACCELERATORS))
             && KeyboardAcceleratorCollection::is_collection(&collection)
         {
-            collections.push(collection);
+            let visibility_owner = first_live_ancestor(&element)
+                .or_else(|| dead_enter_origin.clone())
+                .unwrap_or_else(|| element.clone());
+            collections.push(LiveAcceleratorCollection {
+                collection,
+                visibility_owner,
+            });
         }
+        let origin = dead_enter_origin.unwrap_or_else(|| element.clone());
         let children = children_of(&element);
-        stack.extend(children.into_iter().rev());
+        stack.extend(
+            children
+                .into_iter()
+                .rev()
+                .map(|child| (child, (!is_live(&element)).then(|| origin.clone()))),
+        );
+        let mut targets = dead_enter_targets(&element);
+        for flyout in flyouts_of(&element) {
+            if visited.insert(address(&flyout)) {
+                targets.extend(dead_enter_targets(&flyout));
+            }
+        }
+        stack.extend(
+            targets
+                .into_iter()
+                .rev()
+                .map(|target| (target, Some(origin.clone()))),
+        );
     }
     collections
 }
@@ -328,7 +456,7 @@ fn process_local_accelerators(
 fn process_owned_accelerators(
     original_key: u32,
     key_modifiers: u32,
-    all_live_accelerators: &[Strong<DependencyObject>],
+    all_live_accelerators: &[LiveAcceleratorCollection],
     element: &Strong<DependencyObject>,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
@@ -350,7 +478,7 @@ fn process_owned_accelerators(
 pub(crate) fn process_keyboard_accelerators(
     original_key: u32,
     key_modifiers: u32,
-    all_live_accelerators: &[Strong<DependencyObject>],
+    all_live_accelerators: &[LiveAcceleratorCollection],
     element: &Strong<DependencyObject>,
     focused_element: Option<&Strong<DependencyObject>>,
     is_call_from_try_invoke: bool,
@@ -373,23 +501,29 @@ pub(crate) fn process_keyboard_accelerators(
     }
     if is_ui_element(element) {
         // `UIElement_RaiseProcessKeyboardAccelerators`: the protected OnProcessKeyboardAccelerators
-        // virtual runs first (no subclass overrides it in this phase), then the public event.
+        // virtual runs first, then the public event.
         return raise_process_keyboard_accelerators(element, original_key, key_modifiers);
     }
     (false, false)
 }
 
-/// `UIElement_RaiseProcessKeyboardAcceleratorsStatic`: raises the element's
-/// `ProcessKeyboardAccelerators` event with `Key` and `Modifiers`. Returns
-/// `(handled, handled_should_not_impede_text_input)`.
+/// `UIElement::RaiseProcessKeyboardAcceleratorsStatic` (UIElement_Partial.cpp:1553-1591): the
+/// protected `OnProcessKeyboardAccelerators` virtual runs with `Key` and `Modifiers`, and the
+/// public `ProcessKeyboardAccelerators` event is raised with the same args only when the virtual
+/// left them unhandled. Returns `(handled, handled_should_not_impede_text_input)`.
 fn raise_process_keyboard_accelerators(
     element: &Strong<DependencyObject>,
     key: u32,
     modifiers: u32,
 ) -> (bool, bool) {
+    let mut process_args = ProcessKeyboardAcceleratorEventArgs::new(key, modifiers);
+    crate::ui_element::on_process_keyboard_accelerators_protected(element, &mut process_args);
+    if process_args.handled() {
+        return (true, process_args.handled_should_not_impede_text_input());
+    }
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(element.clone()));
-    args.set_payload(ProcessKeyboardAcceleratorEventArgs::new(key, modifiers));
+    args.set_payload(process_args);
     let routed_handled = raise_direct_event(
         element,
         EventIndex(EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS),
@@ -408,7 +542,7 @@ fn raise_process_keyboard_accelerators(
 /// The live accelerator collections of the content root that owns `root`.
 pub(crate) fn live_accelerator_collections_for_root(
     root: &ContentRoot,
-) -> Vec<Strong<DependencyObject>> {
+) -> Vec<LiveAcceleratorCollection> {
     match root.root_visual() {
         Some(root_visual) => live_accelerator_collections(&root_visual),
         None => Vec::new(),
@@ -428,7 +562,10 @@ pub fn try_invoke_keyboard_accelerator(
     {
         return;
     }
-    let (focused, all_live_accelerators) = match root_state_for_element(element) {
+    // `VisualTree::GetFocusManagerForElement` / `GetContentRootForElement`: an element outside
+    // every live tree (the content of a closed flyout) resolves through the main content root.
+    let state = root_state_for_element(element).or_else(most_recent_root_state);
+    let (focused, all_live_accelerators) = match state {
         Some(state) => (
             state.focus_state().borrow().focused_element(),
             state
@@ -458,7 +595,7 @@ pub fn try_invoke_keyboard_accelerator(
 fn try_invoke_in_subtree(
     focused_element: Option<&Strong<DependencyObject>>,
     element: &Strong<DependencyObject>,
-    all_live_accelerators: &[Strong<DependencyObject>],
+    all_live_accelerators: &[LiveAcceleratorCollection],
     key: u32,
     modifiers: u32,
     handled: &mut bool,
