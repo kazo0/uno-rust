@@ -10,7 +10,7 @@
     },
     {
       "name": "When_NB_Fluent_And_Theme_Changed",
-      "disposition": "awaiting:v2:asserts Dark-theme Fluent text colours inside the NumberBox InputBox; a TextBox template part does not re-resolve its ThemeResources under a Dark RequestedTheme ancestor yet (a plain Fluent TextBox placeholder stays #9E000000); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     }
   ]
 }

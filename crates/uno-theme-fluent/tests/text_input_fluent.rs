@@ -217,3 +217,59 @@ fn auto_suggest_box_query_button_shows_the_query_icon() {
     let ink = frame.darkest(bounds(&button));
     assert!(ink < 160, "the Find glyph is drawn in the query button: darkest {ink}");
 }
+
+// ---- Given_NumberBox ---------------------------------------------------------------------------
+
+fn find_named_descendant(root: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {
+    for index in 0..uno_element::VisualTreeHelper::get_children_count(root) as i32 {
+        let child = uno_element::VisualTreeHelper::get_child(root, index)?;
+        if matches!(
+            child.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_NAME)),
+            Value::Str(ref found) if &**found == name
+        ) {
+            return Some(child);
+        }
+        if let Some(found) = find_named_descendant(&child, name) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn foreground_color(element: &DependencyObject) -> Option<Color> {
+    match element.get_value(PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_FOREGROUND)) {
+        Value::Object(brush) => SolidColorBrush::color(&brush),
+        _ => None,
+    }
+}
+
+/// Ported from uno@2644c82a6f Given_NumberBox.cs `When_NB_Fluent_And_Theme_Changed`: the NumberBox
+/// InputBox's `PlaceholderTextContentPresenter` takes `TextControlPlaceholderForeground` of the
+/// current theme: #9E000000 in Light, #C5FFFFFF once the harness root (`ThemeHelper.UseDarkTheme`
+/// sets `RequestedTheme = Dark` on it) switches to Dark, and #9E000000 again after.
+#[test]
+fn when_nb_fluent_and_theme_changed() {
+    use uno_meta::tables::{PROP_BORDER_CHILD, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_NUMBERBOX_PLACEHOLDERTEXT};
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    let harness = uno_element::Border::create();
+    let number_box = uno_element::text_editing::number_box::NumberBox::create();
+    set(&number_box, PROP_NUMBERBOX_PLACEHOLDERTEXT, Value::Str("Enter...".into()));
+    set(&harness, PROP_BORDER_CHILD, Value::Object(number_box.clone()));
+    host.set_content(harness.clone()).expect("content");
+    host.run_until_idle().expect("settles");
+
+    let placeholder = find_named_descendant(&number_box, "PlaceholderTextContentPresenter")
+        .expect("PlaceholderTextContentPresenter");
+    let light = Some(Color { a: 0x9E, r: 0, g: 0, b: 0 });
+    let dark = Some(Color { a: 0xC5, r: 0xFF, g: 0xFF, b: 0xFF });
+    assert_eq!(foreground_color(&placeholder), light);
+
+    set(&harness, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, Value::Enum(2));
+    host.run_until_idle().expect("settles");
+    assert_eq!(foreground_color(&placeholder), dark);
+
+    set(&harness, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, Value::Enum(0));
+    host.run_until_idle().expect("settles");
+    assert_eq!(foreground_color(&placeholder), light);
+}
