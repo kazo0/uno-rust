@@ -118,3 +118,17 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `UNO_INPUT_FLAG_LEFT_BUTTON` only for the mouse, so a headless touch contact reports
   `IsLeftButtonPressed = false` and a `Thumb` (ToggleSwitch, Slider) ignores it; WinUI and the
   Win32 host report a touch contact as the first button. [uno-host-headless input.rs]
+
+## Found by 08-36 (theme walk, A11Y-02)
+
+- Closed: checked/indeterminate CheckBoxes lost their state on a theme walk (08-19), the
+  HighContrast `NavigationViewDefaultPaneBackground` stuck after HighContrast -> Light/Dark
+  (08-19), and the live HighContrast invisible text (08-21). See
+  `tracking/deviations/08-36-theme-walk.md`.
+- **Correction to the 08-20 "High contrast page background" note**: the Uno HighContrast
+  references do not paint the page/ScrollViewer background (their empty page area is
+  transparent). Their opaque `SystemColorWindowColor` pixels are **TextBlock backplates**, one
+  rectangle behind each text run (`CTextBlock::RenderBackplateIfRequired`,
+  winui@14364e6c src/dxaml/xcp/core/text/TextBlock/TextBlock.cpp:3866). The Rust TextBlock draws
+  no backplate, which is most of the remaining HighContrast golden difference. [08-38..08-49
+  HighContrast page plans / TextBlock backplate port]

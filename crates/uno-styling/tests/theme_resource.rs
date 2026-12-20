@@ -510,3 +510,40 @@ fn debug_settings_binding_tracing_default_true() {
     remove_handler_record(&settings, token);
     assert!(!has_handler(&settings, DebugSettings::BINDING_FAILED));
 }
+
+/// 08-36 (A11Y-02): an implicit style's `{ThemeResource}` setter (Style level) over the built-in
+/// style's setter for the same property (BuiltInStyle level, the Fluent `RadioButtonForeground`
+/// pair) are both live: a theme flip re-resolves the effective Style-level value, not only the
+/// reference written last, and unapplying one level keeps the other level's reference.
+#[test]
+fn style_and_built_in_style_theme_resources_both_reresolve() {
+    framework_theming::install_system_settings(provider(Theme::Light, false, Vec::new()));
+    let page = new_panel("Page");
+    let dictionary = ResourceDictionary::create();
+    for (name, implicit, built_in) in [("Light", LIGHT_BLUE, PINK), ("Dark", DARK_BLUE, PEACH_PUFF)] {
+        let theme_dictionary = ResourceDictionary::create();
+        ResourceDictionary::insert(&theme_dictionary, "ImplicitTag".into(), color_value(implicit));
+        ResourceDictionary::insert(&theme_dictionary, "BuiltInTag".into(), color_value(built_in));
+        ResourceDictionary::add_theme_dictionary(&dictionary, name, theme_dictionary).unwrap();
+    }
+    attach_resources(&page, &dictionary);
+    register_theme_root(&page);
+    framework_theming::notify_system_settings_changed();
+    let tag = PropertyIndex(PROP_FRAMEWORKELEMENT_TAG);
+    // The implicit style applies first, the built-in style's reference is written last.
+    assert!(set_theme_resource(&page, tag, "ImplicitTag", BaseSource::Style));
+    assert!(set_theme_resource(&page, tag, "BuiltInTag", BaseSource::BuiltInStyle));
+    assert_eq!(page.get_value(tag), color_value(LIGHT_BLUE), "Style wins over BuiltInStyle");
+
+    framework_theming::install_system_settings(provider(Theme::Dark, false, Vec::new()));
+    framework_theming::notify_system_settings_changed();
+    assert_eq!(page.get_value(tag), color_value(DARK_BLUE), "the Style-level value re-resolves");
+
+    // Unapplying the implicit style leaves the built-in style's live reference.
+    page.clear_value_with_source(tag, BaseSource::Style).unwrap();
+    assert!(uno_styling::clear_theme_resource_at(&page, tag, BaseSource::Style));
+    assert_eq!(page.get_value(tag), color_value(PEACH_PUFF));
+    framework_theming::install_system_settings(provider(Theme::Light, false, Vec::new()));
+    framework_theming::notify_system_settings_changed();
+    assert_eq!(page.get_value(tag), color_value(PINK), "the BuiltInStyle reference is still live");
+}

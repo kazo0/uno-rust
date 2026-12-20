@@ -36,7 +36,7 @@ platform bridges (Win32 UIA, ARIA, AT-SPI, NSAccessibility) stay v2 **A11Y-03**;
 
 | Gap | Where | Owner |
 |-----|-------|-------|
-| Live HighContrast switch: TextBlock text keeps the Light default text brush and draws black on the black HighContrast window colour, on every page | all pages, HighContrast | theme re-resolution of the default text brush (`CCoreServices::GetDefaultTextBrush` refreeze, framework.cpp:3433); same root as the `Given_ThemeResource.When_Theme_Changed_ContentControl` row |
+| ~~Live HighContrast switch: TextBlock text keeps the Light default text brush and draws black on the black HighContrast window colour, on every page~~ **Closed by 08-36** (default text brush refreeze, theme walk into control templates, visual-state re-application, generic.xaml system brushes; see 08-36-theme-walk.md) | all pages, HighContrast | 08-36 |
 | Icon glyphs (Segoe Fluent Icons code points) draw nothing and measure wider than their slot headlessly | TextInput, Dropdowns, CommandsLayout, NavigationView, TabView | the headless committed font set has no symbol font; the Win32 host uses the system font |
 | InfoBar title/message and CommandBar AppBarButton labels are not drawn | CommandsLayout, Light/Dark | 08-19 deferred-items (Fluent rendering gaps) |
 | GridView items "Three"/"Four" are clipped | Lists, 100% and 150% | 08-19 deferred-items (GridView items render clipped) |

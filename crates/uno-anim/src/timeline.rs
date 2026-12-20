@@ -193,6 +193,9 @@ pub(crate) struct TimelineState {
     pub key_frames: Vec<Strong<DependencyObject>>,
     pub storyboard: StoryboardState,
     pub animation: AnimationState,
+    /// `m_hasPendingThemeChange`: a theme walk changed an animation under this timeline, so the
+    /// next tick computes its children even while filling (Timeline.cpp:654-700).
+    pub pending_theme_change: bool,
 }
 
 impl TimelineState {
@@ -215,6 +218,7 @@ impl TimelineState {
             key_frames: Vec::new(),
             storyboard: StoryboardState::default(),
             animation: AnimationState::default(),
+            pending_theme_change: false,
         }
     }
 }
@@ -481,6 +485,28 @@ pub(crate) fn compute_state(timeline: &Strong<DependencyObject>, parent: &Comput
     match kind(timeline) {
         TimelineKind::Storyboard => storyboard::compute_state_impl(timeline, parent, &mut mine),
         _ => compute_state_impl(timeline, parent, &mut mine),
+    }
+    // `CTimeline::ComputeState` ends with `m_hasPendingThemeChange = FALSE` (Timeline.cpp:178).
+    with_state(timeline, |s| s.pending_theme_change = false);
+}
+
+/// Whether a theme change is waiting for this timeline's next tick (`HasPendingThemeChange`).
+pub(crate) fn has_pending_theme_change(timeline: &DependencyObject) -> bool {
+    with_state(timeline, |s| s.pending_theme_change)
+}
+
+/// `CTimeline::RequestTickForPendingThemeChange` (Timeline.cpp:654-700): marks the timing path
+/// up to the top-level timeline, enrolls the top-level timeline in the time manager (a filling
+/// storyboard has left it) and requests an immediate frame, so the next tick re-writes the
+/// animations' values with their re-resolved theme values.
+pub(crate) fn request_tick_for_pending_theme_change(timeline: &Strong<DependencyObject>) {
+    with_state(timeline, |s| s.pending_theme_change = true);
+    match timing_parent(timeline) {
+        Some(parent) => request_tick_for_pending_theme_change(&parent),
+        None => {
+            crate::time_manager::add_timeline(timeline);
+            crate::time_manager::request_additional_frame(0.0);
+        }
     }
 }
 

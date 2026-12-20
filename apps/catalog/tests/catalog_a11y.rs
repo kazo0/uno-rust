@@ -341,10 +341,6 @@ struct KnownGap {
     reason: &'static str,
 }
 
-fn any_text(_: &str) -> bool {
-    true
-}
-
 const INVISIBLE_GAPS: &[KnownGap] = &[
     KnownGap {
         page: Some("CommandsLayout"),
@@ -353,12 +349,6 @@ const INVISIBLE_GAPS: &[KnownGap] = &[
         // (Add U+E710, Edit U+E70F, Favorite U+E734) and the More button's ellipsis (U+E712).
         text: |t| matches!(t, "Add" | "Edit" | "Favorite" | "\u{E710}" | "\u{E70F}" | "\u{E734}" | "\u{E712}"),
         reason: "CommandBar AppBarButton labels and icons not drawn (08-19 deferred-items)",
-    },
-    KnownGap {
-        page: None,
-        mode: Some("highcontrast"),
-        text: any_text,
-        reason: "live HighContrast switch: TextBlock text keeps the Light default text brush and draws black on the black HighContrast window colour (08-21 deviation)",
     },
 ];
 

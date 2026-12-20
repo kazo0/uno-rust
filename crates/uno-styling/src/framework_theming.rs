@@ -230,7 +230,29 @@ pub fn notify_system_settings_changed() {
     // high-contrast flip keeps the base theme, and must still re-resolve every reference.
     let theme = effective_base_theme();
     for root in live_theme_roots() {
+        notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed_force_refresh(&root, theme);
+    }
+}
+
+/// `CFrameworkElement::NotifyThemeChangedForInheritedProperties(theme, true)`
+/// (framework.cpp:3386-3452), the freeze branch: resolves `DefaultTextForegroundThemeBrush` for
+/// `theme` (and the current high-contrast state) from `element` and freezes it as the
+/// `Foreground` that `element` and its subtree inherit, so every text element without its own
+/// Foreground re-inherits the new theme's default text brush. `CCoreServices::NotifyThemeChange`
+/// runs it on the visual root before the theme walk (xcpcore.cpp:7763-7774), and
+/// `CFrameworkElement::NotifyThemeChangedCore` on every element with a `RequestedTheme`
+/// (framework.cpp:3299-3308). An element with its own Foreground keeps it; a missing resource
+/// freezes nothing.
+pub fn notify_theme_changed_for_inherited_properties(element: &DependencyObject, theme: Theme) {
+    let brush = crate::resource_resolver::lookup(
+        element,
+        &crate::resource_dictionary::ResourceKey::string("DefaultTextForegroundThemeBrush"),
+        theme,
+        high_contrast(),
+    );
+    if let Some(brush @ Value::Object(_)) = brush {
+        uno_props::text_formatting::freeze_foreground(element, brush);
     }
 }
 
@@ -284,6 +306,7 @@ pub fn rebuild_color_and_brush_resources() -> Vec<ColorAndBrushResourceInfo> {
 pub fn notify_theme_changed_roots() {
     let theme = effective_base_theme();
     for root in live_theme_roots() {
+        notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed(&root, theme);
     }
 }
@@ -427,6 +450,19 @@ fn from_argb(argb: u32) -> Color {
 /// without a value for the key (an empty palette) leaves the built-in default in place.
 /// `Theme::None` resolves as `Light` (Uno's default theme).
 pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) -> Option<Value> {
+    if let Some((_, dark, contrast, light)) =
+        BUILT_IN_BRUSH_ALIASES.iter().find(|(name, ..)| *name == key)
+    {
+        let target = match (high_contrast, theme) {
+            (true, _) => contrast,
+            (false, Theme::Dark) => dark,
+            (false, _) => light,
+        };
+        return built_in_system_brush(target, theme, high_contrast);
+    }
+    if key.starts_with("SystemControl") {
+        return built_in_system_brush(key, theme, high_contrast);
+    }
     let (name, dark, contrast, light) = BUILT_IN_SYSTEM_COLORS
         .iter()
         .find(|(name, ..)| *name == key)?;
@@ -440,6 +476,171 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
             })
         });
     Some(Value::Struct(StructValue::Color(color)))
+}
+
+/// The framework's built-in `SystemControl*Brush` resources the Fluent theme dictionaries refer
+/// to (winui@14364e6c `src/dxaml/xcp/dxaml/themes/generic.xaml` :7-1969 `Default`,
+/// :1970-3931 `HighContrast`, :3932- `Light`): `(key, Default (dark), HighContrast, Light)`, each
+/// a `SolidColorBrush` of a system color key and its `Opacity`. In HighContrast every one of them
+/// is a `SystemColor*Color` of the provider's palette, which is what keeps control text visible
+/// on the high-contrast window colour. Only the keys the embedded Fluent corpus refers to are
+/// listed (`SystemControlDescriptionTextForegroundBrush` is not in generic.xaml either).
+const BUILT_IN_SYSTEM_BRUSHES: [(&str, (&str, f64), (&str, f64), (&str, f64)); 62] = [
+    ("SystemControlBackgroundAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAccentColor", 1.0)),
+    ("SystemControlBackgroundAltHighBrush", ("SystemAltHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltHighColor", 1.0)),
+    ("SystemControlBackgroundAltMediumLowBrush", ("SystemAltMediumLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltMediumLowColor", 1.0)),
+    ("SystemControlBackgroundBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlBackgroundBaseLowBrush", ("SystemBaseLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemBaseLowColor", 1.0)),
+    ("SystemControlBackgroundBaseMediumBrush", ("SystemBaseMediumColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemBaseMediumColor", 1.0)),
+    ("SystemControlBackgroundBaseMediumLowBrush", ("SystemBaseMediumLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemBaseMediumLowColor", 1.0)),
+    ("SystemControlBackgroundChromeBlackHighBrush", ("SystemChromeBlackHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemChromeBlackHighColor", 1.0)),
+    ("SystemControlBackgroundChromeMediumBrush", ("SystemChromeMediumColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemChromeMediumColor", 1.0)),
+    ("SystemControlBackgroundChromeMediumLowBrush", ("SystemChromeMediumLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemChromeMediumLowColor", 1.0)),
+    ("SystemControlBackgroundChromeWhiteBrush", ("SystemChromeWhiteColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemChromeWhiteColor", 1.0)),
+    ("SystemControlBackgroundListLowBrush", ("SystemListLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemListLowColor", 1.0)),
+    ("SystemControlBackgroundListMediumBrush", ("SystemListMediumColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemListMediumColor", 1.0)),
+    ("SystemControlDisabledBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlDisabledBaseLowBrush", ("SystemBaseLowColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemBaseLowColor", 1.0)),
+    ("SystemControlDisabledBaseMediumLowBrush", ("SystemBaseMediumLowColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemBaseMediumLowColor", 1.0)),
+    ("SystemControlDisabledChromeDisabledHighBrush", ("SystemChromeDisabledHighColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemChromeDisabledHighColor", 1.0)),
+    ("SystemControlDisabledChromeDisabledLowBrush", ("SystemChromeDisabledLowColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemChromeDisabledLowColor", 1.0)),
+    ("SystemControlDisabledChromeHighBrush", ("SystemChromeHighColor", 1.0), ("SystemColorGrayTextColor", 1.0), ("SystemChromeHighColor", 1.0)),
+    ("SystemControlDisabledChromeMediumLowBrush", ("SystemChromeMediumLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemChromeMediumLowColor", 1.0)),
+    ("SystemControlDisabledTransparentBrush", ("Transparent", 1.0), ("SystemColorGrayTextColor", 1.0), ("Transparent", 1.0)),
+    ("SystemControlForegroundAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemAccentColor", 1.0)),
+    ("SystemControlForegroundAltHighBrush", ("SystemAltHighColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemAltHighColor", 1.0)),
+    ("SystemControlForegroundAltMediumHighBrush", ("SystemAltMediumHighColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemAltMediumHighColor", 1.0)),
+    ("SystemControlForegroundBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlForegroundBaseLowBrush", ("SystemBaseLowColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemBaseLowColor", 1.0)),
+    ("SystemControlForegroundBaseMediumBrush", ("SystemBaseMediumColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemBaseMediumColor", 1.0)),
+    ("SystemControlForegroundBaseMediumHighBrush", ("SystemBaseMediumHighColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemBaseMediumHighColor", 1.0)),
+    ("SystemControlForegroundBaseMediumLowBrush", ("SystemBaseMediumLowColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemBaseMediumLowColor", 1.0)),
+    ("SystemControlForegroundChromeDisabledLowBrush", ("SystemChromeDisabledLowColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemChromeDisabledLowColor", 1.0)),
+    ("SystemControlForegroundChromeHighBrush", ("SystemChromeHighColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemChromeHighColor", 1.0)),
+    ("SystemControlForegroundChromeMediumBrush", ("SystemChromeMediumColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemChromeMediumColor", 1.0)),
+    ("SystemControlForegroundChromeWhiteBrush", ("SystemChromeWhiteColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemChromeWhiteColor", 1.0)),
+    ("SystemControlForegroundListLowBrush", ("SystemListLowColor", 1.0), ("SystemColorButtonTextColor", 1.0), ("SystemListLowColor", 1.0)),
+    ("SystemControlForegroundTransparentBrush", ("Transparent", 1.0), ("SystemColorButtonTextColor", 1.0), ("Transparent", 1.0)),
+    ("SystemControlHighlightAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemAccentColor", 1.0)),
+    ("SystemControlHighlightAltAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemAccentColor", 1.0)),
+    ("SystemControlHighlightAltAltMediumHighBrush", ("SystemAltMediumHighColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemAltMediumHighColor", 1.0)),
+    ("SystemControlHighlightAltBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlHighlightAltBaseMediumBrush", ("SystemBaseMediumColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemBaseMediumColor", 1.0)),
+    ("SystemControlHighlightAltBaseMediumHighBrush", ("SystemBaseMediumHighColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemBaseMediumHighColor", 1.0)),
+    ("SystemControlHighlightAltChromeWhiteBrush", ("SystemChromeWhiteColor", 1.0), ("SystemColorHighlightTextColor", 1.0), ("SystemChromeWhiteColor", 1.0)),
+    ("SystemControlHighlightAltTransparentBrush", ("Transparent", 1.0), ("SystemColorHighlightTextColor", 1.0), ("Transparent", 1.0)),
+    ("SystemControlHighlightBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlHighlightBaseMediumBrush", ("SystemBaseMediumColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemBaseMediumColor", 1.0)),
+    ("SystemControlHighlightBaseMediumHighBrush", ("SystemBaseMediumHighColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemBaseMediumHighColor", 1.0)),
+    ("SystemControlHighlightBaseMediumLowBrush", ("SystemBaseMediumLowColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemBaseMediumLowColor", 1.0)),
+    ("SystemControlHighlightChromeAltLowBrush", ("SystemChromeAltLowColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemChromeAltLowColor", 1.0)),
+    ("SystemControlHighlightListAccentHighBrush", ("SystemAccentColor", 0.9), ("SystemColorHighlightColor", 1.0), ("SystemAccentColor", 0.7)),
+    ("SystemControlHighlightListAccentLowBrush", ("SystemAccentColor", 0.6), ("SystemColorHighlightColor", 1.0), ("SystemAccentColor", 0.4)),
+    ("SystemControlHighlightListAccentMediumBrush", ("SystemAccentColor", 0.8), ("SystemColorHighlightColor", 1.0), ("SystemAccentColor", 0.6)),
+    ("SystemControlHighlightListLowBrush", ("SystemListLowColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemListLowColor", 1.0)),
+    ("SystemControlHighlightListMediumBrush", ("SystemListMediumColor", 1.0), ("SystemColorHighlightColor", 1.0), ("SystemListMediumColor", 1.0)),
+    ("SystemControlHighlightTransparentBrush", ("Transparent", 1.0), ("SystemColorHighlightColor", 1.0), ("Transparent", 1.0)),
+    ("SystemControlHyperlinkBaseHighBrush", ("SystemBaseHighColor", 1.0), ("SystemColorHotlightColor", 1.0), ("SystemBaseHighColor", 1.0)),
+    ("SystemControlHyperlinkBaseMediumHighBrush", ("SystemBaseMediumHighColor", 1.0), ("SystemColorHotlightColor", 1.0), ("SystemBaseMediumHighColor", 1.0)),
+    ("SystemControlHyperlinkTextBrush", ("SystemAccentColor", 1.0), ("SystemColorHotlightColor", 1.0), ("SystemAccentColor", 1.0)),
+    ("SystemControlPageBackgroundAltMediumBrush", ("SystemAltMediumColor", 1.0), ("SystemColorWindowColor", 1.0), ("SystemAltMediumColor", 1.0)),
+    ("SystemControlPageBackgroundChromeLowBrush", ("SystemChromeLowColor", 1.0), ("SystemColorWindowColor", 1.0), ("SystemChromeLowColor", 1.0)),
+    ("SystemControlPageBackgroundMediumAltMediumBrush", ("SystemAltMediumColor", 1.0), ("SystemColorWindowColor", 0.6), ("SystemAltMediumColor", 1.0)),
+    ("SystemControlPageBackgroundTransparentBrush", ("Transparent", 1.0), ("SystemColorWindowColor", 1.0), ("Transparent", 1.0)),
+    ("SystemControlPageTextBaseMediumBrush", ("SystemBaseMediumColor", 1.0), ("SystemColorWindowTextColor", 1.0), ("SystemBaseMediumColor", 1.0)),
+];
+
+/// generic.xaml's `<StaticResource x:Key=".." ResourceKey="SystemControl..Brush"/>` control
+/// resources that the Fluent templates use and the Fluent HighContrast dictionaries do not
+/// define (same line ranges as [`BUILT_IN_SYSTEM_BRUSHES`]): `(key, Default target,
+/// HighContrast target, Light target)`. Uno resolves them from its generic.xaml system
+/// dictionary after the app dictionaries miss; without them a HighContrast lookup of, e.g.,
+/// `TextControlForegroundDisabled` finds nothing.
+const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 27] = [
+    ("AppBarEllipsisButtonForeground", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("AppBarEllipsisButtonForegroundDisabled", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush"),
+    ("AppBarEllipsisButtonForegroundPointerOver", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
+    ("AppBarEllipsisButtonForegroundPressed", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("TextControlBackground", "SystemControlBackgroundAltMediumLowBrush", "SystemControlBackgroundAltMediumLowBrush", "SystemControlBackgroundAltMediumLowBrush"),
+    ("TextControlBackgroundDisabled", "SystemControlBackgroundBaseLowBrush", "SystemControlBackgroundBaseLowBrush", "SystemControlBackgroundBaseLowBrush"),
+    ("TextControlBorderBrushDisabled", "SystemControlDisabledBaseLowBrush", "SystemControlDisabledBaseLowBrush", "SystemControlDisabledBaseLowBrush"),
+    ("TextControlBorderBrushFocused", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush"),
+    ("TextControlButtonBackgroundPressed", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush"),
+    ("TextControlButtonForegroundPointerOver", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush", "SystemControlHighlightAccentBrush"),
+    ("TextControlButtonForegroundPressed", "SystemControlHighlightAltChromeWhiteBrush", "SystemControlHighlightAltChromeWhiteBrush", "SystemControlHighlightAltChromeWhiteBrush"),
+    ("TextControlForeground", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("TextControlForegroundDisabled", "SystemControlDisabledChromeDisabledLowBrush", "SystemControlDisabledChromeDisabledLowBrush", "SystemControlDisabledChromeDisabledLowBrush"),
+    ("TextControlForegroundPointerOver", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("TextControlHeaderForeground", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("TextControlHeaderForegroundDisabled", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush"),
+    ("TextControlPlaceholderForeground", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush"),
+    ("TextControlPlaceholderForegroundDisabled", "SystemControlDisabledChromeDisabledLowBrush", "SystemControlDisabledChromeDisabledLowBrush", "SystemControlDisabledChromeDisabledLowBrush"),
+    ("TextControlPlaceholderForegroundPointerOver", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush"),
+    ("ToggleMenuFlyoutItemCheckGlyphForeground", "SystemControlForegroundBaseMediumHighBrush", "SystemControlForegroundBaseMediumHighBrush", "SystemControlForegroundBaseMediumHighBrush"),
+    ("ToggleMenuFlyoutItemCheckGlyphForegroundDisabled", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush"),
+    ("ToggleMenuFlyoutItemCheckGlyphForegroundPointerOver", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
+    ("ToggleMenuFlyoutItemCheckGlyphForegroundPressed", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
+    ("ToggleMenuFlyoutItemForeground", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush", "SystemControlForegroundBaseHighBrush"),
+    ("ToggleMenuFlyoutItemForegroundDisabled", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumLowBrush"),
+    ("ToggleMenuFlyoutItemForegroundPointerOver", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
+    ("ToggleMenuFlyoutItemForegroundPressed", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush", "SystemControlHighlightAltBaseHighBrush"),
+];
+
+thread_local! {
+    /// One shared brush per resolved `(key, color, opacity)`, like the single instance a
+    /// generic.xaml entry is (a theme walk that resolves the same value gets the same brush).
+    static SYSTEM_BRUSHES: RefCell<Vec<(&'static str, Color, u64, Strong<DependencyObject>)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// A color a generic.xaml system brush refers to: `Transparent`, a provider system color
+/// (`SystemColor*Color`, `SystemAccentColor`), or a built-in theme color.
+fn system_brush_color(key: &str, theme: Theme, high_contrast: bool) -> Option<Color> {
+    if key == "Transparent" {
+        return Some(Color { a: 0, r: 0xFF, g: 0xFF, b: 0xFF });
+    }
+    let value = system_resource(key).or_else(|| built_in_system_resource(key, theme, high_contrast))?;
+    match value {
+        Value::Struct(StructValue::Color(color)) => Some(color),
+        _ => None,
+    }
+}
+
+/// A built-in `SystemControl*Brush` (see [`BUILT_IN_SYSTEM_BRUSHES`]) for `theme` /
+/// `high_contrast`, or `None` for another key or a color the provider cannot supply.
+fn built_in_system_brush(key: &str, theme: Theme, high_contrast: bool) -> Option<Value> {
+    let (name, dark, contrast, light) = BUILT_IN_SYSTEM_BRUSHES
+        .iter()
+        .find(|(name, ..)| *name == key)?;
+    let (color_key, opacity) = match (high_contrast, theme) {
+        (true, _) => *contrast,
+        (false, Theme::Dark) => *dark,
+        (false, _) => *light,
+    };
+    let color = system_brush_color(color_key, theme, high_contrast)?;
+    let brush = SYSTEM_BRUSHES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((.., brush)) = cache
+            .iter()
+            .find(|(key, c, o, _)| key == name && *c == color && *o == opacity.to_bits())
+        {
+            return brush.clone();
+        }
+        let brush = SolidColorBrush::create();
+        let _ = brush.set_value(
+            uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(StructValue::Color(color)),
+        );
+        if opacity != 1.0 {
+            let _ = brush.set_value(
+                uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_BRUSH_OPACITY),
+                Value::F64(opacity),
+            );
+        }
+        cache.push((name, color, opacity.to_bits(), brush.clone()));
+        brush
+    });
+    Some(Value::Object(brush))
 }
 
 /// Resolves a WinUI system color/brush resource key from the installed provider before

@@ -631,6 +631,28 @@ impl PropertyExpression for BindingExpression {
         }
     }
 
+    /// `FxCallbacks::DependencyObject_RefreshExpressionsOnThemeChange` (Theming.cpp:233-235;
+    /// Uno `UpdateBindingPropertiesFromThemeResources`): a `{ThemeResource}` TargetNullValue or
+    /// FallbackValue on the Binding re-resolves for the new theme, and when one changed the
+    /// target value is transferred again.
+    fn on_theme_changed(&self, theme: uno_props::Theme) {
+        let before = (
+            Binding::target_null_value(&self.binding),
+            Binding::fallback_value(&self.binding),
+        );
+        uno_props::theming::notify_theme_changed_force_refresh(&self.binding, theme);
+        let after = (
+            Binding::target_null_value(&self.binding),
+            Binding::fallback_value(&self.binding),
+        );
+        if before != after && self.attached.get() {
+            let value = self.listener().and_then(|listener| listener.value());
+            self.refreshing.set(true);
+            self.source_changed(value);
+            self.refreshing.set(false);
+        }
+    }
+
     fn is_own_write(&self) -> bool {
         self.state.get() == BeState::SettingTarget
     }

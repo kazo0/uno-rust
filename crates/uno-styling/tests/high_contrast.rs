@@ -257,3 +257,69 @@ fn provider_high_contrast_flip_updates_application_resources_in_place() {
     assert_eq!(SolidColorBrush::color(&brush), Some(RED));
     clear_system_settings();
 }
+
+static PANEL_VTABLE: uno_props::ClassVTable = uno_props::ClassVTable {
+    type_index: uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_PANEL),
+    ..uno_props::ClassVTable::EMPTY
+};
+
+/// deferred-items 08-19 (G4): the Fluent `NavigationViewDefaultPaneBackground` is a
+/// SolidColorBrush in the HighContrast dictionary and an `AcrylicBrush` in Light/Dark, which this
+/// port does not have (REND-04), so the Light/Dark lookup misses. After HighContrast -> Light the
+/// pane must not keep the HighContrast brush: the theme walk's miss clears the value the
+/// reference wrote (`CThemeResource::RefreshValue` finds nothing, ThemeResource.cpp:96-118) and
+/// the pane background falls back to its default; HighContrast again resolves it again.
+#[test]
+fn navigation_view_pane_background_leaves_high_contrast_value() {
+    let pane_background = PropertyIndex(uno_meta::tables::PROP_PANEL_BACKGROUND);
+    let app_resources = Application::resources();
+    let high_contrast = ResourceDictionary::create();
+    let high_contrast_brush = solid(SYSTEM);
+    ResourceDictionary::insert(
+        &high_contrast,
+        "NavigationViewDefaultPaneBackground".into(),
+        Value::Object(high_contrast_brush.clone()),
+    );
+    ResourceDictionary::add_theme_dictionary(&app_resources, "HighContrast", high_contrast)
+        .expect("HighContrast");
+    for name in ["Light", "Dark"] {
+        ResourceDictionary::add_theme_dictionary(&app_resources, name, ResourceDictionary::create())
+            .expect(name);
+    }
+    let type_index = uno_meta::dynamic_metadata::register_type(
+        "Uno.Styling.HighContrastTests.PaneRoot",
+        uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_PANEL),
+    )
+    .expect("type");
+    let pane_root = DependencyObject::with_type(type_index, &PANEL_VTABLE);
+
+    let mut settings = FixedSystemSettings::dark();
+    settings.high_contrast = true;
+    install_system_settings(Arc::new(settings.clone()));
+    uno_styling::framework_theming::register_theme_root(&pane_root);
+    notify_system_settings_changed();
+    assert!(uno_styling::set_theme_resource(
+        &pane_root,
+        pane_background,
+        "NavigationViewDefaultPaneBackground",
+        uno_props::BaseSource::Style,
+    ));
+    let is_high_contrast_brush =
+        |value: Value| matches!(value, Value::Object(brush) if brush.ptr_eq(&high_contrast_brush));
+    assert!(is_high_contrast_brush(pane_root.get_value(pane_background)));
+
+    for base in [FixedSystemSettings::light(), FixedSystemSettings::dark()] {
+        install_system_settings(Arc::new(base));
+        notify_system_settings_changed();
+        assert!(
+            !is_high_contrast_brush(pane_root.get_value(pane_background)),
+            "the HighContrast pane background does not stick after leaving HighContrast"
+        );
+        assert_eq!(pane_root.get_value(pane_background), Value::Null, "falls back to the default");
+    }
+
+    install_system_settings(Arc::new(settings));
+    notify_system_settings_changed();
+    assert!(is_high_contrast_brush(pane_root.get_value(pane_background)), "HighContrast resolves again");
+    clear_system_settings();
+}

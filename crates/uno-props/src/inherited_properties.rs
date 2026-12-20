@@ -108,7 +108,9 @@ pub(crate) fn has_own_value(object: &DependencyObject, property: PropertyIndex) 
 /// live-tree walks use (`CUIElement::MarkInheritedPropertyDirty`'s children collection).
 pub(crate) fn children_of(object: &DependencyObject) -> Vec<Strong<DependencyObject>> {
     let mut children = Vec::new();
-    if let Some(hook) = object.class().for_each_child {
+    // Resolved through the base chain (`find_for_each_child`): the theme walk and the
+    // inherited-property propagation must reach a derived control's template subtree.
+    if let Some(hook) = object.class().find_for_each_child() {
         hook(object, &mut |child| children.push(child.clone()));
     }
     children
@@ -133,12 +135,20 @@ fn own_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value
 /// the first object that supports `property`'s family and sets it; `None` when no ancestor
 /// does.
 pub(crate) fn inherited_walk(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    if let Some(value) = own_value(object, property) {
+    // A frozen Foreground (`TextFormatting::m_freezeForeground`) stops the walk at its level:
+    // the Foreground family does not inherit past a theme root or a RequestedTheme subtree root.
+    let is_foreground =
+        text_formatting::family_of(property) == Some(text_formatting::TextFamily::Foreground);
+    let level = |node: &DependencyObject| {
+        own_value(node, property)
+            .or_else(|| is_foreground.then(|| text_formatting::frozen_foreground(node)).flatten())
+    };
+    if let Some(value) = level(object) {
         return Some(value);
     }
     let mut current = object.parent();
     while let Some(node) = current {
-        if let Some(value) = own_value(&node, property) {
+        if let Some(value) = level(&node) {
             return Some(value);
         }
         current = node.parent();

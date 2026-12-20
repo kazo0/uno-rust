@@ -93,7 +93,47 @@ pub(crate) static STORYBOARD_VTABLE: ClassVTable = ClassVTable {
 fn create_storyboard(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &STORYBOARD_VTABLE);
     object.set_class_data(TimelineState::new(TimelineKind::Storyboard));
+    uno_props::theming::register_theme_changed_listener(
+        &object,
+        on_storyboard_theme_changed,
+        std::ptr::null_mut(),
+    );
     object
+}
+
+/// The theme walk through a storyboard's timing tree (`CTimelineGroup` children and the
+/// key-frame collections are notified by `NotifyThemeChangedCoreImpl`'s property walk in WinUI;
+/// here they live in class data, so the storyboard forwards the walk). Each child re-resolves
+/// its `ThemeResource` references (a nested storyboard forwards again through its own listener),
+/// each key frame of a key-frame animation re-resolves its `Value`, and an initialized
+/// animation whose target is alive asks its timing parent for a tick
+/// (`CAnimation::NotifyThemeChangedCore`, animation.cpp:1030-1050), so a filling state
+/// storyboard writes its new theme values again.
+fn on_storyboard_theme_changed(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    _old_theme: uno_props::Theme,
+    new_theme: uno_props::Theme,
+) {
+    let children = with_state(sender, |s| s.children.clone());
+    for child in children {
+        uno_props::theming::notify_theme_changed_force_refresh(&child, new_theme);
+        if timeline::kind(&child) == TimelineKind::Storyboard {
+            continue;
+        }
+        if let Some(collection) = crate::key_frame_collection::key_frames_of(&child) {
+            for frame in crate::key_frame_collection::frames(&collection) {
+                uno_props::theming::notify_theme_changed_force_refresh(&frame, new_theme);
+            }
+        }
+        let initialized = with_state(&child, |s| s.initialized);
+        if initialized
+            && crate::animation::target(&child).is_some()
+            && let Some(parent) = timeline::timing_parent(&child)
+        {
+            timeline::request_tick_for_pending_theme_change(&parent);
+        }
+    }
 }
 
 /// Entry points for `Storyboard`; instances are `Strong<DependencyObject>`.

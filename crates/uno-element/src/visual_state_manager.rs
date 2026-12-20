@@ -560,6 +560,52 @@ fn reevaluate_setters(
     with_data(group, |data| data.active_setters = setters);
 }
 
+/// The theme walk through `root`'s visual state groups (`CVisualStateGroupCollection`,
+/// `CVisualStateGroup` and `CVisualState::NotifyThemeChangedCore`, VisualState.cpp:90-100): the
+/// states' and transitions' storyboards live in class data here, out of reach of the property
+/// walk, so they are notified explicitly; each storyboard then forwards to its animations and
+/// key frames. Called from the FrameworkElement pre-order theme listener.
+pub(crate) fn notify_groups_theme_changed(root: &DependencyObject, theme: uno_props::Theme) {
+    for group in VisualStateManager::visual_state_groups(root) {
+        let (states, transitions) =
+            with_data(&group, |data| (data.states.clone(), data.transitions.clone()))
+                .unwrap_or_default();
+        let storyboards = states
+            .iter()
+            .filter_map(|state| VisualState::storyboard(state))
+            .chain(transitions.iter().filter_map(|transition| VisualTransition::storyboard(transition)));
+        for storyboard in storyboards {
+            uno_props::theming::notify_theme_changed_force_refresh(&storyboard, theme);
+        }
+    }
+}
+
+/// `CVisualStateManager2::OnVisualStateGroupCollectionNotifyThemeChanged`
+/// (CVisualStateManager2.cpp:433-446) -> `VisualStateManagerActuator::RefreshAllAppliedPropertySetters`
+/// (VisualStateManagerActuator.cpp:366-387): after a theme walk re-resolved the template parts'
+/// `ThemeResource` base values (a base write after the animated value takes precedence until
+/// the animation writes again, ModifiedValue.cpp:255-282), every group whose state is applied
+/// (a current state, no transition in flight) re-applies that state's setters. Called from the
+/// FrameworkElement post-walk theme listener of the element holding the groups.
+pub(crate) fn refresh_all_applied_property_setters(root: &DependencyObject) {
+    let groups = VisualStateManager::visual_state_groups(root);
+    if groups.is_empty() {
+        return;
+    }
+    let Some(root) = Weak::from_ref(root).upgrade() else {
+        return;
+    };
+    for group in groups {
+        let applied = with_data(&group, |data| {
+            data.pending.is_none().then(|| data.current.clone()).flatten()
+        })
+        .flatten();
+        if let Some(state) = applied {
+            reevaluate_setters(&root, &group, &state);
+        }
+    }
+}
+
 /// The template definition scope a template root's members resolve resources against: the
 /// templated parent control's `Template` resource scope, when it has one.
 fn template_resource_scope(root: &DependencyObject) -> Option<uno_styling::ResourceScope> {
