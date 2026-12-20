@@ -30,10 +30,7 @@
 //! `OnDataItemRemoved`/`OnDataItemReplaced` (`:1440-1594`).
 //!
 //! Not ported yet: `Refresh`/`ClearPinAndFocus` (`:34-61`) with `RefreshImpl` (08-04); the
-//! focused-header slot (`:1661-1716`) with grouping in 08-04; the
-//! group-header lookups (`IsGroupHeaderConnected`/`IsGroupHeaderRealized`, `:287-320`,
-//! `Interface_GroupHeaderContainerFromItemContainerImpl` `:1158-1197`) land with grouping in
-//! 08-04; `HoldForPrepare`/`ResetAfterPrepare` (`:1721-1736`) with ContainerContentChanging in
+//! focused-header slot (`:1661-1716`); `HoldForPrepare`/`ResetAfterPrepare` (`:1721-1736`) with ContainerContentChanging in
 //! 08-04.
 
 use std::collections::VecDeque;
@@ -567,7 +564,7 @@ pub(crate) fn remove_all_valid_elements(panel: &Strong<DependencyObject>, ty: El
         with_state(panel, |state| {
             state.container_manager.element_indices_for_children[ty as usize].pop_back();
         });
-        if ty == ElementType::ItemContainer && force_remove {
+        if ty == ElementType::GroupHeader || force_remove {
             let _ = UIElementCollection::remove_at(&children, child_collection_index);
             with_state(panel, |state| {
                 state.virtualization_information.remove(&element_key(&child));
@@ -632,8 +629,8 @@ pub(crate) fn remove_from_visual_children(
     // Item containers that are being removed, or non-generated unpinned ones, leave the tree.
     let remove_item_container =
         ty == ElementType::ItemContainer && (is_for_element_removal || (!generated && !is_pinned));
-    // Generated, unpinned headers are capped in the garbage section; headers are 08-04's.
-    let remove_group_header = false;
+    // Release obsolete headers separately from the item recycle queue.
+    let remove_group_header = ty == ElementType::GroupHeader && !is_pinned;
 
     // The index map entry goes first so the garbage section boundary is current.
     with_state(panel, |state| {
@@ -654,7 +651,7 @@ pub(crate) fn remove_from_visual_children(
     }
     if removed {
         with_state(panel, |state| {
-            if !state.virtualization_information.get(&element_key(element)).is_some_and(|i| i.is_generated) {
+            if remove_group_header || !state.virtualization_information.get(&element_key(element)).is_some_and(|i| i.is_generated) {
                 state.virtualization_information.remove(&element_key(element));
             }
         });

@@ -547,32 +547,24 @@ pub(crate) fn generate_anchors_for_window(
     set_bounds_for_element(panel, &container, bounds);
 }
 
-/// `IsLastElementRealized` (`:1475-1547`) without grouping: whether the last item's container
-/// is the last valid container, and then the panel extent it ends at.
+/// `IsLastElementRealized` (`:1475-1547`): the last element may be a trailing empty header.
 pub(crate) fn is_last_element_realized(panel: &DependencyObject) -> (bool, f32) {
     let total = total_item_count(panel);
-    let (count, last_index, last) = with_state(panel, |state| {
+    let last = with_state(panel, |state| {
+        let cache = &state.group_cache;
+        let (index, ty) = cache.get_last_element_in_layout(total);
         let cm = &state.container_manager;
-        let count = cm.get_valid_container_count();
-        (count, cm.get_item_index_from_valid_index(count - 1), cm.get_container_at_valid_index(count - 1))
-    })
-    .unwrap_or((0, -1, None));
-    if count <= 0 {
-        return (false, 0.0);
-    }
+        cm.get_element_at_data_index(ty, cache.data_index_to_layout_index(ty, index))
+    }).flatten();
     let Some(last) = last else {
         return (false, 0.0);
     };
-    if last_index != total - 1 {
-        return (false, 0.0);
-    }
     let orientation = direction(panel);
     let bounds = get_bounds_from_element(panel, &last);
     (true, get_rect_point_v(orientation, bounds) + get_rect_size_v(orientation, bounds))
 }
 
-/// `EstimatePanelExtent` (`:1549-1644`) without grouping: the strategy's estimate from the
-/// last valid container.
+/// `EstimatePanelExtent` (`:1549-1644`) uses the last realized header even if its group is empty.
 pub(crate) fn estimate_panel_extent(panel: &DependencyObject) -> SizeF {
     let total = total_item_count(panel);
     let last = with_state(panel, |state| {
@@ -590,15 +582,20 @@ pub(crate) fn estimate_panel_extent(panel: &DependencyObject) -> SizeF {
         element_bounds: child.map(|c| get_bounds_from_element(panel, &c)).unwrap_or_default(),
     });
     with_state(panel, |state| {
-        let extent = match reference {
-            Some(reference) => {
-                let window = state.window_state.get_realization_window();
-                state
-                    .strategy
-                    .estimate_panel_extent(EstimationReference::default(), reference, window)
-            }
-            // No items, so no container.
-            None => SizeF::default(),
+        let cm = &state.container_manager;
+        let ty = ElementType::GroupHeader;
+        let last = cm.get_valid_element_count(ty) - 1;
+        let header = cm.get_element_at_valid_index(ty, last).and_then(|element| {
+            Some(EstimationReference {
+                element_index: cm.get_data_index_from_valid_index(ty, last),
+                element_bounds: state.virtualization_information.get(&element_key(&element))?.bounds,
+            })
+        });
+        let extent = if reference.is_some() || header.is_some() {
+            let window = state.window_state.get_realization_window();
+            state.strategy.estimate_panel_extent(header.unwrap_or_default(), reference.unwrap_or_default(), window)
+        } else {
+            SizeF::default()
         };
         state.element_count_at_last_measure = total;
         extent
@@ -836,7 +833,10 @@ pub(crate) fn determine_window_and_anchors(panel: &Strong<DependencyObject>) {
         with_state(panel, |state| state.window_state.set_coerced_visible_window(window));
     }
     set_realization_window_from_visible_window(panel, true);
-    detect_and_handle_disconnected_view(panel);
+    // Grouped generation finds the intersecting group before choosing an item anchor.
+    if !cache_manager::with_group_cache(panel, |cache| cache.is_grouping()).unwrap_or(false) {
+        detect_and_handle_disconnected_view(panel);
+    }
 }
 
 /// `DoProcessOrientation` (`:2278-2289`): a window keeping the first visible element in place,
@@ -1087,6 +1087,7 @@ pub(crate) fn recycle_all_containers_and_headers(panel: &Strong<DependencyObject
     }
     iicg2::recycle_all_containers(panel);
     container_mapper::remove_all_valid_containers(panel);
+    container_mapper::remove_all_valid_elements(panel, ElementType::GroupHeader);
     reset_cache_buffers(panel);
     set_index_properties(panel, [-1, -1, -1, -1]);
 }

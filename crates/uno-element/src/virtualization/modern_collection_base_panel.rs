@@ -31,11 +31,9 @@
 //! (`:3726-3758`), the garbage-section helpers (`:3760-3800`) and the cache manager's
 //! `GetItemsHost`/`GetItem`/`GetTotalItemCount`/`GetChildren`.
 //!
-//! Not ported yet: grouping (`UpdateGroupStyle`, `OnGroupStyleChanged`,
-//! `ReevaluateGroupHeaderStrategy`, the header branches of `Generate`, sticky headers,
-//! `EstimateFloatingHeaderLocation`) lands with ListView grouping in 08-04 (see
-//! `tracking/deviations/07-26-mcbp-listview-only-files.md`), with `EnsureRecycleHeaderCandidate`
-//! (`:1868-1944`); `SynchronousScrollByPage`, the lookup queries
+//! Ported in 08-47: grouped generation and arrangement, including floating headers.
+//! Obsolete headers leave the tree instead of entering a second recycling queue.
+//! Not ported yet: `SynchronousScrollByPage`, the lookup queries
 //! (`GetLastVisibleContainer`, `GetClosestElementInfo`, `GetInsertionIndex`, `:2656-3431`),
 //! transitions (`IsIgnoringTransitions`, `SetIsEntering`), the panning-direction
 //! tick and `VisibleIndicesUpdated` need ListViewBase, the layout tick and transition plumbing
@@ -72,6 +70,7 @@ use uno_props::{ClassVTable, CollectionChange, DependencyObject, Value};
 use uno_types::{PointF, RectF, SizeF, Thickness};
 
 use crate::items_control::ItemsControl;
+use crate::selectors::list_view_base::ListViewBase;
 use crate::panel::{
     Panel, PanelData, create_panel_object, drain_panel_class_data, panel_extra_mut, set_panel_extra,
 };
@@ -79,7 +78,8 @@ use crate::ui_element::UIElement;
 use crate::ui_element_collection::UIElementCollection;
 use crate::virtualization::layout_strategy_base::{
     EstimationReference, GroupHeaderStrategy, LayoutDataInfo, LayoutReference, Orientation,
-    ReferenceIdentity, get_rect_size_v, rect_point_nv, rect_point_v, rect_size_v,
+    ReferenceIdentity, get_rect_point_v, get_rect_size_nv, get_rect_size_v, get_size_nv, get_size_v,
+    rect_point_nv, rect_point_v, rect_size_nv, rect_size_v, size_nv,
 };
 use crate::virtualization::modern_collection_base_panel_cache_manager::{self as cache_manager, GroupCacheState};
 pub(crate) use crate::virtualization::modern_collection_base_panel_cache_manager::{
@@ -206,6 +206,8 @@ pub(crate) struct McbpState {
     pub(crate) focused_child: Option<Option<Weak<DependencyObject>>>,
     /// The cache manager's group cache (`m_cachedGroupInformation` and friends).
     pub(crate) group_cache: GroupCacheState,
+    /// Last measured wrapping header, used to skip whole groups on a viewport jump.
+    wrapping_header_extent: f32,
     pub(crate) cache_length: f64,
     pub(crate) estimated_size: SizeF,
     pub(crate) element_count_at_last_measure: i32,
@@ -310,6 +312,7 @@ pub(crate) fn create_modern_collection_base_panel(
             recycle_queue: Vec::new(),
             focused_child: None,
             group_cache: GroupCacheState::default(),
+            wrapping_header_extent: 0.0,
             cache_length: WINDOWS_DEFAULT_CACHE_LENGTH,
             estimated_size: SizeF::default(),
             element_count_at_last_measure: 0,
@@ -460,7 +463,7 @@ pub(crate) fn put_cache_length_base(panel: &Strong<DependencyObject>, value: f64
     window_management::reset_cache_buffers(panel);
 }
 
-/// `SetGroupHeaderPlacement` (`:339-344`); `ReevaluateGroupHeaderStrategy` needs grouping (08-04).
+/// `SetGroupHeaderPlacement` (`:339-344`). The strategy is reevaluated at measure.
 pub(crate) fn set_group_header_placement(panel: &DependencyObject, placement: i64) {
     with_state(panel, |state| state.group_header_placement = placement);
 }
@@ -511,7 +514,19 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     // looked up again.
     cache_manager::guarantee_cache(panel);
     let data_info = layout_data_info(panel);
-    with_state(panel, |state| state.strategy.set_layout_data_info_provider(data_info));
+    let grouped = ModernCollectionBasePanel::is_grouping(panel);
+    with_state(panel, |state| {
+        let vertical = state.strategy.get_virtualization_direction() == Orientation::Vertical;
+        let inline = vertical == (state.group_header_placement == 0);
+        state.strategy.set_group_header_strategy(if !grouped {
+            GroupHeaderStrategy::None
+        } else if inline {
+            GroupHeaderStrategy::Inline
+        } else {
+            GroupHeaderStrategy::Parallel
+        });
+        state.strategy.set_layout_data_info_provider(data_info);
+    });
 
     if !window_management::is_attached(panel) {
         window_management::attach_panel_components(panel);
@@ -525,10 +540,13 @@ fn run_virtualization(panel: &Strong<DependencyObject>) {
     prune_pinned_containers(panel);
     measure_special_elements(panel);
     window_management::determine_window_and_anchors(panel);
-    run_generate(panel);
-    // Estimates are going to be wrong: shift the elements (and window) back so item 0 sits
-    // at the start.
-    window_management::correct_for_estimation_errors(panel, true);
+    if grouped {
+        generate_grouped(panel);
+    } else {
+        run_generate(panel);
+        // In a grouped view the first header, not item zero, sits at the start.
+        window_management::correct_for_estimation_errors(panel, true);
+    }
     // KeepLastItemInView at the very end: shift to the (possibly new) last element.
     viewport_management::track_last_element(panel);
     measure_elements_in_garbage_section(panel);
@@ -723,6 +741,233 @@ fn run_generate(panel: &Strong<DependencyObject>) {
     }
 
     with_state(panel, |state| state.strategy.end_measure());
+}
+
+/// Keep a contiguous valid section while moving either way or jumping to a disconnected
+/// window. Headers use compact layout indices, containers use flat view indices.
+fn trim_grouped_range(panel: &Strong<DependencyObject>, ty: ElementType, first: i32, last: i32) {
+    loop {
+        let next = with_state(panel, |state| {
+            let cm = &state.container_manager;
+            let end = cm.get_valid_element_count(ty) - 1;
+            if end < 0 {
+                return None;
+            }
+            let slot = if cm.get_data_index_from_valid_index(ty, 0) < first {
+                0
+            } else if cm.get_data_index_from_valid_index(ty, end) > last {
+                end
+            } else {
+                return None;
+            };
+            Some((slot, cm.get_element_at_valid_index(ty, slot)))
+        }).flatten();
+        let Some((slot, element)) = next else { break };
+        if ty == ElementType::ItemContainer && let Some(element) = element {
+            iicg2::recycle_container(panel, &element);
+        }
+        container_mapper::remove_from_valid_elements(panel, ty, slot, false, -1);
+    }
+}
+
+fn begin_grouped_range(panel: &Strong<DependencyObject>, ty: ElementType, index: i32) {
+    let old_first = with_state(panel, |state| state.container_manager.get_data_index_from_valid_index(ty, 0))
+        .unwrap_or(-1);
+    // When moving backwards by several slots, generation cannot insert into a gap.
+    trim_grouped_range(panel, ty, index, if old_first > index + 1 { -1 } else { i32::MAX });
+}
+
+/// Generate and prepare only the groups intersecting the realization window. A group
+/// that starts before the window still needs its floating header (Generate :1373-1453).
+fn generate_grouped(panel: &Strong<DependencyObject>) {
+    use ElementType::{GroupHeader, ItemContainer};
+    use super::stacking_layout_strategy::StackingLayoutStrategy;
+
+    let Some(host) = items_host(panel) else { return };
+    let groups = ListViewBase::groups(&host);
+    let d = direction(panel);
+    let Some((window, inline, wrap, origin, average, mut header_size)) = with_state(panel, |state| {
+        state.strategy.begin_measure();
+        let stack = state.strategy.as_any().downcast_ref::<StackingLayoutStrategy>();
+        (
+            state.window_state.get_realization_window(),
+            (d == Orientation::Vertical) == (state.group_header_placement == 0),
+            state.strategy.get_is_wrapping_strategy(),
+            state.strategy.get_position_of_first_element(),
+            stack.map_or(1.0, StackingLayoutStrategy::get_average_container_size).max(1.0),
+            stack.map_or(state.wrapping_header_extent, StackingLayoutStrategy::get_average_header_size),
+        )
+    }) else { return };
+    let start = get_rect_point_v(d, window);
+    let limit = start + get_rect_size_v(d, window);
+    let (mut top, cross) = match d {
+        Orientation::Vertical => (origin.y, origin.x),
+        Orientation::Horizontal => (origin.x, origin.y),
+    };
+    let padding = if wrap {
+        uno_meta::tables::PROP_ITEMSWRAPGRID_GROUPPADDING
+    } else {
+        uno_meta::tables::PROP_ITEMSSTACKPANEL_GROUPPADDING
+    };
+    let gap = match panel.get_value(PropertyIndex(padding)) {
+        Value::Struct(uno_props::StructValue::Thickness(p)) => match d {
+            Orientation::Vertical => p.top + p.bottom,
+            Orientation::Horizontal => p.left + p.right,
+        },
+        _ => 0.0,
+    } as f32;
+    let mut last_header = -1;
+    let mut last_item = -1;
+    let mut layout = -1;
+    let hides = cache_manager::with_group_cache(panel, GroupCacheState::get_hides_if_empty).unwrap_or(false);
+    for group in groups {
+        if group.count == 0 && hides { continue }
+        layout += 1;
+        let count = group.count as i32;
+        let first = group.start as i32;
+        let estimated_items = if wrap && count > 0 {
+            let cell = group_cell(panel, count - 1, window);
+            get_rect_point_v(d, cell) + get_rect_size_v(d, cell)
+        } else {
+            count as f32 * average
+        };
+        let estimated_end = top + if inline { header_size + estimated_items } else { header_size.max(estimated_items) };
+        if estimated_end < start && last_header < 0 && header_size > 0.0 {
+            top = estimated_end + gap;
+            continue;
+        }
+        if last_header >= 0 && top > limit { break }
+        if last_header < 0 {
+            begin_grouped_range(panel, GroupHeader, layout);
+        }
+        last_header = layout;
+        let existing = with_state(panel, |state| state.container_manager.get_element_at_data_index(GroupHeader, layout))
+            .flatten();
+        let header = match existing {
+            Some(header) if container_mapper::interface_data_item_from_element(panel, &header) == group.group => header,
+            _ => {
+                let header = ListViewBase::prepare_group_header(&host, &group.group);
+                with_state(panel, |state| {
+                    let info = state.virtualization_information.entry(element_key(&header)).or_default();
+                    info.is_header = true;
+                    info.is_generated = true;
+                    info.is_prepared = true;
+                    info.item = Some(group.group.clone());
+                });
+                container_mapper::place_in_valid_elements(panel, GroupHeader, layout, Some(&header));
+                header
+            }
+        };
+        let mut constraint = SizeF { width: f32::INFINITY, height: f32::INFINITY };
+        *size_nv(d, &mut constraint) = (get_rect_size_nv(d, window) - cross).max(0.0);
+        UIElement::measure(&header, constraint);
+        let desired = UIElement::desired_size(&header);
+        header_size = get_size_v(d, desired);
+        with_state(panel, |state| {
+            state.strategy.register_special_header_size(layout, desired);
+            if wrap {
+                state.wrapping_header_extent = header_size;
+            }
+        });
+        let mut bounds = RectF { width: desired.width, height: desired.height, ..RectF::default() };
+        *rect_point_v(d, &mut bounds) = top;
+        *rect_point_nv(d, &mut bounds) = cross;
+        set_bounds_for_element(panel, &header, bounds);
+
+        let items_top = top + if inline { header_size } else { 0.0 };
+        let mut bottom = top + header_size;
+        let mut local = if wrap {
+            // Locate the first intersecting row without generating all earlier cells.
+            let (mut low, mut high) = (0, count);
+            while low < high {
+                let mid = low + (high - low) / 2;
+                let cell = group_cell(panel, mid, window);
+                if items_top + get_rect_point_v(d, cell) + get_rect_size_v(d, cell) < start {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            low
+        } else {
+            (((start - items_top) / average) as i32).clamp(0, count.saturating_sub(1).max(0))
+        };
+        let mut cursor = items_top + local as f32 * average;
+        while local < count {
+            let index = first + local;
+            let mut cell = if wrap { group_cell(panel, local, window) } else { RectF::default() };
+            if wrap { cursor = items_top + get_rect_point_v(d, cell) }
+            if cursor > limit && (last_item >= 0 || limit > start) { break }
+            if last_item < 0 {
+                begin_grouped_range(panel, ItemContainer, index);
+            }
+            let current = with_state(panel, |state| state.container_manager.get_container_at_item_index(index)).flatten();
+            let container = match current {
+                Some(container) => container,
+                None => {
+                    let Some(container) = iicg2::generate_container_at_index(panel, index) else { break };
+                    container_mapper::place_in_valid_elements(panel, ItemContainer, index, Some(&container));
+                    iicg2::prepare_container_via_items_host(panel, index, &container);
+                    container
+                }
+            };
+            last_item = index;
+            let size = with_state(panel, |state| state.strategy.get_element_measure_size(index, window)).unwrap_or_default();
+            UIElement::measure(&container, size);
+            if !wrap {
+                let desired = UIElement::desired_size(&container);
+                let mut reference = LayoutReference { relative_location: ReferenceIdentity::Myself, ..Default::default() };
+                *rect_point_v(d, &mut reference.reference_bounds) = cursor;
+                cell = with_state(panel, |state| state.strategy.get_element_bounds(index, desired, reference, window))
+                    .unwrap_or_default();
+            }
+            *rect_point_v(d, &mut cell) = cursor;
+            set_bounds_for_element(panel, &container, cell);
+            cursor += get_rect_size_v(d, cell);
+            bottom = bottom.max(cursor);
+            local += 1;
+        }
+        if local < count { break }
+        top = bottom + gap;
+    }
+    trim_grouped_range(panel, GroupHeader, 0, last_header);
+    trim_grouped_range(panel, ItemContainer, 0, last_item);
+    with_state(panel, |state| state.strategy.end_measure());
+}
+
+/// Wrapping strategies compute the cell relative to the start of each group.
+fn group_cell(panel: &DependencyObject, local: i32, window: RectF) -> RectF {
+    with_state(panel, |state| {
+        let mut cell = state.strategy.get_element_bounds(local, SizeF::default(), LayoutReference::default(), window);
+        let origin = state.strategy.get_position_of_first_element();
+        match state.strategy.get_virtualization_direction() {
+            Orientation::Vertical => cell.y -= origin.y,
+            Orientation::Horizontal => cell.x -= origin.x,
+        }
+        cell
+    }).unwrap_or_default()
+}
+
+/// ArrangeElements (:2305-2507) for the valid header section.
+fn arrange_headers(panel: &Strong<DependencyObject>, final_size: SizeF) {
+    let d = direction(panel);
+    let headers = with_state(panel, |state| {
+        let cm = &state.container_manager;
+        let inline = (d == Orientation::Vertical) == (state.group_header_placement == 0);
+        let ty = ElementType::GroupHeader;
+        (0..cm.get_valid_element_count(ty)).filter_map(|slot| {
+            let header = cm.get_element_at_valid_index(ty, slot)?;
+            let mut bounds = state.virtualization_information.get(&element_key(&header))?.bounds;
+            if inline {
+                let cross = *rect_point_nv(d, &mut bounds);
+                *rect_size_nv(d, &mut bounds) = (get_size_nv(d, final_size) - cross).max(0.0);
+            }
+            Some((header, bounds))
+        }).collect::<Vec<_>>()
+    }).unwrap_or_default();
+    for (header, bounds) in headers {
+        UIElement::arrange(&header, bounds);
+    }
 }
 
 /// `RemoveMeasureLeftOvers` (`:869-996`) without grouping: recycle the valid containers past
@@ -1093,6 +1338,7 @@ pub(crate) fn mcbp_arrange(element: &DependencyObject, final_rect: RectF) -> Siz
     *rect_point_nv(orientation, &mut adjusted_visible_window) = 0.0;
 
     arrange_elements(&panel, final_size, adjusted_visible_window);
+    arrange_headers(&panel, final_size);
 
     // The garbage section.
     if let Some(children) = Panel::children(&panel) {
