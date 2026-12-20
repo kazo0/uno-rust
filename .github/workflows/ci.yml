@@ -71,7 +71,21 @@ jobs:
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
-        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase7
+        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase7 --closed-phase phase8
+
+      # SC2/A11Y-02 (08-21): the control catalog builds, every family page loads with its Fluent
+      # template contract, and the keyboard-only / focus-visual / theme / text-scale pass and the
+      # cross-family automation peer suite run as named gates (also part of the workspace run).
+      - name: Catalog build
+        run: cargo build -p catalog
+
+      - name: Catalog pages and accessibility suites
+        run: cargo test -p catalog --test catalog_pages --test catalog_a11y
+
+      - name: Automation peer patterns and high contrast
+        run: |
+          cargo test -p uno-element --test automation_tier2
+          cargo test -p uno-styling --test high_contrast
 
       # Generated API outputs must not drift from api/model/uno-api.json.
       - name: api-gen drift check
@@ -214,6 +228,10 @@ jobs:
       # The combined criterion-3 scene comes from the shipped hello app's own scene code (03-23).
       - name: Render the combined scene candidates
         run: cargo test -p hello --test combined -- golden
+
+      # The catalog page goldens (08-20): every page x theme x text scale x state candidate.
+      - name: Render the catalog golden candidates
+        run: cargo test -p catalog --test goldens_catalog
 
       - name: Image diff against the Uno goldens
         run: cargo xtask image-diff --all
