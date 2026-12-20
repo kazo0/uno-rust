@@ -13,7 +13,7 @@
       "name": "Border_CornerRadiusAndClip_Clipping"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page BorderCornerRadiusBorderThickness (generated named fields) is compared through RenderTargetBitmap pixels and needs the XAML compiler",
+      "disposition": "ported",
       "name": "Border_CornerRadius_BorderThickness"
     },
     {
