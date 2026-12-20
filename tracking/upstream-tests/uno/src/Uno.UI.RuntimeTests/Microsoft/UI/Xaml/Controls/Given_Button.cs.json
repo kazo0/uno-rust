@@ -9,7 +9,7 @@
       "name": "When_AccentButtonStyle_Has_Same_Height_As_Default"
     },
     {
-      "disposition": "awaiting:v2:compares screenshots of Button, ToggleButton and RepeatButton with BorderThickness 0 against the collapsed button; the 08-20 golden pipeline exists but this per-test screenshot comparison is not ported; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_BorderThickness_Zero"
     },
     {

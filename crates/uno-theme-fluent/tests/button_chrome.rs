@@ -143,3 +143,66 @@ fn fluent_standard_button_draws_background_border_and_corners() {
         "inside the Accent Button is AccentButtonBackground: {accent_inside:?} vs {accent_fill:?}"
     );
 }
+
+fn solid(color: Color) -> Strong<DependencyObject> {
+    let brush = SolidColorBrush::create();
+    brush
+        .set_value(
+            PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(uno_props::StructValue::Color(color)),
+        )
+        .expect("Color");
+    brush
+}
+
+/// Renders the upstream scene: a 120x120 yellow Grid holding a 100x100 `kind` button with empty
+/// content, a transparent Background and `BorderThickness = border` (the Fluent BorderBrush
+/// stays). Returns the frame with the button visible and with it collapsed.
+fn border_thickness_scene(kind: &str, border: f64) -> (Vec<u8>, Vec<u8>) {
+    use uno_meta::tables::{
+        PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERTHICKNESS, PROP_FRAMEWORKELEMENT_HEIGHT,
+        PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_UIELEMENT_VISIBILITY,
+    };
+    let set = |o: &DependencyObject, p: u32, v: Value| o.set_value(PropertyIndex(p), v).expect("set");
+    let grid = uno_element::Grid::create();
+    set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(120.0));
+    set(&grid, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(120.0));
+    set(&grid, PROP_PANEL_BACKGROUND, Value::Object(solid(Color { a: 255, r: 255, g: 255, b: 0 })));
+    let control = button(kind, "");
+    set(&control, PROP_CONTROL_BACKGROUND, Value::Object(solid(Color { a: 0, r: 255, g: 255, b: 255 })));
+    let thickness = uno_types::Thickness { left: border, top: border, right: border, bottom: border };
+    set(&control, PROP_CONTROL_BORDERTHICKNESS, Value::Struct(uno_props::StructValue::Thickness(thickness)));
+    set(&control, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(100.0));
+    set(&control, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(100.0));
+    let collection = uno_element::Panel::children(&grid).expect("Children");
+    uno_element::UIElementCollection::append(&collection, Value::Object(control.clone())).expect("append");
+
+    let mut host = HeadlessHost::new(WIDTH as f32, 200.0, 1.0).expect("headless host");
+    install_fluent();
+    host.set_content(grid).expect("content");
+    host.run_until_idle().expect("settles");
+    let visible = host.pixels();
+    set(&control, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
+    host.run_until_idle().expect("settles");
+    (visible, host.pixels())
+}
+
+/// Ported from uno@2644c82a6f Given_Button.cs `When_BorderThickness_Zero` (DataRow Button,
+/// ToggleButton, RepeatButton): a button with `BorderThickness = 0`, a transparent Background
+/// and empty content renders exactly like the collapsed button, so no border pixel is drawn.
+/// The same scene with `BorderThickness = 1` differs, which shows the comparison sees borders.
+#[test]
+fn when_border_thickness_zero() {
+    for kind in ["Button", "ToggleButton", "RepeatButton"] {
+        let (border_thickness_zero, collapsed) = border_thickness_scene(kind, 0.0);
+        assert!(
+            border_thickness_zero == collapsed,
+            "{kind}: BorderThickness=0 draws no border pixels"
+        );
+        let (border_thickness_one, collapsed) = border_thickness_scene(kind, 1.0);
+        assert!(
+            border_thickness_one != collapsed,
+            "{kind}: BorderThickness=1 draws the border (control for the comparison)"
+        );
+    }
+}
