@@ -93,6 +93,14 @@
       "name": "When_Font_Has_Manifest"
     },
     {
+      "disposition": "awaiting:v2:ProtectedCursor must override the selection IBeam with Hand on hyperlink hover and restore IBeam on exit",
+      "name": "When_Hyperlink_Hovered_Then_HandCursor_Wins_Over_Selection"
+    },
+    {
+      "disposition": "awaiting:v2:ProtectedCursor must resolve to Hand over a hyperlink and inherit Arrow again on exit when selection is disabled",
+      "name": "When_Hyperlink_Hovered_Without_Selection_Then_Hand_Else_Null"
+    },
+    {
       "disposition": "ported",
       "name": "When_Individual_Run_Has_FlowDirection_Set"
     },
@@ -126,7 +134,15 @@
     },
     {
       "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Disabled_Hides_Grippers"
+    },
+    {
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_DoubleTapped"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Finger_DragGripper_ExtendsSelection"
     },
     {
       "disposition": "ported",
@@ -138,11 +154,31 @@
     },
     {
       "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Scrolled_Out_Of_View_Then_Hides_Grippers"
+    },
+    {
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_SurrogatePair_Copy"
     },
     {
       "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_Tap_Gripper_Keeps_Selection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_TappedFinger_Then_SelectsWord"
+    },
+    {
+      "disposition": "ported",
       "name": "When_IsTextSelectionEnabled_TappedMouse_Then_ClearSelection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_TouchScroll_Then_DoesNotAlterSelection"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_IsTextSelectionEnabled_TouchScroll_Then_DoesNotSelectText"
     },
     {
       "disposition": "ported",
