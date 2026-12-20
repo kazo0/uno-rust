@@ -238,7 +238,12 @@ fn foreground_inherits_across_control_and_textblock() {
     let local_brush = SolidColorBrush::create();
     let control_foreground = PropertyIndex(PROP_CONTROL_FOREGROUND);
     let block_foreground = PropertyIndex(PROP_TEXTBLOCK_FOREGROUND);
-    assert_eq!(text_block.get_value(block_foreground), Value::Null);
+    // With no ancestor value, the framework default text brush (generic.xaml
+    // `DefaultTextForegroundThemeBrush`, `GetDefaultInheritedPropertyValue`).
+    let Value::Object(default_brush) = text_block.get_value(block_foreground) else {
+        panic!("the default text brush");
+    };
+    assert!(!default_brush.ptr_eq(&host_brush));
 
     host.set_value(control_foreground, Value::Object(host_brush.clone()))
         .unwrap();

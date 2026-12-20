@@ -380,7 +380,7 @@ fn animated_theme_changed(
         return;
     };
     let high_contrast = framework_theming::high_contrast();
-    match resource_resolver::lookup_with_scope(sender, scope.as_ref(), &key, new_theme, high_contrast)
+    match resource_resolver::lookup_visual_state_setter(sender, scope.as_ref(), &key, new_theme, high_contrast)
     {
         Some(value) => {
             let _ = sender.set_animated_value(property, value_for_property(property, value));
@@ -409,7 +409,7 @@ pub fn set_theme_resource_animated(
     let key = key.into();
     let theme = resolution_theme(object);
     let high_contrast = framework_theming::high_contrast();
-    let resolved = resource_resolver::lookup_with_scope(object, scope, &key, theme, high_contrast);
+    let resolved = resource_resolver::lookup_visual_state_setter(object, scope, &key, theme, high_contrast);
     match &resolved {
         Some(value) => {
             let _ = object.set_animated_value(property, value_for_property(property, value.clone()));

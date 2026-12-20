@@ -21,7 +21,7 @@
       "name": "When_Theme_Changed_LocalValue"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); needs the ThemeResource_Themed_Color_Page XAML page and a theme change; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Theme_Changed_Default_Style_Overridden"
     },
     {
@@ -81,11 +81,11 @@
       "name": "When_Theme_Changed_Static"
     },
     {
-      "disposition": "awaiting:v2:default-text-brush (08-18 added the built-in system colors, so SystemBaseHighColor now resolves without a theme, but not the framework DefaultTextForegroundThemeBrush itself): an unstyled ContentControl's Foreground is CCoreServices::GetDefaultTextBrush (DefaultTextForegroundThemeBrush from the framework generic.xaml theme dictionaries, SolidColorBrush Color=SystemBaseHighColor at generic.xaml:1101, looked up in the app base theme, xcpcore.cpp:1740) with the theme-change refreeze (framework.cpp:3433); the port has neither the framework generic.xaml theme dictionaries nor the default text brush, and the test asserts Black/White without XamlControlsResources; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Theme_Changed_ContentControl"
     },
     {
-      "disposition": "awaiting:v2:Button exists (08-02); asserts a Button Foreground from a ThemeResource style setter after a theme change; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Theme_Changed_From_Setter"
     },
     {
@@ -93,11 +93,11 @@
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {
-      "disposition": "awaiting:v2:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ThemeResource_When_Setter_Override_From_Visual_Parent"
     },
     {
-      "disposition": "awaiting:v2:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "ThemeResource_When_Setter_Override_State_From_Visual_Parent"
     },
     {
@@ -117,11 +117,11 @@
       "name": "When_Theme_Bound_Overwritten_By_Local"
     },
     {
-      "disposition": "awaiting:v2:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_VisualState_Setter_Value"
     },
     {
-      "disposition": "awaiting:v2:ToggleButton exists (08-02); the XAML page styles and templates SubjectToggleButton with ThemeResource visual-state setters, which needs the page loader; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_VisualState_Setter_Value_Complex_Path"
     }
   ]

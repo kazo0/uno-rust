@@ -460,7 +460,7 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
         };
         return built_in_system_brush(target, theme, high_contrast);
     }
-    if key.starts_with("SystemControl") {
+    if key.starts_with("SystemControl") || key == "DefaultTextForegroundThemeBrush" {
         return built_in_system_brush(key, theme, high_contrast);
     }
     let (name, dark, contrast, light) = BUILT_IN_SYSTEM_COLORS
@@ -484,8 +484,11 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
 /// a `SolidColorBrush` of a system color key and its `Opacity`. In HighContrast every one of them
 /// is a `SystemColor*Color` of the provider's palette, which is what keeps control text visible
 /// on the high-contrast window colour. Only the keys the embedded Fluent corpus refers to are
-/// listed (`SystemControlDescriptionTextForegroundBrush` is not in generic.xaml either).
-const BUILT_IN_SYSTEM_BRUSHES: [(&str, (&str, f64), (&str, f64), (&str, f64)); 62] = [
+/// listed (`SystemControlDescriptionTextForegroundBrush` is not in generic.xaml either), plus
+/// `DefaultTextForegroundThemeBrush` (:1101, :3066, :5027), the default text brush
+/// `CCoreServices::GetDefaultTextBrush` resolves when no app dictionary defines it.
+const BUILT_IN_SYSTEM_BRUSHES: [(&str, (&str, f64), (&str, f64), (&str, f64)); 63] = [
+    ("DefaultTextForegroundThemeBrush", ("SystemBaseHighColor", 1.0), ("SystemColorWindowTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
     ("SystemControlBackgroundAccentBrush", ("SystemAccentColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAccentColor", 1.0)),
     ("SystemControlBackgroundAltHighBrush", ("SystemAltHighColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltHighColor", 1.0)),
     ("SystemControlBackgroundAltMediumLowBrush", ("SystemAltMediumLowColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltMediumLowColor", 1.0)),

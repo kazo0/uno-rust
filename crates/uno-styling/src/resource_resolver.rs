@@ -61,6 +61,33 @@ pub fn lookup_with_scope(
     theme: Theme,
     high_contrast: bool,
 ) -> Option<Value> {
+    lookup_impl(element, scope, key, theme, high_contrast, true)
+}
+
+/// A VisualState setter's `{ThemeResource}` lookup (Uno `ResourceResolver.ApplyVisualStateSetter`
+/// -> `TryVisualTreeRetrieval`, uno@2644c82a6f ResourceResolver.cs:485-555): the target's own and
+/// every ancestor dictionary of the live visual tree, past the templated parent, so a key a
+/// control's ancestor overrides wins over the application theme
+/// (`Given_ThemeResource.ThemeResource_When_Setter_Override_State_From_Visual_Parent`), then the
+/// template's definition scope and the application dictionary.
+pub fn lookup_visual_state_setter(
+    element: &DependencyObject,
+    scope: Option<&ResourceScope>,
+    key: &ResourceKey,
+    theme: Theme,
+    high_contrast: bool,
+) -> Option<Value> {
+    lookup_impl(element, scope, key, theme, high_contrast, false)
+}
+
+fn lookup_impl(
+    element: &DependencyObject,
+    scope: Option<&ResourceScope>,
+    key: &ResourceKey,
+    theme: Theme,
+    high_contrast: bool,
+    stop_at_templated_parent: bool,
+) -> Option<Value> {
     // System color/brush keys resolve from the host-provided system settings before any
     // dictionary lookup (D-02 lookup side, FrameworkTheming::RebuildColorAndBrushResources).
     if let ResourceKey::String(name) = key
@@ -68,7 +95,7 @@ pub fn lookup_with_scope(
     {
         return Some(value);
     }
-    let templated_parent = namescope::templated_parent(element);
+    let templated_parent = namescope::templated_parent(element).filter(|_| stop_at_templated_parent);
     let mut node = Node::Borrowed(element);
     loop {
         let (found, parent) = {
