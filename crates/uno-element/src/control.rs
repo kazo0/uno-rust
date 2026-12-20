@@ -110,11 +110,15 @@ pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
 
 /// `IsTabStop`'s per-class default (`CControl.h:212/352`, reported through the property
 /// metadata as `DependencyProperty.GetMetadata(type).DefaultValue`): true on `Control`, false on
-/// `UserControl` (and `UIElement`/`FrameworkElement`, the generated default).
+/// `UserControl` (and `UIElement`/`FrameworkElement`, the generated default). An unset
+/// `Foreground` falls back to the theme's `DefaultTextForegroundThemeBrush`
+/// (`CCoreServices::GetDefaultInheritedPropertyValue`, xcpcore.cpp:1580-1590, `Control_Foreground`).
 fn control_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
-    (property == PropertyIndex(PROP_UIELEMENT_ISTABSTOP)).then(|| {
-        Value::Bool(!is_assignable_from(TypeIndex(TYPE_USERCONTROL), object.type_index()))
-    })
+    match property.0 {
+        PROP_UIELEMENT_ISTABSTOP => Some(Value::Bool(!is_assignable_from(TypeIndex(TYPE_USERCONTROL), object.type_index()))),
+        uno_meta::tables::PROP_CONTROL_FOREGROUND => crate::framework_element::default_text_foreground(object),
+        _ => None,
+    }
 }
 
 /// `OnRightTappedUnhandled(e)`: called with the `RightTappedUnhandled` event's arguments.

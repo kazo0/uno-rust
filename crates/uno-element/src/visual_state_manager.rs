@@ -724,6 +724,13 @@ fn resolve_target_path(
 ) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
     let (name, property) = path.split_once('.')?;
     let target = FrameworkElement::find_name(root, name)?;
+    // A dotted chain through object-valued properties
+    // (`MarkEllipse.(Shape.Stroke).(SolidColorBrush.Color)`) resolves with `ParsePropertyPath`
+    // (`CTargetPropertyPath::ResolveTargetPropertyForVisualStateSetter`, TargetPropertyPath.cpp:419-452):
+    // the setter targets the last step's owner object.
+    if property.contains(").") {
+        return uno_anim::resolve_property_path(&target, property);
+    }
     let property_name = property
         .rsplit('.')
         .next()
