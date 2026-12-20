@@ -375,6 +375,11 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
             // found no parent yet; resolve it now.
             uno_binding::resolve_templated_parent_bindings(&element);
         }
+        // A visual state's key frames are template members too: the Fluent ProgressBar
+        // `Indeterminate` key frames bind `Value` to `RelativeSource TemplatedParent`
+        // `TemplateSettings.ContainerAnimationStartPosition`. They never lead to outside
+        // content, so they are walked even under a marked member.
+        stack.extend(animation_members(&element).into_iter().map(|member| (member, fresh)));
         if !fresh && !unmarked {
             continue;
         }
@@ -394,4 +399,34 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
             stack.push((child, fresh));
         }
     }
+}
+
+/// The key frames of the storyboards `element` owns outside the live tree (a visual state, or
+/// every state of a visual state group). Only the key frames are returned: the storyboard and its
+/// timelines take their templated parent when the state starts them (`start_storyboard`).
+fn animation_members(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let states = if crate::VisualStateGroup::is_visual_state_group(element) {
+        crate::VisualStateGroup::states(element)
+    } else if crate::VisualState::is_visual_state(element) {
+        return state_key_frames(element);
+    } else {
+        return Vec::new();
+    };
+    states.iter().flat_map(|state| state_key_frames(state)).collect()
+}
+
+fn state_key_frames(state: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    let mut timelines: Vec<_> = crate::VisualState::storyboard(state).into_iter().collect();
+    let mut frames = Vec::new();
+    while let Some(timeline) = timelines.pop() {
+        let collection = uno_anim::DoubleAnimationUsingKeyFrames::key_frames(&timeline)
+            .or_else(|| uno_anim::ColorAnimationUsingKeyFrames::key_frames(&timeline))
+            .or_else(|| uno_anim::PointAnimationUsingKeyFrames::key_frames(&timeline))
+            .or_else(|| uno_anim::ObjectAnimationUsingKeyFrames::key_frames(&timeline));
+        if let Some(collection) = collection {
+            frames.extend(uno_anim::key_frame_collection::frames(&collection));
+        }
+        timelines.extend(uno_anim::Storyboard::children(&timeline));
+    }
+    frames
 }

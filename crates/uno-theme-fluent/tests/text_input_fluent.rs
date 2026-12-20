@@ -218,6 +218,52 @@ fn auto_suggest_box_query_button_shows_the_query_icon() {
     assert!(ink < 160, "the Find glyph is drawn in the query button: darkest {ink}");
 }
 
+/// 08-39 H6: the AutoSuggestBox TextBox template's last column is
+/// `Width="{ThemeResource AutoSuggestBoxRightButtonMargin}"`, an x:Double 4. WinUI
+/// `ValueBuffer::RepackageValue_Double` makes it a 4 px column, so the QueryButton (column 2)
+/// sits against it at the right edge of the box rather than splitting the free width with
+/// column 0. The Find glyph clipping from the missing `HelperButtonThemePadding` is 08-58's;
+/// only the position is asserted here.
+#[test]
+fn auto_suggest_box_query_button_at_right_edge() {
+    let root = uno_xaml::XamlReader::load(
+        r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <AutoSuggestBox x:Name="Query" PlaceholderText="Search" Width="260" QueryIcon="Find" HorizontalAlignment="Left" />
+        </StackPanel>"#,
+        None,
+    )
+    .expect("XamlReader.Load");
+    let query = uno_element::FrameworkElement::find_name(&root, "Query").expect("Query");
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    host.set_content(root).expect("content");
+    host.run_until_idle().expect("settles");
+
+    let text_box = uno_element::Control::get_template_child(&query, "TextBox").expect("TextBox part");
+    let grid = uno_element::Control::template_root(&text_box).expect("TextBox template root");
+    let columns = uno_element::Grid::column_definitions(&grid);
+    let widths: Vec<f64> = (0..uno_element::ColumnDefinitionCollection::size(&columns))
+        .map(|index| {
+            let column = uno_element::ColumnDefinitionCollection::get(&columns, index).expect("column");
+            uno_element::ColumnDefinition::actual_width(&column)
+        })
+        .collect();
+    assert_eq!(widths.len(), 4);
+    assert_eq!(widths[3], 4.0, "AutoSuggestBoxRightButtonMargin is a 4 px column: {widths:?}");
+
+    let border = uno_element::Control::get_template_child(&text_box, "BorderElement").expect("BorderElement part");
+    let button = uno_element::Control::get_template_child(&text_box, "QueryButton").expect("QueryButton part");
+    let (bx, _, bw, _) = bounds(&border);
+    let (qx, _, qw, _) = bounds(&button);
+    let button_right = (qx + qw) as f64;
+    let expected = (bx + bw) as f64 - widths[3];
+    assert!(
+        (button_right - expected).abs() <= 1.0,
+        "QueryButton right edge {button_right}, expected {expected} (box {bx}+{bw})"
+    );
+}
+
 // ---- Given_NumberBox ---------------------------------------------------------------------------
 
 fn find_named_descendant(root: &DependencyObject, name: &str) -> Option<Strong<DependencyObject>> {

@@ -242,7 +242,7 @@ pub(crate) fn non_signed_from_string_prefix(s: &[u8]) -> Result<(f64, usize), Co
 
 /// WinUI `ArrayFromString`: parses exactly `elements` floats separated by whitespace
 /// and/or a single comma, and requires the whole string to be consumed.
-pub(crate) fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertError> {
+pub fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertError> {
     let mut out = Vec::with_capacity(elements);
     let mut i = 0usize;
     let mut b_comma = false;

@@ -1520,6 +1520,14 @@ fn sync_render_transform_owner(element: &Strong<DependencyObject>) {
     if already {
         return;
     }
+    // WinUI parents a property-held transform to the element that sets it
+    // (`CDependencyObject::SetEffectiveValue` -> `AddParent`); `CAnimation::
+    // CheckElementUsingAnimatedTarget` walks that link to find the element a
+    // `(UIElement.RenderTransform).(CompositeTransform.TranslateX)` animation runs on. One parent
+    // per object here, so a transform shared by several elements keeps its first.
+    if transform.parent().is_none() {
+        transform.set_parent(Some(element));
+    }
     crate::transform::register_transform_owner(&transform, element.downgrade());
     element.with_render_state::<ElementRenderState, _>(|state| {
         state.registered_transform = Some(ptr);

@@ -18,7 +18,7 @@ use uno_imaging::{BitmapImage, ImageSource};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_SYMBOLICON_SYMBOL, TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_ICONELEMENT,
-    TYPE_IMAGESOURCE, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
+    TYPE_IMAGESOURCE, TYPE_KEYSPLINE, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
     VALUE_KIND_STRING,
 };
 use uno_props::{SolidColorBrush, Value};
@@ -149,6 +149,8 @@ pub enum Converter {
     ImageSource,
     /// `IconElement` from a `Symbol` name: a `SymbolIcon` (`CIconElement::Create`).
     IconElement,
+    /// `KeySpline` from its four control-point numbers (`CKeySpline::Create`).
+    KeySpline,
     /// `Windows.Foundation.Uri` from an absolute URI string. The value is the canonical text;
     /// the object writer stores the parsed `Uri` in the owner's class data.
     Uri,
@@ -171,6 +173,7 @@ pub fn converter_for(prop: PropertyIndex) -> Option<Converter> {
         VALUE_KIND_OBJECT if is(TYPE_GEOMETRY) => Converter::Geometry,
         VALUE_KIND_OBJECT if is(TYPE_IMAGESOURCE) => Converter::ImageSource,
         VALUE_KIND_OBJECT if is(TYPE_ICONELEMENT) => Converter::IconElement,
+        VALUE_KIND_OBJECT if value_type == TYPE_KEYSPLINE => Converter::KeySpline,
         VALUE_KIND_OBJECT => Converter::Unknown { value_type },
         _ => Converter::Core { kind, value_type },
     })
@@ -194,6 +197,7 @@ pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> 
         Converter::Geometry => PathGeometry::parse(text).map(Value::Object).map_err(|_| bad()),
         Converter::ImageSource => convert_image_source(text),
         Converter::IconElement => convert_icon_element(text),
+        Converter::KeySpline => uno_anim::KeySpline::from_string(text).map(Value::Object),
         Converter::Uri => convert_uri(text).map(|uri| Value::Str(uri.to_string().into())),
         Converter::Unknown { value_type } => Err(format!(
             "{name}: no string converter for '{}'",

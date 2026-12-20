@@ -302,3 +302,45 @@ fn menu_flyout_and_split_view_take_bare_children() {
     };
     assert!(content.ptr_eq(&body));
 }
+
+/// The `KeySpline` of a loaded `<SplineDoubleKeyFrame KeySpline="..."/>`, as its two control points.
+fn key_spline_points(spline: &str) -> (uno_types::Point, uno_types::Point) {
+    let frame = XamlReader::load(
+        &format!(r#"<SplineDoubleKeyFrame xmlns="{PRESENTATION}" KeySpline="{spline}"/>"#),
+        None,
+    )
+    .expect("loads");
+    let Value::Object(spline) =
+        frame.get_value(PropertyIndex(uno_meta::tables::PROP_SPLINEDOUBLEKEYFRAME_KEYSPLINE))
+    else {
+        panic!("KeySpline is set");
+    };
+    (uno_anim::KeySpline::control_point1(&spline), uno_anim::KeySpline::control_point2(&spline))
+}
+
+/// `CKeySpline::Create` from a string (winui@14364e6c core/animation/KeySpline.cpp:9-88): the
+/// Fluent ProgressBar's `KeySpline="0.4, 0.0, 0.6, 1.0"`.
+#[test]
+fn key_spline_parses_control_points() {
+    let (one, two) = key_spline_points("0.4, 0.0, 0.6, 1.0");
+    assert_eq!((one.x, one.y), (0.4, 0.0));
+    assert_eq!((two.x, two.y), (0.6, 1.0));
+}
+
+/// `InitFromString` takes whitespace and/or one comma between the numbers.
+#[test]
+fn key_spline_space_separated_pairs() {
+    let (one, two) = key_spline_points("0.4,0 0.6,1");
+    assert_eq!((one.x, one.y), (0.4, 0.0));
+    assert_eq!((two.x, two.y), (0.6, 1.0));
+}
+
+/// A string with one control point, or a point outside [0, 1], fails the load.
+#[test]
+fn key_spline_malformed_is_load_error() {
+    let error = load_error("<SplineDoubleKeyFrame NS\n  KeySpline=\"0.4, 0.0\"/>");
+    assert_eq!(error.position().line, 2, "{error}");
+    assert!(error.message().contains("0.4, 0.0"), "{error}");
+    let error = load_error(r#"<SplineDoubleKeyFrame NS KeySpline="0, 0, 2, 1"/>"#);
+    assert!(error.message().contains("KeySpline"), "{error}");
+}

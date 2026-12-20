@@ -509,3 +509,116 @@ fn fluent_progress_ring_template_contract_without_player() {
     assert_eq!(current().as_deref(), Some("DeterminateActive"));
     assert_eq!(f64_of(&layout_root, PROP_UIELEMENT_OPACITY), 1.0, "leaving Inactive restores LayoutRoot");
 }
+
+// ---- value repackaging (08-52) --------------------------------------------------------------------
+
+/// 08-38 A2: the Fluent Slider `HorizontalTemplate` rows are
+/// `{ThemeResource SliderPreContentMargin}` / `Auto` / `{ThemeResource SliderPostContentMargin}`,
+/// with x:Double 14 resources. WinUI `ValueBuffer::RepackageValue_Double` turns each into a
+/// 14 px GridLength, so the 32 px template splits 14/4/14 and the value fill
+/// (`HorizontalDecreaseRect`, no Height of its own) is the 4 px Auto row tall.
+#[test]
+fn fluent_slider_template_rows_are_14_4_14() {
+    let window = Window::new(400.0, 400.0);
+    let slider = Slider::create();
+    RangeBase::set_value(&slider, 30.0).expect("Value");
+    slider.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(300.0)).expect("Width");
+    // Top-aligned, so the template takes its 32 px MinHeight rather than the window's height.
+    slider
+        .set_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT), Value::Enum(0))
+        .expect("VerticalAlignment");
+    window.load(&host(&slider, None, None));
+
+    let template = part(&slider, "HorizontalTemplate");
+    assert_eq!(f64_of(&template, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT), 32.0);
+    let rows = Grid::row_definitions(&template);
+    let heights: Vec<f64> = (0..uno_element::RowDefinitionCollection::size(&rows))
+        .map(|index| {
+            let row = uno_element::RowDefinitionCollection::get(&rows, index).expect("row");
+            uno_element::RowDefinition::actual_height(&row)
+        })
+        .collect();
+    assert_eq!(heights, [14.0, 4.0, 14.0]);
+    let decrease = part(&slider, "HorizontalDecreaseRect");
+    assert_eq!(f64_of(&decrease, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT), 4.0, "the value fill is 4 px tall");
+}
+
+/// 08-38 A3: `ProgressBarBackground` is a `StaticResource` alias of the
+/// `ControlStrongStrokeColorDefault` Color. WinUI `RepackageValue` -> `RepackageValue_DynamicToObject`
+/// makes the Style's `Background` setter a SolidColorBrush of that Color, so `ProgressBarTrack`
+/// (`Fill="{TemplateBinding Background}"`) draws its 1 px track line past the indicator.
+#[test]
+fn fluent_progress_bar_draws_track_line() {
+    let bar = ProgressBar::create();
+    RangeBase::set_maximum(&bar, 100.0).expect("Maximum");
+    RangeBase::set_value(&bar, 25.0).expect("Value");
+    bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let frame = render(std::slice::from_ref(&bar));
+
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+    let expected = match ResourceDictionary::lookup(&dictionary, &ResourceKey::string("ControlStrongStrokeColorDefault"), Theme::Light, false) {
+        Some(Value::Struct(uno_props::StructValue::Color(color))) => color,
+        other => panic!("ControlStrongStrokeColorDefault is a Color: {other:?}"),
+    };
+    assert_eq!(brush_color(&bar.get_value(PropertyIndex(PROP_CONTROL_BACKGROUND))), Some(expected));
+
+    let track = part(&bar, "ProgressBarTrack");
+    let (x, y, w, h) = bounds(&track);
+    assert_eq!(h, 1, "ProgressBarTrackHeight");
+    let drawn = frame.at(x + w * 3 / 4, y);
+    assert!(
+        close(drawn, [expected.r, expected.g, expected.b, expected.a], 2),
+        "the track line draws ControlStrongStrokeColorDefault: {drawn:?} vs {expected:?}"
+    );
+}
+
+/// 08-38 A4: the Fluent ProgressBar `Indeterminate` storyboard's `SplineDoubleKeyFrame`s carry
+/// `KeySpline="0.4, 0.0, 0.6, 1.0"`. With the KeySpline string converter
+/// (`CKeySpline::Create`) the storyboard keeps both key-frame animations, and at its start the
+/// first indicator sits at `TemplateSettings.ContainerAnimationStartPosition` (its
+/// `KeyTime="0"` DiscreteDoubleKeyFrame, bound to the templated parent), not at TranslateX 0.
+#[test]
+fn fluent_indeterminate_progress_bar_storyboard_has_children() {
+    use uno_element::{VisualState, VisualStateGroup};
+    use uno_meta::tables::{
+        PROP_COMPOSITETRANSFORM_TRANSLATEX, PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES,
+        PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONSTARTPOSITION, PROP_UIELEMENT_RENDERTRANSFORM,
+    };
+    let _ = uno_xaml::take_deferred_errors();
+    let bar = ProgressBar::create();
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(400.0)).expect("Width");
+    let _frame = render(std::slice::from_ref(&bar));
+    let spline_errors: Vec<String> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .filter(|error| error.contains("KeySpline"))
+        .collect();
+    assert!(spline_errors.is_empty(), "KeySpline converts: {spline_errors:?}");
+
+    let root = Control::template_root(&bar).expect("template root");
+    let state = VisualStateManager::visual_state_groups(&root)
+        .iter()
+        .flat_map(|group| VisualStateGroup::states(group))
+        .find(|state| VisualState::name(state).as_deref() == Some("Indeterminate"))
+        .expect("Indeterminate state");
+    let storyboard = VisualState::storyboard(&state).expect("Indeterminate storyboard");
+    let animations = uno_anim::Storyboard::children(&storyboard);
+    assert_eq!(animations.len(), 2, "both indicator animations load");
+    for animation in &animations {
+        let Value::Object(frames) = animation.get_value(PropertyIndex(PROP_DOUBLEANIMATIONUSINGKEYFRAMES_KEYFRAMES)) else {
+            panic!("KeyFrames collection");
+        };
+        assert_eq!(uno_anim::key_frame_collection::len(&frames), 3, "every key frame loads");
+    }
+    assert_eq!(uno_anim::Storyboard::get_current_time(&storyboard), 0, "the capture is at the storyboard start");
+
+    let settings = ProgressBar::template_settings(&bar).expect("TemplateSettings");
+    let start = f64_of(&settings, PROP_PROGRESSBARTEMPLATESETTINGS_CONTAINERANIMATIONSTARTPOSITION);
+    assert!(start < 0.0, "the indicator starts left of the track: {start}");
+    let indicator = part(&bar, "IndeterminateProgressBarIndicator");
+    let Value::Object(transform) = indicator.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM)) else {
+        panic!("CompositeTransform");
+    };
+    assert_eq!(f64_of(&transform, PROP_COMPOSITETRANSFORM_TRANSLATEX), start);
+}
