@@ -16,8 +16,8 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::layout_controls::split_view::{self, SplitView, SplitViewDisplayMode};
 use uno_element::{
-    AdaptiveTrigger, FrameworkElement, UIElement, UserControl, VisualState, VisualStateGroup,
-    VisualStateManager,
+    AdaptiveTrigger, FocusManager, FrameworkElement, UIElement, UserControl, VisualState,
+    VisualStateGroup, VisualStateManager,
 };
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_BUTTON;
@@ -132,4 +132,35 @@ fn when_xaml_controls_resources() {
         Some(Value::Object(style)) => assert!(Style::is_style(&style), "xcr[typeof(Button)] is a Style"),
         other => panic!("xcr[typeof(Button)] is {other:?}"),
     }
+}
+
+/// 08-39 H2: a tap on the first of two stacked Fluent TextBoxes focuses the first one. Each
+/// TextBox hosts its text in a ScrollContentPresenter (`ContentElement`) whose `HitTest` is
+/// true anywhere in its viewport (ScrollContentPresenter.Managed.cs:234-237), but Uno only
+/// asks inside the presenter's bounds, so the second box's presenter must not claim the point.
+#[test]
+fn tap_first_of_two_text_boxes_focuses_first() {
+    let xaml = r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="300" Spacing="8">
+    <TextBox x:Name="First" />
+    <TextBox x:Name="Second" />
+</StackPanel>"#;
+    let (mut host, root) = support::load_page(xaml, (400.0, 300.0));
+    let first = named(&root, "First");
+    let second = named(&root, "Second");
+
+    let matrix = UIElement::transform_to_visual(&first, None);
+    let size = UIElement::render_size(&first);
+    let (x, y) = (
+        matrix.offset_x + f64::from(size.width) / 2.0,
+        matrix.offset_y + f64::from(size.height) / 2.0,
+    );
+    let mut mouse = host.mouse();
+    mouse.tap(&mut host, x, y).expect("tap");
+    // The focused TextBox's caret blinks, so the host never idles: pump a few frames instead.
+    host.pump_frames(2).expect("frames");
+
+    let focused = FocusManager::get_focused_element(&host.content_root().xaml_root()).expect("focus");
+    assert!(focused.ptr_eq(&first), "the tapped TextBox is focused");
+    assert!(!focused.ptr_eq(&second), "the later TextBox does not take the tap");
 }

@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 use uno_base::Strong;
 use uno_element::activation::activate_type;
-use uno_element::{FrameworkElement, UIElement};
+use uno_element::{Control, FrameworkElement, UIElement, VisualState, VisualStateGroup, VisualStateManager};
+use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_props::DependencyObject;
 use settings::CatalogSettings;
@@ -182,6 +183,14 @@ fn render(case: Case) -> PathBuf {
     let root_clone = root.clone();
     host.set_content(root).expect("set content");
     host.run_until_idle().unwrap_or_else(|e| panic!("{} settles: {e}", case.page));
+    // The oracle sets the window content and then activates the window (`new Window { Content =
+    // root }; window.Activate()`, ElementSceneBase.cs:57-58), which gives the page's first
+    // focusable element Programmatic focus (WinUI `CFocusManager::SetWindowFocus`). The candidate
+    // sends the same host activation (D-03: host input, not a page state override). A focused
+    // TextBox's caret blink keeps the scene from idling, so the focus transition is pumped for
+    // 0.5 s (inside the caret's first 530 ms visible phase) like `drive_state`.
+    host.input(&InputEvent::new(InputKind::Activated, 0)).expect("window Activated");
+    host.pump_frames(30).expect("renders after activation");
     if case.state != "normal" {
         drive_state(&mut host, &root_clone, case.page, case.state);
     }
@@ -217,6 +226,41 @@ fn buttons_page_light_ts100_candidate() {
     let path = render(Case::new("Buttons", "light", 100, "normal", 100));
     let (width, height) = shell::WINDOW;
     assert_png(&path, width, height, 1.0);
+}
+
+/// The CommonStates state of `control`'s template (`VisualStateManager` on the template root).
+fn common_state(control: &DependencyObject) -> Option<String> {
+    let root = Control::template_root(control)?;
+    VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some("CommonStates"))
+        .and_then(|group| VisualStateGroup::current_state(&group))
+        .and_then(|state| VisualState::name(&state))
+}
+
+/// 08-39 H2: hovering `ComboSelected` on the Dropdowns page puts ComboSelected in PointerOver.
+/// Before the ScrollContentPresenter hit test was limited to its bounds, the AutoSuggestBox's
+/// inner TextBox presenter (later in z-order) claimed the point and took the hover.
+#[test]
+fn dropdowns_hover_puts_combo_selected_in_pointer_over() {
+    let (width, height) = shell::WINDOW;
+    let mut host = HeadlessHost::new(width, height, 1.0).expect("headless host");
+    shell::install_fluent().expect("Fluent theme");
+    pages::install().expect("page registry");
+    settings::apply(&CatalogSettings::DEFAULT);
+    let page_type = pages::page_type("Dropdowns").expect("Dropdowns page");
+    let root = activate_type(page_type).expect("activate Dropdowns");
+    pages::load_into(&root, "Dropdowns").expect("load Dropdowns");
+    host.set_content(root.clone()).expect("set content");
+    host.run_until_idle().expect("Dropdowns settles");
+
+    drive_state(&mut host, &root, "Dropdowns", "pointerover");
+
+    let combo = FrameworkElement::find_name(&root, "ComboSelected").expect("ComboSelected");
+    assert_eq!(common_state(&combo).as_deref(), Some("PointerOver"), "ComboSelected is hovered");
+    let suggest = FrameworkElement::find_name(&root, "SuggestQuery").expect("SuggestQuery");
+    let suggest_text = Control::get_template_child(&suggest, "TextBox").expect("AutoSuggestBox TextBox part");
+    assert_ne!(common_state(&suggest_text).as_deref(), Some("PointerOver"), "the AutoSuggestBox is not hovered");
 }
 
 /// Renders every case of the tiered matrix and asserts the candidate PNG and the matching Uno
