@@ -46,7 +46,7 @@ use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme,
 use crate::framework_theming;
 use crate::setter::Setter;
 use crate::setter_base_collection::SetterBaseCollection;
-use crate::theme_resource::{clear_theme_resource_at, set_theme_resource, theme_resource_key};
+use crate::theme_resource::{clear_theme_resource_at, set_theme_resource_with_scope, theme_resource_key};
 
 /// Why a style operation failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +105,8 @@ impl From<PropertyError> for StyleError {
 
 #[derive(Default)]
 struct StyleData {
+    // A dictionary owns its styles. Capturing it strongly would form a cycle.
+    definition: Option<Weak<DependencyObject>>,
     target_type: Option<TypeIndex>,
     sealed: bool,
 }
@@ -253,13 +255,19 @@ fn seal_single(style: &DependencyObject) -> Result<(), StyleError> {
     Ok(())
 }
 
+struct StyleSetter {
+    property: PropertyIndex,
+    value: Value,
+    definition: Option<Strong<DependencyObject>>,
+}
+
 /// The flattened setter map: the `BasedOn` chain is walked base-first, later (derived) setters
 /// override earlier ones for the same property (Uno `EnumerateSetters`).
 fn flattened_setters(
     style: &DependencyObject,
-) -> Result<Vec<(PropertyIndex, Value)>, StyleError> {
+) -> Result<Vec<StyleSetter>, StyleError> {
     let nodes = chain(style)?;
-    let mut out: Vec<(PropertyIndex, Value)> = Vec::new();
+    let mut out: Vec<StyleSetter> = Vec::new();
     for node in nodes.iter().rev() {
         let setters = Style::setters(node);
         for item in SetterBaseCollection::items(&setters) {
@@ -270,10 +278,16 @@ fn flattened_setters(
                 return Err(StyleError::SetterWithoutProperty);
             };
             let value = Setter::value(&item);
-            if let Some(slot) = out.iter_mut().find(|(candidate, _)| *candidate == property) {
-                slot.1 = value;
+            let definition = if theme_resource_key(&value).is_some() {
+                with_data(node, |data| data.definition.as_ref().and_then(Weak::upgrade)).flatten()
             } else {
-                out.push((property, value));
+                None
+            };
+            let setter = StyleSetter { property, value, definition };
+            if let Some(slot) = out.iter_mut().find(|candidate| candidate.property == property) {
+                *slot = setter;
+            } else {
+                out.push(setter);
             }
         }
     }
@@ -338,11 +352,12 @@ fn apply_at(
     let mut applied = Vec::new();
     let mut bindings = Vec::new();
     let mut template_bindings = Vec::new();
-    for (property, value) in setters {
+    for StyleSetter { property, value, definition } in setters {
         if let Some(key) = theme_resource_key(&value) {
             // Keep the target and style precedence on the live reference. A shared
             // setter can see different ancestor resources on each template instance.
-            set_theme_resource(element, property, key, source);
+            let scope = definition.map(crate::ResourceScope::from_dictionary);
+            set_theme_resource_with_scope(element, property, key, source, scope.as_ref());
             applied.push(AppliedSetter {
                 property,
                 kind: AppliedKind::ThemeResource,
@@ -398,6 +413,12 @@ fn apply_at(
 pub struct Style;
 
 impl Style {
+    pub(crate) fn remember_definition(style: &DependencyObject, dictionary: &Strong<DependencyObject>) {
+        with_data_mut(style, |data| {
+            data.definition.get_or_insert_with(|| dictionary.downgrade());
+        });
+    }
+
     /// The class vtable, for activation by name and base chaining.
     pub const fn class_vtable() -> &'static ClassVTable {
         &STYLE_VTABLE

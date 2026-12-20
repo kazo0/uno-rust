@@ -115,6 +115,20 @@
       {
         "name": "Poco",
         "type": "Object"
+      },
+      {
+        "name": "Arduousness",
+        "type": "Double",
+        "default": 0
+      },
+      {
+        "name": "Pilleability",
+        "type": "Double",
+        "default": 0
+      },
+      {
+        "name": "Midground",
+        "type": "Brush"
       }
     ]
   },
@@ -176,12 +190,29 @@
       {
         "name": "MyTag2",
         "type": "String"
+      },
+      {
+        "name": "MyTag",
+        "type": "String"
+      },
+      {
+        "name": "MyTagThemed1",
+        "type": "String"
+      },
+      {
+        "name": "MyTagThemed2",
+        "type": "String"
       }
     ]
   },
   {
     "name": "Uno.UI.Tests.ViewLibrary.MyTextBox",
     "base": "Control",
+    "properties": []
+  },
+  {
+    "name": "Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom",
+    "base": "ResourceDictionary",
     "properties": []
   }
 ]

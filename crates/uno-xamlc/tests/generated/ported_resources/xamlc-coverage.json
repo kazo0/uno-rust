@@ -133,6 +133,13 @@
     "profile": "unit-tests"
   },
   {
+    "class": "Uno.UI.Tests.App.Xaml.Test_Page_Other",
+    "conditional": [],
+    "file": "App/Xaml/Test_Page_Other.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
     "class": "Test_StylesPage",
     "conditional": [],
     "file": "App/Xaml/Test_Styles.xaml",
@@ -140,9 +147,86 @@
     "profile": "unit-tests"
   },
   {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.VisualStateUserControlWithTrigger",
+    "conditional": [],
+    "file": "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithTrigger.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.VisualStateUserControlWithoutTrigger",
+    "conditional": [],
+    "file": "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithoutTrigger.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "GenericPage",
+    "conditional": [],
+    "file": "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
     "class": "Test_Dictionary_AbsPage",
     "conditional": [],
     "file": "Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Test_Dictionary_MergedPage",
+    "conditional": [],
+    "file": "Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Merged.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "MyExtControlPage",
+    "conditional": [],
+    "file": "Uno.UI.Tests.ViewLibrary/Themes/MyExtControl.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "ThemeResource_In_Visual_StatesPage",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_In_Visual_States_Page",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "ThemeResource_Named_ResourceDictionary_Override_GreenPage",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_Green.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "ThemeResource_Named_ResourceDictionary_Override_MyBrushPage",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_MyBrush.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
+  },
+  {
+    "class": "ThemeResource_Named_ResourceDictionary_Override_RedPage",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_Red.xaml",
     "mode": "compiled",
     "profile": "unit-tests"
   }
