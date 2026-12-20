@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 37/51 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10)
+**Plans**: 39/51 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10)
 **UI hint**: yes
 
 Plans:
@@ -565,13 +565,13 @@ GW4:
 - [x] 08-51: MCBP group cache and grouped extent estimation (G10; CTRL-02)
 
 GW5:
-- [ ] 08-30: ContentPresenter binding loop; LayoutSlot rows (G5; CTRL-02)
+- [x] 08-30: ContentPresenter binding loop; LayoutSlot rows (G5; CTRL-02)
 - [ ] 08-38: RangeProgress chrome and goldens; ProgressRing regions excluded per ruling (G2; CTRL-02)
 - [ ] 08-39: TextInput/Dropdowns chrome and goldens; NumberBox theme row (G2, G4; CTRL-02, A11Y-02)
 - [ ] 08-40: CommandsLayout chrome and goldens (G2; CTRL-02)
 - [ ] 08-41: NavigationView left-compact and TabView content; goldens; NavigationView theme row (G2, G4; CTRL-03, A11Y-02)
 - [ ] 08-42: Toggles/Settings chrome and goldens; Buttons/FlyoutsDialogs HighContrast sheets (G2; CTRL-02, A11Y-02)
-- [ ] 08-43: Given_ElementTheme, FrameworkElement_ThemeResources and ToolTip theme rows (G4; A11Y-02)
+- [x] 08-43: Given_ElementTheme, FrameworkElement_ThemeResources and ToolTip theme rows (G4; A11Y-02)
 
 GW6:
 - [ ] 08-44: Given_ThemeResource XAML rows and stale Phase 4 ResourceDictionary rows (G4; A11Y-02)
@@ -680,6 +680,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 37/51 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 39/51 | In Progress | - |
 | 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
