@@ -25,6 +25,8 @@ uno-host-headless.workspace = true
 # already a workspace dependency (uno-theme-fluent's suite), not a new crate.
 [dev-dependencies]
 serde_json.workspace = true
+# Keyboard events with modifiers (Shift+Tab) for the a11y walk; a workspace crate (D-10).
+uno-host.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 uno-host-win32.workspace = true

@@ -21,7 +21,7 @@
       "name": "ValidateEqualsKeyCanBeAKeyboardAccelerator"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern)",
+      "disposition": "awaiting:v2:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern); not ported at the Phase 8 close (08-21)",
       "name": "ValidateHandlingKeyboardAcceleratorsCanPreventAutomationAction"
     },
     {
@@ -37,7 +37,7 @@
       "name": "ValidateKeyboardAcceleratorBehaviorWithNoModifiers"
     },
     {
-      "disposition": "awaiting:08-21:Button exists (08-02); needs the accelerator-invokes-automation-action path",
+      "disposition": "awaiting:v2:Button exists (08-02); needs the accelerator-invokes-automation-action path; not ported at the Phase 8 close (08-21)",
       "name": "ValidateKeyboardAcceleratorEventInvoked"
     },
     {
@@ -57,15 +57,15 @@
       "name": "ValidateKeyboardAcceleratorPlacementMode"
     },
     {
-      "disposition": "awaiting:08-21:needs KeyboardAcceleratorPlacementMode on control templates",
+      "disposition": "awaiting:v2:needs KeyboardAcceleratorPlacementMode on control templates; not ported at the Phase 8 close (08-21)",
       "name": "ValidateKeyboardAcceleratorPlacementModeInheritedByChildren"
     },
     {
-      "disposition": "awaiting:08-21:needs KeyboardAcceleratorPlacementMode on control templates",
+      "disposition": "awaiting:v2:needs KeyboardAcceleratorPlacementMode on control templates; not ported at the Phase 8 close (08-21)",
       "name": "ValidateKeyboardAcceleratorPlacementModeInheritedProperty"
     },
     {
-      "disposition": "awaiting:08-21:needs the keyboard-accelerator tooltips",
+      "disposition": "awaiting:v2:needs the keyboard-accelerator tooltips; not ported at the Phase 8 close (08-21)",
       "name": "ValidateKeyboardAcceleratorToolTips"
     },
     {
@@ -81,7 +81,7 @@
       "name": "ValidateKeyboardAcceleratorsCanBeScoped"
     },
     {
-      "disposition": "awaiting:08-21:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern)",
+      "disposition": "awaiting:v2:Button and its Invoke action exist (08-02); needs the accelerator-invokes-automation-action path (KeyboardAccelerator invoking the owner's Invoke pattern); not ported at the Phase 8 close (08-21)",
       "name": "ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction"
     },
     {
@@ -101,15 +101,15 @@
       "name": "ValidateKeyboardAcceleratorsWorkInCommandBarSecondaryCommandsAfterOpeningThemExplicitly"
     },
     {
-      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
+      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrdering"
     },
     {
-      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
+      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
       "name": "ValidateOnProcessKeyboardAcceleratorsEventOrderingWhenHandlingArgs"
     },
     {
-      "disposition": "awaiting:08-21:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable",
+      "disposition": "awaiting:v2:Button exists (08-02); needs the OnProcessKeyboardAccelerators overridable; not ported at the Phase 8 close (08-21)",
       "name": "ValidateOrderOfAcceleratorOperations"
     },
     {
@@ -129,7 +129,7 @@
       "name": "ValidateTextInputAndKeyboardAccelerator"
     },
     {
-      "disposition": "awaiting:08-21:needs the keyboard-accelerator tooltips",
+      "disposition": "awaiting:v2:needs the keyboard-accelerator tooltips; not ported at the Phase 8 close (08-21)",
       "name": "ValidateToolTipForAcceleratorDefinedInCode"
     },
     {
@@ -145,7 +145,7 @@
       "name": "VerifyAcceleratorDefinedOnMenuBarMenuItemsWhenItsOpenedAndClosed"
     },
     {
-      "disposition": "awaiting:08-21:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06)",
+      "disposition": "awaiting:v2:needs XAML load and Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06); not ported at the Phase 8 close (08-21)",
       "name": "VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton"
     },
     {
@@ -169,15 +169,15 @@
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
-      "disposition": "awaiting:08-21:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page",
+      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
       "name": "VerifyButtonFlyoutCanInvokeAcceleratorsDefinedOnFlyoutContent"
     },
     {
-      "disposition": "awaiting:08-21:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page",
+      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
       "name": "VerifyButtonFlyoutDoesNotIntroduceStackOverflow"
     },
     {
-      "disposition": "awaiting:08-21:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page",
+      "disposition": "awaiting:v2:needs Button.Flyout accelerator invocation (Button::OnProcessKeyboardAcceleratorsImplLocal, not ported by 08-06) and a XAML-loaded page; not ported at the Phase 8 close (08-21)",
       "name": "VerifyButtonFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuItem"
     },
     {

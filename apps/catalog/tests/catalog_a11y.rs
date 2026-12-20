@@ -1,0 +1,456 @@
+//! The catalog accessibility pass (SC2, A11Y-02): every page is operable with the keyboard alone,
+//! keyboard focus shows a visible focus visual, and the Light / Dark / HighContrast themes and the
+//! 100% / 150% / 200% text scales, applied through the same settings path as the Settings page and
+//! the golden runner (D-04), leave no invisible or clipped text.
+//!
+//! Only keyboard input is sent (no pointer): Tab / Shift+Tab walk the focus order, Enter / Space
+//! activate, arrows / Home / End drive range controls. Every walk is bounded (T-08-26), so a focus
+//! trap fails the test instead of looping.
+
+#[path = "../src/pages.rs"]
+#[allow(dead_code)]
+mod pages;
+#[path = "../src/settings.rs"]
+#[allow(dead_code)]
+mod settings;
+#[path = "../src/shell.rs"]
+#[allow(dead_code)]
+mod shell;
+
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use settings::CatalogSettings;
+use uno_base::Strong;
+use uno_element::buttons::{ToggleButton, ToggleSwitch};
+use uno_element::focus_properties::{are_all_ancestors_visible, is_focusable, is_visible};
+use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
+use uno_element::scrolling::RangeBase;
+use uno_element::{EventIndex, FocusManager, RoutedEventArgs, UIElement, VisualTreeHelper};
+use uno_host::input_event::{InputEvent, InputKind};
+use uno_host_headless::HeadlessHost;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK,
+};
+use uno_props::{DependencyObject, Value};
+
+const VK_TAB: u32 = 9;
+const VK_ENTER: u32 = 13;
+const VK_SPACE: u32 = 32;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
+const VK_RIGHT: u32 = 39;
+
+/// Frames rendered after each key (0.2 s on the fake clock), past every Fluent state transition.
+const KEY_FRAMES: u32 = 12;
+
+/// Upper bound on Tab presses per walk (T-08-26): far above any page's tab-stop count.
+const MAX_TAB_STOPS: usize = 300;
+
+thread_local! {
+    static TIMESTAMP: Cell<u64> = const { Cell::new(1_000_000) };
+}
+
+/// A headless host showing the catalog shell on page `name`, run until idle.
+fn show(name: &str) -> HeadlessHost {
+    settings::apply(&CatalogSettings::DEFAULT);
+    let (width, height) = shell::WINDOW;
+    let mut host = HeadlessHost::new(width, height, 1.0).expect("host");
+    host.set_content(shell::startup().expect("shell")).expect("content");
+    shell::navigate(name).unwrap_or_else(|e| panic!("navigate to {name}: {e}"));
+    host.run_until_idle().unwrap_or_else(|e| panic!("{name} settles: {e}"));
+    host
+}
+
+/// One key down + up with `modifiers`, then a settled frame.
+fn key(host: &mut HeadlessHost, key: u32, modifiers: u32) {
+    for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+        let timestamp = TIMESTAMP.with(|t| {
+            t.set(t.get() + 16_000_000);
+            t.get()
+        });
+        let event = InputEvent::new(kind, timestamp).with_key(key, 0, 1).with_modifiers(modifiers);
+        host.input(&event).expect("key input");
+    }
+    // Fixed frames, not `run_until_idle`: a focused text box's caret blink timer never idles.
+    host.pump_frames(KEY_FRAMES).expect("frames after a key");
+}
+
+fn focused(host: &HeadlessHost) -> Option<Strong<DependencyObject>> {
+    FocusManager::get_focused_element(&host.content_root().xaml_root())
+}
+
+/// Whether `element` is `ancestor` or inside it in the visual tree.
+fn is_within(element: &Strong<DependencyObject>, ancestor: &DependencyObject) -> bool {
+    let mut current = Some(element.clone());
+    while let Some(node) = current {
+        if std::ptr::eq(&*node, ancestor) {
+            return true;
+        }
+        current = VisualTreeHelper::get_parent(&node);
+    }
+    false
+}
+
+/// `root` and every visual descendant.
+fn descendants(root: &Strong<DependencyObject>) -> Vec<Strong<DependencyObject>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        let count = VisualTreeHelper::get_children_count(&element);
+        stack.extend((0..count as i32).filter_map(|index| VisualTreeHelper::get_child(&element, index)));
+        out.push(element);
+    }
+    out
+}
+
+fn name_of(element: &DependencyObject) -> String {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) {
+        Value::Str(name) => name.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The page-authored (`x:Name`d) controls that are interactive: the control or a part of its
+/// template is a focusable, visible, enabled tab stop. (A ProgressBar or a disabled control is
+/// not interactive and is not required to take focus.)
+fn interactive_controls(page: &Strong<DependencyObject>) -> Vec<(String, Strong<DependencyObject>)> {
+    descendants(page)
+        .into_iter()
+        .filter(|element| !name_of(element).is_empty())
+        .filter(|element| descendants(element).iter().any(|part| is_focusable(part)))
+        .map(|element| (name_of(&element), element))
+        .collect()
+}
+
+/// Presses Tab (or Shift+Tab) until focus returns to where it started, returning each focused
+/// element in order. Fails if focus never cycles within [`MAX_TAB_STOPS`].
+fn tab_cycle(host: &mut HeadlessHost, modifiers: u32) -> Vec<Strong<DependencyObject>> {
+    let mut stops: Vec<Strong<DependencyObject>> = Vec::new();
+    for _ in 0..MAX_TAB_STOPS {
+        key(host, VK_TAB, modifiers);
+        let Some(now) = focused(host) else { continue };
+        if stops.first().is_some_and(|first| first.ptr_eq(&now)) {
+            return stops;
+        }
+        stops.push(now);
+    }
+    panic!("focus did not cycle within {MAX_TAB_STOPS} Tab presses (focus trap?)");
+}
+
+/// The interactive controls of `page` that no stop in `stops` lands in.
+fn unreached(page: &Strong<DependencyObject>, stops: &[Strong<DependencyObject>]) -> Vec<String> {
+    interactive_controls(page)
+        .into_iter()
+        .filter(|(_, control)| !stops.iter().any(|stop| is_within(stop, control)))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// A11Y-02 keyboard walk: on every page, Tab alone reaches every interactive control, the focus
+/// order cycles (no trap), and every stop is a focusable element.
+#[test]
+fn tab_reaches_every_interactive_control_on_every_page() {
+    let mut failures = Vec::new();
+    for name in pages::all_pages() {
+        let mut host = show(name);
+        let page = shell::current_page().expect("page");
+        assert!(!interactive_controls(&page).is_empty(), "{name}: no interactive control on the page");
+        let stops = tab_cycle(&mut host, 0);
+        assert!(stops.iter().all(|stop| is_focusable(stop)), "{name}: Tab focused a non-focusable element");
+        let missing = unreached(&page, &stops);
+        if !missing.is_empty() {
+            failures.push(format!("{name}: Tab never reaches {missing:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "keyboard walk failures:\n{}", failures.join("\n"));
+}
+
+/// Shift+Tab walks the page's stops in exactly the reverse order of Tab, and visits as many shell
+/// stops. (The shell's NavigationView is compared by count only: WinUI's
+/// `NavigationView::OnRepeaterGettingFocus`, which puts Tab/Shift+Tab focus entering the menu on
+/// the selected item, is not ported, so Shift+Tab enters the menu on its last item; recorded in
+/// tracking/deviations/08-21-a11y-scope.md.)
+#[test]
+fn shift_tab_walks_the_focus_order_backwards() {
+    for name in ["Buttons", "Toggles", "TextInput", "RangeProgress", "Settings"] {
+        let mut host = show(name);
+        let page = shell::current_page().expect("page");
+        let forward = tab_cycle(&mut host, 0);
+        let backward = tab_cycle(&mut host, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(forward.len(), backward.len(), "{name}: Shift+Tab visits as many stops as Tab");
+        let on_page = |stops: &[Strong<DependencyObject>]| -> Vec<Strong<DependencyObject>> {
+            stops.iter().filter(|stop| is_within(stop, &page)).cloned().collect()
+        };
+        let (mut forward, backward) = (on_page(&forward), on_page(&backward));
+        assert!(!forward.is_empty(), "{name}: Tab reaches the page");
+        forward.reverse();
+        assert_eq!(forward.len(), backward.len(), "{name}: Shift+Tab visits every page stop");
+        for (index, (expected, stop)) in forward.iter().zip(&backward).enumerate() {
+            assert!(stop.ptr_eq(expected), "{name}: page stop {index} under Shift+Tab is not the reverse of Tab");
+        }
+    }
+}
+
+/// Tabs until the named page control holds focus.
+fn tab_to(host: &mut HeadlessHost, name: &str) -> Strong<DependencyObject> {
+    let page = shell::current_page().expect("page");
+    let target = uno_element::FrameworkElement::find_name(&page, name).unwrap_or_else(|| panic!("no {name}"));
+    for _ in 0..MAX_TAB_STOPS {
+        key(host, VK_TAB, 0);
+        if focused(host).is_some_and(|now| is_within(&now, &target)) {
+            return target;
+        }
+    }
+    panic!("Tab never reaches {name}");
+}
+
+extern "C" fn count_click(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    // SAFETY: `ctx` is the address of a `Cell<u32>` that outlives the handler (the test frame).
+    unsafe { &*(ctx as *const Cell<u32>) }.set(unsafe { &*(ctx as *const Cell<u32>) }.get() + 1);
+}
+
+/// Enter and Space click a focused Button, RepeatButton and HyperlinkButton.
+#[test]
+fn enter_and_space_click_focused_buttons() {
+    let mut host = show("Buttons");
+    for name in ["DefaultButton", "Repeat", "Hyperlink"] {
+        let button = tab_to(&mut host, name);
+        let clicks = Cell::new(0u32);
+        let token = UIElement::add_handler(
+            &button,
+            EventIndex(EVENT_BUTTONBASE_CLICK),
+            count_click,
+            &clicks as *const Cell<u32> as *mut c_void,
+            None,
+            false,
+        );
+        key(&mut host, VK_ENTER, 0);
+        assert!(clicks.get() >= 1, "{name}: Enter clicks");
+        let after_enter = clicks.get();
+        key(&mut host, VK_SPACE, 0);
+        assert!(clicks.get() > after_enter, "{name}: Space clicks");
+        UIElement::remove_handler(&button, token);
+    }
+}
+
+/// Space toggles a focused ToggleButton, CheckBox and ToggleSwitch, and checks a RadioButton.
+#[test]
+fn space_toggles_focused_toggle_controls() {
+    let mut host = show("Toggles");
+    for name in ["ToggleOff", "CheckUnchecked"] {
+        let control = tab_to(&mut host, name);
+        assert_eq!(ToggleButton::is_checked(&control), Some(false), "{name} starts unchecked");
+        key(&mut host, VK_SPACE, 0);
+        assert_eq!(ToggleButton::is_checked(&control), Some(true), "{name}: Space checks");
+    }
+    let radio = tab_to(&mut host, "RadioSecond");
+    key(&mut host, VK_SPACE, 0);
+    assert_eq!(ToggleButton::is_checked(&radio), Some(true), "RadioSecond: Space checks");
+    let switch = tab_to(&mut host, "SwitchOff");
+    assert!(!ToggleSwitch::is_on(&switch), "SwitchOff starts off");
+    key(&mut host, VK_SPACE, 0);
+    assert!(ToggleSwitch::is_on(&switch), "SwitchOff: Space turns it on");
+}
+
+/// Arrow keys step a focused Slider; Home and End jump to its Minimum and Maximum.
+#[test]
+fn arrows_home_and_end_drive_a_focused_slider() {
+    let mut host = show("RangeProgress");
+    let slider = tab_to(&mut host, "SliderDefault");
+    let start = RangeBase::value(&slider);
+    key(&mut host, VK_RIGHT, 0);
+    assert!(RangeBase::value(&slider) > start, "Right increases the value");
+    key(&mut host, VK_HOME, 0);
+    assert_eq!(RangeBase::value(&slider), RangeBase::minimum(&slider), "Home -> Minimum");
+    key(&mut host, VK_END, 0);
+    assert_eq!(RangeBase::value(&slider), RangeBase::maximum(&slider), "End -> Maximum");
+}
+
+/// `element`'s bounds in window pixels (scale 1), as `(x, y, width, height)`.
+fn window_rect(element: &Strong<DependencyObject>) -> (f64, f64, f64, f64) {
+    let m = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    (m.offset_x, m.offset_y, size.width as f64 * m.m11, size.height as f64 * m.m22)
+}
+
+/// The RGBA pixels of `frame` inside `rect` grown by `pad`, clamped to the window.
+fn crop(frame: &[u8], rect: (f64, f64, f64, f64), pad: f64) -> Vec<[u8; 4]> {
+    let (width, height) = (shell::WINDOW.0 as i64, shell::WINDOW.1 as i64);
+    let x0 = ((rect.0 - pad).floor() as i64).clamp(0, width);
+    let y0 = ((rect.1 - pad).floor() as i64).clamp(0, height);
+    let x1 = ((rect.0 + rect.2 + pad).ceil() as i64).clamp(0, width);
+    let y1 = ((rect.1 + rect.3 + pad).ceil() as i64).clamp(0, height);
+    let mut out = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = ((y * width + x) * 4) as usize;
+            out.push([frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]);
+        }
+    }
+    out
+}
+
+/// Keyboard focus shows the system focus visual (outer and inner rectangles in the focus
+/// overlay) and the pixels around the focused control change, on every page.
+#[test]
+fn keyboard_focus_shows_a_visible_focus_visual_on_every_page() {
+    for name in pages::all_pages() {
+        let mut host = show(name);
+        let before = host.pixels();
+        key(&mut host, VK_TAB, 0);
+        let target = focused(&host).unwrap_or_else(|| panic!("{name}: Tab focuses something"));
+        assert_eq!(
+            host.content_root().focus_overlay().children().count(),
+            2,
+            "{name}: keyboard focus shows the outer and inner focus rectangles"
+        );
+        let rect = window_rect(&target);
+        assert!(crop(&before, rect, 3.0) != crop(&host.pixels(), rect, 3.0), "{name}: the focus visual is drawn");
+    }
+}
+
+/// The visible, non-empty TextBlocks of the current page that lie fully inside the window.
+fn visible_text_blocks() -> Vec<(String, Strong<DependencyObject>)> {
+    let page = shell::current_page().expect("page");
+    let (width, height) = (shell::WINDOW.0 as f64, shell::WINDOW.1 as f64);
+    descendants(&page)
+        .into_iter()
+        .filter(|element| is_assignable_from(TypeIndex(TYPE_TEXTBLOCK), element.type_index()))
+        .filter_map(|element| match element.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
+            Value::Str(text) if !text.trim().is_empty() => Some((text.to_string(), element)),
+            _ => None,
+        })
+        .filter(|(_, element)| is_visible(element) && are_all_ancestors_visible(element))
+        .filter(|(_, element)| {
+            let (x, y, w, h) = window_rect(element);
+            w >= 1.0 && h >= 1.0 && x >= 0.0 && y >= 0.0 && x + w <= width && y + h <= height
+        })
+        .collect()
+}
+
+/// One recorded rendering gap the theme / text-scale checks report (A11Y-02 ratchet): a failure
+/// that matches a gap is expected, any other failure fails the test, and a gap that no longer
+/// reproduces fails it too so the entry is removed when the gap is fixed. Every entry is listed,
+/// with its owner, in tracking/deviations/08-21-a11y-scope.md.
+struct KnownGap {
+    page: Option<&'static str>,
+    mode: Option<&'static str>,
+    text: fn(&str) -> bool,
+    reason: &'static str,
+}
+
+/// An icon glyph: every character is in the Private Use Area (Segoe Fluent Icons code points).
+fn icon_glyph(text: &str) -> bool {
+    text.chars().all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c))
+}
+
+fn any_text(_: &str) -> bool {
+    true
+}
+
+const ICON_FONT: &str = "icon glyph: the headless committed font set has no Segoe Fluent Icons";
+
+const INVISIBLE_GAPS: &[KnownGap] = &[
+    KnownGap { page: None, mode: None, text: icon_glyph, reason: ICON_FONT },
+    KnownGap {
+        page: Some("CommandsLayout"),
+        mode: None,
+        text: |t| matches!(t, "Note" | "An informational message." | "Error" | "Something went wrong." | "Done" | "Saved."),
+        reason: "InfoBar title/message not drawn (08-19 deferred-items)",
+    },
+    KnownGap {
+        page: Some("CommandsLayout"),
+        mode: None,
+        text: |t| matches!(t, "Add" | "Edit" | "Favorite"),
+        reason: "CommandBar AppBarButton labels not drawn (08-19 deferred-items)",
+    },
+    KnownGap {
+        page: None,
+        mode: Some("highcontrast"),
+        text: any_text,
+        reason: "live HighContrast switch: TextBlock text keeps the Light default text brush and draws black on the black HighContrast window colour (08-21 deviation)",
+    },
+];
+
+const CLIPPED_GAPS: &[KnownGap] = &[
+    KnownGap { page: None, mode: None, text: icon_glyph, reason: ICON_FONT },
+    KnownGap {
+        page: Some("Lists"),
+        mode: None,
+        text: |t| matches!(t, "Three" | "Four"),
+        reason: "GridView items render clipped (08-19 deferred-items)",
+    },
+    KnownGap {
+        page: Some("Dropdowns"),
+        mode: Some("200"),
+        text: |t| t == "Search",
+        reason: "AutoSuggestBox placeholder outgrows the page's fixed Width=200 box at 200% (08-21 deviation)",
+    },
+];
+
+/// Splits `failures` (page, mode, text) into unexpected ones and checks every gap still occurs.
+fn ratchet(what: &str, failures: &[(String, &str, String)], gaps: &[KnownGap]) {
+    let matches = |gap: &KnownGap, (page, mode, text): &(String, &str, String)| {
+        gap.page.is_none_or(|p| p == page) && gap.mode.is_none_or(|m| m == *mode) && (gap.text)(text)
+    };
+    let unexpected: Vec<String> = failures
+        .iter()
+        .filter(|failure| !gaps.iter().any(|gap| matches(gap, failure)))
+        .map(|(page, mode, text)| format!("{page} [{mode}]: text {text:?} is {what}"))
+        .collect();
+    assert!(unexpected.is_empty(), "{what} text:\n{}", unexpected.join("\n"));
+    let stale: Vec<&str> = gaps
+        .iter()
+        .filter(|gap| !failures.iter().any(|failure| matches(gap, failure)))
+        .map(|gap| gap.reason)
+        .collect();
+    assert!(stale.is_empty(), "recorded {what}-text gaps no longer reproduce (remove them): {stale:?}");
+}
+
+/// A11Y-02 themes: under Light, Dark and HighContrast every visible text run on every page draws
+/// (its pixels are not one flat colour, so the foreground differs from what is behind it), except
+/// the recorded gaps.
+#[test]
+fn themes_leave_no_invisible_text_on_any_page() {
+    let mut failures = Vec::new();
+    for name in pages::all_pages() {
+        let mut host = show(name);
+        for theme in ["light", "dark", "highcontrast"] {
+            settings::apply(&CatalogSettings::DEFAULT.with_theme(theme).expect("theme"));
+            host.run_until_idle().expect("settles");
+            let frame = host.pixels();
+            for (text, element) in visible_text_blocks() {
+                let mut colors = crop(&frame, window_rect(&element), 0.0);
+                colors.sort_unstable();
+                colors.dedup();
+                if colors.len() < 2 {
+                    failures.push((name.to_string(), theme, text));
+                }
+            }
+        }
+    }
+    ratchet("invisible", &failures, INVISIBLE_GAPS);
+}
+
+/// A11Y-02 text scale: at 100%, 150% and 200% no visible text run on any page is arranged
+/// smaller than it measured (`needs_clip`, WinUI `SetRequiresClip`), so no text is cut off,
+/// except the recorded gaps.
+#[test]
+fn text_scales_leave_no_clipped_text_on_any_page() {
+    let mut failures = Vec::new();
+    for name in pages::all_pages() {
+        let mut host = show(name);
+        for scale in ["100", "150", "200"] {
+            settings::apply(&CatalogSettings::DEFAULT.with_text_scale(scale).expect("scale"));
+            host.run_until_idle().expect("settles");
+            for (text, element) in visible_text_blocks() {
+                if UIElement::needs_clip(&element) {
+                    failures.push((name.to_string(), scale, text));
+                }
+            }
+        }
+    }
+    ratchet("clipped", &failures, CLIPPED_GAPS);
+}

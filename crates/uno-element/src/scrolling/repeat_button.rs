@@ -299,15 +299,22 @@ fn space_key(args: &RoutedEventArgs) -> bool {
     args.payload::<KeyRoutedEventArgs>().is_some_and(|key| key.key() == VIRTUAL_KEY_SPACE)
 }
 
-extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+/// `OnKeyDown` (RepeatButton_Partial.cpp:200-222): Space starts the keyboard repeat, then
+/// `RepeatButtonGenerated::OnKeyDown`, i.e. `ButtonBase::OnKeyDown` (Space/Enter press and the
+/// `ClickMode.Press` click).
+extern "C" fn on_key_down(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(button) = upgrade(sender) else { return };
     if space_key(args) && !is_hover(&button) {
         with_data(&button, |data| data.keyboard_causing_repeat = true);
         update_repeat_state(&button);
     }
+    crate::button::on_key_down(ctx, sender, args);
 }
 
-extern "C" fn on_key_up(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+/// `OnKeyUp` (RepeatButton_Partial.cpp:225-250): `ButtonBase::OnKeyUp` first, then Space stops
+/// the keyboard repeat.
+extern "C" fn on_key_up(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    crate::button::on_key_up(ctx, sender, args);
     let Some(button) = upgrade(sender) else { return };
     if space_key(args) && !is_hover(&button) {
         with_data(&button, |data| data.keyboard_causing_repeat = false);
