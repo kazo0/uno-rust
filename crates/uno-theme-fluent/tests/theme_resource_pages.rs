@@ -8,6 +8,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml (DefaultTextForegroundThemeBrush)
 //!   winui@14364e6c src/dxaml/xcp/core/animation/VisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs
 
 mod support;
 
@@ -349,5 +350,78 @@ fn when_visual_state_setter_value_complex_path() {
     for (dark, expected) in [(true, LIGHT_GREEN), (false, DARK_GREEN), (true, LIGHT_GREEN), (false, DARK_GREEN)] {
         swap_system_theme(&mut host, dark);
         assert_eq!(brush_color(&ellipse, PROP_SHAPE_STROKE), expected, "dark={dark}");
+    }
+}
+
+// --- Given_ResourceDictionary rows -------------------------------------------------------
+
+/// Uno `Given_ResourceDictionary.When_App_RequestedTheme_Matches_Default_InternalRequestedTheme_ThemesActive_Syncs`:
+/// an explicit `Application.RequestedTheme = Dark` (App.xaml `RequestedTheme="Dark"`) moves the
+/// resolution leaf's active theme to Dark, so an indexer lookup on a Light/Dark theme dictionary
+/// returns the Dark entry.
+#[test]
+fn when_app_requested_theme_matches_default_internal_requested_theme_themes_active_syncs() {
+    use uno_props::{SolidColorBrush, StructValue, Theme};
+    use uno_styling::{Application, ResourceDictionary};
+    Application::set_requested_theme(1).expect("RequestedTheme = ApplicationTheme.Dark");
+    assert!(Application::explicit_requested_theme().is_some(), "IsThemeSetExplicitly");
+    assert_eq!(uno_props::theming::base_theme(), Theme::Dark, "The resolution leaf must follow Application.RequestedTheme.");
+
+    let brush = |color: Color| {
+        let brush = SolidColorBrush::create();
+        brush.set_value(PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(StructValue::Color(color))).expect("Color");
+        Value::Object(brush)
+    };
+    let rd = ResourceDictionary::create();
+    let light = ResourceDictionary::create();
+    ResourceDictionary::insert(&light, "Brushie".into(), brush(WHITE));
+    let dark = ResourceDictionary::create();
+    ResourceDictionary::insert(&dark, "Brushie".into(), brush(BLACK));
+    ResourceDictionary::add_theme_dictionary(&rd, "Light", light).expect("ThemeDictionaries[Light]");
+    ResourceDictionary::add_theme_dictionary(&rd, "Dark", dark).expect("ThemeDictionaries[Dark]");
+
+    // `rd["Brushie"]`: the indexer resolves against the active theme.
+    let found = ResourceDictionary::lookup(&rd, &"Brushie".into(), uno_props::theming::base_theme(), false).expect("rd[Brushie]");
+    let Value::Object(found) = found else { panic!("a brush") };
+    assert_eq!(
+        SolidColorBrush::color(&found),
+        Some(BLACK),
+        "ThemeDictionary lookup should return the Dark entry when Application.RequestedTheme=Dark."
+    );
+}
+
+/// Uno `Given_ResourceDictionary.When_Implicit_Style_From_Code`: `Test_Control`'s
+/// `UserControl.Resources` implicit `RadioButton` style is reachable from code by type key.
+/// The page is the upstream `Test_Control.xaml` resources' implicit RadioButton style (the
+/// row's only subject), without `x:Class`.
+#[test]
+fn when_implicit_style_from_code() {
+    use uno_meta::metadata_api::TypeIndex;
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_RADIOBUTTON};
+    use uno_props::Theme;
+    use uno_styling::resource_dictionary::ResourceKey;
+    use uno_styling::{ResourceDictionary, Style};
+    let control = support::load(&format!(
+        r#"<UserControl {XMLNS}>
+	<UserControl.Resources>
+		<SolidColorBrush x:Key="LocalColorBrush" Color="Linen" />
+		<x:String x:Key="MultilevelString1">OuterVisualTree</x:String>
+		<!--Implicit RadioButton style-->
+		<Style TargetType="RadioButton">
+			<Setter Property="Tag" Value="OuterTreeImplicit" />
+		</Style>
+		<x:Double x:Key="OuterTreeDoubleValue">105.5</x:Double>
+	</UserControl.Resources>
+	<Grid />
+</UserControl>"#
+    ));
+    let Value::Object(resources) = control.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)) else {
+        panic!("control.Resources");
+    };
+    let key = ResourceKey::type_key(TypeIndex(TYPE_RADIOBUTTON));
+    assert!(ResourceDictionary::contains_key(&resources, &key, Theme::Light, false));
+    match ResourceDictionary::lookup(&resources, &key, Theme::Light, false) {
+        Some(Value::Object(style)) => assert!(Style::is_style(&style), "control.Resources[typeof(RadioButton)] as Style"),
+        other => panic!("control.Resources[typeof(RadioButton)] is {other:?}"),
     }
 }

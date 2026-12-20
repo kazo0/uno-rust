@@ -13,7 +13,7 @@
       "name": "When_Accessing_System_Resource"
     },
     {
-      "disposition": "awaiting:phase4:application-theme-sync",
+      "disposition": "ported",
       "name": "When_App_RequestedTheme_Matches_Default_InternalRequestedTheme_ThemesActive_Syncs"
     },
     {
@@ -157,7 +157,7 @@
       "name": "When_HighContrast_System_Resources_Are_Updated_In_Place"
     },
     {
-      "disposition": "awaiting:phase4:style-application",
+      "disposition": "ported",
       "name": "When_Implicit_Style_From_Code"
     },
     {
