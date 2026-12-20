@@ -374,6 +374,7 @@ pub mod keyboard_accelerator;
 pub mod key_tip_automatic_placement_algorithm;
 pub(crate) mod key_tip_manager;
 pub mod keyboard_accelerator_utility;
+pub(crate) mod keyboard_automation_invoker;
 pub mod key_state;
 pub mod text_input;
 pub mod pointer;

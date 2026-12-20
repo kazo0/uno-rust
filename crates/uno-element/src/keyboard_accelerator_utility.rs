@@ -52,7 +52,6 @@ use crate::keyboard::{
 };
 use crate::keyboard_accelerator::{
     KeyboardAccelerator, KeyboardAcceleratorCollection, ProcessKeyboardAcceleratorEventArgs,
-    raise_keyboard_accelerator_invoked,
 };
 use crate::live_tree::{children_of, is_live};
 use crate::ui_element::is_ui_element;
@@ -210,6 +209,20 @@ fn is_accelerator_locally_scoped(
         parent = current.parent();
     }
     true
+}
+
+/// `RaiseKeyboardAcceleratorInvoked` (KeyboardAcceleratorUtility.cpp:69-89): raises the
+/// accelerator's `Invoked`; when no handler marks it handled, the default action runs on the
+/// accelerator's parent element (`KeyboardAutomationInvoker::InvokeAutomationAction`, e.g. a
+/// Button's Click, a ToggleButton's toggle). Returns whether either handled the key.
+fn raise_keyboard_accelerator_invoked(
+    accelerator: &Strong<DependencyObject>,
+    accelerator_parent_element: &Strong<DependencyObject>,
+) -> bool {
+    crate::keyboard_accelerator::raise_keyboard_accelerator_invoked(
+        accelerator,
+        accelerator_parent_element,
+    ) || crate::keyboard_automation_invoker::invoke_automation_action(accelerator_parent_element)
 }
 
 /// `ProcessAllLiveAccelerators`: walks the live accelerator collections in order; the first

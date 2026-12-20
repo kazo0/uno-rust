@@ -22,7 +22,8 @@ use uno_element::{
 use uno_host::input_event::{InputEvent, InputKind, UNO_INPUT_FLAG_KEY_WAS_DOWN};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, PROP_CONTROL_ISENABLED,
+    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
+    PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED, TYPE_BUTTON,
 };
 use uno_props::{ClassVTable, DependencyObject, Value};
@@ -1622,4 +1623,182 @@ fn validate_order_of_accelerator_operations() {
          [buttonKeyDown:A][rootPanelProcessKeyboardAccelerators:A:Control][rootPanelKeyDown:A]"
     );
     KeyboardAccelerator::remove_handler(&owned_ctrl_a, owned_token);
+}
+
+// ---- Accelerator -> owner automation action (KeyboardAutomationInvoker, 08-37) ----
+
+thread_local! {
+    static CLICKS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    static OVERRIDE_FIRED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+extern "C" fn on_click(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    CLICKS.with(|clicks| clicks.borrow_mut().push(addr(sender)));
+}
+
+fn take_clicks() -> Vec<usize> {
+    CLICKS.with(|clicks| std::mem::take(&mut *clicks.borrow_mut()))
+}
+
+fn watch_click(button: &Strong<DependencyObject>) {
+    UIElement::add_handler(
+        button,
+        EventIndex(EVENT_BUTTONBASE_CLICK),
+        on_click,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+/// `MyButton.OnProcessKeyboardAccelerators`: marks the args handled.
+fn my_button_on_process_keyboard_accelerators(
+    _button: &Strong<DependencyObject>,
+    args: &mut ProcessKeyboardAcceleratorEventArgs,
+) {
+    args.set_handled(true);
+    OVERRIDE_FIRED.with(|fired| fired.set(true));
+}
+
+static MY_BUTTON_OVERRIDES: UIElementOverrides = UIElementOverrides {
+    on_process_keyboard_accelerators: Some(my_button_on_process_keyboard_accelerators),
+};
+
+/// `KeyboardAcceleratorTests.MyButton : Button`.
+static MY_BUTTON: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_BUTTON),
+    base: Some(Button::class_vtable()),
+    validate_set: Button::class_vtable().validate_set,
+    for_each_child: Button::class_vtable().for_each_child,
+    overrides: Some(&MY_BUTTON_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+/// A StackPanel holding `button`, mounted and with `button` focused.
+fn button_page(button: &Strong<DependencyObject>) -> support::TestRoot {
+    let root_panel = StackPanel::create();
+    support::append_child(&root_panel, button);
+    let root = support::TestRoot::new(
+        SizeF {
+            width: 300.0,
+            height: 300.0,
+        },
+        1.0,
+    );
+    root.set_content(&root_panel);
+    assert!(UIElement::focus(button, FocusState::Keyboard));
+    root
+}
+
+#[test]
+fn validate_keyboard_accelerators_can_invoke_control_automation_action() {
+    let button = Button::create_derived(&MY_BUTTON);
+    let alt_a = add_accelerator(&button, VK_A, VIRTUAL_KEY_MODIFIER_MENU);
+    let root = button_page(&button);
+    watch(&alt_a, false);
+    watch_click(&button);
+    OVERRIDE_FIRED.with(|fired| fired.set(false));
+    take_clicks();
+
+    // `PressKeySequence("$d$_alt#$d$_a#$u$_a#$u$_alt")`.
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_MENU));
+
+    assert!(result.handled, "the automation action handles the key");
+    assert_eq!(take_invoked().len(), 1);
+    assert_eq!(
+        take_clicks(),
+        vec![addr(&button)],
+        "the unhandled Invoked runs the Button's Invoke pattern: Click"
+    );
+    // WinUI's order: the local accelerator (and its automation action) handles the key before
+    // the OnProcessKeyboardAccelerators virtual would run.
+    assert!(!OVERRIDE_FIRED.with(|fired| fired.get()));
+}
+
+#[test]
+fn validate_handling_keyboard_accelerators_can_prevent_automation_action() {
+    let button = Button::create();
+    let ctrl_a = add_accelerator(&button, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let root = button_page(&button);
+    KeyboardAccelerator::add_invoked_handler(
+        &ctrl_a,
+        on_invoked_verify_and_handle,
+        addr(&button) as *mut c_void,
+        None,
+    );
+    watch_click(&button);
+    take_invoked();
+    take_clicks();
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert_eq!(take_invoked().len(), 1, "Invoked is raised");
+    assert!(take_clicks().is_empty(), "Handled = true prevents the Button click");
+}
+
+/// `VerifyKeyboardAcceleratorInvokedEventArgs(..., button, handled: false)`, leaving the args
+/// unhandled.
+extern "C" fn on_invoked_verify(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let invoked = args
+        .payload::<KeyboardAcceleratorInvokedEventArgs>()
+        .expect("KeyboardAcceleratorInvokedEventArgs payload");
+    assert_eq!(KeyboardAccelerator::key(sender), VK_A);
+    assert_eq!(KeyboardAccelerator::modifiers(sender), VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert!(!invoked.handled());
+    assert_eq!(invoked.element().map(|e| addr(e)), Some(ctx as usize));
+    INVOKED.with(|log| {
+        log.borrow_mut().push(InvokedRecord {
+            accelerator: addr(sender),
+            element: ctx as usize,
+            handled_before: false,
+        })
+    });
+}
+
+#[test]
+fn validate_keyboard_accelerator_event_invoked() {
+    let button = Button::create();
+    let ctrl_a = add_accelerator(&button, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let root = button_page(&button);
+    KeyboardAccelerator::add_invoked_handler(
+        &ctrl_a,
+        on_invoked_verify,
+        addr(&button) as *mut c_void,
+        None,
+    );
+    watch_click(&button);
+    take_invoked();
+    take_clicks();
+
+    // Key up order should not affect accelerators: Ctrl down, A down, Ctrl up, A up.
+    send(&root, &key_event(VK_CONTROL, VIRTUAL_KEY_MODIFIER_CONTROL));
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+    send(&root, &key_event_with(InputKind::KeyUp, VK_CONTROL, 0, 0, 1));
+    send(&root, &key_event_with(InputKind::KeyUp, VK_A, 0, 0, 1));
+
+    assert!(result.handled);
+    assert_eq!(take_invoked().len(), 1, "Invoked is raised once");
+    assert_eq!(
+        take_clicks(),
+        vec![addr(&button)],
+        "Validating button automation action invoked"
+    );
+}
+
+/// The automation action of a toggle-pattern owner is `Toggle` (`KeyboardAutomationInvoker`'s
+/// second attempt): an unhandled accelerator on a ToggleButton toggles it.
+#[test]
+fn unhandled_accelerator_on_a_toggle_button_toggles_it() {
+    let toggle = uno_element::buttons::ToggleButton::create();
+    let ctrl_a = add_accelerator(&toggle, VK_A, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let root = button_page(&toggle);
+    watch(&ctrl_a, false);
+    assert_eq!(uno_element::buttons::ToggleButton::is_checked(&toggle), Some(false));
+
+    let result = send(&root, &key_event(VK_A, VIRTUAL_KEY_MODIFIER_CONTROL));
+
+    assert!(result.handled);
+    assert_eq!(take_invoked().len(), 1);
+    assert_eq!(uno_element::buttons::ToggleButton::is_checked(&toggle), Some(true));
 }

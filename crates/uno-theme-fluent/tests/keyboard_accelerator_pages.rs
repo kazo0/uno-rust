@@ -10,7 +10,8 @@
 //! Keys go through the host's input path with their modifier set, the way
 //! `KeyboardHelper.PressKeySequence("$d$_ctrlscan#$d$_1...")` reaches the accelerator search.
 //! Upstream's `EventTester.Wait()` asserts the event fired; `WaitForNoThrow` with a failing
-//! handler asserts it did not.
+//! handler asserts it did not. An `Invoked` left unhandled runs the owner's automation action
+//! (`KeyboardAutomationInvoker`), which handles the key, so each accelerator fires exactly once.
 
 mod support;
 
@@ -148,14 +149,15 @@ fn verify_button_flyout_can_invoke_accelerators_defined_on_flyout_content() {
     );
 
     press_ctrl(&mut host, VK_2);
-    let log = take_invoked();
-    assert!(!log.is_empty(), "the flyout content's global accelerator is invoked");
-    assert!(log.iter().all(|entry| *entry
-        == Invoked {
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
             accelerator: addr(&ctrl2),
             element: addr(&flyout_button2),
             handled_before: false,
-        }));
+        }],
+        "the flyout content's global accelerator is invoked once (its Button's Invoke handles it)"
+    );
     assert!(!FlyoutBase::is_open(&button_flyout));
 }
 
@@ -220,14 +222,15 @@ fn verify_button_flyout_with_menu_flyout_can_invoke_accelerator_defined_on_menu_
 
     press_ctrl(&mut host, VK_1);
 
-    let log = take_invoked();
-    assert!(!log.is_empty(), "the menu item's accelerator is invoked from the Button");
-    assert!(log.iter().all(|entry| *entry
-        == Invoked {
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
             accelerator: addr(&ctrl1),
             element: addr(&flyout_item2),
             handled_before: false,
-        }));
+        }],
+        "the menu item's accelerator is invoked once from the Button"
+    );
 }
 
 #[test]
@@ -276,6 +279,10 @@ fn verify_accelerators_defined_on_sub_menu_item_in_menu_flyout_on_button() {
         (VK_3, &sub_sub_menu_item_ka),
     ] {
         press_ctrl(&mut host, key);
+        // Upstream waits for at least one `Invoked`. `MenuFlyout::OnProcessKeyboardAcceleratorsImpl`
+        // runs `TryInvokeKeyboardAccelerator` on every item and each call overwrites `Handled`, so
+        // a match on the first item is reset by the sub-item after it and the global pass invokes
+        // the (dead-entered, global) accelerator again; WinUI and Uno behave the same.
         let log = take_invoked();
         assert!(!log.is_empty(), "Ctrl+{} invokes its menu accelerator", key - 48);
         assert!(log.iter().all(|entry| entry.accelerator == addr(accelerator)));
