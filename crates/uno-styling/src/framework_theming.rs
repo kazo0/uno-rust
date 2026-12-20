@@ -464,6 +464,8 @@ fn generic_value(key: &str) -> Option<Value> {
         "FlyoutThemeMinWidth" => Value::F64(96.0),
         "GridViewItemMinWidth" | "GridViewItemMinHeight" => Value::F64(44.0),
         "GridViewItemReorderHintThemeOffset" => Value::F64(16.0),
+        "ListViewHeaderItemMinHeight" => Value::F64(44.0),
+        "ListViewHeaderItemThemeFontSize" => Value::F64(20.0),
         "TextControlThemeMinHeight" => Value::F64(32.0),
         "TextControlThemeMinWidth" => Value::F64(64.0),
         "AutoSuggestListBorderThemeThickness" => thickness(1.0, 1.0, 1.0, 1.0),
@@ -599,7 +601,9 @@ const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 65] = [
 /// HighContrast target, Light target)`. Uno resolves them from its generic.xaml system
 /// dictionary after the app dictionaries miss; without them a HighContrast lookup of, e.g.,
 /// `TextControlForegroundDisabled` finds nothing.
-const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 38] = [
+const BUILT_IN_BRUSH_ALIASES: [(&str, &str, &str, &str); 40] = [
+    ("ListViewHeaderItemBackground", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
+    ("ListViewHeaderItemDividerStroke", "SystemControlForegroundBaseLowBrush", "SystemControlForegroundBaseLowBrush", "SystemControlForegroundBaseLowBrush"),
     ("SliderContainerBackground", "SystemControlTransparentBrush", "SystemControlTransparentBrush", "SystemControlTransparentBrush"),
     ("SystemControlDescriptionTextForegroundBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush", "SystemControlPageTextBaseMediumBrush"),
     ("TextControlBackgroundPointerOver", "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumBrush"),
