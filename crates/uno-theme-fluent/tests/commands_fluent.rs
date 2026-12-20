@@ -94,6 +94,67 @@ fn app_bar_button_draws_icon_and_label() {
     assert!(UIElement::render_size(&favorite).width > 68.0, "the width storyboard lets Favorite size to its label");
 }
 
+fn current_state(control: &DependencyObject, group_name: &str) -> Option<String> {
+    use uno_element::{VisualState, VisualStateGroup, VisualStateManager};
+    let root = Control::template_root(control)?;
+    VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|group| VisualStateGroup::name(group).as_deref() == Some(group_name))
+        .and_then(|group| VisualStateGroup::current_state(&group))
+        .and_then(|state| VisualState::name(&state))
+}
+
+/// The CommandsLayout page's `IsExpanded="True"` Expander (Expander.cpp OnApplyTemplate runs
+/// `UpdateExpandState(false)`): after load the expander is in `ExpandDown`/`Down`, the header
+/// ToggleButton (two-way bound to `IsExpanded`) is checked and in its `Checked` common state,
+/// whose setter requests the up chevron via `NormalOn`. Static v1 draws the template's
+/// fallback glyph independently of that state.
+#[test]
+fn expanded_expander_shows_up_chevron() {
+    use uno_element::buttons::ToggleButton;
+    use uno_element::{AnimatedIcon, IconElement};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_FONTICON_GLYPH, TYPE_FONTICON};
+    use uno_props::Value;
+    let xaml = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
+    <Expander x:Name="ExpanderExpanded" Header="Expanded" IsExpanded="True" Content="The expanded content." />
+    <Expander x:Name="ExpanderCollapsed" Header="Collapsed" Content="Hidden content." />
+</StackPanel>"#;
+    let (host, root) = support::load_page(xaml, SIZE);
+    let expanded = FrameworkElement::find_name(&root, "ExpanderExpanded").expect("ExpanderExpanded");
+    assert_eq!(current_state(&expanded, "ExpandStates").as_deref(), Some("ExpandDown"));
+    assert_eq!(current_state(&expanded, "ExpandDirectionStates").as_deref(), Some("Down"));
+    let header = part(&expanded, "ExpanderHeader");
+    assert_eq!(ToggleButton::is_checked(&header), Some(true), "the header toggle follows IsExpanded");
+    assert_eq!(current_state(&header, "CommonStates").as_deref(), Some("Checked"));
+    let chevron = part(&header, "ExpandCollapseChevron");
+    assert_eq!(AnimatedIcon::get_state(&chevron), "NormalOn", "the chevron is in its expanded (On) state");
+
+    let content = part(&expanded, "ExpanderContent");
+    let size = UIElement::render_size(&content);
+    assert!(size.height > 0.0, "the expanded content is laid out ({size:?})");
+    assert!(draws(&host, &content), "the expanded content draws");
+
+    let collapsed = FrameworkElement::find_name(&root, "ExpanderCollapsed").expect("ExpanderCollapsed");
+    assert_eq!(current_state(&collapsed, "ExpandStates").as_deref(), Some("CollapseUp"));
+    let collapsed_header = part(&collapsed, "ExpanderHeader");
+    assert_eq!(ToggleButton::is_checked(&collapsed_header), Some(false));
+    let collapsed_chevron = part(&collapsed_header, "ExpandCollapseChevron");
+    assert_eq!(AnimatedIcon::get_state(&collapsed_chevron), "NormalOff");
+
+    // ExpanderHeaderDownStyle uses ExpanderChevronDownGlyph for both states when
+    // AnimatedChevronUpDownSmallVisualSource is unavailable. Check the live child and ink.
+    for icon in [&chevron, &collapsed_chevron] {
+        let fallback = IconElement::child(icon).expect("chevron fallback");
+        assert_eq!(fallback.type_index(), TypeIndex(TYPE_FONTICON));
+        assert_eq!(fallback.get_value(PropertyIndex(PROP_FONTICON_GLYPH)), Value::Str("\u{E70D}".into()));
+        assert!(draws(&host, icon), "the fallback chevron draws");
+    }
+    assert_eq!(crop(&host, &chevron), crop(&host, &collapsed_chevron), "same static fallback");
+}
+
 /// InfoBarPanel enumerates its `Children` for the live tree and the renderer (Panel's child
 /// walk), so the Title and Message text blocks it arranges draw.
 #[test]

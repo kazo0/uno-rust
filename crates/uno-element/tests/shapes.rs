@@ -315,6 +315,60 @@ fn rectangle_without_stroke_fills_to_the_edge() {
     assert_eq!(pixel(&pixels, 20, 19, 19), [0, 0, 255, 255]);
 }
 
+/// Settings Dark RadioButton ring (08-42 T6). Check the reference equator and isolate
+/// the white stroke's contribution at every pixel, including the off-equator edges where
+/// the catalog still differs from the Uno capture.
+#[test]
+fn ellipse_stroke_edge_does_not_bleed_fill() {
+    support::slot_panel::clear();
+    let root = window(44.0, 44.0, 1.0);
+    let panel = support::slot_panel::create();
+    let ellipse = Ellipse::create();
+    set_enum(&ellipse, PROP_SHAPE_STRETCH, 1); // Fill
+    set_brush(&ellipse, PROP_SHAPE_FILL, &solid(0x1900_0000));
+    set_brush(&ellipse, PROP_SHAPE_STROKE, &solid(0x8BFF_FFFF));
+    support::set_f64(&ellipse, PROP_SHAPE_STROKETHICKNESS, 1.0);
+    support::slot_panel::add(
+        &panel,
+        ellipse.clone(),
+        SizeF { width: 20.0, height: 20.0 },
+        RectF { x: 10.5, y: 10.5, width: 20.0, height: 20.0 },
+    );
+    root.set_content(&panel);
+
+    // The frame renders (and lays out) the tree first: the half-pixel slot rounds to the device
+    // grid, and the ring's phase is part of the fixture.
+    let pixels = render(&root, &factory(), 44, 44);
+    let arranged = support::arranged_rect(&ellipse);
+    assert_eq!((arranged.x, arranged.y, arranged.width, arranged.height), (11.0, 11.0, 20.0, 20.0));
+
+    // The equator row (the oval centre sits at y=21): measured reference values.
+    assert_eq!(pixel(&pixels, 44, 10, 21), [0, 0, 0, 0], "outside the ring");
+    assert_eq!(pixel(&pixels, 44, 11, 21), [245, 245, 245, 130], "outer band pixel");
+    assert_eq!(pixel(&pixels, 44, 12, 21), [92, 92, 92, 36], "stroke-over-fill blend");
+    for x in 13..=28 {
+        assert_eq!(pixel(&pixels, 44, x, 21), [0, 0, 0, 25], "pure fill at x={x}");
+    }
+    assert_eq!(pixel(&pixels, 44, 29, 21), [92, 92, 92, 36], "blend on the right");
+    assert_eq!(pixel(&pixels, 44, 30, 21), [245, 245, 245, 130], "outer band on the right");
+    assert_eq!(pixel(&pixels, 44, 31, 21), [0, 0, 0, 0], "outside the ring on the right");
+
+    // With a black fill, each premultiplied colour channel comes entirely from the white
+    // stroke. Compare with the same stroke on transparent so the check works even where
+    // Skia gives the stroke just one unit of coverage (e.g. catalog (30,64) here at (17,13)).
+    set_brush(&ellipse, PROP_SHAPE_FILL, &solid(0));
+    let stroke = render(&root, &factory(), 44, 44);
+    assert_eq!(pixel(&stroke, 44, 21, 21), [0; 4], "the second frame has no fill");
+    for y in 11..=30 {
+        for x in 11..=30 {
+            let [r, g, b, a] = pixel(&pixels, 44, x, y);
+            let rgb = [r, g, b].map(|c| (u16::from(c) * u16::from(a) + 127) / 255);
+            let alpha = pixel(&stroke, 44, x, y)[3];
+            assert_eq!(rgb, [u16::from(alpha); 3], "stroke contribution at ({x},{y})");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Helpers for the pixel tests.
 // ---------------------------------------------------------------------------------------------

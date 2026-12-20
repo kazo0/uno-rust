@@ -878,6 +878,31 @@ fn expander_expand_and_collapse_raise_events_and_states() {
     assert_eq!(EXPANDER_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut())), vec!["Collapsed"]);
 }
 
+/// `IsExpanded` set before the template applies (XAML `IsExpanded="True"`): Expander.cpp
+/// OnApplyTemplate's `UpdateExpandState(false)` / `UpdateExpandDirection(false)` put the fresh
+/// template in `ExpandDown` / `Down` with the content shown, no transition needed.
+#[test]
+fn expander_created_expanded_goes_to_expanded_state() {
+    let root = TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let expander = template_control(TypeIndex(uno_meta::tables::TYPE_EXPANDER), expander_template);
+    support::set_f64(&expander, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_enum(&expander, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    support::set_enum(&expander, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, 0);
+    Expander::set_header(&expander, Value::Str("Header".into())).expect("Header");
+    let content = Border::create();
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 100.0);
+    Expander::set_content(&expander, Value::Object(content)).expect("Content");
+    Expander::set_is_expanded(&expander, true).expect("IsExpanded before template apply");
+    root.set_content(&expander);
+    root.layout().expect("layout");
+
+    assert_eq!(expander_state(&expander, "ExpandStates").as_deref(), Some("ExpandDown"));
+    assert_eq!(expander_state(&expander, "ExpandDirectionStates").as_deref(), Some("Down"));
+    let part = template_part(&expander, "ExpanderContent");
+    assert_eq!(part.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(0), "content shown");
+    assert_eq!(support::arranged_rect(&part).height, 100.0, "content laid out fully open");
+}
+
 #[test]
 fn expander_up_direction_uses_direction_states() {
     let (root, expander) = expander_fixture();
