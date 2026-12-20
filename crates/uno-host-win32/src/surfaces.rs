@@ -130,9 +130,9 @@ impl RenderTarget for RasterTarget {
         Ok(())
     }
 
-    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String> {
+    fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
         let target = self.target.as_mut().ok_or("raster target not resized")?;
-        target.session().clear(0);
+        target.session().clear(background);
         replay_snapshot(snapshot, target.session());
         Ok(())
     }
@@ -339,7 +339,7 @@ impl RenderTarget for GlSurface {
         Ok(())
     }
 
-    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String> {
+    fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
         let session = self
             .gl
             .begin(
@@ -350,7 +350,7 @@ impl RenderTarget for GlSurface {
                 self.stencil_bits,
             )
             .map_err(|e| e.to_string())?;
-        session.clear(0);
+        session.clear(background);
         replay_snapshot(snapshot, session);
         self.gl.flush();
         Ok(())

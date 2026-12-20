@@ -125,12 +125,12 @@ impl RenderTarget for TestTarget {
         Ok(())
     }
 
-    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String> {
+    fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
         if let Some(gate) = &self.gate {
             gate.enter_and_wait();
         }
         let target = self.target.as_mut().ok_or("target not resized")?;
-        target.session().clear(0);
+        target.session().clear(background);
         replay_snapshot(snapshot, target.session());
         let rgba = target.read_pixels();
         *self.observed.thread.lock().unwrap() = Some(std::thread::current().id());
@@ -198,6 +198,27 @@ fn pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
+fn replay_clears_to_the_job_background() {
+    let compositor = Compositor::new();
+    let root = compositor.create_container_visual();
+    root.set_size(8.0, 8.0);
+    let snapshot = compositor.commit(&root, &factory(), (8, 8), 1.0);
+    let observed = Arc::new(Observed::default());
+    let (thread, events) = spawn_render_thread(Arc::clone(&observed), None);
+    thread.submit(RenderJob {
+        frame_id: 1,
+        background: uno_types::Color::from_argb(255, 0, 0, 0),
+        snapshot,
+    });
+    assert_eq!(
+        events.recv_timeout(Duration::from_secs(10)).unwrap(),
+        RenderEvent::Presented { frame_id: 1 }
+    );
+    let pixels = observed.pixels.lock().unwrap();
+    assert_eq!(pixels.as_ref().unwrap().rgba, [0, 0, 0, 255].repeat(8 * 8));
+}
+
+#[test]
 fn render_thread_replays_off_thread() {
     let factory = factory();
     let snapshot = snapshot_with_sprite(&factory, (32, 32));
@@ -207,6 +228,7 @@ fn render_thread_replays_off_thread() {
     assert_eq!(
         thread.submit(RenderJob {
             frame_id: 1,
+            background: uno_types::Color::default(),
             snapshot,
         }),
         SubmitOutcome::Submitted
@@ -263,6 +285,7 @@ fn resize_applies_on_render_thread() {
 
     thread.submit(RenderJob {
         frame_id: 1,
+        background: uno_types::Color::default(),
         snapshot: first,
     });
     assert_eq!(
@@ -273,6 +296,7 @@ fn resize_applies_on_render_thread() {
     );
     thread.submit(RenderJob {
         frame_id: 2,
+        background: uno_types::Color::default(),
         snapshot: second,
     });
     assert_eq!(
@@ -309,6 +333,7 @@ fn replay_panic_is_reported() {
 
     thread.submit(RenderJob {
         frame_id: 1,
+        background: uno_types::Color::default(),
         snapshot: panicking,
     });
     match events
@@ -326,6 +351,7 @@ fn replay_panic_is_reported() {
 
     thread.submit(RenderJob {
         frame_id: 2,
+        background: uno_types::Color::default(),
         snapshot: good,
     });
     assert_eq!(
@@ -351,12 +377,14 @@ fn one_frame_in_flight() {
 
     thread.submit(RenderJob {
         frame_id: 1,
+        background: uno_types::Color::default(),
         snapshot: first,
     });
     gate.wait_until_entered();
     assert_eq!(
         thread.submit(RenderJob {
             frame_id: 2,
+            background: uno_types::Color::default(),
             snapshot: second,
         }),
         SubmitOutcome::Held,

@@ -44,6 +44,23 @@ use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
 use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
 use crate::wndproc_hook;
 
+/// WinUI FrameworkTheming.cpp:306-334, GetRootVisualBackground / GetHwndBackground(Theme::None).
+/// Resolve on the UI thread each frame so replay uses the same theme as the snapshot.
+fn root_visual_background() -> uno_types::Color {
+    use uno_props::{StructValue, Theme, Value};
+    use uno_styling::framework_theming::{effective_base_theme, high_contrast, system_resource};
+    use uno_types::Color;
+
+    if high_contrast() {
+        if let Some(Value::Struct(StructValue::Color(color))) = system_resource("SystemColorWindowColor") {
+            return Color { a: 255, ..color };
+        }
+    } else if effective_base_theme() == Theme::Light {
+        return Color::from_argb(255, 255, 255, 255);
+    }
+    Color::from_argb(255, 0, 0, 0)
+}
+
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
 pub struct FrameInfo {
@@ -410,6 +427,7 @@ impl Core {
         }
         let job = RenderJob {
             frame_id: self.next_frame_id,
+            background: root_visual_background(),
             snapshot,
         };
         let _ = render.submit(job);

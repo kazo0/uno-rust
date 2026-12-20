@@ -24,6 +24,8 @@ pub struct FramePixels {
 /// One frame handed from the UI thread to the render thread.
 pub struct RenderJob {
     pub frame_id: u64,
+    /// The root visual background resolved by the UI thread.
+    pub background: uno_types::Color,
     pub snapshot: FrameSnapshot,
 }
 
@@ -47,8 +49,8 @@ pub enum SubmitOutcome {
 pub trait RenderTarget {
     /// Resizes the target for the snapshot's `size_px` before replay.
     fn resize(&mut self, width: u32, height: u32) -> Result<(), String>;
-    /// Replays `snapshot` into the target.
-    fn replay(&mut self, snapshot: &FrameSnapshot) -> Result<(), String>;
+    /// Clears the target to the packed ARGB background and replays `snapshot`.
+    fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String>;
     /// Presents the replayed frame.
     fn present(&mut self) -> Result<(), String>;
     /// Runs after the frame's pixels are handed off, before the next job is taken (pacing).
@@ -228,7 +230,8 @@ fn run_job(
 ) -> Result<(), String> {
     let (width, height) = job.snapshot.size_px;
     target.resize(width, height)?;
-    target.replay(&job.snapshot)?;
+    let uno_types::Color { a, r, g, b } = job.background;
+    target.replay(&job.snapshot, u32::from_be_bytes([a, r, g, b]))?;
     for path in captures.into_iter().flatten() {
         let png = target.encode_png()?;
         std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display()))?;
