@@ -4,7 +4,9 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AdaptiveTrigger_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI.FluentTheme/XamlControlsResources.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SplitView.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs
 
 mod support;
 
@@ -17,7 +19,11 @@ use uno_element::{
     AdaptiveTrigger, FrameworkElement, UIElement, UserControl, VisualState, VisualStateGroup,
     VisualStateManager,
 };
-use uno_props::{DependencyObject, Value};
+use uno_meta::metadata_api::TypeIndex;
+use uno_meta::tables::TYPE_BUTTON;
+use uno_props::{DependencyObject, Theme, Value};
+use uno_styling::resource_dictionary::ResourceKey;
+use uno_styling::{ResourceDictionary, Style};
 
 const SPLIT_VIEW_WIDTH: f64 = 300.0;
 const SPLIT_VIEW_HEIGHT: f64 = 200.0;
@@ -113,5 +119,17 @@ fn when_adaptive_trigger_inline_deactivates_content_spans_full_width() {
         assert!(x_in(&content, &sut).abs() < 0.5, "Overlay: x = {}", x_in(&content, &sut));
         let width = UIElement::render_size(&content).width as f64;
         assert!((width - SPLIT_VIEW_WIDTH).abs() < 0.5, "content width {width}");
+    }
+}
+
+/// `new XamlControlsResources()` contains the implicit Fluent `Button` style, keyed by type.
+#[test]
+fn when_xaml_controls_resources() {
+    let xcr = uno_theme_fluent::install().expect("XamlControlsResources");
+    let key = ResourceKey::type_key(TypeIndex(TYPE_BUTTON));
+    assert!(ResourceDictionary::contains_key(&xcr, &key, Theme::Light, false));
+    match ResourceDictionary::lookup(&xcr, &key, Theme::Light, false) {
+        Some(Value::Object(style)) => assert!(Style::is_style(&style), "xcr[typeof(Button)] is a Style"),
+        other => panic!("xcr[typeof(Button)] is {other:?}"),
     }
 }
