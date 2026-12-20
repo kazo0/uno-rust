@@ -141,6 +141,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     uno_imaging::pending_image_releases::on_layout_pass_starting();
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
+    // Background brush transitions advance with the frame (WinUI WUC brush animations).
+    let brush_transitions_running = crate::simple_transitions::tick_background_transitions(now_ns);
     update_layout(root)?;
     // Rendering runs after layout with the time manager's last tick time (`GetLastTickTime`,
     // which `tick` just set to `now_ns`). "User could have changed layout in the callback":
@@ -186,6 +188,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     let replay_pending = crate::input_manager::replay_previous_pointer_update_after_tick(root, now_ns);
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
     Ok(replay_pending
+        || brush_transitions_running
         || uno_anim::time_manager::has_active_timelines()
         || !layout_is_clean(root)
         || key_tips_changed

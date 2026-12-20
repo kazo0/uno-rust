@@ -674,7 +674,16 @@ pub(crate) fn paint_border_box(
     };
     // The background brush maps onto the background shape's own bounds (`bgRect`, offset at
     // render time), as BorderVisual's background CompositionSpriteShape does.
-    if let Some(paint) = property_paint(element, background_property, bg_rect, factory) {
+    // An active BrushTransition renders its interpolated colour in place of the background
+    // brush (`CompositionSpriteShape.Paint` -> `Compositor.TryGetEffectiveBackgroundColor`).
+    let background_paint = match crate::simple_transitions::effective_background_color(element) {
+        Some(color) => {
+            let argb = crate::brush_paint::color_with_opacity(color, 1.0);
+            (argb >> 24 != 0).then_some(crate::brush_paint::Paint::Color(argb))
+        }
+        None => property_paint(element, background_property, bg_rect, factory),
+    };
+    if let Some(paint) = background_paint {
         let round_rect = RoundRect {
             rect: bg_rect,
             top_left: bg_radii.top_left,

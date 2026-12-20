@@ -31,8 +31,10 @@
 //! thread (the composition offload is ANIM-05/v2), and `UIElement.Scale`/`Translation` have
 //! no `Vector3` value in `uno-props` yet, so no property hook drives it.
 
-use uno_anim::{ColorAnimation, DoubleAnimation, Storyboard};
-use uno_base::Strong;
+use std::cell::{Cell, RefCell};
+
+use uno_anim::{DoubleAnimation, Storyboard};
+use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::*;
 use uno_props::{
@@ -423,10 +425,66 @@ impl BrushTransition {
     }
 }
 
+/// One running background transition (Uno `ColorBrushTransitionState`, WinUI
+/// `SolidColorBrushTransitionState`): keyed by the element, never by the brush, so a theme
+/// brush shared by many elements is not touched.
+struct BackgroundTransitionState {
+    element: Weak<DependencyObject>,
+    from: Color,
+    to: Color,
+    duration_ns: u64,
+    /// Set by the first frame after registration (WinUI starts the WUC animation when the
+    /// element is next rendered).
+    start_ns: Option<u64>,
+    /// `false` while an animation owns `Background` (Uno `DeactivateBackgroundTransition`).
+    active: bool,
+}
+
+impl BackgroundTransitionState {
+    /// `ColorBrushTransitionState.CurrentColor`: a per-channel byte lerp, truncated.
+    fn current_color(&self, now_ns: u64) -> Color {
+        let Some(start) = self.start_ns else {
+            return self.from;
+        };
+        let progress = if self.duration_ns == 0 {
+            1.0
+        } else {
+            (now_ns.saturating_sub(start) as f64 / self.duration_ns as f64).min(1.0)
+        };
+        let lerp = |from: u8, to: u8| {
+            ((f64::from(to) - f64::from(from)) * progress + f64::from(from)) as u8
+        };
+        Color {
+            a: lerp(self.from.a, self.to.a),
+            r: lerp(self.from.r, self.to.r),
+            g: lerp(self.from.g, self.to.g),
+            b: lerp(self.from.b, self.to.b),
+        }
+    }
+
+    fn is_for(&self, element: &DependencyObject) -> bool {
+        self.element
+            .upgrade()
+            .is_some_and(|e| std::ptr::eq(&*e, element))
+    }
+}
+
+thread_local! {
+    /// The compositor's background transitions (Uno `Compositor._backgroundTransitions`,
+    /// WinUI `WUCBrushManager::m_wucColorBrushTransitions`).
+    static BACKGROUND_TRANSITIONS: RefCell<Vec<BackgroundTransitionState>> =
+        const { RefCell::new(Vec::new()) };
+    /// The last frame time the transitions were ticked at.
+    static TRANSITION_NOW_NS: Cell<u64> = const { Cell::new(0) };
+}
+
 /// `BorderHelper.SetUpBrushTransitionIfAllowed` (Uno): a `Background` change with a
-/// `BrushTransition` animates the new `SolidColorBrush.Color` from the old colour over the
-/// transition's `Duration` instead of snapping. A change at animation precedence (VSM /
-/// storyboard writes `Background`) skips the transition.
+/// `BrushTransition` fades the element's rendered background from the old colour to the new
+/// `SolidColorBrush` colour over the transition's `Duration`. The brush itself is never
+/// animated: the transition belongs to the element's visual, as Uno's
+/// `Compositor.RegisterBackgroundTransition` and WinUI's `WUCBrushManager` keep it. A change at
+/// animation precedence (VSM / storyboard writes `Background`) skips the transition and
+/// deactivates a running one.
 pub(crate) fn on_background_changed(
     object: &DependencyObject,
     change: &PropertyChange,
@@ -436,26 +494,30 @@ pub(crate) fn on_background_changed(
     if change.property.0 != background_property {
         return;
     }
-    // A change at animation precedence skips the transition (Uno's `isAnimation` check).
-    if object.is_animated(PropertyIndex(background_property)) {
-        return;
-    }
     let Value::Object(transition) = object.get_value(PropertyIndex(transition_property)) else {
         return;
     };
     if !is_assignable_from(TypeIndex(TYPE_BRUSHTRANSITION), transition.type_index()) {
         return;
     }
-    let ticks = BrushTransition::duration_ticks(&transition);
-    if ticks <= 0 {
+    // A change at animation precedence skips the transition (Uno's `isAnimation` check) and
+    // deactivates the running one (`Compositor.DeactivateBackgroundTransition`).
+    if object.is_animated(PropertyIndex(background_property)) {
+        BACKGROUND_TRANSITIONS.with(|t| {
+            if let Some(state) = t.borrow_mut().iter_mut().find(|s| s.is_for(object)) {
+                state.active = false;
+            }
+        });
         return;
     }
+    let ticks = BrushTransition::duration_ticks(&transition).max(0);
     let old_color = match &change.old_value {
-        Value::Null => Color::default(),
+        // A null old brush fades in from transparent.
+        Value::Null => None,
         Value::Object(old)
             if is_assignable_from(TypeIndex(TYPE_SOLIDCOLORBRUSH), old.type_index()) =>
         {
-            SolidColorBrush::color(old).unwrap_or_default()
+            Some(SolidColorBrush::color(old).unwrap_or_default())
         }
         _ => return,
     };
@@ -471,33 +533,92 @@ pub(crate) fn on_background_changed(
         return;
     }
     let new_color = SolidColorBrush::color(new_brush).unwrap_or_default();
-    if old_color == new_color {
+    // WinUI fades a null old brush in from the new colour with zero alpha.
+    let mut from = old_color.unwrap_or(Color { a: 0, ..new_color });
+    let now_ns = TRANSITION_NOW_NS.with(Cell::get);
+    let reactivated = BACKGROUND_TRANSITIONS.with(|t| {
+        let mut transitions = t.borrow_mut();
+        if let Some(index) = transitions.iter().position(|s| s.is_for(object)) {
+            // An inactive transition (an animation ran during it) is just reactivated;
+            // an active one hands off from its current colour.
+            if !transitions[index].active {
+                transitions[index].active = true;
+                return true;
+            }
+            from = transitions[index].current_color(now_ns);
+            transitions.remove(index);
+        }
+        false
+    });
+    if reactivated {
+        UIElement::invalidate_render(object);
         return;
     }
-    let animation = ColorAnimation::create();
-    let _ = animation.set_value(
-        PropertyIndex(PROP_COLORANIMATION_FROM),
-        Value::Struct(StructValue::Color(old_color)),
-    );
-    let _ = animation.set_value(
-        PropertyIndex(PROP_COLORANIMATION_TO),
-        Value::Struct(StructValue::Color(new_color)),
-    );
-    let _ = animation.set_value(
-        PropertyIndex(PROP_TIMELINE_DURATION),
-        Value::Struct(StructValue::Duration(Duration::TimeSpan(ticks))),
-    );
-    // The brush has no parent element in this port, so the engine treats the color animation
-    // as dependent; the transition is an internal UI-thread animation (ANIM-04).
-    let _ = animation.set_value(
-        PropertyIndex(PROP_COLORANIMATION_ENABLEDEPENDENTANIMATION),
-        Value::Bool(true),
-    );
-    let _ = Storyboard::set_target(&animation, new_brush);
-    Storyboard::set_target_property_index(&animation, PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR));
-    let storyboard = Storyboard::create();
-    let _ = Storyboard::add_child(&storyboard, &animation);
-    let _ = Storyboard::begin(&storyboard);
+    if from == new_color {
+        return;
+    }
+    BACKGROUND_TRANSITIONS.with(|t| {
+        t.borrow_mut().push(BackgroundTransitionState {
+            element: Weak::from_ref(object),
+            from,
+            to: new_color,
+            duration_ns: ticks as u64 * 100,
+            start_ns: None,
+            active: true,
+        });
+    });
+    UIElement::invalidate_render(object);
+}
+
+/// Advances the background transitions to frame time `now_ns` (called once per frame before
+/// layout): starts the newly registered ones, drops the completed ones and the ones whose
+/// element is gone (WinUI `OnBrushTransitionCompleted`), and invalidates the render of every
+/// element still transitioning. Returns whether any transition still runs (another frame is
+/// needed).
+pub(crate) fn tick_background_transitions(now_ns: u64) -> bool {
+    TRANSITION_NOW_NS.with(|n| n.set(now_ns));
+    let mut running = Vec::new();
+    let mut finished = Vec::new();
+    BACKGROUND_TRANSITIONS.with(|t| {
+        t.borrow_mut().retain_mut(|state| {
+            let Some(element) = state.element.upgrade() else {
+                return false;
+            };
+            let start = *state.start_ns.get_or_insert(now_ns);
+            if now_ns.saturating_sub(start) >= state.duration_ns {
+                finished.push(element);
+                return false;
+            }
+            if state.active {
+                running.push(element);
+            }
+            true
+        });
+    });
+    // The completed transition's last frame showed an interpolated colour: redraw it with the
+    // brush (WinUI reverts the WUC brush to the static colour).
+    for element in finished.iter().chain(&running) {
+        UIElement::invalidate_render(element);
+    }
+    !running.is_empty()
+}
+
+/// Whether any background transition is in flight (WinUI
+/// `CCoreServices::m_brushTransitionCount`, which a test's wait-for-idle waits on).
+pub fn has_active_brush_transitions() -> bool {
+    BACKGROUND_TRANSITIONS.with(|t| !t.borrow().is_empty())
+}
+
+/// `Compositor.TryGetEffectiveBackgroundColor`: the colour an active transition renders for
+/// `element`'s background in place of its brush, or `None` when no transition applies.
+pub fn effective_background_color(element: &DependencyObject) -> Option<Color> {
+    let now_ns = TRANSITION_NOW_NS.with(Cell::get);
+    BACKGROUND_TRANSITIONS.with(|t| {
+        t.borrow()
+            .iter()
+            .find(|s| s.is_for(element))
+            .and_then(|s| s.active.then(|| s.current_color(now_ns)))
+    })
 }
 
 // ---- ScalarTransition ----------------------------------------------------------------------
