@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Phase 9 context gathered
-last_updated: "2026-12-20T05:47:48.273Z"
-last_activity: 2026-12-19
-last_activity_desc: Phase 08 execution started
-state_head: 19ba7157869fdb1ac88d32e46f6c0fbdfe0ed4f3
+stopped_at: Merged 09-01 and 08-56. Phase 8 wave 6 and Phase 9 wave 2 are active.
+last_updated: "2026-12-20T21:03:17.6039437Z"
+last_activity: 2026-12-20
+last_activity_desc: Merged 09-01 and 08-56. Phase 8 wave 6 and Phase 9 wave 2 are active.
+state_head: 55d0021bf48699ce3685964c66b6e3d06f27412f
 progress:
   total_phases: 10
   completed_phases: 7
-  total_plans: 236
-  completed_plans: 190
-  percent: 70
+  total_plans: 246
+  completed_plans: 219
+  percent: 89
 ---
 
 # Project State
@@ -27,18 +27,18 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 
 ## Current Position
 
-Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — READY TO EXECUTE
-Plan: 1 of 21
-Status: Ready to execute
-Last activity: 2026-12-19 — Phase 08 execution started
+Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
+Plan: Phase 8 has 49 of 61 summaries. Phase 9 has 1 of 16.
+Status: Executing Phase 8 gap closure and independent Phase 9 plans
+Last activity: 2026-12-20 — Merged 09-01 and 08-56. Phase 8 wave 6 and Phase 9 wave 2 are active.
 
-Progress: [██████████████░░░░░░] 169/190 plans ([███████░░░] 70%)
-Also planned: Phase 5 (Input, Focus, Gestures and Popups) — 26 plans; Phase 06 (XAML Loader, Fluent Theme and Readiness Gate) — 10 plans; Phase 07 (Controls Wave 1 - Primitives, Scrolling and Items Machinery) — 41 plans; Phase 9 (XAML Compiler and Theme Trimming) — 16 plans
+Progress: 219/246 active plans with plan files (89%). Seven of ten phases verified.
+Also planned: Phase 10 (WebAssembly Host) has seven roadmap entries pending detailed plans.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 169
+- Total plans completed: 219
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -140,6 +140,7 @@ None yet.
 | 261217-vot | Fix Phase 4 gap-review warnings WR-01 (check_child side effect) and WR-02 (require Storyboard) | 2026-12-17 | 1a089a8 | [261217-vot-fix-two-warnings-from-the-phase-4-increm](./quick/261217-vot-fix-two-warnings-from-the-phase-4-increm/) |
 | 2 | Make the Win32 stress page example visible (white backdrop, continuous redraw, --capture) | 2026-12-19 | 060727b | — |
 | 261219-oaa | Add a minimal static AnimatedIcon (v1): API type, fallback rendering, Fluent styles restored, contracts and tracker rows | 2026-12-19 | d9ce055 | [261219-oaa-add-a-minimal-static-animatedicon-v1-api](./quick/261219-oaa-add-a-minimal-static-animatedicon-v1-api/) |
+| 261220-m4w | Clear four Clippy diagnostics in controls and rendering tests | 2026-12-20 | a32e384 | [261220-m4w](./quick/261220-m4w-fix-phase-8-clippy-gate-warnings-in-cont/) |
 
 ## Deferred Items
 
@@ -151,6 +152,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-19T17:30:54.859Z
-Stopped at: Phase 9 context gathered
-Resume file: .planning/phases/09-xaml-compiler-and-theme-trimming/09-CONTEXT.md
+Last session: 2026-12-20T21:03:17.6039437Z
+Stopped at: Merged 09-01 and 08-56. Phase 8 wave 6 and Phase 9 wave 2 are active.
+Resume file: .planning/ROADMAP.md

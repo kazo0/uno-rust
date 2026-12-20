@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 48/61 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps)
+**Plans**: 49/61 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps)
 **UI hint**: yes
 
 Plans:
@@ -580,7 +580,7 @@ GW6:
 - [x] 08-53: TextBlock default foreground re-bake; text-scale fallback runs and small labels (hand-off C; CTRL-02, A11Y-02)
 - [x] 08-54: ScrollContentPresenter hit test in bounds; initial focus on activation (hand-off E; CTRL-02, A11Y-02)
 - [ ] 08-55: CornerRadiusFilterConverter port and Fluent template corners (hand-off E; CTRL-02, CTRL-03)
-- [ ] 08-56: Expander initial expanded state/chevron; Ellipse edge compositing (hand-off E; CTRL-02)
+- [x] 08-56: Expander initial expanded state/chevron; Ellipse edge compositing (hand-off E; CTRL-02)
 
 GW7:
 - [ ] 08-46: Stale Phase 6 XamlReader Given_ElementTheme rows, first 20 of 38 (G4; A11Y-02)
@@ -615,9 +615,9 @@ GW11:
 
 Plans:
 **Wave 1**
-- [ ] 09-01-PLAN.md — IR hardening and shared helper layer: one front end for both backends, IR comparison test, whitespace rules, `crates/uno-xamlc` (XAML-06)
+- [x] 09-01-PLAN.md — IR hardening and shared helper layer: one front end for both backends, IR comparison test, whitespace rules, `crates/uno-xamlc` (XAML-06)
 
-**Wave 2** *(blocked on 09-01)*
+**Wave 2** *(depends on 09-01)*
 - [ ] 09-02-PLAN.md — Rust emitter: page structs, `x:Name` fields, `InitializeComponent`, page-init hook, helpers, CLI, `xaml-gen`/`xaml-check` drift gate (XAML-05)
 - [ ] 09-08-PLAN.md — Port the 53 Repeater rows whose upstream harness builds templates with `XamlReader.Load`, through the runtime loader (XAML-06)
 
@@ -694,6 +694,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 48/60 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 0/7 | Not started | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 49/61 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 1/16 | In Progress | - |
 | 10. WebAssembly Host | 0/7 | Not started | - |
