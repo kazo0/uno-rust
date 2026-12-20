@@ -3,7 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/TabView/TabViewItemTemplateSettings.h
-//!   winui@14364e6c src/controls/dev/TabView/TabViewItemTemplateSettings.properties.cpp
+//!   winui@14364e6c src/controls/dev/Generated/TabViewItemTemplateSettings.properties.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TabView/TabViewItemTemplateSettings.cs
 //! Implements: Microsoft.UI.Xaml.Controls.TabViewItemTemplateSettings
 //!

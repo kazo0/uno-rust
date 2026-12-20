@@ -2,9 +2,9 @@
 //! `provide_value` slot receives and the typed error every `{...}` dispatch returns.
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/components/markup/MarkupExtension.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/MarkupExtension.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/IXamlServiceProvider.cs
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ParserServiceProvider_Partial.cpp
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/MarkupExtensions.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/IXamlServiceProvider.cs
 //!
 //! WinUI hands `ProvideValue` an `IXamlServiceProvider` that answers `GetService` for
 //! `IProvideValueTarget`, `IRootObjectProvider` and `IXamlTypeResolver`. Here those services

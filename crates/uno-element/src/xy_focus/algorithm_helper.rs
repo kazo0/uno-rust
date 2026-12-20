@@ -3,7 +3,9 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/focus/XYFocus/AlgorithmHelper.cpp
-//!   winui@14364e6c src/dxaml/xcp/core/inc/math.h (DoRectsIntersect, DoesRectContainRect,
+//!   winui@14364e6c src/dxaml/xcp/components/math/inlined.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/math/math.cpp
+//!   winui@14364e6c src/dxaml/xcp/pal/inc/xcpmath.h (DoRectsIntersect, DoesRectContainRect,
 //!     IsEmptyRect, DoPolygonsIntersect, IsEntirelyContained)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/Internal/XYFocus.AlgorithmHelper.cs
 //!   uno@2644c82a6f src/Uno.WinRT/Helpers/MathHelpers.cs

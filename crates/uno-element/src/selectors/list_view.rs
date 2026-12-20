@@ -2,7 +2,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListView_Partial.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListView.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListView/ListView.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ListView
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs
 //!

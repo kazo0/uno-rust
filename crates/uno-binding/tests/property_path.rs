@@ -2,7 +2,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathParser.cpp
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathListener.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPath.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/BinderTests/Given_BindingPath.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/BinderTests/Given_Binder.Indexer.cs
 

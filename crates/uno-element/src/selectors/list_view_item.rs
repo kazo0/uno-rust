@@ -4,7 +4,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewItem_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewBaseItem.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewItem.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ListView/ListViewItem.cs
 //! Implements: Microsoft.UI.Xaml.Controls.ListViewItem, Microsoft.UI.Xaml.Controls.Primitives.ListViewItemTemplateSettings
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBaseItem.cs
 //!

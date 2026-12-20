@@ -2,7 +2,8 @@
 //! pages) a host embeds in its app package, looked up by [`PackagePath`].
 //!
 //! Port of:
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/XamlFilePathHelper.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/XamlFilePathHelper.shared.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/ResourceResolver.cs
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/XamlReader.cpp (LoadComponent package lookup)
 //!
 //! Images and fonts go through the asynchronous [`crate::asset_loader`] seam (D-18). XAML

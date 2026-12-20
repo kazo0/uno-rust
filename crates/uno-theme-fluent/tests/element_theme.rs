@@ -4,7 +4,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp (NotifyThemeChangedCore)
-//!   winui@14364e6c src/dxaml/xcp/core/animation/VisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
+//!   winui@14364e6c src/dxaml/xcp/components/vsm/CVisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_ThemeResources.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs

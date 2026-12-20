@@ -3,7 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/SplitView_Partial.cpp
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AdaptiveTrigger_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/AdaptiveTrigger.cpp
 //!   uno@2644c82a6f src/Uno.UI.FluentTheme/XamlControlsResources.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SplitView.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs

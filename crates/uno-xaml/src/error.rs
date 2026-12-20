@@ -2,7 +2,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/ParserErrorService.cpp (file/line/column report)
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/XamlParseException.cs
+//!   uno@2644c82a6f src/Uno.Foundation/Microsoft.UI.Xaml.Markup/XamlParseException.cs
 
 use std::fmt;
 

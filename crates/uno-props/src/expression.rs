@@ -3,7 +3,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/DependencyObject/PropertySystem.cpp
 //!     (`UpdateEffectiveValue` -> `ClearThemeResource`, :1893-1894)
-//!   winui@14364e6c src/dxaml/xcp/core/core/elements/BindingExpression.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/DependencyObject.Store.cs
 //!
 //! A property can carry one value expression (a `ThemeResource` reference, a `TemplateBinding`,

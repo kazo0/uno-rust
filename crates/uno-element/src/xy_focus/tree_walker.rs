@@ -3,7 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/components/focus/XYFocus/TreeWalker.cpp
-//!   winui@14364e6c src/dxaml/xcp/components/focus/inc/Focusability.h (IsValidCandidate)
+//!   winui@14364e6c src/dxaml/xcp/components/focus/XYFocus/inc/Focusability.h (IsValidCandidate)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/Internal/XYFocus.TreeWalker.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Input/Internal/XYFocus.Focusability.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_XYFocusTreeWalker.cs

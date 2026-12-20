@@ -4,7 +4,7 @@
 //! Port of:
 //!   winui@14364e6c src/controls/dev/Repeater/RepeaterAutomationPeer.cpp
 //!   winui@14364e6c src/controls/dev/Repeater/RepeaterAutomationPeer.h
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/RepeaterAutomationPeer.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Repeater/RepeaterAutomationPeer.mux.cs
 //! Implements: Microsoft.UI.Xaml.Automation.Peers.RepeaterAutomationPeer
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Repeater/AccessibilityTests.mux.cs
 //!

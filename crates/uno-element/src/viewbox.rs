@@ -3,8 +3,8 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/Viewbox.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Viewbox/Viewbox.cs
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Viewbox/Viewbox.Properties.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ViewBox/Viewbox.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ViewBox/Viewbox.Properties.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Viewbox
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Viewbox.cs
 //!

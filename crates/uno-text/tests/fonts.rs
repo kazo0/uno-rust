@@ -4,7 +4,10 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Documents/TextFormatting/FontDetails.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Documents/TextFormatting/FontDetailsCache.cs
-//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/FontFallback*.cs
+//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/FontFallback.cs
+//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/FontFallback.CoverageTable.cs
+//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/FontFallback.Maps.cs
+//!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/FontFallback.Noto.cs
 
 use std::cell::RefCell;
 use std::ffi::c_void;

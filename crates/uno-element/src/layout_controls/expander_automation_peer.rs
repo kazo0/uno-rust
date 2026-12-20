@@ -3,7 +3,7 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/Expander/ExpanderAutomationPeer.cpp
-//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Automation/Peers/ExpanderAutomationPeer.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Expander/ExpanderAutomationPeer.cs
 //! Implements: Microsoft.UI.Xaml.Automation.Peers.ExpanderAutomationPeer
 //!
 //! `GetPatternCore` returns the peer itself for `PatternInterface.ExpandCollapse` (:25-33);
