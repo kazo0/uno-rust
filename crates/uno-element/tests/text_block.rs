@@ -2361,7 +2361,7 @@ fn frame_pixels(root: &support::TestRoot, factory: &SkiaDrawingFactory, now_ns: 
 
 /// The most opaque pixel of a frame as ARGB (the solid glyph stems carry the run colour).
 fn ink_argb((_, rgba): &(u32, Vec<u8>)) -> u32 {
-    let pixel = rgba.chunks_exact(4).max_by_key(|pixel| pixel[3]).expect("pixels");
+    let pixel = rgba.as_chunks::<4>().0.iter().max_by_key(|pixel| pixel[3]).expect("pixels");
     u32::from_be_bytes([pixel[3], pixel[0], pixel[1], pixel[2]])
 }
 

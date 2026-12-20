@@ -27,11 +27,13 @@ fn f64_of(element: &DependencyObject, property: u32) -> f64 {
     }
 }
 
+type RenderResult = (Vec<(usize, usize)>, Vec<(usize, usize)>, (f64, f64));
+
 /// Renders a white 24px "Backplate text" TextBlock at the top-left of a 300x100 window under
 /// `settings`, optionally with `HighContrastAdjustment` set; returns the pixels at the window
 /// colour as `(x, y)` and the TextBlock's size.
 /// Also returns the pixels at the high-contrast text colour.
-fn render(settings: FixedSystemSettings, adjustment: Option<i64>) -> (Vec<(usize, usize)>, Vec<(usize, usize)>, (f64, f64)) {
+fn render(settings: FixedSystemSettings, adjustment: Option<i64>) -> RenderResult {
     let mut host = uno_host_headless::HeadlessHost::new(300.0, 100.0, 1.0).expect("headless host");
     uno_host_headless::apply_system_settings(Arc::new(settings), 1.0);
     let block = uno_element::TextBlock::create();
