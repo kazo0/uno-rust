@@ -70,11 +70,11 @@
     },
     {
       "name": "When_Two_UniformGridLayout_Repeaters_Share_ItemTemplate_Then_Layout_Settles",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "When_Two_UniformGridLayout_Repeaters_Use_Distinct_ItemTemplates_Then_Layout_Settles",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "When_Item_Removed_Then_Recycled_Element_DataContext_Is_Cleared",
@@ -94,7 +94,7 @@
     },
     {
       "name": "When_Bound_ItemsSource_Goes_Null_After_UnloadAndReload_Then_Does_Not_Throw",
-      "disposition": "awaiting:phase9:needs a CLR data object and binding path to the Items property (Phase 9 XAML/binding projection)"
+      "disposition": "ported"
     },
     {
       "name": "When_ItemTemplate_Is_Custom_ElementFactory_Then_Items_Are_Realized",

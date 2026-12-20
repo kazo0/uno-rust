@@ -14,19 +14,19 @@
     },
     {
       "name": "ValidateCustomElementFactory",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateCustomRecyclingElementFactory",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateDataTemplateAsItemTemplate",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateDataTemplateSelectorAsItemTemplate",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateDataTemplateWithElementNameBinding",
@@ -42,7 +42,7 @@
     },
     {
       "name": "ValidateNullItemTemplateAndContainerInItems",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateRecycling",
@@ -50,7 +50,7 @@
     },
     {
       "name": "ValidateRecyclingElementFactoryWithSingleTemplate",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateReyclingElementFactoryWithNoTemplate",
@@ -58,19 +58,19 @@
     },
     {
       "name": "ValidateTemplateSwitchingRefreshesElementsNonVirtualizingLayout",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "ValidateTemplateSwitchingRefreshesElementsVirtualizingLayout",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     },
     {
       "name": "VerifyNullTemplateGivesMeaningfullError",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "n/a:ignored on HAS_UNO because layout exceptions intentionally do not bubble to the caller"
     },
     {
       "name": "VerifySelectTemplateLayoutFallback",
-      "disposition": "awaiting:phase9:upstream harness builds its templates with XamlReader.Load (Phase 9 XAML compiler)"
+      "disposition": "ported"
     }
   ]
 }
