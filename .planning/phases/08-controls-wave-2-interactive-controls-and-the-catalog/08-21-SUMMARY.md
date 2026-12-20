@@ -192,3 +192,7 @@ status: complete
 ---
 *Phase: 08-controls-wave-2-interactive-controls-and-the-catalog*
 *Completed: 2026-12-20*
+
+## Self-Check: PASSED
+
+All created files exist; commits 2daf84e, b1720e8, 602170a, dc863e4 are on HEAD; 0 awaiting:08-NN/phase8 tokens remain.
