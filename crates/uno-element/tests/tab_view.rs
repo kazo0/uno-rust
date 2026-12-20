@@ -453,6 +453,22 @@ fn selected_tab_content_is_presented() {
     assert!(presented(&second), "reselecting presents the content again");
 }
 
+/// G2 (08-41): the selected-tab background path (`TabViewTemplateSettings.TabGeometry`) is built
+/// once the item has a size (`OnSizeChanged` -> `UpdateTabGeometry`); built only in
+/// `OnApplyTemplate`, before layout, it stayed empty and the selected tab drew no background.
+#[test]
+fn tab_geometry_follows_the_item_size() {
+    let (_root, _tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2"]);
+    let settings = TabViewItem::tab_view_template_settings(&tabs[0]).expect("TabViewTemplateSettings");
+    let Value::Object(geometry) = uno_element::tabs::TabViewItemTemplateSettings::tab_geometry(&settings) else {
+        panic!("TabGeometry is set after layout");
+    };
+    let bounds = uno_element::Geometry::bounds(&geometry);
+    let size = UIElement::render_size(&tabs[0]);
+    // The path spans the item plus the two 4px curving-out corners, and its full height.
+    assert_eq!((bounds.width, bounds.height), (size.width + 8.0, size.height), "geometry matches the item size");
+}
+
 #[test]
 fn add_button_click_raises_add_tab_button_click() {
     let (root, tab_view, _tabs) = laid_out_tab_view(&["Tab 1"]);
