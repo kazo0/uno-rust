@@ -17,7 +17,7 @@ mod settings;
 #[allow(dead_code)]
 mod shell;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
@@ -338,6 +338,168 @@ const CATALOG_KEYS: [&str; 4] = ["text_scale", "high_contrast", "state", "exclud
 /// RangeProgress ring bounds), checked by `golden_sidecars.rs`.
 const OPTIONAL_CATALOG_KEYS: [&str; 1] = ["diagnostics"];
 
+const UNO_SHA: &str = "2644c82a6f5ab02a9693c756fb7183c38c9b3217";
+
+struct ReviewedRenderer {
+    patch_commit: &'static str,
+    patch_sha256: &'static str,
+    stems: &'static [&'static str],
+}
+
+// Each review covers only these captures. Both HighContrast RangeProgress cases use stock Uno.
+const REVIEWED_RENDERERS: [ReviewedRenderer; 3] = [
+    ReviewedRenderer {
+        // 261220-pn2
+        patch_commit: "80b7effddce800f9b46924445c1ecf318cc04b94",
+        patch_sha256: "5d34ff0dd30c34fc31b3f3d48f35050b42314b8ca1491f3f21b916b847280b21",
+        stems: &[
+            "catalog-lists-dark-ts100-100",
+            "catalog-lists-dark-ts200-100",
+            "catalog-lists-highcontrast-ts100-100",
+            "catalog-lists-light-ts100-100",
+            "catalog-lists-light-ts150-100",
+        ],
+    },
+    ReviewedRenderer {
+        // 261220-q5k
+        patch_commit: "28a0ff7a9eb5db38f9199a1db7b71a27d4556a87",
+        patch_sha256: "515abfec38e1920f99c12cd5554f1d7b460e5101780f159ff408be54e64323ce",
+        stems: &[
+            "catalog-navigationview-dark-ts100-100",
+            "catalog-navigationview-highcontrast-ts100-100",
+            "catalog-navigationview-light-ts100-100",
+            "catalog-navigationview-light-ts150-100",
+        ],
+    },
+    ReviewedRenderer {
+        // 261220-q2d
+        patch_commit: "c241b7702959d892000fc419eedbe611d734b746",
+        patch_sha256: "aed37b94eb673601dfe9e5c673afd83d2f130d030858c16c1403577f42d69ad5",
+        stems: &[
+            "catalog-rangeprogress-dark-ts100-100",
+            "catalog-rangeprogress-dark-ts100-pointerover-100",
+            "catalog-rangeprogress-light-ts100-100",
+            "catalog-rangeprogress-light-ts100-pointerover-100",
+            "catalog-rangeprogress-light-ts150-100",
+        ],
+    },
+];
+
+fn check_sidecar_keys_and_renderer(
+    stem: &str,
+    object: &serde_json::Map<String, serde_json::Value>,
+    dlls: &mut BTreeMap<&'static str, String>,
+) -> Result<(), String> {
+    let reviewed = REVIEWED_RENDERERS.iter().find(|group| group.stems.contains(&stem));
+    for key in object.keys() {
+        if !(PROVENANCE_KEYS.contains(&key.as_str())
+            || CATALOG_KEYS.contains(&key.as_str())
+            || OPTIONAL_CATALOG_KEYS.contains(&key.as_str())
+            || (key == "uno_renderer" && reviewed.is_some()))
+        {
+            return Err(format!("unexpected sidecar key `{key}`"));
+        }
+    }
+    let Some(group) = reviewed else { return Ok(()) };
+    if object.get("uno_sha").and_then(|v| v.as_str()) != Some(UNO_SHA) {
+        return Err("uno_sha must match the reviewed Uno base".into());
+    }
+    let renderer = object.get("uno_renderer").ok_or("missing uno_renderer")?;
+    let dll = renderer["uno_ui_dll_sha256"].as_str().ok_or("missing DLL digest")?;
+    if dll.len() != 64 || !dll.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        || dll.bytes().all(|b| b == b'0')
+    {
+        return Err("expected a nonzero lowercase SHA-256 for Uno.UI.dll".into());
+    }
+    // Equality also rejects any missing or additional renderer fields.
+    let expected = serde_json::json!({
+        "base_sha": UNO_SHA,
+        "patch_commit": group.patch_commit,
+        "patch_sha256": group.patch_sha256,
+        "uno_ui_dll_sha256": dll,
+    });
+    if renderer != &expected {
+        return Err(format!("expected uno_renderer {expected}, got {renderer}"));
+    }
+    // Build paths can change the DLL digest, but a capture group uses one build.
+    if dlls.entry(group.patch_commit).or_insert_with(|| dll.to_owned()).as_str() != dll {
+        return Err(format!("inconsistent Uno.UI.dll digest for patch {}", group.patch_commit));
+    }
+    Ok(())
+}
+
+fn lists_sidecar() -> serde_json::Map<String, serde_json::Value> {
+    let path = repo_root().join("tests/golden/catalog-lists-dark-ts100-100.json");
+    serde_json::from_reader(std::fs::File::open(path).expect("Lists sidecar")).expect("sidecar object")
+}
+
+#[test]
+fn renderer_is_required_only_for_reviewed_stems() {
+    let mut sidecar = lists_sidecar();
+    let mut dlls = BTreeMap::new();
+    let stem = "catalog-lists-dark-ts100-100";
+    check_sidecar_keys_and_renderer(stem, &sidecar, &mut dlls).unwrap();
+    let mut stock = sidecar.clone();
+    stock.remove("uno_renderer");
+    for other in [
+        "catalog-rangeprogress-highcontrast-ts100-100",
+        "catalog-rangeprogress-highcontrast-ts100-pointerover-100",
+        "catalog-lists-dark-ts150-100",
+        "catalog-buttons-light-ts100-100",
+    ] {
+        assert!(check_sidecar_keys_and_renderer(other, &sidecar, &mut dlls).is_err(), "{other}");
+        check_sidecar_keys_and_renderer(other, &stock, &mut dlls).unwrap();
+    }
+    sidecar["uno_renderer"] = serde_json::Value::Null;
+    assert!(check_sidecar_keys_and_renderer(stem, &sidecar, &mut dlls).is_err());
+    for group in REVIEWED_RENDERERS {
+        for &stem in group.stems {
+            assert!(check_sidecar_keys_and_renderer(stem, &stock, &mut dlls).is_err(), "{stem}");
+        }
+    }
+}
+
+#[test]
+fn renderer_rejects_unknown_keys_and_unreviewed_patches() {
+    let sidecar = lists_sidecar();
+    let stem = "catalog-lists-dark-ts100-100";
+    let check = |object: &_| check_sidecar_keys_and_renderer(stem, object, &mut BTreeMap::new());
+    check(&sidecar).unwrap();
+    let mut extra = sidecar.clone();
+    extra.insert("extra".into(), true.into());
+    assert!(check(&extra).is_err());
+    let other = &REVIEWED_RENDERERS[1];
+    for (key, value) in [
+        ("extra", "unexpected"),
+        ("base_sha", other.patch_commit),
+        ("patch_commit", other.patch_commit),
+        ("patch_sha256", other.patch_sha256),
+    ] {
+        let mut changed = sidecar.clone();
+        changed["uno_renderer"][key] = value.into();
+        assert!(check(&changed).is_err(), "{key}");
+    }
+    let mut changed = sidecar;
+    changed["uno_sha"] = REVIEWED_RENDERERS[0].patch_commit.into();
+    assert!(check(&changed).is_err());
+    changed["uno_renderer"]["base_sha"] = changed["uno_sha"].clone();
+    assert!(check(&changed).is_err());
+}
+
+#[test]
+fn renderer_rejects_invalid_or_inconsistent_dll_digests() {
+    let mut sidecar = lists_sidecar();
+    let stem = "catalog-lists-dark-ts100-100";
+    for digest in ["0".repeat(64), "A".repeat(64), "g".repeat(64), "f".repeat(63)] {
+        sidecar["uno_renderer"]["uno_ui_dll_sha256"] = digest.into();
+        assert!(check_sidecar_keys_and_renderer(stem, &sidecar, &mut BTreeMap::new()).is_err());
+    }
+    let mut dlls = BTreeMap::new();
+    check_sidecar_keys_and_renderer(stem, &lists_sidecar(), &mut dlls).unwrap();
+    sidecar["uno_renderer"]["uno_ui_dll_sha256"] = REVIEWED_RENDERERS[0].patch_sha256.into();
+    assert!(check_sidecar_keys_and_renderer("catalog-lists-light-ts100-100", &sidecar, &mut dlls).is_err());
+}
+
 /// The fixed dummy password `pages/TextInput.xaml` uses (T-08-24: never a real password).
 const DUMMY_PASSWORD: &str = "secret";
 
@@ -347,7 +509,8 @@ const DUMMY_PASSWORD: &str = "secret";
 #[test]
 fn sidecars_carry_provenance_and_flat_naming() {
     let golden = repo_root().join("tests/golden");
-    let mut checked = 0;
+    let mut checked = BTreeSet::new();
+    let mut dlls = BTreeMap::new();
     for entry in std::fs::read_dir(&golden).expect("tests/golden") {
         let path = entry.expect("entry").path();
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -359,7 +522,7 @@ fn sidecars_carry_provenance_and_flat_naming() {
         }
         // Flat naming: the sidecar sits directly under tests/golden/, ASCII stem, PNG beside it.
         assert!(path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("golden"), "{file} is flat");
-        let key = file.trim_end_matches(".json");
+        let key = file.strip_suffix(".json").expect("JSON extension");
         assert!(
             key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
             "{file}: ASCII lowercase stem"
@@ -375,14 +538,7 @@ fn sidecars_carry_provenance_and_flat_naming() {
                 "{file}: missing key `{required}`"
             );
         }
-        for extra in object.keys() {
-            assert!(
-                PROVENANCE_KEYS.contains(&extra.as_str())
-                    || CATALOG_KEYS.contains(&extra.as_str())
-                    || OPTIONAL_CATALOG_KEYS.contains(&extra.as_str()),
-                "{file}: unexpected sidecar key `{extra}`"
-            );
-        }
+        check_sidecar_keys_and_renderer(key, object, &mut dlls).unwrap_or_else(|error| panic!("{file}: {error}"));
 
         let candidate = object["candidate"].as_str().expect("candidate string");
         assert_eq!(
@@ -404,9 +560,14 @@ fn sidecars_carry_provenance_and_flat_naming() {
         assert!(!lower.contains("password\":"), "{file}: no password value");
         assert!(!lower.contains("secret"), "{file}: no password value");
 
-        checked += 1;
+        checked.insert(key.to_owned());
     }
-    assert!(checked >= 40, "checked {checked} catalog sidecars (expected >= 40)");
+    for group in REVIEWED_RENDERERS {
+        for &stem in group.stems {
+            assert!(checked.contains(stem), "missing reviewed sidecar {stem}.json");
+        }
+    }
+    assert!(checked.len() >= 40, "checked {} catalog sidecars (expected >= 40)", checked.len());
 }
 
 /// The union of provenance and catalog keys (used to require every one).
