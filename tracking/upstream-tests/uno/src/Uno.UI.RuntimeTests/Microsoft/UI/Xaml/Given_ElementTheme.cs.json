@@ -157,11 +157,11 @@
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_ForceRefresh_Updates_Elements_With_Same_Theme"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_Freeze_Ordering_Foreground_Resolves_Correctly"
     },
     {
@@ -237,7 +237,7 @@
       "name": "When_Panel_With_Multiple_Children_All_Inherit_Theme"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_ParentThemeChanges_BasicThemeResources_FullRepro"
     },
     {
@@ -297,11 +297,11 @@
       "name": "When_RootTheme_Cycles_Then_Element_RequestedTheme_Dark_Button_Foreground_Updates"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_Root_Theme_Cycles_Dark_Default_TextBlock_Foreground_Restores"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_Root_Theme_Cycles_New_Content_Has_Correct_Foreground"
     },
     {
@@ -417,7 +417,7 @@
       "name": "When_Theme_Changes_Resources_Update"
     },
     {
-      "disposition": "awaiting:phase6:fluent-theme-resources: needs the Fluent default TextBlock foreground style (RES-06)",
+      "disposition": "ported",
       "name": "When_Theme_Changes_TextBlock_Foreground_Updates"
     },
     {
