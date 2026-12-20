@@ -104,6 +104,10 @@ impl DrawingSession for SkiaCommandRecorder {
         self.session.save_layer_mask();
     }
 
+    fn draw_effect_backdrop(&mut self, filter: &dyn EffectFilter, opacity: f32) {
+        self.session.draw_effect_backdrop(filter, opacity);
+    }
+
     fn clip_rect(&mut self, rect: &RectF, operation: ClipOp) {
         self.session.clip_rect(rect, operation);
     }

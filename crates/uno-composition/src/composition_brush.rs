@@ -52,6 +52,7 @@ pub(crate) enum BrushData {
     Color(crate::composition_color_brush::ColorBrushData),
     Gradient(GradientBrushData),
     NineGrid(NineGridBrushData),
+    AcrylicMaterial(crate::acrylic_material_brush::AcrylicMaterialData),
 }
 
 impl BrushData {
@@ -84,6 +85,7 @@ impl CompositionBrush {
                 | CompositionKind::CompositionLinearGradientBrush
                 | CompositionKind::CompositionRadialGradientBrush
                 | CompositionKind::CompositionNineGridBrush
+                | CompositionKind::AcrylicMaterialBrush
         )
         .then(|| Self {
             object: object.clone(),
@@ -178,6 +180,7 @@ pub(crate) fn brush_can_paint(brush_object: &Strong<CompositionObject>) -> bool 
             };
             source.is_some_and(|source| brush_can_paint(&source))
         }
+        CompositionKind::AcrylicMaterialBrush => true,
         _ => false,
     }
 }
@@ -234,6 +237,13 @@ fn paint_brush_over_rect_depth(
         CompositionKind::CompositionNineGridBrush => {
             paint_nine_grid(brush_object, factory, session, bounds, opacity, depth)
         }
+        CompositionKind::AcrylicMaterialBrush => crate::acrylic_material_brush::paint_acrylic(
+            brush_object,
+            factory,
+            session,
+            bounds,
+            opacity,
+        ),
         _ => false,
     }
 }

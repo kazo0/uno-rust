@@ -13,7 +13,7 @@ use std::any::Any;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-use uno_gfx::{EffectFilter, EffectNode, RectF};
+use uno_gfx::{BlendMode, EffectFilter, EffectNode, RectF};
 use uno_skia_sys as sys;
 
 use crate::skia_handles::{sk_matrix, SkiaLibrary};
@@ -380,6 +380,34 @@ impl SkiaEffectFuser {
                 self.unref_filter(source_filter);
                 filter
             }
+            EffectNode::Blend {
+                background,
+                foreground,
+                mode,
+            } => {
+                let background_filter = self.fuse(background, bounds);
+                if background_filter.is_null() && !self.is_source {
+                    return null_mut();
+                }
+                let foreground_filter = self.fuse(foreground, bounds);
+                if foreground_filter.is_null() && !self.is_source {
+                    self.unref_filter(background_filter);
+                    return null_mut();
+                }
+                self.is_source = false;
+                // SAFETY: both inputs are live (or null = the source); the blend refs them.
+                let filter = unsafe {
+                    self.lib.sk.sk_imagefilter_new_blend(
+                        sk_blend_mode(*mode),
+                        background_filter,
+                        foreground_filter,
+                        bounds,
+                    )
+                };
+                self.unref_filter(background_filter);
+                self.unref_filter(foreground_filter);
+                filter
+            }
             EffectNode::CrossFade {
                 source_a,
                 source_b,
@@ -525,6 +553,38 @@ impl SkiaEffectFuser {
             sk.sk_runtimeeffect_unref(effect);
             cf
         }
+    }
+}
+
+/// `SkiaDrawingSession.ToSKBlendMode`.
+pub(crate) fn sk_blend_mode(mode: BlendMode) -> sys::sk_blendmode_t {
+    match mode {
+        BlendMode::SrcOver => sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE,
+        BlendMode::Src => sys::sk_blendmode_t_SRC_SK_BLENDMODE,
+        BlendMode::Plus => sys::sk_blendmode_t_PLUS_SK_BLENDMODE,
+        BlendMode::Multiply => sys::sk_blendmode_t_MULTIPLY_SK_BLENDMODE,
+        BlendMode::DstIn => sys::sk_blendmode_t_DSTIN_SK_BLENDMODE,
+        BlendMode::DstOut => sys::sk_blendmode_t_DSTOUT_SK_BLENDMODE,
+        BlendMode::SrcIn => sys::sk_blendmode_t_SRCIN_SK_BLENDMODE,
+        BlendMode::DstOver => sys::sk_blendmode_t_DSTOVER_SK_BLENDMODE,
+        BlendMode::SrcOut => sys::sk_blendmode_t_SRCOUT_SK_BLENDMODE,
+        BlendMode::SrcATop => sys::sk_blendmode_t_SRCATOP_SK_BLENDMODE,
+        BlendMode::DstATop => sys::sk_blendmode_t_DSTATOP_SK_BLENDMODE,
+        BlendMode::Xor => sys::sk_blendmode_t_XOR_SK_BLENDMODE,
+        BlendMode::Screen => sys::sk_blendmode_t_SCREEN_SK_BLENDMODE,
+        BlendMode::Darken => sys::sk_blendmode_t_DARKEN_SK_BLENDMODE,
+        BlendMode::Lighten => sys::sk_blendmode_t_LIGHTEN_SK_BLENDMODE,
+        BlendMode::ColorBurn => sys::sk_blendmode_t_COLORBURN_SK_BLENDMODE,
+        BlendMode::ColorDodge => sys::sk_blendmode_t_COLORDODGE_SK_BLENDMODE,
+        BlendMode::Overlay => sys::sk_blendmode_t_OVERLAY_SK_BLENDMODE,
+        BlendMode::SoftLight => sys::sk_blendmode_t_SOFTLIGHT_SK_BLENDMODE,
+        BlendMode::HardLight => sys::sk_blendmode_t_HARDLIGHT_SK_BLENDMODE,
+        BlendMode::Difference => sys::sk_blendmode_t_DIFFERENCE_SK_BLENDMODE,
+        BlendMode::Exclusion => sys::sk_blendmode_t_EXCLUSION_SK_BLENDMODE,
+        BlendMode::Hue => sys::sk_blendmode_t_HUE_SK_BLENDMODE,
+        BlendMode::Saturation => sys::sk_blendmode_t_SATURATION_SK_BLENDMODE,
+        BlendMode::Color => sys::sk_blendmode_t_COLOR_SK_BLENDMODE,
+        BlendMode::Luminosity => sys::sk_blendmode_t_LUMINOSITY_SK_BLENDMODE,
     }
 }
 

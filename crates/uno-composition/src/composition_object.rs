@@ -49,6 +49,8 @@ pub enum CompositionKind {
     CompositionRadialGradientBrush,
     CompositionViewBox,
     CompositionNineGridBrush,
+    /// Uno-internal `AcrylicMaterialBrush` (not public API).
+    AcrylicMaterialBrush,
     CompositionSpriteShape,
     CompositionPathGeometry,
     CompositionRectangleGeometry,

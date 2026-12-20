@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "7da6dfe71b830465",
+  "fingerprint": "159b9c9f8fb80e50",
   "types": [
     {
       "id": 22,
@@ -46723,6 +46723,67 @@
       "base": "Microsoft.UI.Xaml.DependencyObject",
       "flags": [],
       "properties": [],
+      "events": [],
+      "methods": [],
+      "overridables": [],
+      "enum_values": [],
+      "fields": [],
+      "template_parts": []
+    },
+    {
+      "id": 1121,
+      "name": "Microsoft.UI.Xaml.Media.AcrylicBrush",
+      "kind": "class",
+      "base": "Microsoft.UI.Xaml.Media.XamlCompositionBrushBase",
+      "flags": [
+        "activatable"
+      ],
+      "properties": [
+        {
+          "id": 5404,
+          "name": "AlwaysUseFallback",
+          "value_type": "bool",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5405,
+          "name": "TintColor",
+          "value_type": "Windows.UI.Color",
+          "default": "204,255,255,255",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5406,
+          "name": "TintLuminosityOpacity",
+          "value_type": "f64",
+          "default": "null",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5407,
+          "name": "TintOpacity",
+          "value_type": "f64",
+          "default": "1",
+          "flags": [
+            "dp_handle_public"
+          ]
+        },
+        {
+          "id": 5408,
+          "name": "TintTransitionDuration",
+          "value_type": "Windows.Foundation.TimeSpan",
+          "default": "5000000",
+          "flags": [
+            "dp_handle_public"
+          ]
+        }
+      ],
       "events": [],
       "methods": [],
       "overridables": [],

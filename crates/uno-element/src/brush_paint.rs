@@ -61,8 +61,9 @@ pub enum Paint {
     Color(u32),
     Shader(Arc<dyn Shader>),
     Image(ImagePaint),
-    /// A composition brush that is neither a solid colour nor a gradient (a nine-grid brush),
-    /// painted through `uno_composition::composition_brush::paint_brush_over_rect`.
+    /// A composition brush that is neither a solid colour nor a gradient (a nine-grid brush, an
+    /// `AcrylicBrush`'s acrylic material), painted through
+    /// `uno_composition::composition_brush::paint_brush_over_rect`.
     Composition(CompositionBrush),
 }
 

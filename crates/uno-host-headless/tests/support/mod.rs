@@ -931,3 +931,96 @@ pub fn build_images_basic() -> Strong<DependencyObject> {
     place(&canvas, &image("ms-appx:///Assets/test_image_100_150.png", 2, Some((60.0, 50.0))), 110.0, 120.0);
     canvas
 }
+
+/// Builds the `acrylic-basic` scene, the Rust counterpart of `AcrylicScene.cs` (plan 08-25,
+/// CTRL-03): four coloured stripes behind two AcrylicBrush Borders — a light tint on the
+/// opacity-modifier path and the Fluent dark in-app values with TintLuminosityOpacity set.
+pub fn build_acrylic_basic() -> Strong<DependencyObject> {
+    use uno_element::{AcrylicBrush, XamlCompositionBrushBase};
+
+    fn argb(value: u32) -> Color {
+        Color {
+            a: (value >> 24) as u8,
+            r: (value >> 16) as u8,
+            g: (value >> 8) as u8,
+            b: value as u8,
+        }
+    }
+
+    fn boxed(
+        left: f64,
+        top: f64,
+        width: f64,
+        height: f64,
+        background: Strong<DependencyObject>,
+    ) -> Strong<DependencyObject> {
+        let border = Border::create();
+        set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
+        set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+        border
+            .set_value(
+                PropertyIndex(PROP_BORDER_BACKGROUND),
+                Value::Object(background),
+            )
+            .expect("Background");
+        set_f64(&border, PROP_CANVAS_LEFT, left);
+        set_f64(&border, PROP_CANVAS_TOP, top);
+        border
+    }
+
+    fn acrylic(
+        tint: u32,
+        tint_opacity: f64,
+        luminosity: Option<f64>,
+        fallback: u32,
+    ) -> Strong<DependencyObject> {
+        let brush = AcrylicBrush::create();
+        AcrylicBrush::set_tint_color(&brush, argb(tint)).expect("TintColor");
+        AcrylicBrush::set_tint_opacity(&brush, tint_opacity).expect("TintOpacity");
+        AcrylicBrush::set_tint_luminosity_opacity(&brush, luminosity)
+            .expect("TintLuminosityOpacity");
+        XamlCompositionBrushBase::set_fallback_color(&brush, argb(fallback))
+            .expect("FallbackColor");
+        brush
+    }
+
+    let canvas = Canvas::create();
+    for (index, stripe) in [0xFFE5_3935, 0xFF43_A047, 0xFF1E_88E5, 0xFFFF_C107]
+        .into_iter()
+        .enumerate()
+    {
+        append_child(
+            &canvas,
+            &boxed(55.0 * index as f64, 0.0, 55.0, 120.0, solid(stripe)),
+        );
+    }
+    append_child(
+        &canvas,
+        &boxed(
+            10.0,
+            10.0,
+            95.0,
+            100.0,
+            acrylic(0xFFFF_FFFF, 0.6, None, 0xFFF9_F9F9),
+        ),
+    );
+    append_child(
+        &canvas,
+        &boxed(
+            115.0,
+            10.0,
+            95.0,
+            100.0,
+            acrylic(0xFF2C_2C2C, 0.15, Some(0.96), 0xFF2C_2C2C),
+        ),
+    );
+
+    let root = Border::create();
+    root.set_value(
+        PropertyIndex(PROP_BORDER_BACKGROUND),
+        Value::Object(solid(0xFFFF_FFFF)),
+    )
+    .expect("root Background");
+    Border::set_child(&root, Some(&canvas)).expect("root Child");
+    root
+}

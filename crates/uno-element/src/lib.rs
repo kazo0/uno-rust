@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod acrylic_brush;
 pub mod access_key_manager;
 pub mod access_keys;
 pub mod activation;
@@ -196,6 +197,7 @@ pub use gradient_stop_collection::GradientStopCollection;
 pub use linear_gradient_brush::LinearGradientBrush;
 pub use radial_gradient_brush::RadialGradientBrush;
 pub use xaml_composition_brush_base::XamlCompositionBrushBase;
+pub use acrylic_brush::AcrylicBrush;
 pub use matrix_transform::MatrixTransform;
 pub use rectangle_geometry::RectangleGeometry;
 pub use transform_group::{TransformCollection, TransformGroup};
