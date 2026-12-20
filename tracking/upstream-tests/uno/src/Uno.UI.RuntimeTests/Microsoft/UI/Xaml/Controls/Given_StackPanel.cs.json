@@ -10,6 +10,10 @@
     },
     {
       "disposition": "ported",
+      "name": "When_Big_Elements_Horizontal_SnapPoints"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Both_Max_Constraints_Are_Applied"
     },
     {
@@ -43,6 +47,10 @@
     {
       "disposition": "ported",
       "name": "When_Padding_Set_In_SizeChanged"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Small_Elements_Horizontal_SnapPoints"
     },
     {
       "disposition": "ported",

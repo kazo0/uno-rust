@@ -18,6 +18,10 @@
     },
     {
       "disposition": "ported",
+      "name": "When_PaddedElementBiggerThanParentScrollViewer_Then_TransformToVisual"
+    },
+    {
+      "disposition": "ported",
       "name": "When_PaddedElementInScrollViewer_Then_TransformToVisual"
     },
     {
