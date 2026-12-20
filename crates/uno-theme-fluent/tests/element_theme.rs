@@ -6,6 +6,8 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp (NotifyThemeChangedCore)
 //!   winui@14364e6c src/dxaml/xcp/core/animation/VisualStateManager2.cpp (RefreshAllAppliedPropertySetters)
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_ThemeResources.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs
 
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -470,4 +472,108 @@ fn find_descendant(root: &DependencyObject, matches: &dyn Fn(&DependencyObject) 
         }
     }
     None
+}
+
+// ---- Given_FrameworkElement_ThemeResources / Given_ToolTip: theme changes while detached ------
+
+/// The runtime-test harness: `WindowHelper.WindowContent` sits inside the harness's own root
+/// (`XamlRoot.Content`), on which `ThemeHelper.UseDarkTheme` sets `RequestedTheme = Dark`.
+fn harness_root(window: &Window) -> Strong<DependencyObject> {
+    let root = uno_element::Border::create();
+    window.load(&root);
+    root
+}
+
+fn set_window_content(harness: &DependencyObject, content: Option<&Strong<DependencyObject>>, window: &Window) {
+    let value = content.map_or(Value::Null, |content| Value::Object(content.clone()));
+    harness.set_value(PropertyIndex(uno_meta::tables::PROP_BORDER_CHILD), value).expect("WindowContent");
+    window.idle();
+}
+
+const WHITE: Color = Color { a: 255, r: 255, g: 255, b: 255 };
+
+/// Uno `When_Detached_From_Window_While_Theme_Changed`: a Button removed from the window while
+/// the root switches to Dark takes the Dark Fluent foreground when it re-enters the tree.
+#[test]
+fn when_detached_from_window_while_theme_changed() {
+    use uno_meta::tables::PROP_CONTROL_FOREGROUND;
+    let window = Window::new();
+    let harness = harness_root(&window);
+    let sut = button("Ye button");
+    set_window_content(&harness, Some(&sut), &window);
+    assert_eq!(brush_color(&sut, PROP_CONTROL_FOREGROUND), Some(Color { a: 0xE4, r: 0, g: 0, b: 0 }));
+
+    set_window_content(&harness, None, &window);
+    set_requested_theme(&harness, DARK);
+    window.idle();
+    set_window_content(&harness, Some(&sut), &window);
+    assert_eq!(brush_color(&sut, PROP_CONTROL_FOREGROUND), Some(WHITE));
+}
+
+/// Uno `When_Styled_And_Not_Loaded_While_Theme_Changed`: `ButtonUserControl` (a UserControl whose
+/// Grid holds `MyButton`), created before the root switches to Dark and loaded after, shows the
+/// Dark Fluent foreground.
+#[test]
+fn when_styled_and_not_loaded_while_theme_changed() {
+    use uno_meta::tables::PROP_CONTROL_FOREGROUND;
+    let window = Window::new();
+    let harness = harness_root(&window);
+    // ButtonUserControl.xaml (uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls),
+    // without x:Class and the designer namespaces.
+    let user_control = uno_xaml::XamlReader::load(
+        r#"<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <Grid>
+                <Button x:Name="MyButton" Content="ButtonInUserControl" Margin="5" />
+            </Grid>
+        </UserControl>"#,
+        None,
+    )
+    .expect("ButtonUserControl");
+    let my_button = uno_props::namescope::find_name(&user_control, "MyButton").expect("MyButton");
+
+    set_requested_theme(&harness, DARK);
+    window.idle();
+    set_window_content(&harness, Some(&user_control), &window);
+    assert_eq!(brush_color(&my_button, PROP_CONTROL_FOREGROUND), Some(WHITE));
+}
+
+/// Uno `When_Switch_Theme_Fluent` (Given_ToolTip.cs): an open ToolTip's Fluent acrylic background
+/// (`ToolTipBackground` -> `AcrylicInAppFillColorDefaultBrush`) has a light tint, and a dark one
+/// after the root switches to Dark.
+#[test]
+fn when_switch_theme_fluent() {
+    use uno_element::{AcrylicBrush, ToolTip, VisualTreeHelper, tool_tip_service};
+    use uno_meta::tables::{PROP_CONTROL_BACKGROUND, PROP_TEXTBLOCK_TEXT};
+    let window = Window::new();
+    let harness = harness_root(&window);
+    let text_block = uno_element::TextBlock::create();
+    text_block.set_value(PropertyIndex(PROP_TEXTBLOCK_TEXT), Value::Str("Test".into())).expect("Text");
+    let sut = ToolTip::create();
+    ContentControl::set_content(&sut, Value::Str("I'm a ToolTip!".into())).expect("Content");
+    tool_tip_service::set_tool_tip(&text_block, Value::Object(sut.clone())).expect("SetToolTip");
+    let stack_panel = uno_element::StackPanel::create();
+    add_child(&stack_panel, &text_block);
+    set_window_content(&harness, Some(&stack_panel), &window);
+
+    ToolTip::set_is_open(&sut, true).expect("open");
+    window.idle();
+    let popups = VisualTreeHelper::get_open_popups(&window.root);
+    let popup = popups.first().expect("an open popup");
+    let Value::Object(child) = popup.get_value(PropertyIndex(uno_meta::tables::PROP_POPUP_CHILD)) else {
+        panic!("popup child")
+    };
+    assert!(child.ptr_eq(&sut), "the popup hosts the ToolTip");
+    let tint = || match sut.get_value(PropertyIndex(PROP_CONTROL_BACKGROUND)) {
+        Value::Object(brush) => AcrylicBrush::tint_color(&brush),
+        other => panic!("ToolTip background should be an AcrylicBrush, got {other:?}"),
+    };
+    let color = tint();
+    assert!(color.r > 100 && color.g > 100 && color.b > 100, "Light tint {color:?}");
+
+    set_requested_theme(&harness, DARK);
+    window.idle();
+    let color = tint();
+    ToolTip::set_is_open(&sut, false).expect("close");
+    assert!(color.r < 100 && color.g < 100 && color.b < 100, "Dark tint {color:?}");
 }
