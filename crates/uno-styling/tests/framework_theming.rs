@@ -26,7 +26,11 @@ fn argb(color: Color) -> u32 {
 fn fixed_system_settings_supply_the_default_accent_palette() {
     for settings in [FixedSystemSettings::light(), FixedSystemSettings::dark()] {
         for (key, expected) in PALETTE {
-            assert_eq!(settings.system_color(key).map(argb), Some(expected), "{key}");
+            assert_eq!(
+                settings.system_color(key).map(argb),
+                Some(expected),
+                "{key}"
+            );
         }
     }
 }

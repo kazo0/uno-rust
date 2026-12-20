@@ -363,12 +363,6 @@ const CLIPPED_GAPS: &[KnownGap] = &[
         text: |t| matches!(t, "Home" | "Mail"),
         reason: "not a defect: the closed LeftCompact pane clips its item labels to CompactPaneLength, as WinUI does (SplitView PaneClipRectangle, 08-41 deviation)",
     },
-    KnownGap {
-        page: Some("Dropdowns"),
-        mode: None,
-        text: |t| t == "\u{E721}",
-        reason: "AutoSuggestBox QueryIcon clipped: HelperButtonThemePadding is missing (08-39 hand-off H6; the 1* query ColumnDefinition half was fixed by 08-52; 08-58 removes this entry)",
-    },
 ];
 
 /// Splits `failures` (page, mode, text) into unexpected ones and checks every gap still occurs.

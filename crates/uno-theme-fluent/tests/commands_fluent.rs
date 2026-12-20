@@ -69,6 +69,22 @@ fn find_descendant(root: &Strong<DependencyObject>, ty: u32) -> Option<Strong<De
         .find_map(|child| find_descendant(&child, ty))
 }
 
+#[test]
+fn command_bar_more_button_is_48_wide() {
+    let page = include_str!("../../../apps/catalog/pages/CommandsLayout.xaml");
+    let (_host, root) = support::load_page(page, SIZE);
+    let bar = FrameworkElement::find_name(&root, "SampleCommandBar").expect("SampleCommandBar");
+    assert_eq!(UIElement::render_size(&part(&bar, "MoreButton")).width, 48.0);
+}
+
+#[test]
+fn command_bar_minimal_height_is_24() {
+    let page = COMMAND_BAR.replace("IsOpen=\"False\"", "IsOpen=\"False\" ClosedDisplayMode=\"Minimal\"");
+    let (_host, root) = support::load_page(&page, SIZE);
+    let bar = FrameworkElement::find_name(&root, "Bar").expect("Bar");
+    assert_eq!(UIElement::render_size(&bar).height, 24.0);
+}
+
 /// With `DefaultLabelPosition="Right"` the Fluent `LabelOnRight` state moves `TextLabel` to
 /// `(Grid.Row)=0`, `(Grid.Column)=1` (attached-property storyboard targets with string key-frame
 /// values), the width storyboard frees the style's fixed 68 px width, the compact bar is 48 px

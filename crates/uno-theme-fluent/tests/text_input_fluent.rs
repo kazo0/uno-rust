@@ -218,12 +218,25 @@ fn auto_suggest_box_query_button_shows_the_query_icon() {
     assert!(ink < 160, "the Find glyph is drawn in the query button: darkest {ink}");
 }
 
+#[test]
+fn auto_suggest_box_query_button_uses_helper_padding() {
+    let query = uno_xaml::XamlReader::load(
+        r#"<AutoSuggestBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Width="200" QueryIcon="Find" />"#,
+        None,
+    ).expect("AutoSuggestBox");
+    let _frame = render(std::slice::from_ref(&query));
+    let button = find_named_descendant(&query, "QueryButton").expect("QueryButton");
+    let padding = button.get_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_PADDING));
+    let Value::Struct(StructValue::Thickness(padding)) = padding else { panic!("{padding:?}") };
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (0.0, 0.0, -2.0, 0.0));
+}
+
 /// 08-39 H6: the AutoSuggestBox TextBox template's last column is
 /// `Width="{ThemeResource AutoSuggestBoxRightButtonMargin}"`, an x:Double 4. WinUI
 /// `ValueBuffer::RepackageValue_Double` makes it a 4 px column, so the QueryButton (column 2)
 /// sits against it at the right edge of the box rather than splitting the free width with
-/// column 0. The Find glyph clipping from the missing `HelperButtonThemePadding` is 08-58's;
-/// only the position is asserted here.
+/// column 0.
 #[test]
 fn auto_suggest_box_query_button_at_right_edge() {
     let root = uno_xaml::XamlReader::load(
