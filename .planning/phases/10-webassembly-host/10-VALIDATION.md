@@ -25,35 +25,131 @@ On 2026-12-20 the quick check passed 36 tests at `f4c6ad7`. The following depend
 cargo +nightly-2026-11-07 tree --offline --locked --target wasm32-unknown-emscripten -p catalog -p uno-capi -e normal,features -i uno-skia-sys
 ```
 
-The catalog pulls in `uno-skia-sys/dynamic` through `uno-host-headless`. Repeat this check after 10-01 and verify the browser links exactly one static Skia. Check that Desktop still loads its native library.
-
-## Sampling rate
-
-- After each task, run the quick check and the affected scenario. Aim for a five-minute maximum for a warm local probe. Record actual times during execution.
-- At each wave, rerun affected scenarios from earlier waves, strict Clippy, core purity, stub, Skia, tracker and template checks. Reuse the same workspace test log for the tracker.
-- Before verification, run the full workspace, Windows image checks, browser scenarios and clean Ubuntu Mono relink. Repeat when toolchain, fonts or case inventory change.
-
-## Per-task verification map
-
-These are proposed plan-level probes. The planner will expand the rows using the executable task IDs, waves, threat IDs and commands. All paths under `tools/wasm` are proposed. An unavailable backend, a timeout or a missing assertion must fail its required scenario.
-
-| Plan | Requirement | Proposed probe | Observable result | Status |
-|---|---|---|---|---|
-| 10-01 | APP-06 | `pwsh -File tools/wasm/build.ps1` and `cargo xtask skia-gate` | Reject a wrong archive. Boot on one thread with unshared memory, draw through the production adapter, decode PNG and JPEG and load a bundled font. | Pending |
-| 10-02 | APP-06 | `node tools/wasm/test.mjs surface` | Both renderers update pixels on animation frames at two scale factors. Verify fallback, context loss and restoration while preserving app state. | Pending |
-| 10-03 | APP-06 | `node tools/wasm/test.mjs pump` and `cargo xtask core-purity` | Coalesce wakes, deliver nested posts once, replace deadlines, idle without polling and resume a hidden tab without replaying missed ticks. | Pending |
-| 10-04 | APP-06 | `node tools/wasm/test.mjs input-fonts` and `cargo test -p uno-text --test shaping_corpus` | Check focus, pointer capture, touch cancellation, keyboard, clipboard denial and IME commit/cancel. Compare glyphs, clusters, advances, wraps, baselines and symbol coverage with Desktop. | Pending |
-| 10-05 | TOOL-03 | `node tools/wasm/test.mjs catalog` | Navigate every page and compare both browser backends with same-revision Desktop images for the frozen Phase 8 inventory. Prove rejection of a deliberately altered copy. | Pending |
-| 10-06 | APP-06 | `node tools/wasm/test.mjs measure` | Record compressed transfer size, instantiation time and first visible frame from clean launches alongside Phase 1 evidence. Reject blank frames and mixed builds. Mark unavailable baseline data explicitly. | Pending |
-| 10-07 | APP-06 | `pwsh -File tools/wasm/check-dotnet.ps1` | Relink the actual Rust core static library into Mono, exercise both directions and wake the dispatcher. Prove removing the archive breaks the clean link. | Pending |
+The planning snapshot selected `uno-skia-sys/dynamic` through `uno-host-headless`. Repeat the tree probe after 10-01, separating the normal browser catalog, core and native Desktop graphs. Browser graphics must select only static-link. Desktop must retain dynamic loading. The ABI archive must never pull in a second Skia.
 
 ## Wave 0 requirements
 
-- [ ] Verify Phase 8 closure and use its final case list. At planning time 08-47 is integrated and five Lists comparisons remain open.
-- [ ] Check host structure and dependency approvals before edits. Preserve the browser coverage commitment in [ADR 0002](../../../docs/adr/0002-wasm-scope.md).
-- [ ] Define the runner, negative controls, loopback-only automation, safe input bounds and evidence format. Keep hooks out of public builds and redact entered text.
-- [ ] Export Desktop font metrics. Require exact discrete results and record measured repeatability before proposing numeric tolerances.
-- [ ] Generate Desktop candidates with the headless, hello and catalog CI commands, then run `cargo xtask image-diff --all`. Transfer matching assets and metadata to the browser job and retain diagnostics on failure.
+- [ ] Read the latest `08-VERIFICATION.md` in `.planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/`. Require passed verification, completed 08-49, Windows image evidence and the final frozen inventory after 08-59 and residual fixes. At planning time verification says `gaps_found`. Check 08-57 through 08-60 against current summaries and freeze the exact stem, PNG, sidecar and exclusion hashes. Do not accept a lower bound or today's open cases.
+- [ ] Require explicit owner approval before any structural or dependency edits, covering the proposed `crates/uno-host-wasm` member under the existing glob, local Cargo edges and lock delta, web and test tooling, and isolated Mono fixture with the existing SDK and Skia pins. Record scope and decision in execution evidence. No approval was supplied during planning. If withheld, pause affected implementation. Do not add another package, change target frameworks or widen purity exceptions.
+- [ ] Keep the separate ADR 0002 Ubuntu Playwright requirement visible. Before adding its tooling files, dependency or downloaded browsers, verify exact provenance, registry ownership, pin, lock integrity and requested browser revisions and obtain owner approval. Continue built-in Node/CDP checks where possible. Only explicit owner resolution can dispose of unavailable coverage. CDP alone cannot close the ADR.
+- [ ] Materialize LFS and existing SDK prerequisites, verify pinned tools, establish the Windows interactive and Ubuntu browser environments, and run `pwsh -File tools/fetch-skia.ps1` for Desktop. Use the toolchain below. Treat a missing required environment as blocked. Run the first failing test before implementing each behavior and retain the diagnostic.
+- [ ] Establish the runner in 10-01-3 before consumers. The owner of each new scenario creates its failing probe with the first task. 10-04-3 creates the metrics export and 10-05-2 creates shared capture and transfer validation. These remain pending until execution.
+
+## Dependency and source audit
+
+Phase 8 verification gates all work. Phase 9 is independent. Reconcile intervening changes to shared catalog and CI files before edits, preserving the runtime loader. No compiled XAML dependency.
+
+| Wave | Plan | Needs | Writes and handoff |
+|---|---|---|---|
+| 1 | 10-01 | Verified Phase 8 and approvals | Static adapter, manifests, packager, CDP runner and working frame and wake interfaces |
+| 2 | 10-02 | 10-01 | Host library, graphics adapter, surface.js and surface scenario. Owns rAF |
+| 2 | 10-03 | 10-01 | Catalog entry, pump.js and pump scenario. Owns scheduling |
+| 2 | 10-07 | 10-01 | Separate fixture, check-dotnet.ps1 and wasm-dotnet workflow. Pins consumed read-only |
+| 3 | 10-04 | 10-02 and 10-03 | Join live browser branches, input, assets and metrics |
+| 4 | 10-05 | 10-04 | Shell, shared deterministic cases, Windows handoff and Ubuntu parity |
+| 5 | 10-06 | 10-05 | Release measurement jobs and baseline report |
+
+Use per-plan target, cache, output and profile directories. Never share mutable artifacts between parallel plans. The final phase gate requires both 10-06 and 10-07.
+
+| Source | Coverage | Plans | Planning status |
+|---|---|---|---|
+| GOAL SC1 | Same core and catalog, one static Skia, one thread, WebGL2, fallback, rAF, tab and context recovery | 01, 02, 03, 05 | Covered |
+| GOAL SC2 | Input, composition, clipboard, font metrics | 04, 05 | Covered |
+| GOAL SC3 | Same-revision Desktop comparisons | 05 | Covered |
+| GOAL SC4 | Transfer, instantiation, first frame, production Mono link | 06, 07 | Covered |
+| REQ APP-06 | Rust-owned Emscripten host and SPIKE-02/03 decisions | 01–04, 06, 07 | Covered |
+| REQ TOOL-03 | Live ported Fluent catalog on Desktop then Wasm | 05 | Covered |
+| RESEARCH | Pins, graph and dispatch adapter, recovery, bounded host events, bundled fonts, CI transfer, baseline and EH controls | 01–07 | Covered, approvals open |
+| CONTEXT | No Phase 10 CONTEXT supplied | All | No additional decisions |
+
+## Build and runner contract
+
+Run from the workspace root with Git Bash on Windows or Bash on Ubuntu, GNU timeout first on PATH, Node with built-in WebSocket, PowerShell 7 and the existing toolchain. Capture native exit codes before logging. Failed child processes, timeouts, zero required assertions, skipped tests, unexpected console errors, missing reports and wrong builds fail. Every negative control must trigger its designated assertion, with the positive run green. A generic exception, timeout or infrastructure failure cannot satisfy a negative test.
+
+1. Keep native Rust 1.100.1. For both Wasm legs use `nightly-2026-11-07`, rust-src, `--locked --release --target wasm32-unknown-emscripten -Zbuild-std=std,panic_abort` and target-only `-Cpanic=abort`. Resolve the .NET SDK 11.0.101 Emscripten 6.0.2 pack 11.0.0 under the active RID. Verify revision `6ea9c28c38cdd40c1032fa04400c9d16230ee180` and log actual versions. Stop on drift. Adapt the SPIKE-03 Python launcher to Windows and Linux with paths containing spaces, local writable cache and generated launchers under target. Keep SDK files and global flags untouched.
+2. Run `dotnet nuget verify --all` on SkiaSharp.NativeAssets.WebAssembly 4.159.0 before extraction. Require `buildTransitive/netstandard1.0/libSkiaSharp.a/6.0.2/st,simd/libSkiaSharp.a` SHA-256 `f2d3ca6c9b60e2646c159ee67ab2838d2671ab3fc0719e8455c0b0f81a56e124` also on cache hits. Inspect defined symbols and the final link map and response inputs for a single archive. Use `-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0` at final link, with `-sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=5MB -sSUPPORT_LONGJMP=wasm -sMAX_WEBGL_VERSION=2` on the Rust host before decoding. Keep the application flags out of Mono archive production. Reject pthreads and shared memory. Use SPIKE-02's corrected instruction scanner on Rust object code and final Wasm with nonzero disassembled calls in each, zero Rust EH and zero final legacy EH. Record final exnref separately.
+3. `build.ps1` implements Pins, Adapter, Release and Diagnostic modes. Pins returns immutable path and version information. Stage fresh `target/wasm/release` and separate diagnostic outputs via an explicit allow-list. Record SHA, source digest including working edits, build ID, compiler flags, module and asset hashes, byte lengths and notices. A public build contains no test routes, fixtures, scripted time or capture exports. Use a build-specific manifest and fail any stale pairing. Never ship reports, maps or test controls.
+4. `test.mjs` accepts only link, surface, pump, input-fonts, catalog and measure with the exact cases in the table. Use independent scenario modules under `tools/wasm/scenarios/` except inline link. Unknown or missing scenarios fail. Without a case run all implemented cases in that scenario, excluding recursive CI aggregation. Rebuild required release and diagnostic outputs from the current tree before probing unless validated same-build inputs are supplied. Bound each build to 1,200 seconds separately. `--timeout-ms` bounds the complete scenario after build. Limit navigation to 60 seconds, individual waits to 15 seconds and each capture to 30 seconds. Apply parent wall limits and kill descendant processes on timeout. Dispose sockets, profiles and browsers on every exit.
+5. Use loopback-only HTTP and CDP, a disposable profile, explicit local Host validation, normalized path allow-list, Wasm MIME, no COOP/COEP or credentials. Require crossOriginIsolated false, one nonshared memory and no workers for catalog. Use real foreground/background events, acknowledge screencast frames and leave GPU enabled for GL. Log actual renderer, browser, DPR, dimensions and frame identity. Retain redacted JSON, stdout, stderr, counters and safe diagnostic images, including failure output. Use synthetic text only. Guard buffer ownership, pointer ranges, finite coordinates and checked products before FFI. Cap each side at 8192 pixels and RGBA storage at 128 MiB before allocation. Suspend on zero dimensions.
+6. Version the agreed slots in 10-01. Browser timestamps are monotonic milliseconds. Rust computes nanoseconds once. Drain returns dirty plus immediate, idle or remaining milliseconds mapped from the queue's absolute deadline. No 64-bit absolute nanosecond values pass via JS Number. A frame callback pumps before taking the snapshot, then rechecks deadlines. Supply working defaults so either wave 2 browser branch runs on 10-01 alone. Require surface and pump slots after integration.
+7. For every CI job use least privilege, isolated outputs, no retained credentials, existing pinned actions and artifact upload on failure. Limit jobs to 120 minutes, except the paired CI browser matrix at 150 minutes and the separate Mono jobs at 60 minutes. A missed deadline is a failed result. No pushes or manual workflow dispatch without authorization.
+
+## Per-task verification map
+
+All task IDs match the PLAN task names. The reserved supply-chain threat `T-10-SC` applies to every row in addition to the unique plan threats shown. Commands below describe execution after implementation. At planning time Bash syntax and current Cargo target shapes are the only command checks. Future targets remain unvalidated.
+
+| Task ID | Plan | Wave | Requirement | Threat Ref | Test Type | Automated Command | Required evidence | Status |
+|---|---|---|---|---|---|---|---|---|
+| 10-01-1 | 10-01 | 1 | APP-06 | T-10-01, T-10-02, T-10-03 | Desktop / link | `timeout -k 30s 1200s cargo test --locked -p uno-gfx-skia && timeout -k 30s 1200s cargo run --locked -p catalog -- --headless target/wasm-desktop-buttons-${BASHPID}.png --page Buttons --committed-fonts && test -s target/wasm-desktop-buttons-${BASHPID}.png` | Dynamic Desktop draw, invalid path rejected | Pending |
+| 10-01-2 | 10-01 | 1 | APP-06 | T-10-01, T-10-02, T-10-03 | Desktop / link | `pwsh -NoProfile -File tools/wasm/build.ps1 -Mode Adapter -TimeoutSec 1200 && timeout -k 30s 1200s cargo xtask skia-gate` | Static adapter, two codecs, wrong archive rejected | Pending |
+| 10-01-3 | 10-01 | 1 | APP-06 | T-10-01, T-10-02, T-10-03 | Desktop / link | `pwsh -NoProfile -File tools/wasm/build.ps1 -Mode Release -TimeoutSec 1200 && node tools/wasm/test.mjs link --timeout-ms 90000 && timeout -k 30s 1200s cargo xtask core-purity` | Ordinary HTTP, two frames, broken package rejected | Pending |
+| 10-02-1 | 10-02 | 2 | APP-06 | T-10-04, T-10-05 | Browser / GPU | `node tools/wasm/test.mjs surface --case cadence --timeout-ms 300000` | Four backend and DPR cells, 30 submissions each | Pending |
+| 10-02-2 | 10-02 | 2 | APP-06 | T-10-04, T-10-05 | Browser / GPU | `node tools/wasm/test.mjs surface --timeout-ms 300000` | Two loss cycles, recovery and wrong-renderer rejection | Pending |
+| 10-03-1 | 10-03 | 2 | APP-06 | T-10-07, T-10-08 | Dispatcher | `node tools/wasm/test.mjs pump --case post --timeout-ms 90000 && timeout -k 30s 1200s cargo test --locked -p uno-host -p uno-dispatch` | 32 posts then one nested post, duplicate rejected | Pending |
+| 10-03-2 | 10-03 | 2 | APP-06 | T-10-07, T-10-08 | Dispatcher | `node tools/wasm/test.mjs pump --timeout-ms 180000 && timeout -k 30s 1200s cargo xtask core-purity` | Deadline replacement, 500 ms idle, tab recovery | Pending |
+| 10-04-1 | 10-04 | 3 | APP-06 | T-10-10, T-10-11, T-10-12 | Input / font | `node tools/wasm/test.mjs input-fonts --case routing --timeout-ms 240000 && node tools/wasm/test.mjs surface --timeout-ms 300000 && node tools/wasm/test.mjs pump --timeout-ms 180000` | Four routing cells plus joined surface and pump | Pending |
+| 10-04-2 | 10-04 | 3 | APP-06 | T-10-10, T-10-11, T-10-12 | Input / font | `node tools/wasm/test.mjs input-fonts --case editing --timeout-ms 240000` | IME and clipboard once, denial and blur preserve state | Pending |
+| 10-04-3 | 10-04 | 3 | APP-06 | T-10-10, T-10-11, T-10-12 | Input / font | `timeout -k 30s 1200s cargo test --locked -p uno-text --test shaping_corpus --test corpus_metrics && timeout -k 30s 1200s cargo test --locked -p catalog --test browser_metrics && node tools/wasm/test.mjs input-fonts --timeout-ms 300000` | Three repeats, exact glyph and layout corpus, missing fonts fail | Pending |
+| 10-05-1 | 10-05 | 4 | TOOL-03 | T-10-13, T-10-14, T-10-15 | Catalog / CI | `timeout -k 30s 1200s cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 && node tools/wasm/test.mjs catalog --case live --timeout-ms 300000` | Windows and both browser renderers visit every page | Pending |
+| 10-05-2 | 10-05 | 4 | TOOL-03 | T-10-13, T-10-14, T-10-15 | Catalog / CI | `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000` | N raster and 3N GL pairs, negative pixels and masks | Pending |
+| 10-05-3 | 10-05 | 4 | TOOL-03 | T-10-13, T-10-14, T-10-15 | Catalog / CI | `node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000` | Windows transfer, CDP and approved Playwright, stale artifacts fail | Pending |
+| 10-06-1 | 10-06 | 5 | APP-06 | T-10-16, T-10-17 | Measurement | `node tools/wasm/test.mjs measure --case catalog --timeout-ms 900000` | Five cold runs per mode, blanks rejected | Pending |
+| 10-06-2 | 10-06 | 5 | APP-06 | T-10-16, T-10-17 | Measurement | `node tools/wasm/test.mjs measure --case upstream --timeout-ms 3600000` | Both pinned publishes attempted, mixed SHA rejected | Pending |
+| 10-06-3 | 10-06 | 5 | APP-06 | T-10-16, T-10-17 | Measurement | `node tools/wasm/test.mjs measure --case report --timeout-ms 60000` | Recomputed medians and range, missing sample fails | Pending |
+| 10-07-1 | 10-07 | 2 | APP-06 | T-10-19, T-10-20 | Mono ABI | `pwsh -NoProfile -File tools/wasm/check-dotnet.ps1 -Case Fingerprint -TimeoutSec 1800` | Real fingerprint plus wrong-value control | Pending |
+| 10-07-2 | 10-07 | 2 | APP-06 | T-10-19, T-10-20 | Mono ABI | `pwsh -NoProfile -File tools/wasm/check-dotnet.ps1 -Case Contract -TimeoutSec 2400 && timeout -k 30s 1200s cargo test --locked -p uno-capi --test host_contract` | Wake once, idle twice, scanner and omitted-library controls | Pending |
+| 10-07-3 | 10-07 | 2 | APP-06 | T-10-19, T-10-20 | Mono ABI | `pwsh -NoProfile -File tools/wasm/check-dotnet.ps1 -Case All -TimeoutSec 3000` | Fresh Ubuntu jobs, independent panic trap, missing relink rejected | Pending |
+
+## Sampling rate
+
+- Per task run `timeout -k 30s 300s cargo test --locked -p uno-host -p uno-dispatch` and the exact row. Aim for warm focused feedback in five minutes. Record observed elapsed time separately from full gates. Apply a 120-minute outer limit per row. Timeouts and skips block sign-off.
+- Per wave rerun completed rows affected by the merge and the workspace sequence below. Run on Desktop with the Windows-specific jobs on Windows. Keep existing CI's size, canary, Miri, C ABI, platform, tracker and oracle gates. For upstream ports preserve file provenance, tests and deviations under repository conventions.
+- Before final verification repeat every row on the same clean revision, including both terminal lanes, the Windows sequence and physical checks. Rebuild after toolchain, policy, asset or matrix changes. Report failures even when another leg passes.
+
+### Workspace gate
+
+Run the existing workflow commands with Bash pipefail and a 60-minute outer deadline. Require a nonempty fresh test log and every expected suite. Preserve additional closed phases if CI has advanced.
+
+```bash
+set -eo pipefail
+cargo build --locked --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --locked --workspace --no-fail-fast 2>&1 | tee target/test.log
+cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8
+cargo xtask stub-gate
+cargo xtask skia-gate
+cargo xtask core-purity
+cargo xtask template-contract --check
+cargo xtask xaml-strict
+cargo xtask corpus-unknowns --check
+cargo run -p api-gen -- check
+cargo xtask size
+```
+
+### Windows references and browser pairs
+
+10-05-2 runs the following sequence in a clean Windows output directory before local pair checks. In CI the Windows job runs it once and transfers only verified references. The Ubuntu browser job must refuse to regenerate the Windows reference set locally. Cap the sequence at 60 minutes.
+
+```bash
+set -e
+cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 --test golden_sidecars --test browser_metrics
+cargo test -p uno-host-headless --tests -- golden
+cargo test -p hello --test combined -- golden
+cargo test -p catalog --test goldens_catalog
+cargo xtask image-diff --all
+```
+
+Require exact equality among the frozen Phase 8 stem set, shared matrix, Windows candidates, provenance sidecars and each browser set. The planning count is 65 (33 + 11 + 3 + 18). A changed count needs a verified replacement inventory. Bind the transfer to workflow run, commit, source, policy and font hashes. Validate each sibling JSON and exclusions against frozen originals. Keep original provenance separate from the Windows capture manifest. Stage Windows PNGs with the validated companion JSON in `target/browser/desktop`. Refuse missing, extra, duplicate, unsafe or wholly masked references before pair mode.
+
+For every validated stem and repeat, stage fresh browser candidates separately, keep each resulting diff and check exit codes. Limit each pair command to 120 seconds. Keep masks and thresholds unchanged. Software uses T=4 and F=0.0001. GL uses T=6 and F=0.0007. No measure-only flags. Require a deliberately corrupted copy with out-of-policy RGB on all compared pixels to exit 1 for pixel mismatch. Reject usage and I/O failures as control evidence.
+
+```bash
+set -eu
+timeout -k 10s 120s cargo xtask image-diff "target/browser/software/$stem.png" "target/browser/desktop/$stem.png" --policy image-diff-policy.toml --out "target/browser/diff-sw-$stem.png"
+timeout -k 10s 120s cargo xtask image-diff "target/browser/webgl/$stem.png" "target/browser/desktop/$stem.png" --policy image-diff-policy-gl.toml --out "target/browser/diff-gl-$stem.png"
+```
+
+Use exact font metrics and discrete results. Preserve repeatability samples and diagnose all deviations. No tolerance or exclusion changes are authorized.
 
 ## Manual-only verifications
 
@@ -64,7 +160,7 @@ These are proposed plan-level probes. The planner will expand the rows using the
 
 ## Validation sign-off
 
-- [ ] Map every planned task to an automated check or an explicit prerequisite.
+- [x] Map all 19 planned tasks to commands and explicit prerequisites. Bash syntax and current Cargo target shapes were checked at planning time. No scenario has been executed.
 - [ ] Verify sampling continuity, prerequisite coverage, bounded commands and observed feedback latency.
 - [ ] Review the Windows, browser and Mono evidence, including failure controls and manual checks.
 - [ ] Update the validation status and compliance fields after review.
