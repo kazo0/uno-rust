@@ -2,11 +2,8 @@
 //! `tools/oracles/uno-capture --scene catalog`), so a later re-capture cannot silently regress the
 //! oracle (08-31, gap G3):
 //!
-//! - Exclusions: only the two ProgressRings on the RangeProgress page are excluded (orchestrator
-//!   ruling, owner away: Uno draws both through AnimatedVisualPlayer + LottieGen code, REND-05 v2).
-//!   Each RangeProgress sidecar carries exactly two exclude rects, equal to the ring bounds the
-//!   oracle computed and recorded in the same sidecar's `diagnostics`; every other sidecar has no
-//!   exclude rect (tracking/deviations/08-31-catalog-oracle.md).
+//! - Each exclusion must be documented, allow-listed and equal to an oracle-measured element.
+//!   See tracking/deviations/08-57-catalog-oracle-alignment.md.
 //! - Validity: the Lists references realized every list's containers and the TabView references
 //!   show the selected tab's content.
 
@@ -46,33 +43,108 @@ fn bounds_rect(name: &str, diagnostics: &Value, key: &str) -> [u64; 4] {
     })
 }
 
+// Sidecar name prefix, oracle diagnostics key, deviation cited in the exclusion reason.
+const ALLOWED_EXCLUDES: &[(&str, &str, &str)] = &[
+    (
+        "catalog-rangeprogress-",
+        "RingDeterminateBounds",
+        "08-31-catalog-oracle.md",
+    ),
+    (
+        "catalog-rangeprogress-",
+        "RingIndeterminateBounds",
+        "08-31-catalog-oracle.md",
+    ),
+];
+
 #[test]
-fn catalog_sidecar_excludes_only_progress_rings() {
+fn exclusions_have_matching_deviation_sections() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tracking/deviations");
+    let doc = std::fs::read_to_string(dir.join("08-57-catalog-oracle-alignment.md"))
+        .expect("oracle deviations");
+    let counts: Vec<_> = doc
+        .lines()
+        .filter(|line| line.starts_with("allowed-excludes:"))
+        .collect();
+    assert_eq!(
+        counts,
+        [format!("allowed-excludes: {}", ALLOWED_EXCLUDES.len())]
+    );
+    let mut sections: Vec<_> = doc
+        .lines()
+        .filter(|line| line.starts_with("## Exclusion:"))
+        .collect();
+    let mut expected = Vec::new();
+    for &(prefix, key, file) in ALLOWED_EXCLUDES {
+        assert!(dir.join(file).is_file(), "missing deviation {file}");
+        expected.push(format!("## Exclusion: {prefix} {key}"));
+    }
+    sections.sort();
+    expected.sort();
+    assert_eq!(sections, expected);
+}
+
+#[test]
+fn catalog_exclusions_match_measured_bounds() {
     for (name, sidecar) in catalog_sidecars() {
-        let excludes = sidecar["exclude"].as_array().cloned().unwrap_or_default();
-        if !name.starts_with("catalog-rangeprogress-") {
-            assert!(excludes.is_empty(), "{name}: only RangeProgress sidecars may exclude regions");
-            continue;
+        let excludes = sidecar["exclude"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{name}: missing exclude array"));
+        let mut expected = Vec::new();
+        for &(prefix, key, file) in ALLOWED_EXCLUDES {
+            if name.starts_with(prefix) {
+                let rect = bounds_rect(&name, &sidecar["diagnostics"], key);
+                assert!(
+                    rect[2] > rect[0] && rect[3] > rect[1],
+                    "{name}: empty {key}"
+                );
+                expected.push((rect, file));
+            }
         }
-        let diagnostics = &sidecar["diagnostics"];
-        let mut expected = vec![
-            bounds_rect(&name, diagnostics, "RingDeterminateBounds"),
-            bounds_rect(&name, diagnostics, "RingIndeterminateBounds"),
-        ];
-        let mut actual: Vec<[u64; 4]> = excludes
-            .iter()
-            .map(|exclude| {
-                let rect = exclude["rect"].as_array().unwrap_or_else(|| panic!("{name}: exclude without rect"));
-                assert_eq!(rect.len(), 4, "{name}: exclude rect is [l, t, r, b]");
-                [0, 1, 2, 3].map(|i| rect[i].as_u64().unwrap_or_else(|| panic!("{name}: rect value")))
-            })
-            .collect();
-        expected.sort();
-        actual.sort();
-        assert_eq!(actual, expected, "{name}: the excludes are exactly the two ProgressRing bounds");
-        for (ring, rect) in ["RingDeterminateBounds", "RingIndeterminateBounds"].iter().zip(&expected) {
-            assert!(rect[2] > rect[0] && rect[3] > rect[1], "{name}: {ring} is not empty");
+        for exclude in excludes {
+            let rect: [u64; 4] = serde_json::from_value(exclude["rect"].clone())
+                .unwrap_or_else(|e| panic!("{name}: invalid exclude rect: {e}"));
+            let reason = exclude["reason"].as_str().expect("exclude reason");
+            let index = expected
+                .iter()
+                .position(|(bounds, file)| {
+                    *bounds == rect && reason.ends_with(&format!("tracking/deviations/{file}"))
+                })
+                .unwrap_or_else(|| panic!("{name}: unlisted or duplicate exclusion {exclude}"));
+            expected.swap_remove(index);
         }
+        assert!(
+            expected.is_empty(),
+            "{name}: missing exclusions {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn toggles_tracer_records_capture_conditions() {
+    let name = "catalog-toggles-light-ts100-100.json";
+    let (_, sidecar) = catalog_sidecars()
+        .into_iter()
+        .find(|(file, _)| file == name)
+        .expect("Toggles tracer");
+    let diagnostics = &sidecar["diagnostics"];
+    assert_eq!(
+        diagnostics["AccentPalette"],
+        serde_json::json!([
+            "#FF0078D7",
+            "#FF005A9E",
+            "#FF004275",
+            "#FF002642",
+            "#FF429CE3",
+            "#FF76B9ED",
+            "#FFA6D8FF"
+        ])
+    );
+    for key in ["SettledStoryboards", "AnimatedIconFallbacks"] {
+        assert!(
+            diagnostics[key].as_u64().unwrap_or_default() > 0,
+            "{name}: missing or zero {key}"
+        );
     }
 }
 
@@ -81,6 +153,19 @@ fn lists_and_tabview_oracle_diagnostics_are_valid() {
     for (name, sidecar) in catalog_sidecars() {
         let diagnostics = &sidecar["diagnostics"];
         if name.starts_with("catalog-lists-") {
+            assert_eq!(
+                diagnostics["GroupedListViewGroups"], 3,
+                "{name}: collection groups"
+            );
+            assert_eq!(
+                diagnostics["GroupedListViewContainers"], 6,
+                "{name}: grouped items"
+            );
+            // Keep the upstream header gap observable without requiring Uno to stay broken.
+            assert!(
+                diagnostics["GroupedListViewHeaders"].is_u64(),
+                "{name}: missing header count"
+            );
             for key in ["ListBoxContainers", "ListViewContainers", "GridViewContainers", "FlipViewContainers"] {
                 let count = diagnostics[key].as_u64().unwrap_or(0);
                 assert!(count > 0, "{name}: {key} is {count}; the oracle did not realize the list's containers");
