@@ -147,7 +147,7 @@ impl LayoutStrategy for StackingLayoutStrategy {
         )
     }
     fn estimate_panel_extent(
-        &self,
+        &mut self,
         last_header_reference: EstimationReference,
         last_container_reference: EstimationReference,
         window_constraint: RectF,

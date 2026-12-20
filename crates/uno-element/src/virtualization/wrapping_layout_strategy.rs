@@ -158,7 +158,7 @@ impl LayoutStrategy for WrappingLayoutStrategy {
         )
     }
     fn estimate_panel_extent(
-        &self,
+        &mut self,
         last_header_reference: EstimationReference,
         last_container_reference: EstimationReference,
         window_constraint: RectF,
@@ -204,6 +204,9 @@ impl LayoutStrategy for WrappingLayoutStrategy {
     fn register_special_header_size(&mut self, group_index: i32, header_desired_size: SizeF) {
         self.layout_strategy_impl
             .register_special_header_size(group_index, header_desired_size);
+    }
+    fn invalidate_group_cache(&mut self) {
+        self.layout_strategy_impl.invalidate_group_cache();
     }
     fn set_group_header_strategy(&mut self, strategy: GroupHeaderStrategy) {
         self.layout_strategy_impl.base.set_group_header_strategy(strategy);

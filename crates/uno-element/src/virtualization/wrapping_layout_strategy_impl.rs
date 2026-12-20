@@ -21,10 +21,15 @@
 //! queries (`:1061-1098`), `RegisterSpecialContainerSize`/`RegisterSpecialHeaderSize`
 //! (`:1106-1132`) and the special element methods (`.h:162-170`).
 //!
-//! Not ported yet: the grouped paths (`GetHeaderBounds` `:1220-1329`,
-//! `EstimateGroupIndexFromWindow` `:1513-1630`, `EstimateHeaderLocation` `:1737-1865`,
-//! `EstimateGroupedExtent` `:1892-1945`, `EnsureGroupCache` `:1947-1982`, and the grouping
-//! branches of the item methods) land with grouping in 08-04, as does the `IItemLookupPanel`
+//! Ported in 08-51 (grouped extent estimation over the panel's group cache):
+//! `EstimatePanelExtent`'s grouped branch through `EstimateGroupedExtent` (`:1892-1945`),
+//! `EnsureGroupCache` (`:1947-1982`), `InvalidateGroupCache` (`:1100-1104`),
+//! `GetDistanceBetweenGroups` (`:990-996`), `GetVirtualizedGroupExtent` (`:998-1020`),
+//! `GetAverageHeaderExtent` (`:1022-1027`) and `m_headerSizeSet`.
+//!
+//! Not ported yet: the other grouped paths (`GetHeaderBounds` `:1220-1329`,
+//! `EstimateGroupIndexFromWindow` `:1513-1630`, `EstimateHeaderLocation` `:1737-1865`, and the
+//! grouping branches of the item methods) land with grouped generation in 08-47, as does the `IItemLookupPanel`
 //! surface (`EstimateIndexFromPoint` `:354-449`, `GetTargetIndexFromNavigationAction`
 //! `:451-807`, `IsIndexLayoutBoundary` `:809-846`) used by ListViewBase keyboard navigation and
 //! drag-and-drop. Until then the panel only asks for item containers.
@@ -52,6 +57,17 @@ fn positive_or(extent: f32, fallback: f32) -> f32 {
     if extent.is_finite() && extent > 0.0 { extent } else { fallback }
 }
 
+/// `DoubleUtil::AreClose` on the cell size.
+fn are_close(value1: f32, value2: f32) -> bool {
+    let (value1, value2) = (f64::from(value1), f64::from(value2));
+    if value1 == value2 {
+        return true;
+    }
+    let eps = (value1.abs() + value2.abs() + 10.0) * f64::EPSILON;
+    let delta = value1 - value2;
+    -eps < delta && eps > delta
+}
+
 /// `WrappingLayoutStrategyImpl` (`.h:13-288`).
 #[derive(Clone, Debug)]
 pub struct WrappingLayoutStrategyImpl {
@@ -61,13 +77,21 @@ pub struct WrappingLayoutStrategyImpl {
     /// `m_cellSize`: the size every container gets, whether it wants to or not.
     cell_size: SizeF,
     cell_size_set: bool,
-    /// `m_headerSize`: headers are constrained to the first header's size (grouping, 08-04).
+    /// `m_headerSize`: headers are constrained to the first header's size.
     header_size: SizeF,
+    header_size_set: bool,
     /// `m_maxRowsOrColumns`, -1 when unset.
     max_rows_or_columns: i32,
     /// `m_itemWidthFromPanel` / `m_itemHeightFromPanel`: NaN when unset.
     item_width_from_panel: f64,
     item_height_from_panel: f64,
+    /// `m_cachedGroupLocations`: where each group's extent would end, so that every group is not
+    /// walked every frame.
+    cached_group_locations: Vec<f32>,
+    /// `m_cachedStackingLines`.
+    cached_stacking_lines: i32,
+    /// `m_cachedCellSize`.
+    cached_cell_size: SizeF,
 }
 
 impl Default for WrappingLayoutStrategyImpl {
@@ -86,9 +110,13 @@ impl WrappingLayoutStrategyImpl {
             cell_size: SizeF { width: 1.0, height: 0.0 },
             cell_size_set: false,
             header_size: SizeF { width: 1.0, height: 0.0 },
+            header_size_set: false,
             max_rows_or_columns: -1,
             item_width_from_panel: f64::NAN,
             item_height_from_panel: f64::NAN,
+            cached_group_locations: Vec::new(),
+            cached_stacking_lines: 0,
+            cached_cell_size: SizeF::default(),
         }
     }
 
@@ -246,14 +274,18 @@ impl WrappingLayoutStrategyImpl {
         self.estimate_container_location(element_index, window)
     }
 
-    /// `EstimatePanelExtent` (`:321-348`) without grouping.
+    /// `EstimatePanelExtent` (`:321-348`).
     pub fn estimate_panel_extent(
-        &self,
-        _last_header_reference: EstimationReference,
-        _last_container_reference: EstimationReference,
+        &mut self,
+        last_header_reference: EstimationReference,
+        last_container_reference: EstimationReference,
         window_constraint: RectF,
     ) -> SizeF {
-        self.estimate_non_grouped_extent(window_constraint)
+        if self.base.is_grouping() {
+            self.estimate_grouped_extent(last_header_reference, last_container_reference, window_constraint)
+        } else {
+            self.estimate_non_grouped_extent(window_constraint)
+        }
     }
 
     /// `GetRegularSnapPoints` (`:852-879`): non-grouped wrapping has regular snap points at
@@ -411,6 +443,41 @@ impl WrappingLayoutStrategyImpl {
             1.0
         };
         self.header_size = SizeF { width, height };
+        self.header_size_set = true;
+    }
+
+    /// `InvalidateGroupCache` (`:1100-1104`).
+    pub fn invalidate_group_cache(&mut self) {
+        self.cached_group_locations.clear();
+        self.cached_stacking_lines = 0;
+    }
+
+    /// `GetDistanceBetweenGroups` (`:990-996`): laying out vertically wraps rows, so groups are
+    /// separated by the padding in the virtualizing direction.
+    pub fn get_distance_between_groups(&self) -> f32 {
+        let d = self.dir();
+        get_size_v(d, self.base.get_group_padding_at_start()) + get_size_v(d, self.base.get_group_padding_at_end())
+    }
+
+    /// `GetVirtualizedGroupExtent` (`:998-1020`): a group's items, its header (beside them or
+    /// above them) and the distance to the next group.
+    pub fn get_virtualized_group_extent(&self, items_in_group: i32, max_stacking_line: i32, header_extent: f32) -> f32 {
+        let mut result = self.get_virtualized_extent_of_items(items_in_group, max_stacking_line);
+        match self.base.get_group_header_strategy() {
+            // Constrain it by the header size.
+            GroupHeaderStrategy::Parallel => result = result.max(header_extent),
+            // Add the header size.
+            GroupHeaderStrategy::Inline => result += header_extent,
+            // WinUI asserts: only reached while grouping.
+            GroupHeaderStrategy::None => {}
+        }
+        result + self.get_distance_between_groups()
+    }
+
+    /// `GetAverageHeaderExtent` (`:1022-1027`): the first header's extent ("TODO: Track an
+    /// actual average" upstream).
+    pub fn get_average_header_extent(&self) -> f32 {
+        get_size_v(self.dir(), self.header_size)
     }
 
     /// `DetermineLineInformation` (`:944-959`): the stacking line count, the virtualizing line
@@ -539,6 +606,85 @@ impl WrappingLayoutStrategyImpl {
         result.width = self.cell_size.width;
         result.height = self.cell_size.height;
         result
+    }
+
+    /// `EstimateGroupedExtent` (`:1892-1945`): the cached group locations, corrected by how far
+    /// the last realized header's group actually ends from where the cache placed it.
+    ///
+    /// T-08-43: WinUI asserts the header reference is a valid group and the cache is not empty;
+    /// here an invalid reference estimates from the cache alone and an empty cache gives 0.
+    fn estimate_grouped_extent(
+        &mut self,
+        header_reference: EstimationReference,
+        _container_reference: EstimationReference,
+        window_constraint: RectF,
+    ) -> SizeF {
+        let d = self.dir();
+        let total_items = self.data_info.total_item_count;
+        let reference_header_extent = if get_rect_size_v(d, header_reference.element_bounds) > 0.0 {
+            get_rect_size_v(d, header_reference.element_bounds)
+        } else {
+            self.get_average_header_extent()
+        };
+        let max_stacking_lines = if total_items > 0 {
+            self.determine_max_stacking_line(window_constraint)
+        } else {
+            1
+        };
+        self.ensure_group_cache(max_stacking_lines);
+
+        // Start with our initial guess, based on average header sizes, and adjust from there.
+        let mut estimated_extent = self.cached_group_locations.last().copied().unwrap_or(0.0);
+        let (_start, item_count_in_group) = self
+            .data_info
+            .get_group_information_from_group_index(header_reference.element_index);
+        if let Some(&estimated_end_of_current_group) = usize::try_from(header_reference.element_index)
+            .ok()
+            .and_then(|index| self.cached_group_locations.get(index))
+        {
+            // The last realized element is a header: its location, minus the left/top padding.
+            let reference_point = get_rect_point_v(d, header_reference.element_bounds)
+                - get_size_v(d, self.base.get_group_padding_at_start());
+            let end_of_current_group = reference_point
+                + self.get_virtualized_group_extent(item_count_in_group, max_stacking_lines, reference_header_extent);
+            // Keep the estimates of the unrealized groups, added to where we actually are.
+            estimated_extent += end_of_current_group - estimated_end_of_current_group;
+        }
+
+        let mut extent = SizeF::default();
+        *size_v(d, &mut extent) = estimated_extent;
+        *size_nv(d, &mut extent) = if total_items > 0 {
+            self.get_item_stacking_position(max_stacking_lines.min(total_items))
+                + get_size_nv(d, self.base.get_group_padding_at_end())
+        } else {
+            get_size_nv(d, self.header_size) + get_size_nv(d, self.base.get_group_padding_at_end())
+        };
+        extent
+    }
+
+    /// `EnsureGroupCache` (`:1947-1982`): recomputes where every group ends when the group
+    /// count, the stacking-line count or the cell size changed.
+    fn ensure_group_cache(&mut self, max_stacking_lines: i32) {
+        let group_count = self.data_info.get_total_group_count();
+        if group_count as usize != self.cached_group_locations.len()
+            || max_stacking_lines != self.cached_stacking_lines
+            || !are_close(self.cell_size.width, self.cached_cell_size.width)
+            || !are_close(self.cell_size.height, self.cached_cell_size.height)
+        {
+            self.cached_stacking_lines = max_stacking_lines;
+            self.cached_cell_size = self.cell_size;
+            let average_header_size = self.get_average_header_extent();
+            let mut accumulated_position = 0.0;
+            let locations: Vec<f32> = (0..group_count)
+                .map(|i| {
+                    let (_start, items_in_group) = self.data_info.get_group_information_from_group_index(i);
+                    accumulated_position +=
+                        self.get_virtualized_group_extent(items_in_group, max_stacking_lines, average_header_size);
+                    accumulated_position
+                })
+                .collect();
+            self.cached_group_locations = locations;
+        }
     }
 
     /// `EstimateNonGroupedExtent` (`:1867-1890`): every container is the same size, so the

@@ -20,9 +20,12 @@
 //! `GetAverageVirtualizedExtentOfItems` (`:640-690`), the special-element methods (`.h:156-163`,
 //! `:692-703`), `RegisterSize` (`:705-743`) and the averages (`:745-755`).
 //!
-//! Not ported yet: the group-header paths (`GetHeaderBounds` `:833-939`,
-//! `EstimateGroupIndexFromWindow` `:1077-1195`, `EstimateHeaderLocation` `:1281-1423`,
-//! `EstimateGroupedExtent` `:1452-1533`) land with grouping in 08-04
+//! Ported in 08-51: `EstimatePanelExtent`'s grouped branch through `EstimateGroupedExtent`
+//! (`:1452-1533`), reading the panel's group cache through the data snapshot.
+//!
+//! Not ported yet: the other group-header paths (`GetHeaderBounds` `:833-939`,
+//! `EstimateGroupIndexFromWindow` `:1077-1195`, `EstimateHeaderLocation` `:1281-1423`) land
+//! with grouped generation in 08-47
 //! (`tracking/deviations/07-26-mcbp-listview-only-files.md`); `EstimateIndexFromPoint`,
 //! `GetTargetIndexFromNavigationAction` and `IsIndexLayoutBoundary` (`:317-594`) serve
 //! ListViewBase's keyboard navigation and drag-and-drop (`IItemLookupPanel`) and land with it
@@ -237,14 +240,18 @@ impl StackingLayoutStrategyImpl {
         self.estimate_container_location(element_index, header_reference, container_reference, window)
     }
 
-    /// `EstimatePanelExtent` (`:286-313`) without grouping.
+    /// `EstimatePanelExtent` (`:286-313`).
     pub fn estimate_panel_extent(
-        &self,
-        _last_header_reference: EstimationReference,
+        &mut self,
+        last_header_reference: EstimationReference,
         last_container_reference: EstimationReference,
         window_constraint: RectF,
     ) -> SizeF {
-        self.estimate_non_grouped_extent(last_container_reference, window_constraint)
+        if self.base.is_grouping() {
+            self.estimate_grouped_extent(last_header_reference, last_container_reference, window_constraint)
+        } else {
+            self.estimate_non_grouped_extent(last_container_reference, window_constraint)
+        }
     }
 
     /// `GetRegularSnapPoints` (`:598-608`): stacking has no regular snap points.
@@ -525,6 +532,85 @@ impl StackingLayoutStrategyImpl {
         *rect_size_v(d, &mut target_rect) = average_container_size;
         *rect_size_nv(d, &mut target_rect) = 0.0;
         target_rect
+    }
+
+    /// `EstimateGroupedExtent` (`:1452-1533`): from the end of the last realized header's group
+    /// (its last realized container, or the header plus an estimate of its items), then the
+    /// remaining groups at the average group extent.
+    ///
+    /// T-08-43: WinUI asserts the header reference is a valid group; here an invalid reference
+    /// (`(-1, -1)` from the snapshot) starts at 0 with every group remaining.
+    fn estimate_grouped_extent(
+        &self,
+        header_reference: EstimationReference,
+        container_reference: EstimationReference,
+        _window_constraint: RectF,
+    ) -> SizeF {
+        let d = self.dir();
+        let total_items = self.data_info.total_item_count;
+        let total_groups = self.data_info.get_total_group_count();
+        let mut extent = SizeF::default();
+
+        let average_header_size = self.get_average_header_size();
+        let reference_header_extent = if get_rect_size_v(d, header_reference.element_bounds) > 0.0 {
+            get_rect_size_v(d, header_reference.element_bounds)
+        } else {
+            average_header_size
+        };
+
+        let (first_item_index_in_group, item_count_in_group) = self
+            .data_info
+            .get_group_information_from_group_index(header_reference.element_index);
+        let mut reference_point;
+        if first_item_index_in_group < 0 {
+            reference_point = 0.0;
+        } else if container_reference.element_index != -1
+            && container_reference.element_index >= first_item_index_in_group
+        {
+            // This item gives a better idea of the group extent than the header, so estimate
+            // from here to the end of the group, then pick back up with average group sizes.
+            reference_point = get_rect_point_v(d, container_reference.element_bounds)
+                + get_rect_size_v(d, container_reference.element_bounds);
+            let item_in_group = container_reference.element_index - first_item_index_in_group;
+            let items_left_in_this_group = (item_count_in_group - item_in_group - 1).max(0);
+            reference_point += self.get_average_container_size() * items_left_in_this_group as f32;
+            // Make sure we don't have a header that's bigger than this.
+            let header_end = get_rect_point_v(d, header_reference.element_bounds) + reference_header_extent;
+            if header_end > reference_point {
+                reference_point = header_end;
+            }
+            // Take the group padding at the end of this group into account.
+            reference_point += get_size_v(d, self.base.get_group_padding_at_end());
+        } else {
+            // No item in this group: estimate it from its item count and the average item size.
+            reference_point = get_rect_point_v(d, header_reference.element_bounds);
+            reference_point += self.get_virtualized_group_extent(item_count_in_group as f32, reference_header_extent);
+            // GetVirtualizedGroupExtent adds the group padding on both ends, but the header has
+            // already had the left/top padding applied: do not count it twice.
+            reference_point -= get_size_v(d, self.base.get_group_padding_at_start());
+        }
+
+        // Estimate any remaining groups from an average group size.
+        let remaining_groups = LayoutStrategyBase::get_remaining_groups(
+            header_reference.element_index.max(-1) + 1,
+            total_groups,
+            RelativePosition::Before,
+        );
+        let remaining_items = LayoutStrategyBase::get_remaining_items(
+            first_item_index_in_group.max(0) + item_count_in_group.max(0),
+            total_items,
+            RelativePosition::Before,
+        );
+        if remaining_groups > 0 {
+            let average_items_per_remaining_group = remaining_items as f32 / remaining_groups as f32;
+            let average_extent_of_remaining_groups =
+                self.get_average_virtualized_group_extent(average_items_per_remaining_group);
+            reference_point += remaining_groups as f32 * average_extent_of_remaining_groups;
+        }
+
+        *size_v(d, &mut extent) = reference_point;
+        *size_nv(d, &mut extent) = self.extent_in_non_virtualizing_direction;
+        extent
     }
 
     /// `EstimateNonGroupedExtent` (`:1425-1450`).

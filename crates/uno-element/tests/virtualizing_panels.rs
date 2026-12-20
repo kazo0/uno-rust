@@ -1056,3 +1056,173 @@ fn horizontal_snap_points_follow_the_columns() {
     );
     assert_eq!(ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0), None);
 }
+
+/// An `ItemCollection` holding `values`.
+fn collection_of(values: &[Value]) -> Strong<DependencyObject> {
+    let collection = ItemCollection::create();
+    for value in values {
+        ItemCollection::append(&collection, value.clone());
+    }
+    collection
+}
+
+/// The MCBP group cache (`ModernCollectionBasePanel_CacheManager_Partial.cpp` `GuaranteeCache`,
+/// `GetGroupInformationFromItemIndex`, `GetGroupInformationFromGroupIndex`,
+/// `DataIndexToLayoutIndex`): a grouped `CollectionViewSource` with groups of 2, 0 and 3 items
+/// and a `GroupStyle` gives three groups starting at 0, 2 and 2; the empty group never claims an
+/// item; `HidesIfEmpty` drops it from the layout groups; a mutation renews the cache.
+#[test]
+fn mcbp_group_cache_maps_items_to_groups() {
+    use uno_element::selectors::collection_view_source::CollectionViewSource;
+    use uno_element::virtualization::modern_collection_base_panel_container_mapper::ElementType;
+    use uno_element::{DependencyObjectCollection, GroupStyle};
+
+    let group_items = [
+        collection_of(&[text("a1"), text("a2")]),
+        collection_of(&[]),
+        collection_of(&[text("c1"), text("c2"), text("c3")]),
+    ];
+    let source = collection_of(&group_items.iter().map(|items| Value::Object(items.clone())).collect::<Vec<_>>());
+    let cvs = CollectionViewSource::create();
+    CollectionViewSource::set_is_source_grouped(&cvs, true).expect("IsSourceGrouped");
+    CollectionViewSource::set_source(&cvs, Value::Object(source)).expect("Source");
+
+    let panel = ItemsStackPanel::create();
+    let control = items_control(0, &panel);
+    ItemsControl::set_items_source(&control, Value::Object(cvs.clone())).expect("ItemsSource");
+    let sv = scroll_viewer(200.0, 300.0, &control);
+    let root = load(&sv);
+
+    // No GroupStyle: the items display as non-grouped (what ICG did for legacy panels).
+    assert!(!ModernCollectionBasePanel::is_grouping(&panel), "no GroupStyle, no grouped layout");
+    assert_eq!(ModernCollectionBasePanel::total_group_count(&panel), 0);
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_item_index(&panel, 0), (-1, -1, -1));
+
+    let style = GroupStyle::create();
+    DependencyObjectCollection::append(&ItemsControl::group_style(&control), Value::Object(style.clone()))
+        .expect("GroupStyle");
+    // The GroupStyle arriving is a cache reset in WinUI (UpdateGroupStyle); the port's
+    // collection change from the CVS re-mirror does the same, so re-set the source.
+    ItemsControl::set_items_source(&control, Value::Null).expect("ItemsSource");
+    ItemsControl::set_items_source(&control, Value::Object(cvs.clone())).expect("ItemsSource");
+    settle(&root);
+
+    assert!(ModernCollectionBasePanel::is_grouping(&panel), "a grouped view with a GroupStyle groups");
+    assert_eq!(ModernCollectionBasePanel::total_item_count(&panel), 5);
+    assert_eq!(ModernCollectionBasePanel::total_group_count(&panel), 3, "the empty group counts");
+    let starts: Vec<(i32, i32)> =
+        (0..3).map(|group| ModernCollectionBasePanel::get_group_information_from_group_index(&panel, group)).collect();
+    assert_eq!(starts, vec![(0, 2), (2, 0), (2, 3)], "group start indices [0, 2, 2]");
+    let mapping: Vec<(i32, i32, i32)> =
+        (0..5).map(|item| ModernCollectionBasePanel::get_group_information_from_item_index(&panel, item)).collect();
+    assert_eq!(
+        mapping,
+        vec![(0, 0, 2), (0, 1, 2), (2, 0, 3), (2, 1, 3), (2, 2, 3)],
+        "item 2 lands in group 2: the empty group 1 holds nothing"
+    );
+    // T-08-43: out-of-range indices answer -1, never index out of bounds.
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_item_index(&panel, 5), (-1, -1, -1));
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_item_index(&panel, -1), (-1, -1, -1));
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_group_index(&panel, 3), (-1, -1));
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_group_index(&panel, -1), (-1, -1));
+    assert_eq!(ModernCollectionBasePanel::get_last_element_in_layout(&panel), (4, ElementType::ItemContainer));
+    assert_eq!(
+        ModernCollectionBasePanel::get_group(&panel, 2).map(|group| (group.start, group.count)),
+        Some((2, 3))
+    );
+
+    // HidesIfEmpty: the layout skips the empty group (GetTotalLayoutGroupCount).
+    GroupStyle::set_hides_if_empty(&style, true).expect("HidesIfEmpty");
+    UIElement::invalidate_measure(&panel);
+    settle(&root);
+    assert_eq!(ModernCollectionBasePanel::total_group_count(&panel), 2, "two layout groups");
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_item_index(&panel, 2), (2, 0, 3));
+
+    // A group gaining an item: the cache follows the source.
+    ItemCollection::append(&group_items[1], text("b1"));
+    settle(&root);
+    let starts: Vec<(i32, i32)> =
+        (0..3).map(|group| ModernCollectionBasePanel::get_group_information_from_group_index(&panel, group)).collect();
+    assert_eq!(starts, vec![(0, 2), (2, 1), (3, 3)]);
+    assert_eq!(ModernCollectionBasePanel::get_group_information_from_item_index(&panel, 2), (1, 0, 1));
+    assert_eq!(ModernCollectionBasePanel::total_group_count(&panel), 3, "no empty group left to hide");
+}
+
+/// `StackingLayoutStrategyImpl::EstimateGroupedExtent` and
+/// `WrappingLayoutStrategyImpl::EstimateGroupedExtent`/`EnsureGroupCache`: grouped estimation
+/// adds every group's header to the items' extent.
+#[test]
+fn grouped_extent_includes_headers() {
+    use uno_element::virtualization::layout_strategy_base::{
+        EstimationReference, GroupHeaderStrategy, LayoutDataInfo,
+    };
+    use uno_element::virtualization::stacking_layout_strategy_impl::StackingLayoutStrategyImpl;
+    use uno_element::virtualization::wrapping_layout_strategy_impl::WrappingLayoutStrategyImpl;
+    use uno_types::RectF;
+
+    // Groups of 2, 0 and 3 items.
+    let data_info = LayoutDataInfo {
+        total_item_count: 5,
+        layout_groups: vec![(0, 2), (2, 0), (2, 3)],
+    };
+    let window = RectF { x: 0.0, y: 0.0, width: 200.0, height: 300.0 };
+    let header = EstimationReference {
+        element_index: 0,
+        element_bounds: RectF { x: 0.0, y: 0.0, width: 200.0, height: 40.0 },
+    };
+
+    // Stacking: 30 px containers, 40 px inline headers.
+    let mut stacking = StackingLayoutStrategyImpl::new();
+    stacking.base.set_virtualization_direction(Orientation::Vertical);
+    stacking.base.set_group_header_strategy(GroupHeaderStrategy::Inline);
+    stacking.data_info = data_info.clone();
+    stacking.register_special_header_size(0, SizeF { width: 200.0, height: 40.0 });
+    stacking.register_special_container_size(0, SizeF { width: 200.0, height: 30.0 });
+    let container = EstimationReference {
+        element_index: 1,
+        element_bounds: RectF { x: 0.0, y: 70.0, width: 200.0, height: 30.0 },
+    };
+    // End of group 0 at 100, then 2 groups averaging 1.5 items: 2 * (45 + 40) = 170.
+    assert_eq!(stacking.estimate_panel_extent(header, container, window).height, 270.0);
+    assert_eq!(
+        stacking.estimate_panel_extent(header, EstimationReference::default(), window).height,
+        270.0,
+        "from the header alone: 0 + 2 * 30 + 40"
+    );
+    stacking.base.set_group_header_strategy(GroupHeaderStrategy::None);
+    assert_eq!(
+        stacking.estimate_panel_extent(header, container, window).height,
+        190.0,
+        "non-grouped: no header extent"
+    );
+
+    // Wrapping: 100x30 cells, two per row, 40 px inline headers.
+    let mut wrapping = WrappingLayoutStrategyImpl::new();
+    wrapping.base.set_virtualization_direction(Orientation::Vertical);
+    wrapping.base.set_group_header_strategy(GroupHeaderStrategy::Inline);
+    wrapping.data_info = data_info;
+    wrapping.set_item_width(100.0);
+    wrapping.set_item_height(30.0);
+    wrapping.register_special_header_size(0, SizeF { width: 200.0, height: 40.0 });
+    // (30 + 40) + (0 + 40) + (60 + 40): three headers on top of three rows.
+    let extent = wrapping.estimate_panel_extent(header, EstimationReference::default(), window);
+    assert_eq!(extent.height, 210.0);
+    assert_eq!(extent.width, 200.0);
+    // The realized header sits 10 px lower than the estimate: the extent follows it.
+    let moved = EstimationReference {
+        element_bounds: RectF { y: 10.0, ..header.element_bounds },
+        ..header
+    };
+    assert_eq!(wrapping.estimate_panel_extent(moved, EstimationReference::default(), window).height, 220.0);
+    // T-08-43: an invalid header reference estimates from the cache alone.
+    assert_eq!(
+        wrapping.estimate_panel_extent(EstimationReference::default(), EstimationReference::default(), window).height,
+        210.0
+    );
+    wrapping.base.set_group_header_strategy(GroupHeaderStrategy::None);
+    assert_eq!(
+        wrapping.estimate_panel_extent(header, EstimationReference::default(), window).height,
+        90.0,
+        "non-grouped: three rows of cells only"
+    );
+}

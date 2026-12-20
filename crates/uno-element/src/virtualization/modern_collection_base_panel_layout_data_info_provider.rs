@@ -9,13 +9,17 @@
 //! questions into a [`LayoutDataInfo`] snapshot that `RunVirtualization` gives the strategy before
 //! each pass, so the strategy never calls back into the panel while the panel's state is borrowed
 //! (ADR 0003). Ported in 07-27: the provider's `GetTotalItemCount`/`GetTotalGroupCount`
-//! (`:24-46`) over `GetTotalItemCountImpl`/`GetTotalGroupCountImpl` (`:99-111`), 0 groups until
-//! grouping. `GetGroupInformationFromItemIndex`/`GetGroupInformationFromGroupIndex` and their
-//! `Impl`s (`:48-68`, `:113-133`) answer from the group cache, which lands with grouping in 08-04.
+//! (`:24-46`) over `GetTotalItemCountImpl`/`GetTotalGroupCountImpl` (`:99-111`). Ported in
+//! 08-51: `GetTotalGroupCountImpl` answers the cache manager's `GetTotalLayoutGroupCount`, and
+//! `GetGroupInformationFromItemIndex`/`GetGroupInformationFromGroupIndex` with their `Impl`s
+//! (`:48-68`, `:113-133`) answer from the layout groups in the snapshot
+//! ([`LayoutDataInfo::layout_groups`], each layout index already mapped through
+//! `LayoutIndexToDataIndex`).
 
 use uno_props::DependencyObject;
 
 use crate::virtualization::layout_strategy_base::LayoutDataInfo;
+use crate::virtualization::modern_collection_base_panel_cache_manager::{self as cache_manager, GroupCacheState};
 use crate::virtualization::modern_collection_base_panel::{ModernCollectionBasePanel, total_item_count};
 
 impl ModernCollectionBasePanel {
@@ -25,8 +29,8 @@ impl ModernCollectionBasePanel {
     }
 
     /// `GetTotalGroupCountImpl` (`:106-111`): `GetTotalLayoutGroupCount`, 0 without grouping.
-    pub fn total_group_count(_panel: &DependencyObject) -> i32 {
-        0
+    pub fn total_group_count(panel: &DependencyObject) -> i32 {
+        cache_manager::with_group_cache(panel, GroupCacheState::get_total_layout_group_count).unwrap_or(0)
     }
 }
 
@@ -34,5 +38,6 @@ impl ModernCollectionBasePanel {
 pub(crate) fn layout_data_info(panel: &DependencyObject) -> LayoutDataInfo {
     LayoutDataInfo {
         total_item_count: ModernCollectionBasePanel::total_item_count(panel),
+        layout_groups: cache_manager::layout_groups(panel),
     }
 }
