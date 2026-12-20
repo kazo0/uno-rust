@@ -784,13 +784,9 @@ fn prune_unresolved_timelines(storyboard: &Strong<DependencyObject>, root: &Stro
                         continue;
                     }
                     Some(target) => {
-                        let property_name = path
-                            .rsplit('.')
-                            .next()
-                            .unwrap_or(&path)
-                            .trim_start_matches('(')
-                            .trim_end_matches(')');
-                        if property_by_name(target.type_index(), property_name).is_none() {
+                        // The animation's own resolver (`ParsePropertyPath`), so an attached
+                        // `(Grid.Row)` step resolves on its owner type, as it does at begin.
+                        if uno_anim::resolve_property_path(&target, &path).is_none() {
                             record(
                                 DiagnosticKind::StoryboardTargetUnresolved,
                                 &child,
