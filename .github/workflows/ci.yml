@@ -91,6 +91,9 @@ jobs:
       - name: api-gen drift check
         run: cargo run -p api-gen -- check
 
+      - name: XAML compiler drift check
+        run: cargo xtask xaml-check
+
       # Each job checks only its own host triple's entry in size-budget.toml.
       - name: Size budget
         run: cargo xtask size

@@ -1,0 +1,32 @@
+use uno_base::Strong;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
+use uno_props::{DependencyObject, StructValue, Value};
+
+pub fn activate(ty: TypeIndex) -> Strong<DependencyObject> {
+    uno_element::activate_type(ty).expect("compiled type")
+}
+
+pub fn register_name(page: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+    if let Some(prop) = property_by_name(obj.type_index(), "Name") {
+        let _ = obj.set_value_internal(prop, Value::Str(name.into()));
+    }
+    uno_props::namescope::register_name(page, name, obj).expect("compiled name");
+}
+
+pub fn set_str(obj: &DependencyObject, prop: PropertyIndex, text: &str) {
+    obj.set_value(prop, Value::Str(text.into())).expect("compiled string");
+}
+
+pub fn set_thickness(obj: &DependencyObject, prop: PropertyIndex, value: uno_types::Thickness) {
+    obj.set_value(prop, Value::Struct(StructValue::Thickness(value))).expect("compiled thickness");
+}
+
+pub fn set_object(obj: &DependencyObject, prop: PropertyIndex, value: Strong<DependencyObject>) {
+    obj.set_value(prop, Value::Object(value)).expect("compiled object");
+}
+
+pub fn add_item(obj: &DependencyObject, prop: PropertyIndex, item: Strong<DependencyObject>) {
+    if let Value::Object(collection) = obj.get_value(prop) {
+        uno_element::UIElementCollection::append(&collection, Value::Object(item)).expect("compiled child");
+    }
+}

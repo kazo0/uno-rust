@@ -19,5 +19,6 @@ uno-element.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
 uno-xaml.workspace = true
+uno-xamlc.workspace = true
 # `corpus-unknowns` (RES-06) parses the embedded Fluent corpus.
 uno-theme-fluent.workspace = true

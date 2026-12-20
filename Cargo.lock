@@ -2330,9 +2330,15 @@ dependencies = [
 name = "uno-xamlc"
 version = "0.0.0"
 dependencies = [
+ "uno-base",
+ "uno-dispatch",
+ "uno-element",
+ "uno-host",
  "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-theme-fluent",
+ "uno-types",
  "uno-xaml",
 ]
 
@@ -2905,6 +2911,7 @@ dependencies = [
  "uno-props",
  "uno-theme-fluent",
  "uno-xaml",
+ "uno-xamlc",
 ]
 
 [[package]]

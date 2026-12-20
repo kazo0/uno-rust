@@ -12,6 +12,12 @@ workspace = true
 uno-xaml.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+uno-element.workspace = true
+uno-base.workspace = true
+uno-styling.workspace = true
 
 [dev-dependencies]
 uno-theme-fluent.workspace = true
+uno-host.workspace = true
+uno-dispatch.workspace = true
+uno-types.workspace = true

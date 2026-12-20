@@ -18,6 +18,9 @@
 //! Page keeps no automation peer (`Page_Partial.cpp` has no `OnCreateAutomationPeer`; the
 //! `on_create_automation_peer` slot stays empty).
 
+use std::any::Any;
+use std::rc::Rc;
+
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -46,6 +49,9 @@ pub type PageNavigatedHandler = fn(&Strong<DependencyObject>, &NavigationEventAr
 pub type PageNavigatingFromHandler =
     fn(&Strong<DependencyObject>, &mut NavigatingCancelEventArgs);
 
+/// Runs once after the page's class data and namescope have been installed.
+pub type PageInitializeFn = fn(&Strong<DependencyObject>);
+
 /// The navigation overridables of `Page` (WinUI `IPage` overridables,
 /// Page_Partial.cpp:221-325). A `None` slot inherits the base class's (no-op) implementation; a
 /// subclass names its slots and finishes with `..PageOverrides::NONE`.
@@ -53,6 +59,7 @@ pub struct PageOverrides {
     pub on_navigated_to: Option<PageNavigatedHandler>,
     pub on_navigating_from: Option<PageNavigatingFromHandler>,
     pub on_navigated_from: Option<PageNavigatedHandler>,
+    pub initialize_component: Option<PageInitializeFn>,
 }
 
 impl PageOverrides {
@@ -61,6 +68,7 @@ impl PageOverrides {
         on_navigated_to: None,
         on_navigating_from: None,
         on_navigated_from: None,
+        initialize_component: None,
     };
 }
 
@@ -68,9 +76,10 @@ static DEFAULT_PAGE_OVERRIDES: PageOverrides = PageOverrides::NONE;
 
 /// Per-page navigation state (`CPage` members): the page type descriptor, used to remove the
 /// page from its frame's cache when `NavigationCacheMode` becomes `Disabled`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct PageData {
     pub(crate) descriptor: Option<TypeIndex>,
+    component: Option<Rc<dyn Any>>,
 }
 
 pub(crate) static PAGE_VTABLE: ClassVTable = ClassVTable {
@@ -106,6 +115,9 @@ pub(crate) fn create_page_with(
         false,
     );
     ensure_name_scope(&object);
+    if let Some(init) = page_override_table(&object).find_map(|table| table.initialize_component) {
+        init(&object);
+    }
     object
 }
 
@@ -175,9 +187,7 @@ fn page_data(object: &DependencyObject) -> Option<PageData> {
         data.extra
             .as_ref()?
             .downcast_ref::<PageData>()
-            .map(|data| PageData {
-                descriptor: data.descriptor,
-            })
+            .cloned()
     })?
 }
 
@@ -185,6 +195,20 @@ fn page_data(object: &DependencyObject) -> Option<PageData> {
 pub struct Page;
 
 impl Page {
+    /// Stores the generated component. Its reference back to this page must be weak.
+    pub fn set_component(page: &DependencyObject, component: Rc<dyn Any>) {
+        page.class_data_mut::<ControlData, _>(|data| {
+            if let Some(data) = data.extra.as_mut().and_then(|d| d.downcast_mut::<PageData>()) {
+                data.component = Some(component);
+            }
+        });
+    }
+
+    /// Returns the generated component for a Page or UserControl subclass.
+    pub fn component(page: &DependencyObject) -> Option<Rc<dyn Any>> {
+        page_data(page)?.component
+    }
+
     /// The class vtable, for base chaining and activation by name.
     pub const fn class_vtable() -> &'static ClassVTable {
         &PAGE_VTABLE

@@ -180,6 +180,7 @@ static RECORDING_OVERRIDES: PageOverrides = PageOverrides {
     on_navigated_to: Some(page_on_navigated_to),
     on_navigating_from: Some(page_on_navigating_from),
     on_navigated_from: Some(page_on_navigated_from),
+    ..PageOverrides::NONE
 };
 
 fn source_navigating_from(page: &Strong<DependencyObject>, _args: &mut NavigatingCancelEventArgs) {
@@ -213,6 +214,7 @@ static SOURCE_TYPE_OVERRIDES: PageOverrides = PageOverrides {
     on_navigated_to: Some(source_navigated_to),
     on_navigating_from: Some(source_navigating_from),
     on_navigated_from: Some(source_navigated_from),
+    ..PageOverrides::NONE
 };
 
 extern "C" fn on_navigating_source(
@@ -267,6 +269,45 @@ fn register_page_subclass_with(
 
 fn register_page_subclass(name: &str, overrides: &'static PageOverrides) -> TypeIndex {
     register_page_subclass_with(name, overrides, None)
+}
+
+static INITIALIZING: PageOverrides = PageOverrides {
+    initialize_component: Some(|page| {
+        assert!(Page::component(page).is_none());
+        Page::set_component(page, std::rc::Rc::new(42_i32));
+        uno_element::namescope::register_name(page, "Root", page).expect("namescope installed");
+        Page::set_navigation_cache_mode(page, 1).expect("required");
+        log("initialize");
+    }),
+    ..PageOverrides::NONE
+};
+
+#[test]
+fn component_initializes_after_class_data_and_preserves_theme_listener() {
+    reset();
+    let ty = register_page_subclass("Tests.Initialized", &INITIALIZING);
+    for _ in 0..2 {
+        let page = activate_type(ty).expect("activate");
+        let component = Page::component(&page).expect("class data");
+        assert_eq!(component.downcast_ref::<i32>(), Some(&42));
+        for theme in [2, 1] {
+            support::set_enum(&page, uno_meta::tables::PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, theme);
+            assert_eq!(uno_element::FrameworkElement::actual_theme(&page), theme);
+        }
+    }
+    assert_eq!(events(), ["initialize", "initialize"]);
+}
+
+#[test]
+fn required_component_initializes_once_on_return() {
+    reset();
+    let ty = register_page_subclass("Tests.Cached", &INITIALIZING);
+    let other = register_page_subclass("Tests.Other", &NO_OVERRIDES);
+    let frame = Frame::create();
+    for target in [ty, other, ty] {
+        Frame::navigate(&frame, target, None).expect("navigate");
+    }
+    assert_eq!(events(), ["initialize"]);
 }
 
 /// A page type whose constructor sets `NavigationCacheMode.Required`.
