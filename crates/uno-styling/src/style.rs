@@ -340,6 +340,8 @@ fn apply_at(
     let mut template_bindings = Vec::new();
     for (property, value) in setters {
         if let Some(key) = theme_resource_key(&value) {
+            // Keep the target and style precedence on the live reference. A shared
+            // setter can see different ancestor resources on each template instance.
             set_theme_resource(element, property, key, source);
             applied.push(AppliedSetter {
                 property,

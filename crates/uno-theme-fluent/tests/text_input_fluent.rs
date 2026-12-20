@@ -295,6 +295,70 @@ fn find_named_descendant(root: &DependencyObject, name: &str) -> Option<Strong<D
     None
 }
 
+fn control_brush(element: &DependencyObject, property: u32) -> Color {
+    let value = element.get_value(PropertyIndex(property));
+    let Value::Object(brush) = value else { panic!("expected a brush, got {value:?}") };
+    SolidColorBrush::color(&brush).expect("SolidColorBrush")
+}
+
+#[test]
+fn number_box_spin_buttons_use_template_scope_brushes() {
+    use uno_meta::tables::{PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH};
+    let number = uno_xaml::XamlReader::load(
+        r#"<NumberBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Value="42" SpinButtonPlacementMode="Inline" />"#,
+        None,
+    ).expect("NumberBox");
+    let _frame = render(std::slice::from_ref(&number));
+    for name in ["UpSpinButton", "DownSpinButton"] {
+        let spin = find_named_descendant(&number, name).expect(name);
+        for property in [PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH] {
+            let color = control_brush(&spin, property);
+            assert_eq!(color.a, 0, "{name} property {property}: {color:?}");
+        }
+    }
+}
+
+#[test]
+fn setter_theme_resource_prefers_ancestor_scope() {
+    use uno_meta::tables::{PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME};
+    let mut host = HeadlessHost::new(WIDTH as f32, HEIGHT as f32, 1.0).expect("headless host");
+    install_fluent();
+    let app_fill = solid(Color { a: 255, r: 0, g: 255, b: 0 });
+    ResourceDictionary::insert(&Application::resources(), "ScopedFill".into(), Value::Object(app_fill));
+    let root = uno_xaml::XamlReader::load(
+        r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <Grid.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light"><Color x:Key="ScopedFill">Red</Color></ResourceDictionary>
+                        <ResourceDictionary x:Key="Dark"><Color x:Key="ScopedFill">Blue</Color></ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                    <Style x:Key="ScopedStyle" TargetType="Button">
+                        <Setter Property="Background" Value="{ThemeResource ScopedFill}" />
+                    </Style>
+                </ResourceDictionary>
+            </Grid.Resources>
+            <ContentControl>
+                <ContentControl.Template>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Button x:Name="Target" Style="{StaticResource ScopedStyle}" />
+                    </ControlTemplate>
+                </ContentControl.Template>
+            </ContentControl>
+        </Grid>"#,
+        None,
+    ).expect("Grid");
+    host.set_content(root.clone()).expect("content");
+    host.run_until_idle().expect("settles");
+    let target = find_named_descendant(&root, "Target").expect("Target");
+    assert_eq!(control_brush(&target, PROP_CONTROL_BACKGROUND), Color { a: 255, r: 255, g: 0, b: 0 });
+    set(&root, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, Value::Enum(2));
+    host.run_until_idle().expect("settles");
+    assert_eq!(control_brush(&target, PROP_CONTROL_BACKGROUND), Color { a: 255, r: 0, g: 0, b: 255 });
+}
+
 fn foreground_color(element: &DependencyObject) -> Option<Color> {
     match element.get_value(PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_FOREGROUND)) {
         Value::Object(brush) => SolidColorBrush::color(&brush),
