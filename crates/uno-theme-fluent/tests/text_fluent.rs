@@ -378,3 +378,58 @@ fn when_parent_theme_changes_basic_theme_resources_full_repro() {
     check(1, dark_fg, "Default");
     check(2, light_fg, "Default");
 }
+
+// ---- Default-foreground heading pixels (08-53, R1) ----------------------------------------------
+
+/// Renders a bare 20px "Heading" TextBlock (no Foreground anywhere) at the window origin in a
+/// headless window whose system base theme is `theme`, the way the catalog renders a page, and
+/// returns the most opaque ink pixel inside the block as RGBA.
+fn heading_ink(theme: uno_props::Theme) -> [u8; 4] {
+    use uno_styling::framework_theming::{FixedSystemSettings, clear_system_settings};
+    let mut host = uno_host_headless::HeadlessHost::new(300.0, 100.0, 1.0).expect("headless host");
+    let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+    let resources = Application::resources();
+    if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+        ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+    }
+    uno_host_headless::apply_system_settings(
+        std::sync::Arc::new(FixedSystemSettings { base_theme: theme, ..FixedSystemSettings::light() }),
+        1.0,
+    );
+    let panel = uno_element::StackPanel::create();
+    let heading = text_block("Heading");
+    heading.set_value(PropertyIndex(PROP_TEXTBLOCK_FONTSIZE), Value::F64(20.0)).expect("FontSize");
+    add_child(&panel, &heading);
+    host.set_content(panel).expect("content");
+    host.run_until_idle().expect("settles");
+    let pixels = host.pixels();
+    clear_system_settings();
+    let size = UIElement::render_size(&heading);
+    let mut ink = [0u8; 4];
+    for y in 0..(size.height.ceil() as usize).min(100) {
+        for x in 0..(size.width.ceil() as usize).min(300) {
+            let i = (y * 300 + x) * 4;
+            if pixels[i + 3] > ink[3] {
+                ink = pixels[i..i + 4].try_into().expect("pixel");
+            }
+        }
+    }
+    ink
+}
+
+/// WinUI/Uno draw a TextBlock with no Foreground with `DefaultTextForegroundThemeBrush`
+/// (`TextFillColorPrimary`, `GetDefaultTextBrush` at the root of the `TextFormatting` chain): a
+/// solid glyph stem is #E4000000 in Light and #FFFFFFFF in Dark, not opaque black.
+#[test]
+fn heading_without_foreground_draws_text_fill_color_primary() {
+    let light = heading_ink(uno_props::Theme::Light);
+    assert!(
+        light[..3].iter().all(|&c| c <= 2) && light[3].abs_diff(0xE4) <= 2,
+        "Light heading ink is TextFillColorPrimary #E4000000: {light:?}"
+    );
+    let dark = heading_ink(uno_props::Theme::Dark);
+    assert!(
+        dark.iter().all(|&c| c >= 0xFD),
+        "Dark heading ink is TextFillColorPrimary #FFFFFFFF: {dark:?}"
+    );
+}

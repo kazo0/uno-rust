@@ -2347,3 +2347,71 @@ fn text_highlighter_ranges_are_clamped_and_out_of_range_ignored() {
         "the clamped range uses the default foreground"
     );
 }
+
+// --- Default / inherited foreground re-bake (08-53, R1) -------------------------------------
+
+/// Renders the root's current frame and returns its RGBA8 pixels (`width` per row).
+fn frame_pixels(root: &support::TestRoot, factory: &SkiaDrawingFactory, now_ns: u64) -> (u32, Vec<u8>) {
+    let snapshot = composition_target::frame(&root.content_root(), factory, now_ns).expect("frame");
+    let (width, height) = snapshot.size_px;
+    let mut target = factory.create_software_target(width, height).expect("software target");
+    uno_composition::frame_snapshot::replay(&snapshot, target.session());
+    (width, target.read_pixels())
+}
+
+/// The most opaque pixel of a frame as ARGB (the solid glyph stems carry the run colour).
+fn ink_argb((_, rgba): &(u32, Vec<u8>)) -> u32 {
+    let pixel = rgba.chunks_exact(4).max_by_key(|pixel| pixel[3]).expect("pixels");
+    u32::from_be_bytes([pixel[3], pixel[0], pixel[1], pixel[2]])
+}
+
+/// A TextBlock with no Foreground draws with the Foreground it resolves to when drawn: the
+/// inherited value of its parent Control, followed across a change of that parent's Foreground,
+/// and with no ancestor value the theme's `DefaultTextForegroundThemeBrush` (WinUI
+/// `GetDefaultTextBrush` at the root of the `TextFormatting` chain), never opaque black.
+#[test]
+fn default_foreground_change_rebakes_runs() {
+    use uno_meta::tables::PROP_CONTROL_FOREGROUND;
+    support::install_committed_fonts();
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+
+    // Inherited: the parent Control's Foreground, then a change of it.
+    let root = support::TestRoot::new(size(300.0, 100.0), 1.0);
+    let parent = UserControl::create();
+    parent
+        .set_value(PropertyIndex(PROP_CONTROL_FOREGROUND), Value::Object(solid(0xFFFF_0000)))
+        .expect("Control.Foreground");
+    let block = block_with_text("Hello");
+    UserControl::set_content(&parent, Value::Object(block.clone())).expect("UserControl.Content");
+    root.set_content(&parent);
+    root.pump();
+    assert_eq!(ink_argb(&frame_pixels(&root, &factory, 0)), 0xFFFF_0000, "inherited red");
+    parent
+        .set_value(PropertyIndex(PROP_CONTROL_FOREGROUND), Value::Object(solid(0xFF00_00FF)))
+        .expect("Control.Foreground");
+    assert_eq!(
+        ink_argb(&frame_pixels(&root, &factory, 16_666_667)),
+        0xFF00_00FF,
+        "the runs are re-baked with the parent's new Foreground"
+    );
+
+    // Default: no ancestor sets Foreground, so the runs take DefaultTextForegroundThemeBrush.
+    let resources = Application::resources();
+    let key = ResourceKey::string("DefaultTextForegroundThemeBrush");
+    ResourceDictionary::insert(&resources, key.clone(), Value::Object(solid(0x8000_8000)));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let root = support::TestRoot::new(size(300.0, 100.0), 1.0);
+        let block = block_with_text("Hello");
+        root.set_content(&block);
+        root.pump();
+        assert_eq!(
+            ink_argb(&frame_pixels(&root, &factory, 0)) >> 24,
+            0x80,
+            "the default foreground's alpha is drawn, not opaque black"
+        );
+    }));
+    ResourceDictionary::remove(&resources, &key);
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
