@@ -329,3 +329,41 @@ fn luminance(color: uno_types::Color) -> f64 {
 /// `ElementTheme.Light` / `ElementTheme.Dark`.
 const ELEMENT_THEME_LIGHT: i64 = 1;
 const ELEMENT_THEME_DARK: i64 = 2;
+
+/// The catalog's top NavigationView (`apps/catalog/pages/NavigationView.xaml`).
+const TOP_XAML: &str = r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <NavigationView PaneDisplayMode="Top" IsSettingsVisible="True" IsBackButtonVisible="Collapsed" Height="160" VerticalAlignment="Top">
+        <NavigationView.MenuItems>
+            <NavigationViewItem Content="Overview" IsSelected="True" />
+            <NavigationViewItem Content="Details" />
+        </NavigationView.MenuItems>
+    </NavigationView>
+</Grid>"#;
+
+/// G2: with no `PaneTitle`, the top pane's `PaneTitleOnTopPane` is collapsed
+/// (`UpdatePaneTitleFrameworkElementParents`), so its margin takes no column width and the first
+/// item starts at the pane's left edge.
+#[test]
+fn top_navigation_empty_pane_title_takes_no_width() {
+    let (_host, root) = support::load_page(TOP_XAML, (800.0, 240.0));
+    let title = descendant_named(&root, "PaneTitleOnTopPane").pop().expect("PaneTitleOnTopPane");
+    assert_eq!(title.get_value(PropertyIndex(uno_meta::tables::PROP_UIELEMENT_VISIBILITY)), Value::Enum(1), "collapsed");
+    let host = descendant_named(&root, "TopNavMenuItemsHost").pop().expect("TopNavMenuItemsHost");
+    let grid = descendant_named(&root, "TopNavGrid").pop().expect("TopNavGrid");
+    let x = UIElement::transform_to_visual(&host, None).offset_x - UIElement::transform_to_visual(&grid, None).offset_x;
+    assert_eq!(x, 0.0, "the menu starts at the top pane's left edge");
+}
+
+/// G2: in top mode the settings item shows the `Setting` symbol only
+/// (`CreateAndHookEventsToSettings`: "Add the name only in case of horizontal nav").
+#[test]
+fn top_navigation_settings_item_is_icon_only() {
+    let (_host, root) = support::load_page(TOP_XAML, (800.0, 240.0));
+    let nav = VisualTreeHelper::get_child(&root, 0).expect("NavigationView");
+    let Value::Object(settings) = nav.get_value(PropertyIndex(uno_meta::tables::PROP_NAVIGATIONVIEW_SETTINGSITEM)) else {
+        panic!("SettingsItem");
+    };
+    assert_eq!(ContentControl::content(&settings), Value::Null, "no label in top mode");
+    let Value::Object(icon) = NavigationViewItem::icon(&settings) else { panic!("settings icon") };
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_ANIMATEDICON), "an AnimatedIcon with the Setting fallback");
+}

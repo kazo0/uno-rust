@@ -318,6 +318,10 @@ struct Parts {
     pane_footer_on_top_pane: Option<Weak<DependencyObject>>,
     /// `m_rootSplitView` (`c_rootSplitViewName`).
     root_split_view: Option<Weak<DependencyObject>>,
+    /// `m_paneTitleHolderFrameworkElement`, `m_paneTitlePresenter`, `m_paneTitleOnTopPane`.
+    pane_title_holder: Option<Weak<DependencyObject>>,
+    pane_title_presenter: Option<Weak<DependencyObject>>,
+    pane_title_on_top_pane: Option<Weak<DependencyObject>>,
 }
 
 /// Per-NavigationView state (`NavigationView.h` members).
@@ -694,6 +698,9 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         pane_custom_content_on_top_pane: template_part(nav, "PaneCustomContentOnTopPane", TYPE_CONTENTCONTROL),
         pane_footer_on_top_pane: template_part(nav, "PaneFooterOnTopPane", TYPE_CONTENTCONTROL),
         root_split_view: template_part(nav, "RootSplitView", TYPE_SPLITVIEW),
+        pane_title_holder: template_part(nav, "PaneTitleHolder", TYPE_FRAMEWORKELEMENT),
+        pane_title_presenter: template_part(nav, "PaneTitlePresenter", TYPE_CONTENTCONTROL),
+        pane_title_on_top_pane: template_part(nav, "PaneTitleOnTopPane", TYPE_CONTENTCONTROL),
     };
 
     let link = with_data(nav, |data| data.link).unwrap_or(0);
@@ -792,6 +799,7 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     update_pane_buttons_widths(nav);
     apply_open_pane_length(nav, actual_width(nav));
     update_pane_title(nav);
+    update_pane_title_framework_element_parents(nav);
     update_pane_header_content(nav);
     update_visual_state(nav);
     update_pane_overlay_group(nav);
@@ -1417,6 +1425,34 @@ fn ensure_settings_item(nav: &Strong<DependencyObject>) {
     );
 }
 
+/// `Symbol.Setting` (U+E713).
+const SYMBOL_SETTING: i64 = 0xE713;
+
+/// `CreateAndHookEventsToSettings` (:1301-1334): the settings item's icon (an `AnimatedIcon`
+/// whose `FallbackIconSource` is the `Setting` symbol; the animated `Source` is REND-05, v2) and
+/// its label, which only the left pane shows ("Add the name only in case of horizontal nav").
+fn create_and_hook_events_to_settings(nav: &Strong<DependencyObject>) {
+    let Some(item) = settings_item(nav) else { return };
+    let icon = crate::icons::AnimatedIcon::create();
+    let fallback = crate::icons::SymbolIconSource::create();
+    let _ = fallback.set_value(
+        PropertyIndex(uno_meta::tables::PROP_SYMBOLICONSOURCE_SYMBOL),
+        Value::Enum(SYMBOL_SETTING),
+    );
+    let _ = crate::icons::AnimatedIcon::set_fallback_icon_source(&icon, Some(&fallback));
+    let _ = NavigationViewItem::set_icon(&item, Value::Object(icon));
+    let _ = item.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
+        Value::Str(std::rc::Rc::from("Settings")),
+    );
+    let content = if is_top_navigation_view(nav) {
+        Value::Null
+    } else {
+        Value::Str(std::rc::Rc::from("Settings"))
+    };
+    let _ = ContentControl::set_content(&item, content);
+}
+
 /// `IsSettingsItem(item)`: identity against the typed settings item sentinel (or its content),
 /// never a string path (T-08-18).
 fn is_settings_item(nav: &DependencyObject, item: &DependencyObject) -> bool {
@@ -1623,6 +1659,7 @@ fn on_is_pane_open_changed(nav: &Strong<DependencyObject>, old_open: bool, new_o
     update_visual_state_for_display_mode_group(nav, display_mode(nav));
     update_is_closed_compact(nav);
     update_back_and_close_buttons_visibility(nav);
+    update_pane_title_framework_element_parents(nav);
     update_pane_overlay_group(nav);
     if !new_open {
         restore_focus_on_pane_closed(nav);
@@ -1778,8 +1815,9 @@ fn update_pane_display_mode(nav: &Strong<DependencyObject>) {
     } else {
         update_adaptive_layout(nav, actual_width(nav), true);
         update_pane_header_content(nav);
-        ensure_settings_item(nav);
     }
+    ensure_settings_item(nav);
+    create_and_hook_events_to_settings(nav);
 }
 
 /// `SwapPaneHeaderContent`/`UpdateContentBindingsForPaneDisplayMode`: the header, pane header,
@@ -2067,6 +2105,77 @@ fn update_pane_title(nav: &Strong<DependencyObject>) {
     );
 }
 
+fn part(nav: &DependencyObject, pick: fn(&Parts) -> Option<Weak<DependencyObject>>) -> Option<Strong<DependencyObject>> {
+    with_data(nav, |data| pick(&data.parts)).flatten().and_then(|weak| weak.upgrade())
+}
+
+/// `UpdatePaneTitleFrameworkElementParents` (:1923-1953): the pane title `TextBlock` moves to
+/// the pane toggle button, the left `PaneTitlePresenter` or the top `PaneTitleOnTopPane`, and
+/// the holders with no title collapse (an empty top title takes no column width).
+fn update_pane_title_framework_element_parents(nav: &Strong<DependencyObject>) {
+    let Some(holder) = part(nav, |p| p.pane_title_holder.clone()) else { return };
+    let toggle_visible = bool_property(nav, PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE);
+    let top = is_top_navigation_view(nav);
+    let title_size = match nav.get_value(PropertyIndex(PROP_NAVIGATIONVIEW_PANETITLE)) {
+        Value::Str(text) => text.len(),
+        _ => 0,
+    };
+    let left_title_empty = toggle_visible
+        || top
+        || title_size == 0
+        || (enum_property(nav, PROP_NAVIGATIONVIEW_PANEDISPLAYMODE) == PANE_DISPLAY_MODE_LEFT_MINIMAL
+            && !bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEOPEN));
+    let _ = holder.set_value(
+        PropertyIndex(PROP_UIELEMENT_VISIBILITY),
+        Value::Enum(if left_title_empty { COLLAPSED } else { VISIBLE }),
+    );
+    let Some(title) = part(nav, |p| p.pane_title_text_block.clone()) else { return };
+    let top_pane = part(nav, |p| p.pane_title_on_top_pane.clone());
+    let first = set_pane_title_framework_element_parent(
+        part(nav, |p| p.toggle_pane_button.clone()),
+        &title,
+        top || !toggle_visible,
+    );
+    let second = set_pane_title_framework_element_parent(
+        part(nav, |p| p.pane_title_presenter.clone()),
+        &title,
+        top || toggle_visible,
+    );
+    let third = set_pane_title_framework_element_parent(top_pane.clone(), &title, !top || toggle_visible);
+    if let Some(parent) = first.as_ref().or(second.as_ref()).or(third.as_ref()) {
+        let _ = ContentControl::set_content(parent, Value::Object(title.clone()));
+    }
+    if let Some(top_pane) = top_pane {
+        let visible = third.is_some() && title_size != 0;
+        let _ = top_pane.set_value(
+            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
+            Value::Enum(if visible { VISIBLE } else { COLLAPSED }),
+        );
+    }
+}
+
+/// `SetPaneTitleFrameworkElementParent` (:1955-1972): a parent that must not hold the title
+/// gives it up now; one that must and does not yet is returned, to receive it afterwards.
+fn set_pane_title_framework_element_parent(
+    parent: Option<Strong<DependencyObject>>,
+    title: &Strong<DependencyObject>,
+    should_not_contain: bool,
+) -> Option<Strong<DependencyObject>> {
+    let parent = parent?;
+    let contains = matches!(
+        parent.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)),
+        Value::Object(content) if content.ptr_eq(title)
+    );
+    if contains == should_not_contain {
+        if should_not_contain {
+            let _ = ContentControl::set_content(&parent, Value::Null);
+        } else {
+            return Some(parent);
+        }
+    }
+    None
+}
+
 /// `NavigationView::OnPropertyChanged` (:4030-4190), the core properties.
 fn navigation_view_property_changed(object: &DependencyObject, change: &PropertyChange) {
     if let Some(base) = CONTENT_CONTROL_VTABLE.find_property_changed() {
@@ -2097,6 +2206,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         }
         PROP_NAVIGATIONVIEW_PANETITLE => {
             update_pane_title(&nav);
+            update_pane_title_framework_element_parents(&nav);
             update_back_and_close_buttons_visibility(&nav);
         }
         PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE => {
@@ -2133,6 +2243,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             with_data_mut(&nav, |data| data.was_force_closed = false);
             update_pane_toggle_button_visibility(&nav);
             update_pane_display_mode(&nav);
+            update_pane_title_framework_element_parents(&nav);
             bind_items_sources(&nav);
             update_pane_visibility(&nav);
             update_pane_header_content(&nav);
@@ -2162,6 +2273,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             update_single_selection_follows_focus_template_setting(&nav);
         }
         PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE => {
+            update_pane_title_framework_element_parents(&nav);
             update_back_and_close_buttons_visibility(&nav);
             update_pane_toggle_button_visibility(&nav);
             update_visual_state(&nav);
