@@ -70,6 +70,15 @@ pub fn dropped_entries() -> Vec<XamlError> {
     DROPPED.with(|dropped| dropped.borrow().clone())
 }
 
+/// The options [`install`] loads the corpus with: the trusted embedded size limit and
+/// `drop_unresolved_entries` (entries naming unported types are left out and reported).
+pub fn parse_options() -> ParseOptions {
+    ParseOptions {
+        drop_unresolved_entries: true,
+        ..ParseOptions::trusted_embedded()
+    }
+}
+
 /// Installs the Fluent theme on this (UI) thread and returns the merged dictionary
 /// (`new XamlControlsResources()`): registers the corpus package provider, loads
 /// `themeresources.xaml` and registers it as the Fluent generic dictionary. Later calls return
@@ -82,11 +91,7 @@ pub fn install() -> Result<Strong<DependencyObject>, XamlError> {
     }
     uno_imaging::package_provider::install_package_provider(std::ptr::null_mut(), provide);
     let text = lookup(&THEME_RESOURCES_URI["ms-appx:///".len()..]).expect("the merged dictionary is embedded");
-    let options = ParseOptions {
-        drop_unresolved_entries: true,
-        ..ParseOptions::trusted_embedded()
-    };
-    let loaded = XamlReader::load_with_options(text, Some(THEME_RESOURCES_URI), &options);
+    let loaded = XamlReader::load_with_options(text, Some(THEME_RESOURCES_URI), &parse_options());
     let dropped = uno_xaml::take_dropped_entries();
     let dictionary = loaded?;
     DROPPED.with(|cell| *cell.borrow_mut() = dropped);

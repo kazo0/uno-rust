@@ -23,7 +23,7 @@ pub mod xuid;
 
 pub use context::ParseOptions;
 pub use error::{XamlParseError, XamlParseException};
-pub use front_end::{FoldedDocument, parse_and_fold};
+pub use front_end::{FoldedDocument, SchemaContext, parse_and_fold};
 pub use loader::{
     XamlError, XamlReader, install_styling_loader, load_dictionary_from_string,
     load_dictionary_from_uri, resolve_uri,

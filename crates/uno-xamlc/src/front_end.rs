@@ -19,3 +19,14 @@ pub fn compiler_options(profile: PlatformProfile) -> ParseOptions {
         ..ParseOptions::trusted_embedded()
     }
 }
+
+/// Parse options for the embedded theme corpus compiled for `profile`: the same options the
+/// runtime theme load uses (`uno_theme_fluent::parse_options`), so entries naming unported
+/// types are dropped and reported rather than failing the theme.
+pub fn theme_options(profile: PlatformProfile) -> ParseOptions {
+    ParseOptions {
+        profile,
+        drop_unresolved_entries: true,
+        ..ParseOptions::trusted_embedded()
+    }
+}

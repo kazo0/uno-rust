@@ -925,8 +925,20 @@ pub(crate) fn convert_text(
     prop: PropertyIndex,
     text: &str,
 ) -> Result<Value, String> {
+    let setter_target = if is_setter_value(prop) { Setter::property(object) } else { None };
+    convert_attribute(prop, text, setter_target)
+}
+
+/// The conversion behind [`convert_text`], with the setter's target property supplied by the
+/// caller instead of read from a live `Setter`: the loader and the compiler
+/// ([`crate::front_end::convert_attribute`]) run this one body.
+pub(crate) fn convert_attribute(
+    prop: PropertyIndex,
+    text: &str,
+    setter_target: Option<PropertyIndex>,
+) -> Result<Value, String> {
     let prop = if is_setter_value(prop) {
-        match Setter::property(object) {
+        match setter_target {
             Some(target) => target,
             // A `Setter.Target` setter keeps its text until the target resolves.
             None => return Ok(Value::Str(text.into())),

@@ -1,0 +1,13 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:desktop="http://uno.ui/desktop"
+    xmlns:wasm="http://uno.ui/wasm"
+    mc:Ignorable="desktop wasm">
+    <StackPanel>
+        <desktop:TextBlock x:Name="DesktopOnly" Text="desktop" />
+        <wasm:TextBlock x:Name="WasmOnly" Text="wasm" />
+        <Border desktop:Tag="desk" wasm:Tag="web" />
+    </StackPanel>
+</Page>

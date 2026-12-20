@@ -12,3 +12,6 @@ workspace = true
 uno-xaml.workspace = true
 uno-meta.workspace = true
 uno-props.workspace = true
+
+[dev-dependencies]
+uno-theme-fluent.workspace = true
