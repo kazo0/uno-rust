@@ -57,11 +57,11 @@
       "name": "When_DoubleTap_Timing"
     },
     {
-      "disposition": "awaiting:v2:asserts Button.IsEnabled follows a disabled ContentControl parent; needs the tree-wide IsEnabled coercion (CUIElement::CoerceIsEnabled), not ported; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Enabled_Inside_Disabled_Control"
     },
     {
-      "disposition": "awaiting:v2:asserts Button.IsEnabled reads false while its command cannot execute; the CanExecute suppression is ported but the coerced IsEnabled value needs CUIElement::CoerceIsEnabled; not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Moved_Then_CanExecute_False_Button_Stays_Disabled"
     },
     {

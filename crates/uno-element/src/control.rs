@@ -40,7 +40,7 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
+    PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
     PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
 };
 use uno_props::events::RoutedEventArgs;
@@ -72,6 +72,26 @@ pub(crate) struct ControlData {
     /// `CContentControl::m_pTemplatePresenter`: the template's ContentPresenter showing this
     /// control's content (ContentControl only; cleared with the template child).
     pub(crate) content_template_presenter: Option<uno_base::Weak<DependencyObject>>,
+    /// `CControl::m_fSuppressIsEnabled` (CControl.h:289): a command that cannot execute holds
+    /// `IsEnabled` at false (`SuppressIsEnabled`).
+    pub(crate) suppress_is_enabled: bool,
+}
+
+/// Whether `control` suppresses its `IsEnabled` (`CControl::m_fSuppressIsEnabled`).
+pub(crate) fn is_enabled_suppressed(control: &DependencyObject) -> bool {
+    control.class_data::<ControlData, _>(|data| data.suppress_is_enabled).unwrap_or(false)
+}
+
+/// `CControl::SuppressIsEnabled` (Control.cpp:1541-1548): a change re-coerces `IsEnabled`
+/// (and the controls below it). Like Uno's `Control.CoerceIsEnabled`, lifting the suppression
+/// re-enables the control only when its parent passes down an enabled value.
+pub(crate) fn suppress_is_enabled(control: &DependencyObject, suppress: bool) {
+    let changed = control
+        .class_data_mut::<ControlData, _>(|data| std::mem::replace(&mut data.suppress_is_enabled, suppress) != suppress)
+        .unwrap_or(false);
+    if changed {
+        crate::ui_element::coerce_is_enabled(control, crate::ui_element::parent_is_enabled(control, None));
+    }
 }
 
 pub(crate) static CONTROL_VTABLE: ClassVTable = ClassVTable {
@@ -239,6 +259,15 @@ fn control_property_changed(object: &DependencyObject, change: &PropertyChange) 
     }
     // `CControl` template-binding subscriptions follow their source properties.
     template_binding_expression::on_source_changed(object, change);
+    // Uno `Control.OnIsEnabledChanged` (Control.cs:133-136): the cached peer re-reads its
+    // automatic properties, raising `IsEnabled` when the coerced value changed (WinUI raises it
+    // from the layout pass's `RaiseAutomaticPropertyChanges`).
+    if change.property == PropertyIndex(PROP_CONTROL_ISENABLED)
+        && let Some(control) = uno_base::Weak::from_ref(object).upgrade()
+        && let Some(peer) = crate::automation::framework_element_automation_peer::cached_automation_peer(&control)
+    {
+        crate::automation::AutomationPeer::raise_automatic_property_changes(&peer, true);
+    }
     if change.property == PropertyIndex(PROP_CONTROL_TEMPLATE) {
         remove_template_child(object);
         UIElement::invalidate_measure(object);

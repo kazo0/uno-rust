@@ -30,7 +30,7 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::{Point, Rect};
 
-use super::automation_event_sink::{self, AutomationPropertyId};
+use super::automation_event_sink::{self, AutomationPropertyId, automation_property};
 use super::automation_properties;
 use super::uia_pattern_provider::{self, PatternProviders};
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
@@ -65,12 +65,30 @@ pub type AutomationResult<T> = Result<T, AutomationError>;
 pub type PeerList = Vec<Strong<DependencyObject>>;
 
 /// Per-peer state (WinUI keeps it on `CAutomationPeer`).
-#[derive(Default)]
 pub(crate) struct AutomationPeerData {
     /// The owner element, held weakly (`FrameworkElementAutomationPeer::m_wpOwner`).
     pub(crate) owner: Option<Weak<DependencyObject>>,
     /// The UIA parent (`CAutomationPeer::m_pAPParent`), set by `GetChildren`/`SetParent`.
     pub(crate) parent: Option<Weak<DependencyObject>>,
+    /// The last values `RaiseAutomaticPropertyChanges` saw (AutomationPeer.h:252-255:
+    /// `nCurrentIsEnabled = TRUE`, `nCurrentIsOffscreen = TRUE`, null name and item status).
+    pub(crate) current_is_enabled: bool,
+    pub(crate) current_is_offscreen: bool,
+    pub(crate) current_name: Option<String>,
+    pub(crate) current_item_status: Option<String>,
+}
+
+impl Default for AutomationPeerData {
+    fn default() -> Self {
+        AutomationPeerData {
+            owner: None,
+            parent: None,
+            current_is_enabled: true,
+            current_is_offscreen: true,
+            current_name: None,
+            current_item_status: None,
+        }
+    }
 }
 
 macro_rules! automation_overrides {
@@ -535,6 +553,53 @@ impl AutomationPeer {
         }
         automation_event_sink::raise_structure_changed(peer, change, child);
         Ok(())
+    }
+
+    /// `CAutomationPeer::RaiseAutomaticPropertyChanges` (AutomationPeer.cpp:1777-1847): reads
+    /// `IsEnabled`, `IsOffscreen`, `Name` and `ItemStatus` and, with `fire`, raises a property
+    /// change for each that differs from the last value seen, then records it; without `fire`
+    /// it only records (the first pass, `m_fireUIAPropertyChanges`). A failing read raises
+    /// nothing (`WARNING_IGNORES_FAILURES`). WinUI runs it from the layout pass's automation
+    /// walk; like Uno (`Control.OnIsEnabledChanged`, `UIElement.GetOrCreateAutomationPeer`) the
+    /// port runs it when the peer is created and when its owner's `IsEnabled` changes.
+    pub fn raise_automatic_property_changes(peer: &Strong<DependencyObject>, fire: bool) {
+        let (Ok(is_enabled), Ok(is_offscreen), Ok(name), Ok(item_status)) = (
+            Self::is_enabled(peer),
+            Self::is_offscreen(peer),
+            Self::get_name(peer),
+            Self::get_item_status(peer),
+        ) else {
+            return;
+        };
+        let mut changes: Vec<(AutomationPropertyId, Value, Value)> = Vec::new();
+        peer.class_data_mut::<AutomationPeerData, _>(|data| {
+            if !fire {
+                data.current_is_enabled = is_enabled;
+                data.current_is_offscreen = is_offscreen;
+                data.current_name = Some(name);
+                data.current_item_status = Some(item_status);
+                return;
+            }
+            if data.current_is_enabled != is_enabled {
+                changes.push((automation_property::IS_ENABLED, Value::Bool(data.current_is_enabled), Value::Bool(is_enabled)));
+                data.current_is_enabled = is_enabled;
+            }
+            if data.current_is_offscreen != is_offscreen {
+                changes.push((automation_property::IS_OFFSCREEN, Value::Bool(data.current_is_offscreen), Value::Bool(is_offscreen)));
+                data.current_is_offscreen = is_offscreen;
+            }
+            if data.current_name.as_deref() != Some(name.as_str()) {
+                let old = data.current_name.replace(name.clone()).unwrap_or_default();
+                changes.push((automation_property::NAME, Value::Str(old.into()), Value::Str(name.into())));
+            }
+            if data.current_item_status.as_deref() != Some(item_status.as_str()) {
+                let old = data.current_item_status.replace(item_status.clone()).unwrap_or_default();
+                changes.push((automation_property::ITEM_STATUS, Value::Str(old.into()), Value::Str(item_status.into())));
+            }
+        });
+        for (property, old, new) in changes {
+            Self::raise_property_changed_event(peer, property, &old, &new);
+        }
     }
 
     /// `InvalidatePeer` (AutomationPeer_Partial.cpp:765; AutomationPeer.cpp:1229): tells the

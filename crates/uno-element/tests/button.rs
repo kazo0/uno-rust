@@ -3,6 +3,8 @@
 //! `PointerOver`, `Pressed`, `Disabled`), over a code-built template with the same state names.
 //! The real Fluent style is exercised by `crates/uno-theme-fluent/tests/template_contract.rs`.
 //!
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Button.cs
+//!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ButtonBase_Partial.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Button_Partial.cpp
@@ -15,21 +17,23 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::{
     Border, Button, ButtonBase, Control, ControlTemplate, EventIndex, FocusState, Grid, RoutedEventArgs,
-    TemplateContext, TemplateFactory, UIElement, VisualState, VisualStateGroup, VisualStateManager, activate,
-    window_input,
+    TemplateContext, TemplateFactory, UIElement, VisualState, VisualStateGroup, VisualStateManager,
+    activate, window_input,
 };
+use uno_element::buttons::ICommandFns;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_CONTROL_ISENABLED,
+    EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND,
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_USERCONTROL_CONTENT, TYPE_XAMLUICOMMAND,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_BUTTON,
 };
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_styling::{Setter, SetterBaseCollection, Style};
 use uno_types::{SizeF, Thickness};
 
@@ -183,4 +187,125 @@ fn press_takes_pointer_focus_and_focus_visual_setters_apply() {
     assert_eq!(UIElement::focus_state(&button), FocusState::Pointer, "ButtonBase::OnPointerPressed focuses");
     send(&root, mouse(InputKind::PointerUp, 50.0, 50.0, false));
     assert_eq!(current_state(&button).as_deref(), Some("PointerOver"), "focus adds no CommonStates state");
+}
+
+// ---------------------------------------------------------------------------------------------
+// IsEnabled coercion (`CUIElement::CoerceIsEnabled`, plan 08-26)
+
+fn is_enabled(control: &DependencyObject) -> bool {
+    matches!(control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(true))
+}
+
+fn set_enabled(control: &DependencyObject, enabled: bool) {
+    control.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(enabled)).expect("IsEnabled");
+}
+
+/// Port of uno@2644c82a6f Given_Button.When_Enabled_Inside_Disabled_Control.
+#[test]
+fn when_enabled_inside_disabled_control() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+    let sut = Button::create();
+    set_enabled(&sut, true);
+    let cc = activate("Microsoft.UI.Xaml.Controls.ContentControl").expect("ContentControl");
+    set_enabled(&cc, false);
+    cc.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Object(sut.clone())).expect("Content");
+    root.set_content(&cc);
+    root.layout().expect("layout");
+
+    // The button should be disabled because the outer control is disabled.
+    assert!(!is_enabled(&cc));
+    assert!(!is_enabled(&sut));
+
+    // Once the outer control is enabled, the button can control its own IsEnabled.
+    set_enabled(&cc, true);
+    assert!(is_enabled(&cc));
+    assert!(is_enabled(&sut));
+
+    // The value set while running instead of during initialization.
+    set_enabled(&cc, false);
+    assert!(!is_enabled(&cc));
+    assert!(!is_enabled(&sut));
+
+    // Button.IsEnabled does not affect the outer ContentControl.IsEnabled.
+    set_enabled(&sut, true);
+    assert!(!is_enabled(&cc));
+    assert!(!is_enabled(&sut));
+
+    set_enabled(&sut, false);
+    assert!(!is_enabled(&cc));
+    assert!(!is_enabled(&sut));
+}
+
+/// T-08-32: a button disabled only by its parent ignores input and shows `Disabled`; the
+/// parent re-enabling it restores both.
+#[test]
+fn button_inside_disabled_parent_ignores_click_until_parent_is_enabled() {
+    let (root, button) = laid_out_button();
+    let grid = button.parent().expect("grid");
+    let host = activate("Microsoft.UI.Xaml.Controls.UserControl").expect("UserControl");
+    root.set_content(&host);
+    host.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), Value::Object(grid)).expect("Content");
+    root.layout().expect("layout");
+    let before = clicks();
+
+    set_enabled(&host, false);
+    assert!(!is_enabled(&button), "coerced by the disabled parent");
+    assert_eq!(current_state(&button).as_deref(), Some("Disabled"));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 50.0, true));
+    send(&root, mouse(InputKind::PointerUp, 50.0, 50.0, false));
+    assert_eq!(clicks(), before, "a parent-disabled button ignores the click");
+
+    set_enabled(&host, true);
+    assert!(is_enabled(&button));
+    assert_ne!(current_state(&button).as_deref(), Some("Disabled"));
+    send(&root, mouse(InputKind::PointerDown, 50.0, 50.0, true));
+    send(&root, mouse(InputKind::PointerUp, 50.0, 50.0, false));
+    assert_eq!(clicks(), before + 1);
+}
+
+fn cannot_execute(_command: &Strong<DependencyObject>, _parameter: &Value) -> bool {
+    false
+}
+
+fn execute_nothing(_command: &Strong<DependencyObject>, _parameter: &Value) {}
+
+static NEVER_FNS: ICommandFns = ICommandFns { can_execute: cannot_execute, execute: execute_nothing };
+static NEVER_VTABLE: ClassVTable =
+    ClassVTable { type_index: TypeIndex(TYPE_XAMLUICOMMAND), overrides: Some(&NEVER_FNS), ..ClassVTable::EMPTY };
+
+/// Port of uno@2644c82a6f Given_Button.When_Moved_Then_CanExecute_False_Button_Stays_Disabled
+/// (both data rows).
+#[test]
+fn when_moved_then_can_execute_false_button_stays_disabled() {
+    for move_parent_panel in [true, false] {
+        let root = support::TestRoot::new(SizeF { width: 200.0, height: 200.0 }, 1.0);
+        let host_a = activate("Microsoft.UI.Xaml.Controls.UserControl").expect("UserControl");
+        set_enabled(&host_a, true);
+        let host_b = activate("Microsoft.UI.Xaml.Controls.UserControl").expect("UserControl");
+        let button = Button::create();
+        button.set_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT), Value::Str("cmd".into())).expect("Content");
+        button
+            .set_value(PropertyIndex(PROP_BUTTONBASE_COMMAND), Value::Object(DependencyObject::new(&NEVER_VTABLE)))
+            .expect("Command");
+        let panel = Grid::create();
+        let moved = if move_parent_panel {
+            support::append_child(&panel, &button);
+            panel.clone()
+        } else {
+            button.clone()
+        };
+
+        host_a.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), Value::Object(moved.clone())).expect("Content");
+        let stack = Grid::create();
+        support::append_child(&stack, &host_a);
+        support::append_child(&stack, &host_b);
+        root.set_content(&stack);
+        root.layout().expect("layout");
+        assert!(!is_enabled(&button), "Button whose command can't execute, before the move ({move_parent_panel})");
+
+        host_a.clear_value(PropertyIndex(PROP_USERCONTROL_CONTENT)).expect("clear");
+        host_b.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), Value::Object(moved)).expect("Content");
+        root.layout().expect("layout");
+        assert!(!is_enabled(&button), "Button whose command can't execute, after the move ({move_parent_panel})");
+    }
 }

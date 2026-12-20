@@ -150,6 +150,8 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         if let Some(on_enter_tree) = element.class().find_on_enter_tree() {
             on_enter_tree(&element);
         }
+        // `CUIElement::EnterImpl` IsEnabled coercion from the parent (uielement.cpp:1286-1300).
+        crate::ui_element::on_enter_coerce_is_enabled(&element);
         // An entering Image subscribes to its source (Uno `Image.OnLoaded`).
         crate::image::on_enter_live_tree(&element);
         // An entering ItemsRepeater runs `OnLoaded` (ItemsRepeater.cpp:494): a reload that
@@ -180,6 +182,8 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
         crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        // `CUIElement::LeaveImpl` IsEnabled coercion (uielement.cpp:1628-1650).
+        crate::ui_element::on_leave_coerce_is_enabled(&element, root);
         // A focused element that leaves the tree hands focus to the next focusable element
         // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
         // raised on it (T-05-29).

@@ -107,6 +107,11 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         crate::pointer_capture::release_all_for(object);
     }
+    // `CUIElement::CoerceIsEnabled` (uielement.cpp:6222-6226): an effective `IsEnabled` change
+    // (the app's value or a coercion) coerces the controls below.
+    if change.property == PropertyIndex(PROP_CONTROL_ISENABLED) {
+        coerce_is_enabled_on_visual_children(object, !matches!(change.new_value, Value::Bool(false)));
+    }
     // Access-key property hooks, each at the site upstream calls the export from:
     // `uielement.cpp:799` (Visibility), `:1014` (AccessKey), `:6230` (IsEnabled).
     if change.property == PropertyIndex(PROP_UIELEMENT_VISIBILITY)
@@ -1569,6 +1574,86 @@ pub(crate) fn layout_round_floor(value: f32, scale: f32) -> f32 {
 /// Whether `object` is a `UIElement` or a subclass (WinUI `OfTypeByIndex<KnownTypeIndex::UIElement>`).
 pub(crate) fn is_ui_element(object: &DependencyObject) -> bool {
     is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index())
+}
+
+// ---------------------------------------------------------------------------------------------
+// IsEnabled coercion (`CUIElement::CoerceIsEnabled`, uielement.cpp:6163-6279)
+//
+// WinUI keeps two bits per element: `m_fIsEnabled` (the app's value, `GetIsEnabled`) and
+// `m_fCoercedIsEnabled` (what `IsEnabled` reads, `IsEnabled()`). Here the app's value is the
+// property's base level and the coerced bit is the property store's coerced level
+// (`DependencyObject::set_coerced_value`), so every `get_value(IsEnabled)` reader sees the
+// coerced value and the change callouts fire only on effective changes. A `Control` is coerced
+// to false while the IsEnabled passed down by its parent is false or the control suppresses it
+// (`CControl::SuppressIsEnabled`, `CanExecute`). Elements that are not controls have no
+// `IsEnabled` property; they pass their parent's value through to their children.
+
+/// `EnterParams::fCoercedIsEnabled` for `element`: the `IsEnabled` of the nearest `Control`
+/// ancestor, true when there is none. With `boundary` (a subtree leaving the live tree,
+/// `CUIElement::LeaveImpl` with the default `fCoercedIsEnabled = TRUE`) the walk does not
+/// look above `boundary`, and `boundary` itself is treated as having an enabled parent.
+pub(crate) fn parent_is_enabled(element: &DependencyObject, boundary: Option<&DependencyObject>) -> bool {
+    let is_boundary = |node: &DependencyObject| boundary.is_some_and(|b| std::ptr::eq(node, b));
+    if is_boundary(element) {
+        return true;
+    }
+    let mut current = element.parent();
+    while let Some(node) = current {
+        if crate::control::is_control(&node) {
+            return !matches!(node.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(false));
+        }
+        if is_boundary(&node) {
+            return true;
+        }
+        current = node.parent();
+    }
+    true
+}
+
+/// `CUIElement::CoerceIsEnabled(bIsEnabled, bCoerceChildren)` with `CControl::CoerceIsEnabled`
+/// (Control.cpp:1561-1570): `control`'s `IsEnabled` is coerced to false while `parent_enabled`
+/// is false or the control suppresses it, else it reads the app's value. An effective change
+/// fires the `IsEnabled` change callouts, whose UIElement step coerces the children
+/// ([`coerce_is_enabled_on_visual_children`]). A non-control is ignored.
+pub(crate) fn coerce_is_enabled(control: &DependencyObject, parent_enabled: bool) {
+    if !crate::control::is_control(control) {
+        return;
+    }
+    let coerced = (!parent_enabled || crate::control::is_enabled_suppressed(control)).then_some(Value::Bool(false));
+    // `IsEnabled` is a bool property of `Control`; the write cannot fail validation.
+    let _ = control.set_coerced_value(PropertyIndex(PROP_CONTROL_ISENABLED), coerced);
+}
+
+/// `CUIElement::CoerceIsEnabledOnVisualChildren` (uielement.cpp:6251-6279): after `element`'s
+/// `IsEnabled` changed to `enabled`, coerce the controls below it. Non-control children pass
+/// the value through; the walk stops at each control, whose own change callouts continue it
+/// only when its effective value changed (T-08-33).
+fn coerce_is_enabled_on_visual_children(element: &DependencyObject, enabled: bool) {
+    let mut stack = crate::live_tree::children_of(element);
+    while let Some(child) = stack.pop() {
+        if crate::control::is_control(&child) {
+            coerce_is_enabled(&child, enabled);
+        } else {
+            stack.extend(crate::live_tree::children_of(&child));
+        }
+    }
+}
+
+/// `CUIElement::EnterImpl` (uielement.cpp:1286-1300): an entering control takes the
+/// `IsEnabled` its new parent passes down. Called pre-order, so the parent is already coerced.
+pub(crate) fn on_enter_coerce_is_enabled(element: &DependencyObject) {
+    if crate::control::is_control(element) {
+        coerce_is_enabled(element, parent_is_enabled(element, None));
+    }
+}
+
+/// `CUIElement::LeaveImpl` (uielement.cpp:1628-1650): a control leaving the live tree with
+/// `root` is coerced as if `root`'s parent were enabled, so a control disabled only by its old
+/// parent is enabled again (a `CanExecute`-suppressed one stays disabled).
+pub(crate) fn on_leave_coerce_is_enabled(element: &DependencyObject, root: &DependencyObject) {
+    if crate::control::is_control(element) {
+        coerce_is_enabled(element, parent_is_enabled(element, Some(root)));
+    }
 }
 
 /// Whether `candidate` is `node` itself or one of `node`'s ancestors: adding it as a child

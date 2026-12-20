@@ -177,7 +177,16 @@ fn get_or_create_peer(element: &Strong<DependencyObject>) -> Option<Strong<Depen
         return Some(existing);
     }
     PEERS.with(|peers| peers.borrow_mut().push((element.downgrade(), peer.clone())));
+    // The first automatic-property pass records the current values without raising
+    // (`m_fireUIAPropertyChanges`, uielement.cpp:5313), so a peer created while its owner is
+    // disabled reports the owner being enabled later (Uno `GetOrCreateAutomationPeer`).
+    AutomationPeer::raise_automatic_property_changes(&peer, false);
     Some(peer)
+}
+
+/// `UIElement::GetAutomationPeer` (`m_tpAP`): the element's cached peer, never created.
+pub(crate) fn cached_automation_peer(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    cached_peer(element)
 }
 
 /// `ChildIsAcceptable` (FrameworkElementAutomationPeer_partial.cpp:810-831): a UIElement that is

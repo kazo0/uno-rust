@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:v2:ButtonAutomationPeer exists (08-02); still needs the Control IsEnabled-changed IsEnabledProperty raise (Control::OnIsEnabledChanged -> automation property change); not ported at the Phase 8 close (08-21)",
+      "disposition": "ported",
       "name": "When_Peer_Created_While_Owner_Disabled_Then_Reenabling_Raises_IsEnabled"
     }
   ]

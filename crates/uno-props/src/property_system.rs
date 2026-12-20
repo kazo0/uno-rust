@@ -68,6 +68,11 @@ pub(crate) struct Entry {
     pub(crate) modifier: Option<Box<ModifiedValue>>,
     /// `IsPropertyTemplateBound` (framework.cpp:2286).
     pub(crate) template_bound: bool,
+    /// A coerced value effective over every other level, written by the owning class and
+    /// leaving the base levels untouched (`CUIElement::m_fCoercedIsEnabled`, the only WinUI
+    /// property that keeps one: `IsEnabled` reads the coerced value while `SetValue` writes the
+    /// app's value).
+    pub(crate) coerced: Option<Value>,
 }
 
 impl Entry {
@@ -77,6 +82,7 @@ impl Entry {
             && self.built_in_style.is_none()
             && self.modifier.is_none()
             && !self.template_bound
+            && self.coerced.is_none()
     }
 
     /// `EvaluateBaseValue` (PropertySystem.cpp:1230-1307): local, style, built-in style;
@@ -96,6 +102,14 @@ impl Entry {
     /// `EvaluateEffectiveValue` (:1313-1353) with `CModifiedValue::GetEffectiveValue`: the
     /// animated value unless a local value is newer, else the base. `None` means the default.
     fn effective(&self) -> Option<Value> {
+        if let Some(value) = &self.coerced {
+            return Some(value.clone());
+        }
+        self.uncoerced()
+    }
+
+    /// The effective value without the coerced level.
+    fn uncoerced(&self) -> Option<Value> {
         match &self.modifier {
             Some(modifier) if !(modifier.local_newer && self.local.is_some()) => {
                 Some(modifier.animated.clone())
@@ -140,6 +154,7 @@ impl Entry {
             .chain(self.style)
             .chain(self.built_in_style)
             .chain(self.modifier.map(|modifier| modifier.animated))
+            .chain(self.coerced)
     }
 
     /// Every object-valued value the entry holds, for the theme walk (WinUI
@@ -162,6 +177,9 @@ impl Entry {
         }
         if let Some(modifier) = &self.modifier {
             push(&modifier.animated);
+        }
+        if let Some(value) = &self.coerced {
+            push(value);
         }
         out
     }
@@ -751,6 +769,39 @@ impl DependencyObject {
             modifier
         });
         Ok(())
+    }
+
+    /// Sets (`Some`) or removes (`None`) the coerced value of `property`: while set it is the
+    /// effective value over the animated and base levels, which keep the values written to
+    /// them. The change callouts fire when the effective value changes. Used by `IsEnabled`
+    /// coercion (`CUIElement::SetCoercedIsEnabled` + `NotifyPropertyChanged`,
+    /// uielement.cpp:6169-6243).
+    pub fn set_coerced_value(
+        &self,
+        property: PropertyIndex,
+        value: Option<Value>,
+    ) -> Result<(), PropertyError> {
+        let info = self.resolve(property)?;
+        if let Some(value) = &value {
+            validate_for_set(property, value, &info)?;
+        }
+        if value.is_none() && !self.with_existing(property, |entry| entry.coerced.is_some()).unwrap_or(false) {
+            return Ok(());
+        }
+        self.update(property, |entry| std::mem::replace(&mut entry.coerced, value));
+        Ok(())
+    }
+
+    /// The effective value of `property` ignoring its coerced value (WinUI `GetIsEnabled`, the
+    /// app's value under `IsEnabled` coercion).
+    pub fn get_uncoerced_value(&self, property: PropertyIndex) -> Value {
+        let Ok(info) = self.resolve(property) else {
+            return Value::Null;
+        };
+        match self.with_existing(property, Entry::uncoerced).flatten() {
+            Some(value) => value,
+            None => self.inherited_or_default(property, &info),
+        }
     }
 
     /// Whether an animation modifier is active on `property`.

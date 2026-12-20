@@ -34,9 +34,10 @@
 //! object is an `ICommand` when its class carries an [`ICommandFns`] table (the
 //! `overrides`-slot precedent of `ButtonBaseOverrides`). `XamlUICommand`'s label/accelerator/
 //! access-key/description bindings (`CommandingHelpers`) arrive with `XamlUICommand`.
-//! `SuppressIsEnabled` folds into the button's effective enabled state (input, visual states,
-//! peers' Invoke); WinUI's tree-wide `IsEnabled` coercion (`CUIElement::CoerceIsEnabled`) is not
-//! ported, so `Control.IsEnabled` keeps the app's value (`tracking/deviations/08-02-button-is-enabled-coercion.md`).
+//! `SuppressIsEnabled` feeds the tree-wide `IsEnabled` coercion (`CUIElement::CoerceIsEnabled`,
+//! `ui_element::coerce_is_enabled`, plan 08-26): `IsEnabled` reads false while the command
+//! cannot execute or a parent control is disabled, and input, visual states and the peers'
+//! Invoke read that coerced value.
 //!
 //! `Button` (Button_Partial.cpp): `OnClick` (:67-91) raises `InvokePatternOnInvoked` for listening
 //! clients, then `ButtonBase::OnClick`, then `OpenAssociatedFlyout` (:136-155, `Flyout.ShowAt(this)`);
@@ -154,8 +155,6 @@ pub(crate) struct ButtonBaseData {
     /// `m_bKeyboardNavigationAcceptsReturn` (`SetAcceptsReturn`): true for ButtonBase, false for
     /// CheckBox and RadioButton.
     accepts_return: bool,
-    /// `CControl::m_fSuppressIsEnabled`, set by `UpdateCanExecute`.
-    suppress_is_enabled: bool,
     /// `m_epCanExecuteChangedHandler`: the command, its handler token and the registry key.
     can_execute_changed: Option<(Weak<DependencyObject>, HandlerToken, usize)>,
     /// A subclass's own state (RepeatButton's timer, ToggleSwitch-free; HyperlinkButton's URI).
@@ -177,7 +176,6 @@ pub(crate) fn init_button_data(button: &DependencyObject, accepts_return: bool, 
             is_pointer_captured: false,
             should_perform_actions: false,
             accepts_return,
-            suppress_is_enabled: false,
             can_execute_changed: None,
             sub,
         }));
@@ -257,10 +255,10 @@ pub(crate) fn is_hover(button: &DependencyObject) -> bool {
     click_mode(button) == CLICK_MODE_HOVER
 }
 
-/// The button's effective enabled state: `IsEnabled`, unless `UpdateCanExecute` suppressed it.
+/// The button's coerced `IsEnabled` (`CUIElement::IsEnabled()`): false under a disabled parent
+/// or while `UpdateCanExecute` suppresses it (`ui_element::coerce_is_enabled`).
 pub(crate) fn is_enabled(button: &DependencyObject) -> bool {
     !matches!(button.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(false))
-        && !with_data(button, |data| data.suppress_is_enabled).unwrap_or(false)
 }
 
 pub(crate) fn button_base_property_changed(object: &DependencyObject, change: &PropertyChange) {
@@ -406,20 +404,13 @@ extern "C" fn on_can_execute_changed(ctx: *mut c_void, _sender: &DependencyObjec
 }
 
 /// `UpdateCanExecute` (ButtonBase_Partial.cpp:311-337): a present command that cannot execute
-/// suppresses the button's enabled state. The `CanExecute` call runs with no borrow held.
+/// suppresses the button's `IsEnabled` (`CControl::SuppressIsEnabled`); the coerced change runs
+/// `OnIsEnabledChanged` (state flags, visual state) through the property callouts. The
+/// `CanExecute` call runs with no borrow held.
 fn update_can_execute(button: &Strong<DependencyObject>) {
     let parameter = button.get_value(PropertyIndex(PROP_BUTTONBASE_COMMANDPARAMETER));
     let can_execute = command_of(button).and_then(|command| ICommand::can_execute(&command, &parameter)).unwrap_or(true);
-    let changed = with_data(button, |data| std::mem::replace(&mut data.suppress_is_enabled, !can_execute) == can_execute)
-        .unwrap_or(false);
-    if changed {
-        // The coerced `IsEnabled` change: `ButtonBase::OnIsEnabledChanged` clears the state flags.
-        if !can_execute {
-            set_flag(button, PROP_BUTTONBASE_ISPRESSED, false);
-            set_flag(button, PROP_BUTTONBASE_ISPOINTEROVER, false);
-        }
-        update_visual_state(button, true);
-    }
+    crate::control::suppress_is_enabled(button, !can_execute);
 }
 
 /// `ExecuteCommand` (ButtonBase_Partial.cpp:345-371).
