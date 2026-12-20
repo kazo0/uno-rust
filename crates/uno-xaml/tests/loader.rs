@@ -6,12 +6,13 @@ use std::ffi::c_void;
 use uno_element::{
     Border, Grid, IconElement, ItemCollection, ItemsControl, Panel, TextBlock, UIElementCollection,
 };
+use uno_element::buttons::HyperlinkButton;
 use uno_element::grid_definitions::RowDefinitionCollection;
 use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS,
+    PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS,
     PROP_SYMBOLICON_SYMBOL, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
     TYPE_TEXTBLOCK,
 };
@@ -229,4 +230,44 @@ fn animated_icon_with_fallback_icon_source_loads_its_symbol_icon() {
         Value::Enum(57611),
         "Symbol.Accept"
     );
+}
+
+/// `Icon="Add"` on an `IconElement`-typed property builds a `SymbolIcon` (`CIconElement::Create`,
+/// icon.cpp:21-36), as WinUI's XAML parser does for `<AppBarButton Icon="Add"/>`.
+#[test]
+fn icon_attribute_builds_symbol_icon() {
+    let root = XamlReader::load(&format!(r#"<AppBarButton xmlns="{PRESENTATION}" Icon="Add" Label="Add"/>"#), None)
+        .expect("loads");
+    let Value::Object(icon) = root.get_value(PropertyIndex(PROP_APPBARBUTTON_ICON)) else {
+        panic!("Icon is an object");
+    };
+    assert_eq!(icon.type_index(), TypeIndex(TYPE_SYMBOLICON));
+    assert_eq!(icon.get_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL)), Value::Enum(57609), "Symbol.Add");
+}
+
+#[test]
+fn invalid_symbol_name_is_a_load_error() {
+    let error = load_error("<AppBarButton NS\n  Icon=\"NotASymbol\"/>");
+    assert_eq!(error.position().line, 2, "{error}");
+    assert!(error.message().contains("NotASymbol"), "{error}");
+}
+
+/// `NavigateUri="https://..."` converts to a `Windows.Foundation.Uri`; a relative or malformed
+/// string is a positioned load error (no base URI to resolve against).
+#[test]
+fn uri_attribute_converts() {
+    let root = XamlReader::load(
+        &format!(r#"<HyperlinkButton xmlns="{PRESENTATION}" NavigateUri="https://platform.uno/" Content="Uno"/>"#),
+        None,
+    )
+    .expect("loads");
+    let uri = HyperlinkButton::navigate_uri(&root).expect("NavigateUri set");
+    assert_eq!((uri.scheme(), uri.host()), ("https", "platform.uno"));
+    assert_eq!(uri.to_string(), "https://platform.uno/");
+
+    for bad in ["not a uri", "relative/path"] {
+        let error = load_error(&format!("<HyperlinkButton NS\n  NavigateUri=\"{bad}\"/>"));
+        assert_eq!(error.position().line, 2, "{error}");
+        assert!(error.message().contains(bad), "{error}");
+    }
 }
