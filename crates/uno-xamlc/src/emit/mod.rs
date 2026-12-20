@@ -1,6 +1,7 @@
 //! Class, Name, FieldModifier, Key, Uid and dictionary entry Shared are supported.
 //! The Type and Null markup extensions are supported. Load/DeferLoadStrategy belong
 //! to 09-11 and Phase to 09-13. Until then report unsupported directives at their source.
+mod events;
 mod ident;
 mod markup;
 mod object;
@@ -126,7 +127,9 @@ pub fn modules(
             if dictionary || root.ty == Some(TypeIndex(uno_meta::tables::TYPE_APPLICATION)) {
                 page::non_visual(root, &schema, &name, &class, &setup, file)?
             } else {
-                page::emit(root, &schema, &name, &class, &setup, file)?
+                let methods =
+                    crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?;
+                page::emit(root, &schema, &name, &class, &setup, file, &methods)?
             }
         };
         if files
@@ -161,6 +164,13 @@ pub fn modules(
         .any(|code| code.contains("helpers::resources::"))
     {
         helpers.push_str(resources::HELPERS);
+    }
+    if files
+        .values()
+        .any(|code| code.contains("helpers::events::"))
+    {
+        helpers.push_str(events::HELPERS);
+        index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
     }
     if needs_uid {
         helpers.push_str(include_str!("uid.rs.in"));

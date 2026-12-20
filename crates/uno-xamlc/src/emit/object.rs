@@ -76,6 +76,8 @@ pub struct Graph<'a> {
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
+    pub(super) component: Option<(&'a str, &'a crate::code_behind::Methods)>,
+    pub(super) connect: String,
     pub fields: String,
     pub init: String,
     pub body: String,
@@ -221,6 +223,9 @@ impl<'a> Graph<'a> {
         members.sort_by_key(|member| !resources::first(member));
         for member in members {
             let Some(prop) = member.prop else {
+                if !member.implicit && self.event(ty, member, schema, var)? {
+                    continue;
+                }
                 if member.implicit && type_registry::is_collection_type(ty) {
                     for v in &member.values {
                         let item = match v {

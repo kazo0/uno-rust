@@ -81,6 +81,7 @@ pub fn emit(
     class: &str,
     setup: &str,
     file: &str,
+    methods: &crate::code_behind::Methods,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
@@ -88,10 +89,12 @@ pub fn emit(
         _ => return Err(schema.error(root.pos, "expected a Page or UserControl")),
     };
     let mut graph = Graph::new(file);
+    graph.component = Some((class, methods));
     if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
         graph.stamp(root, "page");
     }
     graph.populate(root, schema, "page")?;
+    let (connect, attach) = super::events::connection(&graph);
     let Graph {
         fields, init, body, ..
     } = graph;
@@ -109,14 +112,14 @@ impl {class} {{
     pub fn initialize_component(&mut self) {{
         let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
 {body}    }}
-}}
+{connect}}}
 
 fn init(page: &Strong<DependencyObject>) {{
     let mut component = {class} {{
         page: page.downgrade(),
 {init}    }};
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
+{attach}
 }}
 
 static OVERRIDES: PageOverrides = PageOverrides {{
@@ -146,7 +149,7 @@ pub fn register() -> TypeIndex {{
 }}
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
-        helper_import = if !body.contains("helpers::") {
+        helper_import = if !body.contains("helpers::") && connect.is_empty() {
             ""
         } else {
             "use super::helpers;\n"
