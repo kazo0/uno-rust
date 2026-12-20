@@ -4,7 +4,7 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/MePullParser.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/Parser/MeScanner.cpp
-//!   winui@14364e6c src/dxaml/xcp/components/markup/MarkupExtension.cpp
+//!   winui@14364e6c src/dxaml/xcp/core/Parser/XamlNativeRuntime.cpp
 //!   winui@14364e6c src/dxaml/xcp/components/resources/ResourceResolver.cpp
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlStringParser.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlObjectBuilder.cs

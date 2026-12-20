@@ -2,8 +2,8 @@
 //! (BIND-02).
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathListener.cpp
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPathListener.h
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPath.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/PropertyPath.h
 //!
 //! The listener walks the steps with [`crate::property_path_step::evaluate_path`], holding one
 //! subscription per reached step. Any notification (property, attached property or collection)
