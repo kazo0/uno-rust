@@ -43,7 +43,7 @@ use uno_meta::tables::{
     PROP_UIELEMENT_RENDERTRANSFORM,
     PROP_UIELEMENT_RENDERTRANSFORMORIGIN, PROP_UIELEMENT_USELAYOUTROUNDING,
     PROP_UIELEMENT_VISIBILITY, PROP_VARIABLESIZEDWRAPGRID_COLUMNSPAN,
-    PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_BORDER, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
+    PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
     TYPE_UIELEMENT,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
@@ -1326,13 +1326,9 @@ fn clip_key(geometry: &DependencyObject) -> ClipKey {
     }
 }
 
-/// `BorderVisual._childClipCausedByCornerRadius`: a rounded `Border` clips its children to its
+/// `BorderVisual._childClipCausedByCornerRadius`: a rounded Border or Panel clips its children to its
 /// inner rounded rect (`apply_element_children_clip` sets the visual's children-only clip).
 fn apply_element_children_clip(element: &DependencyObject, visual: &Visual) {
-    if !is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index()) {
-        clear_children_clip(element, visual);
-        return;
-    }
     let Some(spec) = crate::border::children_corner_clip(element) else {
         clear_children_clip(element, visual);
         return;
