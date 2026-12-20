@@ -17,13 +17,8 @@
 # See tracking/deviations/06-11-sc2-scope-override.md (owner override of ROADMAP SC2; supersedes
 # the `unscheduled` class of tracking/deviations/06-09-unknowns-baseline-scope.md).
 
-Type AcrylicBrush  # deferred-v2 REND-04 acrylic/backdrop brushes
-Property FallbackColor  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
-Property TintColor  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
-Property TintOpacity  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
 Property VerticalAlignment  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
 Property Height  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
-Property TintLuminosityOpacity  # deferred-v2 REND-04 acrylic/backdrop brushes (member of AcrylicBrush)
 Property Margin  # deferred-v2 no ROADMAP phase owns WinUI ScrollView/ScrollPresenter (07-06 ports ScrollViewer without ScrollPresenter) (member of primitives:ScrollPresenter)
 Property IsHitTestVisible  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)
 Property ReplacementColor  # deferred-v2 CTRL-05 DatePicker/TimePicker flyouts (member of primitives:MonochromaticOverlayPresenter)

@@ -49,6 +49,41 @@ pub enum GeometryFillRule {
     EvenOdd,
 }
 
+/// Blend modes for the effect seam: `EffectNode` graphs (BlendEffect, CompositeEffect, the acrylic
+/// material), realized by `DrawingFactory::create_effect_filter`. Not for colour filters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BlendMode {
+    #[default]
+    SrcOver,
+    Src,
+    Plus,
+    Multiply,
+    DstIn,
+    DstOut,
+    SrcIn,
+    // Remaining Porter-Duff modes.
+    DstOver,
+    SrcOut,
+    SrcATop,
+    DstATop,
+    Xor,
+    // Separable / non-separable blend modes.
+    Screen,
+    Darken,
+    Lighten,
+    ColorBurn,
+    ColorDodge,
+    Overlay,
+    SoftLight,
+    HardLight,
+    Difference,
+    Exclusion,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+}
+
 /// Boolean combination modes for `Geometry::combine`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GeometryCombineMode {

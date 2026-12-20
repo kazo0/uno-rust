@@ -159,4 +159,8 @@ pub trait DrawingSession: Any {
         dst: RectF,
         center_hollow: bool,
     );
+
+    /// Applies `filter` to the current surface content as an effect-brush backdrop, modulated by
+    /// `opacity` (Uno `DrawEffectBackdrop`: a backdrop save layer restored at once).
+    fn draw_effect_backdrop(&mut self, filter: &dyn EffectFilter, opacity: f32);
 }

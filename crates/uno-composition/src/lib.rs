@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod acrylic_material_brush;
 pub mod composition_brush;
 pub mod composition_clip;
 pub mod composition_color_brush;
@@ -26,6 +27,7 @@ pub mod sprite_visual;
 pub mod visual;
 pub mod visual_collection;
 
+pub use acrylic_material_brush::{AcrylicMaterial, AcrylicMaterialBrush};
 pub use composition_brush::{CompositionBrush, CompositionNineGridBrush};
 pub use composition_clip::{
     CompositionClip, CompositionGeometricClip, InsetClip, RectangleClip,

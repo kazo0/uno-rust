@@ -12,7 +12,7 @@ use std::cell::Cell;
 use uno_base::Strong;
 use uno_composition::Compositor;
 use uno_element::{
-    Border, Canvas, GradientBrush, GradientStop, GradientStopCollection, Grid, LinearGradientBrush,
+    AcrylicBrush, Border, Canvas, GradientBrush, GradientStop, GradientStopCollection, Grid, LinearGradientBrush,
     Panel, RadialGradientBrush, RotateTransform, StackPanel, TranslateTransform, UIElement,
     UIElementCollection, XamlCompositionBrushBase, composition_target,
 };
@@ -742,4 +742,88 @@ fn when_transform_shared_by_brushes_then_discarded_brushes_collected() {
     TranslateTransform::set_x(&transform, 0.5).expect("X");
     let after = render(&root, &factory, 4, 100, 100);
     assert_rgba(pixel(&after, 100, 30, 5), [255, 0, 0, 255], 5, "red after the transform moved");
+}
+
+// --- AcrylicBrush (CTRL-03, plan 08-25) ------------------------------------------------------
+
+fn acrylic(tint: u32, tint_opacity: f64) -> Strong<DependencyObject> {
+    let brush = AcrylicBrush::create();
+    AcrylicBrush::set_tint_color(&brush, color(tint)).expect("TintColor");
+    AcrylicBrush::set_tint_opacity(&brush, tint_opacity).expect("TintOpacity");
+    brush
+}
+
+/// A Canvas of `width` x `height` with `backdrop` Borders (`left`, width, argb) behind an
+/// acrylic Border covering the whole canvas.
+fn acrylic_scene(
+    width: f64,
+    height: f64,
+    backdrop: &[(f64, f64, u32)],
+    brush: &Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let canvas = Canvas::create();
+    support::set_f64(&canvas, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&canvas, PROP_FRAMEWORKELEMENT_HEIGHT, height);
+    for &(left, w, argb) in backdrop {
+        let border = sized_border(w, height);
+        support::set_f64(&border, PROP_CANVAS_LEFT, left);
+        set_background(&border, &solid(argb));
+        append_child(&canvas, &border);
+    }
+    let top = sized_border(width, height);
+    set_background(&top, brush);
+    append_child(&canvas, &top);
+    canvas
+}
+
+/// Tracer: an AcrylicBrush loads as a real type and paints Uno's acrylic material headlessly —
+/// the blurred backdrop (red and blue mix across their edge), tinted (not the bare backdrop),
+/// opaque over an opaque backdrop (not transparent), with the noise grain making a backdrop of
+/// one colour non-uniform (not a flat colour).
+#[test]
+fn acrylic_brush_loads_and_paints_tinted_noise() {
+    let loaded = uno_element::activation::activate("Microsoft.UI.Xaml.Media.AcrylicBrush")
+        .expect("AcrylicBrush is an activatable model type");
+    assert!(XamlCompositionBrushBase::is_xaml_composition_brush(&loaded));
+
+    // Two colours side by side: the blur mixes them across the edge.
+    let brush = acrylic(0xFFFF_FFFF, 0.5);
+    let scene = acrylic_scene(
+        120.0,
+        40.0,
+        &[(0.0, 60.0, RED), (60.0, 60.0, BLUE)],
+        &brush,
+    );
+    let pixels = render_root(&scene, 120.0, 40.0, 1.0);
+    let edge = pixel(&pixels, 120, 60, 20);
+    assert_eq!(edge[3], 255, "acrylic over an opaque backdrop is opaque: {edge:?}");
+    assert!(
+        edge[0] > 40 && edge[2] > 40,
+        "the blurred backdrop mixes red and blue at their edge: {edge:?}"
+    );
+    let left = pixel(&pixels, 120, 5, 20);
+    assert!(left[0] > left[2], "the left side keeps the red backdrop's hue: {left:?}");
+    assert_ne!(left, [255, 0, 0, 255], "the backdrop is tinted, not shown bare");
+
+    // One colour behind: without noise the result would be one flat colour.
+    let brush = acrylic(0xFF20_2020, 0.5);
+    let scene = acrylic_scene(64.0, 64.0, &[(0.0, 64.0, 0xFF80_8080)], &brush);
+    let pixels = render_root(&scene, 64.0, 64.0, 1.0);
+    let mut distinct = std::collections::BTreeSet::new();
+    for y in 16..48 {
+        for x in 16..48 {
+            let p = pixel(&pixels, 64, x, y);
+            assert_eq!(p[3], 255, "opaque at ({x},{y})");
+            distinct.insert(p);
+        }
+    }
+    assert!(
+        distinct.len() > 1,
+        "the noise grain makes a uniform backdrop non-uniform"
+    );
+    let center = pixel(&pixels, 64, 32, 32);
+    assert!(
+        center[..3].iter().all(|&c| (i32::from(c) - 0x80).abs() > 4),
+        "the dark tint changes the grey backdrop: {center:?}"
+    );
 }

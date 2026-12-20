@@ -7753,6 +7753,60 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.AnimatedIcon is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/AnimatedIcon/AnimatedIcon.idl:15, transcribed from that block (D-09): a parameterless or owner constructor sets `activatable`, `{ get; }` sets `read_only`, a field-style member is a get/set property, a static `XProperty` field sets `dp_handle_public` on X, and static Get/Set pairs become an attached property. `Source` (and the [contentproperty(\"Source\")] at AnimatedIcon.idl:14) is omitted: its type IAnimatedVisualSource2 is a Lottie interface (REND-05, v2) not in the model. Quick task 261219-oaa (static AnimatedIcon v1 API)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Media.AcrylicBrush",
+      "op": "add_type",
+      "value": {
+        "name": "Microsoft.UI.Xaml.Media.AcrylicBrush",
+        "kind": "class",
+        "base": "Microsoft.UI.Xaml.Media.XamlCompositionBrushBase",
+        "flags": [
+          "activatable"
+        ],
+        "properties": [
+          {
+            "name": "TintColor",
+            "value_type": "Windows.UI.Color",
+            "default": "204,255,255,255",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TintOpacity",
+            "value_type": "f64",
+            "default": "1",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TintTransitionDuration",
+            "value_type": "Windows.Foundation.TimeSpan",
+            "default": "5000000",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "AlwaysUseFallback",
+            "value_type": "bool",
+            "flags": [
+              "dp_handle_public"
+            ]
+          },
+          {
+            "name": "TintLuminosityOpacity",
+            "value_type": "f64",
+            "default": "null",
+            "flags": [
+              "dp_handle_public"
+            ]
+          }
+        ]
+      },
+      "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Media.AcrylicBrush is a public unsealed runtimeclass at winui@14364e6c src/controls/dev/Materials/Acrylic/AcrylicBrush.idl:9, transcribed from that block (D-09): the parameterless constructor sets `activatable` and each static `XProperty` sets `dp_handle_public` on X. Defaults are the IDL's MUX_DEFAULT_VALUEs (AcrylicBrush.h:42-44: TintColor {A=204,R=G=B=255}, TintOpacity 1.0, TintTransitionDuration 500 ms as 100 ns ticks); TintLuminosityOpacity is IReference<Double> modelled as f64 with a null default (the IsChecked convention). Owner decision 2026-12-20 moves AcrylicBrush from REND-04 v2 into milestone 1 (plan 08-25, tracking/deviations/08-25-acrylic-in-scope.md); DesktopAcrylicBackdrop stays v2."
     }
   ]
 }

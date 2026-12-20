@@ -5,12 +5,14 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/EffectNode.cs
 //!
 //! The node set covers the effects this phase's scope needs (colour matrix, blur, modulate,
-//! luminance-to-alpha, transform, and the four pre-m88 SkSL effects Uno still carries). Texture
-//! inputs, blend/composite/alpha-mask/arithmetic/lighting/noise nodes arrive with the composition
-//! brush plans; every node declared here is handled by the Skia fuser.
+//! luminance-to-alpha, transform, blend (the acrylic material's luminosity/colour blends) and the
+//! four pre-m88 SkSL effects Uno still carries). Texture inputs, composite/alpha-mask/arithmetic/
+//! lighting/noise nodes arrive with the composition brush plans; every node declared here is
+//! handled by the Skia fuser.
 
 use std::any::Any;
 
+use crate::drawing_enums::BlendMode;
 use crate::drawing_session::{Color, Matrix3x2};
 
 /// Opaque, backend-owned handle to a realized effect graph.
@@ -67,6 +69,13 @@ pub enum EffectNode {
     Transform2D {
         source: Box<EffectNode>,
         matrix: Matrix3x2,
+    },
+    /// Two inputs combined with a blend `mode` (D2D `BlendEffect`). The acrylic luminosity/colour
+    /// non-separable blends are this node.
+    Blend {
+        background: Box<EffectNode>,
+        foreground: Box<EffectNode>,
+        mode: BlendMode,
     },
     /// D2D `CrossFadeEffect` — linear blend of two sources by `weight` (0 = A, 1 = B).
     CrossFade {

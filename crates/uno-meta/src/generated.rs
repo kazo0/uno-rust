@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x7da6dfe71b830465;
+pub const API_FINGERPRINT: u64 = 0x159b9c9f8fb80e50;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -6629,6 +6629,12 @@ pub const TYPE_ANIMATEDICON: u32 = 1120;
 pub const PROP_ANIMATEDICON_FALLBACKICONSOURCE: u32 = 5401;
 pub const PROP_ANIMATEDICON_MIRROREDWHENRIGHTTOLEFT: u32 = 5402;
 pub const PROP_ANIMATEDICON_STATE: u32 = 5403;
+pub const TYPE_ACRYLICBRUSH: u32 = 1121;
+pub const PROP_ACRYLICBRUSH_ALWAYSUSEFALLBACK: u32 = 5404;
+pub const PROP_ACRYLICBRUSH_TINTCOLOR: u32 = 5405;
+pub const PROP_ACRYLICBRUSH_TINTLUMINOSITYOPACITY: u32 = 5406;
+pub const PROP_ACRYLICBRUSH_TINTOPACITY: u32 = 5407;
+pub const PROP_ACRYLICBRUSH_TINTTRANSITIONDURATION: u32 = 5408;
 
 pub static TYPES: &[TypeInfo] = &[
     TypeInfo {
@@ -30221,6 +30227,28 @@ pub static TYPES: &[TypeInfo] = &[
         fields: &[
         ],
     },
+    TypeInfo {
+        id: 1121,
+        name: "Microsoft.UI.Xaml.Media.AcrylicBrush",
+        base: 852,
+        kind: TypeKind::Class,
+        flags: 8,
+        properties: &[
+            PropInfo { id: 5404, name: "AlwaysUseFallback", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5405, name: "TintColor", value_kind: 10, value_type: 942, flags: 8, target_type: 0, default: DefaultValue::Struct(&[204.0, 255.0, 255.0, 255.0]) },
+            PropInfo { id: 5406, name: "TintLuminosityOpacity", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Null },
+            PropInfo { id: 5407, name: "TintOpacity", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(1.0) },
+            PropInfo { id: 5408, name: "TintTransitionDuration", value_kind: 10, value_type: 936, flags: 8, target_type: 0, default: DefaultValue::Struct(&[5000000.0]) },
+        ],
+        events: &[
+        ],
+        methods: &[],
+        overridables: &[],
+        enum_values: &[
+        ],
+        fields: &[
+        ],
+    },
 ];
 
 pub static TYPES_BY_NAME: &[(&str, u32)] = &[
@@ -31047,6 +31075,7 @@ pub static TYPES_BY_NAME: &[(&str, u32)] = &[
     ("Microsoft.UI.Xaml.Markup.XamlReader", 673),
     ("Microsoft.UI.Xaml.Markup.XmlnsDefinition", 674),
     ("Microsoft.UI.Xaml.MarkupExtensionBase", 978),
+    ("Microsoft.UI.Xaml.Media.AcrylicBrush", 1121),
     ("Microsoft.UI.Xaml.Media.AlignmentX", 675),
     ("Microsoft.UI.Xaml.Media.AlignmentY", 676),
     ("Microsoft.UI.Xaml.Media.Animation.AddDeleteThemeTransition", 677),
@@ -34127,6 +34156,11 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5401, 1120),
     (5402, 1120),
     (5403, 1120),
+    (5404, 1121),
+    (5405, 1121),
+    (5406, 1121),
+    (5407, 1121),
+    (5408, 1121),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns

@@ -273,6 +273,7 @@ pub static VTABLES: &[&ClassVTable] = &[
     TemplateBinding::class_vtable(),            // 977
     crate::element_stub::ElementStub::class_vtable(), // 990 TYPE_ELEMENTSTUB
     crate::radio_menu_flyout_item::RadioMenuFlyoutItem::class_vtable(), // 1105 TYPE_RADIOMENUFLYOUTITEM
+    crate::acrylic_brush::AcrylicBrush::class_vtable(), // 1121 TYPE_ACRYLICBRUSH
 ];
 
 fn search_vtables(

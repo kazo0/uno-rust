@@ -180,6 +180,34 @@ impl DrawingSession for SkiaDrawingSession {
         };
     }
 
+    fn draw_effect_backdrop(&mut self, filter: &dyn EffectFilter, opacity: f32) {
+        let Some(filter) = filter.as_any().downcast_ref::<SkiaEffectFilter>() else {
+            return;
+        };
+        // Uno: `SKCanvasSaveLayerRec { Backdrop = filter }` with a white paint carrying the opacity
+        // when it is below 1, then an immediate restore.
+        let paint = if opacity < 1.0 {
+            match layer_alpha_paint(&self.lib, opacity) {
+                Ok(paint) => Some(paint),
+                Err(_) => return,
+            }
+        } else {
+            None
+        };
+        let rec = sys::sk_canvas_savelayerrec_t {
+            fBounds: null_mut(),
+            fPaint: paint.as_ref().map_or(null_mut(), |paint| paint.raw()),
+            fBackdrop: filter.raw(),
+            fFlags: 0,
+        };
+        // SAFETY: canvas, filter and the optional paint are live for the call; Skia refs the
+        // backdrop filter while the layer exists and the restore ends it before they drop.
+        unsafe {
+            self.sk().sk_canvas_save_layer_rec(self.canvas, &rec);
+            self.sk().sk_canvas_restore(self.canvas);
+        }
+    }
+
     fn save_layer_mask(&mut self) {
         let Ok(paint) = mask_layer_paint(&self.lib) else {
             return;

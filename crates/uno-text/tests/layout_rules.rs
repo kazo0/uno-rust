@@ -113,6 +113,7 @@ impl DrawingSession for RecordingSession {
     fn save_layer_color_filter(&mut self, _filter: &dyn ColorFilter) {}
     fn save_layer_effect(&mut self, _filter: &dyn EffectFilter) {}
     fn save_layer_mask(&mut self) {}
+    fn draw_effect_backdrop(&mut self, _filter: &dyn EffectFilter, _opacity: f32) {}
     fn clip_rect(&mut self, _rect: &RectF, _operation: ClipOp) {}
     fn clip_round_rect(&mut self, _round_rect: &RoundRect, _operation: ClipOp) {}
     fn clip_path(&mut self, _geometry: &dyn Geometry, _operation: ClipOp) {}

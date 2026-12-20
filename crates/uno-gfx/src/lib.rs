@@ -36,7 +36,8 @@ pub use color_filter::ColorFilter;
 pub use command_recorder::CommandRecorder;
 pub use effect_filter::{EffectFilter, EffectNode};
 pub use drawing_enums::{
-    ClipOp, GeometryCombineMode, GeometryFillRule, GradientTileMode, StrokeCap, StrokeJoin,
+    BlendMode, ClipOp, GeometryCombineMode, GeometryFillRule, GradientTileMode, StrokeCap,
+    StrokeJoin,
 };
 pub use drawing_factory::DrawingFactory;
 pub use drawing_session::{
