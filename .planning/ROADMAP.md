@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 39/51 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10)
+**Plans**: 39/58 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-58 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs)
 **UI hint**: yes
 
 Plans:
@@ -538,7 +538,7 @@ Plans:
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 08-21: Catalog accessibility pass, CI and Phase 8 tracker gate (A11Y-02, CTRL-02, CTRL-03; ROADMAP 08-10c; Desktop leg of TOOL-03, which closes in Phase 10)
 
-**Gap closure** *(from 08-VERIFICATION.md; gap waves GW1..GW9, each blocked on the previous)*
+**Gap closure** *(from 08-VERIFICATION.md and the golden hand-offs; gap waves GW1..GW10, each blocked on the previous)*
 
 GW1:
 - [x] 08-22: Fluent default text 14px (TextFormatting::CreateDefault) and template-scope StaticResource (G1; CTRL-02, A11Y-02)
@@ -576,6 +576,11 @@ GW5:
 GW6:
 - [ ] 08-44: Given_ThemeResource XAML rows and stale Phase 4 ResourceDictionary rows (G4; A11Y-02)
 - [ ] 08-45: Lists chrome, GridView wrapping and goldens (G2; CTRL-02)
+- [ ] 08-52: ValueBuffer repackaging (Double->GridLength, Color->Brush) and KeySpline converter (hand-off B; CTRL-02)
+- [ ] 08-53: TextBlock default foreground re-bake; text-scale fallback runs and small labels (hand-off C; CTRL-02, A11Y-02)
+- [ ] 08-54: ScrollContentPresenter hit test in bounds; initial focus on activation (hand-off E; CTRL-02, A11Y-02)
+- [ ] 08-55: CornerRadiusFilterConverter port and Fluent template corners (hand-off E; CTRL-02, CTRL-03)
+- [ ] 08-56: Expander initial expanded state/chevron; Ellipse edge compositing (hand-off E; CTRL-02)
 
 GW7:
 - [ ] 08-46: Stale Phase 6 XamlReader Given_ElementTheme rows, first 20 of 38 (G4; A11Y-02)
@@ -584,9 +589,13 @@ GW7:
 
 GW8:
 - [ ] 08-50: Remaining 18 stale Phase 6 Given_ElementTheme rows (G4; A11Y-02)
+- [ ] 08-57: Oracle alignment (pinned accent, settled storyboards, injected-input states, AnimatedIcon fallback, allow-listed Uno divergences) and re-capture of 65 references (hand-off A, F; CTRL-02, CTRL-03, A11Y-02)
 
 GW9:
-- [ ] 08-49: CI closed-phase coverage, golden hand-offs and full Phase 8 gate (CTRL-02, CTRL-03, A11Y-02)
+- [ ] 08-58: Default accent palette, generic.xaml system resources, setter ThemeResource scope (hand-off D; CTRL-02, A11Y-02)
+
+GW10:
+- [ ] 08-49: CI closed-phase coverage, hand-off closure stamps, small leftovers and full Phase 8 gate (CTRL-02, CTRL-03, A11Y-02)
 
 ### Phase 9: XAML Compiler and Theme Trimming
 **Goal**: The same markup compiles to Rust as a second backend over the loader's IR, the compiled catalog is image-identical to the loader catalog, and the theme links by use.
