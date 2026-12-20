@@ -42,6 +42,7 @@ use uno_element::{
     VisualStateManager, activate, window_input,
 };
 use uno_element::repeater::{ItemsRepeater, StackLayout};
+use uno_element::layout_controls::SplitView;
 use uno_element::automation::uia_pattern_provider::{
     self, PATTERN_EXPAND_COLLAPSE, PATTERN_INVOKE, PATTERN_SELECTION, PATTERN_SELECTION_ITEM,
 };
@@ -195,6 +196,12 @@ fn nav_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     let close = Button::create();
     support::set_f64(&close, PROP_FRAMEWORKELEMENT_HEIGHT, 0.0);
     add("NavigationViewCloseButton", &close);
+    // `RootSplitView`: NavigationView drives its DisplayMode (`UpdateVisualStateForDisplayModeGroup`)
+    // and reads it back for the pane overlay state (`UpdatePaneOverlayGroup`).
+    let split_view = SplitView::create();
+    support::set_f64(&split_view, PROP_FRAMEWORKELEMENT_HEIGHT, 0.0);
+    split_view.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(false)).expect("IsTabStop");
+    add("RootSplitView", &split_view);
 
     let menu_host = ItemsRepeater::create();
     support::set_f64(&menu_host, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);

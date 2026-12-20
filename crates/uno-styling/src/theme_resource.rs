@@ -134,7 +134,11 @@ impl ThemeResourceRef {
         }
         self.own_write.set(true);
         let result = match resolved {
-            Some(value) => target.set_value_with_source(self.property, value, self.base_source),
+            Some(value) => target.set_value_with_source(
+                self.property,
+                value_for_property(self.property, value),
+                self.base_source,
+            ),
             None => target.clear_value_with_source(self.property, self.base_source),
         };
         self.own_write.set(false);
@@ -195,6 +199,31 @@ fn record_unresolved(
 
 /// The theme a lookup on `object` uses: its effective theme, or the application base theme
 /// when it has not been theme-walked yet (WinUI's `RequestedThemeForSubTree`).
+/// A resolved resource as the value `property` takes. A `Color` resource referenced by a
+/// `Brush`-typed property (the Fluent `NavigationViewExpandedPaneBackground` is a
+/// `StaticResource` alias of the `SolidBackgroundFillColorTransparent` Color) is applied as a
+/// `SolidColorBrush` of that color, as WinUI's and Uno's value conversion do when a Color is
+/// assigned to a Brush property. Any other value is returned unchanged.
+fn value_for_property(property: PropertyIndex, value: Value) -> Value {
+    let Value::Struct(uno_props::StructValue::Color(color)) = &value else { return value };
+    let Some(info) = uno_meta::metadata_api::property_info(property) else { return value };
+    let brush_typed = info.value_kind() == uno_meta::tables::VALUE_KIND_OBJECT
+        && info.value_type() != 0
+        && uno_meta::metadata_api::is_assignable_from(
+            TypeIndex(uno_meta::tables::TYPE_BRUSH),
+            TypeIndex(info.value_type()),
+        );
+    if !brush_typed {
+        return value;
+    }
+    let brush = uno_props::SolidColorBrush::create();
+    let _ = brush.set_value(
+        PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+        Value::Struct(uno_props::StructValue::Color(*color)),
+    );
+    Value::Object(brush)
+}
+
 fn resolution_theme(object: &DependencyObject) -> Theme {
     match uno_props::theming::effective_theme(object) {
         Theme::None => framework_theming::effective_base_theme(),
@@ -238,7 +267,7 @@ pub fn set_theme_resource_with_scope(
     let resolved = resource_resolver::lookup_with_scope(object, scope, &key, theme, high_contrast);
     match &resolved {
         Some(value) => {
-            let _ = object.set_value_with_source(property, value.clone(), base_source);
+            let _ = object.set_value_with_source(property, value_for_property(property, value.clone()), base_source);
         }
         None => record_unresolved(object, Some(property), &key, theme),
     }
@@ -354,7 +383,7 @@ fn animated_theme_changed(
     match resource_resolver::lookup_with_scope(sender, scope.as_ref(), &key, new_theme, high_contrast)
     {
         Some(value) => {
-            let _ = sender.set_animated_value(property, value);
+            let _ = sender.set_animated_value(property, value_for_property(property, value));
         }
         // A key the new theme does not define clears the stale animated value, like a base
         // reference (`ThemeResourceRef::apply`); the binding stays for a later theme.
@@ -383,7 +412,7 @@ pub fn set_theme_resource_animated(
     let resolved = resource_resolver::lookup_with_scope(object, scope, &key, theme, high_contrast);
     match &resolved {
         Some(value) => {
-            let _ = object.set_animated_value(property, value.clone());
+            let _ = object.set_animated_value(property, value_for_property(property, value.clone()));
         }
         None => record_unresolved(object, Some(property), &key, theme),
     }

@@ -32,7 +32,7 @@
 //!
 //! Not ported in this core plan (08-16): the children flyout presentation in the top/compact
 //! modes, the automation peer, keyboard handling and the selection indicator composition
-//! animation.
+//! animation. 08-41 adds `GetSelectionIndicator`.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -850,6 +850,13 @@ impl NavigationViewItem {
     /// Creates an empty item with its `MenuItems` collection.
     pub fn create() -> Strong<DependencyObject> {
         create_navigation_view_item(TypeIndex(TYPE_NAVIGATIONVIEWITEM))
+    }
+
+    /// `GetSelectionIndicator` (:209-217): the presenter's `SelectionIndicator` template part
+    /// (`NavigationViewItemHelper::Init`), or `None` before the presenter has a template.
+    pub(crate) fn selection_indicator(item: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        let presenter = with_data(item, |data| data.parts.presenter.as_ref().and_then(Weak::upgrade)).flatten()?;
+        crate::control::Control::get_template_child(&presenter, "SelectionIndicator")
     }
 
     /// `Icon`.

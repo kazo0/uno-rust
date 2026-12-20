@@ -949,6 +949,7 @@ pub(crate) fn update_tab_content(tab_view: &Strong<DependencyObject>) {
             let content = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT));
             let template = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATE));
             let selector = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR));
+            release_logical_content(&tab_item, &content);
             let _ = ContentPresenter::set_content(&presenter, content);
             let _ = presenter.set_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE), template);
             let _ = presenter.set_value(
@@ -962,6 +963,24 @@ pub(crate) fn update_tab_content(tab_view: &Strong<DependencyObject>) {
             let _ = ContentPresenter::set_content_template_selector(&presenter, None);
         }
     }
+}
+
+/// The selected `TabViewItem`'s UIElement `Content` is presented by `TabContentPresenter`, not by
+/// the item: the TabViewItem template shows `Header` only, so the item is the content's logical
+/// parent and never its visual one. WinUI keeps the two apart (`CFrameworkElement`'s logical
+/// parent vs the ContentPresenter's visual child); the port's element tree has one parent link,
+/// held by the item since `Content` was set. The item gives that link up here so the presenter
+/// can parent the content, as it does in WinUI and in Uno (whose ContentPresenter "becomes the
+/// parent of the Content", TabView.cs:1083-1087).
+fn release_logical_content(tab_item: &Strong<DependencyObject>, content: &Value) {
+    let Value::Object(child) = content else { return };
+    if !child.parent().is_some_and(|parent| parent.ptr_eq(tab_item)) {
+        return;
+    }
+    if crate::live_tree::is_live(child) {
+        crate::live_tree::leave(child);
+    }
+    child.set_parent(None);
 }
 
 fn update_separators(tab_view: &Strong<DependencyObject>) {

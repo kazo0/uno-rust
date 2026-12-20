@@ -42,7 +42,7 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_UIELEMENT_POINTERENTERED,
+    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_UIELEMENT_POINTERENTERED,
     EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, PROP_CANVAS_ZINDEX, PROP_CONTENTPRESENTER_CONTENT,
     PROP_CONTENTPRESENTER_CONTENTTEMPLATE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED,
@@ -90,8 +90,30 @@ pub const CLOSE_OVERLAY_ON_POINTER_OVER: i64 = 1;
 /// `TabViewCloseButtonOverlayMode.Always`.
 pub const CLOSE_OVERLAY_ALWAYS: i64 = 2;
 
-/// `c_overlayCornerRadiusKey`'s Fluent value (`OverlayCornerRadius.TopLeft`, 4px).
-const OVERLAY_CORNER_RADIUS: f64 = 4.0;
+/// `c_overlayCornerRadiusKey` (TabViewItem.cpp:16).
+const OVERLAY_CORNER_RADIUS_KEY: &str = "OverlayCornerRadius";
+
+/// `ResourceAccessor::ResourceLookup(*this, c_overlayCornerRadiusKey)` (TabViewItem.cpp:102):
+/// the `OverlayCornerRadius` resource's top-left and top-right radii (8px in the Fluent
+/// resources), or zero corners when no theme defines it.
+fn overlay_corner_radius(item: &DependencyObject) -> (f64, f64) {
+    // `ElementTheme.Dark`.
+    const ELEMENT_THEME_DARK: i64 = 2;
+    let theme = if crate::framework_element::FrameworkElement::actual_theme(item) == ELEMENT_THEME_DARK {
+        uno_props::Theme::Dark
+    } else {
+        uno_props::Theme::Light
+    };
+    match uno_styling::resource_resolver::lookup(
+        item,
+        &uno_styling::ResourceKey::string(OVERLAY_CORNER_RADIUS_KEY),
+        theme,
+        false,
+    ) {
+        Some(Value::Struct(uno_props::StructValue::CornerRadius(radius))) => (radius.top_left, radius.top_right),
+        _ => (0.0, 0.0),
+    }
+}
 
 pub(crate) static TAB_VIEW_ITEM_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_TABVIEWITEM),
@@ -167,6 +189,8 @@ fn create_tab_view_item(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERRELEASED, on_pointer_released as RoutedEventHandlerFn),
+        // `SizeChanged({ this, &TabViewItem::OnSizeChanged })` (TabViewItem.cpp:36).
+        (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
     ] {
         add_handler_record(&item, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -300,15 +324,17 @@ fn update_tab_geometry(item: &DependencyObject) {
     if width <= 0.0 || height <= 0.0 || !width.is_finite() || !height.is_finite() {
         return;
     }
-    let r = OVERLAY_CORNER_RADIUS;
+    let (left, right) = overlay_corner_radius(item);
+    // Assumes 4px curving-out corners, which are hardcoded in the markup.
     let arc = 4.0;
     let data = format!(
-        "F1 M0,{height} a {arc},{arc} 0 0 0 {arc},-{arc} L {arc},{r} a {r},{r} 0 0 1 {r},-{r} l {mid},0 a {r},{r} 0 0 1 {r},{r} l 0,{down} a {arc},{arc} 0 0 0 {arc},{arc} Z",
+        "F1 M0,{height} a {arc},{arc} 0 0 0 {arc},-{arc} L {arc},{left} a {left},{left} 0 0 1 {left},-{left} l {mid},0 a {right},{right} 0 0 1 {right},{right} l 0,{down} a {arc},{arc} 0 0 0 {arc},{arc} Z",
         height = height,
         arc = arc,
-        r = r,
-        mid = width - (r + r),
-        down = height - (arc + r),
+        left = left,
+        right = right,
+        mid = width - (left + right),
+        down = height - (arc + right),
     );
     if let Ok(geometry) = PathGeometry::parse(&data) {
         let _ = TabViewItemTemplateSettings::set_tab_geometry(&settings, Value::Object(geometry));
@@ -429,6 +455,14 @@ extern "C" fn on_close_button_click(_ctx: *mut c_void, sender: &DependencyObject
     if let Some(tab_view) = parent_tab_view(&item).and_then(|tab_view| tab_view.upgrade()) {
         tab_view::request_close_tab(&tab_view, &item);
     }
+}
+
+/// `OnSizeChanged` (TabViewItem.cpp:132-138): the selected-tab background follows the item's
+/// size. WinUI posts `UpdateTabGeometry` through its dispatcher helper; the port runs it in the
+/// handler, after the new `ActualWidth`/`ActualHeight` are set, so the geometry is ready for the
+/// same frame.
+extern "C" fn on_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    update_tab_geometry(sender);
 }
 
 extern "C" fn on_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {

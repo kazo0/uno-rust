@@ -658,7 +658,7 @@ pub(crate) fn resolve_setters(
         };
         match target {
             Ok((object, property)) => {
-                let value = setter_value_for(property, Setter::value(&setter));
+                let value = setter_value_for(property, setter_binding_value(root, &setter));
                 let theme_key = uno_styling::theme_resource_key(&value);
                 resolved.push(ResolvedSetter {
                     target: object.downgrade(),
@@ -677,6 +677,31 @@ pub(crate) fn resolve_setters(
         }
     }
     resolved
+}
+
+/// `Setter.Value` as the setter applies it. WinUI backs `Setter.Value` with a dependency
+/// property, so a `{Binding}` value (`Value="{Binding RelativeSource={RelativeSource
+/// TemplatedParent}, Path=TemplateSettings.CompactPaneGridLength}"` in the Fluent SplitView
+/// `ClosedCompactLeft` state) is a binding on the setter itself and the state applies its
+/// evaluated value (Uno `Setter.ApplyValue` -> `RefreshBindingPath`). The binding attaches once
+/// to the setter's `Value` property, with the template's control as the setter's templated
+/// parent, and is re-read each time the state applies.
+fn setter_binding_value(root: &Strong<DependencyObject>, setter: &Strong<DependencyObject>) -> Value {
+    let value = Setter::value(setter);
+    let Value::Object(binding) = &value else { return value };
+    if binding.type_index() != TypeIndex(uno_meta::tables::TYPE_BINDING) {
+        return value;
+    }
+    let property = PropertyIndex(uno_meta::tables::PROP_SETTER_VALUE);
+    if !setter.has_expression(property) {
+        if namescope::templated_parent(setter).is_none()
+            && let Some(owner) = namescope::templated_parent(root)
+        {
+            namescope::set_templated_parent(setter, &owner);
+        }
+        uno_binding::binding_expression::set_binding(setter, property, binding);
+    }
+    setter.get_value(property)
 }
 
 /// A `Setter.Target` setter's XAML text converts against the resolved target property
