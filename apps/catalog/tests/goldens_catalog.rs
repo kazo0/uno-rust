@@ -235,3 +235,153 @@ fn tiered_matrix_candidates_render() {
     }
     assert!(seen.len() >= 40, "tiered matrix has {} goldens (expected >= 40)", seen.len());
 }
+
+// ---- sidecar provenance and naming (Task 3, T-08-24) --------------------------------------------
+
+/// The 12 required provenance keys (`tools/xtask/src/image_diff.rs` `PROVENANCE_KEYS`).
+const PROVENANCE_KEYS: [&str; 12] = [
+    "scene",
+    "candidate",
+    "host",
+    "backend",
+    "scale",
+    "dpi",
+    "theme",
+    "fonts",
+    "uno_sha",
+    "skiasharp",
+    "os",
+    "cpu",
+];
+
+/// The catalog-specific sidecar keys the matrix adds (RESEARCH Pattern 5).
+const CATALOG_KEYS: [&str; 4] = ["text_scale", "high_contrast", "state", "exclude"];
+
+/// The fixed dummy password `pages/TextInput.xaml` uses (T-08-24: never a real password).
+const DUMMY_PASSWORD: &str = "secret";
+
+/// Every `tests/golden/catalog-*.json` sidecar carries the required provenance keys plus the
+/// catalog keys, names a candidate under `target/golden-candidates/` with the matching stem, and
+/// carries no password field or value.
+#[test]
+fn sidecars_carry_provenance_and_flat_naming() {
+    let golden = repo_root().join("tests/golden");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&golden).expect("tests/golden") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let file = path.file_name().and_then(|n| n.to_str()).expect("UTF-8 name");
+        if !file.starts_with("catalog-") {
+            continue;
+        }
+        // Flat naming: the sidecar sits directly under tests/golden/, ASCII stem, PNG beside it.
+        assert!(path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some("golden"), "{file} is flat");
+        let key = file.trim_end_matches(".json");
+        assert!(
+            key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+            "{file}: ASCII lowercase stem"
+        );
+        assert!(path.with_extension("png").is_file(), "{file}: matching PNG exists");
+
+        let text = std::fs::read_to_string(&path).expect("read sidecar");
+        let json: serde_json::Value = serde_json::from_str(&text).expect("sidecar JSON");
+        let object = json.as_object().expect("sidecar object");
+        for required in PROVENANCE_AND_CATALOG_KEYS {
+            assert!(
+                object.get(required).is_some_and(|v| !v.is_null()),
+                "{file}: missing key `{required}`"
+            );
+        }
+        for extra in object.keys() {
+            assert!(
+                PROVENANCE_KEYS.contains(&extra.as_str()) || CATALOG_KEYS.contains(&extra.as_str()),
+                "{file}: unexpected sidecar key `{extra}`"
+            );
+        }
+
+        let candidate = object["candidate"].as_str().expect("candidate string");
+        assert_eq!(
+            candidate,
+            format!("target/golden-candidates/{key}.png"),
+            "{file}: candidate points at the matching stem"
+        );
+        assert_eq!(object["scene"].as_str(), Some(key), "{file}: scene is the golden stem");
+        let fonts = object["fonts"].as_array().expect("fonts array");
+        assert!(!fonts.is_empty(), "{file}: fonts are recorded");
+        for font in fonts {
+            assert!(font["file"].as_str().is_some_and(|s| !s.is_empty()), "{file}: fonts[].file");
+            assert!(font["sha256"].as_str().is_some_and(|s| s.len() == 64), "{file}: fonts[].sha256");
+        }
+
+        // T-08-24: no real password leaks into a sidecar.
+        assert!(object.get("password").is_none(), "{file}: no password key");
+        let lower = text.to_lowercase();
+        assert!(!lower.contains("password\":"), "{file}: no password value");
+        assert!(!lower.contains("secret"), "{file}: no password value");
+
+        checked += 1;
+    }
+    assert!(checked >= 40, "checked {checked} catalog sidecars (expected >= 40)");
+}
+
+/// The union of provenance and catalog keys (used to require every one).
+const PROVENANCE_AND_CATALOG_KEYS: [&str; 16] = [
+    "scene",
+    "candidate",
+    "host",
+    "backend",
+    "scale",
+    "dpi",
+    "theme",
+    "fonts",
+    "uno_sha",
+    "skiasharp",
+    "os",
+    "cpu",
+    "text_scale",
+    "high_contrast",
+    "state",
+    "exclude",
+];
+
+/// The PasswordBox page keeps a fixed dummy password only (T-08-24).
+#[test]
+fn password_box_page_uses_fixed_dummy_password_only() {
+    let page = std::fs::read_to_string(repo_root().join("apps/catalog/pages/TextInput.xaml")).expect("TextInput.xaml");
+    let mut passwords = Vec::new();
+    let mut rest = page.as_str();
+    while let Some(index) = rest.find("Password=\"") {
+        let after = &rest[index + "Password=\"".len()..];
+        let end = after.find('"').expect("closing quote");
+        passwords.push(&after[..end]);
+        rest = &after[end + 1..];
+    }
+    assert_eq!(passwords, vec![DUMMY_PASSWORD], "only the fixed dummy password is used");
+}
+
+/// The theme flip and text scale are captured in the matrix: every page has Light, Dark and
+/// HighContrast sidecars at 100%, plus Light@150%.
+#[test]
+fn matrix_covers_themes_and_text_scales() {
+    let golden = repo_root().join("tests/golden");
+    for page in PAGES {
+        for theme in THEMES {
+            let key = stem(page, theme, 100, "normal", 100);
+            assert!(golden.join(format!("{key}.json")).is_file(), "missing {key}");
+        }
+        let light_150 = stem(page, "light", 150, "normal", 100);
+        assert!(golden.join(format!("{light_150}.json")).is_file(), "missing {light_150}");
+    }
+    for page in DARK_200_PAGES {
+        let key = stem(page, "dark", 200, "normal", 100);
+        assert!(golden.join(format!("{key}.json")).is_file(), "missing {key}");
+    }
+    for (page, state) in STATE_SHEETS {
+        for theme in THEMES {
+            let key = stem(page, theme, 100, state, 100);
+            assert!(golden.join(format!("{key}.json")).is_file(), "missing {key}");
+        }
+    }
+}
