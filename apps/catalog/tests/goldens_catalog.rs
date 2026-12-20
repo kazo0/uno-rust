@@ -257,6 +257,10 @@ const PROVENANCE_KEYS: [&str; 12] = [
 /// The catalog-specific sidecar keys the matrix adds (RESEARCH Pattern 5).
 const CATALOG_KEYS: [&str; 4] = ["text_scale", "high_contrast", "state", "exclude"];
 
+/// Optional oracle diagnostics (08-31: Lists container counts, TabView selected content,
+/// RangeProgress ring bounds), checked by `golden_sidecars.rs`.
+const OPTIONAL_CATALOG_KEYS: [&str; 1] = ["diagnostics"];
+
 /// The fixed dummy password `pages/TextInput.xaml` uses (T-08-24: never a real password).
 const DUMMY_PASSWORD: &str = "secret";
 
@@ -296,7 +300,9 @@ fn sidecars_carry_provenance_and_flat_naming() {
         }
         for extra in object.keys() {
             assert!(
-                PROVENANCE_KEYS.contains(&extra.as_str()) || CATALOG_KEYS.contains(&extra.as_str()),
+                PROVENANCE_KEYS.contains(&extra.as_str())
+                    || CATALOG_KEYS.contains(&extra.as_str())
+                    || OPTIONAL_CATALOG_KEYS.contains(&extra.as_str()),
                 "{file}: unexpected sidecar key `{extra}`"
             );
         }
