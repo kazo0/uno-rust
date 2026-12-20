@@ -56,5 +56,11 @@
     ],
     "AnimatedIconFallbacks": 6,
     "SettledStoryboards": 4
+  },
+  "uno_renderer": {
+    "base_sha": "2644c82a6f5ab02a9693c756fb7183c38c9b3217",
+    "patch_commit": "28a0ff7a9eb5db38f9199a1db7b71a27d4556a87",
+    "patch_sha256": "515abfec38e1920f99c12cd5554f1d7b460e5101780f159ff408be54e64323ce",
+    "uno_ui_dll_sha256": "08110cea9eb9a3b0a22986d33799d6257773cfde3d966177317b015b67e8c567"
   }
 }
