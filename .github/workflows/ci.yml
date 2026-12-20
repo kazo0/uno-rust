@@ -69,6 +69,9 @@ jobs:
           set -o pipefail
           cargo test --workspace --no-fail-fast 2>&1 | tee target/test.log
 
+      - name: Compiled Fluent theme and loader parity
+        run: cargo test -p uno-theme-fluent --features compiled
+
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
         run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase7 --closed-phase phase8

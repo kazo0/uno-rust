@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod front_end;
+pub mod theme;
 
 mod code_behind;
 mod coverage;
@@ -52,7 +53,7 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>, CompileError> {
     Ok(paths)
 }
 
-fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
+fn sources(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
     let mut sources = BTreeMap::new();
     let mut pending = entries(&job.xaml_dir)?;
     while let Some(path) = pending.pop() {
@@ -75,7 +76,7 @@ fn render(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
             sources.insert(name, text.trim_start_matches('\u{feff}').to_owned());
         }
     }
-    compile(job, &sources)
+    Ok(sources)
 }
 
 /// Compile a set of package-relative XAML sources without writing the output.
@@ -104,7 +105,10 @@ pub fn compile(
 
 /// Render the whole set before writing anything, so invalid input never produces a partial set.
 pub fn generate(job: &Job) -> Result<(), CompileError> {
-    let files = render(job)?;
+    write(job, compile(job, &sources(job)?)?)
+}
+
+fn write(job: &Job, files: BTreeMap<String, String>) -> Result<(), CompileError> {
     fs::create_dir_all(&job.out_dir).map_err(|e| error(&job.out_dir, e))?;
     for (name, source) in files {
         let path = job.out_dir.join(name);
@@ -115,7 +119,10 @@ pub fn generate(job: &Job) -> Result<(), CompileError> {
 
 /// Compare bytes, including line endings, without touching the output.
 pub fn check(job: &Job) -> Result<Vec<String>, CompileError> {
-    let files = render(job)?;
+    compare(job, compile(job, &sources(job)?)?)
+}
+
+fn compare(job: &Job, files: BTreeMap<String, String>) -> Result<Vec<String>, CompileError> {
     let mut drift = Vec::new();
     for (name, source) in &files {
         let path = job.out_dir.join(name);

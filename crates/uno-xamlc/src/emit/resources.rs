@@ -15,6 +15,390 @@ use uno_xaml::{
     type_registry,
 };
 
+impl crate::theme::Unit {
+    pub(crate) fn helpers() -> String {
+        [include_str!("helpers.rs.in"), HELPERS, super::deferred::HELPERS, r#"
+// The bytes themselves, not a pointer to a separate anonymous string, must
+// live under the unit's DATA symbol in the linker map.
+macro_rules! unit_data {
+    ($($text:literal,)+) => {
+        const TEXT: &str = concat!($($text),+);
+        const LENGTHS: &[usize] = &[$($text.len()),+];
+        static DATA: ([u8; TEXT.len()], [usize; LENGTHS.len() + 1]) = {
+            let mut offsets = [0; LENGTHS.len() + 1];
+            let mut i = 0;
+            while i < LENGTHS.len() {
+                offsets[i+1] = offsets[i] + LENGTHS[i];
+                i += 1;
+            }
+            (*TEXT.as_bytes().first_chunk().unwrap(), offsets)
+        };
+        fn data(i: usize) -> &'static str {
+            std::str::from_utf8(&DATA.0[DATA.1[i]..DATA.1[i+1]]).expect("compiled UTF-8")
+        }
+    };
+}
+pub(super) use unit_data;
+
+// Static resources can supply strings to typed properties (for example
+// KeySpline and KeyTime). Apply the same conversion as member_value_at.
+pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
+    let value = match value {
+        Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
+        value => value,
+    };
+    set(obj, prop, value);
+}
+
+pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    // Some projected theme animations have no timing state yet. The writer
+    // cannot attach those objects to a storyboard either.
+    if uno_anim::timeline::is_timeline(child) {
+        uno_element::Storyboard::add_child(parent, child).expect("compiled timeline");
+    }
+}
+
+// A system setting may be absent at installation time. As in the loader,
+// the live expression must still be attached so a later setting can resolve it.
+pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, base: uno_props::BaseSource, scope: Option<&uno_styling::ResourceScope>) {
+    uno_styling::set_theme_resource_with_scope(obj, prop, key, base, scope);
+    assert!(obj.expression(prop).is_some(), "theme expression");
+}
+
+pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::ResourceScope, target: &Strong<DependencyObject>, property: Option<PropertyIndex>) -> Option<Value> {
+    let mut context = uno_xaml::MarkupContext::new(target.clone(), property);
+    context.resource_scope = Some(scope.clone());
+    match uno_xaml::resolve_markup_extension(&extension, &mut context) {
+        Ok(value) => value,
+        Err(uno_props::MarkupExtensionError::UnresolvedResource(_)) => None,
+        Err(error) => panic!("compiled Binding: {error:?}"),
+    }
+}
+
+fn theme(root: &Strong<DependencyObject>, key: &str) -> Strong<DependencyObject> {
+    use uno_styling::ResourceDictionary;
+    ResourceDictionary::theme_dictionary(root, key).unwrap_or_else(|| {
+        let dict = ResourceDictionary::create();
+        ResourceDictionary::add_theme_dictionary(root, key, dict.clone()).expect("theme dictionary");
+        dict
+    })
+}
+
+// MergedDictionary.RemoveAncestorNodesWithKey, followed by replacement
+// in the dictionary's own map. Factories capture the generic root weakly.
+pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_styling::ResourceKey,
+    create: fn(&uno_styling::LazyContext, &uno_styling::ResourceScope) -> Value, shared: bool) {
+    use uno_styling::{ResourceDictionary, ResourceScope};
+    let mut outer = ResourceScope::empty();
+    let nested;
+    let dict = if let Some(name) = variant {
+        ResourceDictionary::remove(root, &key);
+        outer = resources::nested(root, &outer);
+        nested = theme(root, name);
+        &nested
+    } else {
+        root
+    };
+    let add = if shared { ResourceDictionary::insert_lazy_with_context } else { ResourceDictionary::insert_not_shared_with_context };
+    add(dict, key, resources::build, resources::entry(&outer, create));
+}
+"#].concat()
+    }
+
+    pub(crate) fn emit(
+        &mut self,
+        file: &str,
+        node: &ObjectNode,
+        theme: Option<&str>,
+        schema: &SchemaContext,
+    ) -> Result<bool, CompileError> {
+        if missing(node, schema) {
+            return Ok(false);
+        }
+        let mut node = node.clone();
+        normalize_targets(&mut node, schema)?;
+        if node.ty == Some(TypeIndex(TYPE_STYLE))
+            && node
+                .directive(DirectiveKind::Key)
+                .or_else(|| node.directive(DirectiveKind::Name))
+                .is_none()
+            && node
+                .attribute("TargetType")
+                .is_some_and(|name| schema.resolve_type_name(name).is_none())
+        {
+            return Ok(false);
+        }
+        uno_xaml::front_end::validate(&node, schema)?;
+        prepare(&mut node, schema, None, false);
+        super::object::check_directives(&node, schema, true)?;
+        let mut graph = Graph::new(file);
+        let mut bindings = Vec::new();
+        lower_bindings(&mut node, file, schema, false, &mut bindings)?;
+        graph.entry(
+            Destination::Fluent(theme),
+            &node,
+            schema,
+            &mut BTreeSet::new(),
+        )?;
+        for (slot, expression) in bindings {
+            let call = format!("uno_styling::resource_resolver::custom_resource({slot:?}, ");
+            if graph.body.matches(&call).count() != 1 {
+                return Err(schema.error(node.pos, "expected one compiled binding target"));
+            }
+            graph.body = graph.body.replacen(&call, &expression, 1);
+        }
+        self.body.push_str("    {\n");
+        let mut lines = graph.body.lines().peekable();
+        while let Some(line) = lines.next() {
+            let code = line.trim_start();
+            let indent = &line[..line.len() - code.len()];
+            if let Some((name, expr)) = code.strip_prefix("let ").and_then(|s| s.split_once(" = "))
+                && expr.starts_with("helpers::activate(")
+                && lines.next_if(|s| s.trim() == name).is_some()
+            {
+                self.body.push_str(indent);
+                self.body.push_str(expr.trim_end_matches(';'));
+            } else if let Some(args) = code
+                .strip_prefix("uno_element::Storyboard::add_child(")
+                .and_then(|s| s.strip_suffix(").expect(\"compiled timeline\");"))
+            {
+                self.body
+                    .push_str(&format!("{indent}helpers::timeline({args});"));
+            } else if let Some(args) = code
+                .strip_prefix("assert!(uno_styling::set_theme_resource_with_scope(")
+                .and_then(|s| s.strip_suffix("), \"theme resource\");"))
+            {
+                self.body
+                    .push_str(&format!("{indent}helpers::theme_resource({args});"));
+            } else if let Some(args) = code
+                .strip_prefix("assert!(ctx.set_theme_resource(")
+                .and_then(|s| s.strip_suffix("), \"template resource\");"))
+            {
+                self.body.push_str(&format!(
+                    "{indent}helpers::theme_resource({args}, Some(ctx.resource_scope()));"
+                ));
+            } else if let Some(args) = code.strip_prefix("helpers::resources::assign(") {
+                self.body
+                    .push_str(&format!("{indent}helpers::assign({args}"));
+            } else {
+                self.body.push_str(line);
+            }
+            self.body.push('\n');
+        }
+        self.body.push_str("    }\n");
+        Ok(true)
+    }
+}
+
+// The theme crate has no direct dependency on uno-binding. Validate with the
+// page emitter, then use the value-provider slot to apply the already-parsed
+// arguments through the shared extension API. No runtime parser or object writer.
+fn lower_bindings(
+    node: &mut ObjectNode,
+    file: &str,
+    schema: &SchemaContext,
+    template: bool,
+    bindings: &mut Vec<(String, String)>,
+) -> Result<(), CompileError> {
+    let template = template
+        || matches!(
+            node.ty.map(|t| t.0),
+            Some(TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE)
+        );
+    for member in &mut node.members {
+        let nested_template = template && !is_resources(member);
+        for value in &mut member.values {
+            if let ValueNode::Object(child) = value {
+                lower_bindings(child, file, schema, nested_template, bindings)?;
+            } else if let ValueNode::Attribute(text, pos) = value
+                && let Some(prop) = member.prop
+                && let Ok(Some(ext)) = parse_markup_extension(text, *pos)
+                && ext.name == "Binding"
+            {
+                Graph::new(file).extension(&ext, schema, "target", prop, "target")?;
+                let slot = format!("\u{1}binding{}", bindings.len());
+                let scope = if template {
+                    "ctx.resource_scope()"
+                } else {
+                    "_scope"
+                };
+                bindings.push((
+                    slot.clone(),
+                    format!("helpers::binding({}, {scope}, ", extension_expr(&ext)),
+                ));
+                *text = format!("{{CustomResource {slot}}}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn extension_expr(ext: &MarkupExtensionValue) -> String {
+    let arg = |a: &MarkupArgument| match a {
+        MarkupArgument::Text(s) => format!("uno_xaml::MarkupArgument::Text({s:?}.into())"),
+        MarkupArgument::Extension(e) => {
+            format!("uno_xaml::MarkupArgument::Extension({})", extension_expr(e))
+        }
+    };
+    let positional = ext
+        .positional
+        .iter()
+        .map(arg)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let named = ext
+        .named
+        .iter()
+        .map(|(k, v)| format!("({k:?}.into(), {})", arg(v)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "uno_xaml::MarkupExtensionValue {{ name: {:?}.into(), positional: vec![{positional}], named: vec![{named}], pos: uno_xaml::{:?} }}",
+        ext.name, ext.pos
+    )
+}
+
+fn missing(node: &ObjectNode, schema: &SchemaContext) -> bool {
+    node.ty.is_none() && schema.namespace(node.prefix()) != uno_xaml::namespace::XamlNamespace::Xaml
+}
+
+// Resolve the spelling before deciding whether a style's implicit key
+// names an unported type. A malformed extension is never a missing type.
+fn normalize_targets(node: &mut ObjectNode, schema: &SchemaContext) -> Result<(), CompileError> {
+    for member in &mut node.members {
+        for value in &mut member.values {
+            match value {
+                ValueNode::Object(child) if !missing(child, schema) => {
+                    normalize_targets(child, schema)?
+                }
+                ValueNode::Attribute(text, pos) if member.name == "TargetType" => {
+                    if let Some(ext) = parse_markup_extension(text, *pos)
+                        .map_err(|e| schema.error(*pos, e.message))?
+                    {
+                        if ext.local_name() != "Type" {
+                            return Err(schema.error(*pos, "expected a type name or x:Type"));
+                        }
+                        *text = argument(&ext, "TypeName", schema)?.to_owned();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn unported_class(node: &ObjectNode) -> bool {
+    node.ty.is_some_and(|ty| {
+        metadata_api::type_info(ty).is_some_and(|info| info.kind() == TypeKind::Class)
+            && uno_element::find_vtable(ty).is_none()
+            && !matches!(
+                ty.0,
+                TYPE_STATICRESOURCE | TYPE_THEMERESOURCE | TYPE_IMAGESOURCE
+            )
+    })
+}
+
+// Match the embedded loader's member-level treatment of missing API surface
+// (object_writer::{apply_member, member_value, replay_template_ir}). A keyed
+// style remains present even if its TargetType isn't ported.
+fn prepare(
+    node: &mut ObjectNode,
+    schema: &SchemaContext,
+    inherited: Option<TypeIndex>,
+    in_template: bool,
+) {
+    let template = matches!(
+        node.ty.map(|t| t.0),
+        Some(TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE)
+    );
+    let target = node
+        .attribute("TargetType")
+        .map(|s| schema.resolve_type_name(s))
+        .unwrap_or(inherited);
+    let mut graph = Graph::new("");
+    graph.target = target;
+    node.members.retain_mut(|member| {
+        // The loader has no IList adapter for TransitionCollection. Retain
+        // the activated collection and setter, just as its member walk does.
+        if node.ty == Some(TypeIndex(TYPE_TRANSITIONCOLLECTION)) && member.implicit {
+            return false;
+        }
+        if member.name == "TargetType" && target.is_none() {
+            return false;
+        }
+        // Vector3 has metadata but no StructValue representation. The writer
+        // leaves this property unset. Only accept syntactically valid vectors.
+        if member.prop == Some(PropertyIndex(PROP_UIELEMENT_TRANSLATION))
+            && let [ValueNode::Attribute(text, _)] = member.values.as_slice()
+            && text.split(',').count() == 3
+            && text.split(',').all(|v| v.trim().parse::<f32>().is_ok())
+        {
+            return false;
+        }
+        if !template && !member.implicit && member.prop.is_none() {
+            return false;
+        }
+        member.values.retain_mut(|value| {
+            if let ValueNode::Attribute(text, pos) = value
+                && let Ok(Some(ext)) = parse_markup_extension(text, *pos)
+                && ext.name == "TemplateBinding"
+                && let Some(MarkupArgument::Text(name)) = ext.argument("Property", 0)
+                && graph.resolve(schema, name).is_none()
+            {
+                return false;
+            }
+            let ValueNode::Object(child) = value else {
+                return true;
+            };
+            if missing(child, schema) || unported_class(child) {
+                if template || (in_template && missing(child, schema) && member.prop.is_some()) {
+                    child.ty = Some(TypeIndex(if template {
+                        TYPE_BORDER
+                    } else {
+                        TYPE_CONTENTCONTROL
+                    }));
+                    child.members.clear();
+                    child
+                        .directives
+                        .retain(|(kind, ..)| !template && *kind == DirectiveKind::Name);
+                    return true;
+                }
+                return false;
+            }
+            if child.ty == Some(TypeIndex(TYPE_CONTROLTEMPLATE))
+                && child
+                    .attribute("TargetType")
+                    .is_some_and(|s| schema.resolve_type_name(s).is_none())
+            {
+                return false;
+            }
+            if child.ty == Some(TypeIndex(TYPE_STYLE))
+                && child.directive(DirectiveKind::Key).is_none()
+                && child
+                    .attribute("TargetType")
+                    .is_some_and(|s| schema.resolve_type_name(s).is_none())
+            {
+                return false;
+            }
+            if child.ty == Some(TypeIndex(TYPE_SETTER))
+                && let Some(name) = child.attribute("Property")
+                && graph.resolve(schema, name).is_none()
+            {
+                return false;
+            }
+            prepare(child, schema, target, in_template || template);
+            true
+        });
+        !member.values.is_empty()
+    });
+}
+
+enum Destination<'a> {
+    Dictionary(&'a str),
+    Fluent(Option<&'a str>),
+}
+
 pub(super) fn is_dictionary(node: &ObjectNode) -> bool {
     node.ty
         .is_some_and(|ty| metadata_api::is_assignable_from(TypeIndex(TYPE_RESOURCEDICTIONARY), ty))
@@ -394,14 +778,14 @@ impl Graph<'_> {
                     schema.error(member.pos, "a resource dictionary takes elements, not text")
                 );
             };
-            self.entry(dict, entry, schema, keys)?;
+            self.entry(Destination::Dictionary(dict), entry, schema, keys)?;
         }
         Ok(())
     }
 
     fn entry(
         &mut self,
-        dict: &str,
+        destination: Destination<'_>,
         node: &ObjectNode,
         schema: &SchemaContext,
         keys: &mut BTreeSet<String>,
@@ -414,7 +798,17 @@ impl Graph<'_> {
         entry.component = self.component;
         entry.context = Context::Entry;
         let theme_alias = node.ty == Some(TypeIndex(TYPE_THEMERESOURCE));
-        let value = if theme_alias || node.ty == Some(TypeIndex(TYPE_STATICRESOURCE)) {
+        let value = if matches!(destination, Destination::Fluent(_))
+            && unported_class(node)
+            && node.members.is_empty()
+        {
+            // Metadata-only classes (ThemeShadow) are kept as lazy entries.
+            // Like materialize_entry, failed activation yields a null value.
+            format!(
+                "uno_element::activate_type({}).map(uno_props::Value::Object).unwrap_or(uno_props::Value::Null)",
+                type_expr(node.ty.unwrap())
+            )
+        } else if theme_alias || node.ty == Some(TypeIndex(TYPE_STATICRESOURCE)) {
             let name = node
                 .attribute("ResourceKey")
                 .filter(|k| !k.is_empty())
@@ -433,11 +827,21 @@ impl Graph<'_> {
             &entry.body,
             &value,
         );
-        let insert = if theme_alias
+        let not_shared = theme_alias
             || node
                 .directive(DirectiveKind::Shared)
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
-        {
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
+        let dict = match destination {
+            Destination::Dictionary(dict) => dict,
+            Destination::Fluent(theme) => {
+                self.line(format!(
+                    "helpers::insert(root, {theme:?}, {key}, {name}, {})",
+                    !not_shared
+                ));
+                return Ok(());
+            }
+        };
+        let insert = if not_shared {
             "insert_not_shared_with_context"
         } else {
             "insert_lazy_with_context"

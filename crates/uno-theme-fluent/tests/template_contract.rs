@@ -316,8 +316,29 @@ struct Live {
     control: Strong<DependencyObject>,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Backend {
+    Loader,
+    #[cfg(feature = "compiled")]
+    Compiled,
+}
+
+impl Backend {
+    fn install(self) -> Result<Strong<DependencyObject>, String> {
+        match self {
+            Self::Loader => uno_theme_fluent::install().map_err(|e| format!("Fluent theme install: {e:?}")),
+            #[cfg(feature = "compiled")]
+            Self::Compiled => Ok(uno_theme_fluent::install_compiled(uno_theme_fluent::compiled::ALL)),
+        }
+    }
+}
+
 fn live(control: Strong<DependencyObject>) -> Result<Live, String> {
-    let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme install: {e:?}"))?;
+    live_with_backend(control, Backend::Loader)
+}
+
+fn live_with_backend(control: Strong<DependencyObject>, backend: Backend) -> Result<Live, String> {
+    let dictionary = backend.install()?;
     // `<Application.Resources><XamlControlsResources/></Application.Resources>`, as in every
     // WinUI 3 app's App.xaml: theme resources in the styles resolve through the application.
     let resources = Application::resources();
@@ -355,8 +376,8 @@ fn live(control: Strong<DependencyObject>) -> Result<Live, String> {
     Ok(Live { _queue: queue, root, control })
 }
 
-fn lookup_style(style_key: &str) -> Result<Strong<DependencyObject>, String> {
-    let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme install: {e:?}"))?;
+fn lookup_style(style_key: &str, backend: Backend) -> Result<Strong<DependencyObject>, String> {
+    let dictionary = backend.install()?;
     match ResourceDictionary::lookup(
         &dictionary,
         &ResourceKey::string(style_key),
@@ -514,7 +535,7 @@ fn expected_value(property: PropertyIndex, json: &Json) -> Result<Value, String>
     }
 }
 
-fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
+fn check_contract(contract: &Contract, failures: &mut Vec<String>, backend: Backend) {
     let mut fail = |message: String| failures.push(format!("{}: {message}", contract.file));
 
     let Some(type_index) = type_by_name(&contract.type_name) else {
@@ -528,7 +549,7 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
             return;
         }
     };
-    let live = match live(control) {
+    let live = match live_with_backend(control, backend) {
         Ok(live) => live,
         Err(error) => {
             fail(error);
@@ -543,7 +564,7 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
     // The style: keyed style targets the type, the implicit style is BasedOn it, its setters
     // resolve and only the contract's framework keys stay unresolved.
     if let Some(style_key) = &contract.style_key {
-        match lookup_style(style_key) {
+        match lookup_style(style_key, backend) {
             Ok(style) => {
                 if Style::target_type(&style) != Some(type_index) {
                     fail(format!(
@@ -701,7 +722,7 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>) {
 
     // (d) The style sets every style_setters property to its expected value.
     if !contract.style_setters.is_empty() {
-        let setters = contract.style_key.as_deref().and_then(|key| lookup_style(key).ok());
+        let setters = contract.style_key.as_deref().and_then(|key| lookup_style(key, backend).ok());
         let style_setters = setters
             .as_ref()
             .map(|style| SetterBaseCollection::items(&Style::setters(style)))
@@ -774,7 +795,17 @@ fn contracts_are_well_formed() {
 }
 
 #[test]
-fn template_contracts_hold() {
+fn contracts_loader_backend() {
+    contracts(Backend::Loader);
+}
+
+#[cfg(feature = "compiled")]
+#[test]
+fn contracts_compiled_backend() {
+    contracts(Backend::Compiled);
+}
+
+fn contracts(backend: Backend) {
     let files = contract_files();
     assert!(!files.is_empty(), "no contract JSON files under tests/contract");
     let mut failures = Vec::new();
@@ -787,14 +818,14 @@ fn template_contracts_hold() {
                     failures.extend(shape.into_iter().map(|problem| format!("{name}: {problem}")));
                     continue;
                 }
-                check_contract(&contract, &mut failures);
+                check_contract(&contract, &mut failures, backend);
             }
             Err(error) => failures.push(format!("{name}: {error}")),
         }
     }
     assert!(
         failures.is_empty(),
-        "template contract failures:\n{}",
+        "{backend:?} template contract failures:\n{}",
         failures.join("\n")
     );
 }
@@ -973,7 +1004,7 @@ fn live_stack(children: &[Strong<DependencyObject>]) -> (DispatcherQueue, Rc<Con
 }
 
 fn set_style(element: &DependencyObject, style_key: &str) {
-    let style = lookup_style(style_key).expect("style");
+    let style = lookup_style(style_key, Backend::Loader).expect("style");
     element
         .set_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_STYLE), Value::Object(style))
         .expect("Style");

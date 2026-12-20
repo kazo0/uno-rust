@@ -52,7 +52,19 @@ fn jobs(root: &Path) -> [Job; 6] {
     ]
 }
 
+fn theme_job(root: &Path) -> Job {
+    let theme = root.join("crates/uno-theme-fluent");
+    Job {
+        xaml_dir: theme.join("corpus/Resources"),
+        out_dir: theme.join("src/compiled"),
+        profile: PlatformProfile::SkiaDesktop,
+        code_behind_dir: None,
+        types_file: None,
+    }
+}
+
 pub fn run_gen(root: &Path) -> Result<ExitCode, String> {
+    uno_xamlc::theme::generate(&theme_job(root)).map_err(|e| e.to_string())?;
     for job in jobs(root) {
         uno_xamlc::generate(&job).map_err(|e| e.to_string())?;
     }
@@ -61,6 +73,10 @@ pub fn run_gen(root: &Path) -> Result<ExitCode, String> {
 
 pub fn run_check(root: &Path) -> Result<ExitCode, String> {
     let mut code = ExitCode::SUCCESS;
+    for line in uno_xamlc::theme::check(&theme_job(root)).map_err(|e| e.to_string())? {
+        println!("{line}");
+        code = ExitCode::FAILURE;
+    }
     for job in jobs(root) {
         for line in uno_xamlc::check(&job).map_err(|e| e.to_string())? {
             println!("{line}");
