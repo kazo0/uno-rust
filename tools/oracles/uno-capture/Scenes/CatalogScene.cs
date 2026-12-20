@@ -59,7 +59,14 @@ public sealed class CatalogScene : ElementSceneBase
 		helper.GetProperty("SystemThemeOverride", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, theme);
 	}
 
-	protected override void OnLaidOut(UIElement root) => ApplyState(root);
+	/// <summary>The loaded page, kept for the sidecar diagnostics written after the snapshot.</summary>
+	private FrameworkElement? _page;
+
+	protected override void OnLaidOut(UIElement root)
+	{
+		_page = (FrameworkElement)root;
+		ApplyState(root);
+	}
 
 	protected override void ExtendSidecar(Dictionary<string, object> sidecar, CaptureContext ctx)
 	{
@@ -73,6 +80,111 @@ public sealed class CatalogScene : ElementSceneBase
 		sidecar["text_scale"] = Program.TextScale;
 		sidecar["high_contrast"] = Program.Theme == "highcontrast";
 		sidecar["state"] = Program.State;
+
+		var page = _page ?? throw new InvalidOperationException("the catalog page was not laid out");
+		var diagnostics = new Dictionary<string, object>();
+		switch (Program.Page)
+		{
+			case "Lists":
+				// Realized item containers per list (oracle validity, 08-31): an Uno render with an
+				// empty ItemsPresenter is not a valid reference.
+				diagnostics["ListBoxContainers"] = CountContainers<ListBoxItem>(page, "SampleListBox");
+				diagnostics["ListViewContainers"] = CountContainers<ListViewItem>(page, "SampleListView");
+				diagnostics["GridViewContainers"] = CountContainers<GridViewItem>(page, "SampleGridView");
+				diagnostics["FlipViewContainers"] = CountContainers<FlipViewItem>(page, "SampleFlipView");
+				break;
+			case "TabView":
+				diagnostics["TabViewSelectedContentLoaded"] = SelectedTabContentLoaded(page);
+				break;
+			case "RangeProgress":
+				// Orchestrator ruling (08-31, owner away): Uno draws both ProgressRings through
+				// AnimatedVisualPlayer + LottieGen code (ProgressRing.xaml's template is a LottiePlayer
+				// only; AnimatedVisualPlayer is REND-05, v2), so both rings' laid-out bounds are
+				// excluded, computed here from the elements at capture time, never hand-typed.
+				var excludes = new List<Dictionary<string, object>>();
+				foreach (var name in new[] { "RingDeterminate", "RingIndeterminate" })
+				{
+					var bounds = WindowPixelBounds(page, name, ctx.Scale);
+					diagnostics[name + "Bounds"] = bounds;
+					excludes.Add(new Dictionary<string, object>
+					{
+						["reason"] = $"ProgressRing {name}: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+						["rect"] = new[] { bounds["left"], bounds["top"], bounds["right"], bounds["bottom"] },
+					});
+				}
+				sidecar["exclude"] = excludes.ToArray();
+				break;
+		}
+
+		if (diagnostics.Count > 0)
+		{
+			sidecar["diagnostics"] = diagnostics;
+		}
+	}
+
+	private static T Named<T>(FrameworkElement page, string name) where T : class
+		=> page.FindName(name) as T
+			?? throw new InvalidOperationException($"catalog page '{Program.Page}' has no {typeof(T).Name} '{name}'");
+
+	/// <summary>The <typeparamref name="TContainer"/>s in the visual tree under the named list.</summary>
+	private static int CountContainers<TContainer>(FrameworkElement page, string name) where TContainer : DependencyObject
+	{
+		var count = 0;
+		var stack = new Stack<DependencyObject>();
+		stack.Push(Named<DependencyObject>(page, name));
+		while (stack.Count > 0)
+		{
+			var element = stack.Pop();
+			if (element is TContainer)
+			{
+				count++;
+			}
+
+			for (var i = VisualTreeHelper.GetChildrenCount(element) - 1; i >= 0; i--)
+			{
+				stack.Push(VisualTreeHelper.GetChild(element, i));
+			}
+		}
+
+		return count;
+	}
+
+	/// <summary>Whether the selected TabViewItem's content is in the visual tree under the TabView.</summary>
+	private static bool SelectedTabContentLoaded(FrameworkElement page)
+	{
+		var tabView = Named<TabView>(page, "SampleTabView");
+		if ((tabView.SelectedItem as TabViewItem)?.Content is not DependencyObject content)
+		{
+			return false;
+		}
+
+		for (var current = content; current is not null; current = VisualTreeHelper.GetParent(current))
+		{
+			if (ReferenceEquals(current, tabView))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// The named element's laid-out bounds in window pixels at <paramref name="scale"/>, rounded
+	/// outward, as <c>{left, top, right, bottom}</c> (the image-diff exclude rect convention:
+	/// right and bottom exclusive).
+	/// </summary>
+	private static Dictionary<string, int> WindowPixelBounds(FrameworkElement page, string name, float scale)
+	{
+		var element = Named<FrameworkElement>(page, name);
+		var bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+		return new Dictionary<string, int>
+		{
+			["left"] = (int)Math.Floor(bounds.Left * scale),
+			["top"] = (int)Math.Floor(bounds.Top * scale),
+			["right"] = (int)Math.Ceiling(bounds.Right * scale),
+			["bottom"] = (int)Math.Ceiling(bounds.Bottom * scale),
+		};
 	}
 
 	/// <summary>
@@ -87,6 +199,32 @@ public sealed class CatalogScene : ElementSceneBase
 			return;
 		}
 		resources.MergedDictionaries.Add(new XamlControlsResources());
+		UseStackPanelForListBox(resources);
+	}
+
+	/// <summary>
+	/// At the Uno pin <c>VirtualizingStackPanel</c> is not implemented on Skia
+	/// (<c>OrientedVirtualizingPanel</c> throws <c>NotSupportedException</c> from layout), and the
+	/// Fluent ListBox style's ItemsPanel is a <c>VirtualizingStackPanel</c>. The exception aborts the
+	/// whole layout pass, so the ListBox draws empty and the lists after it never realize their
+	/// containers. Uno's own overlay keeps a <c>StackPanel</c> for FlipView for the same reason
+	/// (<c>UnoFluentOverlay.xaml</c>); the oracle does the same for ListBox, as an implicit style in
+	/// the oracle's application resources based on <c>DefaultListBoxStyle</c> (the page is not
+	/// touched). A stack panel lays out the page's three items exactly as a VirtualizingStackPanel does
+	/// (tracking/deviations/08-31-catalog-oracle.md).
+	/// </summary>
+	private static void UseStackPanelForListBox(ResourceDictionary resources)
+	{
+		if (!resources.TryGetValue("DefaultListBoxStyle", out var basedOn) || basedOn is not Style listBoxStyle)
+		{
+			throw new InvalidOperationException("the Fluent resources have no DefaultListBoxStyle");
+		}
+
+		var panel = (ItemsPanelTemplate)XamlReader.Load(
+			"<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><StackPanel /></ItemsPanelTemplate>");
+		var style = new Style(typeof(ListBox)) { BasedOn = listBoxStyle };
+		style.Setters.Add(new Setter(ItemsControl.ItemsPanelProperty, panel));
+		resources[typeof(ListBox)] = style;
 	}
 
 	/// <summary>
