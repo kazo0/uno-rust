@@ -32,6 +32,7 @@
 //! it to True (ListViewItem_themeresources.xaml:698).
 
 use uno_base::Strong;
+use uno_composition::Visual;
 use uno_gfx::{ClipOp, DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
@@ -50,6 +51,7 @@ use crate::border::border_round_rect;
 use crate::brush_paint::{fill_ring, fill_round_rect, property_paint};
 use crate::content_presenter::{
     CONTENT_PRESENTER_VTABLE, content_presenter_drain_class_data, content_presenter_for_each_child,
+    content_presenter_extra, set_content_presenter_extra,
     content_presenter_property_changed, content_presenter_validate_set,
     create_content_presenter_with as create_presenter_with,
 };
@@ -121,6 +123,25 @@ fn is_selected(presenter: &DependencyObject) -> bool {
     owner_item(presenter)
         .map(|item| crate::selectors::selector_item::get_is_selected(&item))
         .unwrap_or(false)
+}
+
+/// `EnsureOuterBorder` appends a non-hit-testable layer after the item's content. Keep the
+/// layer on the presenter so a clean frame reuses its recording, and detach it on deselection.
+pub(crate) fn selection_border_visual(presenter: &DependencyObject) -> Option<Visual> {
+    if !is_assignable_from(TypeIndex(TYPE_LISTVIEWITEMPRESENTER), presenter.type_index())
+        || !for_grid_view(presenter)
+        || !is_selected(presenter)
+    {
+        return None;
+    }
+    let visual = content_presenter_extra::<Visual, _>(presenter, Clone::clone).unwrap_or_else(|| {
+        let visual = crate::composition_target::shared_compositor().create_container_visual().as_visual().clone();
+        set_content_presenter_extra(presenter, visual.clone());
+        visual
+    });
+    let size = UIElement::render_size(presenter);
+    visual.set_size(size.width, size.height);
+    Some(visual)
 }
 
 fn collapse(thickness: Thickness) -> (f32, f32, f32, f32) {
@@ -248,7 +269,16 @@ fn list_view_item_presenter_record(
     }
 
     if grid {
-        if selected {
+        session.restore();
+        if let Some(visual) = selection_border_visual(element) {
+            let Ok(mut recorder) = factory.create_recording(&bounds) else {
+                visual.set_content(None);
+                return;
+            };
+            let session = recorder.as_mut();
+            let clip = border_round_rect(bounds, corner, (0.0, 0.0, 0.0, 0.0), true);
+            session.save();
+            session.clip_round_rect(&clip, ClipOp::Intersect);
             // Outer selection border (`EnsureOuterBorder`): the ring over the content.
             let thickness = match element.get_value(PropertyIndex(PROP_LISTVIEWITEMPRESENTER_SELECTEDBORDERTHICKNESS)) {
                 Value::Struct(uno_props::StructValue::Thickness(thickness)) => collapse(thickness),
@@ -287,8 +317,9 @@ fn list_view_item_presenter_record(
                 fill_ring(session, factory, &outer, &inner, &paint);
                 session.restore();
             }
+            session.restore();
+            visual.set_content(Some(recorder.finish()));
         }
-        session.restore();
     } else if selected
         && matches!(
             element.get_value(PropertyIndex(

@@ -73,6 +73,35 @@ fn fluent_grid_view_wraps_items() {
 }
 
 #[test]
+fn grid_selection_border_draws_over_opaque_content() {
+    use uno_element::Border;
+    use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH};
+
+    let mut host = window(110);
+    let grid = GridView::create();
+    let item = GridViewItem::create();
+    let content = Border::create();
+    let red = SolidColorBrush::from_string("#FFFF0000").expect("opaque red");
+    content.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(red)).unwrap();
+    for property in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
+        content.set_value(PropertyIndex(property), Value::F64(44.0)).unwrap();
+    }
+    ContentControl::set_content(&item, Value::Object(content)).unwrap();
+    ItemCollection::append(&ItemsControl::items(&grid), Value::Object(item));
+    host.set_content(grid.clone()).unwrap();
+    host.run_until_idle().unwrap();
+    let center = pixel(&host.pixels(), 110, 22, 22);
+    assert_eq!(pixel(&host.pixels(), 110, 1, 22), center);
+    Selector::set_selected_index(&grid, 0).unwrap();
+    host.run_until_idle().unwrap();
+    assert_ne!(pixel(&host.pixels(), 110, 1, 22), center, "selection covers the content edge");
+    assert_eq!(pixel(&host.pixels(), 110, 22, 22), center);
+    Selector::set_selected_index(&grid, -1).unwrap();
+    host.run_until_idle().unwrap();
+    assert_eq!(pixel(&host.pixels(), 110, 1, 22), center);
+}
+
+#[test]
 fn grid_presenter_clips_the_backplate_at_rounded_corners() {
     let mut host = window(110);
     let grid = GridView::create();
