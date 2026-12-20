@@ -26,7 +26,10 @@ use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_UIELEMENT_CLIP, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_FRAMEWORKTEMPLATE};
+use uno_meta::tables::{
+    PROP_ANIMATEDICON_FALLBACKICONSOURCE, PROP_UIELEMENT_CLIP, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS,
+    TYPE_ANIMATEDICON, TYPE_FRAMEWORKTEMPLATE,
+};
 use uno_props::diagnostics::{DiagnosticKind, XamlPosition};
 use uno_props::namescope::{self, NameScopeError, TemplateNamescope};
 use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme, Value};
@@ -386,10 +389,15 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
         stack.extend(crate::live_tree::children_of(&element).into_iter().map(|child| (child, fresh)));
         // A member's `Clip` geometry is instantiated with the template too (the Fluent CommandBar
         // `LayoutRoot.Clip` binds `RelativeSource TemplatedParent` `TemplateSettings.ClipRect`).
-        // ponytail: only `UIElement.Clip`; walk other object-valued properties (RenderTransform,
-        // brushes) when a template binds TemplatedParent inside one without naming it.
         if let Value::Object(clip) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) {
             stack.push((clip, fresh));
+        }
+        // The fallback source itself is outside the visual tree. PaneToggleButtonStyle
+        // binds its FontSize to the button that owns this template.
+        if element.type_index() == TypeIndex(TYPE_ANIMATEDICON)
+            && let Value::Object(source) = element.get_value(PropertyIndex(PROP_ANIMATEDICON_FALLBACKICONSOURCE))
+        {
+            stack.push((source, fresh));
         }
         // A closed `Popup`'s child is not in the live tree yet, but its template members still
         // belong to the owning control (`ItemsPresenter` inside the ComboBox dropdown).

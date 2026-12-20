@@ -83,6 +83,20 @@ fn opacity(element: &DependencyObject) -> f64 {
     }
 }
 
+#[test]
+fn pane_toggle_fallback_binds_to_the_button_font_size() {
+    use uno_meta::tables::{PROP_CONTROL_FONTSIZE, PROP_FONTICON_FONTSIZE};
+    let (mut host, root) = support::load_page(LEFT_COMPACT_XAML, (400.0, 240.0));
+    let toggle = descendant_named(&root, "TogglePaneButton").pop().expect("toggle");
+    let icon = descendant_named(&toggle, "Icon").pop().expect("AnimatedIcon");
+    let fallback = VisualTreeHelper::get_child(&icon, 0).expect("FontIcon");
+    let font = || fallback.get_value(PropertyIndex(PROP_FONTICON_FONTSIZE));
+    assert_eq!(font(), Value::F64(16.0));
+    toggle.set_value(PropertyIndex(PROP_CONTROL_FONTSIZE), Value::F64(14.0)).unwrap();
+    host.pump_frames(1).expect("update the binding");
+    assert_eq!(font(), Value::F64(14.0));
+}
+
 /// G2: the left-compact NavigationView lays its content out after the 48px compact pane
 /// (`RootSplitView.DisplayMode = CompactOverlay`, `ClosedCompactLeft`), draws the Home and Mail
 /// icons in that pane, and shows the selection indicator of the item that is `IsSelected` in
