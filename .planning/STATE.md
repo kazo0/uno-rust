@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
-last_updated: "2026-12-20T23:47:32.8443644Z"
+stopped_at: All three isolated renderer reviews passed. All five Lists comparisons and 286 focus and input tests passed. The catalog schema needs strict provenance checks for the 14 approved images.
+last_updated: "2026-12-20T23:53:42.2746846Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
-state_head: ae73ee8593cbc8f79119c920d291185859b5d534
+last_activity_desc: All three isolated renderer reviews passed. All five Lists comparisons and 286 focus and input tests passed. The catalog schema needs strict provenance checks for the 14 approved images.
+state_head: 476cd656cb9b3b48c9d4da3ef613cde967826d0a
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 9 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
+Last activity: 2026-12-20 — All three isolated renderer reviews passed. All five Lists comparisons and 286 focus and input tests passed. The catalog schema needs strict provenance checks for the 14 approved images.
 
 Progress: 237/254 active plans (93%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
@@ -160,6 +160,8 @@ None yet.
 | 261220-pn1 | Review the isolated RangeProgress brush ownership fix | 2026-12-20 | c241b770 | [261220-pn1](./quick/261220-pn1-fix-animated-brush-ownership-in-isolated/) |
 | 261220-pn2 | Regenerate the five grouped Lists references | 2026-12-20 | 41fec493 | [261220-pn2](./quick/261220-pn2-regenerate-reviewed-lists-references-wit/) |
 | 261220-py4 | Retire the resolved NavigationView clipping exception | 2026-12-20 | 9d364aec | [261220-py4](./quick/261220-py4-retire-stale-navigationview-clipping-exc/) |
+| 261220-pn6 | Review the isolated NavigationView setter fix | 2026-12-20 | 28a0ff7a | [261220-pn6](./quick/261220-pn6-fix-bound-setter-application-in-isolated/) |
+| 261220-q0d | Check pointer focus and sibling identity after TextBlock menu selection | 2026-12-20 | b00cf4b1 | [261220-q0d](./quick/261220-q0d-preserve-focus-moved-by-textblock-select/) |
 
 ## Deferred Items
 
@@ -171,6 +173,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-20T23:47:32.8443644Z
-Stopped at: Integrated compiled Fluent dictionaries and TextBlock touch selection. Five reviewed Lists comparisons passed. RangeProgress regeneration and NavigationView review continue. Workspace recheck in progress.
+Last session: 2026-12-20T23:53:42.2746846Z
+Stopped at: All three isolated renderer reviews passed. All five Lists comparisons and 286 focus and input tests passed. The catalog schema needs strict provenance checks for the 14 approved images.
 Resume file: .planning/ROADMAP.md

@@ -6,7 +6,7 @@ The owner approved three independent fixes to isolated copies of the pinned Uno 
 
 ### NavigationView
 
-The [setter probe](../../quick/261220-pfs-isolate-the-navigationview-width-setter-/261220-pfs-SUMMARY.md) found that the compact pane's width binding resolves to 48 DIPs but Uno applies Auto. Applying the bound value to PaneContentGrid alone eliminated every left-pane difference in the four comparisons at `a9456daa`. The owner authorized an isolated setter fix for those four references only. Task `261220-pn6` prepares it for review.
+The [setter probe](../../quick/261220-pfs-isolate-the-navigationview-width-setter-/261220-pfs-SUMMARY.md) found that the compact pane's width binding resolves to 48 DIPs but Uno applies Auto. Applying the bound value to PaneContentGrid alone eliminated every left-pane difference in the four comparisons at `a9456daa`. The owner authorized an isolated setter fix for those four references only. Independent review approved [261220-pn6](../../quick/261220-pn6-fix-bound-setter-application-in-isolated/261220-pn6-SUMMARY.md) at `28a0ff7a` for these four settled captures only. Reviewed patch SHA-256 `515ABFEC38E1920F99C12CD5554F1D7B460E5101780F159FF408BE54E64323CE`. Both fresh Release builds and all 16 captures passed. Clearing restored the original widths. State entry correctly applied 48, 61 and 77 DIPs. A parent change while continuously compact still requires state re-entry. These four captures use a fixed parent width. Task `261220-q5k` applies the setter patch alone.
 
 ### RangeProgress
 
