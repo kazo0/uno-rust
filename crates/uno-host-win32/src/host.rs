@@ -777,6 +777,31 @@ const HC_COLOR_KEYS: [(&str, &str); 12] = [
 ];
 
 #[cfg(windows)]
+fn read_accent_palette() -> Option<[uno_types::Color; 8]> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
+    let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+    let value = wide("AccentPalette");
+    let mut data = [[0u8; 4]; 8];
+    let bytes = std::mem::size_of_val(&data) as u32;
+    let mut size = bytes;
+    // SAFETY: the strings are NUL-terminated and size bounds the writable binary buffer.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_BINARY,
+            std::ptr::null_mut(),
+            data.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    // Explorer stores RGB and a reserved byte, from Light3 to Dark3 plus a final extra color.
+    (status == 0 && size == bytes)
+        .then(|| data.map(|[r, g, b, _]| uno_types::Color { a: 255, r, g, b }))
+}
+
+#[cfg(windows)]
 fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_theming::SystemSettingsProvider> {
     use uno_styling::framework_theming::FixedSystemSettings;
     use uno_props::Theme;
@@ -790,31 +815,31 @@ fn read_platform_system_settings() -> Arc<dyn uno_styling::framework_theming::Sy
         _ => Theme::Light,
     };
     let high_contrast = system_high_contrast();
-    let mut palette = Vec::new();
+    let mut settings = FixedSystemSettings {
+        base_theme,
+        high_contrast,
+        ..FixedSystemSettings::light()
+    };
+    if let Some([light3, light2, light1, accent, dark1, dark2, dark3, _]) = read_accent_palette() {
+        settings.accent_color = accent;
+        settings.palette = vec![
+            ("SystemAccentColorDark1", dark1),
+            ("SystemAccentColorDark2", dark2),
+            ("SystemAccentColorDark3", dark3),
+            ("SystemAccentColorLight1", light1),
+            ("SystemAccentColorLight2", light2),
+            ("SystemAccentColorLight3", light3),
+        ];
+    }
     if high_contrast {
         for (name, key) in HC_COLOR_KEYS {
             if let Some(color) = read_reg_string("Control Panel\\Colors", name)
                 .and_then(|text| parse_color(&text))
             {
-                palette.push((key, color));
+                settings.palette.push((key, color));
             }
         }
     }
-    // DWM AccentColor is 0xAABBGGRR.
-    let accent_color = read_reg_dword("Software\\Microsoft\\Windows\\DWM", "AccentColor")
-        .map(|value| uno_types::Color {
-            a: ((value >> 24) & 0xFF) as u8,
-            r: (value & 0xFF) as u8,
-            g: ((value >> 8) & 0xFF) as u8,
-            b: ((value >> 16) & 0xFF) as u8,
-        })
-        .filter(|color| color.a != 0);
-    let settings = FixedSystemSettings {
-        base_theme,
-        high_contrast,
-        accent_color: accent_color.unwrap_or(FixedSystemSettings::light().accent_color),
-        palette,
-    };
     Arc::new(settings)
 }
 

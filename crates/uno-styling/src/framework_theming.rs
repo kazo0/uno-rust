@@ -65,7 +65,7 @@ impl FixedSystemSettings {
             base_theme: Theme::Light,
             high_contrast: false,
             accent_color: DEFAULT_ACCENT,
-            palette: Vec::new(),
+            palette: DEFAULT_ACCENT_SHADES.to_vec(),
         }
     }
 
@@ -73,9 +73,7 @@ impl FixedSystemSettings {
     pub fn dark() -> Self {
         FixedSystemSettings {
             base_theme: Theme::Dark,
-            high_contrast: false,
-            accent_color: DEFAULT_ACCENT,
-            palette: Vec::new(),
+            ..Self::light()
         }
     }
 }
@@ -94,6 +92,9 @@ impl SystemSettingsProvider for FixedSystemSettings {
     }
 
     fn system_color(&self, key: &str) -> Option<Color> {
+        if key == "SystemAccentColor" {
+            return Some(self.accent_color);
+        }
         self.palette
             .iter()
             .find(|(name, _)| *name == key)
@@ -101,13 +102,16 @@ impl SystemSettingsProvider for FixedSystemSettings {
     }
 }
 
-/// The accent used when a provider supplies none (Windows' default blue accent).
-const DEFAULT_ACCENT: Color = Color {
-    a: 0xFF,
-    r: 0x00,
-    g: 0x78,
-    b: 0xD4,
-};
+// uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/SystemResources.xaml:9-15.
+const DEFAULT_ACCENT: Color = from_argb(0xFF00_78D7);
+const DEFAULT_ACCENT_SHADES: [(&str, Color); 6] = [
+    ("SystemAccentColorDark1", from_argb(0xFF00_5A9E)),
+    ("SystemAccentColorDark2", from_argb(0xFF00_4275)),
+    ("SystemAccentColorDark3", from_argb(0xFF00_2642)),
+    ("SystemAccentColorLight1", from_argb(0xFF42_9CE3)),
+    ("SystemAccentColorLight2", from_argb(0xFF76_B9ED)),
+    ("SystemAccentColorLight3", from_argb(0xFFA6_D8FF)),
+];
 
 thread_local! {
     static PROVIDER: RefCell<Option<Arc<dyn SystemSettingsProvider>>> = const { RefCell::new(None) };
@@ -392,6 +396,8 @@ fn derive_system_color(key: &str) -> Option<Color> {
     let accent = accent_color();
     match key {
         "SystemColorControlAccentColor" | "SystemAccentColor" => Some(accent),
+        // FrameworkTheming.cpp:239-244 gets all six variants from the host. Only
+        // providers supplying an accent without variants need this approximation.
         "SystemAccentColorDark1" => Some(scale_color(accent, 0.8)),
         "SystemAccentColorDark2" => Some(scale_color(accent, 0.6)),
         "SystemAccentColorDark3" => Some(scale_color(accent, 0.4)),
@@ -439,7 +445,7 @@ const BUILT_IN_SYSTEM_COLORS: [(&str, u32, u32, u32); 25] = [
     ("SystemListMediumColor", 0x33FFFFFF, 0x33FFFFFF, 0x33000000),
 ];
 
-fn from_argb(argb: u32) -> Color {
+const fn from_argb(argb: u32) -> Color {
     let [a, r, g, b] = argb.to_be_bytes();
     Color { a, r, g, b }
 }
