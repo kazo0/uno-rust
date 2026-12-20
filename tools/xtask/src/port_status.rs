@@ -293,11 +293,68 @@ fn parse_disposition(d: &str) -> Result<Disposition, String> {
     Err(format!("unknown disposition `{d}`"))
 }
 
+/// Track block comments and verbatim/raw strings so a line of example C# inside
+/// one cannot start a test. Ordinary quoted literals only span the current line.
+fn csharp_multiline_end<'a>(mut line: &'a str, mut end: Option<&'a str>) -> Option<&'a str> {
+    while !line.is_empty() {
+        if let Some(delimiter) = end {
+            let Some((_, rest)) = line.split_once(delimiter) else {
+                return end;
+            };
+            if delimiter == "\""
+                && let Some(rest) = rest.strip_prefix('"')
+            {
+                // Doubled quote inside a verbatim string.
+                line = rest;
+                continue;
+            }
+            line = rest;
+            end = None;
+            continue;
+        }
+        let i = line.find(['/', '"', '\''])?;
+        let (prefix, token) = line.split_at(i);
+        if token.starts_with("//") {
+            break;
+        } else if let Some(rest) = token.strip_prefix("/*") {
+            end = Some("*/");
+            line = rest;
+        } else if let Some(rest) = token.strip_prefix('/') {
+            line = rest;
+        } else if token.starts_with('"') && (prefix.ends_with('@') || prefix.ends_with("@$")) {
+            end = Some("\"");
+            line = &token[1..];
+        } else if token.starts_with("\"\"\"") {
+            let quotes = token.len() - token.trim_start_matches('"').len();
+            end = Some(&token[..quotes]);
+            line = &token[quotes..];
+        } else {
+            let mut chars = token.chars();
+            let quote = chars.next()?;
+            while let Some(c) = chars.next() {
+                if c == '\\' {
+                    chars.next();
+                } else if c == quote {
+                    break;
+                }
+            }
+            line = chars.as_str();
+        }
+    }
+    end
+}
+
 fn extract_csharp_tests(text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
+    let mut end = None;
     for (i, line) in lines.iter().enumerate() {
-        let t = line.trim();
+        let in_code = end.is_none();
+        end = csharp_multiline_end(line, end);
+        if !in_code {
+            continue;
+        }
+        let t = line.split_once("//").map_or(*line, |(code, _)| code).trim();
         if t == "[TestMethod]" || t == "[DataTestMethod]" {
             for l in lines.iter().skip(i + 1) {
                 let lt = l.trim();
@@ -1460,6 +1517,71 @@ public class Given_Foo
     }
 
     #[test]
+    fn extracts_annotated_view_manager_and_data_tests() {
+        // ViewManagerTests.mux.cs at uno@2644c82a6f.
+        let text = r#"
+    [TestMethod] // Issue #1018
+    [Ignore]
+    public async Task CanPinFocusedElements() { }
+    [TestMethod] // Issue 1018
+    [Ignore]
+    public async Task CanReuseElementsDuringUniqueIdReset() { }
+    [TestMethod] // Issue 1018
+    [Ignore]
+    public async Task ValidateFocusMoveOnElementCleared() { }
+    [TestMethod] // Issue 1018
+    [Ignore]
+    public async Task ValidateFocusMoveOnElementClearedWithUniqueIds() { }
+    [DataTestMethod]// data
+    [DataRow(1)]
+    public void When_Data(int value) { }
+"#;
+        assert_eq!(
+            extract_csharp_tests(text),
+            vec![
+                "CanPinFocusedElements",
+                "CanReuseElementsDuringUniqueIdReset",
+                "ValidateFocusMoveOnElementCleared",
+                "ValidateFocusMoveOnElementClearedWithUniqueIds",
+                "When_Data",
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_test_attributes_in_comments_strings_and_with_extra_tokens() {
+        let text = r#"
+    // [TestMethod] // disabled
+    public void Comment() { }
+    const string Example = "[DataTestMethod] // text";
+    public void Literal() { }
+    /*
+    [TestMethod] // disabled
+    public void BlockComment() { }
+    */
+    const string Verbatim = @"""example""
+    [DataTestMethod] // text
+    public void InVerbatim() { }
+    ";
+    const string Raw = """
+    [TestMethod] // text
+    public void InRaw() { }
+    """;
+    [TestMethod]Extra // suffix
+    public void Extra() { }
+    [DataTestMethod] [Ignore] // another attribute
+    public void ExtraAttribute() { }
+    [TestMethod] /* block */ // suffix
+    public void BlockSuffix() { }
+    [TestMethod] / / malformed
+    public void Malformed() { }
+    [TestMethod] // actual test
+    public void Real() { }
+"#;
+        assert_eq!(extract_csharp_tests(text), vec!["Real"]);
+    }
+
+    #[test]
     fn extracts_test_after_many_attribute_lines() {
         let text = r#"
 public class Given_Foo
@@ -1668,7 +1790,16 @@ public class Given_Foo
                 ("src/Uno.UI/UI/Xaml/Foo.cs", "// source\n"),
                 (
                     "src/Uno.UI.UnitTests/Given_Foo.cs",
-                    "public class Given_Foo {\n  [TestMethod]\n  public void When_A() { }\n  [TestMethod]\n  public void When_B() { }\n}\n",
+                    r#"public class Given_Foo {
+    [DataTestMethod] // data
+    public void When_A() { }
+    [TestMethod]
+    public void When_B() { }
+    [TestMethod] // Issue 1018
+    [Ignore]
+    public async Task CanPinFocusedElements() { }
+}
+"#,
                 ),
             ],
         );
@@ -1683,9 +1814,14 @@ public class Given_Foo
         std::fs::create_dir_all(inv_path.parent().unwrap()).unwrap();
         std::fs::write(
             &inv_path,
-            format!(
-                "{{\"repo\":\"uno\",\"sha\":\"{sha}\",\"path\":\"src/Uno.UI.UnitTests/Given_Foo.cs\",\"blob\":\"old\",\"tests\":[{{\"name\":\"When_A\",\"disposition\":\"awaiting:phase3:host\"}},{{\"name\":\"When_Gone\",\"disposition\":\"n/a:removed\"}}]}}\n"
-            ),
+            json!({
+                "repo": "uno", "sha": sha, "path": "src/Uno.UI.UnitTests/Given_Foo.cs", "blob": "old",
+                "tests": [
+                    {"name": "CanPinFocusedElements", "disposition": "ported"},
+                    {"name": "When_A", "disposition": "awaiting:phase3:host"},
+                    {"name": "When_Gone", "disposition": "n/a:removed"}
+                ]
+            }).to_string(),
         )
         .unwrap();
         let args = vec![
@@ -1712,6 +1848,7 @@ public class Given_Foo
         assert_eq!(
             tests,
             vec![
+                ("CanPinFocusedElements".to_string(), "ported".to_string()),
                 ("When_A".to_string(), "awaiting:phase3:host".to_string()),
                 ("When_B".to_string(), "undecided".to_string()),
             ]
