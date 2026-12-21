@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 4
 waived_count: 0
 fixed_count: 0
-total_count: 2
-last_updated: 2026-12-16T23:38:36.382Z
+total_count: 4
+last_updated: 2026-12-21T22:48:41.438Z
 ---
 
 # Broken Windows Ledger
@@ -17,6 +17,8 @@ last_updated: 2026-12-16T23:38:36.382Z
 |----|-------|------|------|------|-------------|--------|--------|-------------|-------------|
 | 1 | 03 | deviation | tests/golden/transforms-clips-100.json |  | 03-19: WinUI one-layer opacity vs Uno per-paint opacity; overlap rect excluded in sidecar (D-02) | open |  | 2026-12-16T23:38:35.985Z |  |
 | 2 | 03 | deviation | tests/golden/transforms-clips-150.json |  | 03-19: same opacity overlap exclusion at 150% (D-02) | open |  | 2026-12-16T23:38:36.382Z |  |
+| 3 | 10 | unrun-verify | .github/workflows/ci.yml |  | 10-06: the wasm-measure and wasm-upstream CI jobs are written and locally controlled but have not run (no push authorized) | open |  | 2026-12-21T22:48:41.006Z |  |
+| 4 | 10 | deviation | tools/wasm/publish-baseline.ps1 |  | 10-06: both pinned upstream net10.0-browserwasm publishes blocked (their pinned WebAssembly.Sdk 10.0.15 misses IL-strip token files); owner disposition pending | open |  | 2026-12-21T22:48:41.438Z |  |
 
 ````json
 [
@@ -43,6 +45,32 @@ last_updated: 2026-12-16T23:38:36.382Z
     "status": "open",
     "reason": "",
     "recorded_at": "2026-12-16T23:38:36.382Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 3,
+    "kind": "unrun-verify",
+    "phase": "10",
+    "file": ".github/workflows/ci.yml",
+    "line": null,
+    "description": "10-06: the wasm-measure and wasm-upstream CI jobs are written and locally controlled but have not run (no push authorized)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-21T22:48:41.006Z",
+    "resolved_at": null,
+    "milestone": null
+  },
+  {
+    "id": 4,
+    "kind": "deviation",
+    "phase": "10",
+    "file": "tools/wasm/publish-baseline.ps1",
+    "line": null,
+    "description": "10-06: both pinned upstream net10.0-browserwasm publishes blocked (their pinned WebAssembly.Sdk 10.0.15 misses IL-strip token files); owner disposition pending",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-21T22:48:41.438Z",
     "resolved_at": null,
     "milestone": null
   }

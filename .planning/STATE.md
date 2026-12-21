@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
-stopped_at: "Paused at 10-05 task 1/3: owner human check pending, then merge worktree-agent-a66f48b677746c8e3 and gate"
-last_updated: "2026-12-21T15:33:22.281Z"
+stopped_at: Completed 10-06-PLAN.md (upstream cells blocked pending owner disposition)
+last_updated: "2026-12-21T22:49:15.884Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 10 execution resumed (wave continue)
-state_head: 40ff9c8879c25c788419092b6137a08de061cc6b
+state_head: a739a3582d950fed4066be2f423bc7c8b5276787
 progress:
   total_phases: 10
   completed_phases: 9
   total_plans: 257
-  completed_plans: 255
+  completed_plans: 257
   percent: 90
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 10 (WebAssembly Host) — IN PROGRESS
-Plan: 1 of 8 (10-08 done; 10-01 next)
-Status: Executing Phase 10
+Plan: 2 of 8 (10-08 done; 10-01 next)
+Status: Ready to execute
 Last activity: 2026-12-20 — Phase 10 execution resumed (wave continue)
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
@@ -75,6 +75,7 @@ Progress: 250/257 active plans ([█████████░] 90%). Nine of t
 | Phase 03 P01 | 4 min | 3 tasks | 31 files |
 | Phase 03 P02 | 15 min | 2 tasks | 15 files |
 | Phase 03 P30 | 11 min | 3 tasks | 3 files |
+| Phase 10 P06 | 6992s | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -115,6 +116,8 @@ Recent decisions affecting current work:
 - [Phase 06]: `roxmltree =0.21.3` is the only new crate (owner-approved 2026-12-18, `TOOLCHAIN.md`)
 - [Phase 06]: Windows size budget raised to the measured size (`max_bytes = 4290048`); 0 bytes toolset, 27,648 Phase 6 code (G-06-03)
 - [Phase 06]: WR-08 (`xaml-strict` stays on four unresolved fixtures) and WR-05 (prefix scope) accepted as limitations by owner 2026-12-19; UAT 4/4 pass, security audit threats_open 0
+- [Phase 10]: 10-06: idle CPU after interaction measures 2-2.5 frames/s on both backends (F2 quiet-window); raster and WebGL2 cold TTFF within ~40 ms (2.16 s vs 2.20 s medians) - recorded data does not justify switching the default backend off raster
+- [Phase 10]: 10-06: both pinned upstream browser publishes blocked at their own pinned WebAssembly.Sdk 10.0.15 (IL-strip token files missing); recorded with logs, no toolchain override applied, owner disposition pending
 
 ### Pending Todos
 
@@ -181,6 +184,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T15:33:19.263Z
-Stopped at: Paused at 10-05 task 1/3: owner human check pending, then merge worktree-agent-a66f48b677746c8e3 and gate
-Resume file: .planning/ROADMAP.md
+Last session: 2026-12-21T22:49:00.102Z
+Stopped at: Completed 10-06-PLAN.md (upstream cells blocked pending owner disposition)
+Resume file: None
