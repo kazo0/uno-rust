@@ -42,6 +42,10 @@ import { gzipSync } from 'node:zlib';
 const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
 const BACKENDS = ['raster', 'webgl'];
+// The owner-approved measurement-only deviation for the pinned upstream publications (10-06,
+// option 2): disable the wasm Sdk's post-AOT IL strip, which fails on assemblies whose AOT run
+// writes no trimming-eligible-methods token file. Mirrors publish-baseline.ps1.
+export const MEASUREMENT_OVERRIDES = ['-p:WasmStripILAfterAOT=false'];
 const SAMPLES = 5;          // cold and isolated series length
 const WAIT_MS = 15_000;
 const NAV_MS = 60_000;
@@ -560,6 +564,10 @@ export function validatePublishRecord(rec, pins) {
   if (rec.app_sha !== pin.app_sha) throw new Error(`RECORD_SHA ${rec.app_sha} != ${pin.app_sha}`);
   if (rec.repo_url !== pin.repo_url || rec.project !== pin.project) throw new Error('RECORD_IDENTITY');
   if (rec.tfm !== 'net10.0-browserwasm') throw new Error(`RECORD_TFM ${rec.tfm}`);
+  // The owner-approved measurement-only deviation must be present and exactly this one (10-06).
+  if (JSON.stringify(rec.measurement_overrides ?? null) !== JSON.stringify(MEASUREMENT_OVERRIDES)) {
+    throw new Error(`RECORD_OVERRIDES ${JSON.stringify(rec.measurement_overrides ?? null)}`);
+  }
   if (!rec.build_id || typeof rec.build_id !== 'string') throw new Error('RECORD_INCOMPLETE build_id');
   for (const f of ['sdk', 'workload_set', 'publish_command', 'log', 'started_utc', 'finished_utc']) {
     if (!rec[f]) throw new Error(`RECORD_INCOMPLETE ${f}`);
@@ -600,7 +608,8 @@ function publishFixture(app, over = {}) {
     app_sha: app === 'chefs' ? 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211' : 'e724bfda8d59ac72398d6bfb7865d0e298e21354',
     tfm: 'net10.0-browserwasm', build_id: `build-${app}-1`, checkout: `checkouts/${app}-1`, out_dir: `publish/${app}-1`,
     sdk: '11.0.101', workload_set: '11.0.100', wasm_workload: '11.0.100/11.0.100',
-    publish_command: `dotnet publish -c Release -f net10.0-browserwasm`, log: `logs/${app}-1.log`,
+    measurement_overrides: [...MEASUREMENT_OVERRIDES],
+    publish_command: `dotnet publish -c Release -f net10.0-browserwasm ${MEASUREMENT_OVERRIDES.join(' ')}`, log: `logs/${app}-1.log`,
     started_utc: '2026-12-21T00:00:00Z', finished_utc: '2026-12-21T00:10:00Z', wall_s: 600,
     entry: 'index.html',
     wasm: [{ path: 'dotnet.native.wasm', bytes: 5_000_000, sha256: 'a'.repeat(64) }, { path: 'app.wasm', bytes: 2_000_000, sha256: 'b'.repeat(64) }],
@@ -623,6 +632,8 @@ function caseProvenance(ctx, report) {
   control('reused_output', 'RECORD_REUSED_OUTPUT', [publishFixture('chefs'), publishFixture('gallery', { build_id: 'build-chefs-1', out_dir: 'publish/chefs-1' })]);
   control('incomplete', 'RECORD_INCOMPLETE', [publishFixture('chefs', { entry: null }), publishFixture('gallery')]);
   control('missing_app', 'RECORD_MISSING', [publishFixture('chefs')]);
+  control('override_missing', 'RECORD_OVERRIDES', [publishFixture('chefs', { measurement_overrides: [] }), publishFixture('gallery')]);
+  control('override_changed', 'RECORD_OVERRIDES', [publishFixture('chefs'), publishFixture('gallery', { measurement_overrides: ['-p:WasmStripILAfterAOT=false', '-p:RunAOTCompilation=false'] })]);
   // One failure records both outcomes; no samples are invented for the blocked app.
   const both = collectPublishes([publishFixture('chefs'), publishFixture('gallery', { status: 'failed', failure: { reason: 'timeout', stage: 'publish' }, out_dir: null, entry: null, wasm: [] })], pins);
   report.check('provenance.partial_failure_records_both', both.measured.length === 1 && both.measured[0] === 'chefs'
@@ -749,7 +760,7 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
       presented: 'equal to first_content for upstream: the screencast frame is the presentation proxy',
       marker: 'the document title, verified against the retained visible capture',
     },
-    publish: { out_dir: rec.out_dir, entry: rec.entry, wasm: rec.wasm.map((w) => w.path), trim: rec.config?.trim_log_lines?.length ?? null },
+    publish: { measurement_overrides: rec.measurement_overrides, out_dir: rec.out_dir, entry: rec.entry, wasm: rec.wasm.map((w) => w.path), trim: rec.config?.trim_log_lines?.length ?? null },
   };
   const got = rejectReason(() => validateRun(record, { revision: rec.app_sha, module_sha256: record.module_sha256, manifest_sha256: record.manifest_sha256 }));
   report.check(`upstream.${app}.cold.${run}.valid`, got === 'ACCEPTED', got);

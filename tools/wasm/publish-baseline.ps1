@@ -20,7 +20,14 @@ param(
     [ValidateSet('chefs', 'gallery')][string[]]$Apps = @('chefs', 'gallery'),
     [string]$OutRoot,
     [double]$PublishTimeoutMinutes = 20,
-    [int]$FetchTimeoutSec = 900
+    [int]$FetchTimeoutSec = 900,
+    # Owner-approved measurement-only deviation (10-06, option 2): the apps' pinned wasm Sdk
+    # (Microsoft.NET.Runtime.WebAssembly.Sdk 10.0.15 from workload set 11.0.100) fails IL stripping
+    # after AOT because the AOT compiler writes no trimming-eligible-methods token file for
+    # assemblies with no eligible methods (pure abstractions). Disabling the post-AOT IL strip is the
+    # override that stays inside the validated toolchain. Applied on the publish command line of the
+    # isolated checkouts only; never to the upstream sources or to this repository's build.
+    [string[]]$MeasurementOverrides = @('-p:WasmStripILAfterAOT=false')
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -109,7 +116,8 @@ function Publish-One {
         $record['wasm_workload'] = if ($wl -match 'wasm-tools\s+(\S+)') { $Matches[1] } else { $null }
 
         # 4. The bounded publish; the whole process tree is killed on timeout.
-        $args = @('publish', $info.Project, '-c', 'Release', '-f', $Tfm, "-p:TargetFrameworkOverride=$Tfm", '-o', $outDir)
+        $args = @('publish', $info.Project, '-c', 'Release', '-f', $Tfm, "-p:TargetFrameworkOverride=$Tfm", '-o', $outDir) + $MeasurementOverrides
+        $record['measurement_overrides'] = @($MeasurementOverrides)
         $record['publish_command'] = "dotnet $($args -join ' ')"
         $psi = [Diagnostics.ProcessStartInfo]::new('dotnet')
         foreach ($a in $args) { $psi.ArgumentList.Add($a) }
