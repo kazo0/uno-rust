@@ -10,12 +10,19 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_element::dialogs::content_dialog::ContentDialog;
 use uno_element::navigation::{Frame, NavigationView, NavigationViewItem, NavigationViewSelectionChangedEventArgs};
-use uno_element::{ContentControl, Control, EventIndex, ItemCollection, RoutedEventArgs, UIElement};
+use uno_element::{
+    ContentControl, Control, EventIndex, FrameworkElement, ItemCollection, RoutedEventArgs, UIElement,
+    VisualTreeHelper,
+};
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_FRAMEWORKELEMENT_TAG};
+use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_FRAMEWORKELEMENT_NAME,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, TYPE_BUTTON, TYPE_CONTENTDIALOG,
+};
 use uno_props::{DependencyObject, Value};
-use uno_styling::{Application, ResourceDictionary};
+use uno_styling::{Application, ResourceDictionary, ResourceKey};
 
 use crate::{pages, settings};
 
@@ -119,7 +126,53 @@ fn show(name: &'static str) -> Result<(), String> {
     if name == "Settings" {
         settings::wire(&page)?;
     }
-    NavigationView::set_header(&nav, Value::Str(name.into())).map_err(|e| format!("{e:?}"))
+    let header = if name == "FlyoutsDialogs" {
+        dialog_header(&page)?
+    } else {
+        Value::Str(name.into())
+    };
+    NavigationView::set_header(&nav, header).map_err(|e| format!("{e:?}"))
+}
+
+fn dialog_header(page: &DependencyObject) -> Result<Value, String> {
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES)) else {
+        return Err("FlyoutsDialogs has no resources".into());
+    };
+    let Some(Value::Object(header)) = ResourceDictionary::lookup_own(&resources, &ResourceKey::string("DialogHeader")) else {
+        return Err("FlyoutsDialogs has no DialogHeader".into());
+    };
+    // A lazy resource's namescope can belong to its root or to the named child.
+    // Match the actual child of this page's panel in either case.
+    let button = (0..VisualTreeHelper::get_children_count(&header) as i32)
+        .filter_map(|i| VisualTreeHelper::get_child(&header, i))
+        .find(|child| {
+            child.type_index().0 == TYPE_BUTTON
+                && child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) == Value::Str("ShowDialogButton".into())
+        })
+        .ok_or("FlyoutsDialogs requires a Button named ShowDialogButton")?;
+    FrameworkElement::find_name(page, "SampleDialog")
+        .filter(|d| d.type_index().0 == TYPE_CONTENTDIALOG)
+        .ok_or("FlyoutsDialogs requires a ContentDialog named SampleDialog")?;
+    UIElement::add_handler(
+        &button, EventIndex(EVENT_BUTTONBASE_CLICK), on_show_dialog, std::ptr::null_mut(), None, false,
+    );
+    Ok(Value::Object(header))
+}
+
+extern "C" fn on_show_dialog(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    // The header lives outside the Frame. Ignore a Click from a previous page's launcher.
+    let Some(page) = current_page() else { return };
+    let Some(nav) = SHELL.with_borrow(|s| s.as_ref().map(|state| state.nav.clone())) else { return };
+    let Value::Object(header) = NavigationView::header(&nav) else { return };
+    if !sender.parent().is_some_and(|parent| parent.ptr_eq(&header)) {
+        return;
+    }
+    if let Some(dialog) = FrameworkElement::find_name(&page, "SampleDialog")
+        && !ContentDialog::is_showing(&dialog)
+        && let Err(error) = ContentDialog::show_async(&dialog)
+    {
+        eprintln!("catalog: could not show SampleDialog: {error:?}");
+    }
 }
 
 /// Selects the shell item for page `name` (the settings item for `Settings`), which navigates

@@ -320,6 +320,249 @@ fn flyouts_dialogs_page() {
     check_page("FlyoutsDialogs", &["Flyout", "MenuFlyout", "ContentDialog"]);
 }
 
+mod dialog {
+    use super::*;
+    use std::cell::RefCell;
+    use std::ffi::c_void;
+    use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, PATTERN_WINDOW, window};
+    use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+    use uno_element::dialogs::content_dialog::{ContentDialog, ContentDialogClosedEventArgs, ContentDialogResult};
+    use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
+    use uno_element::{FocusManager, Popup, RoutedEventArgs, UIElement};
+    use uno_host::input_event::{InputEvent, InputKind};
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK};
+
+    const VK_TAB: u32 = 9;
+    const VK_ENTER: u32 = 13;
+    const VK_ESCAPE: u32 = 27;
+    const VK_SPACE: u32 = 32;
+
+    fn launcher(host: &HeadlessHost) -> Option<Strong<DependencyObject>> {
+        let nav = host.content_root().xaml_root().content().expect("NavigationView");
+        elements_of(&nav).into_iter().find(|element| {
+            element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) == Value::Str("ShowDialogButton".into())
+        })
+    }
+
+    fn part(dialog: &DependencyObject, name: &str) -> Strong<DependencyObject> {
+        Control::get_template_child(dialog, name).unwrap_or_else(|| panic!("missing {name}"))
+    }
+
+    fn focused(host: &HeadlessHost, target: &Strong<DependencyObject>) -> bool {
+        FocusManager::get_focused_element(&host.content_root().xaml_root()).is_some_and(|f| f.ptr_eq(target))
+    }
+
+    fn key(host: &mut HeadlessHost, vk: u32) {
+        key_with(host, vk, 0);
+    }
+
+    fn key_with(host: &mut HeadlessHost, vk: u32, modifiers: u32) {
+        thread_local! {
+            static TIME: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        }
+        for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+            let time = TIME.with(|t| t.replace(t.get() + 16_000_000));
+            host.input(&InputEvent::new(kind, time).with_key(vk, 0, 1).with_modifiers(modifiers)).expect("key");
+        }
+        host.pump_frames(20).expect("settle transitions");
+    }
+
+    fn tap(host: &mut HeadlessHost, target: &Strong<DependencyObject>) {
+        let (x, y, w, h) = rect(target);
+        host.mouse().tap(host, x + w / 2.0, y + h / 2.0).expect("mouse tap");
+        host.pump_frames(20).expect("settle after tap");
+    }
+
+    fn tab_to_launcher(host: &mut HeadlessHost) -> Strong<DependencyObject> {
+        let button = launcher(host).expect("ShowDialogButton in the live catalog header");
+        for _ in 0..60 {
+            key(host, VK_TAB);
+            if focused(host, &button) {
+                return button;
+            }
+        }
+        panic!("Tab never reached ShowDialogButton");
+    }
+
+    fn rect(element: &Strong<DependencyObject>) -> (f64, f64, f64, f64) {
+        let m = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        let (x, y) = (m.offset_x, m.offset_y);
+        let (w, h) = (size.width as f64 * m.m11, size.height as f64 * m.m22);
+        assert!(w > 0.0 && h > 0.0 && x >= 0.0 && y >= 0.0
+            && x + w <= shell::WINDOW.0 as f64 && y + h <= shell::WINDOW.1 as f64,
+            "{} outside window or empty at {x},{y} {w}x{h}", short_name(element));
+        (x, y, w, h)
+    }
+
+    fn crop(frame: &[u8], element: &Strong<DependencyObject>, pad: f64) -> Vec<u8> {
+        let (x, y, w, h) = rect(element);
+        let stride = shell::WINDOW.0 as usize * 4;
+        let left = (x - pad).floor() as usize * 4;
+        let right = ((x + w + pad).ceil() as usize * 4).min(stride);
+        let bottom = ((y + h + pad).ceil() as usize).min(shell::WINDOW.1 as usize);
+        let mut pixels = Vec::new();
+        for row in (y - pad).floor() as usize..bottom {
+            pixels.extend_from_slice(&frame[row * stride + left..row * stride + right]);
+        }
+        pixels
+    }
+
+    fn label(root: &Strong<DependencyObject>, text: &str) -> Strong<DependencyObject> {
+        elements_of(root).into_iter().find(|e| {
+            e.type_index().0 == TYPE_TEXTBLOCK && e.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) == Value::Str(text.into())
+        }).unwrap_or_else(|| panic!("missing text {text:?}"))
+    }
+
+    #[test]
+    fn flyouts_dialog_keyboard() {
+        let mut host = show("FlyoutsDialogs");
+        let dialog = named("SampleDialog");
+        watch(&dialog);
+        assert!(!ContentDialog::is_showing(&dialog));
+        let button = tab_to_launcher(&mut host);
+        rect(&button);
+        let closed = host.pixels();
+        key(&mut host, VK_ENTER);
+        assert!(ContentDialog::is_showing(&dialog));
+        let popup = ContentDialog::popup(&dialog).expect("dialog popup");
+        assert!(Popup::is_open(&popup));
+        let layout = part(&dialog, "LayoutRoot");
+        assert!(Popup::child(&popup).is_some_and(|child| child.ptr_eq(&layout)));
+        rect(&layout);
+        assert!(focused(&host, &part(&dialog, "PrimaryButton")));
+        let open = host.pixels();
+        for text in ["Save changes?", "Your edits will be lost otherwise."] {
+            let region = label(&layout, text);
+            let pixels = crop(&open, &region, 0.0);
+            assert!(pixels != crop(&closed, &region, 0.0) && distinct_colors(&pixels) > 2, "{text} visible");
+        }
+
+        key(&mut host, VK_ESCAPE);
+        assert!(!Popup::is_open(&popup));
+        check_close(&host, &button, ContentDialogResult::None);
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum DialogEvent {
+        Opened,
+        Closed(Option<ContentDialogResult>),
+    }
+
+    thread_local! {
+        static EVENTS: RefCell<Vec<DialogEvent>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn opened(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        EVENTS.with_borrow_mut(|events| events.push(DialogEvent::Opened));
+    }
+
+    extern "C" fn closed(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        let result = args.payload::<ContentDialogClosedEventArgs>().map(|a| a.result());
+        EVENTS.with_borrow_mut(|events| events.push(DialogEvent::Closed(result)));
+    }
+
+    fn watch(dialog: &Strong<DependencyObject>) {
+        ContentDialog::add_opened_handler(dialog, opened, std::ptr::null_mut(), None);
+        ContentDialog::add_closed_handler(dialog, closed, std::ptr::null_mut(), None);
+    }
+
+    fn check_close(host: &HeadlessHost, button: &Strong<DependencyObject>, result: ContentDialogResult) {
+        assert_eq!(EVENTS.take(), [DialogEvent::Opened, DialogEvent::Closed(Some(result))]);
+        assert!(!ContentDialog::is_showing(&named("SampleDialog")));
+        assert!(focused(host, button), "focus returned to Show dialog");
+    }
+
+    #[test]
+    fn flyouts_dialog_modal_and_pointer() {
+        let mut host = show("FlyoutsDialogs");
+        let dialog = named("SampleDialog");
+        watch(&dialog);
+        let button = tab_to_launcher(&mut host);
+        key(&mut host, VK_SPACE);
+        let popup = ContentDialog::popup(&dialog).expect("Space opens the dialog");
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&popup).expect("popup peer");
+        assert_eq!(AutomationPeer::get_name(&peer).unwrap(), "Save changes?");
+        let pattern = AutomationPeer::get_pattern(&peer, PATTERN_WINDOW).unwrap().expect("Window");
+        assert!(window::is_modal(&pattern).unwrap());
+        let save = part(&dialog, "PrimaryButton");
+        let discard = part(&dialog, "SecondaryButton");
+        let cancel = part(&dialog, "CloseButton");
+        for (left, right) in [(&save, &discard), (&discard, &cancel)] {
+            let (x, _, width, _) = rect(left);
+            let (next_x, _, _, _) = rect(right);
+            assert!(x + width <= next_x, "dialog actions overlap: {x} + {width} > {next_x}");
+        }
+        for (choice, text) in [(&save, "Save"), (&discard, "Don't save"), (&cancel, "Cancel")] {
+            assert!(distinct_colors(&crop(&host.pixels(), &label(choice, text), 0.0)) > 2, "{text} visible");
+        }
+        assert!(focused(&host, &save));
+        for (modifiers, order) in [(0, [&discard, &cancel, &save]), (VIRTUAL_KEY_MODIFIER_SHIFT, [&cancel, &discard, &save])] {
+            for expected in order {
+                let before = crop(&host.pixels(), expected, 3.0);
+                key_with(&mut host, VK_TAB, modifiers);
+                assert!(focused(&host, expected), "Tab with modifiers {modifiers} stays in dialog order");
+                assert!(before != crop(&host.pixels(), expected, 3.0), "visible focus on the next action");
+            }
+        }
+        key(&mut host, VK_ENTER);
+        check_close(&host, &button, ContentDialogResult::Primary);
+        tap(&mut host, &button);
+        assert!(ContentDialog::is_showing(&dialog));
+        tap(&mut host, &cancel);
+        check_close(&host, &button, ContentDialogResult::None);
+        tap(&mut host, &button);
+        tap(&mut host, &save);
+        check_close(&host, &button, ContentDialogResult::Primary);
+
+        shell::navigate("Settings").expect("leave page");
+        host.run_until_idle().unwrap();
+        assert!(launcher(&host).is_none());
+        shell::navigate("FlyoutsDialogs").expect("return to page");
+        host.run_until_idle().unwrap();
+        let fresh = named("SampleDialog");
+        let next = launcher(&host).expect("new header");
+        assert!(!fresh.ptr_eq(&dialog) && !next.ptr_eq(&button));
+        watch(&fresh);
+        tap(&mut host, &next);
+        assert!(ContentDialog::is_showing(&fresh) && !ContentDialog::is_showing(&dialog));
+        tap(&mut host, &part(&fresh, "SecondaryButton"));
+        check_close(&host, &next, ContentDialogResult::Secondary);
+    }
+
+    #[test]
+    fn flyouts_dialog_header_settings() {
+        let mut host = show("FlyoutsDialogs");
+        for theme in ["light", "dark", "highcontrast"] {
+            for scale in ["100", "150", "200"] {
+                let settings = CatalogSettings::DEFAULT.with_theme(theme).unwrap().with_text_scale(scale).unwrap();
+                let before = apply(&mut host, &settings);
+                let button = tab_to_launcher(&mut host);
+                let peer = FrameworkElementAutomationPeer::create_peer_for_element(&button).expect("launcher peer");
+                assert_eq!(AutomationPeer::get_name(&peer).unwrap(), "Show dialog");
+                assert!(AutomationPeer::get_pattern(&peer, PATTERN_INVOKE).unwrap().is_some());
+                let text = label(&button, "Show dialog");
+                let (x, y, w, h) = rect(&button);
+                let (tx, ty, tw, th) = rect(&text);
+                assert!(!UIElement::needs_clip(&text) && tx >= x && ty >= y && tx + tw <= x + w && ty + th <= y + h,
+                    "{theme} {scale}% clipped label");
+                assert!(distinct_colors(&crop(&before, &text, 0.0)) > 2, "{theme} {scale}% visible text");
+                assert_eq!(host.content_root().focus_overlay().children().count(), 2);
+                assert!(crop(&before, &button, 3.0) != crop(&host.pixels(), &button, 3.0), "{theme} {scale}% focus");
+                tap(&mut host, &button);
+                let dialog = named("SampleDialog");
+                assert!(ContentDialog::is_showing(&dialog), "{theme} {scale}% actionable button");
+                let title = label(&part(&dialog, "LayoutRoot"), "Save changes?");
+                assert!(distinct_colors(&crop(&host.pixels(), &title, 0.0)) > 2, "{theme} {scale}% visible title");
+                key(&mut host, VK_ESCAPE);
+                assert!(focused(&host, &button));
+                key(&mut host, VK_TAB);
+                assert!(!focused(&host, &button));
+            }
+        }
+    }
+}
+
 #[test]
 fn commands_layout_page() {
     check_page("CommandsLayout", &["CommandBar", "AppBarButton", "AppBarToggleButton", "SplitView", "Expander", "InfoBar"]);
