@@ -1748,6 +1748,40 @@ fn when_window_deactivated_then_light_dismiss_popup_closed() {
     assert!(!Popup::is_open(&popup));
 }
 
+/// Ported from Uno `Given_Popup.When_Window_Deactivated_Then_Earlier_Handler_Sees_LightDismiss_Popup_Open`.
+#[test]
+fn when_window_deactivated_then_earlier_handler_sees_light_dismiss_popup_open() {
+    use uno_element::Window;
+    use uno_element::window::{WINDOW_ACTIVATION_STATE_DEACTIVATED, WindowActivatedEventArgs, create_window};
+
+    thread_local! {
+        static WAS_OPEN: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+    extern "C" fn on_activated(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        if args.payload::<WindowActivatedEventArgs>().is_some_and(|args| {
+            args.window_activation_state == WINDOW_ACTIVATION_STATE_DEACTIVATED
+        }) {
+            WAS_OPEN.set(Window::content(sender).map(|popup| Popup::is_open(&popup)));
+        }
+    }
+
+    let root = window(300.0, 300.0);
+    let window = create_window();
+    Window::bind_content_root(&window, root.content_root()).expect("bind");
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Activated, TS))
+        .expect("activated");
+    Window::add_activated_handler(&window, on_activated, std::ptr::null_mut(), None);
+    let popup = popup_with_child(&sized_border(40.0, 40.0), 10.0, 10.0, true);
+    Window::set_content(&window, Some(popup.clone())).expect("content");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+
+    window_input(&root.content_root(), &InputEvent::new(InputKind::Deactivated, TS))
+        .expect("deactivated");
+    assert_eq!(WAS_OPEN.take(), Some(true), "the earlier handler sees the popup open");
+    assert!(!Popup::is_open(&popup), "deactivation then dismisses the popup");
+}
+
 /// Ported from Uno `Given_Popup.When_Window_Activated_Then_LightDismiss_Popup_Left_Open`:
 /// only deactivation dismisses; a popup opened while deactivated stays open on activation.
 #[test]

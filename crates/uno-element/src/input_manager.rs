@@ -49,6 +49,8 @@ pub(crate) struct RootInputState {
     queue: VecDeque<OwnedInputEvent>,
     /// Whether a dispatch is currently running for this root.
     dispatching: bool,
+    /// The Window receiving host activation events. The Window owns the root.
+    pub(crate) window: Option<uno_base::Weak<uno_props::DependencyObject>>,
     /// Whether the host last reported the window as activated.
     pub(crate) activated: bool,
     /// The root's keyboard target: the focused element (plan 05-13 reads it for key routing).
@@ -378,6 +380,8 @@ fn dispatch(root: &ContentRoot, event: &InputEvent<'_>) -> InputResult {
             InputResult::default()
         }
         InputKind::Deactivated => {
+            // Earlier Window.Activated subscribers observe the popup before light dismissal.
+            crate::window::Window::on_host_deactivated(root);
             // Window deactivation exits access-key display mode (plan 05-22 must-have; the
             // pinned upstream has no deactivation call site, the nearest is ProcessWindowMove).
             crate::access_keys::exit_access_key_mode(root);
