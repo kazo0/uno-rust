@@ -615,11 +615,14 @@ async function captureCases(ctx, report, pkg, backend, stems, outDir, repeat) {
       await sleep(300);
       const shot = await screenshot(ctx, browser);
       writeFileSync(join(ctx.evidence, `visible-${backend}-${repeat}-${stem}.png`), shot.bytes);
-      // The readback is straight RGBA over a transparent clear; the page composites it over white.
+      // The readback is straight RGBA over the cases' transparent clear; the live frames that follow
+      // clear to the root visual background (white in Light, black in Dark and in the high-contrast
+      // palette's window color), so compare against the readback composited over that.
+      const bg = /-light-/.test(stem) ? 255 : 0;
       const over = Buffer.alloc(rgba.length);
       for (let i = 0; i < rgba.length; i += 4) {
         const a = rgba[i + 3] / 255;
-        for (let c = 0; c < 3; c++) over[i + c] = Math.round(rgba[i + c] * a + 255 * (1 - a));
+        for (let c = 0; c < 3; c++) over[i + c] = Math.round(rgba[i + c] * a + bg * (1 - a));
         over[i + 3] = 255;
       }
       const changed = changedPixels(shot, { width: info.w, height: info.h, pixels: over });
