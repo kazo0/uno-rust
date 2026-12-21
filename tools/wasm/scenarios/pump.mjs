@@ -364,7 +364,7 @@ export async function prepare(ctx) {
 // Page instrumentation: wraps the drain/frame exports to record each call and the probe ids it
 // ran, counts rAF requests and outstanding callbacks, and logs visibility edges.
 const INSTRUMENT = `(() => {
-  const P = window.__probe = { turns: [], rafCalls: 0, rafOutstanding: 0, rafMax: 0, frames: 0, vis: [], after: null };
+  const P = window.__probe = { turns: [], rafCalls: 0, rafOutstanding: 0, rafMax: 0, frames: 0, vis: [], edges: [], after: null };
   P.take = () => { const ids = []; for (let id = Module._uno_probe_take(); id >= 0; id = Module._uno_probe_take()) ids.push(id); return ids; };
   P.take();
   for (const name of ['_uno_drain', '_uno_frame']) {
@@ -384,6 +384,8 @@ const INSTRUMENT = `(() => {
   };
   P.snap = () => ({ at: performance.now(), turns: P.turns.length, frames: P.frames, rafCalls: P.rafCalls, stats: { ...unoHost.pumpStats },
     presented: unoHost.presented, timer: unoHost.timer, wakeQueued: unoHost.wakeQueued, state: document.visibilityState });
+  // Each edge twice: before the page's handler (window capture) and after it (document).
+  window.addEventListener('visibilitychange', () => P.edges.push(P.snap()), true);
   document.addEventListener('visibilitychange', () => P.vis.push(P.snap()));
   return true;
 })()`;
@@ -571,10 +573,12 @@ async function caseVisibility(ctx, report) {
   await b.waitFor('document.visibilityState === "visible" && __probe.vis.length >= 2', 'page visible again');
   await b.waitFor(`${SETTLED} && __probe.turns.slice(${resumeMark}).some((t) => t.kind === 'frame')`, 'resumed frame');
   await sleep(50);
-  const v = await b.evaluate(`({ vis: __probe.vis, resumed: __probe.turns.slice(${resumeMark}), all: __probe.turns, rafMax: __probe.rafMax, stats: unoHost.pumpStats, width: Module._uno_frame_width(), dpr: window.devicePixelRatio })`);
-  const [hide, show] = v.vis;
+  const v = await b.evaluate(`({ vis: __probe.vis, edges: __probe.edges, resumed: __probe.turns.slice(${resumeMark}), all: __probe.turns, rafMax: __probe.rafMax, stats: unoHost.pumpStats, width: Module._uno_frame_width(), dpr: window.devicePixelRatio })`);
+  // hide: after the page handled hiding; show: the visible edge before the page handled it.
+  const [hide, show] = [v.vis[0], v.edges[1]];
   const hiddenMs = show.at - hide.at;
-  report.check('visibility.both_edges', hide.state === 'hidden' && show.state === 'visible' && hiddenMs >= 500, `hidden for ${Math.round(hiddenMs)} ms`);
+  report.check('visibility.both_edges', v.edges.length === 2 && v.vis.length === 2 && hide.state === 'hidden' && show.state === 'visible'
+    && hiddenMs >= 500, `hidden for ${Math.round(hiddenMs)} ms`);
   const during = v.all.filter((t) => t.at > hide.at && t.at < show.at);
   report.check('visibility.hidden_no_work', during.length === 0 && show.frames === hide.frames && show.rafCalls === hide.rafCalls
     && show.stats.drains === hide.stats.drains && show.stats.turns === hide.stats.turns && show.stats.armed === hide.stats.armed,
@@ -596,7 +600,7 @@ async function caseVisibility(ctx, report) {
   report.check('visibility.repeater_stopped', await b.evaluate(`Module._uno_probe_stop(${REPEATER}) === 0 && (unoHost.dispatchSignals(), true)`));
   await b.waitFor(IDLE, 'idle after repeater');
   await b.send('Target.closeTarget', { targetId: other.targetId });
-  report.fact('visibility', { hide, show, hiddenMs: Math.round(hiddenMs), firstWork, resumedFrames, stats: v.stats });
+  report.fact('visibility', { hide, show, resumedEdge: v.vis[1], hiddenMs: Math.round(hiddenMs), firstWork, resumedFrames, stats: v.stats });
   finish(b, report, 'visibility');
 }
 
