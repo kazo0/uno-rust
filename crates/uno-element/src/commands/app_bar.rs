@@ -7,9 +7,9 @@
 //!
 //! A `ContentControl`. This port runs every AppBar in WinUI's `AppBarMode_Inline` mode: the
 //! `Page.TopAppBar`/`BottomAppBar` placements and their `ApplicationBarService` (focus hand-off,
-//! the dismiss layer, `Floating` mode) are not ported, nor is the inline light-dismiss overlay
-//! (`SetupOverlayState`, the layout-transition elements and overlay animations) or the
-//! back-button integration — see `tracking/deviations/08-13-command-bar.md`.
+//! the dismiss layer, `Floating` mode) and back-button integration are not ported. CommandBar
+//! uses an in-window input layer for inline light dismiss without layout-transition elements
+//! or overlay animations — see `tracking/deviations/08-13-command-bar.md`.
 //!
 //! Ported: `PrepareState` (:94-111: `Loaded`/`Unloaded`/`SizeChanged` handlers and
 //! `TemplateSettings`), `OnLoaded` (:113-166: an AppBar loaded open re-runs `OnIsOpenChanged`),
