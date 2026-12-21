@@ -279,7 +279,8 @@ mod web {
         Ok(canvas)
     }
 
-    /// Diagnostic packages only: asymmetric quadrants for orientation checks, plus text.
+    /// Diagnostic packages only: asymmetric quadrants for orientation checks, plus text and the
+    /// pump probe's indicator.
     #[cfg(feature = "browser-diagnostic")]
     fn diagnostic_scene() -> Result<Strong<DependencyObject>, String> {
         let canvas = Canvas::create();
@@ -292,7 +293,153 @@ mod web {
             place(&canvas, &quadrant, left, top)?;
         }
         place(&canvas, &text("diagnostic", 24.0, 0xFFFF_FFFF)?, 540.0, 24.0)?;
+        let indicator = Canvas::create();
+        set(&indicator, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(48.0))?;
+        place(&canvas, &indicator, 540.0, 80.0)?;
+        probe::set_indicator(indicator)?;
         Ok(canvas)
+    }
+
+    /// Diagnostic packages only (never public, 10-VALIDATION item 3): scripted posts and timers
+    /// for the `pump` browser scenario. Work and tick callbacks record their id; the page takes
+    /// the ids after each module call to rebuild which browser turn ran what. Ids travel as the
+    /// callback `ctx` value and are never dereferenced.
+    #[cfg(feature = "browser-diagnostic")]
+    mod probe {
+        use std::cell::RefCell;
+        use std::collections::{HashMap, VecDeque};
+        use std::ffi::c_void;
+
+        use uno_base::Strong;
+        use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority, DispatcherQueueTimer};
+        use uno_meta::tables::{PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND};
+        use uno_props::{DependencyObject, Value};
+
+        use super::{set, solid};
+
+        /// Largest burst one call may post.
+        const MAX_BURST: u32 = 1024;
+        /// Longest probe timer interval.
+        const MAX_INTERVAL_MS: f64 = 60_000.0;
+        /// Largest id, so ids cross to JS as positive `i32`.
+        const MAX_ID: u32 = i32::MAX as u32;
+
+        #[derive(Default)]
+        struct Probe {
+            /// Ids in execution order, taken one at a time by `uno_probe_take`.
+            ran: VecDeque<u32>,
+            /// `(parent, child)`: when `parent` runs it posts `child`; `child` toggles the indicator.
+            nested: Option<(u32, u32)>,
+            /// Running probe timers and whether they repeat.
+            timers: HashMap<u32, (DispatcherQueueTimer, bool)>,
+            indicator: Option<Strong<DependencyObject>>,
+            toggled: bool,
+        }
+
+        thread_local! {
+            static PROBE: RefCell<Probe> = RefCell::new(Probe::default());
+        }
+
+        pub(super) fn set_indicator(indicator: Strong<DependencyObject>) -> Result<(), String> {
+            PROBE.with(|p| p.borrow_mut().indicator = Some(indicator));
+            toggle()
+        }
+
+        /// Flips the indicator's width and colour: a layout change, so the drain reports dirty.
+        fn toggle() -> Result<(), String> {
+            let (indicator, on) = PROBE.with(|p| {
+                let mut p = p.borrow_mut();
+                p.toggled = !p.toggled;
+                (p.indicator.clone(), p.toggled)
+            });
+            let Some(indicator) = indicator else { return Ok(()) };
+            let (width, argb) = if on { (64.0, 0xFFFF_FF00) } else { (256.0, 0xFF00_FFFF) };
+            set(&indicator, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width))?;
+            set(&indicator, PROP_PANEL_BACKGROUND, Value::Object(solid(argb)?))
+        }
+
+        fn post(id: u32) -> bool {
+            DispatcherQueue::get_for_current_thread()
+                .is_some_and(|queue| queue.try_enqueue(DispatcherQueuePriority::Normal, work, id as usize as *mut c_void))
+        }
+
+        extern "C" fn work(ctx: *mut c_void) {
+            let id = ctx as usize as u32;
+            let (child, toggles) = PROBE.with(|p| {
+                let mut p = p.borrow_mut();
+                p.ran.push_back(id);
+                let child = p.nested.filter(|(parent, _)| *parent == id).map(|(_, child)| child);
+                (child, p.nested.is_some_and(|(_, child)| child == id))
+            });
+            if let Some(child) = child
+                && !post(child)
+            {
+                eprintln!("catalog probe: nested post {child} refused");
+            }
+            if toggles && let Err(error) = toggle() {
+                eprintln!("catalog probe: {error}");
+            }
+        }
+
+        extern "C" fn tick(ctx: *mut c_void) {
+            let id = ctx as usize as u32;
+            // A one-shot timer is dropped (and so removed from the dispatcher) after its tick.
+            let finished = PROBE.with(|p| {
+                let mut p = p.borrow_mut();
+                p.ran.push_back(id);
+                if p.timers.get(&id).is_some_and(|(_, repeat)| !repeat) { p.timers.remove(&id) } else { None }
+            });
+            drop(finished);
+        }
+
+        /// Posts `count` work items with ids `first..first + count`. When `nested` is nonzero the
+        /// first item posts `nested` from its callback and `nested` toggles the indicator.
+        /// `0`, or `-1` for an invalid range or a refused post.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_probe_post(first: u32, count: u32, nested: u32) -> i32 {
+            if first == 0 || nested > MAX_ID || count == 0 || count > MAX_BURST || first > MAX_ID - count {
+                return -1;
+            }
+            PROBE.with(|p| p.borrow_mut().nested = (nested != 0).then_some((first, nested)));
+            if (first..first + count).all(post) { 0 } else { -1 }
+        }
+
+        /// Starts timer `id` with `interval_ms`, repeating when `repeat` is nonzero. The interval
+        /// counts from the dispatcher's last pump time. `0`, or `-1` on invalid input.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_probe_timer(id: u32, interval_ms: f64, repeat: u32) -> i32 {
+            if id == 0 || id > MAX_ID || !interval_ms.is_finite() || interval_ms <= 0.0 || interval_ms > MAX_INTERVAL_MS {
+                return -1;
+            }
+            let timer = DispatcherQueueTimer::new();
+            // 100-ns TimeSpan ticks; the range check above keeps the product in i64.
+            let started = timer.set_interval((interval_ms * 10_000.0).round() as i64).and_then(|()| {
+                timer.add_tick(tick, id as usize as *mut c_void);
+                timer.start()
+            });
+            if started.is_err() {
+                return -1;
+            }
+            let previous = PROBE.with(|p| p.borrow_mut().timers.insert(id, (timer, repeat != 0)));
+            drop(previous);
+            0
+        }
+
+        /// Stops and drops timer `id`. `0`, or `-1` when no such timer runs.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_probe_stop(id: u32) -> i32 {
+            match PROBE.with(|p| p.borrow_mut().timers.remove(&id)) {
+                Some(_) => 0,
+                None => -1,
+            }
+        }
+
+        /// The next executed id in order, or `-1` when none is left.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_probe_take() -> i32 {
+            // Ids are at most `MAX_ID`, so they fit.
+            PROBE.with(|p| p.borrow_mut().ran.pop_front()).map_or(-1, |id| id as i32)
+        }
     }
 
     /// `--scale S` from `Module.arguments` (the page passes devicePixelRatio).

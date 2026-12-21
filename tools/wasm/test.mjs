@@ -550,7 +550,7 @@ async function main() {
   const evidence = join(REPO, 'target/wasm/evidence', opts.scenario);
   mkdirSync(evidence, { recursive: true });
   const report = new Report(opts.scenario);
-  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, validatePackage, releasePackage, serve, launchBrowser, decodePng, pwsh };
+  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, validatePackage, releasePackage, serve, launchBrowser, decodePng, pwsh, currentDigest, withTimeout, BUILD_S };
   const started = Date.now();
   let failure = null;
   try {
@@ -561,6 +561,8 @@ async function main() {
       if (!existsSync(module)) throw new Error(`scenario module missing: ${module}`);
       const scenario = await import(pathToFileURL(module).href);
       if (typeof scenario.run !== 'function') throw new Error(`${module} exports no run(ctx)`);
+      // An optional `prepare(ctx)` builds or validates packages under the separate build bound.
+      if (typeof scenario.prepare === 'function') await withTimeout(scenario.prepare(ctx), (BUILD_S + 180) * 1000, `prepare ${opts.scenario}`);
       run = () => scenario.run(ctx);
     }
     // The package build inside the scenario is bounded separately; the scenario timer starts after.
