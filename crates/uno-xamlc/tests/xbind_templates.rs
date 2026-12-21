@@ -292,6 +292,7 @@ fn invalid(markup: &str, token: &str, reason: &str) {
         code_behind_dir: Some(dir.clone()),
         types_file: Some(dir.join("xamlc-types.json")),
         theme: None,
+        class_less_name: None,
         rust_types_file: None,
         out_dir: Default::default(),
         profile: uno_xaml::namespace::PlatformProfile::SkiaDesktop,

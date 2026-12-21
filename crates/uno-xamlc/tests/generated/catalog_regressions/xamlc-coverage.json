@@ -1,0 +1,9 @@
+[
+  {
+    "class": "fixtures.WelcomePage",
+    "conditional": [],
+    "file": "Welcome.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

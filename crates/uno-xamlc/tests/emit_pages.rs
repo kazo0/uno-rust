@@ -56,12 +56,69 @@ fn with_job(text: &str, test: impl FnOnce(&Job)) {
         code_behind_dir: None,
         types_file: None,
         theme: None,
+        class_less_name: None,
         rust_types_file: None,
     };
     fs::create_dir_all(&job.xaml_dir).expect("input directory");
     fs::write(job.xaml_dir.join("Example.xaml"), text.replace("NS", NS)).expect("input page");
     test(&job);
     fs::remove_dir_all(dir).expect("remove test directory");
+}
+
+#[test]
+fn class_less_page_registered_under_job_name() {
+    #[path = "generated/catalog_regressions/mod.rs"]
+    mod pages;
+    let text = include_str!("fixtures/catalog_regressions/Welcome.xaml");
+    with_job(text, |job| {
+        let named = Job {
+            class_less_name: Some("fixtures.{Stem}Page".into()),
+            ..job.clone()
+        };
+        let files =
+            uno_xamlc::compile(&named, &[("Welcome.xaml".into(), text.into())].into()).unwrap();
+        assert_eq!(
+            files["welcome.rs"],
+            include_str!("generated/catalog_regressions/welcome.rs").replace("\r\n", "\n")
+        );
+    });
+    let _queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    pages::register_all();
+    let ty = uno_meta::metadata_api::type_by_name("fixtures.WelcomePage").unwrap();
+    let frame = Frame::create();
+    assert!(Frame::navigate(&frame, ty, None).unwrap());
+    let Value::Object(page) = Frame::content(&frame) else {
+        panic!("expected page")
+    };
+    assert!(
+        Page::component(&page)
+            .unwrap()
+            .is::<pages::welcome::WelcomePage>()
+    );
+    assert!(FrameworkElement::find_name(&page, "Launcher").is_some());
+}
+
+#[test]
+fn class_less_name_without_stem_is_rejected() {
+    with_job("\n<Page NS/>", |job| {
+        for (template, message) in [
+            ("catalog.Fixed", "{Stem}"),
+            ("bad-name.{Stem}", "invalid class"),
+        ] {
+            let job = Job {
+                class_less_name: Some(template.into()),
+                ..job.clone()
+            };
+            let err = generate(&job).unwrap_err();
+            assert!(err.message().contains(message), "{err}");
+            assert_eq!(err.position().line, 2);
+            assert_eq!(err.position().file, "Example.xaml");
+        }
+    });
 }
 
 fn rejects(text: &str) -> String {
@@ -455,7 +512,14 @@ fn cli_distinguishes_drift_and_compiler_errors() {
     with_job("<Page NS/>", |job| {
         let run = |command: &str| {
             std::process::Command::new(env!("CARGO_BIN_EXE_uno-xamlc"))
-                .args([command, "--profile", "wasm", "--xaml"])
+                .args([
+                    command,
+                    "--class-less-name",
+                    "catalog.{Stem}Page",
+                    "--profile",
+                    "wasm",
+                    "--xaml",
+                ])
                 .arg(&job.xaml_dir)
                 .arg("--out")
                 .arg(&job.out_dir)
@@ -464,6 +528,11 @@ fn cli_distinguishes_drift_and_compiler_errors() {
         };
         assert!(run("gen").status.success());
         assert!(run("check").status.success());
+        assert!(
+            fs::read_to_string(job.out_dir.join("example.rs"))
+                .unwrap()
+                .contains("catalog.ExamplePage")
+        );
         fs::write(job.out_dir.join("mod.rs"), "drift").expect("alter output");
         let drift = run("check");
         assert_eq!(drift.status.code(), Some(1));

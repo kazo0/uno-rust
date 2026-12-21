@@ -1,5 +1,5 @@
-//! `catalog`: the control catalog (D-01..D-04). XAML family pages embedded from `pages/`, loaded
-//! through the Phase 6 loader under the embedded Fluent theme, in a NavigationView/Frame shell.
+//! `catalog`: the control catalog (D-01..D-04). The NavigationView/Frame shell uses
+//! the loader by default, or generated pages and Fluent builders with `compiled`.
 //!
 //! - `catalog --headless PATH [--scale S] [--page NAME] [--theme T] [--text-scale X]`: render one
 //!   page through the headless host and write a PNG.
