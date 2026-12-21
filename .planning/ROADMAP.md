@@ -646,7 +646,7 @@ Plans:
 - [x] 09-05-PLAN.md — `x:Bind` parser, validation and OneTime default; bad path fails with file/line/column (BIND-03)
 
 **Wave 11**
-- [ ] 09-12-PLAN.md — `x:Bind` OneWay/TwoWay, Bindable surface, converters, function and event binding, bound `x:Load` (BIND-03)
+- [x] 09-12-PLAN.md — `x:Bind` OneWay/TwoWay, Bindable surface, converters, function and event binding, bound `x:Load` (BIND-03)
 
 **Wave 12**
 - [ ] 09-13-PLAN.md — `x:Bind` in `x:DataType` templates across ContentControl, ItemsRepeater and ListViewBase hosts; `x:Phase` (BIND-03)
@@ -697,5 +697,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 61/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 11/16 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 12/16 | In Progress | - |
 | 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
