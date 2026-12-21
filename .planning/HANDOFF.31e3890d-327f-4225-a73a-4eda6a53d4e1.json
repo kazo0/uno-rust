@@ -1,0 +1,46 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-21T15:32:20.616Z",
+  "session_id": "31e3890d-327f-4225-a73a-4eda6a53d4e1",
+  "role": null,
+  "role_id": null,
+  "phase": "10",
+  "phase_name": "WebAssembly Host",
+  "phase_dir": ".planning/phases/10-webassembly-host",
+  "plan": 5,
+  "task": 1,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "10-08", "name": "Shared SkiaDispatch adapter (wave 1)", "status": "done", "commit": "merged before this session"},
+    {"id": "10-01", "name": "Catalog in Chrome over HTTP with static Skia (wave 2)", "status": "done", "commit": "08c3c0b9"},
+    {"id": "10-02", "name": "WebGL2/raster presentation, loss and restore (wave 3)", "status": "done", "commit": "215ce029"},
+    {"id": "10-03", "name": "Coalesced pump, deadlines, hidden-tab recovery (wave 3)", "status": "done", "commit": "7c88c752"},
+    {"id": "10-07", "name": "Mono net11 relink contract (wave 3)", "status": "done", "commit": "be9236e8"},
+    {"id": "10-04", "name": "DOM input into real controls, committed Desktop fonts (wave 4)", "status": "done", "commit": "417dc9da (tracking 40ff9c88)"},
+    {"id": "10-05", "name": "Fluent catalog in browser, pairs vs Windows, CI matrix (wave 5)", "status": "in_progress", "progress": "All 3 tasks + SC3 option 1 committed on branch worktree-agent-a66f48b677746c8e3 at 0de0a96e (base 40ff9c88). NOT merged. Waiting only on owner's Task 1 human check."}
+  ],
+  "remaining_tasks": [
+    {"id": "10-05-merge", "name": "Merge 10-05 branch into main and run post-merge gate", "status": "not_started"},
+    {"id": "10-06", "name": "Size, instantiate time and TTFF CI (wave 6)", "status": "not_started"},
+    {"id": "verify", "name": "Phase 10 verify_phase_goal: code review gate, regression gate, gsd-verifier, phase.complete", "status": "not_started"}
+  ],
+  "blockers": [
+    {"description": "10-05 Task 1 <human-check>: owner checks release catalog on Desktop and physical browser (raster and ?backend=webgl): theme Light/Dark/HighContrast, text scale 100/150/200, real text entry, Lists selection survives tab hide and GL restore.", "type": "human_action", "workaround": "none; do not record as passed until owner reports"}
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Run the 10-05 Task 1 manual check and report approved or what failed", "context": "Steps in .planning/phases/10-webassembly-host/.continue-here.md", "blocking": true},
+    {"action": "Approve a push so Ubuntu/Firefox/WebKit CI jobs (10-07 production/s02, 10-05 browser matrix) can run", "context": "Never run; browser references were measured on Windows Chrome/WARP only", "blocking": false},
+    {"action": "Make the new CI jobs required checks (branch protection)", "context": "Owner-only setting", "blocking": false},
+    {"action": "Test WebGL on a physical GPU", "context": "Only WARP/Basic Render Driver so far", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "SC3 option 1: separate measured browser reference set (tests/golden-browser, git-lfs) plus image-diff-policy-browser.toml bounding text residual vs Windows (measured + 10%, 1px dilation)", "rationale": "Keeps Windows oracle and strict policies unchanged; text differs only because browser uses FreeType vs DirectWrite", "phase": "10"},
+    {"decision": "Raster stays default browser backend; WebGL via ?backend=webgl", "rationale": "Link gate assumes raster; WebGL only tested on WARP and not closer to Windows output", "phase": "10"},
+    {"decision": "Owner approved packages named in Phase 10 plans/10-RESEARCH/10-VALIDATION, pinned exactly with provenance in TOOLCHAIN.md (2026-12-20)", "rationale": "Owner message 'i approve the packages'", "phase": "10"}
+  ],
+  "uncommitted_files": [" M .planning/milestone.lock", "?? .planning/ui-reviews/"],
+  "next_action": "Get the owner's 10-05 human-check result. If approved: merge branch worktree-agent-a66f48b677746c8e3 into main (git merge --no-ff), run gate (cargo build/test --workspace with %USERPROFILE%\\.cargo\\bin on PATH; node tools/wasm/test.mjs link|pump|surface|input-fonts and catalog --case live / --case pairs), mark 10-05 complete in ROADMAP/STATE, then dispatch 10-06.",
+  "context_notes": "Orchestrating /gsd-execute-phase 10 with gsd-executor subagents in harness worktrees. Only one agent should commit on main at a time; the old session should be closed."
+}
