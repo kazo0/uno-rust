@@ -1,4 +1,6 @@
 //! Per-file Fluent units. Only this job uses the embedded corpus's permissive schema.
+mod graph;
+pub(crate) mod reachable;
 use crate::{CompileError, Job, front_end};
 use std::collections::BTreeMap;
 use uno_meta::tables::*;
@@ -231,6 +233,8 @@ mod tests {
             profile: PlatformProfile::SkiaDesktop,
             code_behind_dir: None,
             types_file: None,
+            theme: None,
+            rust_types_file: None,
         };
         let file = "Priority01/Example.xaml".to_owned();
         let text = format!(

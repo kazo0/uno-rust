@@ -24,6 +24,12 @@ use uno_xaml::namespace::PlatformProfile;
 
 pub use uno_xaml::XamlError as CompileError;
 
+#[derive(Clone, Copy, Default)]
+pub enum ThemeMode {
+    #[default]
+    ByUse,
+}
+
 /// One compile set, with a dedicated directory for generated modules.
 pub struct Job {
     /// Directory of package inputs or a single XAML file rooted at its parent.
@@ -32,6 +38,10 @@ pub struct Job {
     pub profile: PlatformProfile,
     pub code_behind_dir: Option<PathBuf>,
     pub types_file: Option<PathBuf>,
+    /// None for component libraries which leave installation to the host app.
+    pub theme: Option<ThemeMode>,
+    /// JSON array of additional element type names activated by Rust code.
+    pub rust_types_file: Option<PathBuf>,
 }
 
 fn error(path: &Path, message: impl ToString) -> CompileError {

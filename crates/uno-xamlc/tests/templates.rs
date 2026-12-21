@@ -270,6 +270,8 @@ fn compile(text: &str) -> Result<(), uno_xamlc::CompileError> {
         profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
         code_behind_dir: None,
         types_file: None,
+        theme: None,
+        rust_types_file: None,
     });
     std::fs::remove_dir_all(dir).expect("remove fixture");
     result

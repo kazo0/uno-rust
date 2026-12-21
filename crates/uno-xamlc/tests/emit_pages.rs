@@ -55,6 +55,8 @@ fn with_job(text: &str, test: impl FnOnce(&Job)) {
         profile: PlatformProfile::WebAssembly,
         code_behind_dir: None,
         types_file: None,
+        theme: None,
+        rust_types_file: None,
     };
     fs::create_dir_all(&job.xaml_dir).expect("input directory");
     fs::write(job.xaml_dir.join("Example.xaml"), text.replace("NS", NS)).expect("input page");

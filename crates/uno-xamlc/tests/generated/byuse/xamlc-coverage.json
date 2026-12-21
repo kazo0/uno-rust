@@ -1,0 +1,9 @@
+[
+  {
+    "class": "ButtonOnlyPage",
+    "conditional": [],
+    "file": "ButtonOnly.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

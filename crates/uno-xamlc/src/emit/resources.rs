@@ -105,15 +105,14 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
 "#].concat()
     }
 
-    pub(crate) fn emit(
-        &mut self,
-        file: &str,
+    // Only entries surviving the embedded loader's permissive schema
+    // can provide a key to the reachability graph.
+    pub(crate) fn prepared(
         node: &ObjectNode,
-        theme: Option<&str>,
         schema: &SchemaContext,
-    ) -> Result<bool, CompileError> {
+    ) -> Result<Option<ObjectNode>, CompileError> {
         if missing(node, schema) {
-            return Ok(false);
+            return Ok(None);
         }
         let mut node = node.clone();
         normalize_targets(&mut node, schema)?;
@@ -126,11 +125,24 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
                 .attribute("TargetType")
                 .is_some_and(|name| schema.resolve_type_name(name).is_none())
         {
-            return Ok(false);
+            return Ok(None);
         }
         uno_xaml::front_end::validate(&node, schema)?;
         prepare(&mut node, schema, None, false);
         super::object::check_directives(&node, schema, true)?;
+        Ok(Some(node))
+    }
+
+    pub(crate) fn emit(
+        &mut self,
+        file: &str,
+        node: &ObjectNode,
+        theme: Option<&str>,
+        schema: &SchemaContext,
+    ) -> Result<bool, CompileError> {
+        let Some(mut node) = Self::prepared(node, schema)? else {
+            return Ok(false);
+        };
         let mut graph = Graph::new(file);
         let mut bindings = Vec::new();
         lower_bindings(&mut node, file, schema, false, &mut bindings)?;
@@ -399,12 +411,12 @@ enum Destination<'a> {
     Fluent(Option<&'a str>),
 }
 
-pub(super) fn is_dictionary(node: &ObjectNode) -> bool {
+pub(crate) fn is_dictionary(node: &ObjectNode) -> bool {
     node.ty
         .is_some_and(|ty| metadata_api::is_assignable_from(TypeIndex(TYPE_RESOURCEDICTIONARY), ty))
 }
 
-pub(super) fn is_resources(member: &MemberNode) -> bool {
+pub(crate) fn is_resources(member: &MemberNode) -> bool {
     member
         .prop
         .and_then(metadata_api::property_info)

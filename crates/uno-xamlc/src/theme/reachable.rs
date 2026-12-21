@@ -1,0 +1,330 @@
+//! Seed from the same resolved nodes used by page emission. Only the
+//! selected builder names appear in the default linkage path.
+use super::{
+    HEADER,
+    graph::{Graph, visit_keys},
+    unit_name,
+};
+use crate::{
+    CompileError, Job,
+    emit::resources::{is_dictionary, is_resources},
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use uno_meta::{
+    metadata_api::{TypeIndex, is_assignable_from},
+    tables::*,
+};
+use uno_xaml::{
+    DirectiveKind, SchemaContext, SourcePos,
+    namespace::XamlNamespace,
+    object_writer::{ObjectNode, ValueNode},
+    type_registry,
+};
+
+pub(crate) struct Selection {
+    graph: Graph,
+    pending: Vec<usize>,
+    app: Scope,
+    dictionaries: BTreeMap<String, Scope>,
+    references: Vec<Reference>,
+}
+
+impl Selection {
+    pub fn new(job: &Job) -> Result<Option<Self>, CompileError> {
+        if job.theme.is_none() && job.rust_types_file.is_none() {
+            return Ok(None);
+        }
+        let graph = uno_meta::dynamic_metadata::with_compiler_registry(Graph::load)?;
+        let mut selection = Self {
+            pending: graph.base.clone(),
+            graph,
+            app: Scope::default(),
+            dictionaries: BTreeMap::new(),
+            references: Vec::new(),
+        };
+        if let Some(path) = &job.rust_types_file {
+            let bytes = std::fs::read(path).map_err(|e| crate::error(path, e))?;
+            let types: Vec<String> =
+                serde_json::from_slice(&bytes).map_err(|e| crate::error(path, e))?;
+            for (index, name) in types.iter().enumerate() {
+                let ty = type_registry::resolve_full_name(name)
+                    .or_else(|| type_registry::resolve_element(XamlNamespace::Presentation, name))
+                    .ok_or_else(|| {
+                        crate::error(path, format!("entry [{index}]: unknown type '{name}'"))
+                    })?;
+                if !selection.select_type(ty) {
+                    return Err(crate::error(
+                        path,
+                        format!("entry [{index}]: no Fluent style unit for '{name}'"),
+                    ));
+                }
+            }
+        }
+        Ok(Some(selection))
+    }
+
+    fn select_type(&mut self, ty: TypeIndex) -> bool {
+        if let Some(styles) = self.graph.style(ty) {
+            self.pending.extend(styles.values());
+            return true;
+        }
+        // UserControl (including Page) skips built-in styles. These controls
+        // register their own templates in uno_element's framework_generic.
+        !is_assignable_from(TypeIndex(TYPE_CONTROL), ty)
+            || is_assignable_from(TypeIndex(TYPE_USERCONTROL), ty)
+            || matches!(
+                ty.0,
+                TYPE_CONTENTCONTROL
+                    | TYPE_FRAME
+                    | TYPE_THUMB
+                    | TYPE_LISTVIEW
+                    | TYPE_GRIDVIEW
+                    | TYPE_LISTVIEWHEADERITEM
+                    | TYPE_GRIDVIEWHEADERITEM
+            )
+    }
+
+    pub fn page(
+        &mut self,
+        file: &str,
+        text: &str,
+        root: &ObjectNode,
+        schema: &SchemaContext,
+    ) -> Result<(), CompileError> {
+        let mut scope = Scope::default();
+        scope.extend(file, root);
+        match root.ty.map(|ty| ty.0) {
+            Some(TYPE_APPLICATION) => self.app = scope.clone(),
+            Some(TYPE_RESOURCEDICTIONARY) => {
+                self.dictionaries
+                    .insert(file.to_ascii_lowercase(), scope.clone());
+            }
+            _ => {}
+        }
+        self.visit(file, text, root, schema, &Rc::new(scope))
+    }
+
+    fn visit(
+        &mut self,
+        file: &str,
+        text: &str,
+        node: &ObjectNode,
+        schema: &SchemaContext,
+        scope: &Rc<Scope>,
+    ) -> Result<(), CompileError> {
+        if let Some(ty) = node.ty
+            && !self.select_type(ty)
+        {
+            return Err(schema.error(node.pos, format!("no Fluent style unit for {}", node.name)));
+        }
+        visit_keys(node, schema, text, &mut |key, pos| {
+            if !scope.keys.contains(&key) {
+                self.references.push(Reference {
+                    file: file.into(),
+                    key,
+                    pos,
+                    scope: Rc::clone(scope),
+                });
+            }
+        })?;
+        for member in &node.members {
+            for value in &member.values {
+                if let ValueNode::Object(child) = value {
+                    let mut local = Rc::clone(scope);
+                    if is_dictionary(child) || child.members.iter().any(is_resources) {
+                        Rc::make_mut(&mut local).extend(file, child);
+                    }
+                    self.visit(file, text, child, schema, &local)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn defines(&self, scope: &Scope, key: &str, theme: &str) -> bool {
+        let mut pending = vec![scope, &self.app];
+        let mut visited = BTreeSet::new();
+        while let Some(current) = pending.pop() {
+            if current.keys.contains(key) {
+                return true;
+            }
+            for source in &current.sources {
+                if visited.insert(source)
+                    && let Some(root) = self.dictionaries.get(source)
+                {
+                    pending.push(root);
+                }
+            }
+            for variants in &current.themes {
+                // The high contrast profile uses Dark as its base theme.
+                let active = variants
+                    .get(theme)
+                    .or_else(|| match theme {
+                        "HighContrast" => variants.get("Dark"),
+                        _ => None,
+                    })
+                    .or_else(|| variants.get("Default"));
+                pending.extend(active);
+            }
+        }
+        false
+    }
+
+    // Resolve after all pages have been emitted. App.xaml and dictionaries
+    // referenced by Source can follow their consumers in the compile set.
+    pub fn render(mut self) -> Result<String, CompileError> {
+        for reference in &self.references {
+            let key = &reference.key;
+            // A Light-only override must not trim the Dark fallback. Track
+            // the effective theme dictionary separately for each lookup.
+            let local = ["Light", "Dark", "HighContrast"]
+                .map(|theme| self.defines(&reference.scope, key, theme));
+            if local.iter().all(|v| *v) {
+                continue;
+            }
+            if let Some(variants) = self.graph.keys.get(key) {
+                self.pending.extend(variants.values());
+            } else if !local.contains(&true)
+                && !matches!(
+                    key.as_str(),
+                    "SymbolThemeFontFamily" | "ContentControlThemeFontFamily"
+                )
+            {
+                // install_compiled adds these font families to every theme dictionary.
+                return Err(CompileError::at(
+                    &reference.file,
+                    reference.pos,
+                    format!("no local resource or Fluent unit defines '{key}'"),
+                ));
+            }
+        }
+        let mut reached = BTreeSet::new();
+        while let Some(i) = self.pending.pop() {
+            if reached.insert(i) {
+                self.pending.extend(&self.graph.edges[i]);
+            }
+        }
+        let mut paths = String::new();
+        let mut builders = String::new();
+        for i in reached {
+            let file = &self.graph.paths[i];
+            paths.push_str(&format!("    {file:?},\n"));
+            builders.push_str(&format!(
+                "        uno_theme_fluent::compiled::{}::build,\n",
+                unit_name(file)
+            ));
+        }
+        Ok(format!(
+            r#"{HEADER}use uno_base::Strong;
+use uno_props::DependencyObject;
+
+pub const BY_USE_UNITS: &[&str] = &[
+{paths}];
+
+#[cfg(not(feature = "whole-theme"))]
+pub fn install() -> Strong<DependencyObject> {{
+    uno_theme_fluent::install_compiled(&[
+{builders}    ])
+}}
+
+#[cfg(feature = "whole-theme")]
+pub fn install() -> Strong<DependencyObject> {{
+    uno_theme_fluent::install_compiled(uno_theme_fluent::compiled::ALL)
+}}
+"#
+        ))
+    }
+}
+
+struct Reference {
+    file: String,
+    pos: SourcePos,
+    key: String,
+    scope: Rc<Scope>,
+}
+
+// Only dictionary entries contribute names. A sibling element's resources,
+// x:Name fields and the keys naming theme dictionaries are not visible here.
+#[derive(Clone, Default)]
+struct Scope {
+    keys: BTreeSet<String>,
+    sources: Vec<String>,
+    themes: Vec<BTreeMap<String, Scope>>,
+}
+
+impl Scope {
+    fn extend(&mut self, file: &str, node: &ObjectNode) {
+        let dictionary = is_dictionary(node);
+        if dictionary && let Some(source) = node.attribute("Source") {
+            self.sources.push(package_path(file, source));
+        }
+        for member in &node.members {
+            let resources = is_resources(member);
+            if dictionary
+                && member
+                    .prop
+                    .is_some_and(|p| p.0 == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES)
+            {
+                let mut variants = BTreeMap::new();
+                for value in &member.values {
+                    if let ValueNode::Object(child) = value
+                        && let Some(name) = child.directive(DirectiveKind::Key)
+                    {
+                        let mut scope = Scope::default();
+                        scope.extend(file, child);
+                        variants.insert(name.into(), scope);
+                    }
+                }
+                self.themes.push(variants);
+                continue;
+            }
+            let nested = dictionary
+                && member
+                    .prop
+                    .is_some_and(|p| p.0 == PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES);
+            if !resources && !nested && !(dictionary && member.implicit) {
+                continue;
+            }
+            for value in &member.values {
+                let ValueNode::Object(child) = value else {
+                    continue;
+                };
+                if nested || (resources && is_dictionary(child) && member.values.len() == 1) {
+                    self.extend(file, child);
+                } else if let Some(key) = child
+                    .directive(DirectiveKind::Key)
+                    .or_else(|| child.directive(DirectiveKind::Name))
+                {
+                    self.keys.insert(key.into());
+                }
+            }
+        }
+    }
+}
+
+// Match helpers::resources::source and the case-insensitive package registry.
+fn package_path(file: &str, source: &str) -> String {
+    let source = source.to_ascii_lowercase();
+    let mut parts: Vec<_> = file.split('/').collect();
+    parts.pop();
+    if let Some(path) = source
+        .strip_prefix("ms-appx:///")
+        .or_else(|| source.strip_prefix("ms-resource:///files/"))
+    {
+        return path.into();
+    }
+    if source.starts_with('/') {
+        parts.clear();
+    }
+    for segment in source.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(segment),
+        }
+    }
+    parts.join("/").to_ascii_lowercase()
+}
