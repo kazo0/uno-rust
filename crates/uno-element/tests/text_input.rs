@@ -4835,4 +4835,55 @@ mod editor_pointer {
             assert_eq!(TextBox::text(&field), format!("{}X{}", &text[..anchor as usize], &text[end as usize..]));
         }
     }
+
+    #[test]
+    fn password_pointer_masked_and_revealed() {
+        for revealed in [false, true] {
+            for reverse in [false, true] {
+                let field = PasswordBox::create();
+                let template = ControlTemplate::create_for_target(
+                    TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(scroll_template),
+                );
+                Control::set_template(&field, Some(&template)).unwrap();
+                PasswordBox::set_password(&field, "A😀B").unwrap();
+                let root = tb_tree_with(&[&field]);
+                root.pump();
+                root.layout().unwrap();
+                let masked = || PasswordBox::display_text(&field) == Some(DEFAULT_PASSWORD_CHAR.repeat(4));
+                assert!(masked());
+                let at = |index| {
+                    PasswordBox::select(&field, index, 0).unwrap();
+                    let point = caret(&field);
+                    PasswordBox::select(&field, 0, 0).unwrap();
+                    point
+                };
+                let (first, last) = (at(1), at(3));
+                if revealed {
+                    PasswordBox::set_password_reveal_mode(&field, PASSWORD_REVEAL_MODE_VISIBLE).unwrap();
+                    root.layout().unwrap();
+                    assert!(PasswordBox::display_text(&field).as_deref() == Some("A😀B"));
+                    assert_ne!(last, at(3));
+                } else {
+                    // The middle stop of two equal mask cells is inside the surrogate pair.
+                    let mid = ((first.0 + last.0) / 2.0, first.1);
+                    mouse(&root, InputKind::PointerDown, mid, 1);
+                    mouse(&root, InputKind::PointerUp, mid, 2);
+                    assert_eq!(PasswordBox::selection(&field), (1, 0));
+                }
+                let (a, b) = if reverse { (at(3), at(1)) } else { (at(1), at(3)) };
+                mouse(&root, InputKind::PointerDown, a, 3);
+                assert_eq!(UIElement::pointer_captures(&field).len(), 1);
+                mouse(&root, InputKind::PointerMove, b, 4);
+                mouse(&root, InputKind::PointerUp, b, 5);
+                assert!(UIElement::pointer_captures(&field).is_empty());
+                assert_eq!(PasswordBox::selection(&field), (1, 2));
+                assert_eq!(PasswordBox::selection_highlight_range(&field), Some((1, 2)));
+                PasswordBox::set_password_reveal_mode(&field, PASSWORD_REVEAL_MODE_HIDDEN).unwrap();
+                assert!(masked());
+                tb_type(&root, "X");
+                assert!(PasswordBox::password(&field) == "AXB");
+                assert!(PasswordBox::display_text(&field) == Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+            }
+        }
+    }
 }

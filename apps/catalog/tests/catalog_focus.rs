@@ -253,4 +253,90 @@ mod pointer {
         tap(&mut host, interior);
         assert_eq!(selection(&text), (3, 0));
     }
+
+    fn drag(host: &mut HeadlessHost, from: (f64, f64), to: (f64, f64)) {
+        host.mouse().drag(host, from, to).unwrap();
+        host.pump_frames(KEY_FRAMES).unwrap();
+    }
+
+    #[test]
+    fn pointer_password_filled() {
+        use uno_element::text_editing::PasswordBox;
+        let mut host = show("TextInput");
+        let field = field("PasswordFilled");
+        tap(&mut host, centre(&field));
+        assert_eq!(UIElement::focus_state(&field), FocusState::Pointer);
+        assert_eq!(PasswordBox::selection(&field), (6, 0));
+        assert!(PasswordBox::display_text(&field).as_deref() == Some("●●●●●●"));
+        let end = stop(&field);
+        key(&mut host, 37); // Left
+        key(&mut host, 37);
+        drag(&mut host, end, stop(&field));
+        assert_eq!(PasswordBox::selection(&field), (4, 2));
+        host.keyboard().type_text(&mut host, "X").unwrap();
+        host.pump_frames(KEY_FRAMES).unwrap();
+        assert!(PasswordBox::password(&field) == "secrX");
+        assert!(PasswordBox::display_text(&field).as_deref() == Some("●●●●●"));
+    }
+
+    fn bring_into_view(host: &mut HeadlessHost, owner: &Strong<DependencyObject>) {
+        UIElement::start_bring_into_view(owner);
+        host.pump_frames(30).unwrap();
+        let (_, y) = centre(owner);
+        assert!(y > 0.0 && y < f64::from(shell::WINDOW.1), "field center at {y}");
+    }
+
+    #[test]
+    fn pointer_number_inline() {
+        use uno_element::text_editing::NumberBox;
+        let mut host = show("TextInput");
+        let number = field("NumberInline");
+        bring_into_view(&mut host, &number);
+        let text = NumberBox::text_box(&number).expect("InputBox");
+        tap(&mut host, centre(&text));
+        assert_eq!(UIElement::focus_state(&text), FocusState::Pointer);
+        assert_eq!(selection(&text), (2, 0), "pointer placement survives GotFocus");
+        key(&mut host, 37);
+        let middle = stop(&text);
+        tap(&mut host, centre(&field("PasswordFilled")));
+        assert!(!focused(&host).is_some_and(|f| f.ptr_eq(&text)));
+        tap(&mut host, middle);
+        assert_eq!(selection(&text), (1, 0));
+        host.keyboard().type_text(&mut host, "3").unwrap();
+        key(&mut host, VK_ENTER);
+        assert_eq!(TextBox::text(&text), "432");
+        assert_eq!(NumberBox::value(&number), 432.0);
+        key(&mut host, 36);
+        key(&mut host, 39);
+        let start = stop(&text);
+        key(&mut host, 39);
+        drag(&mut host, start, stop(&text));
+        assert_eq!(selection(&text), (1, 1));
+        host.keyboard().type_text(&mut host, "5").unwrap();
+        key(&mut host, VK_ENTER);
+        assert_eq!(TextBox::text(&text), "452");
+        assert_eq!(NumberBox::value(&number), 452.0);
+    }
+
+    #[test]
+    fn pointer_suggest_filled() {
+        use uno_element::{Control, dropdowns::auto_suggest_box::AutoSuggestBox};
+        let mut host = show("TextInput");
+        let owner = field("SuggestFilled");
+        bring_into_view(&mut host, &owner);
+        let text = Control::get_template_child(&owner, "TextBox").expect("embedded TextBox");
+        tap(&mut host, centre(&text));
+        assert_eq!(selection(&text), (6, 0));
+        key(&mut host, 36);
+        let start = stop(&text);
+        for _ in 0..3 {
+            key(&mut host, 39);
+        }
+        drag(&mut host, start, stop(&text));
+        assert_eq!(selection(&text), (0, 3));
+        host.keyboard().type_text(&mut host, "Cot").unwrap();
+        host.pump_frames(KEY_FRAMES).unwrap();
+        assert_eq!(TextBox::text(&text), "Cotton");
+        assert_eq!(AutoSuggestBox::text(&owner), "Cotton");
+    }
 }
