@@ -170,20 +170,30 @@ function Publish-One {
     }
     finally {
         $record['finished_utc'] = (Get-Date).ToUniversalTime().ToString('o')
-        $record['wall_s'] = [math]::Round(((Get-Date) - $startedUtc).TotalSeconds, 1)
+        $record['wall_s'] = [math]::Round(((Get-Date).ToUniversalTime() - $startedUtc).TotalSeconds, 1)
         # Never merge an interrupted attempt: a failed publish's partial output is removed.
         if ($record['status'] -ne 'ok' -and $record.Contains('out_dir')) {
             $partial = Join-Path $OutRoot $record['out_dir']
-            if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
+            if (Test-Path -LiteralPath $partial) {
+                try { Remove-Item -LiteralPath $partial -Recurse -Force }
+                catch { "cleanup failed: $($_.Message)" | Add-Content -LiteralPath $logPath }
+            }
         }
         $record | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $RecordsDir "$App.json") -Encoding utf8NoBOM
+        # The summary is rewritten per app, so one unexpected crash still leaves both records readable.
+        $allSoFar = @(Get-ChildItem -LiteralPath $RecordsDir -Filter '*.json' -File | Where-Object { $_.Name -ne 'publish-summary.json' } |
+            ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json -AsHashtable })
+        $allSoFar | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $RecordsDir 'publish-summary.json') -Encoding utf8NoBOM
         "PUBLISH_RECORD app=$App status=$($record['status']) build=$buildId" | Add-Content -LiteralPath $logPath
     }
     return $record
 }
 
 $all = @()
-foreach ($app in $Apps) { $all += , (Publish-One $app) }  # one failure never stops the other app
+foreach ($app in $Apps) {
+    # One failure never stops the other app; the record is already on disk from the finally block.
+    try { $all += , (Publish-One $app) } catch { Write-Host "PUBLISH_ONE_UNEXPECTED ${app}: $_" }
+}
 $all | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $RecordsDir 'publish-summary.json') -Encoding utf8NoBOM
 $failed = @($all | Where-Object { $_.status -ne 'ok' })
 if ($failed.Count -gt 0) {

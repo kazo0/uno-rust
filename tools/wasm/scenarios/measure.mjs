@@ -770,9 +770,12 @@ async function caseUpstream(ctx, report) {
   mkdirSync(join(ctx.evidence, 'upstream'), { recursive: true });
   writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
   report.check('upstream.script_ran', r.status !== null, `exit=${r.status}`);
-  const summaryPath = join(outRoot, 'records', 'publish-summary.json');
-  if (!existsSync(summaryPath)) throw new Error(`UPSTREAM_RECORDS_MISSING ${summaryPath}`);
-  const records = readJson(summaryPath);
+  const recordsDir = join(outRoot, 'records');
+  // The per-app records exist even when the summary write or the other app's loop died.
+  const records = existsSync(recordsDir)
+    ? readdirSync(recordsDir).filter((n) => /^chefs\.json$|^gallery\.json$/.test(n)).map((n) => readJson(join(recordsDir, n)))
+    : [];
+  if (records.length === 0) throw new Error(`UPSTREAM_RECORDS_MISSING ${recordsDir}`);
   const collected = collectPublishes(records, pins);
   report.check('upstream.both_attempted', records.length === 2, records.map((x) => `${x.app}:${x.status}`).join(','));
   report.check('upstream.pins_verified', collected.measured.every((a) => pins[a].app_sha) && records.every((x) => x.app_sha === pins[x.app].app_sha));
@@ -1092,6 +1095,7 @@ export async function run(ctx) {
     if (c === 'samples') caseSamples(ctx, report);
     else if (c === 'provenance') caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
+    else if (c === 'upstream') await caseUpstream(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   }
 }
