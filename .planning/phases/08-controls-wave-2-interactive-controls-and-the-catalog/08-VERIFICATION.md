@@ -1,412 +1,152 @@
 ---
 phase: 08-controls-wave-2-interactive-controls-and-the-catalog
-verified: 2026-12-20T00:00:00Z
+verified: 2026-12-21T00:59:17Z
+revision: 3baf75c7c595b8dffae8e6fa9fe2aeea7ed345eb
 status: gaps_found
-score: 2/4 success criteria verified
-covered_files: [".github/workflows/ci.yml",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-01-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-01-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-02-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-02-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-03-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-03-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-04-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-04-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-05-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-05-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-06-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-06-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-07-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-07-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-08-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-08-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-09-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-09-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-10-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-10-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-11-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-11-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-12-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-12-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-13-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-13-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-14-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-14-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-15-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-15-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-16-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-16-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-17-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-17-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-18-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-18-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-19-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-19-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-20-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-20-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-21-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-21-SUMMARY.md","apps/catalog/pages/Buttons.xaml","apps/catalog/pages/CommandsLayout.xaml","apps/catalog/pages/Dropdowns.xaml","apps/catalog/pages/FlyoutsDialogs.xaml","apps/catalog/pages/Lists.xaml","apps/catalog/pages/NavigationView.xaml","apps/catalog/pages/RangeProgress.xaml","apps/catalog/pages/Settings.xaml","apps/catalog/pages/TabView.xaml","apps/catalog/pages/TextInput.xaml","apps/catalog/pages/Toggles.xaml","apps/catalog/src/main.rs","apps/catalog/src/pages.rs","apps/catalog/src/settings.rs","apps/catalog/src/shell.rs","apps/catalog/tests/catalog_a11y.rs","apps/catalog/tests/catalog_pages.rs","apps/catalog/tests/goldens_catalog.rs","crates/uno-element/src/button.rs","crates/uno-element/src/focus_manager.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_cache_manager.rs","crates/uno-element/tests/automation_tier2.rs","crates/uno-element/tests/text_input.rs","tracking/deviations/08-21-a11y-scope.md"]
-covered_digest: "v4:sha256:e6886a9aac1d7aabb8f98fe9c659745f3f4ef1bfd0e5454009baa60fff3db756"
+score: 1/4 success criteria verified
+covered_files: [".github/workflows/ci.yml",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-01-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-01-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-02-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-02-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-03-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-03-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-04-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-04-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-05-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-05-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-06-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-06-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-07-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-07-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-08-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-08-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-09-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-09-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-10-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-10-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-11-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-11-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-12-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-12-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-13-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-13-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-14-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-14-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-15-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-15-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-16-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-16-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-17-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-17-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-18-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-18-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-19-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-19-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-20-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-20-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-21-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-21-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-22-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-22-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-23-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-23-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-24-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-24-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-25-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-25-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-26-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-26-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-27-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-27-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-28-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-28-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-29-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-29-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-30-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-30-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-31-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-31-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-32-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-32-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-33-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-33-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-34-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-34-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-35-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-35-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-36-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-36-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-37-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-37-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-38-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-38-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-39-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-39-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-40-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-40-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-41-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-41-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-42-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-42-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-43-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-43-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-44-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-44-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-45-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-45-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-46-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-46-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-47-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-47-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-48-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-48-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-49-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-49-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-50-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-50-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-51-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-51-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-52-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-52-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-53-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-53-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-54-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-54-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-55-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-55-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-56-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-56-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-57-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-57-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-58-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-58-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-59-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-59-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-60-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-60-SUMMARY.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-61-PLAN.md",".planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-61-SUMMARY.md","apps/catalog/pages/FlyoutsDialogs.xaml","apps/catalog/pages/Lists.xaml","apps/catalog/pages/NavigationView.xaml","apps/catalog/pages/TextInput.xaml","apps/catalog/src/main.rs","apps/catalog/src/pages.rs","apps/catalog/src/settings.rs","apps/catalog/src/shell.rs","apps/catalog/tests/catalog_a11y.rs","apps/catalog/tests/catalog_focus.rs","apps/catalog/tests/catalog_live_win32.rs","apps/catalog/tests/catalog_pages.rs","apps/catalog/tests/golden_sidecars.rs","apps/catalog/tests/goldens_catalog.rs","apps/catalog/tests/progress_ring_bounds.rs","crates/uno-element/src/button.rs","crates/uno-element/src/dialogs/content_dialog.rs","crates/uno-element/src/focus_manager.rs","crates/uno-element/src/framework_element.rs","crates/uno-element/src/keyboard_accelerator_utility.rs","crates/uno-element/src/navigation/frame.rs","crates/uno-element/src/navigation/navigation_view.rs","crates/uno-element/src/repeater/view_manager.rs","crates/uno-element/src/text_editing/password_box.rs","crates/uno-element/src/text_editing/text_box.rs","crates/uno-element/src/ui_element.rs","crates/uno-element/src/virtualization/modern_collection_base_panel.rs","crates/uno-element/src/visual_state_manager.rs","crates/uno-element/tests/automation_tier2.rs","crates/uno-element/tests/flyouts.rs","crates/uno-element/tests/focus_async.rs","crates/uno-element/tests/items_repeater.rs","crates/uno-element/tests/selectors.rs","crates/uno-element/tests/text_input.rs","crates/uno-theme-fluent/tests/deferred_parts.rs","crates/uno-theme-fluent/tests/element_theme_pages.rs","crates/uno-theme-fluent/tests/keyboard_accelerator_pages.rs","crates/uno-theme-fluent/tests/lists_fluent.rs","crates/uno-theme-fluent/tests/template_contract.rs","image-diff-policy.toml","tools/oracles/uno-capture/Scenes/CatalogScene.cs","tracking/deviations/08-04-text-input-uno-source.md","tracking/deviations/08-21-a11y-scope.md","tracking/deviations/08-57-catalog-oracle-alignment.md"]
+covered_digest: "v4:sha256:0aad994b2bcfd3d211528d5d15e81efc48ccce0aad40716ecb30097594a03582"
 behavior_unverified: 0
 overrides_applied: 0
-# Gaps are grouped: each `group` is sized to become one gap-closure plan. `depends_on` gives the
-# suggested order between groups. Row counts refer to the 102 tracker rows 08-21 moved to awaiting:v2
-# (72 of them are reclaimed below; the other 30 are in "Accepted deferrals" / "Judged out of scope").
+re_verification:
+  previous_status: gaps_found
+  previous_score: 2/4
+  previous_revision: 238bbb3
+  gaps_closed: [G1, G2, G3, G4, G5, G6, G7, G8, G9, G10]
+  gaps_remaining: [G11, G12, G13]
+  regressions: []
 gaps:
-  # ---------------------------------------------------------------- G1: cross-cutting text/template defaults
-  - group: G1-fluent-text-and-template-defaults
-    depends_on: []
-    truth: "SC1/SC2: catalog pages render under the ported Fluent theme with WinUI text metrics, headers and glyphs (prerequisite for every catalog golden)"
+  - group: G11-catalog-dialog
+    truth: "SC1 and SC2 require a visible, keyboard-operable ContentDialog example in the catalog."
     status: failed
-    reason: "Three cross-cutting defects affect all 65 catalog goldens: default text is 11px instead of Fluent's 14px (TextBlock and Control content alike), lazily-loaded template parts (HeaderContentPresenter and storyboard-targeted x:DeferLoadStrategy=Lazy elements) are never realized, and the headless font set has no symbol font so every icon glyph draws nothing."
+    reason: "The page declares SampleDialog, but no action calls ShowAsync. The loaded instance measures 0 by 0 and stays closed. The page and focus tests can pass without opening it."
     artifacts:
-      - path: "target/golden-candidates/catalog-buttons-light-ts100-100.png"
-        issue: "Button labels at 11px vs 14px in tests/golden/catalog-buttons-light-ts100-100.png (4.3233% differing)"
-      - path: "target/golden-candidates/catalog-textinput-light-ts100-100.png"
-        issue: "TextBox/PasswordBox/NumberBox/AutoSuggestBox Header text ('Empty', 'Filled', 'Long text', 'Disabled', 'Password', 'Inline spin buttons', 'Search') not drawn; 17.5387% differing"
-      - path: "target/golden-candidates/catalog-rangeprogress-light-ts100-100.png"
-        issue: "Slider Header ('With ticks', 'Disabled') not drawn; 2.2418% differing"
-      - path: "target/golden-candidates/catalog-toggles-light-ts100-checked-100.png"
-        issue: "ToggleSwitch Header ('Off'/'On'/'Disabled' above the switch) not drawn; CheckBox check/indeterminate glyphs missing"
-      - path: "crates/uno-theme-fluent (TextBlock_themeresources BodyTextBlockFontSize / ControlContentThemeFontSize)"
-        issue: "deferred-items.md 08-20: bare TextBlock renders at metadata default FontSize 11; same 11px seen on Button/ComboBox content"
-      - path: "crates/uno-xaml (template StaticResource lookup)"
-        issue: "deferred-items.md 08-03: {StaticResource SliderThumbStyle} inside the Slider template cannot see the template root Grid.Resources"
-      - path: "crates/uno-anim / VSM (ElementStub realization)"
-        issue: "deferred-items.md 08-03: storyboards do not realize x:DeferLoadStrategy=Lazy targets (Slider Disabled state, HeaderContentPresenter)"
-      - path: "headless committed font set"
-        issue: "no Segoe Fluent Icons / Uno Fluent symbols font: ComboBox chevrons, Expander chevrons, NavigationView hamburger/settings gear, CheckBox glyphs, NumberBox spin buttons, AppBarButton icons draw nothing (catalog_a11y.rs ICON_FONT KnownGap)"
-    missing:
-      - "Apply the Fluent default TextBlock style / ControlContentThemeFontSize so default text is 14px (also closes the 6 stale awaiting:phase6:fluent-theme-resources rows in Given_ElementTheme.cs.json)"
-      - "Realize x:DeferLoadStrategy=Lazy / x:Load template parts when the control asks for them (Header set) and when a VisualState storyboard or setter targets them"
-      - "Resolve {StaticResource} inside a template against the template root's Resources"
-      - "Add a redistributable symbol font (the one Uno's Skia head uses) to the headless and desktop font sets; remove the ICON_FONT KnownGap entries from catalog_a11y.rs"
-  # ---------------------------------------------------------------- G2: per-control Fluent chrome rendering
-  - group: G2-catalog-control-chrome-rendering
-    depends_on: [G1-fluent-text-and-template-defaults]
-    truth: "SC1: hover, press, focus, disabled and checked states visibly differ on every catalog page, and catalog golden images are within tolerance (cargo xtask image-diff --all exits 0)"
-    status: failed
-    reason: "cargo xtask image-diff --all (run by the verifier at 238bbb3): 82 goldens, 65 failed, all catalog-*, 0.6791%-20.3251% differing against policy T=4 F=0.0001. Beyond G1, the candidates show control chrome that is not drawn at all."
-    artifacts:
-      - path: "target/golden-candidates/catalog-buttons-light-ts100-100.png"
-        issue: "Standard/Accent/Disabled Button and RepeatButton backgrounds and borders not drawn; Accent label invisible (white on transparent)"
-      - path: "target/golden-candidates/catalog-toggles-light-ts100-checked-100.png"
-        issue: "checked ToggleButton ('On') invisible; Unchecked CheckBox box drawn filled accent blue; ToggleButton chrome missing (2.7520%)"
-      - path: "target/golden-candidates/catalog-rangeprogress-light-ts100-100.png"
-        issue: "enabled Slider thumbs and value fill not drawn; both ProgressBars invisible; ProgressRing invisible"
-      - path: "target/golden-candidates/catalog-textinput-light-ts100-100.png"
-        issue: "TextWrapping=Wrap TextBox renders one clipped line; IsEnabled=False TextBox text not dimmed"
-      - path: "target/golden-candidates/catalog-commandslayout-light-ts100-100.png"
-        issue: "CommandBar AppBarButtons draw nothing; SplitView pane background missing; InfoBar title/message missing (12.3402%, 20.3251% at ts150)"
-      - path: "target/golden-candidates/catalog-lists-light-ts100-100.png"
-        issue: "ListBox background missing; ListView selection not shown; GridView items stacked vertically and clipped ('Three'/'Four', CLIPPED_GAPS)"
-      - path: "target/golden-candidates/catalog-navigationview-light-ts100-100.png"
-        issue: "Left-compact NavigationView menu items (Home, Mail), hamburger and selection indicator not drawn (6.2150%)"
-      - path: "target/golden-candidates/catalog-tabview-light-ts100-100.png"
-        issue: "selected tab content ('The first document.') and tab strip baseline missing (1.3883%)"
-      - path: "crates/uno-element/tests (Given_Button.When_BorderThickness_Zero)"
-        issue: "tracker row awaiting:v2 (screenshot compare of Button/ToggleButton/RepeatButton BorderThickness=0)"
-      - path: "deferred-items.md 08-19"
-        issue: "checked/indeterminate CheckBox renders unchecked after Light->Dark->Light (VSM values not re-applied after theme references re-resolve)"
-    missing:
-      - "Draw Fluent ContentPresenter/Border Background+BorderBrush+CornerRadius for Button, ToggleButton, RepeatButton, ListBox, SplitView pane"
-      - "Fix Slider thumb/fill, ProgressBar indicator, AppBarButton content, InfoBar title/message, GridView ItemsWrapGrid wrapping, ListViewItem selection chrome, NavigationView left-pane menu items, TabView selected content, CheckBox unchecked state, TextBox TextWrapping and disabled dimming"
-      - "Port Given_Button.When_BorderThickness_Zero against the 08-20 golden pipeline"
-      - "Remove the InfoBar/AppBarButton/GridView KnownGap entries in apps/catalog/tests/catalog_a11y.rs once fixed"
-      - "Thresholds in image-diff-policy.toml stay unchanged"
-  # ---------------------------------------------------------------- G3: golden pipeline and pointer-state driving
-  - group: G3-golden-oracle-and-pointer-states
-    depends_on: []
-    truth: "SC1/SC2: golden references are valid Uno renders and transient states (PointerOver) are actually driven in the Rust candidate"
-    status: failed
-    reason: "Some references cannot be matched by a correct Rust render, and the PointerOver sheets are byte-for-byte the default state in Rust (identical diff percentages)."
-    artifacts:
-      - path: "tests/golden/catalog-lists-light-ts100-100.png"
-        issue: "Uno oracle (tools/oracles/uno-capture) does not realize ListViewBase containers under XamlReader.Load: ListBox/ListView/GridView/FlipView references are empty boxes (deferred-items.md 08-20, flagged A2)"
-      - path: "tests/golden/catalog-tabview-*.png"
-        issue: "oracle renders only TabView's first tab (deferred-items.md 08-20)"
-      - path: "apps/catalog/tests/goldens_catalog.rs (state_input/drive_state)"
-        issue: "Mouse::move_to does not enter PointerOver: catalog-buttons-light-ts100-pointerover-100 = 4.3233% = default sheet; flyoutsdialogs pointerover 1.1214% = default"
-      - path: "tracking/upstream-tests/.../Given_InputManager.cs.json"
-        issue: "When_Scroll_No_Delay_For_VisualState_Update and When_ToggleSwitchToggledInScrollViewer_Then_ScrollStillWorks deferred to v2 (pointer-over after scroll; ToggleSwitch touch inside ScrollViewer)"
-      - path: "tests/golden/catalog-*-highcontrast-*.png"
-        issue: "Uno HighContrast reference paints the page background SystemColorWindowColor; Rust renders transparent (deferred-items.md 08-20)"
-    missing:
-      - "Fix the uno-capture catalog scene so ListViewBase containers and the selected TabView tab are realized, and re-capture those references (Uno render stays the authority)"
-      - "Make synthetic hover (window_input Mouse::move_to) drive PointerOver for Button/AppBarButton/ToggleButton in the headless host"
-      - "Port the 2 Given_InputManager pointer rows"
-      - "Owner decision recorded: ProgressRing (REND-05 Lottie, v2) and any Acrylic region (REND-04, v2) appear in RangeProgress/NavigationView references; decide how those goldens can pass without porting v2 features and without changing thresholds (e.g. re-capture the reference with the same non-Lottie/non-acrylic fallback, or drop the element from the golden scene)"
-  # ---------------------------------------------------------------- G4: live theme re-resolution and HighContrast
-  - group: G4-live-theme-reresolution-and-high-contrast
-    depends_on: [G1-fluent-text-and-template-defaults, G8-xaml-loader-and-xaml-test-harness]
-    truth: "SC2: flipping to high-contrast themes, Light and Dark leaves no invisible content"
-    status: failed
-    reason: "After a live switch to HighContrast every catalog TextBlock keeps the Light default text brush and draws black on black (catalog_a11y.rs INVISIBLE_GAPS: page None, mode 'highcontrast', any_text). The HighContrast Button candidate has invisible 'Standard' and long-label text and none of the HC system colours the Uno reference shows. Per-element ThemeResource and active VisualState values are not re-resolved on theme change; 24 upstream rows that assert this were moved to v2."
-    artifacts:
-      - path: "apps/catalog/tests/catalog_a11y.rs"
-        issue: "test passes only by ratcheting KnownGap{mode: highcontrast, text: any_text}"
-      - path: "target/golden-candidates/catalog-buttons-highcontrast-ts100-100.png"
-        issue: "5.6561% differing; HC Button resources (cyan accent, green disabled, black fills) not applied"
-      - path: "tracking/upstream-tests/.../Given_ElementTheme.cs.json"
-        issue: "13 rows awaiting:v2 (Button/CheckBox/NumberBox Fluent brushes and visual states after RequestedTheme/root theme changes)"
-      - path: "tracking/upstream-tests/.../Given_ThemeResource.cs.json"
-        issue: "7 rows awaiting:v2 (When_Theme_Changed_ContentControl default text brush, When_Theme_Changed_From_Setter, Default_Style_Overridden, 4 ToggleButton VisualState-setter page rows)"
-      - path: "tracking/upstream-tests/.../Given_FrameworkElement_ThemeResources.cs.json, Given_NumberBox.cs.json, Given_NavigationView.cs.json"
-        issue: "4 rows awaiting:v2 (detached/unloaded element theme change, NumberBox InputBox Dark text, PaneToggleButton Foreground re-resolve)"
-      - path: "deferred-items.md 08-19"
-        issue: "NavigationViewDefaultPaneBackground HighContrast value sticks after HighContrast -> Light/Dark (lookup miss on dropped AcrylicBrush)"
-    missing:
-      - "Port the theme-change walk: CCoreServices default text brush refreeze (framework.cpp:3433), per-element ThemeResource re-resolution, and re-application of the current VisualState's storyboard/setter values"
-      - "On a resource lookup miss during a theme walk, clear the stale theme value (fall back as WinUI does) instead of keeping the HighContrast brush"
-      - "Port the 24 theme rows listed above and remove the highcontrast KnownGap from catalog_a11y.rs"
-  # ---------------------------------------------------------------- G5: IsEnabled coercion and control-state core
-  - group: G5-is-enabled-coercion-and-control-state
-    depends_on: []
-    truth: "SC1: disabled states behave and visibly differ as in WinUI, and the ported upstream tests for Button/CheckBox/ContentPresenter pass"
-    status: failed
-    reason: "CUIElement::CoerceIsEnabled is not ported (crates/uno-element/src/button.rs:38 says so), so a control inside a disabled parent stays enabled; 9 Tier 2 rows were moved to v2 on this and adjacent control-core gaps."
-    artifacts:
-      - path: "crates/uno-element/src/button.rs"
-        issue: "module doc: tree-wide IsEnabled coercion (CUIElement::CoerceIsEnabled) not ported; no coerce_is_enabled anywhere in crates/"
-      - path: "tracking/upstream-tests/.../Given_Button.cs.json"
-        issue: "When_Enabled_Inside_Disabled_Control, When_Moved_Then_CanExecute_False_Button_Stays_Disabled awaiting:v2"
-      - path: "tracking/upstream-tests/.../Given_AutomationPeer_AutomaticProperties.cs.json"
-        issue: "When_Peer_Created_While_Owner_Disabled_Then_Reenabling_Raises_IsEnabled (Control::OnIsEnabledChanged automation raise)"
-      - path: "tracking/upstream-tests/.../Given_CheckBox.cs.json"
-        issue: "3 rows: Fluent ListViewItem disabled-opacity chrome + RenderTargetBitmap capture"
-      - path: "tracking/upstream-tests/.../Given_ContentPresenter.cs.json"
-        issue: "When_ContentPresenter_ContentBindingNonPath: Content='{Binding Text}' in a ControlTemplate never settles (SetDataContext on every pass)"
-      - path: "tracking/upstream-tests/.../Given_FrameworkElement_LayoutSlot.cs.json"
-        issue: "2 rows: Button Fluent template Border layout slot via LayoutInformation.GetLayoutSlot"
-    missing:
-      - "Port CUIElement::CoerceIsEnabled (parent-driven coercion, CanExecute interaction) and the IsEnabled automation property-changed raise"
-      - "Port the Fluent ListViewItem disabled chrome and the RenderTargetBitmap capture the CheckBox rows need"
-      - "Fix the ContentPresenter Content binding re-evaluation loop"
-      - "Port the 9 rows listed above"
-  # ---------------------------------------------------------------- G6: focus async harness and Frame focus
-  - group: G6-focus-async-harness-and-frame-focus
-    depends_on: []
-    truth: "SC2: every catalog page can be operated with the keyboard alone (focus moves, restores across Frame navigation and pointer focus behave as WinUI's FocusManager tests specify)"
-    status: failed
-    reason: "TryFocusAsync exists (focus_manager.rs:441) but there is no TryMoveFocusAsync or FocusAsyncValidation event-order/cancellation harness, async GotFocus/LostFocus ordering, preventScroll, or focus restore around Frame navigation. The catalog shell navigates every page through a Frame (apps/catalog/src/shell.rs:61), so Frame focus restore is directly on the keyboard-only path. 16 rows moved to v2."
-    artifacts:
-      - path: "crates/uno-element/src/focus_manager.rs"
-        issue: "no try_move_focus_async; TryFocusAsync cannot complete synchronously (VerifyAsyncTaskCompletesSynchronouslyOnSameThread)"
-      - path: "tracking/upstream-tests/.../FocusTests.cs.json"
-        issue: "7 rows awaiting:v2 (VerifyTryMoveFocusAsync*, VerifyAsyncTaskCompletesSynchronouslyOnSameThread)"
-      - path: "tracking/upstream-tests/.../Given_FocusManager.cs.json"
-        issue: "8 rows awaiting:v2 (GotLostFocus, When_FocusChanged_PreventScroll, 5 When_Page_Navigates_* Frame rows, When_Tapped_Empty_Space)"
-      - path: "tracking/upstream-tests/.../Given_ScrollViewer.cs.json"
-        issue: "When_ScrollViewer_Pressed (press over ScrollViewer must focus the inner ItemsControl)"
-    missing:
-      - "Port FocusManager::TryMoveFocusAsync with the FocusAsyncValidation event order and cancellation, synchronous completion of TryFocusAsync, and the preventScroll option"
-      - "Port focus save/restore around Frame.Navigate/GoBack/GoForward"
-      - "Port Uno's pointer focus on empty space / ScrollViewer press"
-      - "Port the 16 rows listed above"
-  # ---------------------------------------------------------------- G7: items/NavigationView keyboard focus
-  - group: G7-items-and-navigationview-keyboard-focus
-    depends_on: [G6-focus-async-harness-and-frame-focus]
-    truth: "SC2: keyboard-only operation of NavigationView (catalog shell and page) reaches the selected item and keeps the focused item realized and in view"
-    status: failed
-    reason: "NavigationView::OnRepeaterGettingFocus (NavigationView.cpp:2854) is not ported, so Shift+Tab into the shell menu lands on the last item (catalog_a11y.rs compares the shell entry by count only); the NavigationView pane does not scroll a keyboard-focused item into view; ItemsRepeater ViewManager focus pinning (which NavigationView's menu relies on) is not ported, so a focused item can be recycled."
-    artifacts:
-      - path: "apps/catalog/tests/catalog_a11y.rs (shift_tab_walks_the_focus_order_backwards)"
-        issue: "shell NavigationView compared by stop count only; recorded in tracking/deviations/08-21-a11y-scope.md"
-      - path: "tracking/upstream-tests/.../Given_ScrollViewer.cs.json"
-        issue: "When_Key_Press_Can_Scroll, When_Key_Press_Must_Scroll awaiting:v2"
-      - path: "tracking/upstream-tests/.../ViewManagerTests.mux.cs.json, RepeaterTests.mux.cs.json"
-        issue: "6 rows awaiting:v2 (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate)"
-    missing:
-      - "Port NavigationView::OnRepeaterGettingFocus and compare the shell Shift+Tab stop exactly"
-      - "Port ViewManager focus pinning (UpdateFocusedElement, MoveFocusFromClearedIndex, FindFocusCandidate)"
-      - "Scroll the focused NavigationView item into view inside the Fluent pane ScrollViewer"
-      - "Port the 8 rows listed above"
-  # ---------------------------------------------------------------- G8: XAML loader gaps and XAML-capable test harness
-  - group: G8-xaml-loader-and-xaml-test-harness
-    depends_on: []
-    truth: "SC1: catalog pages are plain WinUI XAML and the ported upstream tests that need XAML-loaded pages can run"
-    status: failed
-    reason: "The loader rejects common WinUI XAML, so catalog pages carry property-element workarounds and HyperlinkButton.NavigateUri is omitted; tests that need XAML pages cannot live in uno-element (uno-xaml depends on it), which blocked several Phase 8 rows."
-    artifacts:
-      - path: "apps/catalog/pages/CommandsLayout.xaml"
-        issue: "<AppBarButton.Icon><SymbolIcon Symbol='Add'/></AppBarButton.Icon> instead of Icon='Add' (no string -> IconElement conversion)"
-      - path: "apps/catalog/pages/Buttons.xaml"
-        issue: "HyperlinkButton NavigateUri omitted (no string -> Uri conversion; TypeMismatch)"
       - path: "apps/catalog/pages/FlyoutsDialogs.xaml"
-        issue: "<MenuFlyout.Items>/<MenuFlyoutSubItem.Items> required (no ContentProperty in the API model); SplitView needs <SplitView.Content>"
-      - path: "tracking/upstream-tests/.../Given_SplitView.cs.json, Given_ResourceDictionary.cs.json"
-        issue: "When_AdaptiveTrigger_Inline_Deactivates_Content_Spans_Full_Width and When_XamlControlsResources awaiting:v2 because uno-element tests cannot load XAML"
+        issue: "Lines 31–32 contain a heading and a dormant dialog. Only the two flyouts have launch buttons."
+      - path: "apps/catalog/src/shell.rs"
+        issue: "show loads the page and wires Settings only. No dialog invocation exists anywhere in apps/catalog."
     missing:
-      - "Loader conversions string -> IconElement (SymbolIcon) and string -> Uri"
-      - "ContentProperty overrides for MenuFlyout(Items), MenuFlyoutSubItem(Items), SplitView(Content) and API-model regeneration"
-      - "Revert the catalog pages to plain WinUI syntax and set HyperlinkButton NavigateUri"
-      - "An integration-test location that can depend on both uno-element and uno-xaml (used by G4's XAML-page rows); port the 2 rows listed above"
-  # ---------------------------------------------------------------- G9: keyboard accelerators on Tier 2 controls
-  - group: G9-control-keyboard-accelerators
-    depends_on: [G8-xaml-loader-and-xaml-test-harness]
-    truth: "SC1/SC4: Button, Flyout and MenuFlyout behave as the ported upstream KeyboardAccelerator tests specify"
+      - "Expose an accessible launch action through the catalog shell and XAML. Exercise opening, modal focus, keyboard dismissal and focus return from the real page."
+  - group: G12-caret-visibility
+    truth: "SC2 requires the insertion caret to remain visible as the theme changes."
     status: failed
-    reason: "Button::OnProcessKeyboardAcceleratorsImplLocal (accelerators defined inside Button.Flyout content/MenuFlyout items), the overridable OnProcessKeyboardAccelerators ordering, and the accelerator-invokes-automation-action path are not ported; 10 rows moved to v2. These are behaviours of Tier 2 Button/Flyout/MenuFlyout, not separate features."
+    reason: "TextBox and PasswordBox install opaque black caret brushes. With HighContrast active both carets blink black on black. End puts the caret at the right position but changes zero pixels across a blink."
     artifacts:
-      - path: "crates/uno-element/src/keyboard_accelerator_utility.rs"
-        issue: "process_keyboard_accelerators exists; no Button.Flyout descent and no automation Invoke path"
-      - path: "tracking/upstream-tests/.../KeyboardAcceleratorTests.cs.json"
-        issue: "10 rows awaiting:v2: VerifyButtonFlyout* (3), VerifyAcceleratorsDefinedOnSubMenuItemInMenuFlyoutOnButton, ValidateOnProcessKeyboardAcceleratorsEventOrdering*, ValidateOrderOfAcceleratorOperations, ValidateKeyboardAcceleratorsCanInvokeControlAutomationAction, ValidateHandlingKeyboardAcceleratorsCanPreventAutomationAction, ValidateKeyboardAcceleratorEventInvoked"
+      - path: "crates/uno-element/src/text_editing/text_box.rs"
+        issue: "Lines 165 and 1111–1114 set the caret background from a fixed black brush."
+      - path: "crates/uno-element/src/text_editing/password_box.rs"
+        issue: "Lines 143 and 708 use the same fixed color."
+      - path: "apps/catalog/tests/catalog_a11y.rs"
+        issue: "The visibility check samples TextBlocks. The caret is a Border."
     missing:
-      - "Port Button::OnProcessKeyboardAcceleratorsImplLocal (Flyout and MenuFlyout descent, no stack overflow)"
-      - "Port the OnProcessKeyboardAccelerators overridable ordering and the accelerator -> owner Invoke pattern path"
-      - "Port the 10 rows listed above"
-  # ---------------------------------------------------------------- G10: ListView/GridView grouping
-  - group: G10-listview-group-headers
-    depends_on: []
-    truth: "08-08 must-have: Grouping works: GroupStyle, CollectionViewSource groups, grouped header containers via StickyHeaders, and group-aware selection and keyboard (CTRL-02)"
+      - "Resolve the caret brush from the effective theme and refresh it on live changes. Assert visible blink contrast in both editors, including HighContrast."
+  - group: G13-pointer-editing
+    truth: "SC3 and the continuing CTRL-04 pointer requirement require caret and selection to follow text input gestures."
     status: failed
-    reason: "The ModernCollectionBasePanel group cache and grouped GenerateElements/ArrangeElements paths, the ListViewHeaderItem/GridViewHeaderItem container types and GroupStyleSelector are not ported; a grouped ListView/GridView realizes no header containers (deferred-items.md 08-08; modern_collection_base_panel_cache_manager.rs:15 'Not ported: the group cache')."
+    reason: "Pointer presses focus an editor without hit testing its text. Tapping beyond Hello, Uno and typing X inserts at the start. Dragging across the text leaves selection length zero."
     artifacts:
-      - path: "crates/uno-element/src/virtualization/modern_collection_base_panel_cache_manager.rs"
-        issue: "line 15: group cache (GroupCache, ResetGroupCache*) not ported"
-      - path: "crates/uno-element/src/virtualization/wrapping_layout_strategy_impl.rs"
-        issue: "EstimateGroupedExtent/EnsureGroupCache not ported"
-      - path: "crates/uno-element/src (whole crate)"
-        issue: "no ListViewHeaderItem / GridViewHeaderItem type"
+      - path: "crates/uno-element/src/text_editing/text_box.rs"
+        issue: "Lines 51 and 1337–1348 document and expose the missing placement and selection path."
+      - path: "crates/uno-element/src/text_editing/password_box.rs"
+        issue: "Lines 848–854 only request pointer focus."
+      - path: "apps/catalog/tests/goldens_catalog.rs"
+        issue: "TextFilled receives a real center tap but the comparison tolerates the misplaced caret."
     missing:
-      - "Port the MCBP group cache and grouped generate/arrange paths, ListViewBaseHeaderItem/ListViewHeaderItem/GridViewHeaderItem, GroupStyleSelector"
-      - "Wire header realization to modern_collection_base_panel_sticky_headers.rs and add a grouped ListView to the Lists catalog page with a golden"
-deferred: []
+      - "Map pointer input to layout positions, update the UTF-16 selection and test typing after a tap, drag selection and surrogate boundaries. Cover PasswordBox and the embedded text editors."
 ---
 
-# Phase 8: Controls Wave 2 - Interactive Controls and the Catalog Verification Report
+# Phase 8 verification report
 
-**Phase Goal:** Every Tier 2 control plus NavigationView and TabView behaves like WinUI under the ported Fluent theme and is shown in a control catalog on Skia Desktop that passes accessibility and theme checks.
-**Verified:** 2026-12-20 (HEAD 238bbb3, main)
-**Status:** gaps_found
-**Re-verification:** No (initial verification)
+**Status** · Gaps found at `3baf75c7` · **1/4 roadmap criteria verified**
 
-## Goal Achievement
+The original ten groups of defects have fixes and passing regression evidence. Three additional blockers prevent sign-off. The catalog cannot show its sample dialog, the insertion caret disappears in HighContrast, and a pointer click can insert text at the wrong end of a field. The previous report counted SC3 as verified from keyboard and model tests. The new pointer probe changes that assessment. These are newly demonstrated issues, with no evidence of a regression introduced by the closure work.
 
-The behavioural core is real: every Tier 2 control, NavigationView and TabView exist, the
-template-contract, peer-pattern, text-editing and popup suites pass, and so do the tracker and
-stub gates. The goal's visible half is not met. The catalog renders without most Fluent chrome,
-HighContrast text is invisible, and none of the 65 catalog goldens is within tolerance. In
-addition, 72 of the 102 rows that 08-21 moved to v2 test Phase 8 success criteria (counted below).
+## Goal achievement
 
-### Observable Truths (ROADMAP success criteria)
+The goal is WinUI behavior for every Tier 2 control, NavigationView and TabView under Fluent, demonstrated on Skia Desktop with accessibility and theme checks. The review covered all 61 plan and summary pairs, the previous verification, deferred items and Phase 8 deviation records. The decision check found all four trackable catalog decisions represented.
 
-| # | Truth | Status | Evidence |
-|---|-------|--------|----------|
-| 1 | Catalog on Skia Desktop with the ported Fluent theme, a page per Tier 2 control / NavigationView / TabView; hover, press, focus, disabled, checked visibly differ; template-contract suite, ported upstream tests and stub-detector pass for each | FAILED | Pages: all 28 controls appear on 11 family pages (grep of apps/catalog/pages/*.xaml). `catalog_pages` 15/15 template-contract checks pass; `cargo xtask stub-gate` exit 0. But PointerOver sheets match the default sheets exactly (buttons 4.3233% / 4.3233%). Button/ToggleButton/Slider/ProgressBar/AppBarButton chrome is not drawn, and checked ToggleButton is invisible (G1, G2, G3). CoerceIsEnabled is not ported (G5). 72 upstream rows on these controls are deferred (G4-G9). The 08-08 grouping must-have failed (G10). |
-| 2 | Keyboard-only with visible focus visuals; HighContrast/Light/Dark and larger text leave no clipped or invisible content; goldens within tolerance | FAILED | `catalog_a11y` 8/8 pass: Tab reaches every control, Shift+Tab reverses the order, focus visuals draw. It passes only through a KnownGap ratchet that includes `mode: highcontrast, text: any_text` (all text invisible in HighContrast). `image-diff --all`: 65/65 catalog goldens fail (0.6791%-20.3251%). Frame focus restore, the NavigationView Shift+Tab entry and pane scroll-into-view are not ported (G6, G7). |
-| 3 | TextBox, PasswordBox, NumberBox, AutoSuggestBox edit with caret, selection, clipboard, IME; indices correct for emoji/surrogates | VERIFIED | `crates/uno-element/tests/text_input.rs` passes in the full run: `tracer_focus_turns_ime_on_and_composition_events_reach_the_focused_client`, `surrogate_offset_inside_a_pair_is_moved_to_the_pair_start`, `when_copy_paste`, `when_cut_paste`, `when_selection_with_keyboard_*`, `hangul_commit_without_open_composition_is_delivered_once`, `password_input_scope_sends_ime_disabled`. Also passing: `password_box::tests::mask_counts_utf16_units_and_reveal_shows_cleartext` and the clipboard host-slot tests. TextBox *rendering* gaps (Header, wrap, disabled dimming) are counted under SC1/SC2. |
-| 4 | ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout, ContentDialog open/place/select/dismiss per ported tests; peers report Invoke/Toggle/Selection/Value/RangeValue/ExpandCollapse | VERIFIED | `automation_tier2.rs#every_tier2_peer_reports_its_patterns` covers 26 types. ProgressRing reports RangeValue only while determinate. The dropdowns, flyout, flyouts and content-dialog suites pass, and Given_ComboBox IsEditable was ported by 08-21. The accelerator descent through Button.Flyout/MenuFlyout is tracked as G9 against SC1's ported-tests clause. |
+| Roadmap truth | Result | Evidence |
+| --- | --- | --- |
+| SC1 · Fluent desktop catalog, all controls and visible states, contracts and ports | **FAILED** | All 11 XAML pages load. The real Win32 raster tests pass for shell symbols and Dark selected-label contrast. Press, hover, focus, disabled and checked states have evidence below. The ContentDialog sample has no usable entry point (G11). |
+| SC2 · Keyboard, visible focus, themes, text scaling and reference comparisons | **FAILED** | All eight catalog accessibility tests, two focus tests and 84 comparisons pass. A focused editor still loses its visible caret in HighContrast (G12). There is no keyboard path to open SampleDialog (G11). |
+| SC3 · Four editors, caret, selection, clipboard, IME and UTF-16 indices | **FAILED** | Keyboard selection, clipboard, composition and surrogate tests pass. The actual click and subsequent edit fail G13. |
+| SC4 · Selectors, flyouts, dialog behavior and applicable peer patterns | **VERIFIED** | The control suites drive opening, placement, selection, dismissal, modal focus and automation. The missing catalog invocation is separate from the control implementation. |
 
-**Score:** 2/4 success criteria verified (0 present, behavior-unverified)
+### Independent behavioral checks
 
-### Plan must-have spot checks
+I compiled temporary probes from stdin against the workspace libraries in the private build directory. They used the catalog's own pages, settings, Fluent installation and headless input at 1024×720, scale 1. The following steps reproduce the observations without changing the reference set.
 
-| Plan truth | Status | Evidence |
-|------------|--------|----------|
-| 08-08: "Grouping works ... grouped header containers via StickyHeaders" | FAILED | No ListViewHeaderItem/GridViewHeaderItem; group cache "Not ported" (cache_manager.rs:15) -> G10 |
-| 08-20: catalog golden diffs pass the frozen policy | FAILED (self-reported fail in 08-20/08-21 SUMMARY coverage D5) | verifier re-ran image-diff, same 65 failures |
-| 08-21 D3: themes leave no invisible text | FAILED (passes by ratchet only) | catalog_a11y.rs INVISIBLE_GAPS -> G4 |
-| 08-21 D6: tracker gate | VERIFIED as a mechanism, but reached by re-dispositioning 102 rows | port-status exit 0; 72 rows reclaimed as gaps |
+1. **Dialog** · Load FlyoutsDialogs through `pages::load_into`, attach and activate it, pump 30 frames, then find SampleDialog. Its render size is 0×0 at (512,210) and `ContentDialog::is_showing` is false. The Light image's last nontransparent row is 195. The XAML and shell contain no route to `content_dialog.rs:1303–1363`, where showing starts. `catalog_pages.rs:260–285,319–320` checks type presence and page-wide ink. `catalog_a11y.rs:119–126` only requires already-focusable subtrees. Both can miss a dormant sample.
+2. **Caret visibility** · On TextInput tap TextFilled, press End and apply Light → Dark → HighContrast → Light while focused. After six frames compare the frame with one 32 frames later. The number of pixels changed by the blink was **19, 19, 0, 19**. Repeat with PasswordFilled for **20, 20, 0, 20**. In Light the caret starts at (103,163) and (119,525) respectively. In Dark the caret is black against a near-black field. In HighContrast the focused TextInput candidate is opaque black at (103,165), where the reference is (213,213,213,255). The whole sheet passes with only 39 pixels over threshold.
+3. **Pointer editing** · Tap TextFilled at (224,159.5), the same center as the focused golden. Focus is Pointer, selection stays (0,0) and typing X yields `XHello, Uno`. After `Select(4,0)`, tapping at the left edge leaves (4,0). Dragging from x=37 to 224 selects zero units. PasswordFilled at (224,522) also reports (0,0) after a tap and drag. In the focused Light and Dark comparisons all 58 above-threshold pixels are in columns 35, 103 and 104. The port draws at the start and Uno draws at the end. The 08-04 source deviation records this omission. It is outside the approved v2 list and observable in the normal catalog.
+4. **Pressed state** · Move to the center of DefaultButton, pump 30 frames, press and hold, then pump 30 more. Hover changed 2,538 pixels from normal and press changed 2,638 from hover. The matrix has no dedicated held-press sheet. `button_pointer_input_drives_the_fluent_visual_states` also checks the actual Pressed state and brush.
 
-### Required Artifacts
+## Re-verification trail
 
-| Artifact | Status | Details |
-|----------|--------|---------|
-| `apps/catalog/{src,pages,tests}` | VERIFIED (exists, wired) | shell.rs builds NavigationView + Frame; 11 pages; 3 test files run in CI |
-| `apps/catalog/tests/catalog_a11y.rs` | VERIFIED as code / HOLLOW as evidence for HC | ratchet masks invisible HC text on every page |
-| `crates/uno-element/tests/automation_tier2.rs` | VERIFIED | 4 tests pass |
-| `tests/golden/catalog-*.png` (65) | PARTIAL | Lists and TabView references are invalid oracle renders (G3) |
-| MCBP grouping (`*_sticky_headers.rs` header realization) | ORPHANED | sticky header module works on headers handed to it; nothing realizes headers |
+The rows below close the specific prior failures. G11–G13 remain independent of the original 65 failing comparisons.
 
-### Key Link Verification
+| Prior gap | Production path and corroborating tests at this revision |
+| --- | --- |
+| G1 · defaults, templates, symbols | Fluent resources reach TextBlock and control content. `fluent_button_and_bare_text_block_text_is_14px`, `fluent_slider_thumb_uses_slider_thumb_style` and `deferred_parts.rs` exercise template-local lookup and lazy targets. Win32 uses the shared package root in `apps/catalog/src/main.rs`. `live_win32_shell_pane_draws_symbol_glyphs` passes. |
+| G2 · chrome | `when_border_thickness_zero`, `checked_toggle_button_is_visible`, `fluent_slider_disabled_state_changes_pixels` and `lists_fluent.rs` check actual paint. The matrix covers headers, wrapped text, commands, InfoBar, split pane, selection, GridView wrapping and TabView content. Win32's root clear passes `live_win32_dark_selected_navigation_item_is_readable` at the 4.5:1 minimum. |
+| G3 · references and hover | `goldens_catalog.rs:125–163` uses window input. All 12 hover candidates differ from their normal PNGs. The Dropdowns test checks which control actually entered PointerOver. Both original InputManager pointer rows are ported. Lists diagnostics show three groups, three headers and six grouped containers. TabView needed glyph and content fixes. See the reference audit below. |
+| G4 · live theme | `framework_theming.rs:237–238` refreshes roots, `framework_element.rs:182–216` propagates inherited values and `visual_state_manager.rs:568` refreshes active groups. `theme_walk_lookup_miss_clears_stale_value`, active setter and storyboard reapplication, theme-resource pages and the live text walk pass. HC backplates and text draw. The separate caret Border bypasses this path. |
+| G5 · disabled state | `button.rs:416` feeds command suppression through `control.rs:88` into `ui_element.rs:1683`. Tree entry/exit, disabled-parent clicks, CanExecute changes and `is_enabled_raise_only_on_coerced_change` pass. Three CheckBox capture cases in `lists_fluent.rs` test disabled container chrome. |
+| G6 · async and Frame focus | `focus.rs` and `focus_async.rs` exercise TryFocusAsync and TryMoveFocusAsync success, cancellation, order, same-thread completion and pointer unfocus. `focus_manager.rs:843` gates scrolling on keyboard or forced bring-into-view. `navigation/frame.rs:566` moves outgoing focus before replacement and preserves outside focus. Back navigation, ScrollViewer press and `shell_navigation_keeps_keyboard_focus` pass. |
+| G7 · focus retention | `navigation_view.rs:759,1131` handles repeater entry. `repeater/view_manager.rs:618–680` moves and pins focus. `can_pin_focused_elements`, cleared-index tests, `focused_pane_item_scrolls_into_view` and selected shell entry pass. |
+| G8 · loader | `shell.rs` maps selection to Frame navigation and `pages.rs:78` loads the registered page through Application. Plain NavigateUri, Icon, QueryIcon and implicit MenuFlyout, submenu and SplitView content load. `pages_use_plain_winui_syntax`, the Fluent page harness and the inline AdaptiveTrigger SplitView case pass. |
+| G9 · accelerators | `button.rs:778` descends into flyouts. `keyboard_accelerator_utility.rs:218–225` falls through to the owner automation action. Flyout, menu, submenu, reentrancy, ordering and `validate_keyboard_accelerators_can_invoke_control_automation_action` tests pass. |
+| G10 · grouping | `pages.rs:92` supplies grouped data to Lists. The MCBP cache, grouped generation and sticky update in `modern_collection_base_panel.rs:545,783,1399` feed header containers. Tests exercise GroupStyleSelector, extent, sticky release and keyboard selection across an empty group followed by collection mutation (`selectors.rs:1948–1975`). |
 
-| From | To | Via | Status |
-|------|----|-----|--------|
-| catalog shell NavigationView | Frame.Navigate(page) | SelectionChanged handler (shell.rs) | WIRED |
-| settings apply() | theme/text-scale | catalog_pages `theme_settings_change_the_rendered_page` | WIRED, but live HighContrast re-resolution is incomplete (G4) |
-| goldens_catalog.rs state_input | PointerOver visual state | Mouse::move_to | NOT_WIRED (identical pixels) |
-| sticky_headers.rs | ListViewBase header containers | panel realization | NOT_WIRED (G10) |
+### Controls and accessibility
 
-### Behavioral Spot-Checks (run by the verifier)
+- **CTRL-02** remains blocked by G11–G13. The shared model's UTF-16 floor, emoji copy, IME over selection and cancellation, clipboard events, password masking and password IME suppression pass in `text_input.rs`. NumberBox validates embedded editor text and AutoSuggestBox edits and selects through its TextBox. No physical IME session was tested.
+- **CTRL-03** verified. NavigationView and TabView templates, selection, peers and page comparisons pass. The closed LeftCompact SplitView intentionally clips **Home** and **Mail** at 48 DIPs. The icons and indicator remain visible. Those two labels alone match the HC visibility and all-scale clipping predicates in `catalog_a11y.rs:357–374`. No pane mask exists.
+- **A11Y-02** remains blocked by G12 and the absent dialog action. Tab reaches the named interactive controls on all 11 pages. Focus creates two rectangles and changes pixels. Reverse traversal compares identities on five pages. For Settings, the selected footer must match exactly. Only the separate unselected main menu changes from Buttons on Tab to TabView on Shift+Tab (`catalog_a11y.rs:174–205`). The 100/150/200% clip and three-theme color checks sample fully in-window visible TextBlocks, excluding offscreen content and other visuals.
+- **SC4 evidence** includes `combo_box_placement_below_above_width_and_max_height`, pointer selection and close, ListView/GridView selection, FlipView buttons/keyboard/swipe, flyout cancellation, menu invocation and `content_dialog_traps_tab_and_restores_focus_on_close`. `automation_tier2.rs` activates controls and queries actual providers, including negative family checks and determinate-only ring RangeValue. The dialog uses a modal Popup Window peer and Invoke on buttons (`flyouts.rs:1416`, deviation 08-12). The planned standalone dialog peer file would misrepresent the pin.
 
-| Behavior | Command | Result | Status |
-|----------|---------|--------|--------|
-| Workspace builds | `cargo build --workspace` | exit 0 | PASS |
-| Full test suite (single run) | `cargo test --workspace --no-fail-fast` | 4106 passed, 0 failed, 1 ignored | PASS (matches the SUMMARY) |
-| Tracker gate | `cargo xtask port-status --check --test-log target/verify-test.log --closed-phase phase7 --closed-phase phase8` | exit 0 | PASS |
-| Stub detector | `cargo xtask stub-gate` | exit 0 | PASS |
-| Core purity | `cargo xtask core-purity` | exit 0 | PASS |
-| Golden diffs | `cargo xtask image-diff --all` | exit 1: "82 golden(s), 65 failed"; the 17 non-catalog goldens pass | FAIL |
+## Test and reference audit
 
-### Per-golden image-diff (verifier run, T=4, F=0.0001)
+A clean private Windows target used three jobs, incremental off, dev/test debug info off, test optimization 1 and SkiaSharp 4.159.0. All commands below exited zero.
 
-All 65 FAIL (percentage of differing pixels):
+| Independent run | Result |
+| --- | --- |
+| `cargo build --workspace` and `cargo test --workspace --no-fail-fast` | 4,628 passed, zero failures, one ignored doctest at `control_template.rs:13`. Includes 17 page tests and 3 live Win32 tests. |
+| `cargo test -p uno-theme-fluent --features compiled` | 178 passed, including compiled contracts. |
+| `cargo xtask port-status --check --test-log target/tests.log` with one `--closed-phase` per phase1 through phase8 | Passed against this run. CI line 77 uses the same scope. |
+| `cargo xtask stub-gate` and `cargo xtask template-contract --check` | Passed. |
+| `cargo xtask image-diff --all` | 84/84 including 65 fresh catalog, 16 headless, two hello and the checked-in S01 spike. All counts matched the parent's log. |
 
-| Page | Cases (percent) |
-|------|-----------------|
-| settings | light 0.6791, dark 0.6882, light-ts150 1.0061, highcontrast 1.3470 |
-| flyoutsdialogs | light 1.1214, light-pointerover 1.1214, dark 1.1240, dark-pointerover 1.1240, hc-pointerover 1.5323, hc 1.5356, light-ts150 1.8187 |
-| tabview | dark 1.3873, light 1.3883, light-ts150 1.5473, hc 2.1294 |
-| rangeprogress | light 2.2418, dark 2.2517, hc-pointerover 2.2894, hc 2.2967, light-ts150 2.3432, light-pointerover 2.8438, dark-pointerover 2.8559 |
-| toggles | light 2.7504, light-checked 2.7520, dark 2.7620, dark-checked 2.7638, light-ts150 3.8572, hc 5.3663, hc-checked 5.4009 |
-| dropdowns | dark 4.1969, light 4.2399, hc 4.6777, hc-pointerover 4.6777, dark-pointerover 4.7729, light-pointerover 4.8424, light-ts150 5.4333 |
-| buttons | light 4.3233, light-pointerover 4.3233, dark 4.3300, dark-pointerover 4.3300, hc-pointerover 5.6504, hc 5.6561, light-ts150 6.9523, dark-ts200 8.6688 |
-| navigationview | light-ts150 5.9420, light 6.2150, dark 6.2172, hc 8.6195 |
-| lists | dark-ts200 9.9806, light-ts150 11.5106, light 13.3115, dark 13.3118, hc 13.6495 |
-| commandslayout | light 12.3402, dark 12.3489, hc 17.0349, light-ts150 20.3251 |
-| textinput | dark 16.4734, light 17.5387, hc 17.7615, hc-focused 17.7648, dark-focused 18.6985, light-focused 18.8501, light-ts150 19.3137, dark-ts200 20.2397 |
+Only ROADMAP, STATE and 08-49-SUMMARY differ from `a3628cdf`. I checked the parent's `X:/src/uno-rust/target/merged-08-49-final-*.log` for that source, including Clippy, API/header, purity, Skia and XAML gates. The earlier 4,594 excludes 8 xbind tests and 26 parser tests. The GSD path checker cannot resolve glob paths, Rust wiring by symbol or the peer substitution above. The catalog and control tests supply behavioral evidence.
 
-### Probe Execution
+### Golden integrity
 
-No probes are declared by the phase; Step 7c is not applicable.
+- Policy blob `663dfb1856b64574c904801eece7142a701f7989` matches `238bbb3` at T=4 and F=0.0001. Guard blob `03b17e9fc9d51b382e170bf8874c96b9bac63254` matches 08-59. Five sidecar tests and the ring-bounds test pass. Only seven RangeProgress sheets exclude two 32×32 player rectangles each. All 77 closure stamps across eight handoffs resolve to ancestors and cover 61 distinct images.
+- Against `e693cc85` exactly 14 pairs changed. I matched the original LFS IDs and JSON hashes to deferred-items, the replacement digests and DLL identities to the three regeneration records, the checked-in patch hashes to sidecars and all 65 materialized PNG lengths and hashes to LFS. No exclusion changed. The other 51 catalog pairs and 19 non-catalog cases were untouched. The approved isolated builds use Uno `2644c82a6f`. I audited provenance without rebuilding Uno.
+- Five Lists pairs use the grouped-header patch `80b7effd` → `41fec493` (52–59 pixels over threshold). Five Light/Dark RangeProgress pairs use brush ownership `c241b770` → `f1a74910` (24–26). Both HC cases stayed frozen (5 and 7). Four NavigationView pairs use the compact-width setter `28a0ff7a` → `007a59f2` (zero). These approvals cover only those settled captures.
+- 36 catalog sheets have zero pixels over threshold. The other 29 peak at 59. Besides the above, maxima are CommandsLayout 30, TabView 17, Toggles 18 and TextInput 58. The focused caret locations explain why a passing full-frame tolerance cannot establish editing behavior.
 
-### Requirements Coverage
+## Tracker scope
 
-| Requirement | Plans | Status | Evidence |
-|-------------|-------|--------|----------|
-| CTRL-02 (Tier 2 controls) | 08-02..08-14, 08-21 | BLOCKED (partial) | Behaviour suites pass. Fluent chrome, IsEnabled coercion, accelerators, grouping and deferred upstream rows are open (G1, G2, G5, G9, G10). |
-| CTRL-03 (NavigationView, TabView) | 08-15..08-17, 08-21 | BLOCKED (partial) | The left-compact menu is not drawn, TabView selected content is missing, and NavigationView focus entry and pinning are not ported (G2, G7). |
-| A11Y-02 (high contrast, keyboard, focus visuals, text scaling) | 08-18..08-21 | BLOCKED | HighContrast text is invisible on every page; the Frame/NavigationView focus paths are open (G4, G6, G7). |
-
-No orphaned requirements: REQUIREMENTS.md maps only CTRL-02, CTRL-03 and A11Y-02 to Phase 8.
-TOOL-03 (catalog) is shared with Phase 10.
-
-### Anti-Patterns Found
-
-| File | Pattern | Severity | Impact |
-|------|---------|----------|--------|
-| apps/catalog/tests/catalog_a11y.rs | Pass-by-ratchet: `KnownGap { mode: Some("highcontrast"), text: any_text }` | Warning | The A11Y-02 HighContrast check is green while every text run is invisible |
-| tracking/upstream-tests (102 rows) | Bulk re-disposition to `awaiting:v2` at the phase gate | Warning | The tracker gate goes green without porting; 72 rows are reclaimed here |
-| tracking/upstream-tests/.../Given_ElementTheme.cs.json | 6 rows still `awaiting:phase6:fluent-theme-resources` after Phase 6 closed | Info | Stale phase tag; CI only checks `--closed-phase phase7 phase8` |
-| apps/catalog/pages/*.xaml | Property-element workarounds for loader gaps | Info | Pages are not plain WinUI XAML (G8) |
-
-No TBD/FIXME/XXX debt markers were found in the catalog sources reviewed.
-
-### Plan prohibitions
-
-All 45 `must_haves.prohibitions` in 08-01..08-21 are judgment-tier and still `unverified`/`flagged`
-(for example 08-08: "MUST NOT hold a RefCell borrow across drag-reorder, ContainerContentChanging
-or selection callbacks"). They are not gaps. They are flagged for human review at the end-of-phase
-checkpoint and must not be read as passed.
+I compared upstream file and test name across revisions. Of 102 rows moved to awaiting at `602170a8`, 101 contained the exact phrase `not ported at the Phase 8 close`. The differently worded SplitView AdaptiveTrigger row also became ported. That makes **73 ported and 29 unchanged**. From `e4c62ba`, exactly seven ThemeResource and three CheckBox notes became ported, reducing 39 to 29. The ToolTip Fluent theme case is ported. No closed phase or plan token remains. The [08-49 list](08-49-SUMMARY.md#all-29-remaining-phase-8-close-notes) matches the inventory. These are close notes only, not the entire v2 backlog.
 
 ### Accepted deferrals (owner decision 2026-12-19: not gaps)
 
-| Item | Rows / evidence | Basis |
-|------|-----------------|-------|
-| ProtectedCursor / InputSystemCursor | Given_InputManager When_ProtectedCursor_Scrolled, ..._PointerCaptured (2) | Owner: v2 (row is [Ignore]d upstream, issue 15509) |
-| Multi-contact direct manipulation | Given_UIElement.Manipulations When_PinchOnScaleGrid_InsideScrollViewer... (1) | Owner: v2 |
-| Lottie / AnimatedVisualPlayer (REND-05) | ProgressRing LottiePlayer rows (`rend-05-lottie`, 15 rows pre-dating 08-21) | REQUIREMENTS v2. See G3: the RangeProgress goldens still need a decision. |
-| Acrylic (REND-04) | Given_ToolTip When_Switch_Theme_Fluent (1); NavigationView pane background | REQUIREMENTS v2. See G3/G4 for the HighContrast-sticks-on-miss side effect. |
-| OS UIA/ARIA bridges (A11Y-03) | 18 `a11y-03-platform-bridge` rows | REQUIREMENTS v2; 08-18-a11y-scope.md |
-| DropDownButton, SplitButton, RadioButtons, MenuBar, Pivot, RichTextBlock, SwipeControl, ItemsView, SvgImageSource | Given_ContentControl When_ContentTemplateSelector_And_Default_Style(_And_Uwp) (2) plus the pre-existing v2 rows | CTRL-05 / APP-11 v2 |
+Five close notes remain here. Two InputManager cases require ProtectedCursor, one manipulation case requires multi-contact pinch and two ContentControl default-style matrices include DropDownButton, a CTRL-05 control. The latter also exercise Tier 2 controls, so the complete mixed matrices remain unverified.
+
+Separate v2 scope includes Lottie/AnimatedVisualPlayer (REND-05), OS accessibility bridges (A11Y-03), MenuBar, Pivot, RichTextBlock, SplitButton, SwipeControl, ItemsView and SvgImageSource. Pointer drag-and-drop reorder depends on TREE-10. The approved AcrylicBrush implementation is in scope per deviation 08-25.
 
 ### Judged out of Phase 8 scope (verifier decision; owner may overrule)
 
-These rows came from the 102. None of them is needed by a Phase 8 success criterion:
+| Remaining notes | Reason |
+| --- | --- |
+| 10 FrameworkElement effective viewport and 2 ScrollViewer zoom | Layout, transforms, clipping and zoom calculations beyond the catalog scenarios. |
+| 4 KeyboardAcceleratorTests and 1 ToolTip | Placement inheritance, tooltip presentation and wrapper reuse. Actual accelerator invocation is covered under G9. |
+| 3 VisualStateManager | Custom trigger templated-parent binding and binding reevaluation inside setters and animations. G4 exercises active theme resources separately. |
+| 2 ItemsControl and 2 ItemsRepeater | Template creation counts, DataContextChanged during recycling and cached Frame re-entry. The shell uses fresh pages. Focus pinning and group realization have separate tests. |
 
-| Item | Rows | Justification |
-|------|------|---------------|
-| Effective viewport under transforms/clips/zoom/constraints | Given_FrameworkElement_EffectiveViewport (10), EffectiveViewportScrollViewerTests zoom (2) | Phase 7 layout and virtualization machinery. No catalog page uses RenderTransform or Clip (grep of pages: none), and no SC names effective viewport. |
-| Keyboard-accelerator tooltips and KeyboardAcceleratorPlacementMode | ValidateKeyboardAcceleratorToolTips, ValidateToolTipForAcceleratorDefinedInCode, ValidateKeyboardAcceleratorPlacementMode* (2), Given_ToolTip When_KeyboardAccelerator_ToolTip_Changes... (5 total) | This is ToolTip presentation, not keyboard operability. No catalog page defines accelerators. The accelerator *behaviour* on Tier 2 controls is kept as G9. |
-| Binding inside VisualState setters / animations / StateTrigger templated parent | Given_VisualStateManager (3) | Phase 4 VSM/binding features, not Tier 2 behaviour |
-| ItemsControl creation counts; ItemsRepeater DataContextChanged; Frame navigation cache | Given_ItemsControl (2), Given_ItemsRepeater (2) | Tier 1 / Phase 7 machinery. Note the surprise below: `FrameworkElement.DataContextChanged` is never raised. |
+## Human verification and limits
 
-Row accounting for the 102 re-dispositioned rows: 72 are reclaimed in G2-G9 (G4 24, G6 16, G9 10, G5 9, G7 8,
-G3 2, G2 1, G8 2), 30 are accepted or judged out of scope (DropDownButton 2, effective viewport 12,
-ItemsControl/ItemsRepeater 4, ProtectedCursor 2, ToolTip 2, manipulation 1, VSM 3, accelerator
-tooltips/placement 4).
+**Unverified prohibition — human review recommended.** The current 08-01 through 08-21 frontmatter contains **47** flagged, unverified statements, correcting the prior count of 45. None declares test-tier enforcement. Review callback borrow lifetimes, weak peer ownership, text privacy and index safety, range validation, virtualization, in-window popups and host boundaries against their plan entries. My checks found all 1,052 type and 5,120 member IDs from before `cdbebbfa` unchanged, no new external Cargo source, fixed dummy password fixtures and real input driving the catalog. The fixed caret color in G12 warrants particular attention under 08-18. These checks do not discharge the judgment flags.
 
-### Human Verification Required
-
-None beyond the flagged prohibitions above. Every gap has a deterministic check (image-diff, a
-named upstream row, or a catalog_a11y ratchet entry to remove).
-
-### Gaps Summary
-
-The phase delivered the control behaviour and the test infrastructure, but not the visible,
-accessible catalog its goal describes. The root causes form 10 plan-sized groups:
-
-- **Cross-cutting rendering (G1).** Default font size is 11 instead of 14. Lazy template parts and headers are never realized. A template StaticResource cannot see the template root's Resources. The headless font set has no symbol font. G1 comes first because it moves every golden.
-- **Control chrome (G2).** Chrome is missing on Buttons, Toggles, Slider, ProgressBar, CommandBar, InfoBar, SplitView, Lists, the NavigationView left pane and TabView content.
-- **Golden validity (G3).** The Uno oracle draws empty Lists and only the first TabView tab, so those references are invalid. Synthetic PointerOver does nothing. ProgressRing (Lottie) and Acrylic are v2 features but appear in the references; the owner must decide how those goldens can pass without changing thresholds.
-- **Theme walk and HighContrast (G4).** Neither works live: HighContrast text is invisible, and 24 rows are deferred.
-- **IsEnabled coercion (G5),** plus adjacent control-core rows.
-- **Focus async harness and Frame focus (G6),** which the catalog shell's keyboard path uses.
-- **NavigationView/ItemsRepeater keyboard focus (G7).**
-- **XAML loader conversions and ContentProperty (G8),** plus a test location that can load XAML.
-- **Tier 2 keyboard accelerators through Button.Flyout/MenuFlyout and the automation Invoke path (G9).**
-- **ListView/GridView group headers (G10),** a failed 08-08 must-have.
-
-Surprises relative to the briefing: the "known facts" held (build, 4106/0/1, port-status,
-stub-gate, core-purity, 65/65 image-diff failures at 0.68-20.33%). The rendering gaps are wider
-than the known list:
-
-- **Not listed before.** Slider thumbs and fill and both ProgressBars are invisible. Text-input, Slider and ToggleSwitch Headers are not drawn. TextBox ignores TextWrapping and disabled dimming. The left-compact NavigationView menu is empty. Default text is 11px everywhere.
-- **Invalid references.** The Lists and TabView references are themselves wrong (oracle limitation), so those goldens cannot go green from the Rust side alone.
-- **Engine bug outside Phase 8.** `FrameworkElement.DataContextChanged` is never raised (Given_ItemsRepeater row).
-- **Stale rows.** 6 `awaiting:phase6:fluent-theme-resources` rows are still open even though Phase 6 is closed.
-
----
-
-_Verified: 2026-12-20_
-_Verifier: Claude (gsd-verifier)_
+The live smoke evidence covers Windows software raster. GPU presentation, WebAssembly, native WinUI and platform accessibility bridges were not verified. The headless Finger helper's left-button limitation and separate HC opacity and selection-color limitations remain documented in deferred-items. No source, tracker, policy or reference changes are part of this report.
