@@ -17,7 +17,7 @@
 
 use std::rc::Rc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
 use uno_dispatch::DispatcherQueue;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -176,6 +176,7 @@ impl Window {
     ) -> Result<(), LiveTreeError> {
         root.set_root_visual(Self::content(window))?;
         let size = root.size();
+        root.input_state().borrow_mut().window = Some(Weak::from_ref(window));
         window.class_data_mut::<WindowState, _>(|state| state.content_root = Some(root));
         Self::store_bounds(window, size);
         Ok(())
@@ -211,14 +212,27 @@ impl Window {
             return;
         }
         Self::set_visible(window, true);
-        let mut args = RoutedEventArgs::new();
-        args.set_payload(WindowActivatedEventArgs {
-            window_activation_state: WINDOW_ACTIVATION_STATE_CODE_ACTIVATED,
-        });
-        events::raise_direct_event(window, EventIndex(EVENT_WINDOW_ACTIVATED), &mut args);
+        Self::raise_activated(window, WINDOW_ACTIVATION_STATE_CODE_ACTIVATED);
         if let Some(root) = bound_root(window) {
             uno_host::services::request_frame(root.host_window());
         }
+    }
+
+    pub(crate) fn on_host_deactivated(root: &ContentRoot) {
+        // Release the input borrow before calling app code. A closed or rebound window
+        // no longer owns this root.
+        let window = root.input_state().borrow().window.as_ref().and_then(Weak::upgrade);
+        if let Some(window) = window
+            && bound_root(&window).is_some_and(|bound| std::ptr::eq(&*bound, root))
+        {
+            Self::raise_activated(&window, WINDOW_ACTIVATION_STATE_DEACTIVATED);
+        }
+    }
+
+    fn raise_activated(window: &DependencyObject, window_activation_state: i32) {
+        let mut args = RoutedEventArgs::new();
+        args.set_payload(WindowActivatedEventArgs { window_activation_state });
+        events::raise_direct_event(window, EventIndex(EVENT_WINDOW_ACTIVATED), &mut args);
     }
 
     /// `Window.Close`: raises `Closed`; unless a handler sets `Handled`, hides the window and

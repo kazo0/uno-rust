@@ -74,7 +74,7 @@ jobs:
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
-        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase7 --closed-phase phase8
+        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8
 
       # SC2/A11Y-02 (08-21): the control catalog builds, every family page loads with its Fluent
       # template contract, and the keyboard-only / focus-visual / theme / text-scale pass and the

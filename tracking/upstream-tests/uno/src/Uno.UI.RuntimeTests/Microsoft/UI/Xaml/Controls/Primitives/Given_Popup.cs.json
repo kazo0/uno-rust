@@ -85,7 +85,7 @@
       "name": "When_Window_Deactivated_And_Flyout_Closing_Canceled"
     },
     {
-      "disposition": "awaiting:phase6:window: needs the Window.Activated event and its handler ordering (06-08)",
+      "disposition": "ported",
       "name": "When_Window_Deactivated_Then_Earlier_Handler_Sees_LightDismiss_Popup_Open"
     },
     {
