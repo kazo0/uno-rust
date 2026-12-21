@@ -1348,13 +1348,26 @@ extern "C" fn on_pointer_exited(
 extern "C" fn on_pointer_pressed(
     _ctx: *mut c_void,
     sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
+    args: &mut RoutedEventArgs,
 ) {
     let Some(text_box) = Weak::from_ref(sender).upgrade() else {
         return;
     };
-    if is_enabled(&text_box) {
-        UIElement::focus(&text_box, FocusState::Pointer);
+    let Some(pointer) = args.payload::<crate::PointerRoutedEventArgs>() else { return };
+    if !is_enabled(&text_box) || !super::primary_press(pointer) {
+        return;
+    }
+    UIElement::focus(&text_box, FocusState::Pointer);
+    // GotFocus can select all or replace the template. Resolve the live display afterwards.
+    if !is_enabled(&text_box) || UIElement::focus_state(&text_box) == FOCUS_UNFOCUSED {
+        return;
+    }
+    let Some(editor) = data(&text_box, |d| d.editor.as_ref().and_then(Weak::upgrade)) else { return };
+    let Some(hit) = super::pointer_hit(&editor, pointer) else { return };
+    let index = data(&text_box, |d| d.model.floor(hit));
+    if set_selection_with_events(&text_box, index, 0) && UIElement::focus_state(&text_box) != FOCUS_UNFOCUSED {
+        start_caret_blink(&text_box);
+        sync_ui(&text_box);
     }
 }
 

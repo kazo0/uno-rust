@@ -11,6 +11,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextViewEditor.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.Input.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.pointers.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/ImeSessionCoordinator.cs
 //!
 //! `text_selection` (08-06) keeps a TextBlock's selection in the same UTF-16 index space and
@@ -60,6 +61,23 @@ use uno_types::Color;
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
+use uno_base::Strong;
+use crate::PointerRoutedEventArgs;
+
+/// TextBoxCore.OnPointerPressedPartial. The display's transform already includes
+/// the scroll presenter's negative arrange offset, padding and template chrome.
+fn pointer_hit(editor: &Strong<DependencyObject>, args: &PointerRoutedEventArgs) -> Option<u32> {
+    let point = args.get_current_point(Some(editor)).position;
+    parsed_text::get_index_at(editor, point.x, point.y, true)
+}
+
+fn primary_press(args: &PointerRoutedEventArgs) -> bool {
+    let buttons = args.current_point().properties;
+    buttons.is_primary && !buttons.is_right_button_pressed && !buttons.is_canceled
+        && (buttons.is_left_button_pressed
+            || (args.pointer().pointer_device_type() != crate::PointerDeviceType::Mouse
+                && args.pointer().is_in_contact()))
+}
 
 /// Uno TextBoxCore.Input.cs GetOpaqueCaretBrush. The Border keeps the opaque copy
 /// across blinks. Never change a shared foreground, even when its alpha is translucent.
