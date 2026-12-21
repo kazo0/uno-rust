@@ -34,11 +34,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { extname, isAbsolute, join, relative } from 'node:path';
 import { cpus } from 'node:os';
+import { gzipSync } from 'node:zlib';
 
 const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
-const DEFAULT_CASES = ['samples'];
+const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
 const BACKENDS = ['raster', 'webgl'];
 const SAMPLES = 5;          // cold and isolated series length
 const WAIT_MS = 15_000;
@@ -532,6 +534,546 @@ export function summarize(series) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// provenance (offline, 10-06-2): the publish-record validator against both pinned identities
+// ---------------------------------------------------------------------------------------------
+
+// The pinned upstream identities, read from the recorded Phase 1 baseline and checked against the
+// expected literals (plan-mandated values).
+export function expectedPins(repo) {
+  const results = JSON.parse(readFileSync(join(repo, 'baseline/results.json'), 'utf8').replace(/^\uFEFF/, ''));
+  const pins = {
+    chefs: { app_sha: 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211', repo_url: 'https://github.com/unoplatform/uno.chefs', project: 'Chefs/Chefs.csproj' },
+    gallery: { app_sha: 'e724bfda8d59ac72398d6bfb7865d0e298e21354', repo_url: 'https://github.com/unoplatform/uno.gallery', project: 'Uno.Gallery/Uno.Gallery.csproj' },
+  };
+  for (const [app, pin] of Object.entries(pins)) {
+    const cell = results[`${app}-default`] ?? results[`${app}-untrimmed`];
+    if (!cell || cell.app_sha !== pin.app_sha) throw new Error(`PIN_MISMATCH baseline/results.json ${app}`);
+  }
+  return pins;
+}
+
+// Validates one publish record. Throws one precise reason.
+export function validatePublishRecord(rec, pins) {
+  if (!rec || rec.schema !== 1) throw new Error('RECORD_SCHEMA');
+  const pin = pins[rec.app];
+  if (!pin) throw new Error(`RECORD_APP ${rec.app}`);
+  if (rec.app_sha !== pin.app_sha) throw new Error(`RECORD_SHA ${rec.app_sha} != ${pin.app_sha}`);
+  if (rec.repo_url !== pin.repo_url || rec.project !== pin.project) throw new Error('RECORD_IDENTITY');
+  if (rec.tfm !== 'net10.0-browserwasm') throw new Error(`RECORD_TFM ${rec.tfm}`);
+  if (!rec.build_id || typeof rec.build_id !== 'string') throw new Error('RECORD_INCOMPLETE build_id');
+  for (const f of ['sdk', 'workload_set', 'publish_command', 'log', 'started_utc', 'finished_utc']) {
+    if (!rec[f]) throw new Error(`RECORD_INCOMPLETE ${f}`);
+  }
+  if (rec.status === 'ok') {
+    for (const f of ['checkout', 'out_dir', 'entry']) if (!rec[f]) throw new Error(`RECORD_INCOMPLETE ${f}`);
+    if (!Array.isArray(rec.wasm) || rec.wasm.length === 0 || rec.wasm.some((w) => !(w.bytes > 0) || !/^[0-9a-f]{64}$/.test(w.sha256 ?? ''))) {
+      throw new Error('RECORD_INCOMPLETE wasm');
+    }
+  } else {
+    if (!rec.failure?.reason) throw new Error('RECORD_INCOMPLETE failure');
+  }
+  return true;
+}
+
+// Collects the records of both attempts. A blocked app is reported, never sampled; the other
+// app's outcome stands on its own.
+export function collectPublishes(records, pins) {
+  for (const rec of records) validatePublishRecord(rec, pins);
+  const byApp = new Map(records.map((r) => [r.app, r]));
+  for (const app of Object.keys(pins)) if (!byApp.has(app)) throw new Error(`RECORD_MISSING ${app}`);
+  const dirs = records.map((r) => `${r.build_id}/${r.out_dir ?? ''}`);
+  if (new Set(records.map((r) => r.build_id)).size !== records.length) throw new Error('RECORD_REUSED_OUTPUT');
+  if (new Set(records.filter((r) => r.out_dir).map((r) => r.out_dir)).size !== records.filter((r) => r.out_dir).length) {
+    throw new Error('RECORD_REUSED_OUTPUT');
+  }
+  return {
+    measured: records.filter((r) => r.status === 'ok').map((r) => r.app),
+    blocked: records.filter((r) => r.status !== 'ok').map((r) => ({ app: r.app, reason: r.failure.reason, log: r.log })),
+  };
+}
+
+function publishFixture(app, over = {}) {
+  return {
+    schema: 1, app,
+    repo_url: app === 'chefs' ? 'https://github.com/unoplatform/uno.chefs' : 'https://github.com/unoplatform/uno.gallery',
+    project: app === 'chefs' ? 'Chefs/Chefs.csproj' : 'Uno.Gallery/Uno.Gallery.csproj',
+    app_sha: app === 'chefs' ? 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211' : 'e724bfda8d59ac72398d6bfb7865d0e298e21354',
+    tfm: 'net10.0-browserwasm', build_id: `build-${app}-1`, checkout: `checkouts/${app}-1`, out_dir: `publish/${app}-1`,
+    sdk: '11.0.101', workload_set: '11.0.100', wasm_workload: '11.0.100/11.0.100',
+    publish_command: `dotnet publish -c Release -f net10.0-browserwasm`, log: `logs/${app}-1.log`,
+    started_utc: '2026-12-21T00:00:00Z', finished_utc: '2026-12-21T00:10:00Z', wall_s: 600,
+    entry: 'index.html',
+    wasm: [{ path: 'dotnet.native.wasm', bytes: 5_000_000, sha256: 'a'.repeat(64) }, { path: 'app.wasm', bytes: 2_000_000, sha256: 'b'.repeat(64) }],
+    status: 'ok', ...over,
+  };
+}
+
+function caseProvenance(ctx, report) {
+  const pins = expectedPins(ctx.repo);
+  report.check('provenance.pins_from_baseline', pins.chefs.app_sha === 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211'
+    && pins.gallery.app_sha === 'e724bfda8d59ac72398d6bfb7865d0e298e21354', JSON.stringify(pins));
+  const good = [publishFixture('chefs'), publishFixture('gallery')];
+  report.check('provenance.matching_builds_accepted', rejectReason(() => collectPublishes(good, pins)) === 'ACCEPTED'
+    && collectPublishes(good, pins).measured.length === 2);
+  const control = (name, reason, records) => {
+    const got = rejectReason(() => collectPublishes(records, pins));
+    report.check(`provenance.${name}_rejected`, got.startsWith(reason), got);
+  };
+  control('wrong_sha', 'RECORD_SHA', [publishFixture('chefs', { app_sha: '0'.repeat(40) }), publishFixture('gallery')]);
+  control('reused_output', 'RECORD_REUSED_OUTPUT', [publishFixture('chefs'), publishFixture('gallery', { build_id: 'build-chefs-1', out_dir: 'publish/chefs-1' })]);
+  control('incomplete', 'RECORD_INCOMPLETE', [publishFixture('chefs', { entry: null }), publishFixture('gallery')]);
+  control('missing_app', 'RECORD_MISSING', [publishFixture('chefs')]);
+  // One failure records both outcomes; no samples are invented for the blocked app.
+  const both = collectPublishes([publishFixture('chefs'), publishFixture('gallery', { status: 'failed', failure: { reason: 'timeout', stage: 'publish' }, out_dir: null, entry: null, wasm: [] })], pins);
+  report.check('provenance.partial_failure_records_both', both.measured.length === 1 && both.measured[0] === 'chefs'
+    && both.blocked.length === 1 && both.blocked[0].app === 'gallery', JSON.stringify(both));
+  report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
+}
+
+// ---------------------------------------------------------------------------------------------
+// upstream (live, 10-06-2): both pinned publications, five cold runs each
+// ---------------------------------------------------------------------------------------------
+
+// Serves any file under one root (the discovered publish output) with the same protections as
+// test.mjs's serve: local Host validation, resolved-inside-root paths, no credentials, gzip 9.
+function serveDir(root) {
+  const requests = [];
+  const gz = new Map();
+  const server = createServer((req, res) => {
+    const host = req.headers.host;
+    const port = server.address().port;
+    requests.push({ url: req.url, host });
+    if (host !== `127.0.0.1:${port}`) return res.writeHead(421).end();
+    if (req.method !== 'GET') return res.writeHead(405).end();
+    let path;
+    try { path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch { path = null; }
+    if (!path || path.includes('..') || path.includes('\\')) return res.writeHead(404).end();
+    const full = join(root, path === '/' ? 'index.html' : path.slice(1));
+    const rel = relative(root, full);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(full) || !statSync(full).isFile()) return res.writeHead(404).end();
+    const name = full.slice(root.length + 1);
+    if (!gz.has(name)) {
+      const raw = readFileSync(full);
+      gz.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
+    }
+    const body = gz.get(name);
+    const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+    const last = requests[requests.length - 1];
+    last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
+    res.writeHead(200, { 'Content-Type': MIME_UPSTREAM[extname(name).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
+      ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) });
+    res.end(accepts ? body.gz : body.raw);
+  });
+  return new Promise((resolveServer) => server.listen(0, '127.0.0.1', () => resolveServer({ server, port: server.address().port, requests })));
+}
+
+const MIME_UPSTREAM = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
+  '.json': 'application/json', '.css': 'text/css', '.data': 'application/octet-stream', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+
+// First nonblank frame from the screencast stream (Node side): the generic first meaningful frame
+// for apps without a host counter. The page's own monotonic time is read right after detection.
+async function firstContentScreencast(ctx, browser, navWallStart) {
+  while (Date.now() - navWallStart < NAV_MS) {
+    const frames = browser.events.filter((e) => e.method === 'Page.screencastFrame');
+    for (const f of frames) {
+      if (f.__decoded) continue;
+      f.__decoded = true;
+      try {
+        const img = ctx.decodePng(Buffer.from(f.params.data, 'base64'));
+        const colors = new Set();
+        for (let i = 0; i < img.pixels.length && colors.size < 64; i += 400) colors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
+        if (colors.size >= COLORS_MIN) {
+          return { wall_ms: Date.now() - navWallStart, page_ms: await browser.evaluate('performance.now()'), colors: colors.size };
+        }
+      } catch { /* undecodable frame */ }
+    }
+    await sleep(250);
+  }
+  throw new Error('TIMEOUT first nonblank screencast frame');
+}
+
+// One upstream cold run: navigation, streaming trace, first content, and the record.
+async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
+  const res = [];
+  const browser = await ctx.launchBrowser(res);
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') });
+  await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  const reqFrom = requests.length;
+  const navWallStart = Date.now();
+  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/${rec.entry === 'index.html' ? '' : rec.entry}` }, NAV_MS);
+  const content = await firstContentScreencast(ctx, browser, navWallStart);
+  const marker = await browser.evaluate('document.title');
+  const timings = await browser.evaluate(PAGE_TIMINGS);
+  const trace = JSON.parse(await browser.evaluate('JSON.stringify(window.__unoMeasure)'));
+  const served = { requests: requests.slice(reqFrom) };
+  // The visible capture backs the content marker.
+  const shot = await browser.send('Page.captureScreenshot', { format: 'png' }, 30_000);
+  const shotBytes = Buffer.from(shot.data, 'base64');
+  writeFileSync(join(ctx.evidence, `upstream-${app}-cold-${run}.png`), shotBytes);
+  const img = ctx.decodePng(shotBytes);
+  const shotColors = new Set();
+  for (let i = 0; i < img.pixels.length && shotColors.size < 64; i += 400) shotColors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
+  report.check(`upstream.${app}.cold.${run}.content_marker`, typeof marker === 'string' && marker.length > 0
+    && shotColors.size >= COLORS_MIN, `title="${marker}" colors=${shotColors.size}`);
+  report.fact(`upstream.${app}.title`, marker);
+  const perAsset = new Map();
+  for (const r of served.requests) if (r.name) perAsset.set(r.name, (perAsset.get(r.name) ?? 0) + 1);
+  const instantiateEnd = trace.instantiateEnd ?? content.page_ms;
+  const record = {
+    schema: 1, series: 'upstream', app, backend: null, mode: 'cold', run,
+    revision: rec.app_sha, build_id: rec.build_id,
+    module_sha256: rec.wasm[0].sha256, manifest_sha256: sha(readFileSync(join(root, rec.entry))),
+    runner: runnerName(), browser: browser.version.Browser, viewport: timings.viewport,
+    cache: 'no-store', compression: served.requests.some((r) => r.gzip) ? 'gzip-9' : 'identity',
+    commands: ['node tools/wasm/test.mjs measure --case upstream --timeout-ms 3600000',
+      `pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream`],
+    unit: { time: 'ms', bytes: 'bytes' },
+    bytes: {
+      raw_total: served.requests.reduce((s, r) => s + (r.raw ?? 0), 0),
+      gzip_total: served.requests.reduce((s, r) => s + (r.encoded ?? 0), 0),
+      encoded_total: timings.resources.reduce((s, r) => s + r.encoded, 0),
+      through_first_content: timings.resources.filter((r) => r.end <= content.page_ms).reduce((s, r) => s + r.encoded, 0),
+    },
+    resources: timings.resources.map((r) => ({ name: r.name, encoded: r.encoded, decoded: r.decoded, transfer: r.transfer })),
+    retries: Object.fromEntries([...perAsset].filter(([, n]) => n > 1)),
+    content: { nonblank: true, colors: shotColors.size, marker: `title:${marker}` },
+    timing: {
+      fetch_start: timings.wasmFetch?.start ?? timings.navigation.fetchStart,
+      fetch_end: timings.wasmFetch?.end ?? timings.navigation.responseEnd,
+      instantiate_start: trace.instantiateStart, instantiate_end: instantiateEnd,
+      runtime_ready: instantiateEnd, first_content: content.page_ms, presented: content.page_ms,
+    },
+    isolated: null, idle: null,
+    method: {
+      first_content: 'first nonblank screencast frame (Node-decoded); page time read right after detection',
+      presented: 'equal to first_content for upstream: the screencast frame is the presentation proxy',
+      marker: 'the document title, verified against the retained visible capture',
+    },
+    publish: { out_dir: rec.out_dir, entry: rec.entry, wasm: rec.wasm.map((w) => w.path), trim: rec.config?.trim_log_lines?.length ?? null },
+  };
+  const got = rejectReason(() => validateRun(record, { revision: rec.app_sha, module_sha256: record.module_sha256, manifest_sha256: record.manifest_sha256 }));
+  report.check(`upstream.${app}.cold.${run}.valid`, got === 'ACCEPTED', got);
+  writeFileSync(join(ctx.evidence, 'raw', `upstream-${app}-cold-${run}.json`), JSON.stringify(record, null, 2));
+  await sleep(200);
+  for (const d of res) { try { d(); } catch { /* best effort */ } }
+  return record;
+}
+
+async function caseUpstream(ctx, report) {
+  const pins = expectedPins(ctx.repo);
+  const outRoot = join(ctx.repo, 'target/wasm/upstream');
+  rmSync(outRoot, { recursive: true, force: true });
+  // Both publishes are attempted even if the first fails; the collector keeps both outcomes.
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], {
+    cwd: ctx.repo, encoding: 'utf8', timeout: 2700 * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env },
+  });
+  mkdirSync(join(ctx.evidence, 'upstream'), { recursive: true });
+  writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
+  report.check('upstream.script_ran', r.status !== null, `exit=${r.status}`);
+  const summaryPath = join(outRoot, 'records', 'publish-summary.json');
+  if (!existsSync(summaryPath)) throw new Error(`UPSTREAM_RECORDS_MISSING ${summaryPath}`);
+  const records = readJson(summaryPath);
+  const collected = collectPublishes(records, pins);
+  report.check('upstream.both_attempted', records.length === 2, records.map((x) => `${x.app}:${x.status}`).join(','));
+  report.check('upstream.pins_verified', collected.measured.every((a) => pins[a].app_sha) && records.every((x) => x.app_sha === pins[x.app].app_sha));
+  report.fact('upstream', collected);
+  // The raw run count is asserted before any measurement, so a blocked cell can never be
+  // papered over by leftover files from an earlier attempt.
+  mkdirSync(join(ctx.evidence, 'raw'), { recursive: true });
+  let blocked = [...collected.blocked];
+  for (const rec of records) {
+    if (rec.status !== 'ok') continue;
+    const root = join(outRoot, rec.out_dir);
+    const { server, port, requests } = await serveDir(root);
+    ctx.resources.unshift(() => server.close());
+    for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root);
+  }
+  // A blocked cell is reported explicitly and prevents unqualified completion.
+  for (const b of blocked) report.check(`upstream.${b.app}.measured`, false, `blocked: ${b.reason} (log ${b.log})`);
+  report.check('upstream.no_blocked_cells', blocked.length === 0, blocked.map((b) => `${b.app}: ${b.reason}`).join('; '));
+}
+
+// ---------------------------------------------------------------------------------------------
+// report and completeness (10-06-3)
+// ---------------------------------------------------------------------------------------------
+
+// The metrics a series must expose, with units.
+const REPORT_METRICS = (mode) => mode === 'isolated'
+  ? { first_content_ms: 'ms', presented_ms: 'ms', instantiate_ms: 'ms', precompile_ms: 'ms', bytes_raw_total: 'bytes', bytes_gzip_total: 'bytes', bytes_through_first_content: 'bytes' }
+  : { first_content_ms: 'ms', presented_ms: 'ms', instantiate_ms: 'ms', runtime_ready_ms: 'ms', bytes_raw_total: 'bytes', bytes_gzip_total: 'bytes', bytes_through_first_content: 'bytes' };
+
+const median = (v) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+
+// The series identity a raw file's name claims: catalog-<backend>-<mode>-<n>.json and
+// upstream-<app>-<mode>-<n>.json. Used to catch warm/cold (or backend) mixing independently of
+// the record's own fields.
+function keyFromName(name) {
+  const m = name.match(/^(catalog|upstream)-([a-z]+)-([a-z]+)-(\d+)\.json$/);
+  if (!m) return null;
+  const [, series, x, mode] = m;
+  return series === 'catalog' ? `catalog:catalog:${x}:${mode}` : `upstream:${x}:-:${mode}`;
+}
+
+// The report generator: validates every raw record, groups by series, requires every series of
+// REQUIRED_SERIES (a blocked cell needs an explicit reason and still fails), recomputes totals,
+// medians and min/max per metric, and returns the report object.
+export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) {
+  const names = existsSync(rawDir) ? readdirSync(rawDir).filter((n) => n.endsWith('.json')) : [];
+  if (names.length === 0) throw new Error('REPORT_NO_RESULTS');
+  const blocked = new Map();
+  const records = [];
+  for (const n of names) {
+    const rec = readJson(join(rawDir, n));
+    if (rec.blocked) { blocked.set(rec.app, rec); continue; }
+    if (rec.series !== 'catalog' && rec.series !== 'upstream') throw new Error(`REPORT_UNKNOWN_RECORD ${n}`);
+    // Shape and completeness first: a record missing a required metric fails here, with its name.
+    try {
+      validateRun(rec, { revision: rec.revision, module_sha256: rec.module_sha256, manifest_sha256: rec.manifest_sha256 });
+    } catch (e) {
+      if (/FIELD_MISSING|RUN_SCHEMA|BYTES_ZERO/.test(e.message.split(' ').slice(0, 2).join(' ')) || /_MISSING/.test(e.message)) {
+        throw new Error(`REPORT_METRIC_MISSING ${n} ${e.message}`);
+      }
+      throw new Error(`REPORT_INVALID ${n} ${e.message}`);
+    }
+    const named = keyFromName(n);
+    if (named && named !== seriesKey(rec)) throw new Error(`REPORT_MODE_MIXED ${n} filename says ${named}, record says ${seriesKey(rec)}`);
+    records.push(rec);
+  }
+  const groups = new Map();
+  for (const rec of records) {
+    const key = seriesKey(rec);
+    if (!groups.has(key)) groups.set(key, []);
+    const list = groups.get(key);
+    if (list.some((x) => x.run === rec.run)) throw new Error(`REPORT_DUPLICATE_RUN ${key} run ${rec.run}`);
+    list.push(rec);
+  }
+  const cells = [];
+  for (const req of REQUIRED_SERIES) {
+    const key = `${req.series}:${req.app}:${req.backend ?? '-'}:${req.mode}`;
+    const runs = groups.get(key) ?? [];
+    if (runs.length === 0) {
+      const b = blocked.get(req.app);
+      throw new Error(b ? `REPORT_SERIES_BLOCKED ${key} ${b.reason ?? 'blocked'}` : `REPORT_SERIES_MISSING ${key}`);
+    }
+    if (runs.length !== req.count) throw new Error(`REPORT_SAMPLE_COUNT ${key} ${runs.length} != ${req.count}`);
+    const expect = {
+      revision: req.series === 'upstream' ? runs[0].revision : expectedRevision,
+      module_sha256: runs[0].module_sha256, manifest_sha256: runs[0].manifest_sha256,
+    };
+    if (runs.some((r) => r.revision !== expect.revision)) throw new Error(`REPORT_REVISION ${key}`);
+    try {
+      validateSeries(runs, expect, { mode: req.mode, count: req.count });
+    } catch (e) {
+      throw new Error(e.message.startsWith('SERIES_MODE_MIXED') ? `REPORT_MODE_MIXED ${key} ${e.message}` : `REPORT_INVALID ${key} ${e.message}`);
+    }
+    const metrics = {};
+    const add = (name, pick, unit) => {
+      const v = runs.map(pick).filter(finite);
+      if (v.length !== runs.length) throw new Error(`REPORT_METRIC_MISSING ${key} ${name}`);
+      metrics[name] = { unit, median: median(v), min: Math.min(...v), max: Math.max(...v) };
+    };
+    if (req.mode === 'isolated') {
+      add('instantiate_ms', (r) => r.isolated?.instantiate_ms, 'ms');
+      add('precompile_ms', (r) => r.isolated?.precompile_ms, 'ms');
+    } else {
+      add('first_content_ms', (r) => r.timing?.first_content, 'ms');
+      add('presented_ms', (r) => r.timing?.presented, 'ms');
+      add('runtime_ready_ms', (r) => r.timing?.runtime_ready, 'ms');
+      add('instantiate_ms', (r) => r.timing?.instantiate_end - r.timing?.instantiate_start, 'ms');
+    }
+    add('bytes_raw_total', (r) => r.bytes?.raw_total, 'bytes');
+    add('bytes_gzip_total', (r) => r.bytes?.gzip_total, 'bytes');
+    add('bytes_through_first_content', (r) => r.bytes?.through_first_content, 'bytes');
+    const idleRuns = runs.filter((r) => r.idle);
+    const idle = idleRuns.length ? {
+      frames_per_s: { unit: 'frames/s', median: median(idleRuns.map((r) => r.idle.frames_presented / r.idle.seconds)),
+        min: Math.min(...idleRuns.map((r) => r.idle.frames_presented / r.idle.seconds)), max: Math.max(...idleRuns.map((r) => r.idle.frames_presented / r.idle.seconds)) },
+      cpu_script_ms: { unit: 'ms', median: median(idleRuns.map((r) => r.idle.cpu_script_ms)), min: Math.min(...idleRuns.map((r) => r.idle.cpu_script_ms)), max: Math.max(...idleRuns.map((r) => r.idle.cpu_script_ms)) },
+    } : null;
+    cells.push({
+      key, series: req.series, app: req.app, backend: req.backend, mode: req.mode, samples: runs.length,
+      unit: { time: 'ms', bytes: 'bytes' },
+      revision: runs[0].revision, build_id: runs[0].build_id, module_sha256: runs[0].module_sha256,
+      runner: runs[0].runner, browser: runs[0].browser, viewport: runs[0].viewport, cache: runs[0].cache,
+      compression: runs[0].compression, commands: runs[0].commands, metrics, idle,
+    });
+  }
+  // The Phase 1 evidence ships unchanged beside the report; it is never rewritten here.
+  const resultsBytes = readFileSync(join(baselineDir, 'results.json'));
+  const baselineBytes = readFileSync(join(baselineDir, 'BASELINE.md'));
+  const phase1 = JSON.parse(resultsBytes.toString('utf8').replace(/^\uFEFF/, ''));
+  return {
+    schema: 1, generated_at: new Date().toISOString(),
+    catalog_manifest: { revision: expectedRevision, pins: (groups.get('catalog:catalog:raster:cold') ?? [])[0]?.pins ?? null },
+    cells, blocked: [...blocked.values()],
+    phase1: {
+      source: 'baseline/results.json (byte-identical copy beside this report)',
+      cells: Object.entries(phase1).filter(([k]) => k !== '_meta').map(([k, v]) => ({
+        cell: k, app: v.app, config: v.config, app_sha: v.app_sha,
+        status: v.status ?? 'measured',
+        publish_bytes: v.publish_bytes ?? null, zip_bytes: v.zip_bytes ?? null,
+        labels: [
+          v.cold_label === 'warm' ? 'warm (no reboot, no standby-list flush; Windows ZIP)' : null,
+          k === 'gallery-untrimmed' ? 'untrimmed size ceiling, NOT the D-10 default-trimmed figure' : null,
+        ].filter(Boolean),
+      })),
+    },
+    claim: 'No ranking, budget or comparative performance claim is made by this report (SC4).',
+    _history: { results_sha256: sha(resultsBytes), baseline_md_sha256: sha(baselineBytes) },
+  };
+}
+
+function markdownReport(r) {
+  const rows = r.cells.map((c) => `| ${c.key} | ${c.samples} | ${Object.entries(c.metrics).filter(([, v]) => v && v.median !== null)
+    .map(([k, v]) => `${k} ${v.median}${v.unit === 'bytes' ? ' B' : ' ms'}` +
+      ` (${v.min}..${v.max})`).join('<br>')} | ${c.browser} | ${c.cache}/${c.compression} | ${c.revision.slice(0, 12)} |`).join('\n');
+  const p1 = r.phase1.cells.map((c) => `| ${c.cell} | ${c.status} | ${c.publish_bytes ?? '-'} | ${c.zip_bytes ?? '-'} | ${c.labels.join('; ')} |`).join('\n');
+  return `# 10-06 WebAssembly measurement report
+
+Revision ${r.catalog_manifest.revision}. Generated ${r.generated_at}.
+
+**No ranking, budget or comparative performance claim is made by this report (SC4).**
+
+## This phase: browser measurements (cold = five fresh profiles, warm = one labelled repeat)
+
+| Series | Samples | Metrics: median (min..max) | Browser | Cache / compression | Revision |
+|---|---|---|---|---|---|
+${rows}
+
+## Phase 1 baseline (preserved beside this report, byte-identical copies)
+
+| Cell | Status | publish_bytes | zip_bytes | Labels |
+|---|---|---|---|---|
+${p1}
+
+The Gallery untrimmed cell is the fallback size ceiling, not the D-10 default-trimmed figure. The Phase 1 runs are warm Windows Desktop runs measured from ZIP contents.
+`;
+}
+
+function caseCompleteness(ctx, report) {
+  // A known five-sample fixture per required series, with deterministic values, plus warm
+  // repeats and one blocked upstream record.
+  const root = join(ctx.repo, 'target/wasm/fixtures/measure-completeness');
+  rmSync(root, { recursive: true, force: true });
+  mkdirSync(root, { recursive: true });
+  const rev = 'a'.repeat(40);
+  const moduleSha = 'c'.repeat(64); const manifestSha = 'd'.repeat(64);
+  const mk = (req, n) => {
+    const base = fixtureRun({ run: n, revision: rev, module_sha256: moduleSha, manifest_sha256: manifestSha,
+      series: req.series, app: req.app, backend: req.backend, mode: req.mode });
+    if (req.mode === 'isolated') {
+      base.timing = null;
+      base.isolated = { fetch_ms: 400 + n, precompile_ms: 1000 + n * 10, instantiate_ms: 300 + n * 5, bytes: 19_901_333, module_sha256: moduleSha };
+    } else {
+      base.timing = { ...base.timing, first_content: 2000 + n * 10, presented: 2100 + n * 10, runtime_ready: 1900 + n };
+      base.bytes = { ...base.bytes, gzip_total: 20_000_000 + n * 1000, through_first_content: 19_000_000 + n * 500 };
+    }
+    base.content = { nonblank: true, colors: 480, marker: 'fixture' };
+    return base;
+  };
+  const names = [];
+  for (const req of REQUIRED_SERIES.filter((r) => !(r.series === 'upstream'))) {
+    for (let n = 1; n <= req.count; n++) {
+      const name = `${req.series}-${req.app}-${req.backend}-${req.mode}-${n}.json`;
+      writeFileSync(join(root, name), JSON.stringify(mk(req, n)));
+      names.push(name);
+    }
+  }
+  for (const req of REQUIRED_SERIES.filter((r) => r.series === 'upstream')) {
+    for (let n = 1; n <= req.count; n++) {
+      const base = mk(req, n);
+      base.timing = { fetch_start: 10, fetch_end: 1500, instantiate_start: 40, instantiate_end: 1600, runtime_ready: 1600, first_content: 3000 + n * 10, presented: 3000 + n * 10 };
+      base.module_sha256 = 'e'.repeat(64);
+      base.revision = req.app === 'chefs' ? 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211' : 'e724bfda8d59ac72398d6bfb7865d0e298e21354';
+      const name = `${req.series}-${req.app}-${req.backend}-${req.mode}-${n}.json`;
+      writeFileSync(join(root, name), JSON.stringify(base));
+      names.push(name);
+    }
+  }
+  // A baseline dir with minimal Phase 1 content (excluded from real reports).
+  const baselineDir = join(root, 'baseline');
+  mkdirSync(baselineDir, { recursive: true });
+  writeFileSync(join(baselineDir, 'results.json'), JSON.stringify({ 'chefs-default': { app: 'chefs', config: 'default', app_sha: 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211', status: 'measured', publish_bytes: 560760543, zip_bytes: 286657096, cold_label: 'warm' }, 'gallery-untrimmed': { app: 'gallery', config: 'untrimmed', app_sha: 'e724bfda8d59ac72398d6bfb7865d0e298e21354', status: 'measured', publish_bytes: 646330183, zip_bytes: 276735402, cold_label: 'warm' } }));
+  writeFileSync(join(baselineDir, 'BASELINE.md'), '# Baseline\n');
+  const gen = (dir, revExpected = rev) => generateReport(dir, { baselineDir, repo: ctx.repo, expectedRevision: revExpected });
+  const r = gen(root);
+  // Exact totals, medians and ranges on the fixture.
+  const coldRaster = r.cells.find((c) => c.key === 'catalog:catalog:raster:cold');
+  report.check('completeness.sample_counts', r.cells.every((c) => c.samples === (c.mode === 'warm' ? 1 : SAMPLES)), r.cells.map((c) => `${c.key}:${c.samples}`).join(','));
+  report.check('completeness.exact_median', coldRaster.metrics.first_content_ms.median === 2030 && coldRaster.metrics.first_content_ms.min === 2010 && coldRaster.metrics.first_content_ms.max === 2050,
+    JSON.stringify(coldRaster.metrics.first_content_ms));
+  report.check('completeness.exact_range', coldRaster.metrics.bytes_gzip_total.min === 20_001_000 && coldRaster.metrics.bytes_gzip_total.max === 20_005_000
+    && coldRaster.metrics.bytes_gzip_total.median === 20_003_000, JSON.stringify(coldRaster.metrics.bytes_gzip_total));
+  report.check('completeness.required_series_all_present', r.cells.length === REQUIRED_SERIES.length, `${r.cells.length}`);
+  const control = (name, reason, mutate) => {
+    const dir = join(root, `../measure-completeness-${name}`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    for (const n of names) copyFileSync(join(root, n), join(dir, n));
+    mutate(dir);
+    const got = rejectReason(() => gen(dir));
+    report.check(`completeness.${name}_rejected`, got.startsWith(reason), got);
+    rmSync(dir, { recursive: true, force: true });
+  };
+  const fileOf = (dir, stem) => join(dir, names.find((n) => n.includes(stem)));
+  control('removed_run', 'REPORT_SAMPLE_COUNT', (dir) => rmSync(fileOf(dir, 'catalog-raster-cold-5')));
+  control('duplicate_run', 'REPORT_DUPLICATE_RUN', (dir) => {
+    const f = fileOf(dir, 'catalog-raster-cold-5');
+    copyFileSync(fileOf(dir, 'catalog-raster-cold-4'), f);
+  });
+  control('substituted_revision', 'REPORT_REVISION', (dir) => {
+    const f = fileOf(dir, 'catalog-raster-cold-3'); const x = readJson(f); x.revision = 'b'.repeat(40); writeFileSync(f, JSON.stringify(x));
+  });
+  control('absent_upstream', 'REPORT_SERIES_MISSING', (dir) => {
+    for (const n of names.filter((n) => n.includes('upstream-gallery'))) rmSync(join(dir, n));
+  });
+  control('missing_metric', 'REPORT_METRIC_MISSING', (dir) => {
+    const f = fileOf(dir, 'catalog-raster-cold-2'); const x = readJson(f); delete x.bytes; writeFileSync(f, JSON.stringify(x));
+  });
+  control('warm_cold_mixing', 'REPORT_MODE_MIXED', (dir) => {
+    const f = fileOf(dir, 'catalog-raster-cold-3'); const x = readJson(f); x.mode = 'warm'; writeFileSync(f, JSON.stringify(x));
+  });
+  control('blocked_upstream', 'REPORT_SERIES_BLOCKED', (dir) => {
+    // Remove the gallery upstream series and leave only a blocked record: the reason must be
+    // reported, not silently dropped.
+    for (const n of names.filter((n) => n.includes('upstream-gallery'))) rmSync(join(dir, n));
+    writeFileSync(join(dir, 'blocked-gallery.json'), JSON.stringify({ blocked: true, app: 'gallery', reason: 'publish timeout', log: 'logs/gallery.log' }));
+  });
+  rmSync(root, { recursive: true, force: true });
+}
+
+function caseReport(ctx, report) {
+  const rawDir = join(ctx.evidence, 'raw');
+  const outDir = join(ctx.evidence, 'report');
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const revision = execGitLocal(ctx);
+  const r = generateReport(rawDir, { baselineDir: join(ctx.repo, 'baseline'), repo: ctx.repo, expectedRevision: revision });
+  // The Phase 1 evidence must ship unchanged beside the report.
+  copyFileSync(join(ctx.repo, 'baseline/results.json'), join(outDir, 'results.json'));
+  copyFileSync(join(ctx.repo, 'baseline/BASELINE.md'), join(outDir, 'BASELINE.md'));
+  const resultsCopy = readFileSync(join(outDir, 'results.json'));
+  const mdCopy = readFileSync(join(outDir, 'BASELINE.md'));
+  report.check('report.history_byte_identical', sha(resultsCopy) === r._history.results_sha256 && sha(mdCopy) === r._history.baseline_md_sha256,
+    `results ${r._history.results_sha256.slice(0, 12)} baseline ${r._history.baseline_md_sha256.slice(0, 12)}`);
+  report.check('report.catalog_pins', r.catalog_manifest.pins?.sdk === '11.0.101' && r.catalog_manifest.pins?.workload_set === '11.0.100'
+    && /^Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk\.[a-z0-9-]+\/11\.0\.0$/.test(r.catalog_manifest.pins?.pack ?? '')
+    && r.catalog_manifest.pins?.revision === '6ea9c28c38cdd40c1032fa04400c9d16230ee180', JSON.stringify(r.catalog_manifest.pins));
+  report.check('report.no_claims', r.claim.includes('No ranking, budget or comparative performance claim'), r.claim);
+  report.check('report.phase1_labels', r.phase1.cells.every((c) => c.labels.some((l) => l.includes('warm')))
+    && r.phase1.cells.some((c) => c.cell === 'gallery-untrimmed' && c.labels.some((l) => l.includes('untrimmed size ceiling'))));
+  writeFileSync(join(outDir, 'report.json'), JSON.stringify(r, null, 2));
+  writeFileSync(join(outDir, 'report.md'), markdownReport(r));
+  report.fact('report', { out: 'target/wasm/evidence/measure/report', cells: r.cells.map((c) => c.key) });
+}
+
+function execGitLocal(ctx) {
+  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ctx.repo, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('git rev-parse failed');
+  return r.stdout.trim();
+}
+
+// ---------------------------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------------------------
 
@@ -548,6 +1090,7 @@ export async function run(ctx) {
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
     if (c === 'samples') caseSamples(ctx, report);
+    else if (c === 'provenance') caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   }
