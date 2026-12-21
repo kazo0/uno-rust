@@ -1,6 +1,8 @@
 //! Port of:
 //!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/EventAssignment.cs
 //!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XamlFileGenerator.cs
+//!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/BoundEventAssignment.cs
+//!   uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators/XamlGenerator/XBindEventInitializerDefinition.cs
 //! Resolve the event on the declaring type, then validate the method at the assignment.
 use super::{
     ident,
@@ -57,12 +59,64 @@ impl Graph<'_> {
         let [ValueNode::Attribute(handler, _)] = member.values.as_slice() else {
             return Err(error("expected event handler name".into()));
         };
-        let (class, methods) = self
+        let (class, methods, source) = self
             .component
             .ok_or_else(|| error("event requires a component".into()))?;
-        let method =
-            ident::snake(handler).ok_or_else(|| error(format!("invalid handler '{handler}'")))?;
-        let signature = methods.methods.get(&method).ok_or_else(|| {
+        let mut instance = String::from("owner");
+        let mut signatures = &methods.methods;
+        let mut pos = member.pos;
+        let method = if crate::bind::is_binding(handler) {
+            use crate::bind::{Mode, parse_binding, parser::Kind, position};
+            let at = |offset| position(source, member.pos, handler, offset);
+            let binding = parse_binding(handler).map_err(|e| schema.error(at(e.offset), e.kind))?;
+            if binding.mode != Mode::OneTime
+                || binding.bind_back.is_some()
+                || !binding.options.is_empty()
+            {
+                return Err(error(
+                    "expected only a method path for an event binding".into(),
+                ));
+            }
+            let Some((leaf, parents)) = binding.path.split_last() else {
+                return Err(error("missing event method".into()));
+            };
+            let mut ty = format!("{class}Code");
+            for (i, step) in parents.iter().enumerate() {
+                let invalid =
+                    || schema.error(at(step.offset), format!("invalid receiver in '{handler}'"));
+                let Kind::Member(field) = &step.kind else {
+                    return Err(invalid());
+                };
+                let field = ident::snake(field).ok_or_else(invalid)?;
+                ty = methods
+                    .structs
+                    .get(&ty)
+                    .and_then(|fields| fields.get(&field))
+                    .ok_or_else(invalid)?
+                    .ty
+                    .clone();
+                if i == 0 {
+                    instance.push_str(&format!(".get_{field}()"));
+                } else {
+                    instance.push_str(&format!(".{field}"));
+                }
+            }
+            pos = at(leaf.offset);
+            if !parents.is_empty() {
+                signatures = methods.helper_methods.get(&ty).ok_or_else(|| {
+                    schema.error(pos, format!("missing handler '{handler}' on {ty}"))
+                })?;
+            }
+            let Kind::Member(method) = &leaf.kind else {
+                return Err(schema.error(pos, "expected event method name"));
+            };
+            ident::snake(method)
+                .ok_or_else(|| schema.error(pos, format!("invalid handler '{handler}'")))?
+        } else {
+            ident::snake(handler).ok_or_else(|| error(format!("invalid handler '{handler}'")))?
+        };
+        let error = |message: String| schema.error(pos, message);
+        let signature = signatures.get(&method).ok_or_else(|| {
             error(format!(
                 "missing handler '{handler}' ({method}) in {}.rs",
                 self.file
@@ -75,7 +129,7 @@ impl Graph<'_> {
             .unwrap_or("RoutedEventArgs");
         let call = match signature.parameters.as_slice() {
             [receiver] if receiver == "&self" && signature.result == "()" => {
-                format!("owner.{method}();")
+                format!("{instance}.{method}();")
             }
             [receiver, sender, payload]
                 if receiver == "&self"
@@ -89,12 +143,12 @@ impl Graph<'_> {
                         .any(|path| *payload == format!("&mut {path}{args}")) =>
             {
                 match args {
-                    "RoutedEventArgs" => format!("owner.{method}(_sender, _args);"),
+                    "RoutedEventArgs" => format!("{instance}.{method}(_sender, _args);"),
                     "SizeChangedEventArgs" => format!(
-                        "if let Some(mut size) = _args.size_changed().copied() {{ owner.{method}(_sender, &mut size); _args.set_size_changed(Some(size)); }}"
+                        "if let Some(mut size) = _args.size_changed().copied() {{ {instance}.{method}(_sender, &mut size); _args.set_size_changed(Some(size)); }}"
                     ),
                     _ => format!(
-                        "if let Some(payload) = _args.payload_mut() {{ owner.{method}(_sender, payload); }}"
+                        "if let Some(payload) = _args.payload_mut() {{ {instance}.{method}(_sender, payload); }}"
                     ),
                 }
             }

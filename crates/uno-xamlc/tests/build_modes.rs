@@ -244,10 +244,18 @@ fn deferred_recipes_use_functions_and_never_embed_markup() {
 
 #[test]
 fn invalid_or_bound_deferral_fails_at_the_directive() {
-    for (attr, message) in [
-        (r#"x:Load="{x:Bind Loaded}""#, "handled by x:Bind (09-12)"),
-        (r#"x:Load="sometimes""#, "valid x:Load"),
-        (r#"x:DeferLoadStrategy="sometimes""#, "x:DeferLoadStrategy"),
+    for (attr, column, message) in [
+        (
+            r#"x:Load="{x:Bind Loaded}""#,
+            36,
+            "x:Bind unknown member near 'Loaded}'",
+        ),
+        (r#"x:Load="sometimes""#, 20, "valid x:Load"),
+        (
+            r#"x:DeferLoadStrategy="sometimes""#,
+            20,
+            "x:DeferLoadStrategy",
+        ),
     ] {
         let text = format!(
             "<Page xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n<Border x:Name=\"B\" {attr}/></Page>"
@@ -258,7 +266,9 @@ fn invalid_or_bound_deferral_fails_at_the_directive() {
         )
         .expect_err("invalid");
         assert!(
-            err.to_string().starts_with("Invalid.xaml:2:20: ") && err.message().contains(message),
+            err.to_string()
+                .starts_with(&format!("Invalid.xaml:2:{column}: "))
+                && err.message().contains(message),
             "{err}"
         );
     }

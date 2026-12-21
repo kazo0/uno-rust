@@ -23,7 +23,8 @@ pub struct BindPage {
     pub from_call: Strong<DependencyObject>,
     pub lookup: Strong<DependencyObject>,
     pub literal: Strong<DependencyObject>,
-    code: std::cell::RefCell<crate::BindPageCode>,
+    pub(crate) code: std::cell::RefCell<crate::BindPageCode>,
+    __changes: helpers::Changes,
 }
 
 impl BindPage {
@@ -92,7 +93,12 @@ impl BindPage {
     }
 
     pub fn set_count(&self, value: i32) {
-        self.code.borrow_mut().count = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().count, value);
+        self.notify_count_changed();
+    }
+
+    pub fn notify_count_changed(&self) {
+        self.__changes.notify("count");
     }
 
     pub fn get_model(&self) -> crate::Model {
@@ -100,7 +106,12 @@ impl BindPage {
     }
 
     pub fn set_model(&self, value: crate::Model) {
-        self.code.borrow_mut().model = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().model, value);
+        self.notify_model_changed();
+    }
+
+    pub fn notify_model_changed(&self) {
+        self.__changes.notify("model");
     }
 
     pub fn get_title(&self) -> String {
@@ -108,13 +119,61 @@ impl BindPage {
     }
 
     pub fn set_title(&self, value: String) {
-        self.code.borrow_mut().title = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().title, value);
+        self.notify_title_changed();
+    }
+
+    pub fn notify_title_changed(&self) {
+        self.__changes.notify("title");
     }
 
     fn __copy_model(_source: &crate::Model) -> crate::Model {
         crate::Model {
             name: _source.name.clone(),
         }
+    }
+
+    fn __field(name: &str) -> Option<&'static str> {
+        match name {
+            "count" | "Count" => Some("count"),
+            "model" | "Model" => Some("model"),
+            "title" | "Title" => Some("title"),
+            _ => None,
+        }
+    }
+
+    pub fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {
+        Self::__field(name).map_or(0, |field| self.__changes.add(field, callback, ctx))
+    }
+
+    pub fn unsubscribe(&self, name: &str, token: u64) {
+        if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
+    }
+}
+
+impl uno_binding::BindableObject for BindPage {
+    fn get(&self, name: &str) -> Result<Option<uno_props::Value>, uno_binding::SourceError> {
+        Ok(match name {
+            "count" | "Count" => Some(uno_props::Value::I32(self.get_count())),
+            "title" | "Title" => Some(uno_props::Value::Str(self.get_title().into())),
+            _ => None,
+        })
+    }
+
+    fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {
+        match name {
+            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            _ => Err(uno_binding::SourceError::Unsupported),
+        }
+    }
+
+    fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {
+        self.subscribe(name, callback, ctx)
+    }
+
+    fn unsubscribe(&self, name: &str, token: u64) {
+        self.unsubscribe(name, token);
     }
 }
 
@@ -137,38 +196,74 @@ fn init(page: &Strong<DependencyObject>) {
         lookup: helpers::activate(TypeIndex(3)),
         literal: helpers::activate(TypeIndex(13)),
         code: std::cell::RefCell::default(),
+        __changes: helpers::Changes::default(),
     };
     component.initialize_component();
-    component.headline.set_value(PropertyIndex(98), uno_props::Value::Str(component.get_title().into())).expect("compiled x:Bind");
-    component.copy.set_value(PropertyIndex(98), component.box_.clone().get_value(PropertyIndex(2639))).expect("compiled x:Bind");
-    component.nested.set_value(PropertyIndex(98), uno_props::Value::Str(component.get_model().name.into())).expect("compiled x:Bind");
-    'binding: {
-        component.indexed.set_value(PropertyIndex(98), uno_props::Value::Str({ let Some(item) = component.get_items().into_iter().nth(2) else { break 'binding }; item }.name.into())).expect("compiled x:Bind");
+    {
+        let target = &component.headline;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
-    component.formatted.set_value(PropertyIndex(98), uno_props::Value::Str(component.format(component.get_title(), " 'ok', ", 2.5).into())).expect("compiled x:Bind");
-    'binding: {
-        component.mirror.set_value(PropertyIndex(10), { let obj = component.action.clone(); if !uno_meta::metadata_api::is_assignable_from(TypeIndex(3), obj.type_index()) { break 'binding } obj }.get_value(PropertyIndex(10))).expect("compiled x:Bind");
+    {
+        let target = &component.copy;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(component.box_.clone().get_value(PropertyIndex(2639))));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
-    component.mirror.set_value(PropertyIndex(47), component.box_.clone().get_value(PropertyIndex(47))).expect("compiled x:Bind");
-    component.__target_7.as_ref().and_then(Weak::upgrade).expect("compiled target").set_value(PropertyIndex(98), uno_props::Value::Str(component.get_title().into())).expect("compiled x:Bind");
-    'binding: {
-        component.converted.set_value(PropertyIndex(98), {
-            let Some(uno_props::Value::Object(resource)) = helpers::resources::lookup(&component.converted, "FormatNumber", &uno_styling::ResourceScope::empty()) else { break 'binding };
-            let Some(converter) = uno_binding::ValueConverterObject::converter(&resource) else { break 'binding };
-            let Ok(Some(converted)) = converter.convert(&uno_props::Value::I32(component.get_count()), TypeIndex(0), &uno_props::Value::Str("items".into()), "en") else { break 'binding };
-            converted
-        }).expect("compiled x:Bind");
+    {
+        let target = &component.nested;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_model().name.into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
-    'binding: {
-        component.from_child.set_value(PropertyIndex(98), { let obj = { let value = { let collection = { let value = component.panel.clone().get_value(PropertyIndex(76)); let uno_props::Value::Object(obj) = value else { break 'binding }; obj }; let Ok(item) = uno_element::UIElementCollection::get_at(&collection, 2) else { break 'binding }; item }; let uno_props::Value::Object(obj) = value else { break 'binding }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding } obj }.get_value(PropertyIndex(2639))).expect("compiled x:Bind");
+    {
+        let target = &component.indexed;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str({ let Some(item) = component.get_items().into_iter().nth(2) else { break 'binding None }; item }.name.into())) });
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
-    'binding: {
-        component.from_call.set_value(PropertyIndex(98), uno_props::Value::Str(component.format({ let value = component.box_.clone().get_value(PropertyIndex(2639)); let uno_props::Value::Str(v) = value else { break 'binding }; v }.to_string(), &component.get_title(), 3.0).into())).expect("compiled x:Bind");
+    {
+        let target = &component.formatted;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), " 'ok', ", 2.5).into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
-    'binding: {
-        component.lookup.set_value(PropertyIndex(10), { let dictionary = { let value = component.panel.clone().get_value(PropertyIndex(3130)); let uno_props::Value::Object(obj) = value else { break 'binding }; obj }; let Some(item) = uno_styling::ResourceDictionary::lookup_own(&dictionary, &uno_styling::ResourceKey::string("With,comma")) else { break 'binding }; item }).expect("compiled x:Bind");
+    {
+        let target = &component.mirror;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let obj = component.action.clone(); if !uno_meta::metadata_api::is_assignable_from(TypeIndex(3), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(10))) });
+            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
     }
-    component.literal.set_value(PropertyIndex(98), uno_props::Value::Str(component.format(component.get_title(), "\"); println!(\"quoted\"); //", -3.0).into())).expect("compiled x:Bind");
+    {
+        let target = &component.mirror;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(47), Some(component.box_.clone().get_value(PropertyIndex(47))));
+            target.set_value(PropertyIndex(47), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.__target_7.as_ref().and_then(Weak::upgrade).expect("compiled target");
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.converted;
+        let value = (helpers::Transfer { converter: Some(helpers::resources::lookup(target, "FormatNumber", &uno_styling::ResourceScope::empty()).and_then(|resource| match resource { uno_props::Value::Object(obj) => uno_binding::ValueConverterObject::converter(&obj), _ => None })), parameter: uno_props::Value::Str("items".into()), language: "en", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::I32(component.get_count())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.from_child;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some({ let obj = { let value = { let collection = { let value = component.panel.clone().get_value(PropertyIndex(76)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Ok(item) = uno_element::UIElementCollection::get_at(&collection, 2) else { break 'binding None }; item }; let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(2639))) });
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.from_call;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str(component.format({ let value = component.box_.clone().get_value(PropertyIndex(2639)); let uno_props::Value::Str(v) = value else { break 'binding None }; v }.to_string(), &component.get_title(), 3.0).into())) });
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.lookup;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let dictionary = { let value = component.panel.clone().get_value(PropertyIndex(3130)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Some(item) = uno_styling::ResourceDictionary::lookup_own(&dictionary, &uno_styling::ResourceKey::string("With,comma")) else { break 'binding None }; item }) });
+            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+    }
+    {
+        let target = &component.literal;
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "\"); println!(\"quoted\"); //", -3.0).into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+    }
     uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 

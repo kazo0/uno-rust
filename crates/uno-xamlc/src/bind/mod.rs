@@ -25,6 +25,7 @@ pub struct Binding {
     pub mode: Mode,
     pub bind_back: Option<Path>,
     pub options: BTreeMap<String, String>,
+    option_offsets: BTreeMap<String, usize>,
 }
 
 pub(crate) fn is_binding(text: &str) -> bool {
@@ -111,6 +112,7 @@ pub fn parse_binding(text: &str) -> Result<Binding, BindPathError> {
                 | "FallbackValue"
                 | "TargetNullValue"
                 | "UpdateSourceTrigger" => {
+                    binding.option_offsets.insert(key.into(), start);
                     binding
                         .options
                         .insert(key.into(), option_value(&mut parser)?);
@@ -139,11 +141,14 @@ pub(crate) struct Assignment {
     pub pos: SourcePos,
     pub target: String,
     pub prop: PropertyIndex,
+    pub weak: bool,
+    pub target_type: uno_meta::metadata_api::TypeIndex,
+    pub load_names: Vec<String>,
 }
 
 // The IR position is the attribute QName. XML normalizes whitespace and expands
 // references, so advance in the source spelling on the diagnostic path only.
-fn position(source: &str, mut pos: SourcePos, text: &str, offset: usize) -> SourcePos {
+pub(crate) fn position(source: &str, mut pos: SourcePos, text: &str, offset: usize) -> SourcePos {
     let line = source
         .split_inclusive('\n')
         .take((pos.line - 1) as usize)
@@ -190,11 +195,14 @@ pub(crate) fn emit(
     schema: &SchemaContext,
     code: &CodeBehind,
     class: &str,
-    graph: &crate::emit::object::Graph<'_>,
+    graph: &mut crate::emit::object::Graph<'_>,
+    methods: &mut String,
     root: uno_meta::metadata_api::TypeIndex,
 ) -> Result<String, CompileError> {
+    use uno_meta::tables::PROP_TEXTBOX_TEXT;
     let mut output = String::new();
-    for item in &graph.bindings {
+    let mut updates = String::new();
+    for (id, item) in std::mem::take(&mut graph.bindings).into_iter().enumerate() {
         let error = |e: BindPathError| {
             schema.error(
                 position(source, item.pos, &item.text, e.offset),
@@ -202,69 +210,293 @@ pub(crate) fn emit(
             )
         };
         let binding = parse_binding(&item.text).map_err(&error)?;
-        let scope = validate::Scope {
+        let tracked = binding.mode != Mode::OneTime;
+        let mut scope = validate::Scope {
+            roots: Default::default(),
+            tracking: tracked,
+            observes_dp: false,
             code,
             class,
             graph,
             schema,
             root,
         };
-        let mut value = scope.resolve(&binding, item.prop).map_err(error)?;
-        if binding.mode != Mode::OneTime
-            || binding.bind_back.is_some()
-            || binding.options.keys().any(|k| {
-                !matches!(
-                    k.as_str(),
-                    "Converter" | "ConverterLanguage" | "ConverterParameter"
-                )
-            })
-        {
-            return Err(schema.error(
-                item.pos,
-                "expected a OneTime x:Bind without tracking or fallback options",
-            ));
-        }
+        let resolved = scope.resolve(&binding, item.prop).map_err(&error)?;
         let prop =
             property(item.prop).ok_or_else(|| schema.error(item.pos, "unknown binding target"))?;
+        let trigger = binding
+            .options
+            .get("UpdateSourceTrigger")
+            .map(String::as_str);
+        if trigger.is_some() && binding.mode != Mode::TwoWay {
+            return Err(error(BindPathError {
+                kind: "UpdateSourceTrigger requires TwoWay",
+                offset: binding.option_offsets["UpdateSourceTrigger"],
+            }));
+        }
+        let focus = match trigger {
+            Some("LostFocus") => true,
+            Some("PropertyChanged" | "Explicit") => false,
+            None | Some("Default") => item.prop.0 == PROP_TEXTBOX_TEXT,
+            _ => {
+                return Err(error(BindPathError {
+                    kind: "unknown UpdateSourceTrigger",
+                    offset: binding.option_offsets["UpdateSourceTrigger"],
+                }));
+            }
+        };
+        if trigger == Some("LostFocus")
+            && !uno_meta::metadata_api::is_assignable_from(
+                uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_UIELEMENT),
+                item.target_type,
+            )
+        {
+            return Err(error(BindPathError {
+                kind: "UpdateSourceTrigger requires a LostFocus event",
+                offset: binding.option_offsets["UpdateSourceTrigger"],
+            }));
+        }
+        let transfer = transfer(&binding, &item, schema, source)?;
+        let value = optional(&resolved.value);
+        let mut assign = format!(
+            "let value = {transfer}.forward(target, {prop}, {value});\n            target.set_value({prop}, value).expect(\"compiled x:Bind\");"
+        );
+        if let Some(name) = item.load_names.first() {
+            // A real element may outlive removal. Clear the entire old namescope
+            // contribution before registering the placeholder for the next cycle.
+            let names = &item.load_names;
+            assign.push_str(&format!(
+                r#"
+            if !uno_element::element_stub::ElementStub::load(target) {{
+                uno_element::element_stub::ElementStub::dematerialize(target);
+                if !uno_element::element_stub::ElementStub::is_materialized(target) {{
+                    for name in {names:?} {{ uno_props::namescope::unregister_name(&page, name); }}
+                    helpers::register_name(&page, {name:?}, target);
+                }}
+            }}"#
+            ));
+        }
         let target = &item.target;
-        if let Some(converter) = binding.options.get("Converter") {
-            use uno_xaml::markup_extensions::{parse_markup_extension, resource_key};
-            let ext = parse_markup_extension(converter, item.pos)
-                .map_err(|e| schema.error(item.pos, e.message))?
-                .filter(|e| e.name == "StaticResource")
-                .ok_or_else(|| schema.error(item.pos, "expected a StaticResource converter"))?;
-            let key = resource_key(&ext).map_err(|e| schema.error(item.pos, e.to_string()))?;
-            let parameter = binding.options.get("ConverterParameter").map_or_else(
-                || "uno_props::Value::Null".into(),
-                |p| format!("uno_props::Value::Str({p:?}.into())"),
-            );
-            let language = binding
-                .options
-                .get("ConverterLanguage")
-                .map_or("", String::as_str);
-            let ty = uno_meta::metadata_api::property_info(item.prop)
-                .expect("validated target")
-                .value_type();
-            let receiver = if target == "page" {
-                "page".into()
+        if !tracked {
+            let target = if item.weak {
+                format!("&{target}.expect(\"compiled target\")")
+            } else if target == "page" {
+                target.clone()
             } else {
                 format!("&{target}")
             };
-            value = format!(
-                r#"{{
-            let Some(uno_props::Value::Object(resource)) = helpers::resources::lookup({receiver}, {key:?}, &uno_styling::ResourceScope::empty()) else {{ break 'binding }};
-            let Some(converter) = uno_binding::ValueConverterObject::converter(&resource) else {{ break 'binding }};
-            let Ok(Some(converted)) = converter.convert(&{value}, TypeIndex({ty}), &{parameter}, {language:?}) else {{ break 'binding }};
-            converted
-        }}"#
-            );
+            output.push_str(&format!(
+                "    {{\n        let target = {target};\n        {assign}\n    }}\n"
+            ));
+            continue;
         }
-        let set = format!("{target}.set_value({prop}, {value}).expect(\"compiled x:Bind\");");
-        if value.contains("break 'binding") {
-            output.push_str(&format!("    'binding: {{\n        {set}\n    }}\n"));
+        if scope.roots.is_empty() && !scope.observes_dp && resolved.write.is_none() {
+            return Err(schema.error(item.pos, "expected an observable source"));
+        }
+        let roots = scope.roots;
+        let link = format!("__binding_{id}");
+        if !graph.names.insert(link.clone()) {
+            return Err(schema.error(item.pos, "duplicate binding field"));
+        }
+        graph
+            .fields
+            .push_str(&format!("    {link}: helpers::Link,\n"));
+        graph
+            .init
+            .push_str(&format!("        {link}: helpers::Link::default(),\n"));
+        let target = if item.weak {
+            target.to_owned()
+        } else if target == "page" {
+            "component.page.upgrade()".into()
         } else {
-            output.push_str(&format!("    {set}\n"));
+            format!("Some({target}.clone())")
+        };
+        let dispatch = |method: &str| {
+            format!(
+                "|owner| owner.downcast_ref::<{class}>().expect(\"binding owner\").__{method}_{id}()"
+            )
+        };
+        let refresh = dispatch("refresh");
+        let reverse = if let Some(write) = resolved.write {
+            let kind = resolved.kind;
+            let ty = resolved.ty;
+            methods.push_str(&format!(
+                r#"
+    fn __write_{id}(&self) {{
+        let component = self;
+        let Some(page) = component.page.upgrade() else {{ return }};
+        let _ = &page;
+        let Some(ref target) = self.__target_{id}() else {{ return }};
+        self.{link}.write(|| {{
+            let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {ty}) else {{ return }};
+            {write}
+        }});
+    }}
+"#
+            ));
+            updates.push_str(&format!(r#"        if property == {prop} && self.__target_{id}().is_some_and(|obj| obj.ptr_eq(target)) {{
+            self.__write_{id}();
+            return true;
+        }}
+"#));
+            format!("Some({})", dispatch("write"))
+        } else {
+            "None".to_string()
+        };
+        graph.connect.push_str(&format!(r#"
+        this.{link}.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, {refresh}, {reverse});
+"#));
+        for field in roots {
+            graph.connect.push_str(&format!(
+                "        this.{link}.observe(this.as_ref(), {field:?});\n"
+            ));
         }
+        if binding.mode == Mode::TwoWay && trigger != Some("Explicit") {
+            graph.connect.push_str(&format!("        if let Some(target) = this.__target_{id}() {{ this.{link}.watch_target(&target, {prop}, {focus}); }}\n"));
+        }
+        graph
+            .connect
+            .push_str(&format!("        this.__refresh_{id}();\n"));
+        methods.push_str(&format!(
+            r#"
+    fn __target_{id}(&self) -> Option<Strong<DependencyObject>> {{
+        let component = self;
+        {target}
+    }}
+
+    fn __refresh_{id}(&self) {{
+        let component = self;
+        let Some(page) = component.page.upgrade() else {{ return }};
+        let _ = &page;
+        let Some(ref target) = self.__target_{id}() else {{ return }};
+        let link = &self.{link};
+        link.refresh(|| {{
+            {assign}
+        }});
+    }}
+"#
+        ));
+    }
+    if !updates.is_empty() {
+        methods.push_str(&format!(r#"
+    pub fn update_source(&self, target: &Strong<DependencyObject>, property: PropertyIndex) -> bool {{
+{updates}        false
+    }}
+"#));
     }
     Ok(output)
 }
+
+fn optional(value: &str) -> String {
+    if value.contains("break 'binding") {
+        format!("'binding: {{ Some({value}) }}")
+    } else {
+        format!("Some({value})")
+    }
+}
+
+fn transfer(
+    binding: &Binding,
+    item: &Assignment,
+    schema: &SchemaContext,
+    source: &str,
+) -> Result<String, CompileError> {
+    use uno_xaml::markup_extensions::{parse_markup_extension, resource_key};
+    let options = &binding.options;
+    if options.keys().all(|key| key == "UpdateSourceTrigger") {
+        return Ok("helpers::Transfer::PLAIN".into());
+    }
+    let pos = |key: &str| position(source, item.pos, &item.text, binding.option_offsets[key]);
+    let converter = if let Some(converter) = options.get("Converter") {
+        let ext = parse_markup_extension(converter, pos("Converter"))
+            .map_err(|e| schema.error(pos("Converter"), e.message))?
+            .filter(|e| e.name == "StaticResource")
+            .ok_or_else(|| schema.error(pos("Converter"), "Converter requires a StaticResource"))?;
+        let key = resource_key(&ext).map_err(|e| schema.error(pos("Converter"), e.to_string()))?;
+        format!(
+            "Some(helpers::resources::lookup(target, {key:?}, &uno_styling::ResourceScope::empty()).and_then(|resource| match resource {{ uno_props::Value::Object(obj) => uno_binding::ValueConverterObject::converter(&obj), _ => None }}))"
+        )
+    } else {
+        if let Some(key) = ["ConverterParameter", "ConverterLanguage"]
+            .into_iter()
+            .find(|k| options.contains_key(*k))
+        {
+            return Err(schema.error(pos(key), format!("{key} requires a Converter")));
+        }
+        "None".into()
+    };
+    let literal = |key: &str| -> Result<String, CompileError> {
+        let Some(text) = options.get(key) else {
+            return Ok("None".into());
+        };
+        if text == "{x:Null}" {
+            return Ok("Some(uno_props::Value::Null)".into());
+        }
+        if text.starts_with('{') {
+            return Err(schema.error(pos(key), format!("invalid {key}")));
+        }
+        let expr = crate::emit::value::attribute(item.prop, text)
+            .map_err(|msg| schema.error(pos(key), format!("{key}: {msg}")))?
+            .expression();
+        Ok(format!("Some({expr})"))
+    };
+    let fallback = literal("FallbackValue")?;
+    let null = literal("TargetNullValue")?;
+    let parameter = options.get("ConverterParameter").map_or_else(
+        || "uno_props::Value::Null".into(),
+        |p| format!("uno_props::Value::Str({p:?}.into())"),
+    );
+    let language = options.get("ConverterLanguage").map_or("", String::as_str);
+    Ok(format!(
+        "(helpers::Transfer {{ converter: {converter}, parameter: {parameter}, language: {language:?}, fallback: {fallback}, null: {null} }})"
+    ))
+}
+
+pub(crate) const TRANSFER: &str = r#"
+pub struct Transfer {
+    // None is no converter, Some(None) is a missing or invalid resource.
+    pub converter: Option<Option<std::rc::Rc<dyn uno_binding::ValueConverter>>>,
+    pub parameter: Value,
+    pub language: &'static str,
+    pub fallback: Option<Value>,
+    pub null: Option<Value>,
+}
+
+impl Transfer {
+    pub const PLAIN: Self = Self {
+        converter: None, parameter: Value::Null, language: "", fallback: None, null: None,
+    };
+
+    fn convert(&self, value: Value, ty: u32, back: bool) -> Option<Value> {
+        let Some(resource) = &self.converter else { return Some(value) };
+        let converter = resource.as_ref()?;
+        if back {
+            converter.convert_back(&value, TypeIndex(ty), &self.parameter, self.language)
+        } else {
+            converter.convert(&value, TypeIndex(ty), &self.parameter, self.language)
+        }.ok().flatten()
+    }
+
+    pub fn forward(&self, target: &DependencyObject, property: PropertyIndex, raw: Option<Value>) -> Value {
+        let info = uno_meta::metadata_api::property_info(property).expect("binding property");
+        let ty = info.value_type();
+        raw.and_then(|v| self.convert(v, ty, false))
+            .and_then(|v| if v == Value::Null {
+                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(v, ty, false))
+            } else { Some(v) })
+            .and_then(|v| uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty).ok())
+            .or_else(|| self.fallback.clone())
+            .unwrap_or_else(|| target.default_value_for(property))
+    }
+
+    pub fn reverse(&self, target: &DependencyObject, property: PropertyIndex, kind: i32, ty: u32) -> Option<Value> {
+        let mut value = target.get_value(property);
+        if let Some(null) = &self.null
+            && self.forward(target, property, Some(null.clone())) == value {
+            value = Value::Null;
+        }
+        let converted = self.convert(value, ty, true)?;
+        uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty).ok()
+    }
+}
+"#;

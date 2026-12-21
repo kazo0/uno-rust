@@ -5,7 +5,7 @@
 //!
 //! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
 //! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
-//! extensions. Bound Load (09-12) and Phase (09-13) are positioned errors.
+//! extensions. Bound Load uses the page binding pass. Phase (09-13) is a positioned error.
 //! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
 mod events;
@@ -203,10 +203,22 @@ pub fn modules(
     }
     if files
         .values()
-        .any(|code| code.contains("helpers::events::"))
+        .any(|code| code.contains("helpers::events::") || code.contains("helpers::Link"))
     {
         helpers.push_str(events::HELPERS);
         index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
+    }
+    if files
+        .values()
+        .any(|code| code.contains("helpers::Transfer"))
+    {
+        helpers.push_str(crate::bind::TRANSFER);
+    }
+    if files.values().any(|code| code.contains("helpers::Changes")) {
+        helpers.push_str(crate::bind::bindable::HELPERS);
+    }
+    if files.values().any(|code| code.contains("helpers::Link")) {
+        helpers.push_str(crate::bind::bindable::TRACKING);
     }
     if needs_uid {
         helpers.push_str(include_str!("uid.rs.in"));

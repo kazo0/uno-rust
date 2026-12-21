@@ -1,0 +1,16 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="fixtures.ActionControl">
+    <StackPanel x:Name="Host">
+        <TextBlock x:Name="Once" Text="{x:Bind Format(Title, 'x', 2.5)}" />
+        <TextBlock x:Name="Output" Text="{x:Bind Format(Title, 'x', 2.5), Mode=OneWay}" />
+        <TextBlock x:Name="Combined" Text="{x:Bind Format(Title, Model.Name, 1), Mode=OneWay}" />
+        <Button x:Name="Run" Click="{x:Bind OnClick}" />
+        <Button x:Name="SaveButton" Click="{x:Bind Model.Save}" />
+        <Border x:Name="Conditional" x:Load="{x:Bind IsLoaded, Mode=OneWay}">
+            <Button x:Name="Nested" Click="{x:Bind OnClick}" />
+        </Border>
+        <TextBox x:Name="Rename" Text="{x:Bind Model.Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+        <TextBox x:Name="Other" Text="{x:Bind Rename.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    </StackPanel>
+</UserControl>

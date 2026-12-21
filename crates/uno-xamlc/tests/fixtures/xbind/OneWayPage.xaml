@@ -1,0 +1,16 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.OneWayPage">
+    <StackPanel>
+        <TextBlock x:Name="Observed" Text="{x:Bind Title, Mode=OneWay}" />
+        <TextBlock x:Name="Runtime" Text="{Binding Title}" />
+        <TextBox x:Name="Editor" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBox x:Name="Delayed" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+        <TextBox x:Name="OnFocus" Text="{x:Bind Title, Mode=TwoWay}" />
+        <TextBox x:Name="Custom" Text="{x:Bind Decorate(Title), Mode=TwoWay, BindBack=Save, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock x:Name="Copy" Text="{x:Bind Editor.Text, Mode=OneWay}" />
+        <TextBox x:Name="Amount" Text="{x:Bind Count, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource Number}, ConverterParameter=points, ConverterLanguage=fr, FallbackValue=invalid}" />
+        <TextBlock x:Name="Deep" Text="{x:Bind ((TextBox)Current).Text, Mode=OneWay, FallbackValue=missing}" />
+        <Button x:Name="Nullable" Content="{x:Bind Current, Mode=OneWay, TargetNullValue=empty}" />
+    </StackPanel>
+</Page>

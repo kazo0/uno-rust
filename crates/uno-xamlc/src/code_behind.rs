@@ -20,6 +20,7 @@ pub type Fields = BTreeMap<String, Field>;
 #[derive(Default)]
 pub struct CodeBehind {
     pub methods: BTreeMap<String, Method>,
+    pub helper_methods: BTreeMap<String, BTreeMap<String, Method>>,
     pub structs: BTreeMap<String, Fields>,
     pub private_fields: BTreeMap<String, SourcePos>,
 }
@@ -163,6 +164,16 @@ fn scan(file: &str, source: &str, class: &str) -> Result<CodeBehind, CompileErro
             .map(|t| if t.text == "mut" { "mut " } else { t.text })
             .collect::<String>()
     };
+    // A helper's inherent impl may precede its declaration. Skip nested groups,
+    // including macros and method bodies, just like the declaration scan below.
+    let mut helpers = std::collections::BTreeSet::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        if at(i) == "pub" && at(i + 1) == "struct" && at(i + 3) == "{" {
+            helpers.insert(at(i + 2));
+        }
+        i = tokens[i].next;
+    }
     let mut code = CodeBehind::default();
     let mut i = 0;
     while i < tokens.len() {
@@ -232,7 +243,8 @@ fn scan(file: &str, source: &str, class: &str) -> Result<CodeBehind, CompileErro
             i = end + 1;
             continue;
         }
-        if at(i) != "impl" || at(i + 1) != class {
+        let owner = at(i + 1);
+        if at(i) != "impl" || (owner != class && !(at(i + 2) == "{" && helpers.contains(owner))) {
             i = tokens[i].next;
             continue;
         }
@@ -319,8 +331,12 @@ fn scan(file: &str, source: &str, class: &str) -> Result<CodeBehind, CompileErro
                 return Err(error("expected method body"));
             }
             i = tokens[i].next;
-            if code
-                .methods
+            let methods = if owner == class {
+                &mut code.methods
+            } else {
+                code.helper_methods.entry(owner.to_owned()).or_default()
+            };
+            if methods
                 .insert(
                     name.to_owned(),
                     Method {

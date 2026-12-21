@@ -95,22 +95,25 @@ pub(super) fn emit(
     };
     let mut graph = Graph::new(file);
     let mut accessors = String::new();
+    let mut implementation = String::new();
     let mut assignments = String::new();
     match &body {
         Body::Loader(code) => graph.body.push_str(code),
         Body::Compiled(source, methods) => {
-            graph.component = Some((class, methods));
+            graph.component = Some((class, methods, source));
             if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
                 graph.stamp(root, "page");
             }
             graph.populate(root, schema, "page")?;
-            accessors = crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
+            (accessors, implementation) =
+                crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
             assignments = crate::bind::emit(
                 source,
                 schema,
                 methods,
                 class,
-                &graph,
+                &mut graph,
+                &mut accessors,
                 root.ty.expect("visual root"),
             )?;
         }
@@ -173,7 +176,7 @@ impl {class} {{
         let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
 {body}    }}
 {accessors}{connect}}}
-
+{implementation}
 fn init(page: &Strong<DependencyObject>) {{
 {constructor}}}
 
@@ -206,17 +209,21 @@ pub fn register() -> TypeIndex {{
         binding = if body.is_empty() { "_page" } else { "page" },
         helper_import = if !body.contains("helpers::")
             && !assignments.contains("helpers::")
+            && !fields.contains("helpers::")
             && connect.is_empty()
         {
             ""
         } else {
             "use super::helpers;\n"
         },
-        property_import =
-            if body.contains("PropertyIndex(") || assignments.contains("PropertyIndex(") {
-                "use uno_meta::metadata_api::PropertyIndex;\n"
-            } else {
-                ""
-            }
+        property_import = if body.contains("PropertyIndex(")
+            || assignments.contains("PropertyIndex(")
+            || accessors.contains("PropertyIndex(")
+            || connect.contains("PropertyIndex(")
+        {
+            "use uno_meta::metadata_api::PropertyIndex;\n"
+        } else {
+            ""
+        }
     ))
 }

@@ -1,3 +1,4 @@
+//! Port of: winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/BoundLoadAssignment.cs
 //! Literal deferral mirrors uno-xaml/src/deferred.rs. A local function builds
 //! the subtree on demand, with weak ownership of the enclosing namescope.
 use super::{
@@ -30,10 +31,15 @@ pub(super) fn is_deferred(node: &ObjectNode, schema: &SchemaContext) -> Result<b
                         "Element must have x:Name attribute specified since it uses x:Load.",
                     ));
                 }
-                if value.eq_ignore_ascii_case("false") {
+                if crate::bind::is_binding(value)
+                    && !node.ty.is_some_and(|ty| {
+                        metadata_api::is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), ty)
+                    })
+                {
+                    return Err(schema.error(*pos, "bound x:Load requires a FrameworkElement"));
+                }
+                if value.eq_ignore_ascii_case("false") || crate::bind::is_binding(value) {
                     lazy = true;
-                } else if value.starts_with("{x:Bind") {
-                    return Err(schema.error(*pos, "bound x:Load is handled by x:Bind (09-12)"));
                 } else if !value.eq_ignore_ascii_case("true") {
                     return Err(
                         schema.error(*pos, format!("'{value}' is not a valid x:Load value"))
@@ -113,6 +119,34 @@ impl Graph<'_> {
             } else {
                 self.recipe_name(name, &var);
             }
+        }
+        if let Some((_, text, pos)) = node.directives.iter().find(|(kind, text, _)| {
+            *kind == DirectiveKind::Load && crate::bind::is_binding(text.trim())
+        }) {
+            if self.context != Context::Page || self.component.is_none() {
+                return Err(schema.error(*pos, "x:Bind on x:Load requires a Page or UserControl"));
+            }
+            // Materialization removes the stub from the tree. Retain it so a
+            // later false can put it back in exactly the same parent slot.
+            let slot = format!("__load_{var}");
+            if !self.names.insert(slot.clone()) {
+                return Err(schema.error(*pos, "duplicate x:Load field"));
+            }
+            self.fields
+                .push_str(&format!("    {slot}: Option<Strong<DependencyObject>>,\n"));
+            self.init.push_str(&format!("        {slot}: None,\n"));
+            self.line(format!("self.{slot} = Some({var}.clone())"));
+            self.bindings.push(crate::bind::Assignment {
+                text: text.trim().into(),
+                pos: *pos,
+                prop: metadata_api::PropertyIndex(uno_meta::tables::PROP_ELEMENTSTUB_LOAD),
+                target: format!("component.{slot}.as_ref().expect(\"bound stub\")"),
+                weak: false,
+                target_type: TypeIndex(uno_meta::tables::TYPE_ELEMENTSTUB),
+                load_names: recipe.replay_names,
+            });
+        } else if self.replay {
+            self.replay_names.extend(recipe.replay_names);
         }
         Ok(Literal::object(var))
     }
