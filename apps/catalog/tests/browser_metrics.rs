@@ -4,7 +4,8 @@
 //! headless host's set plus the Fluent symbols font, read here from the repository. Every face is
 //! verified against its committed SHA-256, a missing or corrupt face is rejected, and the shared
 //! corpus export (`uno_host_wasm::corpus::export`, the same code the diagnostic browser build
-//! runs) writes the SHA-tagged Desktop metrics the `input-fonts --case fonts` scenario compares
+//! runs), over the headless host's committed fonts and package root, writes the SHA-tagged
+//! Desktop metrics the `input-fonts --case fonts` scenario compares
 //! against: `target/wasm/evidence/input-fonts/desktop-metrics.json`.
 
 use std::path::PathBuf;
@@ -13,7 +14,6 @@ use std::sync::Arc;
 use uno_gfx::FontProvider;
 use uno_gfx_skia::SkiaFontProvider;
 use uno_host_wasm::{assets, corpus};
-use uno_text::{FontSource, install_font_provider, reset_font_cache};
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -70,10 +70,11 @@ fn desktop_metrics_export() {
     let faces = committed();
     let all = refs(&faces);
     let provider: Arc<dyn FontProvider> = Arc::new(SkiaFontProvider::load_default().expect("Skia"));
-    reset_font_cache();
-    install_font_provider(Arc::clone(&provider));
-    let mut source = FontSource::committed(assets::text_faces(&all).into_iter().map(<[u8]>::to_vec).collect());
-    let json = corpus::export(&provider, &all, &mut source);
+    // The Desktop hosts' own font environment: the headless host's committed fonts and its package
+    // root (which serves the Fluent symbols font the fallback chain tries first).
+    uno_host_headless::install_committed_fonts().expect("committed fonts");
+    uno_host_headless::install_package_loader(&uno_host_headless::default_package_root()).expect("package root");
+    let json = uno_text::with_font_source(|source| corpus::export(&provider, &all, source)).expect("font source");
     let value: serde_json::Value = serde_json::from_str(&json).expect("the export is JSON");
     assert_eq!(value["shaping"].as_array().map(Vec::len), Some(40), "every SPIKE-05 shaping case");
     assert_eq!(value["layout"].as_array().map(Vec::len), Some(80), "every corpus case at both layout widths");

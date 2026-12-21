@@ -15,13 +15,21 @@
 //             paste go through one event-scoped buffer; a denied or untrusted paste and a paste
 //             with focus elsewhere change nothing although the core holds an older copy; no text
 //             payload reaches the console.
+//   fonts     the committed font package against the Desktop export: the manifest accounts for
+//             every shipped font byte with its committed SHA-256, and at raster/WebGL2 x DPR 1/2 the
+//             browser's shared corpus export (shaping, layout, baselines, Skia metrics, symbols,
+//             fallback) equals `target/wasm/evidence/input-fonts/desktop-metrics.json` (written by
+//             `cargo test -p catalog --test browser_metrics` at the same revision) exactly, three
+//             repeats each. A package copy with one corrupt font byte must not start.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
 // is trusted CDP input (Input.dispatchMouseEvent/TouchEvent/KeyEvent), so the page sees the same
 // DOM events a user produces. Control outcomes come from diagnostic exports, never from the request.
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-const CASES = ['routing', 'editing'];
+const CASES = ['routing', 'editing', 'fonts'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
 // Diagnostic controls, window DIPs (apps/catalog/src/main.rs `controls`).
@@ -431,6 +439,102 @@ async function runEditing(ctx, report) {
   }
 }
 
+// fresh = 1 is the Desktop test's procedure; 0 measures over the app's live, warm font state.
+const METRICS = (fresh) => `(() => { const n = Module._uno_diag_metrics(${fresh}), p = Module._uno_diag_metrics_ptr();
+  return n ? new TextDecoder().decode(Module.HEAPU8.slice(p, p + n)) : ''; })()`;
+
+// Raw numeric and discrete deltas between two metric trees (first `limit` differences).
+function deltas(a, b, path = '', out = [], limit = 20) {
+  if (out.length >= limit) return out;
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (a !== b) out.push(`${path}: desktop ${a} browser ${b} (delta ${b - a})`);
+  } else if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) out.push(`${path}: length desktop ${a.length} browser ${b.length}`);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) deltas(a[i], b[i], `${path}[${i}]`, out, limit);
+  } else if (a && b && typeof a === 'object' && typeof b === 'object') {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) deltas(a[k], b[k], `${path}.${a.id ?? a.path ?? ''}${k}`, out, limit);
+  } else if (a !== b) out.push(`${path}: desktop ${JSON.stringify(a)} browser ${JSON.stringify(b)}`);
+  return out;
+}
+
+async function runFonts(ctx, report) {
+  const file = join(ctx.repo, 'target/wasm/evidence/input-fonts/desktop-metrics.json');
+  report.check('fonts.desktop_export_present', existsSync(file), `${file} (cargo test -p catalog --test browser_metrics)`);
+  const text = readFileSync(file, 'utf8');
+  const tagged = JSON.parse(text);
+  const raw = text.slice(text.indexOf('"metrics":') + '"metrics":'.length, -1);
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  report.check('fonts.desktop_export_tagged', sha(raw) === tagged.metrics_sha256, tagged.metrics_sha256);
+  report.check('fonts.desktop_same_revision', tagged.revision === ctx.pkg.manifest.revision, `desktop ${tagged.revision} package ${ctx.pkg.manifest.revision}`);
+  report.fact('fonts.desktop_metrics_sha256', tagged.metrics_sha256);
+
+  // The manifest accounts for every shipped font byte, with the committed hashes.
+  const files = ctx.pkg.manifest.package_files;
+  const fonts = files.filter((f) => f.font);
+  const desktopFonts = tagged.metrics.fonts;
+  report.check('fonts.manifest_faces', fonts.length === 8 && fonts.every((f, i) => f.path === desktopFonts[i].path && f.sha256 === desktopFonts[i].sha256
+    && f.bytes === desktopFonts[i].bytes && f.bytes > 0), JSON.stringify(fonts.map((f) => [f.path, f.bytes])));
+  const dataBytes = readFileSync(join(ctx.pkg.dir, 'catalog.data')).length;
+  report.check('fonts.manifest_accounts_for_data', files.reduce((n, f) => n + f.bytes, 0) === dataBytes, `${dataBytes} bytes`);
+
+  for (const backend of ['raster', 'webgl']) {
+    for (const dpr of [1, 2]) {
+      const label = `fonts.${backend}@${dpr}`;
+      const browser = await boot(ctx, report, { backend, dpr, label });
+      // The live app state first (recorded, not asserted), then the Desktop procedure.
+      const live = await browser.evaluate(METRICS(0), 60_000);
+      const liveDiffs = live === raw ? [] : deltas(tagged.metrics, JSON.parse(live), '', [], 40);
+      report.fact(`${label}.live_state_deltas`, liveDiffs);
+      for (let repeat = 1; repeat <= 3; repeat++) {
+        const json = await browser.evaluate(METRICS(1), 60_000);
+        const same = json === raw;
+        let detail = `${json.length} bytes sha ${sha(json).slice(0, 16)}`;
+        if (!same) {
+          let browserTree = null;
+          try { browserTree = JSON.parse(json); } catch { /* reported below */ }
+          const diffs = browserTree ? deltas(tagged.metrics, browserTree) : ['browser export is not JSON'];
+          writeFileSync(join(ctx.evidence, `${label}.metrics.json`), json);
+          detail += ` deltas: ${diffs.join(' | ')}`;
+        }
+        report.check(`${label}.repeat${repeat}.equals_desktop`, same, detail);
+      }
+      const errors = browser.errors().filter((e) => !SURFACE_DIAGNOSTIC.test(e ?? ''));
+      report.check(`${label}.no_console_errors`, errors.length === 0, errors.join(' | '));
+      await browser.evaluate('unoHost.teardown(), true');
+      while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+    }
+  }
+
+  // Control: one corrupt font byte in an isolated package copy stops startup before layout.
+  const copy = join(ctx.evidence, 'corrupt-font-package');
+  rmSync(copy, { recursive: true, force: true });
+  mkdirSync(copy, { recursive: true });
+  for (const name of readdirSync(ctx.pkg.dir)) copyFileSync(join(ctx.pkg.dir, name), join(copy, name));
+  // The packager's own metadata (in catalog.js) places each file in catalog.data.
+  const glue = readFileSync(join(copy, 'catalog.js'), 'utf8');
+  const placed = glue.match(/filename:"\/package\/Fonts\/OpenSans-Regular\.ttf",start:(\d+),end:(\d+)/);
+  report.check('fonts.control.face_located', placed !== null, placed ? `${placed[1]}..${placed[2]}` : 'no packager entry');
+  const data = readFileSync(join(copy, 'catalog.data'));
+  data[Number(placed[1]) + 1000] ^= 0x01;
+  writeFileSync(join(copy, 'catalog.data'), data);
+  const { server, port } = await ctx.serve(copy, ctx.pkg.manifest.files.map((f) => f.path));
+  ctx.resources.unshift(() => server.close());
+  const browser = await ctx.launchBrowser(ctx.resources);
+  await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/` }, 60_000);
+  const end = Date.now() + WAIT_MS;
+  let rejected = [];
+  while (Date.now() < end && rejected.length === 0) {
+    rejected = browser.errors().filter((e) => /FONT_HASH_MISMATCH Fonts\/OpenSans-Regular\.ttf/.test(e ?? ''));
+    if (!rejected.length) await sleep(100);
+  }
+  await sleep(500);
+  const state = await browser.evaluate('({ presented: typeof unoHost === "undefined" ? -1 : unoHost.presented, frame: typeof Module._uno_frame_width === "function" ? Module._uno_frame_width() : -1 })');
+  report.check('fonts.control.corrupt_face_rejected', rejected.length === 1, rejected[0] ?? browser.errors().slice(0, 3).join(' | '));
+  report.check('fonts.control.no_layout_or_frame', state.presented === 0 && state.frame === 0, JSON.stringify(state));
+  rmSync(copy, { recursive: true, force: true });
+}
+
 export async function run(ctx) {
   const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : CASES;
@@ -440,6 +544,6 @@ export async function run(ctx) {
   report.check('package.input_script', ctx.pkg.manifest.optional_scripts.includes('input.js'), ctx.pkg.manifest.optional_scripts.join(','));
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
-  const runners = { routing: runRouting, editing: runEditing };
+  const runners = { routing: runRouting, editing: runEditing, fonts: runFonts };
   for (const c of cases) await runners[c](ctx, report);
 }

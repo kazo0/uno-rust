@@ -202,7 +202,7 @@ fn main() {
     }
 }
 
-/// The browser entry (ADR 0002 path A): installs the bundled font, creates the retained
+/// The browser entry (ADR 0002 path A): installs the committed package fonts, creates the retained
 /// `uno-host-wasm` host over the statically linked Skia, sets a text and image scene and returns
 /// to the page with the runtime alive. The page drives frames and wakes through the exported
 /// contract v1 (`apps/catalog/web/index.html`).
@@ -222,8 +222,6 @@ mod web {
     use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
     use uno_types::Color;
 
-    /// The bundled face (SIL OFL 1.1; the package's NOTICES.txt carries the license).
-    const OPEN_SANS: &[u8] = include_bytes!("../../../spikes/s01-skia-capi/assets/OpenSans-Regular.ttf");
     /// A package image (`ms-appx:///Assets/Formats/uno-overalls.jpg`), decoded by the linked Skia.
     #[cfg_attr(feature = "browser-diagnostic", allow(dead_code))]
     const OVERALLS_JPG: &[u8] = include_bytes!("../../../tests/assets/package/Assets/Formats/uno-overalls.jpg");
@@ -617,7 +615,9 @@ mod web {
 
     fn start(args: &[String]) -> Result<(), String> {
         let scale = scale(args)?;
-        uno_host_wasm::install_fonts(vec![OPEN_SANS.to_vec()]).map_err(|e| e.to_string())?;
+        // The committed Desktop font set and package (10-04-3), verified before the first layout;
+        // a missing or corrupt face stops startup here.
+        uno_host_wasm::assets::install_from_fs(uno_host_wasm::assets::PACKAGE_ROOT).map_err(|e| e.to_string())?;
         // The host installs the image decoder, so it exists before the scene sets its source.
         let mut host = BrowserHost::new(WINDOW.0, WINDOW.1, scale).map_err(|e| e.to_string())?;
         #[cfg(feature = "browser-diagnostic")]

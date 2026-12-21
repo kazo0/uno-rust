@@ -139,6 +139,8 @@ pub enum HostError {
     InvalidTime(f64),
     /// `window_input` refused an event.
     Input(String),
+    /// A committed package asset is missing or does not match (10-04-3).
+    Assets(String),
 }
 
 impl fmt::Display for HostError {
@@ -151,6 +153,7 @@ impl fmt::Display for HostError {
             HostError::InvalidSize(what) => write!(f, "invalid size: {what}"),
             HostError::InvalidTime(ms) => write!(f, "invalid browser time: {ms}"),
             HostError::Input(error) => write!(f, "input: {error}"),
+            HostError::Assets(error) => write!(f, "assets: {error}"),
         }
     }
 }

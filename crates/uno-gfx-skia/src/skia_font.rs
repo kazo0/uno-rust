@@ -42,6 +42,12 @@ impl SkiaFont {
                 },
             );
             sk.sk_font_set_subpixel(font.raw(), true);
+            // Deviation (10-04): linear metrics, so Skia's glyph advances are the design advances
+            // on every backend. Windows' DirectWrite scaler already reports them; the browser's
+            // FreeType scaler under the default kNormal hinting rounds hinted advances to whole
+            // pixels (Open Sans 32 "Uno": 23/20/19 instead of 23.328125/19.625/19.25). Layout
+            // never reads these (harfrust shapes the runs); rasterization is unchanged.
+            sk.sk_font_set_linear_metrics(font.raw(), true);
         }
         // SAFETY: font is live and metrics is a valid output struct.
         let mut metrics: sys::sk_fontmetrics_t = unsafe { std::mem::zeroed() };

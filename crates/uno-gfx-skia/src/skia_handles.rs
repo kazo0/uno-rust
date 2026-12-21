@@ -105,6 +105,7 @@ mod linked {
         fn sk_font_get_widths_bounds(font: *const sys::sk_font_t, glyphs: *const u16, count: ::std::os::raw::c_int, widths: *mut f32, bounds: *mut sys::sk_rect_t, paint: *const sys::sk_paint_t);
         fn sk_font_new_with_values(typeface: *mut sys::sk_typeface_t, size: f32, scaleX: f32, skewX: f32) -> *mut sys::sk_font_t;
         fn sk_font_set_edging(font: *mut sys::sk_font_t, value: sys::sk_font_edging_t);
+        fn sk_font_set_linear_metrics(font: *mut sys::sk_font_t, value: bool);
         fn sk_font_set_subpixel(font: *mut sys::sk_font_t, value: bool);
         fn sk_font_unichar_to_glyph(font: *const sys::sk_font_t, uni: i32) -> u16;
         fn sk_fontmgr_create_default() -> *mut sys::sk_fontmgr_t;
