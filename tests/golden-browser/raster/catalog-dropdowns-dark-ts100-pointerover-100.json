@@ -1,0 +1,55 @@
+{
+  "scene": "catalog-dropdowns-dark-ts100-pointerover-100",
+  "candidate": "target/browser/software/catalog-dropdowns-dark-ts100-pointerover-100.png",
+  "host": "uno-rust-browser",
+  "backend": "skia-raster-wasm",
+  "scale": 1,
+  "dpi": 96,
+  "theme": "Dark",
+  "fonts": [
+    {
+      "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+      "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+      "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+      "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+    },
+    {
+      "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+      "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+    },
+    {
+      "file": "tests/assets/package/Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf",
+      "sha256": "2573f53b71ebee599dfc94c60e1ea848d6d20e7e777d2c65d063822850e738b6"
+    }
+  ],
+  "uno_sha": "n/a: browser reference generated at 4b9000925b04a09b9ff0ac2ba56ef44daf56d053",
+  "skiasharp": "SkiaSharp.NativeAssets.WebAssembly 4.159.0 (static libSkiaSharp.a)",
+  "os": "Chrome/159.0.8154.108",
+  "cpu": "AMD EPYC 4244P 6-Core Processor                ",
+  "exclude": [],
+  "text_scale": 1,
+  "high_contrast": false,
+  "state": "pointerover",
+  "generated_from": {
+    "revision": "4b9000925b04a09b9ff0ac2ba56ef44daf56d053",
+    "windows_run_id": "local-4b9000925b04-1797861379702"
+  }
+}
