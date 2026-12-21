@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
-last_updated: "2026-12-21T01:42:23.9012521Z"
+stopped_at: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
+last_updated: "2026-12-21T01:54:47.5531071Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
-state_head: 2cf7579b486704717b3b62f5d0c52c7700d9e499
+last_activity_desc: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
+state_head: 0840ecd5f58925a5e6efd8088201588fa31cc6cd
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 63 of 64 summaries. Phase 9 has 14 of 16.
 Status: Closing Phase 8 verification gaps and executing Phase 9 plans
-Last activity: 2026-12-20 — Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
+Last activity: 2026-12-20 — Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
 
 Progress: 246/257 active plans (96%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
@@ -180,6 +180,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:42:23.9012521Z
-Stopped at: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
+Last session: 2026-12-21T01:54:47.5531071Z
+Stopped at: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
 Resume file: .planning/ROADMAP.md
