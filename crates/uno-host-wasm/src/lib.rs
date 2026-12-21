@@ -314,15 +314,19 @@ impl BrowserHost {
     /// [`SIGNAL_WAKE`] for work that became due. Returns the presented frame number (from 1).
     pub fn frame(&mut self, now_ms: f64) -> Result<u32, HostError> {
         let now = self.advance(now_ms)?;
-        self.frame_at(now)
+        // Live frames clear to the root visual background, as the Win32 host does, so content
+        // without its own background never shows the page behind the canvas.
+        let uno_types::Color { a, r, g, b } = uno_styling::framework_theming::root_visual_background();
+        self.frame_at(now, u32::from_be_bytes([a, r, g, b]))
     }
 
-    /// [`frame`](Self::frame) at host time `now` (nanoseconds, already on the host clock).
-    fn frame_at(&mut self, now: u64) -> Result<u32, HostError> {
+    /// [`frame`](Self::frame) at host time `now` (nanoseconds, already on the host clock), cleared
+    /// to `clear` (ARGB) before the snapshot is replayed.
+    fn frame_at(&mut self, now: u64, clear: u32) -> Result<u32, HostError> {
         self.dispatcher.pump(now)?;
         let snapshot = composition_target::frame(&self.root, &self.factory, now)?;
         if let Some(gl) = self.gl.as_mut() {
-            match gl.render(&snapshot, self.size_px, self.capture) {
+            match gl.render(&snapshot, self.size_px, self.capture, clear) {
                 Ok(pixels) => self.pixels = pixels,
                 // Failure after acquisition: this same frame presents raster.
                 Err(reason) => self.drop_gl(&format!("WebGL frame failed: {reason}")),
@@ -335,7 +339,7 @@ impl BrowserHost {
             }
             let target = self.target.as_mut().expect("target created above");
             let session = target.session();
-            session.clear(0);
+            session.clear(clear);
             replay(&snapshot, session);
             self.pixels = target.read_pixels();
         }
@@ -471,8 +475,8 @@ impl BrowserHost {
     }
 }
 
-/// Deterministic case driving (10-05-2): the headless host's fake clock, so a browser capture runs
-/// the same frames and input timestamps as the Desktop golden capture. Frames advance the clock
+/// Deterministic case driving (10-05-2): the headless host's fake clock and transparent clear, so a
+/// browser capture runs the same frames and input timestamps as the Desktop golden capture. Frames advance the clock
 /// by [`CASE_FRAME_STEP_NS`]; each synthetic pointer event by [`CASE_INPUT_STEP_NS`].
 pub const CASE_FRAME_STEP_NS: u64 = 16_666_667;
 /// Fake-clock step per synthetic pointer event (Uno's injection step).
@@ -501,7 +505,7 @@ impl BrowserHost {
     /// clean layout and no brush transitions (the headless host's `run_until_idle`).
     pub fn case_settle(&mut self) -> Result<(), HostError> {
         for _ in 0..CASE_MAX_SETTLE_FRAMES {
-            self.frame_at(self.now_ns)?;
+            self.frame_at(self.now_ns, 0)?;
             if self.dispatcher.next_wake().is_none()
                 && composition_target::layout_is_clean(&self.root)
                 && !uno_element::simple_transitions::has_active_brush_transitions()
@@ -516,7 +520,7 @@ impl BrowserHost {
     /// Pumps and renders `frames` frames on the fake clock (the headless host's `pump_frames`).
     pub fn case_frames(&mut self, frames: u32) -> Result<(), HostError> {
         for _ in 0..frames {
-            self.frame_at(self.now_ns)?;
+            self.frame_at(self.now_ns, 0)?;
             self.now_ns += CASE_FRAME_STEP_NS;
         }
         Ok(())
@@ -573,7 +577,7 @@ mod webgl {
             Err("WebGL is browser-only".to_string())
         }
 
-        pub(crate) fn render(&mut self, _: &FrameSnapshot, _: (u32, u32), _: bool) -> Result<Vec<u8>, String> {
+        pub(crate) fn render(&mut self, _: &FrameSnapshot, _: (u32, u32), _: bool, _: u32) -> Result<Vec<u8>, String> {
             match *self {}
         }
 
@@ -715,13 +719,13 @@ mod webgl {
             Ok(())
         }
 
-        pub(crate) fn render(&mut self, snapshot: &FrameSnapshot, size: (u32, u32), capture: bool) -> Result<Vec<u8>, String> {
+        pub(crate) fn render(&mut self, snapshot: &FrameSnapshot, size: (u32, u32), capture: bool, clear: u32) -> Result<Vec<u8>, String> {
             self.make_current()?;
             self.resize(size)?;
             let (fbo, samples, stencil) = (self.fbo, self.samples, self.stencil);
             let target = self.target.as_mut().ok_or("no Ganesh target")?;
             let session = target.begin(size.0, size.1, fbo, samples, stencil).map_err(|e| e.to_string())?;
-            session.clear(0);
+            session.clear(clear);
             replay(snapshot, session);
             target.flush();
             if capture { target.read_pixels().map_err(|e| e.to_string()) } else { Ok(Vec::new()) }
