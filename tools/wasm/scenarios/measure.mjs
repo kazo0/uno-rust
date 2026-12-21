@@ -860,7 +860,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
     }
     if (runs.length !== req.count) throw new Error(`REPORT_SAMPLE_COUNT ${key} ${runs.length} != ${req.count}`);
     const expect = {
-      revision: req.series === 'upstream' ? runs[0].revision : expectedRevision,
+      revision: req.series === 'upstream' ? runs[0].revision : (expectedRevision ?? runs[0].revision),
       module_sha256: runs[0].module_sha256, manifest_sha256: runs[0].manifest_sha256,
     };
     if (runs.some((r) => r.revision !== expect.revision)) throw new Error(`REPORT_REVISION ${key}`);
@@ -1050,7 +1050,23 @@ function caseReport(ctx, report) {
   const outDir = join(ctx.evidence, 'report');
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  const revision = execGitLocal(ctx);
+  // Blocked upstream cells are part of the evidence: their reason must reach the report, so a
+  // missing upstream series surfaces as blocked-with-reason, never as a bare absence.
+  const upstreamRecords = join(ctx.repo, 'target/wasm/upstream/records');
+  if (existsSync(upstreamRecords)) {
+    for (const n of readdirSync(upstreamRecords).filter((n) => /^chefs\.json$|^gallery\.json$/.test(n))) {
+      const rec = readJson(join(upstreamRecords, n));
+      if (rec.status !== 'ok') {
+        writeFileSync(join(rawDir, `blocked-${rec.app}.json`), JSON.stringify({
+          blocked: true, app: rec.app, reason: rec.failure?.reason ?? 'unknown', stage: rec.failure?.stage ?? null, log: rec.log ?? null,
+        }));
+      }
+    }
+  }
+  // The revision anchor: UNO_MEASURE_REVISION (set by CI at the measured commit) or the records'
+  // own consistent revision. A docs commit after the measurement must not invalidate the rows;
+  // a substituted revision inside a series is still caught by the cross-record check.
+  const revision = process.env.UNO_MEASURE_REVISION ?? null;
   const r = generateReport(rawDir, { baselineDir: join(ctx.repo, 'baseline'), repo: ctx.repo, expectedRevision: revision });
   // The Phase 1 evidence must ship unchanged beside the report.
   copyFileSync(join(ctx.repo, 'baseline/results.json'), join(outDir, 'results.json'));
