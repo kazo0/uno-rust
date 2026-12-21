@@ -4615,3 +4615,304 @@ fn text_command_bar_flyout_layout_and_execution() {
     assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::primary_commands(&bare)), 0);
     assert_eq!(uno_element::DependencyObjectCollection::size(&CommandBarFlyout::secondary_commands(&bare)), 0);
 }
+
+// Uno Given_TextBox.skia.cs. Use the committed fonts' IME caret rectangles instead
+// of Arial-specific pixel deltas. Restore the original selection before any input.
+mod editor_pointer {
+    use super::*;
+    use uno_meta::tables::*;
+
+    type Point = (f64, f64);
+
+    fn scroll_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let viewer = ts_scroll_viewer(&Grid::create(), 150.0, 48.0);
+        cx.register_name("ContentElement", &viewer).unwrap();
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 2); // Hidden
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, 1);
+        viewer
+    }
+
+    fn wrap_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let viewer = scroll_template(cx);
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, 0);
+        support::set_enum(&viewer, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, 0);
+        viewer
+    }
+
+    fn load(text: &str, wrap: bool) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let field = TextBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_TEXTBOX),
+            TemplateFactory::new(if wrap { wrap_template } else { scroll_template }),
+        );
+        Control::set_template(&field, Some(&template)).unwrap();
+        tb_set_bool(&field, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        support::set_enum(&field, PROP_TEXTBOX_TEXTWRAPPING, if wrap { 2 } else { 1 });
+        TextBox::set_text(&field, text).unwrap();
+        let root = tb_tree_with(&[&field]);
+        root.pump();
+        root.layout().unwrap();
+        let viewer = Control::get_template_child(&field, "ContentElement").unwrap();
+        (root, field, viewer)
+    }
+
+    fn caret(field: &DependencyObject) -> Point {
+        let client = uno_element::client_of(field).unwrap();
+        let r = (client.caret_rect)(client.ctx);
+        assert!(r.height > 1.0);
+        (r.x.into(), (r.y + r.height / 2.0).into())
+    }
+
+    fn selection(field: &DependencyObject) -> (i32, i32) {
+        (TextBox::selection_start(field), TextBox::selection_length(field))
+    }
+
+    fn stop(field: &Strong<DependencyObject>, index: i32) -> Point {
+        let (start, len) = selection(field);
+        TextBox::select(field, index, 0).unwrap();
+        let point = caret(field);
+        TextBox::select(field, start, len).unwrap();
+        point
+    }
+
+    fn mouse(root: &support::TestRoot, kind: InputKind, (x, y): Point, step: u64) {
+        send(root, &ts_mouse(kind, x, y, TS + step * TS_MS));
+        root.pump();
+        root.layout().unwrap();
+    }
+
+    #[test]
+    fn when_pointer_hold_drag() {
+        let (root, field, _) = load("Hello world", false);
+        let (a, b) = (stop(&field, 10), stop(&field, 1));
+        mouse(&root, InputKind::PointerDown, a, 1);
+        assert_eq!(selection(&field), (10, 0));
+        mouse(&root, InputKind::PointerMove, b, 2);
+        assert_eq!(selection(&field), (1, 9));
+        assert_eq!(TextBox::selection_highlight_range(&field), Some((1, 9)));
+        mouse(&root, InputKind::PointerUp, a, 3);
+        assert_eq!(selection(&field), (10, 0));
+        assert!(UIElement::pointer_captures(&field).is_empty());
+        mouse(&root, InputKind::PointerMove, b, 4);
+        assert_eq!(selection(&field), (10, 0));
+    }
+
+    fn outside(text: &str, long: bool) -> String {
+        let (root, field, viewer) = load(text, false);
+        let (x, y) = stop(&field, 10);
+        let first = stop(&field, 1);
+        let size = UIElement::render_size(&viewer);
+        let below = y + f64::from(size.height);
+        mouse(&root, InputKind::PointerDown, (x, y), 1);
+        assert_eq!(selection(&field), (10, 0));
+        mouse(&root, InputKind::PointerMove, (x, below), 2);
+        mouse(&root, InputKind::PointerMove, (x - f64::from(size.width), below), 3);
+        assert_eq!(selection(&field), (0, 10));
+        assert_eq!(UIElement::pointer_captures(&field).len(), 1);
+        mouse(&root, InputKind::PointerMove, first, 4);
+        assert_eq!(selection(&field), (1, 9));
+        let right = (x + 4.0 * f64::from(size.width), below);
+        mouse(&root, InputKind::PointerMove, right, 5);
+        assert_eq!(selection(&field), (10, text.len() as i32 - 10));
+        if long {
+            assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+        }
+        mouse(&root, InputKind::PointerUp, right, 6);
+        TextBox::selected_text(&field)
+    }
+
+    #[test]
+    fn when_pointer_hold_drag_out_of_bounds() {
+        assert_eq!(outside("Hello world", false), "d");
+    }
+
+    #[test]
+    fn when_long_text_pointer_hold_drag_out_of_bounds() {
+        let text = "This should be a lot longer than the width of the TextBox.";
+        assert_eq!(outside(text, true), &text[10..]);
+    }
+
+    #[test]
+    fn when_multiline_pointer_tap() {
+        let (root, field, viewer) = load("Lorem\ripsum dolor sit\ramet consectetur\radipiscing", false);
+        support::set_f64(&viewer, TS_WIDTH, 250.0);
+        support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_HEIGHT, 150.0);
+        root.layout().unwrap();
+        for (step, index) in [(1, 38), (3, 17)] {
+            let point = stop(&field, index);
+            mouse(&root, InputKind::PointerDown, point, step);
+            mouse(&root, InputKind::PointerUp, point, step + 1);
+            assert_eq!(selection(&field), (index, 0));
+        }
+    }
+
+    #[test]
+    fn drag_emoji_in_both_directions() {
+        for (from, to) in [(1, 3), (3, 1)] {
+            let (root, field, _) = load("A😀B", false);
+            let (a, b) = (stop(&field, from), stop(&field, to));
+            mouse(&root, InputKind::PointerDown, a, 1);
+            mouse(&root, InputKind::PointerMove, b, 2);
+            mouse(&root, InputKind::PointerUp, b, 3);
+            assert_eq!(selection(&field), (1, 2));
+            tb_type(&root, "X");
+            assert_eq!(TextBox::text(&field), "AXB");
+        }
+    }
+
+    #[test]
+    fn drag_cancellation_and_capture_loss() {
+        extern "C" fn cancel(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            let change = args.payload_mut::<uno_element::text_editing::text_box::TextBoxSelectionChangingEventArgs>().unwrap();
+            change.set_cancel(change.selection_length() == 3);
+        }
+        for end in [InputKind::PointerCancel, InputKind::PointerCaptureLost] {
+            let (root, field, _) = load("Hello world", false);
+            tb_set_bool(&field, PROP_TEXTBOX_ISREADONLY, true);
+            let (a, b, c) = (stop(&field, 1), stop(&field, 4), stop(&field, 8));
+            UIElement::add_handler(&field, EventIndex(EVENT_TEXTBOX_SELECTIONCHANGING), cancel, std::ptr::null_mut(), None, false);
+            mouse(&root, InputKind::PointerDown, a, 1);
+            mouse(&root, InputKind::PointerMove, b, 2);
+            assert_eq!(selection(&field), (1, 0));
+            send(&root, &ts_mouse(InputKind::PointerMove, c.0, c.1, TS + 3 * TS_MS).with_pointer(2, TsDevice::Mouse, c.0, c.1));
+            assert_eq!(selection(&field), (1, 0));
+            mouse(&root, InputKind::PointerMove, c, 4);
+            assert_eq!(selection(&field), (1, 7));
+            mouse(&root, end, c, 5);
+            assert!(UIElement::pointer_captures(&field).is_empty());
+            mouse(&root, InputKind::PointerMove, a, 6);
+            assert_eq!(selection(&field), (1, 7));
+        }
+    }
+
+    #[test]
+    fn drag_ends_on_disable_or_detach() {
+        for detach in [false, true] {
+            let (root, field, _) = load("Hello world", false);
+            let (a, b) = (stop(&field, 1), stop(&field, 4));
+            mouse(&root, InputKind::PointerDown, a, 1);
+            assert_eq!(UIElement::pointer_captures(&field).len(), 1);
+            if detach {
+                root.set_content(&Grid::create());
+                root.pump();
+                root.set_content(&field);
+                root.layout().unwrap();
+            } else {
+                tb_set_bool(&field, PROP_CONTROL_ISENABLED, false);
+                tb_set_bool(&field, PROP_CONTROL_ISENABLED, true);
+            }
+            assert!(UIElement::pointer_captures(&field).is_empty());
+            mouse(&root, InputKind::PointerMove, b, 2);
+            assert_eq!(selection(&field), (1, 0));
+        }
+    }
+
+    #[test]
+    fn drag_after_scroll_and_across_wrap() {
+        for wrap in [false, true] {
+            let text = "one two three four five six seven eight nine ten ".repeat(4);
+            let (root, field, viewer) = load(&text, wrap);
+            let anchor = 50;
+            let (x, y) = stop(&field, anchor);
+            let origin = UIElement::transform_to_visual(&viewer, None);
+            ScrollViewer::change_view_with_animation(&viewer, Some(x - origin.offset_x - 15.0), Some(y - origin.offset_y - 12.0), None, true).unwrap();
+            root.layout().unwrap();
+            let a = stop(&field, anchor);
+            let end = if wrap {
+                assert!(ScrollViewer::vertical_offset(&viewer) > 0.0);
+                (anchor + 1..100).find(|&n| stop(&field, n).1 > a.1).unwrap() + 2
+            } else {
+                assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
+                anchor + 5
+            };
+            let b = stop(&field, end);
+            mouse(&root, InputKind::PointerDown, a, 1);
+            assert_eq!(selection(&field), (anchor, 0));
+            mouse(&root, InputKind::PointerMove, b, 2);
+            mouse(&root, InputKind::PointerUp, b, 3);
+            assert_eq!(selection(&field), (anchor, end - anchor));
+            tb_type(&root, "X");
+            assert_eq!(TextBox::text(&field), format!("{}X{}", &text[..anchor as usize], &text[end as usize..]));
+        }
+    }
+
+    fn password_field() -> Strong<DependencyObject> {
+        let field = PasswordBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(scroll_template),
+        );
+        Control::set_template(&field, Some(&template)).unwrap();
+        PasswordBox::set_password(&field, "A😀B").unwrap();
+        field
+    }
+
+    #[test]
+    fn pointer_at_line_edge_keeps_home_and_end_in_editor() {
+        for password in [false, true] {
+            let (root, field) = if password {
+                let field = password_field();
+                (tb_tree_with(&[&field]), field)
+            } else {
+                let (root, field, _) = load("A😀B", false);
+                (root, field)
+            };
+            tb_watch_key_handled(&field);
+            let start = caret(&field);
+            let end = (start.0 + f64::from(UIElement::render_size(&field).width) / 3.0, start.1);
+            for (step, point, key) in [(1, end, TB_VK_END), (3, start, TB_VK_HOME)] {
+                mouse(&root, InputKind::PointerDown, point, step);
+                mouse(&root, InputKind::PointerUp, point, step + 1);
+                let before = caret(&field);
+                tb_key(&root, key, 0);
+                assert_eq!(caret(&field), before);
+                assert!(tb_take_key_handled(), "line-edge key would scroll an ancestor");
+            }
+        }
+    }
+
+    #[test]
+    fn password_pointer_masked_and_revealed() {
+        for revealed in [false, true] {
+            for reverse in [false, true] {
+                let field = password_field();
+                let root = tb_tree_with(&[&field]);
+                root.pump();
+                root.layout().unwrap();
+                let masked = || PasswordBox::display_text(&field) == Some(DEFAULT_PASSWORD_CHAR.repeat(4));
+                assert!(masked());
+                let at = |index| {
+                    PasswordBox::select(&field, index, 0).unwrap();
+                    let point = caret(&field);
+                    PasswordBox::select(&field, 0, 0).unwrap();
+                    point
+                };
+                let (first, last) = (at(1), at(3));
+                if revealed {
+                    PasswordBox::set_password_reveal_mode(&field, PASSWORD_REVEAL_MODE_VISIBLE).unwrap();
+                    root.layout().unwrap();
+                    assert!(PasswordBox::display_text(&field).as_deref() == Some("A😀B"));
+                    assert_ne!(last, at(3));
+                } else {
+                    // The middle stop of two equal mask cells is inside the surrogate pair.
+                    let mid = ((first.0 + last.0) / 2.0, first.1);
+                    mouse(&root, InputKind::PointerDown, mid, 1);
+                    mouse(&root, InputKind::PointerUp, mid, 2);
+                    assert_eq!(PasswordBox::selection(&field), (1, 0));
+                }
+                let (a, b) = if reverse { (at(3), at(1)) } else { (at(1), at(3)) };
+                mouse(&root, InputKind::PointerDown, a, 3);
+                assert_eq!(UIElement::pointer_captures(&field).len(), 1);
+                mouse(&root, InputKind::PointerMove, b, 4);
+                mouse(&root, InputKind::PointerUp, b, 5);
+                assert!(UIElement::pointer_captures(&field).is_empty());
+                assert_eq!(PasswordBox::selection(&field), (1, 2));
+                assert_eq!(PasswordBox::selection_highlight_range(&field), Some((1, 2)));
+                PasswordBox::set_password_reveal_mode(&field, PASSWORD_REVEAL_MODE_HIDDEN).unwrap();
+                assert!(masked());
+                tb_type(&root, "X");
+                assert!(PasswordBox::password(&field) == "AXB");
+                assert!(PasswordBox::display_text(&field) == Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
+            }
+        }
+    }
+}

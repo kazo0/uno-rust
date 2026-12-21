@@ -11,6 +11,7 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextViewEditor.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.Input.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.pointers.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/ImeSessionCoordinator.cs
 //!
 //! `text_selection` (08-06) keeps a TextBlock's selection in the same UTF-16 index space and
@@ -53,6 +54,8 @@ pub use password_box::PasswordBox;
 pub use text_box::TextBox;
 pub use text_command_bar_flyout::TextCommandBarFlyout;
 
+use std::ffi::c_void;
+
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
@@ -60,6 +63,183 @@ use uno_types::Color;
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
+use uno_base::{Strong, Weak};
+use crate::{FocusState, PointerRoutedEventArgs, RoutedEventArgs, UIElement};
+
+/// TextBoxCore.OnPointerPressedPartial. The display's transform already includes
+/// the scroll presenter's negative arrange offset, padding and template chrome.
+fn pointer_hit(
+    owner: &Strong<DependencyObject>,
+    editor: &Strong<DependencyObject>,
+    args: &PointerRoutedEventArgs,
+    dragging: bool,
+) -> Option<u32> {
+    let mut point = args.get_current_point(Some(editor)).position;
+    if !point.x.is_finite() || !point.y.is_finite() {
+        return None;
+    }
+    // A captured drag can cross the entire viewport between layout passes.
+    // Extend past the line edge even if the previous sample scrolled it away.
+    if dragging {
+        let local = args.get_current_point(Some(owner)).position;
+        if local.x < 0.0 {
+            point.x = -1.0;
+        } else if local.x >= f64::from(UIElement::render_size(owner).width) {
+            point.x = f64::from(UIElement::render_size(editor).width) + 1.0;
+        }
+    }
+    parsed_text::get_index_at(editor, point.x, point.y, true)
+}
+
+fn primary_press(args: &PointerRoutedEventArgs) -> bool {
+    let buttons = args.current_point().properties;
+    buttons.is_primary && !buttons.is_right_button_pressed && !buttons.is_canceled
+        && (buttons.is_left_button_pressed
+            || (args.pointer().pointer_device_type() != crate::PointerDeviceType::Mouse
+                && args.pointer().is_in_contact()))
+}
+
+/// Per-control capture. Keep the original anchor even when the selection crosses it.
+#[derive(Clone, Copy)]
+struct PointerDrag {
+    pointer: crate::Pointer,
+    anchor: u32,
+}
+
+/// Both editors have the same input geometry but different selection notifications.
+/// Never hold a control data borrow across focus, layout, capture or event callbacks.
+trait PointerEditor {
+    fn display(owner: &DependencyObject) -> Option<Strong<DependencyObject>>;
+    fn input<R: Default>(
+        owner: &DependencyObject,
+        f: impl FnOnce(&TextEditModel, &mut Option<PointerDrag>) -> R,
+    ) -> R;
+    fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool;
+    fn pointer_focused(_owner: &Strong<DependencyObject>) {}
+}
+
+fn install_pointer_input<E: PointerEditor>(owner: &Strong<DependencyObject>) {
+    use crate::{EventIndex, RoutedEventHandlerFn};
+    use uno_meta::tables::{
+        EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
+        EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    };
+
+    for (event, handler) in [
+        (EVENT_UIELEMENT_POINTERPRESSED, pointer_pressed::<E> as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERMOVED, pointer_dragged::<E> as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERRELEASED, pointer_dragged::<E> as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERCANCELED, pointer_lost::<E> as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTERCAPTURELOST, pointer_lost::<E> as RoutedEventHandlerFn),
+        (crate::FrameworkElement::UNLOADED.0, pointer_lost::<E> as RoutedEventHandlerFn),
+    ] {
+        UIElement::add_handler(owner, EventIndex(event), handler, std::ptr::null_mut(), None,
+            event != EVENT_UIELEMENT_POINTERPRESSED);
+    }
+}
+
+fn enabled(owner: &DependencyObject) -> bool {
+    !matches!(owner.get_value(PropertyIndex(uno_meta::tables::PROP_CONTROL_ISENABLED)), Value::Bool(false))
+}
+
+fn can_select(owner: &DependencyObject) -> bool {
+    enabled(owner) && UIElement::focus_state(owner) != FocusState::Unfocused
+}
+
+extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(owner) = Weak::from_ref(sender).upgrade() else { return };
+    let Some(sample) = args.payload::<PointerRoutedEventArgs>() else { return };
+    if !primary_press(sample) || !enabled(sender) || E::input(sender, |_, drag| drag.is_some()) {
+        return;
+    }
+    let gaining_focus = UIElement::focus_state(sender) == FocusState::Unfocused;
+    UIElement::focus(&owner, FocusState::Pointer);
+    // Resolve the live display after focus callbacks, which can replace the template.
+    let pointer = sample.pointer();
+    if can_select(sender)
+        && let Some(anchor) = apply_sample::<E>(&owner, sample, None)
+        && can_select(sender)
+        && UIElement::capture_pointer(&owner, &pointer)
+    {
+        E::input(sender, |_, drag| *drag = Some(PointerDrag { pointer, anchor }));
+        if gaining_focus {
+            E::pointer_focused(&owner);
+        }
+        args.set_handled(true);
+    }
+}
+
+extern "C" fn pointer_dragged<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(sample) = args.payload::<PointerRoutedEventArgs>() else { return };
+    let Some(drag) = E::input(sender, |_, drag| *drag) else { return };
+    if drag.pointer.pointer_id() != sample.pointer().pointer_id() {
+        return;
+    }
+    if can_select(sender) && let Some(owner) = Weak::from_ref(sender).upgrade() {
+        apply_sample::<E>(&owner, sample, Some(drag.anchor));
+        args.set_handled(true);
+    }
+    // process_up releases capture and raises PointerCaptureLost after the final sample.
+}
+
+extern "C" fn pointer_lost<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let id = args.payload::<PointerRoutedEventArgs>().map(|p| p.pointer().pointer_id());
+    if let Some(owner) = Weak::from_ref(sender).upgrade() {
+        end_drag::<E>(&owner, id);
+    }
+}
+
+fn end_drag<E: PointerEditor>(owner: &Strong<DependencyObject>, id: Option<i32>) {
+    let previous = E::input(owner, |_, drag| drag.take_if(|d| id.is_none_or(|i| d.pointer.pointer_id() == i)));
+    if let Some(drag) = previous {
+        UIElement::release_pointer_capture(owner, &drag.pointer);
+    }
+}
+
+fn apply_sample<E: PointerEditor>(
+    owner: &Strong<DependencyObject>,
+    sample: &PointerRoutedEventArgs,
+    anchor: Option<u32>,
+) -> Option<u32> {
+    let display = E::display(owner)?;
+    let hit = pointer_hit(owner, &display, sample, anchor.is_some())?;
+    let (fixed, moving) = E::input(owner, |model, _| (model.floor(anchor.unwrap_or(hit)), model.floor(hit)));
+    if !E::select_range(owner, fixed.min(moving), fixed.abs_diff(moving)) {
+        return None;
+    }
+    if can_select(owner) && let Some(display) = E::display(owner) {
+        follow_pointer(owner, &display, moving);
+    }
+    Some(moving)
+}
+
+/// TextBoxCore.Input.cs UpdateScrolling. Compare in viewport coordinates so
+/// template padding and the already-arranged scroll offset are accounted for once.
+fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, moving: u32) {
+    use crate::{Control, ScrollContentPresenter, scrolling::ScrollViewer};
+    let Some(viewer) = Control::get_template_child(owner, "ContentElement") else { return };
+    if viewer.type_index() != TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER) {
+        return;
+    }
+    let Some(viewport) = ScrollViewer::presenter(&viewer) else { return };
+    let Some((x, y, height)) = crate::text_block::text_block_caret_position(display, moving) else { return };
+    let m = UIElement::transform_to_visual(display, Some(&viewport));
+    let left = m.m11 * f64::from(x) + m.m21 * f64::from(y) + m.offset_x;
+    let top = m.m12 * f64::from(x) + m.m22 * f64::from(y) + m.offset_y;
+    let width = f64::from(ScrollContentPresenter::viewport_width(&viewport));
+    let viewport_height = f64::from(ScrollContentPresenter::viewport_height(&viewport));
+    let dx = left.min(0.0) + (left + 2.0 - width).ceil().max(0.0);
+    let dy = top.min(0.0) + (top + f64::from(height) - viewport_height).max(0.0);
+    if dx != 0.0 || dy != 0.0 {
+        let _ = ScrollViewer::change_view_with_animation(
+            &viewer,
+            Some(ScrollViewer::horizontal_offset(&viewer) + dx),
+            Some(ScrollViewer::vertical_offset(&viewer) + dy),
+            None,
+            true,
+        );
+    }
+}
 
 /// Uno TextBoxCore.Input.cs GetOpaqueCaretBrush. The Border keeps the opaque copy
 /// across blinks. Never change a shared foreground, even when its alpha is translucent.

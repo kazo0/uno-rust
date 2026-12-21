@@ -48,7 +48,7 @@
 //! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
 //! for a `HeaderTemplate` or a non-empty `Header` and collapses it otherwise.
 //!
-//! Not ported: pointer-driven caret placement/selection, undo/redo, spell-check, the description
+//! Not ported: touch grippers, undo/redo, spell-check, the description
 //! presenter's layout beyond its template bindings, and the OS UIA host bridge.
 
 use std::cell::RefCell;
@@ -65,7 +65,7 @@ use uno_meta::tables::{
     EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_SELECTIONCHANGING, EVENT_TEXTBOX_TEXTCHANGED,
     EVENT_TEXTBOX_TEXTCHANGING, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_CONTEXTREQUESTED,
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS,
-    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
     EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, EVENT_UIELEMENT_RIGHTTAPPED,
     PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
@@ -334,6 +334,8 @@ pub enum TextCommand {
 /// Per-TextBox state (the `TextBoxCore`/`TextBoxView` members), in `ControlData::extra`.
 struct TextBoxData {
     model: TextEditModel,
+    drag: Option<super::PointerDrag>,
+    pointer_focus_range: Option<(u32, u32)>,
     pending_high: Option<u16>,
     is_pointer_over: bool,
     editor: Option<Weak<DependencyObject>>,
@@ -357,6 +359,8 @@ impl Default for TextBoxData {
     fn default() -> Self {
         TextBoxData {
             model: TextEditModel::new(),
+            drag: None,
+            pointer_focus_range: None,
             pending_high: None,
             is_pointer_over: false,
             editor: None,
@@ -552,6 +556,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             let accepts = accepts_return(&text_box);
             let max = max_length(&text_box);
             with_data(&text_box, |data| {
+                data.pointer_focus_range = None;
                 data.model.set_text(&new_text, accepts, max);
                 data.pending_high = None;
             });
@@ -606,6 +611,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             if property == PROP_UIELEMENT_VISIBILITY
                 && !matches!(change.new_value, Value::Enum(VISIBLE))
             {
+                super::end_drag::<TextBox>(&text_box, None);
                 with_data(&text_box, |data| data.is_pointer_over = false);
             }
             sync_ui(&text_box);
@@ -613,6 +619,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
         }
         PROP_CONTROL_ISENABLED => {
             if !is_enabled(&text_box) {
+                super::end_drag::<TextBox>(&text_box, None);
                 with_data(&text_box, |data| data.is_pointer_over = false);
             }
             sync_ui(&text_box);
@@ -665,7 +672,6 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (
             EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
             on_process_keyboard_accelerators as RoutedEventHandlerFn,
@@ -676,6 +682,7 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
     ] {
         add_handler_record(&text_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
+    super::install_pointer_input::<TextBox>(&text_box);
     register_client(
         &text_box,
         TextInputClient {
@@ -815,6 +822,7 @@ fn apply_model_op(
     let new_start = scratch.selection_start();
     let new_len = scratch.selection_length();
     with_data(text_box, |data| {
+        data.pointer_focus_range = None;
         data.model = scratch;
         data.pending_high = pending;
     });
@@ -1095,6 +1103,7 @@ extern "C" fn on_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _arg
 }
 
 fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
+    super::end_drag::<TextBox>(text_box, None);
     // Detach handlers from a previous template.
     let previous = with_data(text_box, |data| {
         data.editor = None;
@@ -1308,6 +1317,17 @@ extern "C" fn on_got_focus(
     notify_caret_changed(&text_box);
 }
 
+extern "C" fn finish_pointer_focus(ctx: *mut c_void) {
+    let Some(owner) = upgrade_ctx(ctx) else { return };
+    if let Some((start, length)) = with_data(&owner, |data| data.pointer_focus_range.take()).flatten()
+        && UIElement::focus_state(&owner) == FocusState::Pointer
+        && is_enabled(&owner)
+        && selection(&owner) != (start, length)
+    {
+        set_selection_with_events(&owner, start, length);
+    }
+}
+
 extern "C" fn on_lost_focus(
     _ctx: *mut c_void,
     sender: &DependencyObject,
@@ -1345,16 +1365,48 @@ extern "C" fn on_pointer_exited(
     update_visual_state(&text_box);
 }
 
-extern "C" fn on_pointer_pressed(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    _args: &mut RoutedEventArgs,
-) {
-    let Some(text_box) = Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    if is_enabled(&text_box) {
-        UIElement::focus(&text_box, FocusState::Pointer);
+impl super::PointerEditor for TextBox {
+    fn display(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        data(owner, |d| d.editor.as_ref().and_then(Weak::upgrade))
+    }
+
+    fn input<R: Default>(
+        owner: &DependencyObject,
+        f: impl FnOnce(&TextEditModel, &mut Option<super::PointerDrag>) -> R,
+    ) -> R {
+        with_data(owner, |d| f(&d.model, &mut d.drag)).unwrap_or_default()
+    }
+
+    fn pointer_focused(owner: &Strong<DependencyObject>) {
+        // Focus queues GotFocus. Queue behind it in the same turn so a bubbling
+        // select-all cannot override an accepted press or its subsequent drag.
+        if uno_dispatch::run_async(
+            uno_dispatch::CoreDispatcherPriority::Normal,
+            finish_pointer_focus,
+            ctx_of(owner),
+        ) {
+            let range = selection(owner);
+            with_data(owner, |data| data.pointer_focus_range = Some(range));
+        }
+    }
+
+    fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool {
+        if selection(owner) == (start, length) {
+            return true;
+        }
+        if !set_selection_with_events(owner, start, length) || selection(owner) != (start, length) {
+            return false;
+        }
+        with_data(owner, |data| {
+            if data.pointer_focus_range.is_some() {
+                data.pointer_focus_range = Some((start, length));
+            }
+        });
+        if super::can_select(owner) {
+            start_caret_blink(owner);
+            sync_ui(owner);
+        }
+        true
     }
 }
 
@@ -1680,7 +1732,9 @@ extern "C" fn on_key_down(
         }
         _ => false,
     };
-    if handled {
+    // A tap can already have placed the caret at the requested edge. Keep
+    // line navigation from scrolling an ancestor when the range is unchanged.
+    if handled || matches!(key, VK_HOME | VK_END) {
         args.set_handled(true);
     }
     let _ = (VK_SHIFT, VK_CONTROL, VK_MENU, VK_Z, VK_Y);

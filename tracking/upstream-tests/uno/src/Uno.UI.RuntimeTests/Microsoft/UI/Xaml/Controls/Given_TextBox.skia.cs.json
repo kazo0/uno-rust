@@ -430,7 +430,7 @@
     },
     {
       "name": "When_LongText_Pointer_Hold_Drag_OutOfBounds",
-      "disposition": "n/a:not ported in 08-04 (behaviour outside the shared TextEditModel keyboard/editing scope)"
+      "disposition": "ported"
     },
     {
       "name": "When_Long_Text_Unfocused",
@@ -474,7 +474,7 @@
     },
     {
       "name": "When_Multiline_Pointer_Tap",
-      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+      "disposition": "ported"
     },
     {
       "name": "When_Multiline_Pointer_TripleTap",
@@ -566,11 +566,11 @@
     },
     {
       "name": "When_Pointer_Hold_Drag",
-      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+      "disposition": "ported"
     },
     {
       "name": "When_Pointer_Hold_Drag_OutOfBounds",
-      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+      "disposition": "ported"
     },
     {
       "name": "When_Pointer_Pressed_Redo",
