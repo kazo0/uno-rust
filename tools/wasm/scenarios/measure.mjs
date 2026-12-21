@@ -237,7 +237,9 @@ export function hookScript(mode) {
       T.used = true;
       return (async () => {
         T.fetchStart = performance.now();
-        const bytes = new Uint8Array(await response.arrayBuffer());
+        // The glue passes the fetch promise itself; native instantiateStreaming accepts either.
+        const resp = await response;
+        const bytes = new Uint8Array(await resp.arrayBuffer());
         T.fetchEnd = performance.now();
         T.bytes = bytes.byteLength;
         T.moduleSha = await crypto.subtle.digest('SHA-256', bytes).then((h) =>
@@ -246,9 +248,11 @@ export function hookScript(mode) {
         T.module = await WebAssembly.compile(bytes);
         T.precompileEnd = performance.now();
         T.instantiateStart = performance.now();
-        const res = await WebAssembly.instantiate(T.module, imports);
+        const inst = await WebAssembly.instantiate(T.module, imports);
         T.instantiateEnd = performance.now();
-        return res;
+        // instantiateStreaming resolves to {module, instance}; the Module overload resolves to
+        // the Instance itself, so reshape for the glue's receiveInstantiationResult.
+        return { module: T.module, instance: inst };
       })();
     }
     if (T.instantiateStart == null) T.instantiateStart = performance.now();
@@ -259,34 +263,38 @@ export function hookScript(mode) {
   };
   // The production pixel buffer is the readback for both backends; WebGL frames are read back
   // only while the boot window lasts (switched off at first content), so idle frames stay
-  // unperturbed.
-  function sampleColors() {
+  // unperturbed. Content rule: enough distinct colors AND real dark text pixels — the shell's
+  // chrome-only loading frames (white background, light-gray pane) must not count.
+  function sample() {
     try {
-      if (typeof Module === 'undefined' || !Module._uno_pixels_ptr) return 0;
+      if (typeof Module === 'undefined' || !Module._uno_pixels_ptr) return { colors: 0, dark: 0 };
       const ptr = Module._uno_pixels_ptr(), len = Module._uno_pixels_len();
       const w = Module._uno_frame_width(), h = Module._uno_frame_height();
-      if (!ptr || !len || !w || !h || ptr + len > Module.HEAPU8.length) return 0;
+      if (!ptr || !len || !w || !h || ptr + len > Module.HEAPU8.length) return { colors: 0, dark: 0 };
       const heap = Module.HEAPU8, colors = new Set();
-      for (let y of [0, h >> 2, h >> 1, 3 * h >> 2, h - 1]) {
-        const row = y * w * 4;
-        for (let x = 0; x < w; x += 8) {
-          const o = ptr + row + x * 4;
-          colors.add((heap[o] << 16) | (heap[o + 1] << 8) | heap[o + 2]);
+      let dark = 0;
+      for (let y = 0; y < h; y += 8) {
+        const row = ptr + y * w * 4;
+        for (let x = 0; x < w; x += 2) {
+          const o = row + x * 4;
+          const r = heap[o], g = heap[o + 1], b = heap[o + 2];
+          colors.add((r << 16) | (g << 8) | b);
+          if (r < 100 && g < 100 && b < 100) dark++;
         }
-        if (colors.size >= ${COLORS_MIN}) return colors.size;
+        if (colors.size >= ${COLORS_MIN} && dark >= 25) return { colors: colors.size, dark };
       }
-      return colors.size;
-    } catch { return 0; }
+      return { colors: colors.size, dark };
+    } catch { return { colors: 0, dark: 0 }; }
   }
   function onPresented() {
     const t = performance.now();
     if (!T.captureOn && typeof Module !== 'undefined' && Module._uno_surface_capture) {
       T.captureOn = true; Module._uno_surface_capture(1);
     }
-    const colors = sampleColors();
-    T.presentedFrames.push({ t, colors });
-    if (colors >= ${COLORS_MIN} && T.firstContent == null) {
-      T.firstContent = { t, colors };
+    const s = sample();
+    T.presentedFrames.push({ t, colors: s.colors, dark: s.dark });
+    if (s.colors >= ${COLORS_MIN} && s.dark >= 25 && T.firstContent == null) {
+      T.firstContent = { t, colors: s.colors, dark: s.dark };
       T.presentedRaf = t;
       requestAnimationFrame(() => {
         T.nextRaf = performance.now(); T.stop = true;
@@ -337,7 +345,7 @@ async function idleWindow(ctx, browser) {
   await browser.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', buttons: 0, clickCount: 1 });
   await browser.waitFor(`unoHost.presented > ${before.presented}`, 'frame after interaction');
   await browser.send('Performance.enable');
-  const metric = (list, name) => Number(list.find((m) => m.name === name)?.value ?? 0);
+  const metric = (result, name) => Number((result?.metrics ?? []).find((m) => m.name === name)?.value ?? 0);
   const m0 = await browser.send('Performance.getMetrics');
   const start = await browser.evaluate('({ presented: unoHost.presented, callbacks: unoHost.surface ? unoHost.surface.callbacks : 0 })');
   await sleep(IDLE_S * 1000);
@@ -354,9 +362,13 @@ function assembleRecord({ pkg, backend, mode, run, browser, trace, timings, serv
   const perAsset = new Map();
   for (const r of requests) if (r.name) perAsset.set(r.name, (perAsset.get(r.name) ?? 0) + 1);
   const retries = Object.fromEntries([...perAsset].filter(([, n]) => n > 1));
+  // Transfer bytes come from Resource Timing — the browser's own accounting of what it received.
+  // The raw totals come from the validated manifest; the server's per-request records back the
+  // retry and compression facts.
   const rawTotal = pkg.manifest.files.reduce((s, f) => s + f.bytes, 0);
-  const gzipTotal = requests.reduce((s, r) => s + (r.raw ?? 0), 0);
-  const encodedTotal = requests.reduce((s, r) => s + (r.encoded ?? 0), 0);
+  // The navigation entry carries the HTML; its encodedBodySize is undefined on some paths.
+  const gzipTotal = timings.resources.reduce((s, r) => s + r.encoded, 0) + (timings.navigation.encoded ?? 0);
+  const encodedTotal = timings.resources.reduce((s, r) => s + r.transfer, 0) + (timings.navigation.transfer ?? 0);
   const firstContent = trace.firstContent?.t ?? Infinity;
   const through = timings.resources.filter((r) => r.end <= firstContent).reduce((s, r) => s + r.encoded, 0);
   return {
@@ -393,7 +405,7 @@ function assembleRecord({ pkg, backend, mode, run, browser, trace, timings, serv
 }
 
 async function caseCatalog(ctx, report) {
-  const pkg = ctx.releasePackage(ctx.opts, report);
+  const pkg = ctx.pkg ?? ctx.releasePackage(ctx.opts, report);
   report.fact('build', { revision: pkg.manifest.revision, build_id: pkg.manifest.build_id,
     wasm: pkg.manifest.files.find((f) => f.path === 'catalog.wasm').bytes });
   const files = pkg.manifest.files.map((f) => f.path);
@@ -417,6 +429,7 @@ async function caseCatalog(ctx, report) {
       const browser = await ctx.launchBrowser(res);
       warmBrowser = browser; warmRes = res;
       const hookId = (await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') })).identifier;
+      browser.__unoScreencast = true;
       await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
       const reqFrom = requests.length;
       await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, NAV_MS);
@@ -443,7 +456,8 @@ async function caseCatalog(ctx, report) {
     // the process and JIT are warm (the HTTP cache stays disabled by no-store).
     {
       const browser = warmBrowser;
-      await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+      // The cold run's screencast is still active on this browser.
+      if (!browser.__unoScreencast) { browser.__unoScreencast = true; await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 }); }
       const reqFrom = requests.length;
       await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, NAV_MS);
       await browser.waitFor('window.__unoMeasure && window.__unoMeasure.firstContent !== null', `catalog.${backend}.warm first content`, NAV_MS);
@@ -524,6 +538,7 @@ export function summarize(series) {
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
+  if (cases.includes('catalog')) ctx.pkg = ctx.releasePackage(ctx.opts, ctx.report);
 }
 
 export async function run(ctx) {
@@ -533,6 +548,7 @@ export async function run(ctx) {
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
     if (c === 'samples') caseSamples(ctx, report);
+    else if (c === 'catalog') await caseCatalog(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   }
 }
