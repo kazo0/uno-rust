@@ -682,12 +682,12 @@ Run 10-08 before 10-01. After 10-01, run 10-02, 10-03 and 10-07 in parallel. Joi
 
 - [x] 10-08: Shared Skia dispatch adapter, Desktop loading and decoded Buttons pixel controls (APP-06)
 - [x] 10-01: Rust-owned wasm host crate - pinned toolchain, `panic=abort`, `-Zbuild-std`, build and packaging (APP-06)
-- [ ] 10-02: Browser surface - WebGL context registered with Skia, software fallback, requestAnimationFrame frame source, context-loss handling (APP-06)
-- [ ] 10-03: Browser pump - `request_wake` through MessageChannel or `setTimeout`, no blocking, no threads (APP-06)
+- [x] 10-02: Browser surface - WebGL context registered with Skia, software fallback, requestAnimationFrame frame source, context-loss handling (APP-06)
+- [x] 10-03: Browser pump - `request_wake` through MessageChannel or `setTimeout`, no blocking, no threads (APP-06)
 - [ ] 10-04: JS glue - pointer, keyboard, clipboard, IME through a hidden input, bundled default font (APP-06)
 - [ ] 10-05: Catalog in the browser with golden-image parity against Desktop (TOOL-03)
 - [ ] 10-06: Size, instantiate time and time-to-first-frame CI against the Phase 1 baseline (APP-06)
-- [ ] 10-07: .NET-link compatibility check - staticlib build kept linking per the SPIKE-02 outcome, milestone-two re-scope recorded if it failed (APP-06)
+- [x] 10-07: .NET-link compatibility check - staticlib build kept linking per the SPIKE-02 outcome, milestone-two re-scope recorded if it failed (APP-06)
 
 ## Progress
 
@@ -705,4 +705,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 16/16 | Complete | 2026-12-20 |
-| 10. WebAssembly Host | 2/8 | In Progress | - |
+| 10. WebAssembly Host | 5/8 | In Progress | - |
