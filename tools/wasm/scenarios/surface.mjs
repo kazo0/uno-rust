@@ -6,14 +6,23 @@
 //   cadence          raster and WebGL2 at DPR 1 and 2: 30 changing frames on distinct rAF
 //                    callbacks, orientation, size and alpha probes, two distinct visible frames,
 //                    zero/oversize rejection and one rAF stream
+//   unavailable      no WebGL2 at all: raster presents with a diagnostic; a forced-GL assertion
+//                    rejects it (expected failure)
+//   ganesh           WebGL2 acquired, Ganesh setup fails (unparsable GLSL version): raster presents
+//   acquire-lost     WebGL2 acquired already lost: raster presents
+//   loss             two WEBGL_lose_context cycles with state changes before, during and after;
+//                    same root, zero calls against the lost context, one frame stream
+//   restore-failure  restoration cannot reacquire WebGL2: raster stays usable with a diagnostic
+//   visibility       hidden cancels the rAF, shown reaches the scheduler slot and repaints; the
+//                    surface script schedules no timers of its own
 //
 // Runs the Diagnostic package (test scene with a state-driven marker), rebuilt from the current
 // tree when it is missing or stale. Backend identity is read from the module and the GL context,
 // never from the request.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CASES = ['cadence'];
+const CASES = ['cadence', 'unavailable', 'ganesh', 'acquire-lost', 'loss', 'restore-failure', 'visibility'];
 const FRAMES = 30;
 const RASTER = 1;
 const WEBGL = 2;
@@ -283,6 +292,172 @@ async function runCadence(ctx, report) {
   for (const backend of [RASTER, WEBGL]) for (const dpr of [1, 2]) await cadenceCell(ctx, report, backend, dpr);
 }
 
+// Raster must present and change, the 2D canvas must be the one shown, and the input parent
+// must be unchanged.
+async function requireUsableRaster(browser, report, label, state) {
+  const rec = await step(browser, state);
+  const shown = await browser.evaluate(`({ raster: getComputedStyle(unoHost.canvas).visibility, gl: getComputedStyle(document.getElementById('uno-gl')).display,
+    parent: unoHost.canvas.parentNode.id, glParent: document.getElementById('uno-gl').parentNode.id })`);
+  report.check(`${label}.raster_presents_state`, rec.backend === RASTER && rec.probe.ok && Math.abs(rec.probe.marker - expectedMarker(state)) <= 1,
+    `marker=${rec.probe.marker} state=${state}`);
+  report.check(`${label}.raster_canvas_shown`, shown.raster === 'visible' && shown.gl === 'none' && shown.parent === 'uno-host' && shown.glParent === 'uno-host', JSON.stringify(shown));
+  return rec;
+}
+
+async function runUnavailable(ctx, report) {
+  const label = 'unavailable';
+  const browser = await boot(ctx, report, { backend: 'webgl', fault: 'unavailable', label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  const info = await browser.evaluate('unoHost.surface.info()');
+  const u = await browser.evaluate('({ getContext: __uno.getContext, acquired: __uno.acquired, events: unoHost.surface.events.map((e) => e.what) })');
+  report.fact(label, { info, u });
+  report.check(`${label}.requested_webgl_tried`, u.getContext >= 1 && u.acquired === 0, JSON.stringify(u));
+  checkBackend(report, `${label}.backend`, RASTER, info);
+  report.check(`${label}.event`, u.events.includes('webgl-unavailable'), u.events.join(','));
+  await requireUsableRaster(browser, report, label, 11);
+  await requireUsableRaster(browser, report, `${label}.again`, 12);
+  // Expected failure: the forced-GL assertion rejects this raster run.
+  let reason = '';
+  try { requireBackend(WEBGL, info); } catch (e) { reason = e.message; }
+  report.check('control.forced_gl_rejects_raster', reason === 'backend is raster, required webgl', reason || 'accepted raster');
+  const diag = browser.errors().filter((e) => SURFACE_DIAGNOSTIC.test(e ?? ''));
+  report.check(`${label}.diagnostic`, diag.length === 1 && /WebGL unavailable/.test(diag[0]), diag.join(' | '));
+  const errors = unexpectedErrors(browser, [SURFACE_DIAGNOSTIC]);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
+// Post-acquisition failures: the context is acquired, then Ganesh setup or the context fails.
+async function runAcquiredFailure(ctx, report, label, fault, reason) {
+  const browser = await boot(ctx, report, { backend: 'webgl', fault, label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  // Ganesh setup, or the first frame on the acquired context, fails; either way raster presents.
+  await browser.waitFor('Module._uno_surface_backend() === 1 && unoHost.surface.frames.some((f) => f.backend === 1)', 'raster after the acquired context failed');
+  const info = await browser.evaluate('unoHost.surface.info()');
+  const u = await browser.evaluate('({ acquired: __uno.acquired, stale: __uno.staleCalls, events: unoHost.surface.events.map((e) => e.what) })');
+  report.fact(label, { info, u });
+  report.check(`${label}.acquired_then_failed`, u.acquired === 1, JSON.stringify(u));
+  checkBackend(report, `${label}.backend`, RASTER, info);
+  await requireUsableRaster(browser, report, label, 21);
+  await requireUsableRaster(browser, report, `${label}.again`, 22);
+  const diag = browser.errors().filter((e) => SURFACE_DIAGNOSTIC.test(e ?? ''));
+  report.check(`${label}.diagnostic`, diag.length >= 1 && reason.test(diag[0]), diag.join(' | '));
+  const errors = unexpectedErrors(browser, [SURFACE_DIAGNOSTIC]);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
+async function loseOnce(ctx, browser, report, label, state, root) {
+  const gen0 = await browser.evaluate('Module._uno_surface_generation()');
+  const supported = await browser.evaluate(`(() => { const x = document.getElementById('uno-gl').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__unoLose = x; return Boolean(x); })()`);
+  report.check(`${label}.loss_extension`, supported);
+  const presented = await browser.evaluate('unoHost.presented');
+  await browser.evaluate('__unoLose.loseContext(), true');
+  await browser.waitFor(`unoHost.surface.lost && Module._uno_surface_backend() === 1 && unoHost.presented > ${presented}`, `${label} raster after loss`);
+  await sleep(100);
+  const fallback = await browser.evaluate(`({ state: Module._uno_diag_state(), root: Module._uno_diag_root(), gen: Module._uno_surface_generation(), probe: ${READ_FRAME} })`);
+  report.check(`${label}.fallback_preserves_state`, fallback.root === root && fallback.state === state && fallback.gen > gen0
+    && fallback.probe.ok && Math.abs(fallback.probe.marker - expectedMarker(state)) <= 1, JSON.stringify({ ...fallback, probe: fallback.probe.marker }));
+  await screenshot(ctx, browser, `${label}.fallback.png`);
+  await requireUsableRaster(browser, report, `${label}.during_fallback`, state + 1);
+  const stale = await browser.evaluate('({ n: __uno.staleCalls, names: __uno.staleNames })');
+  report.check(`${label}.no_stale_gl_calls`, stale.n === 0, JSON.stringify(stale));
+  // Control: one deliberate call on the lost context is counted (the detector is live).
+  const control = await browser.evaluate(`(() => { const n0 = __uno.staleCalls; document.getElementById('uno-gl').getContext('webgl2').getError(); const n = __uno.staleCalls - n0; __uno.staleCalls = n0; __uno.staleNames.length = 0; return n; })()`);
+  report.check(`${label}.control.stale_call_detected`, control === 1, `counted ${control}`);
+
+  await browser.evaluate('__unoLose.restoreContext(), true');
+  await browser.waitFor('!unoHost.surface.lost && Module._uno_surface_backend() === 2 && unoHost.surface.frames.at(-1).backend === 2', `${label} WebGL after restore`);
+  const restored = await browser.evaluate(`({ state: Module._uno_diag_state(), root: Module._uno_diag_root(), gen: Module._uno_surface_generation(), probe: ${READ_FRAME}, info: unoHost.surface.info() })`);
+  report.check(`${label}.restored_repaints_tree`, restored.root === root && restored.state === state + 1 && restored.gen > fallback.gen
+    && restored.probe.ok && Math.abs(restored.probe.marker - expectedMarker(state + 1)) <= 1, `marker=${restored.probe.marker} gen=${restored.gen}`);
+  checkBackend(report, `${label}.restored_backend`, WEBGL, restored.info);
+  const after = await step(browser, state + 2);
+  report.check(`${label}.changes_after_restore`, after.backend === WEBGL && after.probe.ok && Math.abs(after.probe.marker - expectedMarker(state + 2)) <= 1, `marker=${after.probe.marker}`);
+  await screenshot(ctx, browser, `${label}.restored.png`);
+  return state + 2;
+}
+
+async function runLoss(ctx, report) {
+  const label = 'loss';
+  const browser = await boot(ctx, report, { backend: 'webgl', label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  const info = await browser.evaluate('unoHost.surface.info()');
+  report.fact(`${label}.info`, info);
+  checkBackend(report, `${label}.backend`, WEBGL, info);
+  const root = await browser.evaluate('Module._uno_diag_root()');
+  report.check(`${label}.root`, root > 0);
+  // A state change before the first loss.
+  let state = 30;
+  const pre = await step(browser, state);
+  report.check(`${label}.pre_loss_state`, pre.backend === WEBGL && pre.probe.ok && Math.abs(pre.probe.marker - expectedMarker(state)) <= 1, `marker=${pre.probe.marker}`);
+  await screenshot(ctx, browser, `${label}.pre-loss.png`);
+  state = await loseOnce(ctx, browser, report, `${label}.cycle1`, state, root);
+  state = await loseOnce(ctx, browser, report, `${label}.cycle2`, state, root);
+  const u = await browser.evaluate('({ max: __uno.maxOutstanding, events: unoHost.surface.events.map((e) => e.what + "@" + e.generation) })');
+  report.fact(`${label}.events`, u.events);
+  report.check(`${label}.single_frame_stream`, u.max <= 1, `max outstanding ${u.max}`);
+  report.check(`${label}.transitions`, u.events.filter((e) => e.startsWith('lost')).length === 2 && u.events.filter((e) => e.startsWith('restored')).length === 2, u.events.join(','));
+  const diag = browser.errors().filter((e) => SURFACE_DIAGNOSTIC.test(e ?? ''));
+  report.check(`${label}.diagnostics`, diag.length === 2 && diag.every((d) => /context lost/.test(d)), diag.join(' | '));
+  const errors = unexpectedErrors(browser, [SURFACE_DIAGNOSTIC]);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
+async function runVisibility(ctx, report) {
+  const label = 'visibility';
+  const browser = await boot(ctx, report, { backend: 'webgl', label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  checkBackend(report, `${label}.backend`, WEBGL, await browser.evaluate('unoHost.surface.info()'));
+  await step(browser, 7);
+  // Page visibility is driven through the real event with document.hidden overridden.
+  await browser.evaluate(`(() => {
+    window.__unoHidden = false; window.__unoSlot = [];
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__unoHidden });
+    const slot = unoHost.onVisibility; unoHost.onVisibility = (v) => { __unoSlot.push(v); slot(v); };
+  })(), true`);
+  await browser.evaluate('unoHost.requestFrame(), true');
+  const hidden = await browser.evaluate(`(() => {
+    __unoHidden = true; document.dispatchEvent(new Event('visibilitychange'));
+    const r0 = unoHost.surface.requests; unoHost.requestFrame();
+    return { raf: unoHost.surface.raf, outstanding: __uno.outstanding.size, refused: unoHost.surface.requests === r0, slot: __unoSlot.slice() };
+  })()`);
+  report.check(`${label}.hidden_cancels_raf`, hidden.raf === 0 && hidden.outstanding === 0 && hidden.refused && hidden.slot.join() === 'false', JSON.stringify(hidden));
+  const presented = await browser.evaluate('unoHost.presented');
+  await browser.evaluate('__unoHidden = false, document.dispatchEvent(new Event("visibilitychange")), true');
+  await browser.waitFor(`unoHost.presented > ${presented}`, 'frame after resume');
+  const shown = await browser.evaluate(`({ slot: __unoSlot.slice(), backend: Module._uno_surface_backend(), probe: ${READ_FRAME} })`);
+  report.check(`${label}.shown_reaches_slot_and_repaints`, shown.slot.join() === 'false,true' && shown.backend === WEBGL && shown.probe.ok
+    && Math.abs(shown.probe.marker - expectedMarker(7)) <= 1, JSON.stringify({ slot: shown.slot, marker: shown.probe.marker }));
+  const script = readFileSync(join(ctx.pkg.dir, 'surface.js'), 'utf8');
+  report.check(`${label}.surface_adds_no_timer`, !/\bset(Timeout|Interval)\s*\(/.test(script));
+  const errors = unexpectedErrors(browser);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
+async function runRestoreFailure(ctx, report) {
+  const label = 'restore-failure';
+  const browser = await boot(ctx, report, { backend: 'webgl', label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  checkBackend(report, `${label}.backend`, WEBGL, await browser.evaluate('unoHost.surface.info()'));
+  const root = await browser.evaluate('Module._uno_diag_root()');
+  await step(browser, 40);
+  await browser.evaluate(`(() => { window.__unoLose = document.getElementById('uno-gl').getContext('webgl2').getExtension('WEBGL_lose_context'); __unoLose.loseContext(); })(), true`);
+  await browser.waitFor('unoHost.surface.lost && Module._uno_surface_backend() === 1', 'raster after loss');
+  await browser.evaluate('__uno.failGetContext = true, __unoLose.restoreContext(), true');
+  await browser.waitFor('unoHost.surface.events.some((e) => e.what === "restore-failed")', 'failed restoration');
+  const u = await browser.evaluate('({ root: Module._uno_diag_root(), state: Module._uno_diag_state(), backend: Module._uno_surface_backend() })');
+  report.check(`${label}.raster_kept`, u.backend === RASTER && u.root === root && u.state === 40, JSON.stringify(u));
+  await requireUsableRaster(browser, report, label, 41);
+  const diag = browser.errors().filter((e) => SURFACE_DIAGNOSTIC.test(e ?? ''));
+  report.check(`${label}.diagnostic`, diag.some((d) => /WebGL unavailable/.test(d)), diag.join(' | '));
+  const errors = unexpectedErrors(browser, [SURFACE_DIAGNOSTIC]);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
 export async function run(ctx) {
   const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : CASES;
@@ -290,8 +465,15 @@ export async function run(ctx) {
   ctx.pkg = await diagnosticPackage(ctx, report);
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
-  const runners = { cadence: runCadence };
-
+  const runners = {
+    cadence: runCadence,
+    unavailable: runUnavailable,
+    ganesh: (c, r) => runAcquiredFailure(c, r, 'ganesh', 'bad-glsl', /Ganesh setup failed/),
+    'acquire-lost': (c, r) => runAcquiredFailure(c, r, 'acquire-lost', 'lose-on-acquire', /lost/),
+    loss: runLoss,
+    'restore-failure': runRestoreFailure,
+    visibility: runVisibility,
+  };
   for (const c of cases) {
     // Each case starts from a clean resource list; earlier browsers are already disposed.
     await runners[c](ctx, report);
