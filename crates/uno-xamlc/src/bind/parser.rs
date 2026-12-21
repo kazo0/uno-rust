@@ -11,6 +11,14 @@ pub struct BindPathError {
     pub offset: usize,
 }
 
+impl std::fmt::Display for BindPathError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} at offset {}", self.kind, self.offset)
+    }
+}
+
+impl std::error::Error for BindPathError {}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Step {
     pub offset: usize,

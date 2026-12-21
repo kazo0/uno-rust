@@ -26,6 +26,7 @@ pub use uno_xaml::XamlError as CompileError;
 
 /// One compile set, with a dedicated directory for generated modules.
 pub struct Job {
+    /// Directory of package inputs or a single XAML file rooted at its parent.
     pub xaml_dir: PathBuf,
     pub out_dir: PathBuf,
     pub profile: PlatformProfile,

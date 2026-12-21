@@ -112,3 +112,86 @@ pub fn append(collection: &Strong<DependencyObject>, item: Value) {
         unreachable!("unsupported collection")
     }
 }
+
+pub mod resources {
+    use super::*;
+    use uno_base::Weak;
+    use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+
+    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
+        use uno_styling::ResourceDictionary;
+        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
+        let uri = if source.starts_with('/') {
+            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
+        } else {
+            base.combine(source).expect("dictionary URI").to_string()
+        };
+        ResourceDictionary::set_source(dict, &uri).expect("package URI");
+        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+    }
+
+    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
+        super::set(obj, prop, value);
+    }
+
+    pub fn lookup(obj: &DependencyObject, key: &str, scope: &ResourceScope) -> Option<Value> {
+        let theme = match uno_props::effective_theme(obj) {
+            uno_props::Theme::None => framework_theming::effective_base_theme(),
+            theme => theme,
+        };
+        uno_styling::lookup_with_scope(obj, Some(scope), &ResourceKey::string(key), theme, framework_theming::high_contrast())
+    }
+
+    pub fn nested(dict: &Strong<DependencyObject>, outer: &ResourceScope) -> ResourceScope {
+        ResourceScope::from_dictionaries(std::iter::once(dict.clone()).chain(outer.dictionaries().iter().cloned()).collect())
+    }
+
+    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
+        use uno_styling::ResourceDictionary;
+        let key = ResourceKey::string(name);
+        let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
+        framework_theming::system_resource(name)
+            .or_else(|| scope.dictionaries().iter().skip(usize::from(&key == ctx.key())).find_map(lookup))
+            .or_else(|| uno_styling::application_resources().as_ref().and_then(lookup))
+            .or_else(|| framework_theming::built_in_system_resource(name, ctx.theme(), ctx.high_contrast()))
+            .unwrap_or(Value::Null)
+    }
+
+    type Create = fn(&LazyContext, &ResourceScope) -> Value;
+
+    struct Entry {
+        outer: Vec<Weak<DependencyObject>>,
+        create: Create,
+        owner: Option<std::rc::Rc<dyn std::any::Any>>,
+        active: std::cell::Cell<bool>,
+    }
+
+    pub fn entry(scope: &ResourceScope, create: Create) -> std::rc::Rc<dyn std::any::Any> {
+        entry_with_owner(scope, create, None)
+    }
+
+    pub fn owner(ctx: &LazyContext) -> std::rc::Rc<dyn std::any::Any> {
+        ctx.ctx().and_then(|c| c.downcast_ref::<Entry>()).and_then(|e| e.owner.clone()).expect("entry owner")
+    }
+
+    pub fn entry_with_owner(scope: &ResourceScope, create: Create, owner: Option<std::rc::Rc<dyn std::any::Any>>) -> std::rc::Rc<dyn std::any::Any> {
+        std::rc::Rc::new(Entry {
+            owner,
+            outer: scope.dictionaries().iter().map(Strong::downgrade).collect(),
+            create,
+            active: std::cell::Cell::new(false),
+        })
+    }
+
+    pub fn build(ctx: &LazyContext) -> Value {
+        let entry = ctx.ctx().and_then(|c| c.downcast_ref::<Entry>()).expect("compiled entry");
+        if entry.active.replace(true) {
+            return Value::Null;
+        }
+        let scope = ResourceScope::from_dictionaries(std::iter::once(ctx.dictionary().clone())
+            .chain(entry.outer.iter().filter_map(Weak::upgrade)).collect());
+        let value = (entry.create)(ctx, &scope);
+        entry.active.set(false);
+        value
+    }
+}

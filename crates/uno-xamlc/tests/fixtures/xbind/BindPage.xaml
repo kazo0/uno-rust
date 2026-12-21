@@ -1,5 +1,23 @@
 <Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       x:Class="fixtures.BindPage">
-    <TextBlock x:Name="Headline" Text="{x:Bind Title}" />
+    <StackPanel x:Name="Panel">
+        <StackPanel.Resources>
+            <x:String x:Key="With,comma">Keyed title</x:String>
+        </StackPanel.Resources>
+        <TextBlock x:Name="Headline" Text="{x:Bind Title}" />
+        <TextBlock x:Name="Copy" Text="{x:Bind Path=Box.Text, Mode=OneTime}" />
+        <TextBox x:Name="Box" Text="Later" Grid.Row="3" />
+        <TextBlock x:Name="Nested" Text="{x:Bind Model.Name}" />
+        <TextBlock x:Name="Indexed" Text="{x:Bind Items[2].Name}" />
+        <TextBlock x:Name="Formatted" Text="{x:Bind Format(Title, ' ^'ok^', ', 2.5)}" />
+        <Button x:Name="Action" Content="Run" />
+        <Button x:Name="Mirror" Content="{x:Bind ((Button)Action).Content}" Grid.Row="{x:Bind Box.(Grid.Row)}" />
+        <TextBlock Text="{x:Bind Title}" />
+        <TextBlock x:Name="Converted" Text="{x:Bind Count, Converter={StaticResource FormatNumber}, ConverterParameter=items, ConverterLanguage=en}" />
+        <TextBlock x:Name="FromChild" Text="{x:Bind ((TextBox)Panel.Children[2]).Text}" />
+        <TextBlock x:Name="FromCall" Text="{x:Bind Format(Box.Text, Title, 3)}" />
+        <Button x:Name="Lookup" Content="{x:Bind Panel.Resources['With,comma']}" />
+        <TextBlock x:Name="Literal" Text="{x:Bind Format(Title, '&quot;); println!(&quot;quoted&quot;); //', -3)}" />
+    </StackPanel>
 </Page>

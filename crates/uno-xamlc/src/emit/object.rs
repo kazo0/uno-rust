@@ -102,7 +102,7 @@ pub struct Graph<'a> {
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
     pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind)>,
-    pub(super) bindings: Vec<crate::bind::Assignment>,
+    pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
     pub(super) connect: String,
     pub(super) needs_handlers: bool,
@@ -419,6 +419,12 @@ impl<'a> Graph<'a> {
                                 } else {
                                     // An unnamed target only needs to survive until the post-build assignment.
                                     let slot = format!("__target_{}", self.bindings.len());
+                                    if !self.names.insert(slot.clone()) {
+                                        return Err(schema.error(
+                                            *pos,
+                                            format!("duplicate binding field '{slot}'"),
+                                        ));
+                                    }
                                     self.fields.push_str(&format!(
                                         "    {slot}: Option<Weak<DependencyObject>>,\n"
                                     ));

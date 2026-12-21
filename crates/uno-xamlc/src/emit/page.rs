@@ -105,7 +105,14 @@ pub(super) fn emit(
             }
             graph.populate(root, schema, "page")?;
             accessors = crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
-            assignments = crate::bind::emit(source, schema, methods, class, &graph.bindings)?;
+            assignments = crate::bind::emit(
+                source,
+                schema,
+                methods,
+                class,
+                &graph,
+                root.ty.expect("visual root"),
+            )?;
         }
     }
     let Graph {

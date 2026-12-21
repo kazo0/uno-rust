@@ -21,6 +21,7 @@ pub type Fields = BTreeMap<String, Field>;
 pub struct CodeBehind {
     pub methods: BTreeMap<String, Method>,
     pub structs: BTreeMap<String, Fields>,
+    pub private_fields: BTreeMap<String, SourcePos>,
 }
 
 pub fn read(dir: Option<&Path>, file: &str, class: &str) -> Result<CodeBehind, CompileError> {
@@ -178,6 +179,11 @@ fn scan(file: &str, source: &str, class: &str) -> Result<CodeBehind, CompileErro
                 let public = at(i) == "pub" && at(i + 1) != "(";
                 if public {
                     i += 1;
+                }
+                if !public && i < end {
+                    code.private_fields
+                        .entry(name.into())
+                        .or_insert(tokens[i].pos);
                 }
                 let field = at(i);
                 let start = i;

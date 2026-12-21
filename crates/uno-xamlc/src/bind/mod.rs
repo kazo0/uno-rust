@@ -190,10 +190,11 @@ pub(crate) fn emit(
     schema: &SchemaContext,
     code: &CodeBehind,
     class: &str,
-    bindings: &[Assignment],
+    graph: &crate::emit::object::Graph<'_>,
+    root: uno_meta::metadata_api::TypeIndex,
 ) -> Result<String, CompileError> {
     let mut output = String::new();
-    for item in bindings {
+    for item in &graph.bindings {
         let error = |e: BindPathError| {
             schema.error(
                 position(source, item.pos, &item.text, e.offset),
@@ -201,23 +202,69 @@ pub(crate) fn emit(
             )
         };
         let binding = parse_binding(&item.text).map_err(&error)?;
-        let scope = validate::Scope { code, class };
-        let value = scope.resolve(&binding, item.prop).map_err(error)?;
+        let scope = validate::Scope {
+            code,
+            class,
+            graph,
+            schema,
+            root,
+        };
+        let mut value = scope.resolve(&binding, item.prop).map_err(error)?;
         if binding.mode != Mode::OneTime
             || binding.bind_back.is_some()
-            || !binding.options.is_empty()
+            || binding.options.keys().any(|k| {
+                !matches!(
+                    k.as_str(),
+                    "Converter" | "ConverterLanguage" | "ConverterParameter"
+                )
+            })
         {
             return Err(schema.error(
                 item.pos,
-                "expected a OneTime x:Bind without tracking or conversion options",
+                "expected a OneTime x:Bind without tracking or fallback options",
             ));
         }
         let prop =
             property(item.prop).ok_or_else(|| schema.error(item.pos, "unknown binding target"))?;
         let target = &item.target;
-        output.push_str(&format!(
-            "    {target}.set_value({prop}, {value}).expect(\"compiled x:Bind\");\n"
-        ));
+        if let Some(converter) = binding.options.get("Converter") {
+            use uno_xaml::markup_extensions::{parse_markup_extension, resource_key};
+            let ext = parse_markup_extension(converter, item.pos)
+                .map_err(|e| schema.error(item.pos, e.message))?
+                .filter(|e| e.name == "StaticResource")
+                .ok_or_else(|| schema.error(item.pos, "expected a StaticResource converter"))?;
+            let key = resource_key(&ext).map_err(|e| schema.error(item.pos, e.to_string()))?;
+            let parameter = binding.options.get("ConverterParameter").map_or_else(
+                || "uno_props::Value::Null".into(),
+                |p| format!("uno_props::Value::Str({p:?}.into())"),
+            );
+            let language = binding
+                .options
+                .get("ConverterLanguage")
+                .map_or("", String::as_str);
+            let ty = uno_meta::metadata_api::property_info(item.prop)
+                .expect("validated target")
+                .value_type();
+            let receiver = if target == "page" {
+                "page".into()
+            } else {
+                format!("&{target}")
+            };
+            value = format!(
+                r#"{{
+            let Some(uno_props::Value::Object(resource)) = helpers::resources::lookup({receiver}, {key:?}, &uno_styling::ResourceScope::empty()) else {{ break 'binding }};
+            let Some(converter) = uno_binding::ValueConverterObject::converter(&resource) else {{ break 'binding }};
+            let Ok(Some(converted)) = converter.convert(&{value}, TypeIndex({ty}), &{parameter}, {language:?}) else {{ break 'binding }};
+            converted
+        }}"#
+            );
+        }
+        let set = format!("{target}.set_value({prop}, {value}).expect(\"compiled x:Bind\");");
+        if value.contains("break 'binding") {
+            output.push_str(&format!("    'binding: {{\n        {set}\n    }}\n"));
+        } else {
+            output.push_str(&format!("    {set}\n"));
+        }
     }
     Ok(output)
 }

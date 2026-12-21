@@ -1,0 +1,9 @@
+[
+  {
+    "name": "fixtures.Owner",
+    "base": "Microsoft.UI.Xaml.Controls.UserControl",
+    "properties": [
+      { "name": "Prop", "type": "String", "attached": true }
+    ]
+  }
+]
