@@ -135,23 +135,23 @@ impl OneWayPage {
 
     fn __refresh_0(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_0() else { return };
         let link = &self.__binding_0;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
         });
     }
 
     fn __write_1(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_1() else { return };
         self.__binding_1.write(|| {
-            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
             component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
         });
     }
@@ -163,23 +163,23 @@ impl OneWayPage {
 
     fn __refresh_1(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_1() else { return };
         let link = &self.__binding_1;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
         });
     }
 
     fn __write_2(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_2() else { return };
         self.__binding_2.write(|| {
-            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
             component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
         });
     }
@@ -191,23 +191,23 @@ impl OneWayPage {
 
     fn __refresh_2(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_2() else { return };
         let link = &self.__binding_2;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
         });
     }
 
     fn __write_3(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_3() else { return };
         self.__binding_3.write(|| {
-            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
             component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
         });
     }
@@ -219,23 +219,23 @@ impl OneWayPage {
 
     fn __refresh_3(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_3() else { return };
         let link = &self.__binding_3;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
         });
     }
 
     fn __write_4(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_4() else { return };
         self.__binding_4.write(|| {
-            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
             component.save(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
         });
     }
@@ -247,12 +247,12 @@ impl OneWayPage {
 
     fn __refresh_4(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_4() else { return };
         let link = &self.__binding_4;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.decorate(component.get_title()).into())));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.decorate(component.get_title()).into())));
             target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
         });
     }
@@ -264,19 +264,19 @@ impl OneWayPage {
 
     fn __refresh_5(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_5() else { return };
         let link = &self.__binding_5;
         link.refresh(|| {
-            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(link.read(&component.editor.clone(), PropertyIndex(2639))));
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(link.read(&component.editor.clone(), PropertyIndex(2639))));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
         });
     }
 
     fn __write_6(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_6() else { return };
         self.__binding_6.write(|| {
@@ -292,7 +292,7 @@ impl OneWayPage {
 
     fn __refresh_6(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_6() else { return };
         let link = &self.__binding_6;
@@ -309,7 +309,7 @@ impl OneWayPage {
 
     fn __refresh_7(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_7() else { return };
         let link = &self.__binding_7;
@@ -326,7 +326,7 @@ impl OneWayPage {
 
     fn __refresh_8(&self) {
         let component = self;
-        let Some(page) = self.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
         let Some(ref target) = self.__target_8() else { return };
         let link = &self.__binding_8;
@@ -414,12 +414,11 @@ impl uno_binding::BindableObject for OneWayPage {
 
     fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {
         match name {
-            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); },
-            "current" | "Current" => { self.set_current(match value { uno_props::Value::Object(v) => Some(v), uno_props::Value::Null => None, _ => return Err(uno_binding::SourceError::InvalidValue) }); },
-            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); },
-            _ => return Err(uno_binding::SourceError::Unsupported),
+            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            "current" | "Current" => { self.set_current(match value { uno_props::Value::Object(v) => Some(v), uno_props::Value::Null => None, _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            _ => Err(uno_binding::SourceError::Unsupported),
         }
-        Ok(())
     }
 
     fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {

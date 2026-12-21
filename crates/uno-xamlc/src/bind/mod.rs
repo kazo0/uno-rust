@@ -142,11 +142,13 @@ pub(crate) struct Assignment {
     pub target: String,
     pub prop: PropertyIndex,
     pub weak: bool,
+    pub target_type: uno_meta::metadata_api::TypeIndex,
+    pub load_names: Vec<String>,
 }
 
 // The IR position is the attribute QName. XML normalizes whitespace and expands
 // references, so advance in the source spelling on the diagnostic path only.
-fn position(source: &str, mut pos: SourcePos, text: &str, offset: usize) -> SourcePos {
+pub(crate) fn position(source: &str, mut pos: SourcePos, text: &str, offset: usize) -> SourcePos {
     let line = source
         .split_inclusive('\n')
         .take((pos.line - 1) as usize)
@@ -243,11 +245,37 @@ pub(crate) fn emit(
                 }));
             }
         };
+        if trigger == Some("LostFocus")
+            && !uno_meta::metadata_api::is_assignable_from(
+                uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_UIELEMENT),
+                item.target_type,
+            )
+        {
+            return Err(error(BindPathError {
+                kind: "UpdateSourceTrigger requires a LostFocus event",
+                offset: binding.option_offsets["UpdateSourceTrigger"],
+            }));
+        }
         let transfer = transfer(&binding, &item, schema, source)?;
         let value = optional(&resolved.value);
-        let assign = format!(
+        let mut assign = format!(
             "let value = {transfer}.forward(target, {prop}, {value});\n            target.set_value({prop}, value).expect(\"compiled x:Bind\");"
         );
+        if let Some(name) = item.load_names.first() {
+            // A real element may outlive removal. Clear the entire old namescope
+            // contribution before registering the placeholder for the next cycle.
+            let names = &item.load_names;
+            assign.push_str(&format!(
+                r#"
+            if !uno_element::element_stub::ElementStub::load(target) {{
+                uno_element::element_stub::ElementStub::dematerialize(target);
+                if !uno_element::element_stub::ElementStub::is_materialized(target) {{
+                    for name in {names:?} {{ uno_props::namescope::unregister_name(&page, name); }}
+                    helpers::register_name(&page, {name:?}, target);
+                }}
+            }}"#
+            ));
+        }
         let target = &item.target;
         if !tracked {
             let target = if item.weak {
@@ -296,7 +324,7 @@ pub(crate) fn emit(
                 r#"
     fn __write_{id}(&self) {{
         let component = self;
-        let Some(page) = self.page.upgrade() else {{ return }};
+        let Some(page) = component.page.upgrade() else {{ return }};
         let _ = &page;
         let Some(ref target) = self.__target_{id}() else {{ return }};
         self.{link}.write(|| {{
@@ -338,7 +366,7 @@ pub(crate) fn emit(
 
     fn __refresh_{id}(&self) {{
         let component = self;
-        let Some(page) = self.page.upgrade() else {{ return }};
+        let Some(page) = component.page.upgrade() else {{ return }};
         let _ = &page;
         let Some(ref target) = self.__target_{id}() else {{ return }};
         let link = &self.{link};
@@ -375,6 +403,9 @@ fn transfer(
 ) -> Result<String, CompileError> {
     use uno_xaml::markup_extensions::{parse_markup_extension, resource_key};
     let options = &binding.options;
+    if options.keys().all(|key| key == "UpdateSourceTrigger") {
+        return Ok("helpers::Transfer::PLAIN".into());
+    }
     let pos = |key: &str| position(source, item.pos, &item.text, binding.option_offsets[key]);
     let converter = if let Some(converter) = options.get("Converter") {
         let ext = parse_markup_extension(converter, pos("Converter"))
@@ -432,6 +463,10 @@ pub struct Transfer {
 }
 
 impl Transfer {
+    pub const PLAIN: Self = Self {
+        converter: None, parameter: Value::Null, language: "", fallback: None, null: None,
+    };
+
     fn convert(&self, value: Value, ty: u32, back: bool) -> Option<Value> {
         let Some(resource) = &self.converter else { return Some(value) };
         let converter = resource.as_ref()?;

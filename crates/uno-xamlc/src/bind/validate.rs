@@ -125,8 +125,8 @@ impl Expr {
     }
 }
 
-// Failed downcasts, null intermediates and missing indexes leave the target at
-// its default. Evaluation never borrows the code-behind across an app call.
+// Failed downcasts, null intermediates and missing indexes select the fallback.
+// Evaluation never borrows the code-behind across an app call.
 const MISS: &str = "break 'binding None";
 
 pub(super) struct Resolved {

@@ -5,9 +5,9 @@ pub struct OneWayPageCode {
     pub current: Option<Strong<DependencyObject>>,
 }
 
+use crate::OneWayPage;
 use uno_base::Strong;
 use uno_props::DependencyObject;
-use crate::OneWayPage;
 
 impl OneWayPage {
     pub fn decorate(&self, title: String) -> String {

@@ -101,12 +101,14 @@ pub struct Graph<'a> {
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
-    pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind)>,
+    pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
     pub(crate) connect: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
+    // Only names registered against the outer page by a deferred builder.
+    pub(super) replay_names: Vec<String>,
     // A plain inline UserControl is a runtime namescope boundary even though
     // its named content belongs to the enclosing compiled component.
     inline_scope: Option<String>,
@@ -277,6 +279,9 @@ impl<'a> Graph<'a> {
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
+                if self.replay && self.context == Context::Entry {
+                    self.replay_names.push(name.into());
+                }
                 self.recipe_name(name, var);
             }
         } else if let Some(name) = explicit.or(plain) {
@@ -417,7 +422,7 @@ impl<'a> Graph<'a> {
                                         ident::snake(name).expect("validated name")
                                     )
                                 } else {
-                                    // An unnamed target only needs to survive until the post-build assignment.
+                                    // Reacquire unnamed targets on each update without retaining removed children.
                                     let slot = format!("__target_{}", self.bindings.len());
                                     if !self.names.insert(slot.clone()) {
                                         return Err(schema.error(
@@ -435,6 +440,8 @@ impl<'a> Graph<'a> {
                                 self.bindings.push(crate::bind::Assignment {
                                     text: text.clone(),
                                     pos: *pos,
+                                    target_type: ty,
+                                    load_names: Vec::new(),
                                     weak: var != "page" && explicit.is_none(),
                                     target,
                                     prop,

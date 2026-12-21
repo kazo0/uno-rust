@@ -100,7 +100,7 @@ pub(super) fn emit(
     match &body {
         Body::Loader(code) => graph.body.push_str(code),
         Body::Compiled(source, methods) => {
-            graph.component = Some((class, methods));
+            graph.component = Some((class, methods, source));
             if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
                 graph.stamp(root, "page");
             }

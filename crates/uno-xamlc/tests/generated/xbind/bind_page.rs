@@ -162,11 +162,10 @@ impl uno_binding::BindableObject for BindPage {
 
     fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {
         match name {
-            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); },
-            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); },
-            _ => return Err(uno_binding::SourceError::Unsupported),
+            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); Ok(()) },
+            _ => Err(uno_binding::SourceError::Unsupported),
         }
-        Ok(())
     }
 
     fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {
@@ -202,42 +201,42 @@ fn init(page: &Strong<DependencyObject>) {
     component.initialize_component();
     {
         let target = &component.headline;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.copy;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(component.box_.clone().get_value(PropertyIndex(2639))));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(component.box_.clone().get_value(PropertyIndex(2639))));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.nested;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_model().name.into())));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_model().name.into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.indexed;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str({ let Some(item) = component.get_items().into_iter().nth(2) else { break 'binding None }; item }.name.into())) });
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str({ let Some(item) = component.get_items().into_iter().nth(2) else { break 'binding None }; item }.name.into())) });
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.formatted;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), " 'ok', ", 2.5).into())));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), " 'ok', ", 2.5).into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.mirror;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(10), 'binding: { Some({ let obj = component.action.clone(); if !uno_meta::metadata_api::is_assignable_from(TypeIndex(3), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(10))) });
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let obj = component.action.clone(); if !uno_meta::metadata_api::is_assignable_from(TypeIndex(3), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(10))) });
             target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
     }
     {
         let target = &component.mirror;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(47), Some(component.box_.clone().get_value(PropertyIndex(47))));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(47), Some(component.box_.clone().get_value(PropertyIndex(47))));
             target.set_value(PropertyIndex(47), value).expect("compiled x:Bind");
     }
     {
         let target = &component.__target_7.as_ref().and_then(Weak::upgrade).expect("compiled target");
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
@@ -247,22 +246,22 @@ fn init(page: &Strong<DependencyObject>) {
     }
     {
         let target = &component.from_child;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), 'binding: { Some({ let obj = { let value = { let collection = { let value = component.panel.clone().get_value(PropertyIndex(76)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Ok(item) = uno_element::UIElementCollection::get_at(&collection, 2) else { break 'binding None }; item }; let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(2639))) });
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some({ let obj = { let value = { let collection = { let value = component.panel.clone().get_value(PropertyIndex(76)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Ok(item) = uno_element::UIElementCollection::get_at(&collection, 2) else { break 'binding None }; item }; let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(2639))) });
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.from_call;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str(component.format({ let value = component.box_.clone().get_value(PropertyIndex(2639)); let uno_props::Value::Str(v) = value else { break 'binding None }; v }.to_string(), &component.get_title(), 3.0).into())) });
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str(component.format({ let value = component.box_.clone().get_value(PropertyIndex(2639)); let uno_props::Value::Str(v) = value else { break 'binding None }; v }.to_string(), &component.get_title(), 3.0).into())) });
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     {
         let target = &component.lookup;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(10), 'binding: { Some({ let dictionary = { let value = component.panel.clone().get_value(PropertyIndex(3130)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Some(item) = uno_styling::ResourceDictionary::lookup_own(&dictionary, &uno_styling::ResourceKey::string("With,comma")) else { break 'binding None }; item }) });
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let dictionary = { let value = component.panel.clone().get_value(PropertyIndex(3130)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Some(item) = uno_styling::ResourceDictionary::lookup_own(&dictionary, &uno_styling::ResourceKey::string("With,comma")) else { break 'binding None }; item }) });
             target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
     }
     {
         let target = &component.literal;
-        let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "\"); println!(\"quoted\"); //", -3.0).into())));
+        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "\"); println!(\"quoted\"); //", -3.0).into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
     }
     uno_element::Page::set_component(page, std::rc::Rc::new(component));

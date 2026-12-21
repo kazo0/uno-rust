@@ -515,3 +515,188 @@ fn invalid_tracking_options_name_the_offending_argument() {
     )
     .unwrap();
 }
+
+#[path = "fixtures/xbind/ActionControl.xaml.rs"]
+mod actions;
+pub use actions::{ActionControlCode, CommandModel};
+use generated::action_control::ActionControl;
+use uno_props::{EventIndex, RoutedEventArgs};
+
+fn control() -> (Strong<DependencyObject>, Rc<ActionControl>) {
+    generated::register_all();
+    let root = uno_element::activate_type(generated::action_control::register()).unwrap();
+    let owner = Page::component(&root)
+        .unwrap()
+        .downcast::<ActionControl>()
+        .unwrap();
+    (root, owner)
+}
+
+fn click(button: &DependencyObject) -> bool {
+    let mut args = RoutedEventArgs::new();
+    uno_props::events::raise_direct_event(
+        button,
+        EventIndex(uno_meta::tables::EVENT_BUTTONBASE_CLICK),
+        &mut args,
+    );
+    args.handled()
+}
+
+#[test]
+fn function_tracks_all_argument_roots_only_in_one_way() {
+    let (_root, owner) = control();
+    assert_eq!(text(&owner.once), "x2.5");
+    assert_eq!(text(&owner.output), "x2.5");
+    owner.code.borrow_mut().title = "new".into();
+    owner.notify_title_changed();
+    assert_eq!(text(&owner.once), "x2.5");
+    assert_eq!(text(&owner.output), "newx2.5");
+    assert_eq!(text(&owner.combined), "new1");
+    owner.set_model(CommandModel {
+        name: "model".into(),
+    });
+    assert_eq!(text(&owner.combined), "newmodel1");
+}
+
+#[test]
+fn event_uses_current_model_and_releases_owner() {
+    let (root, owner) = control();
+    click(&owner.run);
+    assert_eq!(owner.get_title(), "clicked");
+    owner.set_model(CommandModel {
+        name: "saved".into(),
+    });
+    let button = owner.save_button.clone();
+    assert!(click(&button));
+    assert_eq!(
+        uno_element::ContentControl::content(&button),
+        Value::Str("saved".into())
+    );
+    let weak = Rc::downgrade(&owner);
+    drop(root);
+    drop(owner);
+    assert!(weak.upgrade().is_none());
+    assert!(!click(&button));
+    drop(button);
+    assert_eq!(generated::helpers::events::live_slots(), 0);
+}
+
+#[test]
+fn bound_load_replaces_the_same_slot_and_releases_old_names_and_handlers() {
+    use uno_element::{Panel, UIElementCollection, element_stub::ElementStub};
+    use uno_props::namescope::find_name;
+    let (root, owner) = control();
+    let children = Panel::children(&owner.host).unwrap();
+    let child = || {
+        let Value::Object(obj) = UIElementCollection::get_at(&children, 5).unwrap() else {
+            panic!("child")
+        };
+        obj
+    };
+    let stub = child();
+    assert!(ElementStub::is_element_stub(&stub));
+    let baseline = generated::helpers::events::live_slots();
+    for _ in 0..3 {
+        owner.set_is_loaded(true);
+        let real = child();
+        assert!(ElementStub::content(&stub).unwrap().ptr_eq(&real));
+        assert!(find_name(&root, "Conditional").unwrap().ptr_eq(&real));
+        let nested = find_name(&root, "Nested").unwrap();
+        owner.set_title("".into());
+        click(&nested);
+        assert_eq!(owner.get_title(), "clicked");
+        assert_eq!(generated::helpers::events::live_slots(), baseline + 1);
+        owner.set_is_loaded(false);
+        assert!(child().ptr_eq(&stub));
+        assert!(!ElementStub::is_materialized(&stub));
+        assert!(find_name(&root, "Nested").is_none());
+        assert!(find_name(&root, "Conditional").unwrap().ptr_eq(&stub));
+        let weak = real.downgrade();
+        drop(real);
+        drop(nested);
+        assert!(weak.upgrade().is_none());
+        assert_eq!(generated::helpers::events::live_slots(), baseline);
+    }
+    drop(owner);
+    drop(root);
+    drop(children);
+    drop(stub);
+    assert_eq!(generated::helpers::events::live_slots(), 0);
+}
+
+#[test]
+fn event_and_load_diagnostics_point_to_offending_steps() {
+    let source = include_str!("fixtures/xbind/ActionControl.xaml");
+    for (original, replacement, bad, why) in [
+        ("Model.Save", "Model.Absent", "Absent", "missing handler"),
+        ("OnClick", "Format", "Format", "wrong signature"),
+        ("OnClick", "NoModel.Save", "NoModel", "invalid receiver"),
+        (
+            "IsLoaded",
+            "Title",
+            "Title, Mode=OneWay}\"",
+            "target type mismatch",
+        ),
+    ] {
+        let text = source.replace(original, replacement);
+        let start = source.find(original).unwrap();
+        let offset = start + text[start..].find(bad).unwrap();
+        let line = text[..offset].matches('\n').count() + 1;
+        let col = text[..offset].rsplit('\n').next().unwrap().len() + 1;
+        let msg = compile(&job(), &[("ActionControl.xaml".into(), text)].into())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            msg.starts_with(&format!("ActionControl.xaml:{line}:{col}:")) && msg.contains(why),
+            "{msg}"
+        );
+    }
+}
+
+#[test]
+fn element_write_back_and_nested_field_replacement() {
+    let (_root, owner) = control();
+    owner.set_model(CommandModel { name: "one".into() });
+    assert_eq!(TextBox::text(&owner.other), "one");
+    assert!(!owner.update_source(&owner.run, PropertyIndex(PROP_TEXTBOX_TEXT)));
+    TextBox::set_text(&owner.other, "two").unwrap();
+    assert_eq!(TextBox::text(&owner.rename), "two");
+    assert_eq!(owner.get_model().name, "one");
+    uno_props::events::raise_direct_event(
+        &owner.rename,
+        EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
+        &mut RoutedEventArgs::new(),
+    );
+    assert_eq!(owner.get_model().name, "two");
+    assert_eq!(text(&owner.combined), "two1");
+}
+
+#[test]
+fn source_change_during_target_callback_reapplies_latest_value() {
+    use generated::helpers::events;
+    extern "C" fn redirect(
+        ctx: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        if let Some(owner) = events::owner::<OneWayPage>(ctx as usize)
+            && owner.get_title() == "before"
+        {
+            owner.set_title("after".into());
+        }
+    }
+    let (_root, owner) = live_page();
+    let ctx = events::insert(Rc::downgrade(&owner) as std::rc::Weak<dyn std::any::Any>);
+    let prop = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let token = owner
+        .editor
+        .register_property_changed_callback(prop, redirect, ctx);
+    owner.set_title("before".into());
+    owner
+        .editor
+        .unregister_property_changed_callback(prop, token);
+    events::release(ctx);
+    assert_eq!(owner.get_title(), "after");
+    assert_eq!(TextBox::text(&owner.editor), "after");
+    assert_eq!(text(&owner.copy), "after");
+}

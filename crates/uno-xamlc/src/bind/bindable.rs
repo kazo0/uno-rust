@@ -62,7 +62,7 @@ pub(crate) fn emit(
                 "self",
                 "return Err(uno_binding::SourceError::InvalidValue)",
             );
-            set.push_str(&format!("            {pattern} => {{ {write} }},\n"));
+            set.push_str(&format!("            {pattern} => {{ {write} Ok(()) }},\n"));
         }
         methods.push_str(&format!(
             r#"
@@ -124,6 +124,7 @@ pub(crate) fn emit(
         if let Some(field) = Self::__field(name) {{ self.__changes.remove(field, token); }}
     }}
 "#));
+    let value = if set.is_empty() { "_value" } else { "value" };
     let implementation = format!(
         r#"
 impl uno_binding::BindableObject for {class} {{
@@ -133,11 +134,10 @@ impl uno_binding::BindableObject for {class} {{
         }})
     }}
 
-    fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {{
+    fn set(&self, name: &str, {value}: uno_props::Value) -> Result<(), uno_binding::SourceError> {{
         match name {{
-{set}            _ => return Err(uno_binding::SourceError::Unsupported),
+{set}            _ => Err(uno_binding::SourceError::Unsupported),
         }}
-        Ok(())
     }}
 
     fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {{
@@ -202,7 +202,6 @@ pub(super) fn unbox(ty: &str, miss: &str) -> String {
     let (_, variant) = super::validate::native(ty).expect("checked source type");
     let arg = match ty {
         "String" => "v.to_string()",
-        "&str" => "&v",
         _ => "v",
     };
     if ty == "&str" {
@@ -314,6 +313,7 @@ pub struct Link {
     target: OnceCell<Watch>,
     focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
     refreshing: Cell<bool>,
+    pending: Cell<bool>,
     writing: Cell<bool>,
 }
 
@@ -349,11 +349,20 @@ impl Link {
         }
     }
 
-    pub fn refresh(&self, apply: impl FnOnce()) {
-        if self.refreshing.replace(true) { return; }
+    pub fn refresh(&self, apply: impl Fn()) {
+        if self.refreshing.replace(true) {
+            // An app callback invalidated the source during a target write.
+            // Finish that write before reading the latest value.
+            self.pending.set(true);
+            return;
+        }
         let _reset = Reset(&self.refreshing);
-        self.sources.borrow_mut().clear();
-        apply();
+        loop {
+            self.pending.set(false);
+            self.sources.borrow_mut().clear();
+            apply();
+            if !self.pending.get() { break; }
+        }
     }
 
     pub fn write(&self, apply: impl FnOnce()) {
