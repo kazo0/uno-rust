@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Quick task 261220-s6a resolved WR-05 at c9546c62. The workspace passed 4657 tests with one ignored doctest. All 178 compiled Fluent tests, 84 unchanged image comparisons and tracker checks through Phase 9 passed. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69 and s6r are underway. Run 08-64 after 08-63.
-last_updated: "2026-12-21T01:39:59.0699783Z"
+stopped_at: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
+last_updated: "2026-12-21T01:42:23.9012521Z"
 last_activity: 2026-12-20
-last_activity_desc: Quick task 261220-s6a resolved WR-05 at c9546c62. The workspace passed 4657 tests with one ignored doctest. All 178 compiled Fluent tests, 84 unchanged image comparisons and tracker checks through Phase 9 passed. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69 and s6r are underway. Run 08-64 after 08-63.
-state_head: c9546c62e515d3f04cf08ebdf171452e3d2b95f8
+last_activity_desc: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
+state_head: 2cf7579b486704717b3b62f5d0c52c7700d9e499
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 257
-  completed_plans: 243
-  percent: 95
+  completed_plans: 246
+  percent: 96
 ---
 
 # Project State
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 61 of 64 summaries. Phase 9 has 13 of 16.
+Plan: Phase 8 has 63 of 64 summaries. Phase 9 has 14 of 16.
 Status: Closing Phase 8 verification gaps and executing Phase 9 plans
-Last activity: 2026-12-20 — Quick task 261220-s6a resolved WR-05 at c9546c62. The workspace passed 4657 tests with one ignored doctest. All 178 compiled Fluent tests, 84 unchanged image comparisons and tracker checks through Phase 9 passed. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69 and s6r are underway. Run 08-64 after 08-63.
+Last activity: 2026-12-20 — Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
 
-Progress: 243/257 active plans (95%). Seven of ten phases verified.
+Progress: 246/257 active plans (96%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 243
+- Total plans completed: 246
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -166,6 +166,9 @@ None yet.
 | 261220-q5k | Regenerate four reviewed NavigationView references | 2026-12-20 | 007a59f2 | [261220-q5k](./quick/261220-q5k-regenerate-reviewed-navigationview-refer/) |
 | 261220-q7n | Require provenance for the 14 reviewed catalog references | 2026-12-20 | 6d206379 | [261220-q7n](./quick/261220-q7n-validate-isolated-renderer-provenance-fo/) |
 | 261220-s6a | Refresh TextBlock selection and gripper colors in High Contrast | 2026-12-20 | d406d1d2 | [261220-s6a](./quick/261220-s6a-resolve-selected-text-and-gripper-contra/) |
+| 261220-s5w | Preserve range invariants and bound tick and progress layout | 2026-12-20 | 291c3185 | [261220-s5w](./quick/261220-s5w-repair-range-reentry-tick-density-and-fi/) |
+| 261220-s69 | Dismiss nonsticky CommandBar overflow on the first outside press | 2026-12-20 | 4699eec1 | [261220-s69](./quick/261220-s69-dismiss-nonsticky-command-overflow-on-ou/) |
+| 261220-s6r | Redact editor diagnostics and reject NumberBox intermediate overflow | 2026-12-20 | 61f1023c | [261220-s6r](./quick/261220-s6r-redact-editor-diagnostics-and-reject-num/) |
 
 ## Deferred Items
 
@@ -177,6 +180,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:39:59.0699783Z
-Stopped at: Quick task 261220-s6a resolved WR-05 at c9546c62. The workspace passed 4657 tests with one ignored doctest. All 178 compiled Fluent tests, 84 unchanged image comparisons and tracker checks through Phase 9 passed. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69 and s6r are underway. Run 08-64 after 08-63.
+Last session: 2026-12-21T01:42:23.9012521Z
+Stopped at: Integrated 08-62, 08-63, 09-06 and the remaining Phase 8 review fixes at 2cf7579b. Workspace build and strict Clippy passed. Full workspace checks and an independent review follow-up are running. Plans 08-64 and 09-15 are underway.
 Resume file: .planning/ROADMAP.md
