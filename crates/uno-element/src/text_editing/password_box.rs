@@ -58,7 +58,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_CONTEXTREQUESTED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
-    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_RIGHTTAPPED, PROP_BORDER_BACKGROUND,
+    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_RIGHTTAPPED, PROP_CONTROL_FOREGROUND,
     PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT,
@@ -139,8 +139,6 @@ pub const DEFAULT_PASSWORD_CHAR: &str = "\u{25CF}";
 const CARET_BLINK_TICKS: i64 = 530 * 10_000;
 /// Default selection highlight when `SelectionHighlightColor` is unset.
 const DEFAULT_SELECTION_HIGHLIGHT: &str = "#FF0078D4";
-/// The caret colour.
-const DEFAULT_CARET_BRUSH: &str = "#FF000000";
 
 /// Per-PasswordBox state (the `TextBoxCore`/`TextBoxView` members Uno's PasswordBox uses).
 struct PasswordBoxData {
@@ -342,6 +340,12 @@ fn password_box_property_changed(object: &DependencyObject, change: &PropertyCha
     let Some(password_box) = Weak::from_ref(object).upgrade() else {
         return;
     };
+    if change.property.0 == PROP_CONTROL_FOREGROUND {
+        if let Some(caret) = data(&password_box, |data| data.caret.as_ref().and_then(Weak::upgrade)) {
+            super::refresh_caret_brush(&password_box, &caret);
+        }
+        return;
+    }
     if data(&password_box, |data| data.syncing) {
         return;
     }
@@ -632,6 +636,7 @@ fn sync_ui(password_box: &Strong<DependencyObject>) {
     if let Some(caret) = &snap.caret {
         let show = is_focused(password_box) && is_enabled(password_box) && snap.caret_visible;
         if show {
+            super::refresh_caret_brush(password_box, caret);
             let (x, y, height) = snap
                 .editor
                 .as_ref()
@@ -703,10 +708,7 @@ fn password_box_on_apply_template(password_box: &Strong<DependencyObject>) {
         let collection = TextBlock::text_highlighters(&editor);
         let _ = TextHighlighterCollection::append(&collection, &highlighter);
         let caret = Border::create();
-        let _ = caret.set_value(
-            PropertyIndex(PROP_BORDER_BACKGROUND),
-            Value::Object(SolidColorBrush::from_string(DEFAULT_CARET_BRUSH).expect("caret brush")),
-        );
+        super::refresh_caret_brush(password_box, &caret);
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(16.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT), Value::Enum(0));
