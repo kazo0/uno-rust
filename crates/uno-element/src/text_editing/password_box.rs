@@ -42,7 +42,7 @@
 //! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
 //! when `Header` or `HeaderTemplate` is set and collapses it otherwise.
 //!
-//! Not ported: pointer-driven caret placement and touch selection, the `Description` presenter
+//! Not ported: touch selection grippers, the `Description` presenter
 //! beyond its template bindings, `ContextMenuOpening` and the touch selection flyout.
 
 use std::cell::RefCell;
@@ -143,6 +143,7 @@ const DEFAULT_SELECTION_HIGHLIGHT: &str = "#FF0078D4";
 /// Per-PasswordBox state (the `TextBoxCore`/`TextBoxView` members Uno's PasswordBox uses).
 struct PasswordBoxData {
     model: TextEditModel,
+    drag: Option<super::PointerDrag>,
     pending_high: Option<u16>,
     is_pointer_over: bool,
     /// `_isButtonEnabled` (Uno PasswordBox.cs).
@@ -166,6 +167,7 @@ impl Default for PasswordBoxData {
     fn default() -> Self {
         PasswordBoxData {
             model: TextEditModel::new(),
+            drag: None,
             pending_high: None,
             is_pointer_over: false,
             is_button_enabled: true,
@@ -381,6 +383,7 @@ fn password_box_property_changed(object: &DependencyObject, change: &PropertyCha
                 && !matches!(change.new_value, Value::Enum(VISIBLE)))
                 || !is_enabled(&password_box)
             {
+                super::end_drag::<PasswordBox>(&password_box, None);
                 with_data(&password_box, |data| data.is_pointer_over = false);
             }
             sync_ui(&password_box);
@@ -432,12 +435,12 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_RIGHTTAPPED, on_right_tapped as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_CONTEXTREQUESTED, on_right_tapped as RoutedEventHandlerFn),
     ] {
         add_handler_record(&password_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
+    super::install_pointer_input::<PasswordBox>(&password_box);
     // The password input scope keeps the IME disabled while focused (T-05-33); the composition
     // callbacks are unreachable no-ops, as in Uno (`ITextBoxHost.RaiseTextComposition*`).
     register_client(
@@ -686,6 +689,7 @@ fn update_visual_state(password_box: &Strong<DependencyObject>) {
 }
 
 fn password_box_on_apply_template(password_box: &Strong<DependencyObject>) {
+    super::end_drag::<PasswordBox>(password_box, None);
     let previous = with_data(password_box, |data| {
         data.editor = None;
         data.caret = None;
@@ -847,11 +851,27 @@ extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _a
     }
 }
 
-extern "C" fn on_pointer_pressed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    if let Some(password_box) = Weak::from_ref(sender).upgrade()
-        && is_enabled(&password_box)
-    {
-        UIElement::focus(&password_box, FocusState::Pointer);
+impl super::PointerEditor for PasswordBox {
+    fn display(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        data(owner, |d| d.editor.as_ref().and_then(Weak::upgrade))
+    }
+
+    fn input<R: Default>(
+        owner: &DependencyObject,
+        f: impl FnOnce(&TextEditModel, &mut Option<super::PointerDrag>) -> R,
+    ) -> R {
+        with_data(owner, |d| f(&d.model, &mut d.drag)).unwrap_or_default()
+    }
+
+    fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool {
+        if PasswordBox::selection(owner) == (start, length) {
+            return true;
+        }
+        start_caret_blink(owner);
+        move_selection(owner, |model| {
+            model.set_selection(start, length);
+            true
+        })
     }
 }
 
@@ -959,7 +979,9 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
         }
         _ => false,
     };
-    if handled {
+    // A tap can already have placed the caret at the requested edge. Keep
+    // line navigation from scrolling an ancestor when the range is unchanged.
+    if handled || matches!(key, VK_HOME | VK_END) {
         args.set_handled(true);
     }
 }

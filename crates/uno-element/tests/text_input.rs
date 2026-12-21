@@ -4836,16 +4836,45 @@ mod editor_pointer {
         }
     }
 
+    fn password_field() -> Strong<DependencyObject> {
+        let field = PasswordBox::create();
+        let template = ControlTemplate::create_for_target(
+            TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(scroll_template),
+        );
+        Control::set_template(&field, Some(&template)).unwrap();
+        PasswordBox::set_password(&field, "A😀B").unwrap();
+        field
+    }
+
+    #[test]
+    fn pointer_at_line_edge_keeps_home_and_end_in_editor() {
+        for password in [false, true] {
+            let (root, field) = if password {
+                let field = password_field();
+                (tb_tree_with(&[&field]), field)
+            } else {
+                let (root, field, _) = load("A😀B", false);
+                (root, field)
+            };
+            tb_watch_key_handled(&field);
+            let start = caret(&field);
+            let end = (start.0 + f64::from(UIElement::render_size(&field).width) / 3.0, start.1);
+            for (step, point, key) in [(1, end, TB_VK_END), (3, start, TB_VK_HOME)] {
+                mouse(&root, InputKind::PointerDown, point, step);
+                mouse(&root, InputKind::PointerUp, point, step + 1);
+                let before = caret(&field);
+                tb_key(&root, key, 0);
+                assert_eq!(caret(&field), before);
+                assert!(tb_take_key_handled(), "line-edge key would scroll an ancestor");
+            }
+        }
+    }
+
     #[test]
     fn password_pointer_masked_and_revealed() {
         for revealed in [false, true] {
             for reverse in [false, true] {
-                let field = PasswordBox::create();
-                let template = ControlTemplate::create_for_target(
-                    TypeIndex(TYPE_PASSWORDBOX), TemplateFactory::new(scroll_template),
-                );
-                Control::set_template(&field, Some(&template)).unwrap();
-                PasswordBox::set_password(&field, "A😀B").unwrap();
+                let field = password_field();
                 let root = tb_tree_with(&[&field]);
                 root.pump();
                 root.layout().unwrap();

@@ -54,6 +54,8 @@ pub use password_box::PasswordBox;
 pub use text_box::TextBox;
 pub use text_command_bar_flyout::TextCommandBarFlyout;
 
+use std::ffi::c_void;
+
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
@@ -61,7 +63,6 @@ use uno_types::Color;
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
-use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use crate::{FocusState, PointerRoutedEventArgs, RoutedEventArgs, UIElement};
 
@@ -114,6 +115,7 @@ trait PointerEditor {
         f: impl FnOnce(&TextEditModel, &mut Option<PointerDrag>) -> R,
     ) -> R;
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool;
+    fn pointer_focused(_owner: &Strong<DependencyObject>) {}
 }
 
 fn install_pointer_input<E: PointerEditor>(owner: &Strong<DependencyObject>) {
@@ -147,11 +149,10 @@ fn can_select(owner: &DependencyObject) -> bool {
 extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(owner) = Weak::from_ref(sender).upgrade() else { return };
     let Some(sample) = args.payload::<PointerRoutedEventArgs>() else { return };
-    if !primary_press(sample) || E::input(sender, |_, drag| drag.is_some())
-        || !enabled(sender)
-    {
+    if !primary_press(sample) || !enabled(sender) || E::input(sender, |_, drag| drag.is_some()) {
         return;
     }
+    let gaining_focus = UIElement::focus_state(sender) == FocusState::Unfocused;
     UIElement::focus(&owner, FocusState::Pointer);
     // Resolve the live display after focus callbacks, which can replace the template.
     let pointer = sample.pointer();
@@ -161,6 +162,9 @@ extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &Depende
         && UIElement::capture_pointer(&owner, &pointer)
     {
         E::input(sender, |_, drag| *drag = Some(PointerDrag { pointer, anchor }));
+        if gaining_focus {
+            E::pointer_focused(&owner);
+        }
         args.set_handled(true);
     }
 }
@@ -220,8 +224,8 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
     let Some(viewport) = ScrollViewer::presenter(&viewer) else { return };
     let Some((x, y, height)) = crate::text_block::text_block_caret_position(display, moving) else { return };
     let m = UIElement::transform_to_visual(display, Some(&viewport));
-    let left = m.offset_x + f64::from(x);
-    let top = m.offset_y + f64::from(y);
+    let left = m.m11 * f64::from(x) + m.m21 * f64::from(y) + m.offset_x;
+    let top = m.m12 * f64::from(x) + m.m22 * f64::from(y) + m.offset_y;
     let width = f64::from(ScrollContentPresenter::viewport_width(&viewport));
     let viewport_height = f64::from(ScrollContentPresenter::viewport_height(&viewport));
     let dx = left.min(0.0) + (left + 2.0 - width).ceil().max(0.0);

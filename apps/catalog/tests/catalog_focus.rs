@@ -252,6 +252,11 @@ mod pointer {
         assert_eq!(selection(&text), (0, 0));
         tap(&mut host, interior);
         assert_eq!(selection(&text), (3, 0));
+        drag(&mut host, interior, left);
+        assert_eq!(selection(&text), (0, 3));
+        host.keyboard().type_text(&mut host, "Y").unwrap();
+        host.pump_frames(KEY_FRAMES).unwrap();
+        assert_eq!(TextBox::text(&text), "Ylo, UnoX");
     }
 
     fn drag(host: &mut HeadlessHost, from: (f64, f64), to: (f64, f64)) {
