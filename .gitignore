@@ -7,3 +7,4 @@ obj/
 baseline/.work/
 .cache/
 .claude/settings.local.json
+.claude/worktrees/
