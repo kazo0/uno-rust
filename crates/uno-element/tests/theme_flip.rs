@@ -1408,6 +1408,119 @@ fn live_high_contrast_switch_updates_default_text_foreground() {
     assert_eq!(text_foreground(&text), DARK, "Dark default text brush");
 }
 
+/// WinUI `TextSelectionManager::GetSelectionHighlightRegion` and
+/// `CTextSelectionGripper::CheckAndAdjustStrokeColor` use system brushes in high contrast.
+#[test]
+fn live_high_contrast_selection_and_grippers_follow_system_colors() {
+    use uno_element::{Popup, UIElement, VisualTreeHelper, text_editing::text_selection, window_input};
+    use uno_gfx::DrawingFactory;
+    use uno_gfx_skia::SkiaDrawingFactory;
+    use uno_host::input_event::{
+        InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+        UNO_INPUT_FLAG_PRIMARY,
+    };
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_MARGIN, PROP_SHAPE_FILL, PROP_TEXTBLOCK_FONTSIZE,
+        PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR,
+    };
+
+    let white = Color { a: 255, r: 255, g: 255, b: 255 };
+    let black = Color { a: 255, r: 0, g: 0, b: 0 };
+    let palette = |highlight, text, window| {
+        install_system_settings(std::sync::Arc::new(FixedSystemSettings {
+            high_contrast: true,
+            palette: vec![
+                ("SystemColorHighlightColor", highlight),
+                ("SystemColorHighlightTextColor", text),
+                ("SystemColorWindowColor", window),
+                ("SystemColorWindowTextColor", SUB_LIGHT),
+            ],
+            ..FixedSystemSettings::light()
+        }));
+        notify_system_settings_changed();
+    };
+
+    support::install_committed_fonts();
+    palette(white, black, DARK);
+    let root = TestRoot::new(SizeF { width: 200.0, height: 100.0 }, 1.0);
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, Value::Str("HHHH".into())).unwrap();
+    support::set_f64(&block, PROP_TEXTBLOCK_FONTSIZE, 32.0);
+    support::set_thickness(&block, PROP_FRAMEWORKELEMENT_MARGIN, uno_types::Thickness {
+        left: 20.0, top: 10.0, right: 0.0, bottom: 0.0,
+    });
+    block.set_value(PropertyIndex(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED), Value::Bool(true)).unwrap();
+    let highlight = PropertyIndex(PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR);
+    block.set_value(highlight, solid_brush(white)).unwrap();
+    root.set_content(&block);
+    root.layout().unwrap();
+    root.pump();
+
+    let flags = UNO_INPUT_FLAG_PRIMARY | UNO_INPUT_FLAG_IN_RANGE;
+    for (kind, ts, flags) in [
+        (InputKind::PointerDown, 1_000_000, flags | UNO_INPUT_FLAG_IN_CONTACT),
+        (InputKind::PointerUp, 21_000_000, flags),
+    ] {
+        let event = InputEvent::new(kind, ts)
+            .with_pointer(7, PointerDeviceKind::Touch, 36.0, 26.0)
+            .with_flags(flags);
+        window_input(&root.content_root(), &event).unwrap();
+    }
+    root.pump();
+    root.layout().unwrap();
+    let handles = VisualTreeHelper::get_open_popups_for_xaml_root(&root.content_root().xaml_root());
+    assert_eq!(handles.len(), 2);
+
+    let factory = SkiaDrawingFactory::load_default().unwrap();
+    let check = |background: Color, foreground: Color, stroke: Color, fill: Color| {
+        assert_eq!(text_selection::selected_text(&block), "HHHH");
+        assert!(text_selection::is_selection_rendered(&block));
+        let snapshot = uno_element::composition_target::frame(&root.content_root(), &factory, 0).unwrap();
+        let (width, height) = snapshot.size_px;
+        let mut target = factory.create_software_target(width, height).unwrap();
+        uno_composition::frame_snapshot::replay(&snapshot, target.session());
+        let pixels = target.read_pixels();
+        let pixel = |x: u32, y: u32| {
+            let i = ((y * width + x) * 4) as usize;
+            Color::from_argb(pixels[i + 3], pixels[i], pixels[i + 1], pixels[i + 2])
+        };
+        // Sample above the capitals, then inside them, clear of the handles and focus outline.
+        assert_eq!(pixel(32, 15), background, "selection background");
+        assert!(
+            (15..40).any(|y| (25..95).any(|x| pixel(x, y) == foreground)),
+            "missing selection foreground {foreground}"
+        );
+        for handle in &handles {
+            assert!(Popup::is_open(handle));
+            let grid = Popup::child(handle).unwrap();
+            let matrix = UIElement::transform_to_visual(&grid, None);
+            let size = UIElement::render_size(&grid);
+            let x = matrix.offset_x as u32;
+            let y = (matrix.offset_y + f64::from(size.height - size.width / 2.0)) as u32;
+            assert_eq!(pixel(x + 2, y), stroke, "ring");
+            assert_eq!(pixel(x + 8, y), fill, "thumb");
+            // The stem is collapsed until the user starts a drag.
+            let stem = VisualTreeHelper::get_child(&grid, 0).unwrap();
+            let Value::Object(brush) = stem.get_value(PropertyIndex(PROP_SHAPE_FILL)) else {
+                panic!("missing stem brush");
+            };
+            assert_eq!(brush_color(&brush), stroke, "stem");
+        }
+    };
+    check(white, black, white, DARK);
+    palette(DARK, LIGHT, STATIC_COLOR);
+    check(DARK, LIGHT, DARK, STATIC_COLOR);
+    block.clear_value(highlight).unwrap();
+    check(DARK, LIGHT, DARK, STATIC_COLOR);
+    block.set_value(highlight, solid_brush(SUB_DARK)).unwrap();
+    install_theme(Theme::Light);
+    notify_system_settings_changed();
+    let blue = Color::from_argb(255, 0, 120, 215);
+    check(SUB_DARK, white, blue, white);
+    block.clear_value(highlight).unwrap();
+    check(Color::from_argb(255, 0, 120, 212), white, blue, white);
+}
+
 /// An element with its own `RequestedTheme` freezes its theme's default text brush at its level
 /// (`CFrameworkElement::NotifyThemeChangedCore`, framework.cpp:3299-3308), so its subtree does not
 /// inherit the app theme's brush frozen at the root; clearing it unfreezes

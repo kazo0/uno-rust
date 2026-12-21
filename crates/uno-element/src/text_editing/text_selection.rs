@@ -28,8 +28,8 @@
 //!
 //! **Rendering.** The highlight is drawn while the block is focused (or a text flyout it opened
 //! holds focus): `RenderSelection = IsTextSelectionEnabled && (IsFocused || forceFocused)`,
-//! appended to the TextHighlighters as one `SelectionHighlightColor` background with a white
-//! foreground (`TextBlock.Draw`).
+//! appended to the TextHighlighters with `SelectionHighlightColor` and white text
+//! (`TextBlock.Draw`), or the system Highlight and HighlightText pair in high contrast.
 //!
 //! No `RefCell` borrow of the block's state is held while an event is raised or the clipboard
 //! is written (ADR 0003).
@@ -201,13 +201,20 @@ pub fn is_selection_rendered(block: &DependencyObject) -> bool {
     state(block, |s| s.render_selection).unwrap_or(false)
 }
 
-/// The resolved `SelectionHighlightColor` (a null brush means the default color, like
-/// `CTextBlock::UpdateSelectionHighlightColor`).
-fn selection_highlight_color(block: &DependencyObject) -> Color {
-    match block.get_value(PropertyIndex(PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR)) {
+/// `TextSelectionManager::GetSelectionHighlightRegion`: high contrast overrides the local
+/// brush. Keep the fallback pair together if the host supplies an incomplete palette.
+fn selection_colors(block: &DependencyObject) -> (Color, Color) {
+    if uno_styling::framework_theming::high_contrast() {
+        let theme = uno_props::effective_theme(block);
+        return text_block::resolve_high_contrast_color("SystemColorHighlightColor", theme)
+            .zip(text_block::resolve_high_contrast_color("SystemColorHighlightTextColor", theme))
+            .unwrap_or((DEFAULT_SELECTION_HIGHLIGHT_COLOR, SELECTED_TEXT_FOREGROUND));
+    }
+    let background = match block.get_value(PropertyIndex(PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR)) {
         Value::Object(brush) => crate::brush_paint::text_color(&brush),
         _ => DEFAULT_SELECTION_HIGHLIGHT_COLOR,
-    }
+    };
+    (background, SELECTED_TEXT_FOREGROUND)
 }
 
 /// The selection highlighter `TextBlock.Draw` appends, when the selection is rendered and
@@ -217,7 +224,7 @@ pub(crate) fn selection_highlight(block: &DependencyObject) -> Option<TextHighli
         return None;
     }
     let (start, end) = selection_range(block);
-    let background = selection_highlight_color(block);
+    let (background, foreground) = selection_colors(block);
     if start == end || background >> 24 == 0 {
         return None;
     }
@@ -225,7 +232,7 @@ pub(crate) fn selection_highlight(block: &DependencyObject) -> Option<TextHighli
         start: start as usize,
         end: end as usize,
         background,
-        foreground: SELECTED_TEXT_FOREGROUND,
+        foreground,
     })
 }
 
@@ -275,6 +282,18 @@ pub(crate) fn ensure_input_handlers(block: &DependencyObject) {
     let Some(block) = Weak::from_ref(block).upgrade() else {
         return;
     };
+    // A system palette refresh can keep the same ActualTheme. Re-record the selection
+    // and refresh the open popup brushes without disturbing pointer capture.
+    uno_props::theming::register_theme_changed_listener(
+        &block,
+        |_, block, _, _| {
+            if is_selection_rendered(block) {
+                UIElement::invalidate_render(block);
+            }
+            gripper::refresh_colors(block);
+        },
+        std::ptr::null_mut(),
+    );
     for (event, handler) in [
         (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERMOVED, on_pointer_moved as RoutedEventHandlerFn),
@@ -620,7 +639,8 @@ mod gripper {
         EVENT_UIELEMENT_POINTERCANCELED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
         PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
         PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL, PROP_SHAPE_STROKE,
-        PROP_SHAPE_STROKETHICKNESS, PROP_UIELEMENT_RENDERTRANSFORM, PROP_UIELEMENT_VISIBILITY,
+        PROP_SHAPE_STROKETHICKNESS, PROP_SOLIDCOLORBRUSH_COLOR, PROP_UIELEMENT_RENDERTRANSFORM,
+        PROP_UIELEMENT_VISIBILITY,
     };
     use uno_props::{SolidColorBrush, StructValue};
     use uno_types::{Rect, Thickness};
@@ -631,6 +651,8 @@ mod gripper {
 
     pub(super) struct Pair {
         handles: [Handle; 2],
+        stroke: Strong<DependencyObject>,
+        fill: Strong<DependencyObject>,
         /// Physical handle that owns the lower index. Crossing swaps roles without losing capture.
         lower: Cell<usize>,
         grab_offset_y: Cell<f64>,
@@ -649,24 +671,26 @@ mod gripper {
     }
 
     impl Handle {
-        fn new(root: &Rc<crate::content_root::ContentRootState>) -> Self {
+        fn new(
+            root: &Rc<crate::content_root::ContentRootState>,
+            stroke: &Strong<DependencyObject>,
+            fill: &Strong<DependencyObject>,
+        ) -> Self {
             let grid = Grid::create();
             set(&grid, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(SIZE));
-            let brush = |color| Value::Object(SolidColorBrush::from_string(color).expect("gripper color"));
-            set(&grid, PROP_PANEL_BACKGROUND, brush("#00000000"));
+            set(&grid, PROP_PANEL_BACKGROUND, Value::Object(SolidColorBrush::create()));
             let transform = MatrixTransform::create();
             set(&grid, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(transform.clone()));
 
-            let blue = brush("#FF0078D7");
             let stem = Rectangle::create();
-            set(&stem, PROP_SHAPE_FILL, blue.clone());
+            set(&stem, PROP_SHAPE_FILL, Value::Object(stroke.clone()));
             set(&stem, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(2.0));
             set(&stem, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, Value::Enum(0));
             set(&stem, PROP_UIELEMENT_VISIBILITY, Value::Enum(1));
             let thumb = Ellipse::create();
-            set(&thumb, PROP_SHAPE_FILL, brush("#FFFFFFFF"));
+            set(&thumb, PROP_SHAPE_FILL, Value::Object(fill.clone()));
             let ring = Ellipse::create();
-            set(&ring, PROP_SHAPE_STROKE, blue);
+            set(&ring, PROP_SHAPE_STROKE, Value::Object(stroke.clone()));
             set(&ring, PROP_SHAPE_STROKETHICKNESS, Value::F64(2.0));
             let inset = Thickness { left: 1.0, top: 1.0, right: 1.0, bottom: 1.0 };
             set(&ring, PROP_FRAMEWORKELEMENT_MARGIN, Value::Struct(StructValue::Thickness(inset)));
@@ -725,6 +749,27 @@ mod gripper {
         state(block, |s| s.grippers.clone()).flatten()
     }
 
+    /// WinUI `CheckAndAdjustStrokeColor` (Gripper.cpp) and `GetTextSelectionGripperBrush`
+    /// (xcpcore.cpp). Both handles share the brushes, including the normally hidden stems.
+    pub(super) fn refresh_colors(block: &DependencyObject) {
+        let Some(pair) = pair(block) else { return };
+        let (stroke, fill) = if uno_styling::framework_theming::high_contrast() {
+            let (highlight, text) = selection_colors(block);
+            let window = text_block::resolve_high_contrast_color(
+                "SystemColorWindowColor",
+                uno_props::effective_theme(block),
+            );
+            (highlight | 0xFF00_0000, window.unwrap_or(text))
+        } else {
+            (0xFF00_78D7, 0xFFFF_FFFF)
+        };
+        for (brush, color) in [(&pair.stroke, stroke), (&pair.fill, fill)] {
+            let [a, r, g, b] = color.to_be_bytes();
+            let value = StructValue::Color(uno_types::Color { a, r, g, b });
+            set(brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(value));
+        }
+    }
+
     pub(super) fn show(block: &Strong<DependencyObject>) {
         let (lo, hi) = selection(block);
         // GotFocus is queued. The highlight flag can still be false when the tap arrives.
@@ -736,13 +781,18 @@ mod gripper {
             // Managed scroll offsets invalidate arrange. Reposition after layout even while culled.
             let layout = add_handler_record(block, FrameworkElement::LAYOUT_UPDATED, on_layout,
                 std::ptr::null_mut(), None, false);
+            let stroke = SolidColorBrush::create();
+            let fill = SolidColorBrush::create();
             let pair = Rc::new(Pair {
-                handles: [Handle::new(&root), Handle::new(&root)],
+                handles: std::array::from_fn(|_| Handle::new(&root, &stroke, &fill)),
+                stroke,
+                fill,
                 lower: Cell::new(0),
                 grab_offset_y: Cell::new(0.0),
                 layout,
             });
             state(block, |s| s.grippers = Some(pair));
+            refresh_colors(block);
         }
         update(block);
     }
