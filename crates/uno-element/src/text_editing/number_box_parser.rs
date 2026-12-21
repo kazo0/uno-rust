@@ -10,7 +10,8 @@
 //! `+-*/^`, parentheses do not change the expected token), converts infix to postfix
 //! (`ConvertInfixToPostfix`: `^` binds tighter than `*`/`/`, which bind tighter than `+`/`-`, all
 //! left-associative) and evaluates the postfix stack (`ComputePostfixExpression`). Any malformed
-//! input (unknown characters, mismatched parentheses, a missing or doubled operator) is `None`.
+//! input (unknown characters, mismatched parentheses, a missing or doubled operator) is
+//! [`NumberParseError::Unparseable`].
 //!
 //! **Hostile input (T-08-08).** Nothing here panics or recurses on user text: tokenizing is a
 //! single pass and evaluation uses explicit stacks. Where WinUI returns `NaN` for a division by
@@ -135,7 +136,8 @@ fn tokens(mut input: &str, parser: fn(&str) -> Option<f64>) -> Option<Vec<MathTo
         }
         input = &input[advance..];
     }
-    Some(out)
+    // Reject a missing operand before evaluating any arithmetic.
+    (!expect_number).then_some(out)
 }
 
 fn precedence(op: char) -> u8 {
@@ -181,44 +183,50 @@ fn to_postfix(infix: &[MathToken]) -> Option<Vec<MathToken>> {
     Some(out)
 }
 
-/// `ComputePostfixExpression`: `None` when operands and operators do not balance; a division by
-/// zero yields NaN as in WinUI (the caller rejects it).
-fn evaluate(postfix: &[MathToken]) -> Option<f64> {
+fn finite(value: f64) -> Result<f64, NumberParseError> {
+    if value.is_finite() { Ok(value) } else { Err(NumberParseError::NonFinite) }
+}
+
+/// `ComputePostfixExpression`: keep only finite operands on the stack. A later operation
+/// could otherwise hide overflow, e.g. by dividing a finite number by infinity.
+fn evaluate(postfix: &[MathToken]) -> Result<f64, NumberParseError> {
     let mut stack: Vec<f64> = Vec::new();
     for &token in postfix {
-        match token {
-            MathToken::Numeric(value) => stack.push(value),
+        let value = match token {
+            MathToken::Numeric(value) => value,
             MathToken::Operator(op) => {
-                let op1 = stack.pop()?;
-                let op2 = stack.pop()?;
-                stack.push(match op {
+                let op1 = stack.pop().ok_or(NumberParseError::Unparseable)?;
+                let op2 = stack.pop().ok_or(NumberParseError::Unparseable)?;
+                match op {
                     '-' => op2 - op1,
                     '+' => op1 + op2,
                     '*' => op1 * op2,
-                    '/' if op1 == 0.0 => return Some(f64::NAN),
+                    '/' if op1 == 0.0 => return Err(NumberParseError::NonFinite),
                     '/' => op2 / op1,
                     '^' => op2.powf(op1),
-                    _ => return None,
-                });
+                    _ => return Err(NumberParseError::Unparseable),
+                }
             }
-            MathToken::Parenthesis(_) => {}
-        }
+            MathToken::Parenthesis(_) => return Err(NumberParseError::Unparseable),
+        };
+        stack.push(finite(value)?);
     }
-    (stack.len() == 1).then(|| stack[0])
+    match stack.as_slice() {
+        [value] => Ok(*value),
+        _ => Err(NumberParseError::Unparseable),
+    }
 }
 
-/// `NumberBoxParser::Compute`, with a non-finite result reported as an error.
+/// `NumberBoxParser::Compute`, rejecting non-finite operands and intermediate results.
 pub fn compute(expression: &str, parser: fn(&str) -> Option<f64>) -> Result<f64, NumberParseError> {
-    let tokens = tokens(expression, parser).filter(|tokens| !tokens.is_empty());
-    let postfix = tokens.and_then(|tokens| to_postfix(&tokens)).filter(|postfix| !postfix.is_empty());
-    let value = postfix.and_then(|postfix| evaluate(&postfix)).ok_or(NumberParseError::Unparseable)?;
-    if value.is_finite() { Ok(value) } else { Err(NumberParseError::NonFinite) }
+    let tokens = tokens(expression, parser).ok_or(NumberParseError::Unparseable)?;
+    let postfix = to_postfix(&tokens).ok_or(NumberParseError::Unparseable)?;
+    evaluate(&postfix)
 }
 
 /// A plain (non-expression) parse through `parser`, with a non-finite result reported as an error.
 pub fn parse(text: &str, parser: fn(&str) -> Option<f64>) -> Result<f64, NumberParseError> {
-    let value = parser(text).ok_or(NumberParseError::Unparseable)?;
-    if value.is_finite() { Ok(value) } else { Err(NumberParseError::NonFinite) }
+    finite(parser(text).ok_or(NumberParseError::Unparseable)?)
 }
 
 #[cfg(test)]
@@ -252,5 +260,22 @@ mod tests {
         assert_eq!(compute("10 ^ 400", parse_decimal), Err(NumberParseError::NonFinite));
         assert_eq!(compute("", parse_decimal), Err(NumberParseError::Unparseable));
         assert_eq!(compute("((((", parse_decimal), Err(NumberParseError::Unparseable));
+    }
+
+    #[test]
+    fn non_finite_operands_cannot_be_hidden_by_later_operations() {
+        let denominator = format!("1 / 1{}", "0".repeat(400));
+        assert_eq!(compute(&denominator, parse_decimal), Err(NumberParseError::NonFinite));
+        let parser = |text: &str| if text == "x" { Some(f64::NAN) } else { parse_decimal(text) };
+        assert_eq!(compute("x ^ 0", parser), Err(NumberParseError::NonFinite));
+    }
+
+    #[test]
+    fn non_finite_intermediates_cannot_be_hidden_by_later_operations() {
+        for expression in ["1 / (10 ^ 400)", "(-1 ^ 0.5) ^ 0"] {
+            assert_eq!(compute(expression, parse_decimal), Err(NumberParseError::NonFinite));
+        }
+        assert_eq!(compute("1 / (10 ^ 2)", parse_decimal), Ok(0.01));
+        assert_eq!(compute("1 / (10 ^ 400) +", parse_decimal), Err(NumberParseError::Unparseable));
     }
 }

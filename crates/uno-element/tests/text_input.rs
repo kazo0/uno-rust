@@ -2563,7 +2563,7 @@ fn password_box_paste_and_command_availability() {
 use uno_element::scrolling::RepeatButton;
 use uno_element::text_editing::number_box::{
     NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_COMPACT, SPIN_BUTTON_PLACEMENT_INLINE,
-    VALIDATION_MODE_DISABLED,
+    VALIDATION_MODE_DISABLED, VALIDATION_MODE_INVALID_INPUT_OVERWRITTEN,
 };
 use uno_element::text_editing::number_box_parser::{NumberBoxFormatter, NumberParseError};
 use uno_element::text_editing::NumberBox;
@@ -2909,6 +2909,27 @@ fn number_box_rejects_non_finite_and_unparseable_text() {
     nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(0));
     NumberBox::set_value(&number_box, f64::INFINITY).expect("Value");
     assert_eq!(NumberBox::value(&number_box), f64::MAX);
+}
+
+#[test]
+fn number_box_rejects_non_finite_denominators_in_both_validation_modes() {
+    let huge = format!("1 / 1{}", "0".repeat(400));
+    for mode in [VALIDATION_MODE_INVALID_INPUT_OVERWRITTEN, VALIDATION_MODE_DISABLED] {
+        let number_box = nb_create();
+        nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+        nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(mode));
+        let _root = nb_load(&number_box);
+        NumberBox::set_value(&number_box, 4.0).expect("Value");
+        let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+        for expression in ["1 / (10 ^ 400)", huge.as_str()] {
+            TextBox::set_text(&text_box, expression).expect("Text");
+            NumberBox::validate(&number_box);
+            assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(NumberParseError::NonFinite));
+            assert_eq!(NumberBox::value(&number_box), 4.0);
+            let expected = if mode == VALIDATION_MODE_DISABLED { expression } else { "4" };
+            assert_eq!(TextBox::text(&text_box), expected);
+        }
+    }
 }
 
 /// Empty input: an empty (or whitespace) text makes Value NaN and the state Empty.
