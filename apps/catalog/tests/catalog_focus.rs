@@ -195,3 +195,62 @@ fn shell_shift_tab_enters_menu_on_selected_item() {
     let after = focused(&host).expect("Tab from the shell menu keeps focus");
     assert!(!is_menu_item(&after), "Tab from the selected item leaves the shell menu, got {:?}", shell_tag(&after));
 }
+
+// G13. Keep these routed pointer checks separate from the keyboard-only shell walks.
+mod pointer {
+    use super::*;
+    use uno_element::text_editing::TextBox;
+    use uno_element::{FocusState, FrameworkElement, UIElement, client_of};
+
+    fn field(name: &str) -> Strong<DependencyObject> {
+        FrameworkElement::find_name(&shell::current_page().expect("TextInput"), name).expect("field")
+    }
+
+    fn centre(element: &Strong<DependencyObject>) -> (f64, f64) {
+        let m = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        (m.offset_x + f64::from(size.width) / 2.0, m.offset_y + f64::from(size.height) / 2.0)
+    }
+
+    // A known keyboard stop's window-space IME rectangle, independent of hit testing.
+    fn stop(editor: &DependencyObject) -> (f64, f64) {
+        let client = client_of(editor).expect("editor");
+        let rect = (client.caret_rect)(client.ctx);
+        assert!(rect.height > 1.0);
+        (f64::from(rect.x), f64::from(rect.y + rect.height / 2.0))
+    }
+
+    fn tap(host: &mut HeadlessHost, (x, y): (f64, f64)) {
+        host.mouse().tap(host, x, y).expect("tap");
+        host.pump_frames(KEY_FRAMES).expect("after tap");
+    }
+
+    fn selection(editor: &DependencyObject) -> (i32, i32) {
+        (TextBox::selection_start(editor), TextBox::selection_length(editor))
+    }
+
+    #[test]
+    fn pointer_text_filled() {
+        let mut host = show("TextInput");
+        let text = field("TextFilled");
+        tap(&mut host, centre(&text));
+        assert_eq!(UIElement::focus_state(&text), FocusState::Pointer);
+        let before = selection(&text);
+        host.keyboard().type_text(&mut host, "X").unwrap();
+        host.pump_frames(KEY_FRAMES).unwrap();
+        assert_eq!((before, TextBox::text(&text)), ((10, 0), "Hello, UnoX".into()));
+
+        key(&mut host, 36); // Home
+        let left = stop(&text);
+        for _ in 0..3 {
+            key(&mut host, 39); // Right, through unequal glyph widths
+        }
+        let interior = stop(&text);
+        key_with(&mut host, 39, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(selection(&text), (3, 1));
+        tap(&mut host, left);
+        assert_eq!(selection(&text), (0, 0));
+        tap(&mut host, interior);
+        assert_eq!(selection(&text), (3, 0));
+    }
+}
