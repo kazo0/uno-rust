@@ -418,6 +418,7 @@ mod dialog {
     fn flyouts_dialog_keyboard() {
         let mut host = show("FlyoutsDialogs");
         let dialog = named("SampleDialog");
+        watch(&dialog);
         assert!(!ContentDialog::is_showing(&dialog));
         let button = tab_to_launcher(&mut host);
         rect(&button);
@@ -430,27 +431,35 @@ mod dialog {
         assert!(Popup::child(&popup).is_some_and(|child| child.ptr_eq(&layout)));
         rect(&layout);
         assert!(focused(&host, &part(&dialog, "PrimaryButton")));
-        let title = label(&layout, "Save changes?");
-        let open = crop(&host.pixels(), &title, 0.0);
-        assert!(open != crop(&closed, &title, 0.0) && distinct_colors(&open) > 2, "visible dialog title");
+        let open = host.pixels();
+        for text in ["Save changes?", "Your edits will be lost otherwise."] {
+            let region = label(&layout, text);
+            let pixels = crop(&open, &region, 0.0);
+            assert!(pixels != crop(&closed, &region, 0.0) && distinct_colors(&pixels) > 2, "{text} visible");
+        }
 
         key(&mut host, VK_ESCAPE);
-        assert!(!ContentDialog::is_showing(&dialog));
         assert!(!Popup::is_open(&popup));
-        assert!(focused(&host, &button), "Escape restores the launcher");
+        check_close(&host, &button, ContentDialogResult::None);
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum DialogEvent {
+        Opened,
+        Closed(Option<ContentDialogResult>),
     }
 
     thread_local! {
-        static EVENTS: RefCell<Vec<Option<ContentDialogResult>>> = const { RefCell::new(Vec::new()) };
+        static EVENTS: RefCell<Vec<DialogEvent>> = const { RefCell::new(Vec::new()) };
     }
 
     extern "C" fn opened(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
-        EVENTS.with_borrow_mut(|events| events.push(None));
+        EVENTS.with_borrow_mut(|events| events.push(DialogEvent::Opened));
     }
 
     extern "C" fn closed(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
         let result = args.payload::<ContentDialogClosedEventArgs>().map(|a| a.result());
-        EVENTS.with_borrow_mut(|events| events.push(result));
+        EVENTS.with_borrow_mut(|events| events.push(DialogEvent::Closed(result)));
     }
 
     fn watch(dialog: &Strong<DependencyObject>) {
@@ -459,7 +468,7 @@ mod dialog {
     }
 
     fn check_close(host: &HeadlessHost, button: &Strong<DependencyObject>, result: ContentDialogResult) {
-        assert_eq!(EVENTS.take(), [None, Some(result)], "one Opened and one Closed with the expected result");
+        assert_eq!(EVENTS.take(), [DialogEvent::Opened, DialogEvent::Closed(Some(result))]);
         assert!(!ContentDialog::is_showing(&named("SampleDialog")));
         assert!(focused(host, button), "focus returned to Show dialog");
     }
@@ -490,8 +499,10 @@ mod dialog {
         assert!(focused(&host, &save));
         for (modifiers, order) in [(0, [&discard, &cancel, &save]), (VIRTUAL_KEY_MODIFIER_SHIFT, [&cancel, &discard, &save])] {
             for expected in order {
+                let before = crop(&host.pixels(), expected, 3.0);
                 key_with(&mut host, VK_TAB, modifiers);
                 assert!(focused(&host, expected), "Tab with modifiers {modifiers} stays in dialog order");
+                assert!(before != crop(&host.pixels(), expected, 3.0), "visible focus on the next action");
             }
         }
         key(&mut host, VK_ENTER);
@@ -538,6 +549,13 @@ mod dialog {
                 assert!(distinct_colors(&crop(&before, &text, 0.0)) > 2, "{theme} {scale}% visible text");
                 assert_eq!(host.content_root().focus_overlay().children().count(), 2);
                 assert!(crop(&before, &button, 3.0) != crop(&host.pixels(), &button, 3.0), "{theme} {scale}% focus");
+                tap(&mut host, &button);
+                let dialog = named("SampleDialog");
+                assert!(ContentDialog::is_showing(&dialog), "{theme} {scale}% actionable button");
+                let title = label(&part(&dialog, "LayoutRoot"), "Save changes?");
+                assert!(distinct_colors(&crop(&host.pixels(), &title, 0.0)) > 2, "{theme} {scale}% visible title");
+                key(&mut host, VK_ESCAPE);
+                assert!(focused(&host, &button));
                 key(&mut host, VK_TAB);
                 assert!(!focused(&host, &button));
             }

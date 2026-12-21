@@ -12,11 +12,14 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::dialogs::content_dialog::ContentDialog;
 use uno_element::navigation::{Frame, NavigationView, NavigationViewItem, NavigationViewSelectionChangedEventArgs};
-use uno_element::{ContentControl, Control, EventIndex, FrameworkElement, ItemCollection, RoutedEventArgs, UIElement};
+use uno_element::{
+    ContentControl, Control, EventIndex, FrameworkElement, ItemCollection, RoutedEventArgs, UIElement,
+    VisualTreeHelper,
+};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_FRAMEWORKELEMENT_RESOURCES,
-    PROP_FRAMEWORKELEMENT_TAG, TYPE_BUTTON, TYPE_CONTENTDIALOG,
+    EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_FRAMEWORKELEMENT_NAME,
+    PROP_FRAMEWORKELEMENT_RESOURCES, PROP_FRAMEWORKELEMENT_TAG, TYPE_BUTTON, TYPE_CONTENTDIALOG,
 };
 use uno_props::{DependencyObject, Value};
 use uno_styling::{Application, ResourceDictionary, ResourceKey};
@@ -138,8 +141,14 @@ fn dialog_header(page: &DependencyObject) -> Result<Value, String> {
     let Some(Value::Object(header)) = ResourceDictionary::lookup_own(&resources, &ResourceKey::string("DialogHeader")) else {
         return Err("FlyoutsDialogs has no DialogHeader".into());
     };
-    let button = FrameworkElement::find_name(&header, "ShowDialogButton")
-        .filter(|b| b.type_index().0 == TYPE_BUTTON)
+    // A lazy resource's namescope can belong to its root or to the named child.
+    // Match the actual child of this page's panel in either case.
+    let button = (0..VisualTreeHelper::get_children_count(&header) as i32)
+        .filter_map(|i| VisualTreeHelper::get_child(&header, i))
+        .find(|child| {
+            child.type_index().0 == TYPE_BUTTON
+                && child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) == Value::Str("ShowDialogButton".into())
+        })
         .ok_or("FlyoutsDialogs requires a Button named ShowDialogButton")?;
     FrameworkElement::find_name(page, "SampleDialog")
         .filter(|d| d.type_index().0 == TYPE_CONTENTDIALOG)
@@ -155,7 +164,7 @@ extern "C" fn on_show_dialog(_ctx: *mut c_void, sender: &DependencyObject, _args
     let Some(page) = current_page() else { return };
     let Some(nav) = SHELL.with_borrow(|s| s.as_ref().map(|state| state.nav.clone())) else { return };
     let Value::Object(header) = NavigationView::header(&nav) else { return };
-    if !FrameworkElement::find_name(&header, "ShowDialogButton").is_some_and(|b| std::ptr::eq(&*b, sender)) {
+    if !sender.parent().is_some_and(|parent| parent.ptr_eq(&header)) {
         return;
     }
     if let Some(dialog) = FrameworkElement::find_name(&page, "SampleDialog")
