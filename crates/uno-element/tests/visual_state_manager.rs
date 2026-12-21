@@ -196,6 +196,47 @@ fn go_to_state_setters_at_animation_precedence() {
 }
 
 #[test]
+fn go_to_state_resolves_prefixed_and_unprefixed_owners() {
+    use uno_element::AnimatedIcon;
+
+    let control = templated_control(|cx| {
+        let icon = AnimatedIcon::create();
+        cx.register_name("Glyph", &icon).expect("register Glyph");
+        let group = group_of(&[
+            ("NormalOn", Some(("Glyph.(AnimatedIcon.State)", "NormalOn"))),
+            ("PointerOverOn", Some(("Glyph.(controls:AnimatedIcon.State)", "PointerOverOn"))),
+        ]);
+        VisualStateManager::set_visual_state_groups(&icon, &[group]).expect("groups");
+        icon
+    });
+    for name in ["NormalOn", "PointerOverOn"] {
+        assert!(VisualStateManager::go_to_state(&control, name, false));
+        assert_eq!(AnimatedIcon::get_state(&root_of(&control)), name);
+    }
+}
+
+#[test]
+fn go_to_state_resolves_attached_column_on_button() {
+    use uno_element::Button;
+    use uno_meta::tables::PROP_GRID_COLUMN;
+
+    let control = templated_control(|cx| {
+        let button = Button::create();
+        cx.register_name("SecondaryButton", &button).expect("register button");
+        let group = VisualStateGroup::create();
+        let state = VisualState::create_named("AllVisible");
+        let setter = target_setter("SecondaryButton.(Grid.Column)", Value::I32(1));
+        VisualState::add_setter(&state, &setter).expect("setter");
+        VisualStateGroup::add_state(&group, &state).expect("state");
+        VisualStateManager::set_visual_state_groups(&button, &[group]).expect("groups");
+        button
+    });
+    assert!(VisualStateManager::go_to_state(&control, "AllVisible", false));
+    let column = root_of(&control).get_value(PropertyIndex(PROP_GRID_COLUMN));
+    assert_eq!(column, Value::I32(1));
+}
+
+#[test]
 fn go_to_state_missing_state_returns_false_and_raises_nothing() {
     let control = templated_control(common_states_root);
     let group = first_group(&control);

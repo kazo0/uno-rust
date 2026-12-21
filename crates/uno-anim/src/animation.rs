@@ -254,7 +254,9 @@ fn resolve_step(object: &DependencyObject, step: &str) -> Option<PropertyIndex> 
         return metadata_api::property_by_name(object.type_index(), step);
     };
     let (owner, name) = inner.rsplit_once('.')?;
-    let owner = owner.rsplit('.').next().unwrap_or(owner);
+    // Match the local type name for both CLR namespaces and XAML prefixes
+    // such as (controls:AnimatedIcon.State) in Fluent setters.
+    let owner = owner.rsplit(['.', ':']).next().unwrap_or(owner);
     let mut chain =
         std::iter::once(object.type_index()).chain(metadata_api::bases(object.type_index()));
     if let Some(ty) = chain.find(|t| short_name(*t).as_deref() == Some(owner)) {
