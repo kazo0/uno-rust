@@ -106,7 +106,7 @@ coverage:
     requirement: TOOL-03
     verification: []
     human_judgment: true
-    rationale: "Pending. See the checkpoint."
+    rationale: "FAILED 2026-12-21. Two findings: F1 (blocking) HyperlinkButton text invisible in Light theme in the owner's browser — present in the Windows reference and the measured browser reference, and visible in Dark theme, so a theme/brush or text-paint difference on the owner's machine, not glyph antialiasing. F2 (non-blocking) browser rendering is very slow. Details in 'Task 1 human check result'. Do not loosen the policy to hide F1."
 ---
 
 # Phase 10 Plan 05: Live Fluent catalog in the browser, paired Windows captures and the CI browser matrix summary
@@ -496,8 +496,24 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - **CI:** not run (no push). No Windows artifact, no Ubuntu run, no Firefox or WebKit engine report exists, so the ADR 0002 engine requirement is not demonstrated. The 10-01 Linux launcher path is still untested.
 - **Ubuntu Desktop, Firefox, WebKit, physical GPU:** not run.
 - **Full workspace test gate** on the final tree: not run. The native suites and gates above, workspace clippy and the Windows oracle sequence ran.
-- **Human check (Task 1):** the owner is running it; the coordinator will relay the result. Not recorded as passed.
+- **Human check (Task 1):** **FAILED 2026-12-21** (owner, via coordinator). Findings below.
 - **TOOL-03:** not marked complete.
+
+## Task 1 human check result — FAILED (2026-12-21)
+
+The owner ran the release package (build `cfc0b5b8`, revision `99599e63`) served over loopback HTTP, Desktop side-by-side, on their Windows machine in their own Chromium-based browser (Edge; exact version not recorded — the fix should capture it). Screenshots of Light and Dark Buttons pages and comparisons with `tests/golden/catalog-buttons-light-ts100-100.png` and the measured `tests/golden-browser/raster` reference back each finding.
+
+**F1 — blocking: HyperlinkButton text invisible in Light theme.**
+- Owner's browser, Light theme: the Buttons page renders no "Uno Platform" hyperlink at all (empty space left of "Disabled link"). Dark theme renders it correctly.
+- The Windows reference shows blue "Uno Platform"; the measured browser reference (generated on the author's machine, Chrome 159 + WARP) also shows it; the author's verification run saw 0 differing pixels.
+- So the defect is machine-specific — a theme/brush resolution or text-paint difference on the owner's browser, not FreeType-vs-DirectWrite glyph edges (Dark renders fine). Root-cause the light-theme hyperlink foreground path in the browser backend; do not loosen `image-diff-policy-browser.toml` or regenerate references to hide it.
+- This confirms the summary's warning that browser references are machine-specific: the measured-reference gate cannot catch a regression it inherits from the authoring machine. After fixing F1, regenerate the browser reference set through the documented review path on the fixed tree.
+
+**F2 — non-blocking: the browser catalog is very slow.**
+- Matches the recorded open finding: about 200 frames/s presented during quiet windows after input, plus a software-raster default backend and a 45 MB `catalog.data` + ~20 MB wasm first load.
+- Feed into 10-06 (measure idle CPU after interaction) and reconsider the default backend (`?backend=webgl`) once 10-06 data exists.
+
+The remaining checklist items (text entry, recovery behaviour) were not re-exercised by the owner after F1 surfaced; Task 1 stays open until F1 is fixed and the shell is re-checked.
 
 ## Known Stubs
 
