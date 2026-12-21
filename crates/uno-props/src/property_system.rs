@@ -437,12 +437,20 @@ impl DependencyObject {
 
     /// Change a base or animation level. Only opted-in properties retain the old
     /// effective value over the new request while dependent changes run.
-    fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+    fn update<R>(&self, property: PropertyIndex, source: Option<BaseSource>, mutate: impl FnOnce(&mut Entry) -> R) {
         let Some(hook) = self.class.overrides_chain::<EffectiveValueCoercion>()
             .find(|hook| hook.properties.contains(&property.0))
         else {
             return self.update_effective(property, mutate);
         };
+        // A hidden style cannot change the winning request. In particular it
+        // must not undo an effective bound raised by a dependent property.
+        if let Some(source @ (BaseSource::Style | BaseSource::BuiltInStyle)) = source
+            && !self.is_animated(property)
+            && self.base_value_source(property) > source
+        {
+            return self.update_effective(property, mutate);
+        }
         let old = self.get_value(property);
         let displaced = self.with_entry(property, |entry| {
             let previous = entry.coerced.replace(old);
@@ -544,7 +552,7 @@ impl DependencyObject {
         validate_float_value(property, &value)?;
         self.validate_class(property, &value)?;
         let value = self.coerce_class(property, value);
-        self.update(property, |entry| {
+        self.update(property, Some(BaseSource::Local), |entry| {
             let old = entry.local.replace(value);
             entry.stop_template_binding();
             entry.rebase();
@@ -573,7 +581,7 @@ impl DependencyObject {
             // DependencyObject.cpp:1575-1581) stays attached and observes the new value.
             self.detach_expression(property);
         }
-        self.update(property, |entry| {
+        self.update(property, Some(BaseSource::Local), |entry| {
             let old = entry.local.replace(value);
             if template_bound {
                 entry.template_bound = true;
@@ -701,7 +709,7 @@ impl DependencyObject {
             BaseSource::Style | BaseSource::BuiltInStyle => {
                 let value = self.check_writable(property, value)?;
                 let value = self.coerce_class(property, value);
-                self.update(property, |entry| {
+                self.update(property, Some(source), |entry| {
                     let old = entry.style_level(source).replace(value);
                     entry.rebase();
                     old
@@ -727,7 +735,7 @@ impl DependencyObject {
         if !has_local {
             return Ok(());
         }
-        self.update(property, |entry| {
+        self.update(property, Some(BaseSource::Local), |entry| {
             let old = entry.local.take();
             entry.stop_template_binding();
             entry.rebase();
@@ -753,7 +761,7 @@ impl DependencyObject {
                     })
                     .unwrap_or(false);
                 if has_level {
-                    self.update(property, |entry| {
+                    self.update(property, Some(source), |entry| {
                         let old = entry.style_level(source).take();
                         entry.rebase();
                         old
@@ -776,7 +784,7 @@ impl DependencyObject {
         let value = value_buffer::repackage(value, &info);
         validate_for_set(property, &value, &info)?;
         self.validate_class(property, &value)?;
-        self.update(property, |entry| match &mut entry.modifier {
+        self.update(property, None, |entry| match &mut entry.modifier {
             Some(modifier) => {
                 modifier.local_newer = false;
                 Some(std::mem::replace(&mut modifier.animated, value))
@@ -800,7 +808,7 @@ impl DependencyObject {
         if !self.is_animated(property) {
             return Ok(());
         }
-        self.update(property, |entry| {
+        self.update(property, None, |entry| {
             let modifier = entry.modifier.take();
             if modifier.as_ref().is_some_and(|m| m.stop_template_binding) {
                 entry.template_bound = false;
@@ -977,6 +985,30 @@ mod tests {
         _change: *const PropertyChange,
     ) {
         CALLED.with(|c| c.set(c.get() + 1));
+    }
+
+    #[test]
+    fn hidden_style_writes_do_not_reapply_effective_coercion() {
+        use uno_meta::tables::PROP_UIELEMENT_OPACITY;
+
+        static TABLE: ClassVTable = ClassVTable {
+            type_index: TypeIndex(TYPE_UIELEMENT),
+            overrides: Some(&EffectiveValueCoercion {
+                properties: &[PROP_UIELEMENT_OPACITY],
+                coerce: |_, _, value| {
+                    CALLED.set(CALLED.get() + 1);
+                    value
+                },
+            }),
+            ..ClassVTable::EMPTY
+        };
+        let object = DependencyObject::with_type(TypeIndex(TYPE_UIELEMENT), &TABLE);
+        let property = PropertyIndex(PROP_UIELEMENT_OPACITY);
+        object.set_value(property, Value::F64(0.5)).unwrap();
+        CALLED.set(0);
+        object.set_value_with_source(property, Value::F64(0.25), BaseSource::Style).unwrap();
+        object.clear_value_with_source(property, BaseSource::Style).unwrap();
+        assert_eq!(CALLED.get(), 0);
     }
 
     #[test]
