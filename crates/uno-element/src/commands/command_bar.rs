@@ -22,8 +22,8 @@
 //! when the More button opened the bar; `OnClosingImpl` (:1398-1431) runs the base;
 //! `OnClosedImpl` (:1433-1453) compacts the commands and closes the popup. `OnUnloaded`
 //! (:1816-1836) closes the popup and compacts a closed bar. A command in the bar closes it
-//! (`OnCommandExecutionStatic`, :2074-2086). Escape or GamepadB in the overflow closes it and
-//! returns focus to the More button; Up/Down move focus through the overflow items
+//! (`OnCommandExecutionStatic`, :2074-2086). An outside press or Escape/GamepadB in the overflow
+//! closes a non-sticky bar and returns overflow focus to More. Up/Down move focus through the items
 //! (`OnOverflowContentKeyDown`, :2002-2072, `ShiftFocusVerticallyInOverflow`, :817-870).
 //!
 //! **Dynamic overflow.** `MeasureOverrideForDynamicOverflow` (:459-571): when the content is
@@ -59,7 +59,8 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_COMMANDBAR_DYNAMICOVERFLOWITEMSCHANGING, EVENT_UIELEMENT_KEYDOWN, PROP_APPBAR_CLOSEDDISPLAYMODE,
+    EVENT_COMMANDBAR_DYNAMICOVERFLOWITEMSCHANGING, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED,
+    PROP_APPBAR_CLOSEDDISPLAYMODE,
     PROP_COMMANDBAR_COMMANDBARTEMPLATESETTINGS, PROP_COMMANDBAR_DEFAULTLABELPOSITION,
     PROP_COMMANDBAR_ISDYNAMICOVERFLOWENABLED, PROP_COMMANDBAR_OVERFLOWBUTTONVISIBILITY,
     PROP_COMMANDBAR_PRIMARYCOMMANDS, PROP_COMMANDBAR_SECONDARYCOMMANDS, PROP_UIELEMENT_VISIBILITY, TYPE_COMMANDBAR,
@@ -175,6 +176,7 @@ struct CommandBarData {
     primary_items_control: Option<Weak<DependencyObject>>,
     secondary_items_control: Option<Weak<DependencyObject>>,
     overflow_popup: Option<Weak<DependencyObject>>,
+    dismiss_host: Option<Weak<DependencyObject>>,
     overflow_content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     overflow_key_down: Option<(Weak<DependencyObject>, HandlerToken)>,
     /// Set when a measure pass moved commands between the bar and the overflow.
@@ -232,6 +234,7 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
         primary_items_control: None,
         secondary_items_control: None,
         overflow_popup: None,
+        dismiss_host: None,
         overflow_content_root: None,
         overflow_key_down: None,
         needs_remeasure: false,
@@ -1219,8 +1222,59 @@ fn overflow_content_root(bar: &DependencyObject) -> Option<Strong<DependencyObje
     data(bar, |data| data.overflow_content_root.as_ref().and_then(|(root, _)| root.upgrade())).flatten()
 }
 
-fn set_popup_open(bar: &DependencyObject, open: bool) {
+/// AppBar_Partial.cpp:1653-1691,1885-1892. The in-window popup root hosts the transparent
+/// input layer immediately below OverflowPopup, outside any clip on the bar. Making the
+/// overflow itself light dismiss would also dismiss on presses on the bar (including More).
+static DISMISS_LAYER: ClassVTable = ClassVTable {
+    type_index: TypeIndex(uno_meta::tables::TYPE_UIELEMENT),
+    base: Some(&crate::ui_element::UI_ELEMENT_VTABLE),
+    hit_test_local: Some(hit_test_dismiss_layer),
+    ..ClassVTable::EMPTY
+};
+
+fn layer_owner(layer: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    layer.class_data::<Weak<DependencyObject>, _>(Weak::upgrade).flatten()
+}
+
+fn hit_test_dismiss_layer(layer: &DependencyObject, point: uno_types::PointF) -> bool {
+    let Some(bar) = layer_owner(layer) else { return false };
+    if !is_open(&bar) || app_bar::AppBar::is_sticky(&bar) || !crate::live_tree::is_live(&bar) {
+        return false;
+    }
+    // The parentless layer is at the root origin. The expanded content can extend beyond
+    // the bar's compact layout slot, so use its current bounds (AppBar::ArrangeOverride).
+    let content = app_bar::content_root(&bar).unwrap_or(bar);
+    let bounds = crate::focus_rect::global_bounds_with_clipping(&content);
+    point.x < bounds.x || point.x >= bounds.x + bounds.width
+        || point.y < bounds.y || point.y >= bounds.y + bounds.height
+}
+
+extern "C" fn on_overlay_pressed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(bar) = layer_owner(sender) {
+        args.set_handled(true);
+        try_dismiss_command_bar_overflow(&bar);
+    }
+}
+
+fn set_popup_open(bar: &Strong<DependencyObject>, open: bool) {
+    if !open && let Some(host) = data(bar, |data| data.dismiss_host.take()).flatten().and_then(|weak| weak.upgrade()) {
+        let _ = Popup::set_is_open(&host, false);
+    }
     if let Some(popup) = overflow_popup(bar) {
+        if open && !Popup::is_open(&popup)
+            && let Some(root) = crate::content_root::root_state_for_element(bar)
+        {
+            let layer = DependencyObject::new(&DISMISS_LAYER);
+            layer.set_class_data(bar.downgrade());
+            events::add_handler_record(
+                &layer, EventIndex(EVENT_UIELEMENT_POINTERPRESSED), on_overlay_pressed, std::ptr::null_mut(), None, false,
+            );
+            let host = Popup::create();
+            crate::popup::set_visual_tree_root(&host, &root);
+            let _ = Popup::set_child(&host, Some(&layer));
+            data(bar, |data| data.dismiss_host = Some(host.downgrade()));
+            let _ = Popup::set_is_open(&host, true);
+        }
         let _ = Popup::set_is_open(&popup, open);
     }
 }
@@ -1380,9 +1434,7 @@ fn is_ancestor_of(ancestor: &DependencyObject, element: &DependencyObject) -> bo
 /// `IsOpen` change, so the focused overflow element is captured before closing.
 fn try_dismiss_command_bar_overflow(bar: &Strong<DependencyObject>) {
     let focus_in_overflow = focus_in_overflow(bar);
-    if !bool_prop(bar, uno_meta::tables::PROP_APPBAR_ISSTICKY, false) {
-        put_is_open(bar, false);
-    }
+    app_bar::try_dismiss_inline_app_bar(bar);
     if let Some((_, state)) = focus_in_overflow
         && let Some(button) = app_bar::expand_button(bar)
     {

@@ -594,6 +594,94 @@ fn more_button_opens_and_an_overflow_command_closes_the_bar() {
     assert_eq!(take_log(), ["Closing", "Closed"]);
 }
 
+fn open_bar_with_sibling() -> (TestRoot, Strong<DependencyObject>, Strong<DependencyObject>, Strong<DependencyObject>) {
+    CLICKS.with(|clicks| clicks.set(0));
+    let button_template = templated(TypeIndex(uno_meta::tables::TYPE_BUTTON), |_| TextBlock::create());
+    let sibling = Button::create();
+    Control::set_template(&sibling, Some(&button_template)).expect("sibling template");
+    set_size(&sibling, 80.0, 32.0);
+    watch(&sibling, EVENT_BUTTONBASE_CLICK, count_click);
+    let bar = command_bar();
+    support::set_f64(&bar, PROP_FRAMEWORKELEMENT_WIDTH, 380.0);
+    let secondary = app_bar_button("Secondary");
+    add_secondary(&bar, &secondary);
+    let root = live_in_grid(&[&sibling, &bar]);
+    root.pump();
+    let more = more_button(&bar);
+    Control::set_template(&more, Some(&button_template)).expect("More template");
+    Popup::set_vertical_offset(&overflow_popup(&bar), 48.0).expect("place overflow below More");
+    root.layout().expect("layout");
+    let (x, y) = center(&more);
+    tap(&root, x, y);
+    root.layout().expect("open layout");
+    assert!(CommandBar::is_open(&bar) && Popup::is_open(&overflow_popup(&bar)));
+    assert!(UIElement::focus(&secondary, FocusState::Keyboard));
+    (root, bar, sibling, secondary)
+}
+
+/// AppBar_Partial.cpp:1885-1892 consumes the outside press before the sibling can act on it.
+#[test]
+fn outside_press_dismisses_overflow_without_click_through() {
+    let (root, bar, sibling, secondary) = open_bar_with_sibling();
+    take_log();
+    CommandBar::add_closing_handler(&bar, log_closing, std::ptr::null_mut());
+    CommandBar::add_closed_handler(&bar, log_closed, std::ptr::null_mut());
+    let (x, y) = center(&sibling);
+    send(&root, &mouse(InputKind::PointerMove, x, y, false));
+    let down = window_input(&root.content_root(), &mouse(InputKind::PointerDown, x, y, true)).expect("press");
+    assert!(down.handled);
+    assert!(!CommandBar::is_open(&bar));
+    assert!(!Popup::is_open(&overflow_popup(&bar)));
+    assert!(uno_element::VisualTreeHelper::get_open_popups(&root.content_root()).is_empty());
+    assert_eq!(take_log(), ["Closing", "Closed"]);
+    send(&root, &mouse(InputKind::PointerUp, x, y, false));
+    assert_eq!(clicks(), 0);
+    assert_eq!(UIElement::focus_state(&sibling), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&secondary), FocusState::Unfocused);
+    assert_eq!(UIElement::focus_state(&more_button(&bar)), FocusState::Keyboard);
+    tap(&root, x, y);
+    assert_eq!(clicks(), 1);
+    assert_eq!(UIElement::focus_state(&sibling), FocusState::Pointer);
+}
+
+#[test]
+fn outside_press_respects_sticky_changes_while_open() {
+    let (root, bar, sibling, _) = open_bar_with_sibling();
+    uno_element::commands::AppBar::set_is_sticky(&bar, true).expect("sticky");
+    let (x, y) = center(&sibling);
+    tap(&root, x, y);
+    assert_eq!(clicks(), 1);
+    assert!(CommandBar::is_open(&bar) && Popup::is_open(&overflow_popup(&bar)));
+    uno_element::commands::AppBar::set_is_sticky(&bar, false).expect("non-sticky");
+    tap(&root, x, y);
+    assert_eq!(clicks(), 1);
+    assert!(!CommandBar::is_open(&bar) && !Popup::is_open(&overflow_popup(&bar)));
+}
+
+#[test]
+fn open_bar_still_routes_presses_to_more() {
+    let (root, bar, _, _) = open_bar_with_sibling();
+    let more = more_button(&bar);
+    watch(&more, EVENT_BUTTONBASE_CLICK, count_click);
+    let (x, y) = center(&more);
+    tap(&root, x, y);
+    assert_eq!(clicks(), 1);
+    assert!(!CommandBar::is_open(&bar) && !Popup::is_open(&overflow_popup(&bar)));
+}
+
+#[test]
+fn internal_focus_moves_and_overflow_tap_reach_the_command() {
+    let (root, bar, _, secondary) = open_bar_with_sibling();
+    assert!(UIElement::focus(&more_button(&bar), FocusState::Keyboard));
+    assert!(UIElement::focus(&secondary, FocusState::Keyboard));
+    assert!(CommandBar::is_open(&bar) && Popup::is_open(&overflow_popup(&bar)));
+    watch(&secondary, EVENT_BUTTONBASE_CLICK, count_click);
+    let (x, y) = center(&secondary);
+    tap(&root, x, y);
+    assert_eq!(clicks(), 1);
+    assert!(!CommandBar::is_open(&bar) && !Popup::is_open(&overflow_popup(&bar)));
+}
+
 /// Ported from Given_CommandBar.When_Escape_Pressed_In_Overflow_Then_Closes.
 #[test]
 fn when_escape_pressed_in_overflow_then_closes() {
@@ -663,6 +751,7 @@ fn when_unloaded_while_open_then_reopens_on_reload() {
     root.layout().expect("layout");
     assert!(CommandBar::is_open(&bar), "IsOpen survives the unload");
     assert!(!Popup::is_open(&overflow_popup(&bar)), "the overflow popup closed with the unload");
+    assert!(uno_element::VisualTreeHelper::get_open_popups(&root.content_root()).is_empty(), "no stale dismiss layer");
     support::append_child(&panel, &bar);
     root.layout().expect("layout");
     root.pump();
