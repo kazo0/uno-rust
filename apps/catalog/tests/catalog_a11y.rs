@@ -3,8 +3,8 @@
 //! 100% / 150% / 200% text scales, applied through the same settings path as the Settings page and
 //! the golden runner (D-04), leave no invisible or clipped text.
 //!
-//! Only keyboard input is sent (no pointer): Tab / Shift+Tab walk the focus order, Enter / Space
-//! activate, arrows / Home / End drive range controls. Every walk is bounded (T-08-26), so a focus
+//! Tab / Shift+Tab walk the focus order, Enter / Space activate, arrows / Home / End drive range
+//! controls. The caret checks tap once before End. Every walk is bounded (T-08-26), so a focus
 //! trap fails the test instead of looping.
 
 #[path = "../src/pages.rs"]
@@ -27,14 +27,21 @@ use uno_element::focus_properties::{are_all_ancestors_visible, is_focusable, is_
 use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
 use uno_element::navigation::NavigationView;
 use uno_element::scrolling::RangeBase;
-use uno_element::{EventIndex, FocusManager, ItemCollection, RoutedEventArgs, UIElement, VisualTreeHelper};
+use uno_element::text_editing::{PasswordBox, TextBox};
+use uno_element::{
+    ContentControl, Control, EventIndex, FocusManager, FrameworkElement, ItemCollection, LinearGradientBrush,
+    RoutedEventArgs, UIElement, VisualTreeHelper,
+};
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK,
+    EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_FRAMEWORKELEMENT_NAME,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_TEXT, TYPE_BORDER, TYPE_GRID, TYPE_TEXTBLOCK,
 };
-use uno_props::{DependencyObject, Value};
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Theme, Value};
+use uno_styling::framework_theming::{effective_base_theme, high_contrast, system_resource};
+use uno_types::Color;
 
 const VK_TAB: u32 = 9;
 const VK_ENTER: u32 = 13;
@@ -303,6 +310,178 @@ fn crop(frame: &[u8], rect: (f64, f64, f64, f64), pad: f64) -> Vec<[u8; 4]> {
         }
     }
     out
+}
+
+/// The editor Grid, distinct from the template's chrome, hosts the display and caret.
+fn editor_caret(field: &DependencyObject) -> Strong<DependencyObject> {
+    let content = Control::get_template_child(field, "ContentElement").expect("ContentElement");
+    let Value::Object(grid) = ContentControl::content(&content) else { panic!("editor content") };
+    assert_eq!(grid.type_index(), TypeIndex(TYPE_GRID));
+    assert_eq!(VisualTreeHelper::get_children_count(&grid), 2);
+    let display = VisualTreeHelper::get_child(&grid, 0).expect("display");
+    assert_eq!(display.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+    let caret = VisualTreeHelper::get_child(&grid, 1).expect("caret");
+    assert_eq!(caret.type_index(), TypeIndex(TYPE_BORDER));
+    caret
+}
+
+/// Match the Win32 host's root_visual_background behind the unpremultiplied headless pixels.
+fn window_background() -> Color {
+    if high_contrast() {
+        let Some(Value::Struct(StructValue::Color(color))) = system_resource("SystemColorWindowColor") else {
+            panic!("missing HighContrast window color");
+        };
+        color
+    } else {
+        let level = if effective_base_theme() == Theme::Light { 255 } else { 0 };
+        Color::from_argb(255, level, level, level)
+    }
+}
+
+fn luminance([r, g, b, a]: [u8; 4], background: Color) -> f64 {
+    let alpha = f64::from(a) / 255.0;
+    let linear = |channel: u8, base: u8| {
+        let c = (alpha * f64::from(channel) + (1.0 - alpha) * f64::from(base)) / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * linear(r, background.r) + 0.7152 * linear(g, background.g) + 0.0722 * linear(b, background.b)
+}
+
+/// Sample only the single caret column after the last glyph. The hidden frame supplies
+/// the actual field color at exactly those pixels, independent of the whole-sheet tolerance.
+fn blink_contrast(host: &mut HeadlessHost, field: &Strong<DependencyObject>, theme: &str, step: usize) -> bool {
+    let caret = editor_caret(field);
+    let visible_bounds = || is_visible(&caret).then(|| window_rect(&caret));
+    let capture = |host: &HeadlessHost| {
+        assert!(focused(host).is_some_and(|now| now.ptr_eq(field)));
+        let page = shell::current_page().expect("page");
+        let password = FrameworkElement::find_name(&page, "PasswordFilled").expect("PasswordFilled");
+        assert_masked(&password);
+        let state = if is_visible(&caret) { "on" } else { "off" };
+        let file = format!("{}-{step}-{theme}-{state}.png", name_of(field));
+        host.write_png(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(file)).expect("masked capture");
+        host.pixels()
+    };
+    let first = capture(host);
+    let before = visible_bounds();
+    host.pump_frames(32).expect("530 ms blink half-period");
+    let second = capture(host);
+    let (on, off, rect) = match (before, visible_bounds()) {
+        (Some(rect), None) => (first, second, rect),
+        (None, Some(rect)) => (second, first, rect),
+        _ => panic!("{theme}: missing blink"),
+    };
+    let (x, y, w, h) = rect;
+    let (left, top, width, height) = window_rect(field);
+    assert!(w == 1.0 && h > 1.0 && are_all_ancestors_visible(&caret), "{theme}: {rect:?}");
+    assert!(x > left && y > top && x + w < left + width && y + h < top + height);
+    assert!(x >= 0.0 && y >= 0.0 && x + w <= shell::WINDOW.0 as f64 && y + h <= shell::WINDOW.1 as f64);
+    let background = window_background();
+    let mut changed = 0;
+    let mut run = 0;
+    let mut longest = 0;
+    let mut peak = 1.0_f64;
+    let column = (x.round(), y.round(), 1.0, h.round());
+    let right = (column.0 + 1.0, column.1, column.2, column.3);
+    let hidden = crop(&off, column, 0.0);
+    assert_eq!(hidden.len(), column.3 as usize, "clipped caret column");
+    assert_eq!(hidden, crop(&off, right, 0.0), "caret must end over blank field pixels");
+    for (ink, base) in crop(&on, column, 0.0).into_iter().zip(hidden) {
+        changed += usize::from(ink != base);
+        let a = luminance(ink, background);
+        let b = luminance(base, background);
+        let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        peak = peak.max(ratio);
+        run = if ratio >= 3.0 { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    eprintln!("{} {theme} {rect:?}: {changed} changed, {longest} consecutive >= 3:1, peak {peak:.2}:1", name_of(field));
+    f64::from(longest * 2) >= h
+}
+
+fn assert_masked(field: &DependencyObject) {
+    assert!(!PasswordBox::is_password_revealed(field));
+    assert!(PasswordBox::display_text(field).as_deref() == Some("●●●●●●"), "expected six masks");
+}
+
+fn solid_brush(element: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    let Value::Object(brush) = element.get_value(PropertyIndex(property)) else { panic!("missing brush") };
+    assert!(SolidColorBrush::color(&brush).is_some());
+    brush
+}
+
+fn local_foreground(host: &mut HeadlessHost, field: &Strong<DependencyObject>) {
+    let caret = editor_caret(field);
+    let background = || solid_brush(&caret, PROP_BORDER_BACKGROUND);
+    let foreground = PropertyIndex(PROP_CONTROL_FOREGROUND);
+    let theme = SolidColorBrush::color(&solid_brush(field, PROP_CONTROL_FOREGROUND)).expect("theme color");
+    field.set_value(foreground, Value::Object(LinearGradientBrush::create())).expect("gradient foreground");
+    assert_eq!(SolidColorBrush::color(&background()), Some(Color { a: 255, ..theme }));
+    let source = SolidColorBrush::from_string("#42123456").expect("translucent brush");
+    field.set_value(foreground, Value::Object(source.clone())).expect("local foreground");
+    assert_eq!(SolidColorBrush::color(&background()), Some(Color::from_argb(255, 18, 52, 86)));
+    assert_eq!(SolidColorBrush::color(&source), Some(Color::from_argb(66, 18, 52, 86)));
+
+    // A brush resource can change color in place without replacing the owner's Foreground.
+    let updated = Color::from_argb(70, 80, 24, 16);
+    source.set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(StructValue::Color(updated))).unwrap();
+    host.pump_frames(64).expect("full blink");
+    let copy = background();
+    assert_eq!(SolidColorBrush::color(&copy), Some(Color { a: 255, ..updated }));
+    assert_eq!(SolidColorBrush::color(&source), Some(updated));
+    host.pump_frames(64).expect("unchanged blink");
+    assert!(copy.ptr_eq(&background()), "unchanged blinks reuse the brush");
+
+    field.clear_value(foreground).expect("clear foreground");
+    assert_eq!(SolidColorBrush::color(&solid_brush(field, PROP_CONTROL_FOREGROUND)), Some(theme));
+    assert_eq!(SolidColorBrush::color(&background()), Some(Color { a: 255, ..theme }));
+}
+
+fn live_caret_contrast(name: &str, check_model: fn(&DependencyObject)) {
+    let mut host = show("TextInput");
+    let page = shell::current_page().expect("page");
+    let field = FrameworkElement::find_name(&page, name).expect("editor");
+    let (x, y, w, h) = window_rect(&field);
+    host.mouse().tap(&mut host, x + w / 2.0, y + h / 2.0).expect("focus editor");
+    key(&mut host, VK_END, 0);
+    let mut failures = Vec::new();
+    for (step, theme) in ["light", "dark", "highcontrast", "light"].into_iter().enumerate() {
+        settings::apply(&CatalogSettings::DEFAULT.with_theme(theme).expect("theme"));
+        host.pump_frames(6).expect("settle theme");
+        check_model(&field);
+        if !blink_contrast(&mut host, &field, theme, step) {
+            failures.push(theme);
+        }
+        check_model(&field);
+    }
+    assert!(failures.is_empty(), "insufficient caret contrast in {failures:?}");
+    local_foreground(&mut host, &field);
+    assert!(focused(&host).is_some_and(|now| now.ptr_eq(&field)));
+    check_model(&field);
+    key(&mut host, VK_TAB, 0);
+    assert!(focused(&host).is_some_and(|now| !is_within(&now, &field)));
+    for _ in 0..2 {
+        assert!(!is_visible(&editor_caret(&field)), "caret visible after blur");
+        host.pump_frames(32).expect("after blur");
+    }
+    check_model(&field);
+}
+
+#[test]
+fn text_box_live_caret_contrast() {
+    live_caret_contrast("TextFilled", |field| {
+        assert_eq!(TextBox::text(field), "Hello, Uno");
+        assert_eq!((TextBox::selection_start(field), TextBox::selection_length(field)), (10, 0));
+    });
+}
+
+#[test]
+fn password_box_live_caret_contrast() {
+    live_caret_contrast("PasswordFilled", |field| {
+        assert_masked(field);
+        assert!(PasswordBox::password(field) == "secret", "dummy password changed");
+        assert_eq!(PasswordBox::selection(field), (6, 0));
+    });
 }
 
 /// Keyboard focus shows the system focus visual (outer and inner rectangles in the focus

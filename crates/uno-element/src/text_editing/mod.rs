@@ -10,6 +10,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextViewEditor.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBoxView.cs
+//!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.Input.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/ImeSessionCoordinator.cs
 //!
 //! `text_selection` (08-06) keeps a TextBlock's selection in the same UTF-16 index space and
@@ -52,10 +53,36 @@ pub use password_box::PasswordBox;
 pub use text_box::TextBox;
 pub use text_command_bar_flyout::TextCommandBarFlyout;
 
-use uno_props::ClassVTable;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
+use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_types::Color;
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
+
+/// Uno TextBoxCore.Input.cs GetOpaqueCaretBrush. The Border keeps the opaque copy
+/// across blinks. Never change a shared foreground, even when its alpha is translucent.
+fn refresh_caret_brush(owner: &DependencyObject, caret: &DependencyObject) {
+    fn solid_color(value: Value) -> Option<Color> {
+        match value {
+            Value::Object(brush) if brush.type_index() == TypeIndex(TYPE_SOLIDCOLORBRUSH) => SolidColorBrush::color(&brush),
+            _ => None,
+        }
+    }
+
+    let foreground = solid_color(owner.get_value(PropertyIndex(PROP_CONTROL_FOREGROUND)))
+        .or_else(|| crate::framework_element::default_text_foreground(owner).and_then(solid_color))
+        .unwrap_or(Color::from_argb(255, 0, 0, 0));
+    let opaque = Color { a: 255, ..foreground };
+    let background = PropertyIndex(PROP_BORDER_BACKGROUND);
+    if solid_color(caret.get_value(background)) == Some(opaque) {
+        return;
+    }
+    let brush = SolidColorBrush::create();
+    let _ = brush.set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(StructValue::Color(opaque)));
+    let _ = caret.set_value(background, Value::Object(brush));
+}
 
 /// The largest insert/paste accepted from one operation, in UTF-16 code units (documented
 /// paste cap, T-08-05): 1,000,000 code units is far beyond any realistic clipboard payload.
