@@ -454,3 +454,57 @@ pub mod exports {
         STATS.with(|s| s.get().get(which as usize).copied().unwrap_or(0))
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// 10-04-2: text, composition and clipboard (stubs)
+// ---------------------------------------------------------------------------------------------
+
+/// Clipboard command: copy.
+pub const CLIPBOARD_COPY: u32 = 1;
+/// Clipboard command: cut.
+pub const CLIPBOARD_CUT: u32 = 2;
+/// Clipboard command: paste.
+pub const CLIPBOARD_PASTE: u32 = 3;
+/// Largest text transfer in UTF-16 code units (1 MiB).
+pub const MAX_TEXT_UNITS: usize = 512 * 1024;
+
+/// The IME state the core last reported.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ImeState {
+    /// IME on.
+    pub enabled: bool,
+    /// Caret rectangle, window DIPs.
+    pub x: f64,
+    /// Caret rectangle, window DIPs.
+    pub y: f64,
+    /// Caret rectangle, window DIPs.
+    pub width: f64,
+    /// Caret rectangle, window DIPs.
+    pub height: f64,
+    /// `InputScopeNameValue`.
+    pub input_scope: u32,
+    /// Bumped on every report.
+    pub generation: u32,
+}
+
+/// The IME state the core last reported.
+pub fn ime_state() -> ImeState {
+    ImeState::default()
+}
+
+/// Validates a text packet.
+pub fn text_event(kind: u32, _units: &[u16], _caret_start: u32, _caret_len: u32) -> Result<(InputKind, String, u32, u32), Reject> {
+    Err(Reject::Kind(kind))
+}
+
+impl BrowserHost {
+    /// Routes one text or composition packet.
+    pub fn text_input(&mut self, _kind: u32, _units: &[u16], _caret_start: u32, _caret_len: u32, _now_ms: f64) -> Result<bool, HostError> {
+        Ok(false)
+    }
+
+    /// Runs one clipboard command inside an event scope.
+    pub fn clipboard_command(&mut self, _kind: u32, _paste: Option<&[u16]>, _now_ms: f64) -> Result<Option<String>, HostError> {
+        Ok(None)
+    }
+}
