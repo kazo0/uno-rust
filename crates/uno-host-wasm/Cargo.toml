@@ -1,0 +1,37 @@
+[package]
+name = "uno-host-wasm"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+description = "Rust-owned Emscripten browser host (APP-06, ADR 0002 path A)"
+
+[lints]
+workspace = true
+
+[features]
+# The JS-facing `uno_*` exports and retained browser state. Only the browser package enables it.
+browser = []
+# Diagnostic packages only: the browser exports plus `uno_diagnostic_build`. Never public.
+diagnostic = ["browser"]
+# The standalone Node adapter smoke binary (10-01-2). Never part of a browser package.
+adapter-smoke = []
+
+[dependencies]
+uno-base.workspace = true
+uno-composition.workspace = true
+uno-dispatch.workspace = true
+uno-element.workspace = true
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+uno-host.workspace = true
+uno-imaging.workspace = true
+uno-props.workspace = true
+uno-text.workspace = true
+uno-types.workspace = true
+
+[[bin]]
+name = "adapter_smoke"
+path = "src/bin/adapter_smoke.rs"
+required-features = ["adapter-smoke"]
+test = false
+bench = false

@@ -2179,6 +2179,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "uno-host-wasm"
+version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-composition",
+ "uno-dispatch",
+ "uno-element",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-host",
+ "uno-imaging",
+ "uno-props",
+ "uno-text",
+ "uno-types",
+]
+
+[[package]]
 name = "uno-host-win32"
 version = "0.0.0"
 dependencies = [

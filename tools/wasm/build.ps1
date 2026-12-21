@@ -3,10 +3,14 @@
 #
 #   -Mode Pins   Resolve and validate the pinned SDK, workload set and Emscripten pack. Read-only:
 #                it writes only its own evidence under target/wasm/pins. 10-07 consumes it as is.
+#   -Mode Adapter  Verify the Skia archive (and reject a mutated copy), link the standalone
+#                adapter_smoke binary for Node, check the link and EH evidence and run it once.
+#   -Mode Release / Diagnostic  Link the catalog for the browser and stage a fresh, allow-listed
+#                package (target/wasm/release or target/wasm/diagnostic) with manifest and notices.
 #
 # Every external process is bounded by -TimeoutSec and its exit code is checked before logging.
 param(
-    [Parameter(Mandatory)][ValidateSet('Pins')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic')][string]$Mode,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1200
 )
 $ErrorActionPreference = 'Stop'
@@ -196,6 +200,516 @@ function Invoke-Pins {
     $result
 }
 
+# ---------------------------------------------------------------------------------------------
+# The one Skia archive (T-10-01): signature before extraction, digest on every use.
+# ---------------------------------------------------------------------------------------------
+
+$Skia = [ordered]@{
+    Id      = 'skiasharp.nativeassets.webassembly'
+    Version = '4.159.0'
+    Entry   = 'buildTransitive/netstandard1.0/libSkiaSharp.a/6.0.2/st,simd/libSkiaSharp.a'
+    Sha256  = 'f2d3ca6c9b60e2646c159ee67ab2838d2671ab3fc0719e8455c0b0f81a56e124'
+}
+
+# $null when $Path is the pinned archive, else the stable rejection reason.
+function Test-SkiaArchive([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return "ARCHIVE_MISSING: $Path" }
+    $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne $Skia.Sha256) { return "ARCHIVE_DIGEST_MISMATCH: $hash != $($Skia.Sha256)" }
+    $null
+}
+
+function Get-SkiaArchive([string]$LogPath) {
+    $cache = Join-Path $Repo '.cache/nuget'
+    New-Item -ItemType Directory -Force -Path $cache | Out-Null
+    $name = "$($Skia.Id).$($Skia.Version).nupkg"
+    $nupkg = Join-Path $cache $name
+    if (-not (Test-Path -LiteralPath $nupkg)) {
+        $partial = "$nupkg.partial"
+        Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$($Skia.Id)/$($Skia.Version)/$name" `
+            -OutFile $partial -TimeoutSec $TimeoutSec
+        Move-Item -LiteralPath $partial -Destination $nupkg -Force
+    }
+    $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+    $verify = Invoke-Bounded -File $dotnet -Arguments @('nuget', 'verify', '--all', $nupkg) -LogPath $LogPath
+    if ($verify.ExitCode -ne 0) { throw "NUPKG_SIGNATURE_REJECTED: $nupkg (exit $($verify.ExitCode))" }
+    $archive = [IO.Path]::GetFullPath((Join-Path $cache "skia-wasm-$($Skia.Version)/$($Skia.Entry)"))
+    if (-not (Test-Path -LiteralPath $archive)) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
+        try {
+            $entry = $zip.Entries | Where-Object { [Uri]::UnescapeDataString($_.FullName) -eq $Skia.Entry } |
+                Select-Object -First 1
+            if (-not $entry) { throw "ARCHIVE_MISSING: $($Skia.Entry) not in $name" }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $archive) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $archive, $true)
+        } finally { $zip.Dispose() }
+    }
+    $bad = Test-SkiaArchive $archive
+    if ($bad) { throw $bad }
+    "SKIA_ARCHIVE_OK $archive sha256=$($Skia.Sha256)" | Add-Content -LiteralPath $LogPath
+    $archive
+}
+
+# Negative control, in isolation and before the real link: a copy of the verified archive with
+# one byte flipped must be rejected by the digest check (not by a later link failure).
+function Test-MutatedArchiveControl([string]$Archive, [string]$Dir, [string]$LogPath) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    $copy = Join-Path $Dir 'libSkiaSharp.a'
+    Copy-Item -LiteralPath $Archive -Destination $copy -Force
+    $stream = [IO.File]::Open($copy, 'Open', 'ReadWrite')
+    try {
+        $stream.Position = [long]($stream.Length / 2)
+        $b = $stream.ReadByte()
+        $stream.Position = [long]($stream.Length / 2)
+        $stream.WriteByte(($b -bxor 0xFF))
+    } finally { $stream.Dispose() }
+    $reason = Test-SkiaArchive $copy
+    Remove-Item -LiteralPath $copy -Force
+    "ARCHIVE_CONTROL mutated-copy reason=[$reason]" | Tee-Object -FilePath $LogPath -Append | Write-Log
+    if ($reason -notlike 'ARCHIVE_DIGEST_MISMATCH:*') { throw "ARCHIVE_CONTROL_FAILED: mutated archive was not rejected ($reason)" }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Linker launcher, writable cache and flags
+# ---------------------------------------------------------------------------------------------
+
+# Final-link flags for the Rust host (10-VALIDATION item 2). Never used for the Mono staticlib.
+$HostLinkFlags = @(
+    '-fwasm-exceptions', '-sWASM_LEGACY_EXCEPTIONS=0',
+    '-sALLOW_MEMORY_GROWTH=1', '-sSTACK_SIZE=5MB',
+    '-sSUPPORT_LONGJMP=wasm', '-sMAX_WEBGL_VERSION=2'
+)
+# The frozen browser export contract v1 (crates/uno-host-wasm `browser` module).
+$BrowserExports = @(
+    '_main', '_uno_host_abi_version', '_uno_frame', '_uno_drain', '_uno_signals', '_uno_visibility',
+    '_uno_resize', '_uno_pixels_ptr', '_uno_pixels_len', '_uno_frame_width', '_uno_frame_height',
+    '_uno_teardown'
+)
+
+# A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
+function Get-EmCache($Tools) {
+    $dir = Join-Path $WasmOut "emcache-$($Pin.Revision.Substring(0, 12))"
+    $stamp = Join-Path $dir '.uno-cache-source'
+    if (-not (Test-Path -LiteralPath $stamp)) {
+        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Copy-Item -Path (Join-Path $Tools.PackCache '*') -Destination $dir -Recurse -Force
+        $Tools.PackCache | Set-Content -LiteralPath $stamp
+    }
+    $dir
+}
+
+# Writes the linker launcher rustc calls: a Python script run by the pack's Python (handles
+# spaces and response files on every OS) plus a .cmd/.sh shim. It records the exact argv,
+# expanded response files and the extra flags, then runs the pinned em++.py with those flags.
+function New-Launcher($Tools, [string]$Dir, [string[]]$ExtraArgs, [string]$EmCache) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    $config = [ordered]@{
+        driver = $Tools.Driver
+        extra  = $ExtraArgs
+        log    = (Join-Path $Dir 'link-args.jsonl')
+        env    = [ordered]@{
+            DOTNET_EMSCRIPTEN_LLVM_ROOT     = $Tools.LlvmRoot
+            DOTNET_EMSCRIPTEN_BINARYEN_ROOT = $Tools.Binaryen
+            DOTNET_EMSCRIPTEN_NODE_JS       = $Tools.Node
+            EM_CACHE                        = $EmCache
+        }
+    }
+    $configPath = Join-Path $Dir 'launcher.json'
+    $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $configPath
+    if (Test-Path -LiteralPath $config.log) { Remove-Item -LiteralPath $config.log -Force }
+    $py = @"
+import json, os, subprocess, sys
+CONFIG = $(ConvertTo-Json $configPath)
+with open(CONFIG, encoding='utf-8') as f:
+    cfg = json.load(f)
+args = sys.argv[1:]
+expanded = []
+for a in args:
+    if a.startswith('@') and os.path.isfile(a[1:]):
+        with open(a[1:], encoding='utf-8', errors='replace') as rsp:
+            expanded.extend(rsp.read().splitlines())
+    else:
+        expanded.append(a)
+with open(cfg['log'], 'a', encoding='utf-8') as f:
+    f.write(json.dumps({'argv': args, 'expanded': expanded, 'extra': cfg['extra'], 'driver': cfg['driver'], 'python': sys.executable}) + '\n')
+env = dict(os.environ)
+env.update(cfg['env'])
+sys.exit(subprocess.call([sys.executable, cfg['driver'], *args, *cfg['extra']], env=env))
+"@
+    $pyPath = Join-Path $Dir 'em-link.py'
+    Set-Content -LiteralPath $pyPath -Value $py -Encoding utf8NoBOM
+    if ($IsWindows) {
+        $shim = Join-Path $Dir 'em-link.cmd'
+        Set-Content -LiteralPath $shim -Encoding ascii -Value @(
+            '@echo off', "`"$($Tools.Python)`" `"$pyPath`" %*", 'exit /b %ERRORLEVEL%')
+    } else {
+        $shim = Join-Path $Dir 'em-link.sh'
+        Set-Content -LiteralPath $shim -Encoding utf8NoBOM -Value @(
+            '#!/bin/sh', "exec '$($Tools.Python)' '$pyPath' `"`$@`"")
+        & chmod +x $shim
+    }
+    $shim
+}
+
+# ---------------------------------------------------------------------------------------------
+# Instruction scanner (SPIKE-02's corrected form) and module checks
+# ---------------------------------------------------------------------------------------------
+
+$ScanPattern = [regex]::new(
+    '(?m)^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2}\s+)+\s*(try_table|throw_ref|catch_all|catch|delegate|rethrow|throw|try|call)\b',
+    'Compiled')
+
+# Disassembles each file to a temporary text file and counts mnemonics in 32 MiB chunks.
+function Get-InstructionCounts([string]$Objdump, [string[]]$Files, [string]$Dir) {
+    $counts = [ordered]@{ call = 0; try_table = 0; throw_ref = 0; try = 0; catch = 0; catch_all = 0; delegate = 0; rethrow = 0; throw = 0 }
+    $scanned = 0; $failed = @()
+    $text = Join-Path $Dir 'disasm.tmp'
+    foreach ($file in $Files) {
+        $psi = [Diagnostics.ProcessStartInfo]::new($Objdump)
+        $psi.ArgumentList.Add('-d'); $psi.ArgumentList.Add($file)
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $p = [Diagnostics.Process]::Start($psi)
+        $errTask = $p.StandardError.ReadToEndAsync()
+        $out = [IO.File]::Create($text)
+        try { $copy = $p.StandardOutput.BaseStream.CopyToAsync($out)
+              if (-not $p.WaitForExit($TimeoutSec * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
+              $copy.Wait() } finally { $out.Dispose() }
+        $p.WaitForExit()
+        if ((Get-Item -LiteralPath $text).Length -eq 0) { $failed += (Split-Path -Leaf $file); continue }
+        $scanned++
+        $reader = [IO.StreamReader]::new($text)
+        try {
+            $buffer = [char[]]::new(32MB); $carry = ''
+            while (($n = $reader.ReadBlock($buffer, 0, $buffer.Length)) -gt 0) {
+                $chunk = $carry + [string]::new($buffer, 0, $n)
+                $cut = $chunk.LastIndexOf("`n")
+                if ($n -eq $buffer.Length -and $cut -ge 0) { $carry = $chunk.Substring($cut + 1); $chunk = $chunk.Substring(0, $cut) }
+                else { $carry = '' }
+                foreach ($m in $ScanPattern.Matches($chunk)) { $counts[$m.Groups[1].Value]++ }
+            }
+            if ($carry) { foreach ($m in $ScanPattern.Matches($carry)) { $counts[$m.Groups[1].Value]++ } }
+        } finally { $reader.Dispose() }
+    }
+    if (Test-Path -LiteralPath $text) { Remove-Item -LiteralPath $text -Force }
+    [ordered]@{ counts = $counts; scanned = $scanned; failed = $failed }
+}
+
+# Reads the memories a Wasm module defines or imports: [{ shared; memory64; min }].
+function Get-WasmMemories([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $script:pos = 8
+    function Read-Leb { $result = [uint64]0; $shift = 0
+        while ($true) { $b = $bytes[$script:pos]; $script:pos++
+            $result = $result -bor ([uint64]($b -band 0x7F) -shl $shift); $shift += 7
+            if (($b -band 0x80) -eq 0) { return $result } } }
+    function Read-Limits { $flags = $bytes[$script:pos]; $script:pos++
+        $min = Read-Leb; if ($flags -band 1) { [void](Read-Leb) }
+        [pscustomobject]@{ shared = [bool]($flags -band 2); memory64 = [bool]($flags -band 4); min = $min } }
+    $memories = @()
+    while ($script:pos -lt $bytes.Length) {
+        $id = $bytes[$script:pos]; $script:pos++
+        $size = [int](Read-Leb); $end = $script:pos + $size
+        if ($id -eq 2) {
+            $count = Read-Leb
+            for ($i = 0; $i -lt $count; $i++) {
+                foreach ($s in 1..2) { $len = [int](Read-Leb); $script:pos += $len }
+                $kind = $bytes[$script:pos]; $script:pos++
+                switch ($kind) {
+                    0 { [void](Read-Leb) }
+                    1 { $script:pos++; [void](Read-Limits) }
+                    2 { $memories += Read-Limits }
+                    3 { $script:pos += 2 }
+                    4 { $script:pos++; [void](Read-Leb) }
+                    default { throw "WASM_PARSE: import kind $kind" }
+                }
+            }
+        } elseif ($id -eq 5) {
+            $count = Read-Leb
+            for ($i = 0; $i -lt $count; $i++) { $memories += Read-Limits }
+        }
+        $script:pos = $end
+    }
+    , $memories
+}
+
+# The checks every final module passes: one pinned Skia archive in the link inputs and map,
+# no thread or shared-memory flags, one nonshared memory, zero Rust EH and zero final legacy EH
+# with nonzero call counts on both sides (the scanner's positive control).
+function Test-FinalLink($Tools, [string]$LinkDir, [string]$Archive, [string]$Wasm, [string[]]$RustLibs,
+                        [string]$EvidenceDir, [string]$LogPath) {
+    $records = @(Get-Content -LiteralPath (Join-Path $LinkDir 'link-args.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($records.Count -ne 1) { throw "LINK_EVIDENCE: expected one final link invocation, found $($records.Count)" }
+    $inputs = @($records[0].expanded) + @($records[0].extra)
+    $skiaInputs = @($inputs | ForEach-Object { $_.Trim('"') } | Where-Object { $_ -match 'libSkiaSharp' } | Sort-Object -Unique)
+    if ($skiaInputs.Count -ne 1 -or [IO.Path]::GetFullPath($skiaInputs[0]) -ne $Archive) {
+        throw "LINK_INPUTS: expected exactly the verified archive, found [$($skiaInputs -join ', ')]"
+    }
+    $threads = @($inputs | Where-Object { $_ -match '^-pthread$|USE_PTHREADS|SHARED_MEMORY|PROXY_TO_PTHREAD|WASM_WORKERS' })
+    if ($threads.Count -gt 0) { throw "LINK_FLAGS: thread or shared-memory flags present: $($threads -join ' ')" }
+    if ($records[0].driver -ne $Tools.Driver) { throw "LINK_DRIVER: $($records[0].driver) != $($Tools.Driver)" }
+    $map = Join-Path $LinkDir 'link.map'
+    $mapArchives = @(Select-String -LiteralPath $map -Pattern '([^\s]*libSkiaSharp\.a)\(' -AllMatches |
+        ForEach-Object { $_.Matches } | ForEach-Object { [IO.Path]::GetFullPath($_.Groups[1].Value) } | Sort-Object -Unique)
+    if ($mapArchives.Count -ne 1 -or $mapArchives[0] -ne $Archive) {
+        throw "LINK_MAP: expected members from exactly the verified archive, found [$($mapArchives -join ', ')]"
+    }
+    $memories = Get-WasmMemories $Wasm
+    if ($memories.Count -ne 1 -or $memories[0].shared -or $memories[0].memory64) {
+        throw "WASM_MEMORY: expected one nonshared 32-bit memory, found $($memories | ConvertTo-Json -Compress)"
+    }
+    $rust = Get-InstructionCounts $Tools.Objdump $RustLibs $EvidenceDir
+    $final = Get-InstructionCounts $Tools.Objdump @($Wasm) $EvidenceDir
+    $rustEh = 0; foreach ($k in $rust.counts.Keys) { if ($k -ne 'call') { $rustEh += $rust.counts[$k] } }
+    $legacy = $final.counts.try + $final.counts.catch + $final.counts.catch_all + $final.counts.delegate + $final.counts.rethrow
+    $exnref = $final.counts.try_table + $final.counts.throw_ref
+    $line = "RUST_EH_COUNT=$rustEh (scanned=$($rust.scanned) failed=$($rust.failed.Count) control call=$($rust.counts.call)) " +
+            "FINAL_LEGACY_EH=$legacy FINAL_EXNREF=$exnref (try_table=$($final.counts.try_table) throw_ref=$($final.counts.throw_ref) throw=$($final.counts.throw) control call=$($final.counts.call)) " +
+            "MEMORY=nonshared min_pages=$($memories[0].min) MAP_ARCHIVE=$($mapArchives[0])"
+    $line | Tee-Object -FilePath $LogPath -Append | Write-Log
+    if ($rust.counts.call -eq 0 -or $final.counts.call -eq 0) { throw 'EH_SCANNER_MISS: no call instructions matched; refusing a 0 count' }
+    if ($rust.scanned -eq 0) { throw 'EH_SCANNER_MISS: no Rust library disassembled' }
+    if ($rustEh -ne 0) { throw "RUST_EH: $rustEh EH instructions in Rust objects" }
+    if ($legacy -ne 0) { throw "FINAL_LEGACY_EH: $legacy legacy EH instructions in the final module" }
+    [ordered]@{ rust = $rust; final = $final; rust_eh = $rustEh; final_legacy_eh = $legacy; final_exnref = $exnref
+                memory = $memories[0]; map_archive = $mapArchives[0]; link_inputs = $inputs.Count }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Cargo build through the launcher
+# ---------------------------------------------------------------------------------------------
+
+function Invoke-WasmCargo([string[]]$CargoArgs, [string]$Launcher, [string]$BuildId, [string]$LogPath) {
+    $cargo = (Get-Command cargo -CommandType Application | Select-Object -First 1).Source
+    $all = @("+$($Pin.Nightly)", 'build', '--locked', '--release', '--target', $Pin.Target,
+             '-Zbuild-std=std,panic_abort', '--message-format=json-render-diagnostics') + $CargoArgs
+    $envVars = @{
+        CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUSTFLAGS = '-Cpanic=abort'
+        CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER    = $Launcher
+        UNO_WASM_BUILD_ID                                = $BuildId
+    }
+    $r = Invoke-Bounded -File $cargo -Arguments $all -Environment $envVars
+    "== cargo $($all -join ' ') (exit $($r.ExitCode))" | Add-Content -LiteralPath $LogPath
+    $r.Stderr | Add-Content -LiteralPath $LogPath
+    if ($r.ExitCode -ne 0) { throw "CARGO_BUILD_FAILED (exit $($r.ExitCode)); see $LogPath" }
+    @($r.Stdout -split "`n" | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
+}
+
+# Exactly one current executable for $BinName and its companion Wasm, from this build's messages.
+function Get-BinArtifact($Messages, [string]$BinName) {
+    $hits = @($Messages | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq $BinName -and $_.executable })
+    if ($hits.Count -ne 1) { throw "ARTIFACT: expected one $BinName executable, found $($hits.Count)" }
+    $js = [IO.Path]::GetFullPath($hits[0].executable)
+    $wasm = @($hits[0].filenames | Where-Object { $_ -like '*.wasm' })
+    $wasm = if ($wasm.Count -eq 1) { [IO.Path]::GetFullPath($wasm[0]) } else { [IO.Path]::ChangeExtension($js, '.wasm') }
+    foreach ($f in $js, $wasm) { if (-not (Test-Path -LiteralPath $f)) { throw "ARTIFACT_MISSING: $f" } }
+    if (-not (Select-String -LiteralPath $js -SimpleMatch (Split-Path -Leaf $wasm) -Quiet)) {
+        throw "ARTIFACT_STALE: $js does not reference $(Split-Path -Leaf $wasm)"
+    }
+    $libs = @($Messages | Where-Object { $_.reason -eq 'compiler-artifact' } | ForEach-Object { $_.filenames } |
+        Where-Object { $_ -like '*.rlib' } | Sort-Object -Unique)
+    [ordered]@{ Js = $js; Wasm = $wasm; RustLibs = $libs }
+}
+
+function Get-PinnedToolchain([string]$LogPath) {
+    $pins = Invoke-Pins
+    $tools = $pins.tools
+    $archive = Get-SkiaArchive $LogPath
+    [ordered]@{ Pins = $pins; Tools = $tools; Archive = $archive }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Adapter: the standalone Node smoke (10-01-2)
+# ---------------------------------------------------------------------------------------------
+
+$AdapterGroups = @('draw', 'glyphs', 'png', 'jpeg', 'invalid')
+
+function Invoke-Adapter {
+    $dir = Join-Path $WasmOut 'adapter'
+    $evidence = Join-Path $WasmOut 'evidence/adapter'
+    New-Item -ItemType Directory -Force -Path $dir, $evidence | Out-Null
+    $log = Join-Path $evidence 'adapter.log'
+    "== Adapter $(Get-Date -Format o) ==" | Set-Content -LiteralPath $log
+    $started = Get-Date
+
+    $tc = Get-PinnedToolchain $log
+    Test-MutatedArchiveControl $tc.Archive (Join-Path $dir 'control') $log
+
+    $linkDir = Join-Path $dir 'link'
+    $map = Join-Path $linkDir 'link.map'
+    $flags = $HostLinkFlags + @('-sENVIRONMENT=node', '-sEXIT_RUNTIME=1', "-Wl,-Map=$map", $tc.Archive)
+    $launcher = New-Launcher $tc.Tools $linkDir $flags (Get-EmCache $tc.Tools)
+    $buildId = [guid]::NewGuid().ToString('n')
+    $messages = Invoke-WasmCargo @('-p', 'uno-host-wasm', '--bin', 'adapter_smoke', '--features', 'adapter-smoke') `
+        $launcher $buildId $log
+    $art = Get-BinArtifact $messages 'adapter_smoke'
+    $link = Test-FinalLink $tc.Tools $linkDir $tc.Archive $art.Wasm $art.RustLibs $evidence $log
+
+    # One Node process, 60 s cap, explicit records.
+    $run = Invoke-Bounded -File $tc.Tools.Node -Arguments @($art.Js) -Seconds 60 -WorkDir (Split-Path -Parent $art.Js)
+    $stdout = @($run.Stdout -split "`r?`n" | Where-Object { $_ -ne '' })
+    "== node $($art.Js) (exit $($run.ExitCode))" | Add-Content -LiteralPath $log
+    $run.Stdout | Add-Content -LiteralPath $log
+    $run.Stderr | Add-Content -LiteralPath $log
+    $problems = @()
+    if ($run.ExitCode -ne 0) { $problems += "exit $($run.ExitCode)" }
+    if ($run.Stderr -match 'RuntimeError|Aborted|unreachable|panicked') { $problems += 'trap or abort on stderr' }
+    if (@($stdout | Where-Object { $_ -like 'ADAPTER_FAIL*' }).Count -gt 0) { $problems += 'ADAPTER_FAIL record' }
+    if (@($stdout | Where-Object { $_ -eq "ADAPTER_BUILD $buildId" }).Count -ne 1) { $problems += "stale module (no ADAPTER_BUILD $buildId)" }
+    foreach ($g in $AdapterGroups) {
+        $n = @($stdout | Where-Object { $_ -like "ADAPTER_PASS $g *" -or $_ -eq "ADAPTER_PASS $g" }).Count
+        if ($n -ne 1) { $problems += "group $g has $n pass records" }
+    }
+    $okLines = @($stdout | Where-Object { $_ -like 'ADAPTER_OK*' })
+    if ($okLines.Count -ne 1 -or $stdout[-1] -ne "ADAPTER_OK $($AdapterGroups.Count)") { $problems += 'missing or non-final ADAPTER_OK 5' }
+    if ($problems.Count -gt 0) { throw "ADAPTER_SMOKE_FAILED: $($problems -join '; '); see $log" }
+
+    $manifest = [ordered]@{
+        mode = 'Adapter'; build_id = $buildId; revision = (git -C $Repo rev-parse HEAD)
+        elapsed_s = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+        pins = [ordered]@{ sdk = $tc.Pins.sdk; workload_set = $tc.Pins.workload_set; pack = $tc.Pins.pack }
+        skia = [ordered]@{ archive = $tc.Archive; sha256 = $Skia.Sha256; package = "$($Skia.Id) $($Skia.Version)" }
+        rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; link_flags = $flags
+        js = [ordered]@{ path = $art.Js; bytes = (Get-Item $art.Js).Length; sha256 = (Get-FileHash $art.Js -Algorithm SHA256).Hash.ToLowerInvariant() }
+        wasm = [ordered]@{ path = $art.Wasm; bytes = (Get-Item $art.Wasm).Length; sha256 = (Get-FileHash $art.Wasm -Algorithm SHA256).Hash.ToLowerInvariant() }
+        link = $link
+        records = $stdout
+    }
+    $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $evidence 'manifest.json')
+    "ADAPTER_SMOKE_OK groups=$($AdapterGroups.Count) build=$buildId wasm_bytes=$($manifest.wasm.bytes)" | Tee-Object -FilePath $log -Append | Write-Log
+}
+
+# ---------------------------------------------------------------------------------------------
+# Release / Diagnostic: the catalog browser package (10-01-3)
+# ---------------------------------------------------------------------------------------------
+
+# Optional web scripts, staged in this order before the generated glue when present:
+# surface.js (10-02 presentation), pump.js (10-03 scheduling), input.js (10-04 DOM input).
+$OptionalScripts = @('surface.js', 'pump.js', 'input.js')
+$ScriptsMarker = '<!-- uno:optional-scripts -->'
+$GlueTag = '<script src="catalog.js"></script>'
+
+function Get-SourceDigest {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $parts = [Collections.Generic.List[byte[]]]::new()
+    $parts.Add([Text.Encoding]::UTF8.GetBytes((git -C $Repo rev-parse HEAD)))
+    $parts.Add([Text.Encoding]::UTF8.GetBytes(((git -C $Repo diff HEAD --binary) -join "`n")))
+    foreach ($f in @(git -C $Repo ls-files --others --exclude-standard | Sort-Object)) {
+        $parts.Add([Text.Encoding]::UTF8.GetBytes($f))
+        $parts.Add([IO.File]::ReadAllBytes((Join-Path $Repo $f)))
+    }
+    foreach ($p in $parts) { [void]$sha.TransformBlock($p, 0, $p.Length, $null, 0) }
+    [void]$sha.TransformFinalBlock([byte[]]::new(0), 0, 0)
+    ([BitConverter]::ToString($sha.Hash) -replace '-', '').ToLowerInvariant()
+}
+
+# Notices for everything the package ships: this project, Skia/SkiaSharp, the bundled Open Sans
+# face, and the Rust crates linked into the module (name, version, license from Cargo metadata).
+function New-Notices([string]$Path, [string]$LogPath) {
+    $nupkg = Join-Path $Repo ".cache/nuget/$($Skia.Id).$($Skia.Version).nupkg"
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
+    try {
+        $read = { param($n) $e = $zip.GetEntry($n); $r = [IO.StreamReader]::new($e.Open()); try { $r.ReadToEnd() } finally { $r.Dispose() } }
+        $skiaLicense = & $read 'LICENSE.txt'
+        $skiaNotices = & $read 'THIRD-PARTY-NOTICES.txt'
+    } finally { $zip.Dispose() }
+    $cargo = (Get-Command cargo -CommandType Application | Select-Object -First 1).Source
+    $meta = Invoke-Checked $cargo @("+$($Pin.Nightly)", 'metadata', '--locked', '--offline', '--format-version', '1',
+        '--filter-platform', $Pin.Target) -LogPath $LogPath | ConvertFrom-Json
+    $crates = $meta.packages | Sort-Object name, version | ForEach-Object {
+        "  $($_.name) $($_.version)  $(if ($_.license) { $_.license } else { 'see repository LICENSE' })" }
+    $ofl = Get-Content -LiteralPath (Join-Path $Repo 'spikes/s05-text/fonts/OFL-NotoColorEmoji.txt') -Raw
+    @(
+        '== uno-rust ==', (Get-Content -LiteralPath (Join-Path $Repo 'NOTICE') -Raw),
+        (Get-Content -LiteralPath (Join-Path $Repo 'LICENSE') -Raw),
+        "== SkiaSharp.NativeAssets.WebAssembly $($Skia.Version) (libSkiaSharp.a) ==", $skiaLicense, $skiaNotices,
+        '== Open Sans Regular (bundled font) ==',
+        'Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)',
+        'Licensed under the SIL Open Font License, Version 1.1. License text:', $ofl,
+        '== Rust crates in the workspace graph (cargo metadata, wasm32-unknown-emscripten) ==', ($crates -join "`n")
+    ) -join "`n`n" | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
+}
+
+function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
+    $name = $Kind.ToLowerInvariant()
+    $out = Join-Path $WasmOut $name
+    $work = Join-Path $WasmOut "build-$name"
+    $evidence = Join-Path $WasmOut "evidence/$name"
+    New-Item -ItemType Directory -Force -Path $work, $evidence | Out-Null
+    $log = Join-Path $evidence "$name.log"
+    "== $Kind $(Get-Date -Format o) ==" | Set-Content -LiteralPath $log
+    $started = Get-Date
+
+    $tc = Get-PinnedToolchain $log
+    Test-MutatedArchiveControl $tc.Archive (Join-Path $work 'control') $log
+
+    $exports = $BrowserExports + $(if ($Kind -eq 'Diagnostic') { @('_uno_diagnostic_build') } else { @() })
+    $linkDir = Join-Path $work 'link'
+    $map = Join-Path $linkDir 'link.map'
+    $flags = $HostLinkFlags + @('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0', '-sMODULARIZE=0',
+        "-sEXPORTED_FUNCTIONS=$($exports -join ',')", '-sEXPORTED_RUNTIME_METHODS=HEAPU8',
+        "-Wl,-Map=$map", $tc.Archive)
+    $launcher = New-Launcher $tc.Tools $linkDir $flags (Get-EmCache $tc.Tools)
+    $buildId = [guid]::NewGuid().ToString('n')
+    $cargoArgs = @('-p', 'catalog', '--bin', 'catalog')
+    if ($Kind -eq 'Diagnostic') { $cargoArgs += @('--features', 'browser-diagnostic') }
+    $messages = Invoke-WasmCargo $cargoArgs $launcher $buildId $log
+    $art = Get-BinArtifact $messages 'catalog'
+    $link = Test-FinalLink $tc.Tools $linkDir $tc.Archive $art.Wasm $art.RustLibs $evidence $log
+
+    # The glue must carry every contract export; a public package must not carry diagnostics.
+    $glue = Get-Content -LiteralPath $art.Js -Raw
+    foreach ($e in $exports) { if (-not $glue.Contains("'$e'") -and -not $glue.Contains("`"$e`"") -and -not $glue.Contains("$e =")) { throw "EXPORT_MISSING: $e" } }
+    if ($Kind -eq 'Release' -and $glue.Contains('uno_diagnostic_build')) { throw 'PUBLIC_PACKAGE_HAS_DIAGNOSTICS' }
+
+    # Stage a fresh package from an explicit allow-list (never by copying an output tree).
+    if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $out | Out-Null
+    $web = Join-Path $Repo 'apps/catalog/web'
+    $html = Get-Content -LiteralPath (Join-Path $web 'index.html') -Raw
+    if (([regex]::Matches($html, [regex]::Escape($ScriptsMarker))).Count -ne 1) { throw "INDEX_HTML: expected one $ScriptsMarker" }
+    if (([regex]::Matches($html, [regex]::Escape($GlueTag))).Count -ne 1 -or $html.IndexOf($GlueTag) -lt $html.IndexOf($ScriptsMarker)) {
+        throw "INDEX_HTML: expected one $GlueTag after $ScriptsMarker"
+    }
+    $staged = @()
+    foreach ($s in $OptionalScripts) {
+        if (Test-Path -LiteralPath (Join-Path $web $s)) {
+            Copy-Item -LiteralPath (Join-Path $web $s) -Destination (Join-Path $out $s)
+            $staged += $s
+        }
+    }
+    $tags = ($staged | ForEach-Object { "<script src=`"$_`"></script>" }) -join "`n"
+    Set-Content -LiteralPath (Join-Path $out 'index.html') -Value $html.Replace($ScriptsMarker, $tags) -NoNewline -Encoding utf8NoBOM
+    Copy-Item -LiteralPath $art.Js -Destination (Join-Path $out 'catalog.js')
+    Copy-Item -LiteralPath $art.Wasm -Destination (Join-Path $out 'catalog.wasm')
+    New-Notices (Join-Path $out 'NOTICES.txt') $log
+
+    $files = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
+        [ordered]@{ path = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } }
+    $manifest = [ordered]@{
+        schema = 1; kind = $Kind; build_id = $buildId
+        revision = (git -C $Repo rev-parse HEAD); source_digest = Get-SourceDigest
+        abi = 1; exports = $exports; optional_scripts = $staged
+        rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; nightly = $Pin.Nightly
+        link_flags = @($flags | ForEach-Object { if ($_ -eq $tc.Archive) { 'libSkiaSharp.a' } elseif ($_ -like '-Wl,-Map=*') { '-Wl,-Map=<evidence>' } else { $_ } })
+        pins = [ordered]@{ sdk = $tc.Pins.sdk; workload_set = $tc.Pins.workload_set; pack = "$($tc.Pins.pack.id)/$($tc.Pins.pack.version)"; revision = $tc.Pins.pack.revision }
+        skia = [ordered]@{ package = "$($Skia.Id) $($Skia.Version)"; sha256 = $Skia.Sha256 }
+        files = $files
+    }
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding utf8NoBOM
+    # Evidence (link inputs, map, EH counts) stays outside the package.
+    [ordered]@{ manifest = $manifest; link = $link; elapsed_s = [math]::Round(((Get-Date) - $started).TotalSeconds, 1) } |
+        ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $evidence 'evidence.json')
+    Copy-Item -LiteralPath (Join-Path $linkDir 'link-args.jsonl'), $map -Destination $evidence -Force
+    "PACKAGE_OK kind=$Kind build=$buildId files=$($files.Count) wasm_bytes=$((Get-Item (Join-Path $out 'catalog.wasm')).Length) out=$out" |
+        Tee-Object -FilePath $log -Append | Write-Log
+}
+
 switch ($Mode) {
     'Pins' { Invoke-Pins | ConvertTo-Json -Depth 6 }
+    'Adapter' { Invoke-Adapter }
+    'Release' { Invoke-Package 'Release' }
+    'Diagnostic' { Invoke-Package 'Diagnostic' }
 }
