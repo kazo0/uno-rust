@@ -229,5 +229,12 @@
     "file": "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_Red.xaml",
     "mode": "compiled",
     "profile": "unit-tests"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_Xaml.Controls.When_xName_In_Dictionary_Reference_Equality",
+    "conditional": [],
+    "file": "Windows_UI_Xaml/Controls/When_xName_In_Dictionary_Reference_Equality.xaml",
+    "mode": "compiled",
+    "profile": "unit-tests"
   }
 ]

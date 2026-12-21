@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct TestControl {
     page: Weak<DependencyObject>,
+    pub subliminal_gradient_brush_by_name: Strong<DependencyObject>,
     pub top_grid: Strong<DependencyObject>,
     pub test_text_block: Strong<DependencyObject>,
     pub test_check_box: Strong<DependencyObject>,
@@ -137,126 +138,123 @@ impl TestControl {
             uno_props::Value::Struct(uno_props::StructValue::GridLength(uno_types::GridLength { value: 333.0, unit: uno_types::GridUnitType::Pixel }))
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("LocalGridLength333"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj12_entry));
-        fn obj13_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            let obj1 = helpers::activate(TypeIndex(807));
-            helpers::register_name(&obj1, "SubliminalGradientBrushByName", &obj1);
-            helpers::set_struct(&obj1, PropertyIndex(3938), uno_props::StructValue::Point(uno_types::Point { x: 0.0, y: 0.5 }));
-            helpers::set_struct(&obj1, PropertyIndex(3935), uno_props::StructValue::Point(uno_types::Point { x: 1.0, y: 0.5 }));
-            let obj2 = helpers::activate(TypeIndex(786));
-            helpers::set_struct(&obj2, PropertyIndex(3884), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 137, g: 125, b: 227 }));
-            helpers::set_f64(&obj2, PropertyIndex(3885), 0.5);
-            helpers::add_item(&obj1, PropertyIndex(3878), uno_props::Value::Object(obj2));
-            let obj3 = helpers::activate(TypeIndex(786));
-            helpers::set_struct(&obj3, PropertyIndex(3884), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 118, g: 66, b: 148 }));
-            helpers::set_f64(&obj3, PropertyIndex(3885), 1.0);
-            helpers::add_item(&obj1, PropertyIndex(3878), uno_props::Value::Object(obj3));
-            uno_props::Value::Object(obj1)
-        }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("SubliminalGradientBrush"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj13_entry));
+        let obj13 = self.subliminal_gradient_brush_by_name.clone();
+        helpers::register_name(&page, "SubliminalGradientBrushByName", &obj13);
+        helpers::set_struct(&obj13, PropertyIndex(3938), uno_props::StructValue::Point(uno_types::Point { x: 0.0, y: 0.5 }));
+        helpers::set_struct(&obj13, PropertyIndex(3935), uno_props::StructValue::Point(uno_types::Point { x: 1.0, y: 0.5 }));
+        let obj14 = helpers::activate(TypeIndex(786));
+        helpers::set_struct(&obj14, PropertyIndex(3884), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 137, g: 125, b: 227 }));
+        helpers::set_f64(&obj14, PropertyIndex(3885), 0.5);
+        helpers::add_item(&obj13, PropertyIndex(3878), uno_props::Value::Object(obj14));
+        let obj15 = helpers::activate(TypeIndex(786));
+        helpers::set_struct(&obj15, PropertyIndex(3884), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 118, g: 66, b: 148 }));
+        helpers::set_f64(&obj15, PropertyIndex(3885), 1.0);
+        helpers::add_item(&obj13, PropertyIndex(3878), uno_props::Value::Object(obj15));
+        uno_styling::ResourceDictionary::insert(&obj1, uno_styling::ResourceKey::string("SubliminalGradientBrush"), uno_props::Value::Object(obj13));
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
-        let obj14 = self.top_grid.clone();
-        helpers::register_name(&page, "topGrid", &obj14);
-        helpers::resources::assign(&obj14, PropertyIndex(75), helpers::resources::lookup(&obj14, "SuperiorColorBrush", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj14, PropertyIndex(1388), helpers::resources::lookup(&obj14, "ButtonBackgroundThemeBrush", &_obj1_scope).expect("static resource"));
-        let obj15 = self.test_text_block.clone();
-        helpers::register_name(&page, "testTextBlock", &obj15);
-        helpers::set_str(&obj15, PropertyIndex(98), "Test control");
-        assert!(uno_styling::set_theme_resource_with_scope(&obj15, PropertyIndex(92), "ApplicationForegroundThemeBrush", uno_props::BaseSource::Local, Some(&_obj1_scope)), "theme resource");
-        helpers::resources::assign(&obj15, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "Bulbousness"), helpers::resources::lookup(&obj15, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj15, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "NoDPProperty"), helpers::resources::lookup(&obj15, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj15));
-        let obj16 = self.test_check_box.clone();
-        helpers::register_name(&page, "testCheckBox", &obj16);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj16));
-        let obj17 = self.test_border.clone();
-        helpers::register_name(&page, "testBorder", &obj17);
-        helpers::resources::assign(&obj17, PropertyIndex(2), helpers::resources::lookup(&obj17, "MediocreColorBrush", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj17, PropertyIndex(4), helpers::resources::lookup(&obj17, "PlayfulColorBrush", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj17, PropertyIndex(132), helpers::resources::lookup(&obj17, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj17, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "Bulbousness"), helpers::resources::lookup(&obj17, "OuterTreeDoubleValue", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj17));
-        let obj18 = self.test_grid.clone();
-        helpers::register_name(&page, "testGrid", &obj18);
-        let obj19 = uno_styling::ResourceDictionary::create();
-        uno_styling::resource_resolver::stamp_source(&obj19, "App/Xaml/Test_Control.xaml#L82:6");
-        let _obj19_scope = helpers::resources::nested(&obj19, &_obj1_scope);
-        let obj20 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj20, "App/Xaml/Test_Control.xaml", "../Linked/Test_Dictionary_Linked.xaml");
-        uno_styling::ResourceDictionary::merge(&obj19, &obj20).expect("merged dictionary");
+        let obj16 = self.top_grid.clone();
+        helpers::register_name(&page, "topGrid", &obj16);
+        helpers::resources::assign(&obj16, PropertyIndex(75), helpers::resources::lookup(&obj16, "SuperiorColorBrush", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj16, PropertyIndex(1388), helpers::resources::lookup(&obj16, "ButtonBackgroundThemeBrush", &_obj1_scope).expect("static resource"));
+        let obj17 = self.test_text_block.clone();
+        helpers::register_name(&page, "testTextBlock", &obj17);
+        helpers::set_str(&obj17, PropertyIndex(98), "Test control");
+        assert!(uno_styling::set_theme_resource_with_scope(&obj17, PropertyIndex(92), "ApplicationForegroundThemeBrush", uno_props::BaseSource::Local, Some(&_obj1_scope)), "theme resource");
+        helpers::resources::assign(&obj17, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "Bulbousness"), helpers::resources::lookup(&obj17, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj17, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "NoDPProperty"), helpers::resources::lookup(&obj17, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj17));
+        let obj18 = self.test_check_box.clone();
+        helpers::register_name(&page, "testCheckBox", &obj18);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj18));
+        let obj19 = self.test_border.clone();
+        helpers::register_name(&page, "testBorder", &obj19);
+        helpers::resources::assign(&obj19, PropertyIndex(2), helpers::resources::lookup(&obj19, "MediocreColorBrush", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj19, PropertyIndex(4), helpers::resources::lookup(&obj19, "PlayfulColorBrush", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj19, PropertyIndex(132), helpers::resources::lookup(&obj19, "DoubleOrNothing", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj19, helpers::property("Uno.UI.Tests.App.Views.MyBehavior", "Bulbousness"), helpers::resources::lookup(&obj19, "OuterTreeDoubleValue", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj19));
+        let obj20 = self.test_grid.clone();
+        helpers::register_name(&page, "testGrid", &obj20);
         let obj21 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj21, "App/Xaml/Test_Control.xaml", "Test_Dictionary_Isolated_2.xaml");
-        uno_styling::ResourceDictionary::merge(&obj19, &obj21).expect("merged dictionary");
-        fn obj22_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::resource_resolver::stamp_source(&obj21, "App/Xaml/Test_Control.xaml#L82:6");
+        let _obj21_scope = helpers::resources::nested(&obj21, &_obj1_scope);
+        let obj22 = uno_styling::ResourceDictionary::create();
+        helpers::resources::source(&obj22, "App/Xaml/Test_Control.xaml", "../Linked/Test_Dictionary_Linked.xaml");
+        uno_styling::ResourceDictionary::merge(&obj21, &obj22).expect("merged dictionary");
+        let obj23 = uno_styling::ResourceDictionary::create();
+        helpers::resources::source(&obj23, "App/Xaml/Test_Control.xaml", "Test_Dictionary_Isolated_2.xaml");
+        uno_styling::ResourceDictionary::merge(&obj21, &obj23).expect("merged dictionary");
+        fn obj24_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));
             helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 50, g: 205, b: 50 }));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj19, uno_styling::ResourceKey::string("LocalToGridColorBrush"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj22_entry));
-        fn obj23_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj21, uno_styling::ResourceKey::string("LocalToGridColorBrush"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj24_entry));
+        fn obj25_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Views.BooleanToBrushConverter"));
             helpers::resources::assign(&obj1, helpers::property("Uno.UI.Tests.App.Views.BooleanToBrushConverter", "TrueValue"), helpers::resources::lookup(&obj1, "MendaciousColorBrush", _scope).expect("static resource"));
             helpers::resources::assign(&obj1, helpers::property("Uno.UI.Tests.App.Views.BooleanToBrushConverter", "FalseValue"), helpers::resources::lookup(&obj1, "LocalToGridColorBrush", _scope).expect("static resource"));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj19, uno_styling::ResourceKey::string("BooleanConverter"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj23_entry));
-        fn obj24_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj21, uno_styling::ResourceKey::string("BooleanConverter"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj25_entry));
+        fn obj26_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::F64(29.0)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj19, uno_styling::ResourceKey::string("AppBarThemeCompactHeight"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj24_entry));
-        helpers::set_object(&obj18, PropertyIndex(3130), obj19.clone());
-        let _obj19_scope = helpers::resources::nested(&obj19, &_obj1_scope);
-        let obj25 = helpers::activate(TypeIndex(422));
-        helpers::resources::assign(&obj25, PropertyIndex(2224), helpers::resources::lookup(&obj25, "GridLength256", &_obj19_scope).expect("static resource"));
-        helpers::add_item(&obj18, PropertyIndex(48), uno_props::Value::Object(obj25));
-        let obj26 = helpers::activate(TypeIndex(422));
-        helpers::resources::assign(&obj26, PropertyIndex(2224), helpers::resources::lookup(&obj26, "LocalGridLength333", &_obj19_scope).expect("static resource"));
-        helpers::add_item(&obj18, PropertyIndex(48), uno_props::Value::Object(obj26));
-        let obj27 = self.test_text_block2.clone();
-        helpers::register_name(&page, "testTextBlock2", &obj27);
-        let obj28 = uno_binding::Binding::create();
-        obj28.set_value(PropertyIndex(2754), helpers::resources::lookup(&obj27, "BooleanConverter", &_obj19_scope).expect("static resource")).expect("binding argument");
-        uno_binding::BindingOperations::set_binding(&obj27, PropertyIndex(92), &obj28);
-        helpers::add_item(&obj18, PropertyIndex(76), uno_props::Value::Object(obj27));
-        let obj29 = self.test_command_bar.clone();
-        helpers::register_name(&page, "testCommandBar", &obj29);
-        helpers::add_item(&obj18, PropertyIndex(76), uno_props::Value::Object(obj29));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj18));
-        let obj30 = self.test_command_bar2.clone();
-        helpers::register_name(&page, "testCommandBar2", &obj30);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj30));
-        let obj31 = self.styled_button.clone();
-        helpers::register_name(&page, "styledButton", &obj31);
-        helpers::resources::assign(&obj31, PropertyIndex(129), helpers::resources::lookup(&obj31, "ExplicitButtonStyle", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj31));
-        let obj32 = self.test_my_control.clone();
-        helpers::register_name(&page, "testMyControl", &obj32);
-        helpers::resources::assign(&obj32, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Splinitude"), helpers::resources::lookup(&obj32, "GoodSize", &_obj1_scope).expect("static resource"));
-        helpers::resources::assign(&obj32, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Poco"), helpers::resources::lookup(&obj32, "PocoLinda", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj32));
-        let obj33 = helpers::activate(TypeIndex(6));
-        let obj34 = uno_styling::ResourceDictionary::create();
-        uno_styling::resource_resolver::stamp_source(&obj34, "App/Xaml/Test_Control.xaml#L108:6");
-        let _obj34_scope = helpers::resources::nested(&obj34, &_obj1_scope);
-        let obj35 = uno_styling::ResourceDictionary::create();
-        uno_styling::resource_resolver::stamp_source(&obj35, "App/Xaml/Test_Control.xaml#L110:8");
-        fn obj36_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj21, uno_styling::ResourceKey::string("AppBarThemeCompactHeight"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj26_entry));
+        helpers::set_object(&obj20, PropertyIndex(3130), obj21.clone());
+        let _obj21_scope = helpers::resources::nested(&obj21, &_obj1_scope);
+        let obj27 = helpers::activate(TypeIndex(422));
+        helpers::resources::assign(&obj27, PropertyIndex(2224), helpers::resources::lookup(&obj27, "GridLength256", &_obj21_scope).expect("static resource"));
+        helpers::add_item(&obj20, PropertyIndex(48), uno_props::Value::Object(obj27));
+        let obj28 = helpers::activate(TypeIndex(422));
+        helpers::resources::assign(&obj28, PropertyIndex(2224), helpers::resources::lookup(&obj28, "LocalGridLength333", &_obj21_scope).expect("static resource"));
+        helpers::add_item(&obj20, PropertyIndex(48), uno_props::Value::Object(obj28));
+        let obj29 = self.test_text_block2.clone();
+        helpers::register_name(&page, "testTextBlock2", &obj29);
+        let obj30 = uno_binding::Binding::create();
+        obj30.set_value(PropertyIndex(2754), helpers::resources::lookup(&obj29, "BooleanConverter", &_obj21_scope).expect("static resource")).expect("binding argument");
+        uno_binding::BindingOperations::set_binding(&obj29, PropertyIndex(92), &obj30);
+        helpers::add_item(&obj20, PropertyIndex(76), uno_props::Value::Object(obj29));
+        let obj31 = self.test_command_bar.clone();
+        helpers::register_name(&page, "testCommandBar", &obj31);
+        helpers::add_item(&obj20, PropertyIndex(76), uno_props::Value::Object(obj31));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj20));
+        let obj32 = self.test_command_bar2.clone();
+        helpers::register_name(&page, "testCommandBar2", &obj32);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj32));
+        let obj33 = self.styled_button.clone();
+        helpers::register_name(&page, "styledButton", &obj33);
+        helpers::resources::assign(&obj33, PropertyIndex(129), helpers::resources::lookup(&obj33, "ExplicitButtonStyle", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj33));
+        let obj34 = self.test_my_control.clone();
+        helpers::register_name(&page, "testMyControl", &obj34);
+        helpers::resources::assign(&obj34, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Splinitude"), helpers::resources::lookup(&obj34, "GoodSize", &_obj1_scope).expect("static resource"));
+        helpers::resources::assign(&obj34, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Poco"), helpers::resources::lookup(&obj34, "PocoLinda", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj34));
+        let obj35 = helpers::activate(TypeIndex(6));
+        let obj36 = uno_styling::ResourceDictionary::create();
+        uno_styling::resource_resolver::stamp_source(&obj36, "App/Xaml/Test_Control.xaml#L108:6");
+        let _obj36_scope = helpers::resources::nested(&obj36, &_obj1_scope);
+        let obj37 = uno_styling::ResourceDictionary::create();
+        uno_styling::resource_resolver::stamp_source(&obj37, "App/Xaml/Test_Control.xaml#L110:8");
+        fn obj38_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("LocalVisualTreeLight".into())
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj35, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj34_scope, obj36_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&obj34, "Light", obj35).expect("theme dictionary");
-        let obj37 = uno_styling::ResourceDictionary::create();
-        uno_styling::resource_resolver::stamp_source(&obj37, "App/Xaml/Test_Control.xaml#L113:8");
-        fn obj38_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj37, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj36_scope, obj38_entry));
+        uno_styling::ResourceDictionary::add_theme_dictionary(&obj36, "Light", obj37).expect("theme dictionary");
+        let obj39 = uno_styling::ResourceDictionary::create();
+        uno_styling::resource_resolver::stamp_source(&obj39, "App/Xaml/Test_Control.xaml#L113:8");
+        fn obj40_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("LocalVisualTreeDark".into())
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj37, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj34_scope, obj38_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&obj34, "Dark", obj37).expect("theme dictionary");
-        fn obj39_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj39, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj36_scope, obj40_entry));
+        uno_styling::ResourceDictionary::add_theme_dictionary(&obj36, "Dark", obj39).expect("theme dictionary");
+        fn obj41_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("LocalVisualTree".into())
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj34, uno_styling::ResourceKey::string("MultilevelString1"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj39_entry));
-        fn obj40_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj36, uno_styling::ResourceKey::string("MultilevelString1"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj41_entry));
+        fn obj42_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"))).expect("style target");
             let obj2 = helpers::activate(TypeIndex(17));
@@ -265,8 +263,8 @@ impl TestControl {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj34, uno_styling::ResourceKey::type_key(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl")), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj40_entry));
-        fn obj41_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj36, uno_styling::ResourceKey::type_key(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl")), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj42_entry));
+        fn obj43_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(412))).expect("style target");
             let obj2 = helpers::activate(TypeIndex(17));
@@ -275,15 +273,15 @@ impl TestControl {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj34, uno_styling::ResourceKey::type_key(TypeIndex(412)), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj41_entry));
-        helpers::set_object(&obj33, PropertyIndex(3130), obj34.clone());
-        let _obj34_scope = helpers::resources::nested(&obj34, &_obj1_scope);
-        let obj42 = self.inline_template_control.clone();
-        helpers::register_name(&page, "inlineTemplateControl", &obj42);
-        helpers::resources::assign(&obj42, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "Poco"), helpers::resources::lookup(&obj42, "MutatedPoco", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj42, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "DObjDP"), helpers::resources::lookup(&obj42, "MutatedDO", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj42, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "PlainDO"), helpers::resources::lookup(&obj42, "MutatedDO", &_obj34_scope).expect("static resource"));
-        fn obj43_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj36, uno_styling::ResourceKey::type_key(TypeIndex(412)), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj43_entry));
+        helpers::set_object(&obj35, PropertyIndex(3130), obj36.clone());
+        let _obj36_scope = helpers::resources::nested(&obj36, &_obj1_scope);
+        let obj44 = self.inline_template_control.clone();
+        helpers::register_name(&page, "inlineTemplateControl", &obj44);
+        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "Poco"), helpers::resources::lookup(&obj44, "MutatedPoco", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "DObjDP"), helpers::resources::lookup(&obj44, "MutatedDO", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "PlainDO"), helpers::resources::lookup(&obj44, "MutatedDO", &_obj36_scope).expect("static resource"));
+        fn obj45_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(6));
             let obj2 = helpers::activate(TypeIndex(13));
             if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("TextBlock1".into())); };
@@ -318,60 +316,61 @@ impl TestControl {
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
             obj1
         }
-        let obj43 = uno_element::ControlTemplate::create_with_scope(None, uno_element::TemplateFactory::new(obj43_template), uno_styling::ResourceScope::clone(&_obj34_scope));
-        uno_element::FrameworkTemplate::set_origin(&obj43, Some(uno_props::diagnostics::XamlPosition { file: "App/Xaml/Test_Control.xaml".into(), line: 134, column: 6 }));
-        helpers::set_object(&obj42, PropertyIndex(28), obj43);
-        helpers::add_item(&obj33, PropertyIndex(76), uno_props::Value::Object(obj42));
-        let obj44 = self.template_from_resource_control.clone();
-        helpers::register_name(&page, "templateFromResourceControl", &obj44);
-        helpers::resources::assign(&obj44, PropertyIndex(28), helpers::resources::lookup(&obj44, "TemplateInResources", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj44, PropertyIndex(16), helpers::resources::lookup(&obj44, "MutatedColorBrush", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "Poco"), helpers::resources::lookup(&obj44, "MutatedPoco", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "DObjDP"), helpers::resources::lookup(&obj44, "MutatedDO", &_obj34_scope).expect("static resource"));
-        helpers::resources::assign(&obj44, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "PlainDO"), helpers::resources::lookup(&obj44, "MutatedDO", &_obj34_scope).expect("static resource"));
-        let obj45 = helpers::activate(TypeIndex(840));
-        helpers::resources::assign(&obj45, PropertyIndex(4025), helpers::resources::lookup(&obj45, "LocalColor1", &_obj34_scope).expect("static resource"));
-        helpers::set_object(&obj44, PropertyIndex(23), obj45);
-        helpers::add_item(&obj33, PropertyIndex(76), uno_props::Value::Object(obj44));
-        let obj46 = self.test_radio_button.clone();
-        helpers::register_name(&page, "testRadioButton", &obj46);
-        helpers::add_item(&obj33, PropertyIndex(76), uno_props::Value::Object(obj46));
-        let obj47 = self.test_radio_button_explicit.clone();
-        helpers::register_name(&page, "testRadioButtonExplicit", &obj47);
-        helpers::resources::assign(&obj47, PropertyIndex(129), helpers::resources::lookup(&obj47, "ExplicitRadioButtonStyle1", &_obj34_scope).expect("static resource"));
-        helpers::add_item(&obj33, PropertyIndex(76), uno_props::Value::Object(obj47));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj33));
-        let obj48 = self.styles_test_control.clone();
-        helpers::register_name(&page, "stylesTestControl", &obj48);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj48));
-        let obj49 = self.styles_test_control_explicit.clone();
-        helpers::register_name(&page, "stylesTestControlExplicit", &obj49);
-        helpers::resources::assign(&obj49, PropertyIndex(129), helpers::resources::lookup(&obj49, "StylesTestControlExplicitStyle1", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj49));
-        let obj50 = self.styles_test_button.clone();
-        helpers::register_name(&page, "stylesTestButton", &obj50);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj50));
-        let obj51 = self.styles_test_button_explicit.clone();
-        helpers::register_name(&page, "stylesTestButtonExplicit", &obj51);
-        helpers::resources::assign(&obj51, PropertyIndex(129), helpers::resources::lookup(&obj51, "StylesTestButtonExplicitStyle1", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj51));
-        let obj52 = self.styles_test_button_custom_key.clone();
-        helpers::register_name(&page, "stylesTestButtonCustomKey", &obj52);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj52));
-        let obj53 = self.styles_test_button_custom_key_explicit.clone();
-        helpers::register_name(&page, "stylesTestButtonCustomKeyExplicit", &obj53);
-        helpers::resources::assign(&obj53, PropertyIndex(129), helpers::resources::lookup(&obj53, "StylesTestButtonCustomKeyExplicitStyle1", &_obj1_scope).expect("static resource"));
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj53));
-        let obj54 = self.styles_test_radio_button.clone();
-        helpers::register_name(&page, "stylesTestRadioButton", &obj54);
-        helpers::add_item(&obj14, PropertyIndex(76), uno_props::Value::Object(obj54));
-        helpers::set_object(&page, PropertyIndex(107), obj14);
+        let obj45 = uno_element::ControlTemplate::create_with_scope(None, uno_element::TemplateFactory::new(obj45_template), uno_styling::ResourceScope::clone(&_obj36_scope));
+        uno_element::FrameworkTemplate::set_origin(&obj45, Some(uno_props::diagnostics::XamlPosition { file: "App/Xaml/Test_Control.xaml".into(), line: 134, column: 6 }));
+        helpers::set_object(&obj44, PropertyIndex(28), obj45);
+        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj44));
+        let obj46 = self.template_from_resource_control.clone();
+        helpers::register_name(&page, "templateFromResourceControl", &obj46);
+        helpers::resources::assign(&obj46, PropertyIndex(28), helpers::resources::lookup(&obj46, "TemplateInResources", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj46, PropertyIndex(16), helpers::resources::lookup(&obj46, "MutatedColorBrush", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj46, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "Poco"), helpers::resources::lookup(&obj46, "MutatedPoco", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj46, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "DObjDP"), helpers::resources::lookup(&obj46, "MutatedDO", &_obj36_scope).expect("static resource"));
+        helpers::resources::assign(&obj46, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "PlainDO"), helpers::resources::lookup(&obj46, "MutatedDO", &_obj36_scope).expect("static resource"));
+        let obj47 = helpers::activate(TypeIndex(840));
+        helpers::resources::assign(&obj47, PropertyIndex(4025), helpers::resources::lookup(&obj47, "LocalColor1", &_obj36_scope).expect("static resource"));
+        helpers::set_object(&obj46, PropertyIndex(23), obj47);
+        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj46));
+        let obj48 = self.test_radio_button.clone();
+        helpers::register_name(&page, "testRadioButton", &obj48);
+        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj48));
+        let obj49 = self.test_radio_button_explicit.clone();
+        helpers::register_name(&page, "testRadioButtonExplicit", &obj49);
+        helpers::resources::assign(&obj49, PropertyIndex(129), helpers::resources::lookup(&obj49, "ExplicitRadioButtonStyle1", &_obj36_scope).expect("static resource"));
+        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj49));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj35));
+        let obj50 = self.styles_test_control.clone();
+        helpers::register_name(&page, "stylesTestControl", &obj50);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj50));
+        let obj51 = self.styles_test_control_explicit.clone();
+        helpers::register_name(&page, "stylesTestControlExplicit", &obj51);
+        helpers::resources::assign(&obj51, PropertyIndex(129), helpers::resources::lookup(&obj51, "StylesTestControlExplicitStyle1", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj51));
+        let obj52 = self.styles_test_button.clone();
+        helpers::register_name(&page, "stylesTestButton", &obj52);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj52));
+        let obj53 = self.styles_test_button_explicit.clone();
+        helpers::register_name(&page, "stylesTestButtonExplicit", &obj53);
+        helpers::resources::assign(&obj53, PropertyIndex(129), helpers::resources::lookup(&obj53, "StylesTestButtonExplicitStyle1", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj53));
+        let obj54 = self.styles_test_button_custom_key.clone();
+        helpers::register_name(&page, "stylesTestButtonCustomKey", &obj54);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj54));
+        let obj55 = self.styles_test_button_custom_key_explicit.clone();
+        helpers::register_name(&page, "stylesTestButtonCustomKeyExplicit", &obj55);
+        helpers::resources::assign(&obj55, PropertyIndex(129), helpers::resources::lookup(&obj55, "StylesTestButtonCustomKeyExplicitStyle1", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj55));
+        let obj56 = self.styles_test_radio_button.clone();
+        helpers::register_name(&page, "stylesTestRadioButton", &obj56);
+        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj56));
+        helpers::set_object(&page, PropertyIndex(107), obj16);
     }
 }
 
 fn init(page: &Strong<DependencyObject>) {
     let mut component = TestControl {
         page: page.downgrade(),
+        subliminal_gradient_brush_by_name: helpers::activate(TypeIndex(807)),
         top_grid: helpers::activate(TypeIndex(6)),
         test_text_block: helpers::activate(TypeIndex(13)),
         test_check_box: helpers::activate(TypeIndex(229)),

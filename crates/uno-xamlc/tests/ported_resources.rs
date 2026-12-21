@@ -4,24 +4,39 @@
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithTrigger.xaml.cs
 //!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithoutTrigger.xaml.cs
 //!   uno@2644c82a6f src/Uno.UI.UnitTests/App/Views/StylesTestControl.cs
+//!   uno@2644c82a6f src/Uno.UI.UnitTests/App/Views/BooleanToBrushConverter.cs
+//!   uno@2644c82a6f src/Uno.UI.UnitTests/App/Xaml/Subclassed_Dictionary.xaml.cs
+//!   uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml.cs
+//!   uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Controls/When_xName_In_Dictionary_Reference_Equality.xaml.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ResourceDictionary.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_VisualStateManager.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_ThemeResource.cs
 
 #[path = "generated/ported_resources/mod.rs"]
 mod generated;
 
-use generated::test_control::TestControl;
+use generated::{
+    test_control::TestControl, test_page::TestPage, test_page_other::TestPageOther,
+    theme_resource_in_visual_states_page::ThemeResourceInVisualStatesPage,
+    visual_state_user_control_with_trigger::VisualStateUserControlWithTrigger as WithTrigger,
+    visual_state_user_control_without_trigger::VisualStateUserControlWithoutTrigger as WithoutTrigger,
+};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
+use uno_binding::{ValueConverter, ValueConverterObject};
 use uno_dispatch::DispatcherQueue;
-use uno_element::{ContentRoot, Page, activate_type};
+use uno_element::{
+    AdaptiveTrigger, ContentRoot, Control, DataTemplate, DependencyObjectCollection,
+    GradientStopCollection, Page, VisualStateGroup, VisualStateManager, activate_type,
+};
 use uno_host::HostCallbacks;
 use uno_meta::{
-    metadata_api::{PropertyIndex, TypeIndex},
+    metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_by_name},
     tables::*,
 };
-use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Theme, Value};
 use uno_styling::{
     Application, ResourceDictionary as Dictionary,
     framework_theming::{self, FixedSystemSettings},
@@ -30,14 +45,16 @@ use uno_styling::{
 use uno_types::SizeF;
 
 type Object = Strong<DependencyObject>;
+
 fn object(value: Value) -> Object {
     let Value::Object(obj) = value else {
         panic!("expected object, got {value:?}")
     };
     obj
 }
+
 fn app_resources() -> Object {
-    generated::register_all();
+    register_types();
     resource_resolver::set_custom_resource_loader(Some(|key, _, _| match key {
         "ThisKeyJustReturnsNull" => None,
         "OverlyConvolutedDictionaryLookup" => {
@@ -101,22 +118,10 @@ fn when_system_theme_resource_light() {
     setup();
     let (obj, control) = create::<TestControl>(generated::test_control::register);
     let _root = attach(&obj);
-    assert_brush(
-        control
-            .test_text_block
-            .get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)),
-        "#DE000000",
-    );
+    assert_brush(get(&control.test_text_block, "Foreground"), "#DE000000");
 }
 
-use generated::{
-    test_page::TestPage, test_page_other::TestPageOther,
-    theme_resource_in_visual_states_page::ThemeResourceInVisualStatesPage,
-};
-use uno_element::{AdaptiveTrigger, Control, VisualStateGroup, VisualStateManager};
-use uno_meta::metadata_api::property_by_name;
-
-fn dark() {
+fn switch_to_dark() {
     framework_theming::install_system_settings(Arc::new(FixedSystemSettings::dark()));
     framework_theming::notify_system_settings_changed();
 }
@@ -128,7 +133,7 @@ fn get(obj: &Object, name: &str) -> Value {
 #[test]
 fn when_system_theme_resource_dark() {
     setup();
-    dark();
+    switch_to_dark();
     let (obj, c) = create::<TestControl>(generated::test_control::register);
     let _root = attach(&obj);
     assert_brush(get(&c.test_text_block, "Foreground"), "#DEFFFFFF");
@@ -160,6 +165,7 @@ fn text(control: &Object, name: &str) -> Value {
         "Text",
     )
 }
+
 impl TestControl {
     fn apply_templates(&self) {
         Control::apply_template(&self.inline_template_control).expect("inline");
@@ -224,7 +230,7 @@ fn when_theme_changed() {
         text(control, "TextBlock6"),
         Value::Str("LocalVisualTreeLight".into())
     );
-    dark();
+    switch_to_dark();
     assert_eq!(
         text(control, "TextBlock6"),
         Value::Str("LocalVisualTreeDark".into())
@@ -245,7 +251,7 @@ fn when_theme_changed_resource_key() {
         .r
     };
     assert!(red() < 100);
-    dark();
+    switch_to_dark();
     assert!(red() > 200);
 }
 
@@ -261,7 +267,7 @@ fn when_theme_changed_from_setter_library() {
     let tag = |name| get(&c.my_ext_control, name);
     assert_eq!(tag("MyTagThemed1"), Value::Str("ExtLight".into()));
     assert_eq!(tag("MyTagThemed2"), Value::Str("ExtLight".into()));
-    dark();
+    switch_to_dark();
     assert_eq!(tag("MyTagThemed1"), Value::Str("ExtDark".into()));
     assert_eq!(tag("MyTagThemed2"), Value::Str("ExtLight".into()));
 }
@@ -293,31 +299,34 @@ fn when_visual_states_keyframe_theme_changed_reapplied() {
         go_to(control, "ActiveMidground");
         assert_brush(get(inner, "Midground"), "DarkGreen");
         go_to(control, "NormalMidground");
-        dark();
+        switch_to_dark();
         go_to(control, "ActiveMidground");
         assert_brush(get(inner, "Midground"), "LightGreen");
     });
 }
+
 #[test]
 fn when_visual_states_double_animation_theme_changed_reapplied() {
     visual_states(|control, inner| {
         go_to(control, "HighArduousness");
         assert_eq!(get(inner, "Arduousness"), Value::F64(29.));
         go_to(control, "NormalArduousness");
-        dark();
+        switch_to_dark();
         go_to(control, "HighArduousness");
         assert_eq!(get(inner, "Arduousness"), Value::F64(47.));
     });
 }
+
 #[test]
 fn when_theme_resource_in_visual_states_setter_theme_changed() {
     visual_states(|control, inner| {
         go_to(control, "HighPilleability");
         assert_eq!(get(inner, "Pilleability"), Value::F64(29.));
-        dark();
+        switch_to_dark();
         assert_eq!(get(inner, "Pilleability"), Value::F64(47.));
     });
 }
+
 #[test]
 fn when_theme_resource_in_visual_states_setter_theme_changed_reapplied() {
     visual_states(|control, inner| {
@@ -325,21 +334,17 @@ fn when_theme_resource_in_visual_states_setter_theme_changed_reapplied() {
         assert_eq!(get(inner, "Pilleability"), Value::F64(29.));
         go_to(control, "NormalPilleability");
         assert_eq!(get(inner, "Pilleability"), Value::F64(0.));
-        dark();
+        switch_to_dark();
         go_to(control, "HighPilleability");
         assert_eq!(get(inner, "Pilleability"), Value::F64(47.));
     });
 }
 
-use generated::{
-    visual_state_user_control_with_trigger::VisualStateUserControlWithTrigger as WithTrigger,
-    visual_state_user_control_without_trigger::VisualStateUserControlWithoutTrigger as WithoutTrigger,
-};
-
 enum ButtonMode {
     Task,
     Message,
 }
+
 impl ButtonMode {
     fn apply(self, control: &Object) -> bool {
         VisualStateManager::go_to_state(
@@ -356,6 +361,7 @@ impl ButtonMode {
 fn is_current(group: &Object, state: &Object) -> bool {
     VisualStateGroup::current_state(group).is_some_and(|current| current.ptr_eq(state))
 }
+
 impl WithoutTrigger {
     fn set_mode(&self, control: &Object, mode: ButtonMode) -> bool {
         mode.apply(control)
@@ -372,6 +378,7 @@ impl WithoutTrigger {
         assert_eq!(get(&self.task_text, "Visibility"), Value::Enum(1));
     }
 }
+
 impl WithTrigger {
     fn set_mode(&self, control: &Object, mode: ButtonMode) -> bool {
         mode.apply(control)
@@ -390,6 +397,7 @@ impl WithTrigger {
             .expect("trigger width");
     }
 }
+
 #[test]
 fn when_visual_state_in_user_control_no_trigger() {
     generated::register_all();
@@ -450,4 +458,343 @@ fn when_visual_state_in_user_control_with_trigger_min() {
     let (_root, queue) = attach(&obj);
     assert!(c.is_trigger_state());
     override_trigger(&obj, &c, &queue);
+}
+
+struct BooleanToBrushConverter(Weak<DependencyObject>);
+
+impl ValueConverter for BooleanToBrushConverter {
+    fn convert(
+        &self,
+        value: &Value,
+        _: TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        let Value::Bool(b) = value else {
+            return Ok(Some(Value::Null));
+        };
+        Ok(self
+            .0
+            .upgrade()
+            .map(|obj| get(&obj, if *b { "TrueValue" } else { "FalseValue" })))
+    }
+    fn convert_back(
+        &self,
+        _: &Value,
+        _: TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        Err("ConvertBack is not supported".into())
+    }
+}
+
+struct MyConverter(Object);
+impl ValueConverter for MyConverter {
+    fn convert(
+        &self,
+        _: &Value,
+        _: TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        let first = object(DependencyObjectCollection::get_at(&self.0, 0).expect("Values[0]"));
+        Ok(Some(get(&first, "Value")))
+    }
+    fn convert_back(
+        &self,
+        value: &Value,
+        ty: TypeIndex,
+        parameter: &Value,
+        language: &str,
+    ) -> Result<Option<Value>, String> {
+        self.convert(value, ty, parameter, language)
+    }
+}
+
+fn register_factory(name: &str, create: fn(TypeIndex) -> Object) {
+    let ty = type_by_name(name).expect(name);
+    uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {
+        type_index: ty,
+        base: uno_element::find_vtable(ty),
+        create: Some(create),
+        ..ClassVTable::EMPTY
+    })));
+}
+
+fn register_types() {
+    generated::register_all();
+    register_factory("Uno.UI.Tests.App.Views.BooleanToBrushConverter", |ty| {
+        let obj = DependencyObject::with_type(ty, uno_element::find_vtable(ty).expect("class"));
+        let converter: Rc<dyn ValueConverter> = Rc::new(BooleanToBrushConverter(obj.downgrade()));
+        obj.set_class_data(converter);
+        obj
+    });
+    register_factory("Uno.UI.Tests.App.Xaml.MyConverter", |ty| {
+        let obj = DependencyObject::with_type(ty, uno_element::find_vtable(ty).expect("class"));
+        let list = DependencyObjectCollection::create();
+        obj.set_value(
+            property_by_name(ty, "Values").expect("Values"),
+            Value::Object(list.clone()),
+        )
+        .expect("list");
+        let converter: Rc<dyn ValueConverter> = Rc::new(MyConverter(list));
+        obj.set_class_data(converter);
+        obj
+    });
+}
+
+fn source(name: &str) -> Object {
+    let dict = Dictionary::create();
+    let uri = format!(
+        "ms-appx:///Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_{name}.xaml"
+    );
+    Dictionary::set_source(&dict, &uri).expect("Source");
+    object(Dictionary::load_source(&dict).expect("dictionary"))
+}
+
+#[test]
+fn theme_resource_named_resource_dictionary_override() {
+    use generated::theme_resource_named_resource_dictionary_override as page;
+    setup();
+    register_factory(
+        "Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom",
+        |ty| {
+            thread_local! {
+                static RED: Cell<bool> = const { Cell::new(false) };
+            }
+            let color = RED.with(|red| {
+                red.set(!red.get());
+                if red.get() { "Red" } else { "Green" }
+            });
+            let dict = Dictionary::create_subclass(uno_element::find_vtable(ty).expect("class"));
+            let brush = source("MyBrush");
+            Dictionary::merge(&brush, &source(color)).expect("color");
+            Dictionary::merge(&dict, &brush).expect("brush");
+            dict
+        },
+    );
+    let (obj, c) = create::<page::ThemeResourceNamedResourceDictionaryOverride>(page::register);
+    let _root = attach(&obj);
+    assert_brush(get(&c.border01, "Background"), "Red");
+    assert_brush(get(&c.border02, "Background"), "Blue");
+    assert_brush(get(&c.border03, "Background"), "Green");
+}
+
+fn subclass() -> Object {
+    register_types();
+    activate_type(generated::subclassed_dictionary::register()).expect("Subclassed_Dictionary")
+}
+
+fn lookup(dict: &Object, key: &str) -> Value {
+    Dictionary::lookup(dict, &key.into(), Theme::Light, false).expect(key)
+}
+
+fn resources(obj: &Object) -> Object {
+    object(get(obj, "Resources"))
+}
+
+#[test]
+fn when_by_type_from_code() {
+    let dict = subclass();
+    assert_eq!(
+        lookup(&dict, "ProblemFreePhilosophy"),
+        Value::Str("Hakuna Matata".into())
+    );
+    assert_brush(lookup(&dict, "PerilousColorBrush"), "WhiteSmoke");
+    assert_eq!(
+        lookup(&dict, "NeverBotheredMeAnyway"),
+        Value::Str("The Cold".into())
+    );
+}
+
+#[test]
+fn when_by_type_with_template() {
+    let dict = subclass();
+    let template = object(lookup(&dict, "UproariousTemplate"));
+    assert_eq!(template.type_index(), TypeIndex(TYPE_DATATEMPLATE));
+    let content = DataTemplate::load_content(&template).expect("template content");
+    assert_eq!(content.type_index(), TypeIndex(TYPE_CHECKBOX));
+}
+
+#[test]
+fn when_nested_static_resource() {
+    let dict = subclass();
+    let converter = object(lookup(&dict, "InnerResourceConverter"));
+    assert_eq!(
+        Some(converter.type_index()),
+        type_by_name("Uno.UI.Tests.App.Xaml.MyConverter")
+    );
+    let brush = object(lookup(&dict, "PerilousColorBrush"));
+    let text = lookup(&dict, "ProblemFreePhilosophy");
+    let values = object(get(&converter, "Values"));
+    let first = object(DependencyObjectCollection::get_at(&values, 0).expect("Values[0]"));
+    assert!(brush.ptr_eq(&object(get(&first, "Value"))));
+    assert_eq!(text, get(&converter, "Value"));
+    let result = ValueConverterObject::converter(&converter)
+        .expect("converter")
+        .convert(&Value::Null, TypeIndex(0), &Value::Null, "")
+        .expect("convert")
+        .expect("brush");
+    assert!(brush.ptr_eq(&object(result)));
+}
+
+#[test]
+fn when_by_x_name_and_key_in_element_resources() {
+    setup();
+    let (obj, c) = create::<TestControl>(generated::test_control::register);
+    let stops = |brush| GradientStopCollection::size(&object(get(brush, "GradientStops")));
+    assert_eq!(stops(&c.subliminal_gradient_brush_by_name), 2);
+    let brush = object(lookup(&resources(&obj), "SubliminalGradientBrush"));
+    assert_eq!(brush.type_index(), TypeIndex(TYPE_LINEARGRADIENTBRUSH));
+    assert_eq!(stops(&brush), 2);
+    assert!(brush.ptr_eq(&c.subliminal_gradient_brush_by_name));
+}
+
+#[test]
+fn when_x_name_in_dictionary_reference_equality() {
+    use generated::when_x_name_in_dictionary_reference_equality as page;
+    setup();
+    let (obj, c) = create::<page::WhenXNameInDictionaryReferenceEquality>(page::register);
+    // When_xName_In_Dictionary_Reference_Equality.xaml.cs, after InitializeComponent.
+    c.mutable_brush
+        .set_value(
+            PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR),
+            Value::Struct(StructValue::Color(
+                uno_types::color_from_string("Green").expect("color"),
+            )),
+        )
+        .expect("MutableBrush.Color");
+    let dict = resources(&obj);
+    assert!(Dictionary::contains_key(
+        &dict,
+        &"MutableBrush".into(),
+        Theme::Light,
+        false
+    ));
+    assert!(
+        c.mutable_brush
+            .ptr_eq(&object(lookup(&dict, "MutableBrush")))
+    );
+    let background = get(&c.test_border, "Background");
+    assert!(c.mutable_brush.ptr_eq(&object(background.clone())));
+    assert_brush(background, "Green");
+}
+
+#[test]
+fn when_direct_local_assignation_from_source() {
+    setup();
+    let (_obj, c) = create::<TestPage>(generated::test_page::register);
+    assert_brush(
+        lookup(&resources(&c.test_stack_panel), "NotInAppResources"),
+        "Cyan",
+    );
+}
+
+#[test]
+fn when_external_source() {
+    setup();
+    let (_obj, c) = create::<TestPage>(generated::test_page::register);
+    assert_brush(
+        lookup(&resources(&c.test_relative_panel), "BituminousColorBrush"),
+        "SlateGray",
+    );
+}
+
+#[test]
+fn when_local_source_absolute() {
+    setup();
+    let (_obj, c) = create::<TestPage>(generated::test_page::register);
+    assert_brush(
+        lookup(&resources(&c.test_border), "FerociousColorBrush"),
+        "Fuchsia",
+    );
+}
+
+#[test]
+fn when_resource_in_merged_source_xaml_element() {
+    setup();
+    let (_obj, c) = create::<TestControl>(generated::test_control::register);
+    assert_brush(
+        lookup(&resources(&c.test_grid), "AbominableColorBrush"),
+        "Teal",
+    );
+}
+
+fn set_context(text: &Object, b: bool) {
+    text.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Bool(b),
+    )
+    .expect("DataContext");
+}
+
+#[test]
+fn when_local_dictionary_intra_reference() {
+    setup();
+    let (_obj, c) = create::<TestControl>(generated::test_control::register);
+    set_context(&c.test_text_block2, false);
+    assert_brush(get(&c.test_text_block2, "Foreground"), "LimeGreen");
+}
+
+#[test]
+fn when_local_lexically_forward() {
+    setup();
+    let (_obj, c) = create::<TestPage>(generated::test_page::register);
+    set_context(&c.test_text_block2, true);
+    assert_brush(get(&c.test_text_block2, "Foreground"), "MidnightBlue");
+}
+
+#[test]
+fn when_merged_dictionary_local() {
+    setup();
+    assert!(!Dictionary::contains_key(
+        &Application::resources(),
+        &"NotInAppResources".into(),
+        Theme::Light,
+        false
+    ));
+    let (_obj, c) = create::<TestControl>(generated::test_control::register);
+    set_context(&c.test_text_block2, true);
+    assert_brush(get(&c.test_text_block2, "Foreground"), "Orange");
+}
+
+#[test]
+fn when_merged_dictionary_style() {
+    setup();
+    assert!(!Dictionary::contains_key(
+        &Application::resources(),
+        &"NotInAppResources".into(),
+        Theme::Light,
+        false
+    ));
+    let (obj, c) = create::<TestPage>(generated::test_page::register);
+    let (root, _queue) = attach(&obj);
+    uno_element::update_layout(&root).expect("layout");
+    assert_brush(get(&c.test_progress_ring, "Foreground"), "Fuchsia");
+}
+
+#[test]
+fn when_merged_xaml_by_type() {
+    setup();
+    let (_obj, c) = create::<TestPage>(generated::test_page::register);
+    assert_eq!(
+        get(&c.test_subclassed_dictionary_text_block, "Text"),
+        Value::Str("Hakuna Matata".into())
+    );
+}
+
+#[test]
+fn when_xaml_by_type_ref_equality() {
+    setup();
+    let (_obj, c) = create::<TestPageOther>(generated::test_page_other::register);
+    assert_eq!(
+        resources(&c.test_grid1).type_index(),
+        generated::subclassed_dictionary::register()
+    );
+    let first = get(&c.test_border1, "Background");
+    let second = get(&c.test_border2, "Background");
+    assert_brush(first.clone(), "WhiteSmoke");
+    assert_brush(second.clone(), "WhiteSmoke");
+    assert!(!object(first).ptr_eq(&object(second)));
 }
