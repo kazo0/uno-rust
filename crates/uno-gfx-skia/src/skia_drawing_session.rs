@@ -13,7 +13,6 @@ use uno_gfx::{
     Shader, StrokeJoin,
 };
 use uno_skia_sys as sys;
-use uno_skia_sys::SkiaSharp;
 
 use crate::skia_color_filter::SkiaColorFilter;
 use crate::skia_effect_filter::SkiaEffectFilter;
@@ -23,7 +22,7 @@ use crate::skia_handles::{
     fill_paint, image_paint, layer_alpha_paint, layer_color_filter_paint, layer_effect_paint,
     mask_layer_paint, shader_paint, sk_clip_op, sk_edge_extend, sk_fill_rule, sk_matrix, sk_rect,
     sk_rect_ltrb, sk_sampling, sk_stroke_join, stroke_paint, translate_matrix, SkPath,
-    SkPathBuilder, SkPaint, SkRRect, SkTextBlobBuilder, SkiaLibrary,
+    SkPathBuilder, SkPaint, SkRRect, SkTextBlobBuilder, SkiaDispatch, SkiaLibrary,
 };
 use crate::skia_image::SkiaImage;
 use crate::skia_shader::skia_shader;
@@ -58,7 +57,7 @@ impl SkiaDrawingSession {
         Self { lib, canvas }
     }
 
-    fn sk(&self) -> &SkiaSharp {
+    fn sk(&self) -> &SkiaDispatch {
         &self.lib.sk
     }
 

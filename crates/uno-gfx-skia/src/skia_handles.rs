@@ -11,23 +11,261 @@ use uno_gfx::{
     StrokeCap, StrokeJoin,
 };
 use uno_skia_sys as sys;
-use uno_skia_sys::SkiaSharp;
+
+/// The C-API dispatch shared by every handle, font and session. Desktop resolves the function
+/// table from libSkiaSharp at runtime; Emscripten forwards the reached functions to the static
+/// bindings that 10-01 links. Kept crate-private.
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) type SkiaDispatch = uno_skia_sys::SkiaSharp;
+
+#[cfg(target_os = "emscripten")]
+pub(crate) use linked::SkiaDispatch;
+
+/// Zero-sized adapter over the statically linked libSkiaSharp C API. Only the functions this
+/// crate actually calls are forwarded (no symbol table), so the linker can strip the rest of the
+/// archive.
+#[cfg(target_os = "emscripten")]
+mod linked {
+    use uno_skia_sys as sys;
+
+    pub(crate) struct SkiaDispatch;
+
+    macro_rules! forward {
+        ($(fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {
+            #[allow(non_snake_case)]
+            impl SkiaDispatch {
+                $(
+                    #[inline]
+                    #[allow(clippy::too_many_arguments)]
+                    pub(crate) unsafe fn $name(&self $(, $arg: $ty)*) $(-> $ret)? {
+                        // SAFETY: forwards to the statically linked libSkiaSharp C API.
+                        unsafe { sys::$name($($arg),*) }
+                    }
+                )*
+            }
+        };
+    }
+
+    forward! {
+        fn gr_backendrendertarget_delete(rendertarget: *mut sys::gr_backendrendertarget_t);
+        fn gr_backendrendertarget_new_gl(width: ::std::os::raw::c_int, height: ::std::os::raw::c_int, samples: ::std::os::raw::c_int, stencils: ::std::os::raw::c_int, glInfo: *const sys::gr_gl_framebufferinfo_t) -> *mut sys::gr_backendrendertarget_t;
+        fn gr_direct_context_flush_and_submit(context: *mut sys::gr_direct_context_t, syncCpu: bool);
+        fn gr_direct_context_make_gl(glInterface: *const sys::gr_glinterface_t) -> *mut sys::gr_direct_context_t;
+        fn gr_direct_context_release_resources_and_abandon_context(context: *mut sys::gr_direct_context_t);
+        fn gr_glinterface_assemble_gl_interface(ctx: *mut ::std::os::raw::c_void, get: sys::gr_gl_get_proc) -> *const sys::gr_glinterface_t;
+        fn gr_glinterface_unref(glInterface: *const sys::gr_glinterface_t);
+        fn gr_glinterface_validate(glInterface: *const sys::gr_glinterface_t) -> bool;
+        fn gr_recording_context_get_max_surface_sample_count_for_color_type(context: *mut sys::gr_recording_context_t, colorType: sys::sk_colortype_t) -> ::std::os::raw::c_int;
+        fn gr_recording_context_unref(context: *mut sys::gr_recording_context_t);
+        fn sk_canvas_clear(ccanvas: *mut sys::sk_canvas_t, color: sys::sk_color_t);
+        fn sk_canvas_clip_path_with_operation(ccanvas: *mut sys::sk_canvas_t, cpath: *const sys::sk_path_t, op: sys::sk_clipop_t, doAA: bool);
+        fn sk_canvas_clip_rect_with_operation(ccanvas: *mut sys::sk_canvas_t, crect: *const sys::sk_rect_t, op: sys::sk_clipop_t, doAA: bool);
+        fn sk_canvas_clip_rrect_with_operation(ccanvas: *mut sys::sk_canvas_t, crect: *const sys::sk_rrect_t, op: sys::sk_clipop_t, doAA: bool);
+        fn sk_canvas_concat(ccanvas: *mut sys::sk_canvas_t, cmatrix: *const sys::sk_matrix44_t);
+        fn sk_canvas_draw_image_nine(ccanvas: *mut sys::sk_canvas_t, image: *const sys::sk_image_t, center: *const sys::sk_irect_t, dst: *const sys::sk_rect_t, mode: sys::sk_filter_mode_t, paint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_image_rect(ccanvas: *mut sys::sk_canvas_t, cimage: *const sys::sk_image_t, csrcR: *const sys::sk_rect_t, cdstR: *const sys::sk_rect_t, sampling: *const sys::sk_sampling_options_t, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_line(ccanvas: *mut sys::sk_canvas_t, x0: f32, y0: f32, x1: f32, y1: f32, cpaint: *mut sys::sk_paint_t);
+        fn sk_canvas_draw_path(ccanvas: *mut sys::sk_canvas_t, cpath: *const sys::sk_path_t, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_picture(ccanvas: *mut sys::sk_canvas_t, cpicture: *const sys::sk_picture_t, cmatrix: *const sys::sk_matrix_t, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_rect(ccanvas: *mut sys::sk_canvas_t, crect: *const sys::sk_rect_t, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_rrect(ccanvas: *mut sys::sk_canvas_t, crect: *const sys::sk_rrect_t, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_draw_text_blob(ccanvas: *mut sys::sk_canvas_t, text: *mut sys::sk_textblob_t, x: f32, y: f32, cpaint: *const sys::sk_paint_t);
+        fn sk_canvas_get_matrix(ccanvas: *mut sys::sk_canvas_t, cmatrix: *mut sys::sk_matrix44_t);
+        fn sk_canvas_get_save_count(ccanvas: *mut sys::sk_canvas_t) -> ::std::os::raw::c_int;
+        fn sk_canvas_restore(ccanvas: *mut sys::sk_canvas_t);
+        fn sk_canvas_restore_to_count(ccanvas: *mut sys::sk_canvas_t, saveCount: ::std::os::raw::c_int);
+        fn sk_canvas_save(ccanvas: *mut sys::sk_canvas_t) -> ::std::os::raw::c_int;
+        fn sk_canvas_save_layer(ccanvas: *mut sys::sk_canvas_t, crect: *const sys::sk_rect_t, cpaint: *const sys::sk_paint_t) -> ::std::os::raw::c_int;
+        fn sk_canvas_save_layer_rec(ccanvas: *mut sys::sk_canvas_t, crec: *const sys::sk_canvas_savelayerrec_t) -> ::std::os::raw::c_int;
+        fn sk_canvas_scale(ccanvas: *mut sys::sk_canvas_t, sx: f32, sy: f32);
+        fn sk_canvas_set_matrix(ccanvas: *mut sys::sk_canvas_t, cmatrix: *const sys::sk_matrix44_t);
+        fn sk_canvas_translate(ccanvas: *mut sys::sk_canvas_t, dx: f32, dy: f32);
+        fn sk_codec_destroy(codec: *mut sys::sk_codec_t);
+        fn sk_codec_get_frame_count(codec: *mut sys::sk_codec_t) -> ::std::os::raw::c_int;
+        fn sk_codec_get_frame_info_for_index(codec: *mut sys::sk_codec_t, index: ::std::os::raw::c_int, frameInfo: *mut sys::sk_codec_frameinfo_t) -> bool;
+        fn sk_codec_get_info(codec: *mut sys::sk_codec_t, info: *mut sys::sk_imageinfo_t);
+        fn sk_codec_get_pixels(codec: *mut sys::sk_codec_t, info: *const sys::sk_imageinfo_t, pixels: *mut ::std::os::raw::c_void, rowBytes: usize, options: *const sys::sk_codec_options_t) -> sys::sk_codec_result_t;
+        fn sk_codec_get_repetition_count(codec: *mut sys::sk_codec_t) -> ::std::os::raw::c_int;
+        fn sk_codec_new_from_data(data: *mut sys::sk_data_t) -> *mut sys::sk_codec_t;
+        fn sk_colorfilter_new_color_matrix(array: *const f32) -> *mut sys::sk_colorfilter_t;
+        fn sk_colorfilter_new_luma_color() -> *mut sys::sk_colorfilter_t;
+        fn sk_colorfilter_new_mode(c: sys::sk_color_t, mode: sys::sk_blendmode_t) -> *mut sys::sk_colorfilter_t;
+        fn sk_colorfilter_unref(filter: *mut sys::sk_colorfilter_t);
+        fn sk_data_get_bytes(arg1: *const sys::sk_data_t) -> *const u8;
+        fn sk_data_get_size(arg1: *const sys::sk_data_t) -> usize;
+        fn sk_data_new_with_copy(src: *const ::std::os::raw::c_void, length: usize) -> *mut sys::sk_data_t;
+        fn sk_data_unref(arg1: *const sys::sk_data_t);
+        fn sk_dynamicmemorywstream_destroy(cstream: *mut sys::sk_wstream_dynamicmemorystream_t);
+        fn sk_dynamicmemorywstream_detach_as_data(cstream: *mut sys::sk_wstream_dynamicmemorystream_t) -> *mut sys::sk_data_t;
+        fn sk_dynamicmemorywstream_new() -> *mut sys::sk_wstream_dynamicmemorystream_t;
+        fn sk_font_delete(font: *mut sys::sk_font_t);
+        fn sk_font_get_metrics(font: *const sys::sk_font_t, metrics: *mut sys::sk_fontmetrics_t) -> f32;
+        fn sk_font_get_widths_bounds(font: *const sys::sk_font_t, glyphs: *const u16, count: ::std::os::raw::c_int, widths: *mut f32, bounds: *mut sys::sk_rect_t, paint: *const sys::sk_paint_t);
+        fn sk_font_new_with_values(typeface: *mut sys::sk_typeface_t, size: f32, scaleX: f32, skewX: f32) -> *mut sys::sk_font_t;
+        fn sk_font_set_edging(font: *mut sys::sk_font_t, value: sys::sk_font_edging_t);
+        fn sk_font_set_subpixel(font: *mut sys::sk_font_t, value: bool);
+        fn sk_font_unichar_to_glyph(font: *const sys::sk_font_t, uni: i32) -> u16;
+        fn sk_fontmgr_create_default() -> *mut sys::sk_fontmgr_t;
+        fn sk_fontmgr_create_from_data(arg1: *mut sys::sk_fontmgr_t, data: *mut sys::sk_data_t, index: ::std::os::raw::c_int) -> *mut sys::sk_typeface_t;
+        fn sk_fontmgr_unref(arg1: *mut sys::sk_fontmgr_t);
+        fn sk_image_get_height(cimage: *const sys::sk_image_t) -> ::std::os::raw::c_int;
+        fn sk_image_get_width(cimage: *const sys::sk_image_t) -> ::std::os::raw::c_int;
+        fn sk_image_make_shader(image: *const sys::sk_image_t, tileX: sys::sk_shader_tilemode_t, tileY: sys::sk_shader_tilemode_t, sampling: *const sys::sk_sampling_options_t, cmatrix: *const sys::sk_matrix_t) -> *mut sys::sk_shader_t;
+        fn sk_image_new_raster_copy(cinfo: *const sys::sk_imageinfo_t, pixels: *const ::std::os::raw::c_void, rowBytes: usize) -> *mut sys::sk_image_t;
+        fn sk_image_peek_pixels(image: *const sys::sk_image_t, pixmap: *mut sys::sk_pixmap_t) -> bool;
+        fn sk_image_read_pixels(image: *const sys::sk_image_t, dstInfo: *const sys::sk_imageinfo_t, dstPixels: *mut ::std::os::raw::c_void, dstRowBytes: usize, srcX: ::std::os::raw::c_int, srcY: ::std::os::raw::c_int, cachingHint: sys::sk_image_caching_hint_t) -> bool;
+        fn sk_image_unref(cimage: *const sys::sk_image_t);
+        fn sk_imagefilter_new_blend(mode: sys::sk_blendmode_t, background: *const sys::sk_imagefilter_t, foreground: *const sys::sk_imagefilter_t, cropRect: *const sys::sk_rect_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_blur(sigmaX: f32, sigmaY: f32, tileMode: sys::sk_shader_tilemode_t, input: *const sys::sk_imagefilter_t, cropRect: *const sys::sk_rect_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_color_filter(cf: *mut sys::sk_colorfilter_t, input: *const sys::sk_imagefilter_t, cropRect: *const sys::sk_rect_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_compose(outer: *const sys::sk_imagefilter_t, inner: *const sys::sk_imagefilter_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_matrix_transform(cmatrix: *const sys::sk_matrix_t, sampling: *const sys::sk_sampling_options_t, input: *const sys::sk_imagefilter_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_merge(cfilters: *mut *const sys::sk_imagefilter_t, count: ::std::os::raw::c_int, cropRect: *const sys::sk_rect_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_new_offset(dx: f32, dy: f32, input: *const sys::sk_imagefilter_t, cropRect: *const sys::sk_rect_t) -> *mut sys::sk_imagefilter_t;
+        fn sk_imagefilter_unref(cfilter: *mut sys::sk_imagefilter_t);
+        fn sk_maskfilter_new_blur(arg1: sys::sk_blurstyle_t, sigma: f32) -> *mut sys::sk_maskfilter_t;
+        fn sk_maskfilter_unref(arg1: *mut sys::sk_maskfilter_t);
+        fn sk_paint_delete(arg1: *mut sys::sk_paint_t);
+        fn sk_paint_get_fill_path(cpaint: *const sys::sk_paint_t, src: *const sys::sk_path_t, dst: *mut sys::sk_pathbuilder_t, cullRect: *const sys::sk_rect_t, cmatrix: *const sys::sk_matrix_t) -> bool;
+        fn sk_paint_new() -> *mut sys::sk_paint_t;
+        fn sk_paint_reset(arg1: *mut sys::sk_paint_t);
+        fn sk_paint_set_antialias(arg1: *mut sys::sk_paint_t, arg2: bool);
+        fn sk_paint_set_blendmode(arg1: *mut sys::sk_paint_t, arg2: sys::sk_blendmode_t);
+        fn sk_paint_set_color(arg1: *mut sys::sk_paint_t, arg2: sys::sk_color_t);
+        fn sk_paint_set_colorfilter(arg1: *mut sys::sk_paint_t, arg2: *mut sys::sk_colorfilter_t);
+        fn sk_paint_set_imagefilter(arg1: *mut sys::sk_paint_t, arg2: *mut sys::sk_imagefilter_t);
+        fn sk_paint_set_maskfilter(arg1: *mut sys::sk_paint_t, arg2: *mut sys::sk_maskfilter_t);
+        fn sk_paint_set_path_effect(cpaint: *mut sys::sk_paint_t, effect: *mut sys::sk_path_effect_t);
+        fn sk_paint_set_shader(arg1: *mut sys::sk_paint_t, arg2: *mut sys::sk_shader_t);
+        fn sk_paint_set_stroke_cap(arg1: *mut sys::sk_paint_t, arg2: sys::sk_stroke_cap_t);
+        fn sk_paint_set_stroke_join(arg1: *mut sys::sk_paint_t, arg2: sys::sk_stroke_join_t);
+        fn sk_paint_set_stroke_miter(arg1: *mut sys::sk_paint_t, miter: f32);
+        fn sk_paint_set_stroke_width(arg1: *mut sys::sk_paint_t, width: f32);
+        fn sk_paint_set_style(arg1: *mut sys::sk_paint_t, arg2: sys::sk_paint_style_t);
+        fn sk_path_compute_tight_bounds(arg1: *const sys::sk_path_t, arg2: *mut sys::sk_rect_t);
+        fn sk_path_contains(cpath: *const sys::sk_path_t, x: f32, y: f32) -> bool;
+        fn sk_path_count_verbs(cpath: *const sys::sk_path_t) -> ::std::os::raw::c_int;
+        fn sk_path_delete(arg1: *mut sys::sk_path_t);
+        fn sk_path_effect_create_compose(outer: *mut sys::sk_path_effect_t, inner: *mut sys::sk_path_effect_t) -> *mut sys::sk_path_effect_t;
+        fn sk_path_effect_create_dash(intervals: *const f32, count: ::std::os::raw::c_int, phase: f32) -> *mut sys::sk_path_effect_t;
+        fn sk_path_effect_create_trim(start: f32, stop: f32, mode: sys::sk_path_effect_trim_mode_t) -> *mut sys::sk_path_effect_t;
+        fn sk_path_effect_unref(t: *mut sys::sk_path_effect_t);
+        fn sk_path_get_filltype(arg1: *mut sys::sk_path_t) -> sys::sk_path_filltype_t;
+        fn sk_path_new() -> *mut sys::sk_path_t;
+        fn sk_path_transform_to_dest(cpath: *const sys::sk_path_t, cmatrix: *const sys::sk_matrix_t, destination: *mut sys::sk_path_t);
+        fn sk_pathbuilder_add_arc(builder: *mut sys::sk_pathbuilder_t, rect: *const sys::sk_rect_t, startAngle: f32, sweepAngle: f32);
+        fn sk_pathbuilder_add_oval(builder: *mut sys::sk_pathbuilder_t, rect: *const sys::sk_rect_t, dir: sys::sk_path_direction_t);
+        fn sk_pathbuilder_add_path(builder: *mut sys::sk_pathbuilder_t, other: *const sys::sk_path_t, add_mode: sys::sk_path_add_mode_t);
+        fn sk_pathbuilder_add_path_matrix(builder: *mut sys::sk_pathbuilder_t, other: *const sys::sk_path_t, matrix: *mut sys::sk_matrix_t, add_mode: sys::sk_path_add_mode_t);
+        fn sk_pathbuilder_add_poly(builder: *mut sys::sk_pathbuilder_t, points: *const sys::sk_point_t, count: ::std::os::raw::c_int, close: bool);
+        fn sk_pathbuilder_add_rect(builder: *mut sys::sk_pathbuilder_t, rect: *const sys::sk_rect_t, dir: sys::sk_path_direction_t);
+        fn sk_pathbuilder_add_rrect(builder: *mut sys::sk_pathbuilder_t, rect: *const sys::sk_rrect_t, dir: sys::sk_path_direction_t);
+        fn sk_pathbuilder_arc_to(builder: *mut sys::sk_pathbuilder_t, rx: f32, ry: f32, xAxisRotate: f32, largeArc: sys::sk_path_arc_size_t, sweep: sys::sk_path_direction_t, x: f32, y: f32);
+        fn sk_pathbuilder_close(builder: *mut sys::sk_pathbuilder_t);
+        fn sk_pathbuilder_cubic_to(builder: *mut sys::sk_pathbuilder_t, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32);
+        fn sk_pathbuilder_delete(builder: *mut sys::sk_pathbuilder_t);
+        fn sk_pathbuilder_detach_path(builder: *mut sys::sk_pathbuilder_t) -> *mut sys::sk_path_t;
+        fn sk_pathbuilder_line_to(builder: *mut sys::sk_pathbuilder_t, x: f32, y: f32);
+        fn sk_pathbuilder_move_to(builder: *mut sys::sk_pathbuilder_t, x: f32, y: f32);
+        fn sk_pathbuilder_new() -> *mut sys::sk_pathbuilder_t;
+        fn sk_pathbuilder_quad_to(builder: *mut sys::sk_pathbuilder_t, x0: f32, y0: f32, x1: f32, y1: f32);
+        fn sk_pathbuilder_reset(builder: *mut sys::sk_pathbuilder_t);
+        fn sk_pathbuilder_set_filltype(builder: *mut sys::sk_pathbuilder_t, filltype: sys::sk_path_filltype_t);
+        fn sk_pathbuilder_snapshot_path(builder: *mut sys::sk_pathbuilder_t) -> *mut sys::sk_path_t;
+        fn sk_pathmeasure_destroy(pathMeasure: *mut sys::sk_pathmeasure_t);
+        fn sk_pathmeasure_get_length(pathMeasure: *mut sys::sk_pathmeasure_t) -> f32;
+        fn sk_pathmeasure_get_pos_tan(pathMeasure: *mut sys::sk_pathmeasure_t, distance: f32, position: *mut sys::sk_point_t, tangent: *mut sys::sk_vector_t) -> bool;
+        fn sk_pathmeasure_is_closed(pathMeasure: *mut sys::sk_pathmeasure_t) -> bool;
+        fn sk_pathmeasure_new_with_path(path: *const sys::sk_path_t, forceClosed: bool, resScale: f32) -> *mut sys::sk_pathmeasure_t;
+        fn sk_pathmeasure_next_contour(pathMeasure: *mut sys::sk_pathmeasure_t) -> bool;
+        fn sk_pathop_op(one: *const sys::sk_path_t, two: *const sys::sk_path_t, op: sys::sk_pathop_t, result: *mut sys::sk_path_t) -> bool;
+        fn sk_picture_recorder_begin_recording(arg1: *mut sys::sk_picture_recorder_t, arg2: *const sys::sk_rect_t) -> *mut sys::sk_canvas_t;
+        fn sk_picture_recorder_delete(arg1: *mut sys::sk_picture_recorder_t);
+        fn sk_picture_recorder_end_recording(arg1: *mut sys::sk_picture_recorder_t) -> *mut sys::sk_picture_t;
+        fn sk_picture_recorder_new() -> *mut sys::sk_picture_recorder_t;
+        fn sk_picture_unref(arg1: *mut sys::sk_picture_t);
+        fn sk_pixmap_destructor(cpixmap: *mut sys::sk_pixmap_t);
+        fn sk_pixmap_new() -> *mut sys::sk_pixmap_t;
+        fn sk_pixmap_new_with_params(cinfo: *const sys::sk_imageinfo_t, addr: *const ::std::os::raw::c_void, rowBytes: usize) -> *mut sys::sk_pixmap_t;
+        fn sk_pngencoder_encode(dst: *mut sys::sk_wstream_t, src: *const sys::sk_pixmap_t, options: *const sys::sk_pngencoder_options_t) -> bool;
+        fn sk_rrect_delete(rrect: *const sys::sk_rrect_t);
+        fn sk_rrect_new() -> *mut sys::sk_rrect_t;
+        fn sk_rrect_set_rect_radii(rrect: *mut sys::sk_rrect_t, rect: *const sys::sk_rect_t, radii: *const sys::sk_vector_t);
+        fn sk_runtimeeffect_make_color_filter(effect: *mut sys::sk_runtimeeffect_t, uniforms: *mut sys::sk_data_t, children: *mut *mut sys::sk_flattenable_t, childCount: usize) -> *mut sys::sk_colorfilter_t;
+        fn sk_runtimeeffect_make_for_shader(sksl: *mut sys::sk_string_t, error: *mut sys::sk_string_t) -> *mut sys::sk_runtimeeffect_t;
+        fn sk_runtimeeffect_unref(effect: *mut sys::sk_runtimeeffect_t);
+        fn sk_shader_new_blend(mode: sys::sk_blendmode_t, dst: *const sys::sk_shader_t, src: *const sys::sk_shader_t) -> *mut sys::sk_shader_t;
+        fn sk_shader_new_color(color: sys::sk_color_t) -> *mut sys::sk_shader_t;
+        fn sk_shader_new_linear_gradient(points: *const sys::sk_point_t, colors: *const sys::sk_color_t, colorPos: *const f32, colorCount: ::std::os::raw::c_int, tileMode: sys::sk_shader_tilemode_t, localMatrix: *const sys::sk_matrix_t) -> *mut sys::sk_shader_t;
+        fn sk_shader_new_radial_gradient(center: *const sys::sk_point_t, radius: f32, colors: *const sys::sk_color_t, colorPos: *const f32, colorCount: ::std::os::raw::c_int, tileMode: sys::sk_shader_tilemode_t, localMatrix: *const sys::sk_matrix_t) -> *mut sys::sk_shader_t;
+        fn sk_shader_new_two_point_conical_gradient(start: *const sys::sk_point_t, startRadius: f32, end: *const sys::sk_point_t, endRadius: f32, colors: *const sys::sk_color_t, colorPos: *const f32, colorCount: ::std::os::raw::c_int, tileMode: sys::sk_shader_tilemode_t, localMatrix: *const sys::sk_matrix_t) -> *mut sys::sk_shader_t;
+        fn sk_shader_unref(shader: *mut sys::sk_shader_t);
+        fn sk_string_destructor(arg1: *const sys::sk_string_t);
+        fn sk_string_get_c_str(arg1: *const sys::sk_string_t) -> *const ::std::os::raw::c_char;
+        fn sk_string_get_size(arg1: *const sys::sk_string_t) -> usize;
+        fn sk_string_new_empty() -> *mut sys::sk_string_t;
+        fn sk_string_new_with_copy(src: *const ::std::os::raw::c_char, length: usize) -> *mut sys::sk_string_t;
+        fn sk_surface_get_canvas(arg1: *mut sys::sk_surface_t) -> *mut sys::sk_canvas_t;
+        fn sk_surface_new_backend_render_target(context: *mut sys::gr_recording_context_t, target: *const sys::gr_backendrendertarget_t, origin: sys::gr_surfaceorigin_t, colorType: sys::sk_colortype_t, colorspace: *mut sys::sk_colorspace_t, props: *const sys::sk_surfaceprops_t) -> *mut sys::sk_surface_t;
+        fn sk_surface_new_raster(arg1: *const sys::sk_imageinfo_t, rowBytes: usize, arg2: *const sys::sk_surfaceprops_t) -> *mut sys::sk_surface_t;
+        fn sk_surface_peek_pixels(surface: *mut sys::sk_surface_t, pixmap: *mut sys::sk_pixmap_t) -> bool;
+        fn sk_surface_read_pixels(surface: *mut sys::sk_surface_t, dstInfo: *mut sys::sk_imageinfo_t, dstPixels: *mut ::std::os::raw::c_void, dstRowBytes: usize, srcX: ::std::os::raw::c_int, srcY: ::std::os::raw::c_int) -> bool;
+        fn sk_surface_unref(arg1: *mut sys::sk_surface_t);
+        fn sk_textblob_builder_alloc_run_pos(builder: *mut sys::sk_textblob_builder_t, font: *const sys::sk_font_t, count: ::std::os::raw::c_int, bounds: *const sys::sk_rect_t, runbuffer: *mut sys::sk_textblob_builder_runbuffer_t);
+        fn sk_textblob_builder_delete(builder: *mut sys::sk_textblob_builder_t);
+        fn sk_textblob_builder_make(builder: *mut sys::sk_textblob_builder_t) -> *mut sys::sk_textblob_t;
+        fn sk_textblob_builder_new() -> *mut sys::sk_textblob_builder_t;
+        fn sk_textblob_unref(blob: *const sys::sk_textblob_t);
+        fn sk_typeface_clone_with_arguments(typeface: *const sys::sk_typeface_t, coordinates: *const sys::sk_fontarguments_variation_position_coordinate_t, coordinateCount: ::std::os::raw::c_int, collectionIndex: ::std::os::raw::c_int, paletteIndex: ::std::os::raw::c_int, paletteOverrides: *const sys::sk_fontarguments_palette_override_t, paletteOverrideCount: ::std::os::raw::c_int) -> *mut sys::sk_typeface_t;
+        fn sk_typeface_get_family_name(typeface: *const sys::sk_typeface_t) -> *mut sys::sk_string_t;
+        fn sk_typeface_get_font_slant(typeface: *const sys::sk_typeface_t) -> sys::sk_font_style_slant_t;
+        fn sk_typeface_get_font_weight(typeface: *const sys::sk_typeface_t) -> ::std::os::raw::c_int;
+        fn sk_typeface_get_font_width(typeface: *const sys::sk_typeface_t) -> ::std::os::raw::c_int;
+        fn sk_typeface_get_post_script_name(typeface: *const sys::sk_typeface_t) -> *mut sys::sk_string_t;
+        fn sk_typeface_get_units_per_em(typeface: *const sys::sk_typeface_t) -> ::std::os::raw::c_int;
+        fn sk_typeface_get_variation_design_parameters(typeface: *const sys::sk_typeface_t, parameters: *mut sys::sk_fontarguments_variation_axis_t, parameterCount: ::std::os::raw::c_int) -> ::std::os::raw::c_int;
+        fn sk_typeface_get_variation_design_position(typeface: *const sys::sk_typeface_t, coordinates: *mut sys::sk_fontarguments_variation_position_coordinate_t, coordinateCount: ::std::os::raw::c_int) -> ::std::os::raw::c_int;
+        fn sk_typeface_unichar_to_glyph(typeface: *const sys::sk_typeface_t, unichar: i32) -> u16;
+        fn sk_typeface_unref(typeface: *mut sys::sk_typeface_t);
+    }
+}
 
 /// Cull bounds for picture recording and fill-path conversion: large enough to encompass any
 /// recorded content (matches Uno's `SafeEdge = SK_MaxS32FitsInFloat / 4 - 1`).
 pub(crate) const SAFE_EDGE: f32 = 2147483520.0 / 4.0 - 1.0;
 
-/// The loaded libSkiaSharp C-API function table, shared by every handle and session.
+/// The loaded libSkiaSharp C-API dispatch, shared by every handle and session.
 pub(crate) struct SkiaLibrary {
-    pub(crate) sk: SkiaSharp,
+    pub(crate) sk: SkiaDispatch,
 }
 
 impl SkiaLibrary {
+    #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn load(path: impl AsRef<OsStr>) -> Result<Arc<Self>, GfxError> {
         let path = path.as_ref();
         let sk = sys::load(path)
             .map_err(|e| GfxError::LibraryLoad(format!("{}: {e}", path.to_string_lossy())))?;
         Ok(Arc::new(Self { sk }))
+    }
+
+    /// Emscripten: the empty path is the reserved selector for the statically linked library;
+    /// any other path is rejected before touching the filesystem (no silent fallback).
+    #[cfg(target_os = "emscripten")]
+    pub(crate) fn load(path: impl AsRef<OsStr>) -> Result<Arc<Self>, GfxError> {
+        let path = path.as_ref();
+        if !path.is_empty() {
+            return Err(GfxError::LibraryLoad(format!(
+                "{}: Emscripten uses the linked libSkiaSharp; pass an empty path",
+                path.to_string_lossy()
+            )));
+        }
+        Ok(Arc::new(Self { sk: SkiaDispatch }))
+    }
+
+    /// The linked constructor for Emscripten defaults (factory and font provider).
+    #[cfg(target_os = "emscripten")]
+    pub(crate) fn load_linked() -> Result<Arc<Self>, GfxError> {
+        Self::load(OsStr::new(""))
     }
 }
 
@@ -1093,4 +1331,46 @@ pub(crate) fn layer_alpha_paint(lib: &Arc<SkiaLibrary>, alpha: f32) -> Result<Sk
         sk.sk_paint_set_blendmode(paint.raw(), sys::sk_blendmode_t_SRCOVER_SK_BLENDMODE);
     }
     Ok(paint)
+}
+
+#[cfg(all(test, not(target_os = "emscripten")))]
+mod tests {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use uno_gfx::GfxError;
+
+    use super::SkiaLibrary;
+
+    /// An explicit nonexistent path must fail with `LibraryLoad` even when a valid default
+    /// library is available: no silent fallback to the default (T-10-22).
+    #[test]
+    fn desktop_missing_path() {
+        let default = uno_skia_sys::locate_library()
+            .expect("libSkiaSharp must be fetchable for the test");
+        assert!(
+            SkiaLibrary::load(&default).is_ok(),
+            "a valid default library is available first"
+        );
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let missing = std::env::temp_dir().join(format!(
+            "uno-skia-missing-{}-{stamp}.dll",
+            std::process::id()
+        ));
+        assert!(
+            !missing.exists(),
+            "the unique probe path must not exist: {}",
+            missing.display()
+        );
+
+        match SkiaLibrary::load(&missing) {
+            Ok(_) => panic!("an explicit nonexistent path fell back to the default library"),
+            Err(GfxError::LibraryLoad(_)) => {}
+            Err(other) => panic!("expected GfxError::LibraryLoad, got {other:?}"),
+        }
+        println!("DESKTOP_LIBRARY_LOAD_REJECTED");
+    }
 }

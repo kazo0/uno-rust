@@ -9,10 +9,9 @@ use std::sync::Arc;
 
 use uno_gfx::{Font, FontFace, GfxError};
 use uno_skia_sys as sys;
-use uno_skia_sys::SkiaSharp;
 
 use crate::skia_font_face::SkiaFontFace;
-use crate::skia_handles::{SkFont, SkiaLibrary};
+use crate::skia_handles::{SkFont, SkiaDispatch, SkiaLibrary};
 
 pub(crate) struct SkiaFont {
     lib: Arc<SkiaLibrary>,
@@ -62,7 +61,7 @@ impl SkiaFont {
         self.font.raw()
     }
 
-    fn sk(&self) -> &SkiaSharp {
+    fn sk(&self) -> &SkiaDispatch {
         &self.lib.sk
     }
 }
