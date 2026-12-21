@@ -1015,7 +1015,7 @@ fn high_contrast_text_colors(element: &DependencyObject) -> Option<(Color, Color
 }
 
 /// `UIElement.ResolveHighContrastColor`: the top-level resource, then the provider's system palette.
-fn resolve_high_contrast_color(key: &str, theme: uno_props::Theme) -> Option<Color> {
+pub(crate) fn resolve_high_contrast_color(key: &str, theme: uno_props::Theme) -> Option<Color> {
     let resolved = uno_styling::Application::existing_resources()
         .and_then(|resources| {
             uno_styling::ResourceDictionary::lookup_with_system(&resources, &uno_styling::ResourceKey::string(key), theme, true)
