@@ -102,6 +102,12 @@ impl Graph {
                         .and_then(|name| schema.resolve_type_name(name))
                 {
                     define(graph.styles.entry(ty).or_default(), theme, i);
+                    // HyperLinkButton_Partial.cpp:207 reads this directive in
+                    // code, outside the control template. Keep its provider
+                    // even when the app has no inline Hyperlink elements.
+                    if ty.0 == TYPE_HYPERLINKBUTTON {
+                        outgoing.keys.insert("HyperlinkUnderlineVisible".into());
+                    }
                 }
                 Ok(())
             })?;

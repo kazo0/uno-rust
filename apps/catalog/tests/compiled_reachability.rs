@@ -107,3 +107,13 @@ fn whole_theme_build_uses_all_units() {
         pages::generated::theme::BY_USE_UNITS.len() < uno_theme_fluent::compiled::UNIT_PATHS.len()
     );
 }
+
+#[test]
+fn hyperlink_button_retains_the_runtime_underline_directive() {
+    let dictionary = pages::generated::theme::install();
+    let key = uno_styling::ResourceKey::string("HyperlinkUnderlineVisible");
+    assert_eq!(
+        uno_styling::ResourceDictionary::lookup(&dictionary, &key, uno_props::Theme::Light, false),
+        Some(Value::Bool(false))
+    );
+}
