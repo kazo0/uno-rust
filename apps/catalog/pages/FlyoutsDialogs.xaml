@@ -1,6 +1,12 @@
 <Page
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <StackPanel x:Key="DialogHeader" Orientation="Horizontal" Spacing="16">
+            <TextBlock Text="FlyoutsDialogs" VerticalAlignment="Center" />
+            <Button x:Name="ShowDialogButton" Content="Show dialog" VerticalAlignment="Center" />
+        </StackPanel>
+    </Page.Resources>
     <ScrollViewer>
         <StackPanel Margin="24" Spacing="12">
             <TextBlock Text="Flyout" />
