@@ -2,7 +2,7 @@
 //
 //   node tools/wasm/test.mjs catalog [--case NAME] --timeout-ms N
 //
-// Cases (all by default):
+// Cases (all but `ci` by default):
 //   live      The public Release package and the matching Diagnostic package (`--scene shell`) on
 //             raster and WebGL2. Real CDP clicks visit every registered page (ten families and
 //             Settings), change the theme (light, dark, high contrast) and text scale (100/150/200 %),
@@ -25,6 +25,13 @@
 //             controls run first: removed sidecar, changed mask and stale SHA on copies of the real
 //             set, and an XOR-0x80 copy of a reference under each policy, which must exit 1 with
 //             differing == compared > 0.
+//   reports   Offline: the CI engine-report verifier accepts a complete synthetic Chromium,
+//             Firefox and WebKit matrix and rejects each missing engine, a missing backend, a stale
+//             Windows run and a silently skipped backend.
+//   ci        The Ubuntu browser job: link, surface, pump, input-fonts and catalog live/pairs on
+//             Chromium (Node/CDP) against the transferred same-run Windows references, then Firefox
+//             and WebKit through the CI-only Playwright driver; a missing engine report is injected
+//             first and must be rejected. Never runs without the transferred inputs.
 //
 // Diagnostic arguments reach the module through a document-start script that appends them to
 // `Module.arguments`; Release builds accept only `--scale` and never read them.
@@ -34,9 +41,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
-const CASES = ['live', 'artifacts', 'pairs'];
-// Without --case: every case, the offline one first.
-const DEFAULT_CASES = ['artifacts', 'live', 'pairs'];
+const CASES = ['live', 'artifacts', 'pairs', 'reports', 'ci'];
+// Without --case: everything except the recursive CI aggregation; offline cases first.
+const DEFAULT_CASES = ['artifacts', 'reports', 'live', 'pairs'];
 const NEEDS_PACKAGES = ['live', 'pairs'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
@@ -736,6 +743,115 @@ async function casePairs(ctx, report) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// reports: the per-engine browser report verifier (offline controls) and ci aggregation
+// ---------------------------------------------------------------------------------------------
+
+export const ENGINES = ['chromium', 'firefox', 'webkit'];
+const REPORT_BACKENDS = ['raster', 'webgl'];
+
+// Validates one CI browser report directory: exactly one report per required engine, each for
+// this revision and Windows run, with both backends passed and nonzero assertions.
+export function validateReports(dir, expect) {
+  const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.json')) : [];
+  for (const name of files) if (!ENGINES.includes(name.slice(0, -5))) throw new Error(`REPORT_UNKNOWN ${name}`);
+  const out = {};
+  for (const engine of ENGINES) {
+    if (!files.includes(`${engine}.json`)) throw new Error(`REPORT_ENGINE_MISSING ${engine}`);
+    const r = readJson(join(dir, `${engine}.json`));
+    if (r.engine !== engine) throw new Error(`REPORT_ENGINE_MISMATCH ${engine} ${r.engine}`);
+    if (r.revision !== expect.revision) throw new Error(`REPORT_REVISION ${engine}`);
+    if (r.windows_run_id !== expect.windows_run_id) throw new Error(`REPORT_STALE_WINDOWS_RUN ${engine} ${r.windows_run_id}`);
+    if (typeof r.browser_version !== 'string' || !r.browser_version) throw new Error(`REPORT_BROWSER_VERSION ${engine}`);
+    for (const backend of REPORT_BACKENDS) {
+      const b = r.backends?.[backend];
+      if (!b) throw new Error(`REPORT_BACKEND_MISSING ${engine}/${backend}`);
+      if (b.ok !== true) throw new Error(`REPORT_FAILED ${engine}/${backend}`);
+      if (!(b.assertions > 0)) throw new Error(`REPORT_ZERO_ASSERTIONS ${engine}/${backend}`);
+      if (b.actual_backend !== backend) throw new Error(`REPORT_BACKEND_IDENTITY ${engine}/${backend} ${b.actual_backend}`);
+    }
+    out[engine] = r;
+  }
+  return out;
+}
+
+function caseReports(ctx, report) {
+  const root = join(ctx.repo, 'target/wasm/fixtures/catalog-reports');
+  rmSync(root, { recursive: true, force: true });
+  const expect = { revision: 'a'.repeat(40), windows_run_id: 'run-7' };
+  const good = join(root, 'good');
+  mkdirSync(good, { recursive: true });
+  for (const engine of ENGINES) {
+    writeFileSync(join(good, `${engine}.json`), JSON.stringify({ engine, browser_version: `${engine} 1.0`, revision: expect.revision, windows_run_id: expect.windows_run_id,
+      backends: Object.fromEntries(REPORT_BACKENDS.map((b) => [b, { ok: true, assertions: 12, actual_backend: b }])) }));
+  }
+  report.check('reports.complete_matrix_accepted', rejectReason(() => validateReports(good, expect)) === 'ACCEPTED');
+  const control = (name, reason, mutate) => {
+    const dir = copyDir(good, join(root, name));
+    mutate(dir);
+    const got = rejectReason(() => validateReports(dir, expect));
+    report.check(`reports.${name}_rejected`, got.startsWith(reason), got);
+  };
+  for (const engine of ENGINES) control(`missing_${engine}`, `REPORT_ENGINE_MISSING ${engine}`, (d) => rmSync(join(d, `${engine}.json`)));
+  control('missing_backend', 'REPORT_BACKEND_MISSING firefox/webgl', (d) => {
+    const r = readJson(join(d, 'firefox.json')); delete r.backends.webgl; writeFileSync(join(d, 'firefox.json'), JSON.stringify(r));
+  });
+  control('stale_windows_run', 'REPORT_STALE_WINDOWS_RUN', (d) => {
+    const r = readJson(join(d, 'webkit.json')); r.windows_run_id = 'run-6'; writeFileSync(join(d, 'webkit.json'), JSON.stringify(r));
+  });
+  control('silent_skip', 'REPORT_FAILED webkit/raster', (d) => {
+    const r = readJson(join(d, 'webkit.json')); r.backends.raster.ok = 'skipped'; writeFileSync(join(d, 'webkit.json'), JSON.stringify(r));
+  });
+  rmSync(root, { recursive: true, force: true });
+}
+
+// ci (Ubuntu browser job): runs every browser scenario on Chromium/CDP against the transferred
+// Windows references, then Firefox and WebKit through the CI-only Playwright driver, and accepts
+// only a complete engine matrix. A missing engine report is injected first and must be rejected.
+async function caseCi(ctx, report) {
+  const runId = process.env.UNO_WINDOWS_RUN_ID;
+  const refs = process.env.UNO_WINDOWS_REFERENCES;
+  if (!runId || !refs || !existsSync(join(refs, MANIFEST))) {
+    throw new Error('CI_INPUTS_MISSING: the ci case needs the same-run Windows artifact (UNO_WINDOWS_REFERENCES, UNO_WINDOWS_RUN_ID); it never regenerates references');
+  }
+  const revision = execGit(ctx, ['rev-parse', 'HEAD']);
+  const reports = join(ctx.evidence, 'reports');
+  rmSync(reports, { recursive: true, force: true });
+  mkdirSync(reports, { recursive: true });
+  const node = process.execPath;
+  const scenarios = [['link'], ['surface'], ['pump'], ['input-fonts'], ['catalog', '--case', 'live'], ['catalog', '--case', 'pairs']];
+  const results = {};
+  for (const args of scenarios) {
+    const name = args.join('-').replace(/--case-/, '');
+    const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/test.mjs'), ...args, '--timeout-ms', args[0] === 'catalog' ? '3600000' : '300000'],
+      join(reports, `cdp-${name}.log`), 5400);
+    results[name] = r.status;
+    const childReport = join(ctx.repo, 'target/wasm/evidence', args[0], 'report.json');
+    if (existsSync(childReport)) copyFileSync(childReport, join(reports, `cdp-${name}.report.json`));
+    report.check(`ci.chromium.${name}`, r.status === 0, `exit=${r.status}`);
+  }
+  // Chromium's engine report: the live run's per-backend assertions (both packages) and outcome.
+  const live = readJson(join(reports, 'cdp-catalog-live.report.json'));
+  const perBackend = (b) => live.assertions.filter((a) => a.name.includes(`.${b}.`));
+  const chromium = { engine: 'chromium', browser_version: live.facts?.browser ?? null, revision, windows_run_id: runId, scenarios: results,
+    backends: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { ok: live.ok && perBackend(b).every((a) => a.ok), assertions: perBackend(b).length, actual_backend: b }])) };
+  writeFileSync(join(reports, 'chromium.json'), JSON.stringify(chromium, null, 2));
+  if (!process.env.UNO_PLAYWRIGHT_DIR) throw new Error('CI_INPUTS_MISSING: UNO_PLAYWRIGHT_DIR (the verified CI-only Playwright install) is not set');
+  for (const engine of ['firefox', 'webkit']) {
+    const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
+      '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(reports, `${engine}.json`),
+      '--revision', revision, '--windows-run', runId], join(reports, `${engine}.log`), 1800);
+    report.check(`ci.${engine}`, r.status === 0, `exit=${r.status}`);
+  }
+  const injected = copyDir(reports, join(ctx.evidence, 'reports-missing-engine'));
+  rmSync(join(injected, 'webkit.json'));
+  const got = rejectReason(() => validateReports(injected, { revision, windows_run_id: runId }));
+  report.check('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
+  rmSync(injected, { recursive: true, force: true });
+  const all = validateReports(reports, { revision, windows_run_id: runId });
+  report.fact('ci', Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { browser: v.browser_version, backends: v.backends }])));
+}
+
 // Builds or validates the packages under the runner's separate build bound.
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
@@ -752,7 +868,9 @@ export async function run(ctx) {
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
     if (c === 'artifacts') caseArtifacts(ctx, report);
+    else if (c === 'reports') caseReports(ctx, report);
     else if (c === 'live') await caseLive(ctx, report);
     else if (c === 'pairs') await casePairs(ctx, report);
+    else if (c === 'ci') await caseCi(ctx, report);
   }
 }
