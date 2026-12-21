@@ -148,6 +148,7 @@ fn rejects(extension: &str) {
         profile: PlatformProfile::WebAssembly,
         code_behind_dir: None,
         types_file: None,
+        theme: None,
     })
     .expect_err("compile error");
     assert!(!dir.join("out").exists());

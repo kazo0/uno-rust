@@ -27,6 +27,7 @@ fn run() -> Result<Vec<String>, String> {
         out_dir: out.ok_or(USAGE)?,
         profile,
         types_file,
+        theme: Some(Default::default()),
         code_behind_dir,
     };
     match cmd.as_str() {

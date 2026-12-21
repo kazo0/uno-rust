@@ -291,6 +291,7 @@ fn invalid(markup: &str, token: &str, reason: &str) {
         xaml_dir: dir.clone(),
         code_behind_dir: Some(dir.clone()),
         types_file: Some(dir.join("xamlc-types.json")),
+        theme: None,
         out_dir: Default::default(),
         profile: uno_xaml::namespace::PlatformProfile::SkiaDesktop,
     };

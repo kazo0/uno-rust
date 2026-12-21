@@ -105,15 +105,14 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
 "#].concat()
     }
 
-    pub(crate) fn emit(
-        &mut self,
-        file: &str,
+    // The reachability graph must see exactly the entries and template members
+    // that survive the embedded loader's permissive schema.
+    pub(crate) fn prepared(
         node: &ObjectNode,
-        theme: Option<&str>,
         schema: &SchemaContext,
-    ) -> Result<bool, CompileError> {
+    ) -> Result<Option<ObjectNode>, CompileError> {
         if missing(node, schema) {
-            return Ok(false);
+            return Ok(None);
         }
         let mut node = node.clone();
         normalize_targets(&mut node, schema)?;
@@ -126,11 +125,24 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
                 .attribute("TargetType")
                 .is_some_and(|name| schema.resolve_type_name(name).is_none())
         {
-            return Ok(false);
+            return Ok(None);
         }
         uno_xaml::front_end::validate(&node, schema)?;
         prepare(&mut node, schema, None, false);
         super::object::check_directives(&node, schema, true)?;
+        Ok(Some(node))
+    }
+
+    pub(crate) fn emit(
+        &mut self,
+        file: &str,
+        node: &ObjectNode,
+        theme: Option<&str>,
+        schema: &SchemaContext,
+    ) -> Result<bool, CompileError> {
+        let Some(mut node) = Self::prepared(node, schema)? else {
+            return Ok(false);
+        };
         let mut graph = Graph::new(file);
         let mut bindings = Vec::new();
         lower_bindings(&mut node, file, schema, false, &mut bindings)?;

@@ -114,6 +114,7 @@ fn rejects(code: &str) -> uno_xamlc::CompileError {
         profile: uno_xaml::namespace::PlatformProfile::WebAssembly,
         code_behind_dir: Some(dir.clone()),
         types_file: None,
+        theme: None,
     };
     std::fs::write(
         dir.join("ClickPage.xaml"),

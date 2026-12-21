@@ -121,6 +121,10 @@ pub fn modules(
     let mut uris = String::new();
     let mut needs_uid = false;
     let mut coverage = crate::coverage::Coverage::default();
+    let mut theme = job
+        .theme
+        .map(crate::theme::reachable::Selection::new)
+        .transpose()?;
     for (file, text, module, name, class, code) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
         let schema = SchemaContext::new(&folded.doc, None, false);
@@ -181,6 +185,9 @@ pub fn modules(
             }
         };
         let mut source = header(file);
+        if let Some(theme) = &mut theme {
+            theme.page(root, &schema)?;
+        }
         if code.contains("uno_anim::") {
             source.push_str("use uno_xaml::uno_anim;\n");
         }
@@ -253,6 +260,13 @@ pub fn modules(
     }
     if needs_uid {
         helpers.push_str(include_str!("uid.rs.in"));
+    }
+    if let Some(theme) = theme {
+        if files.contains_key("theme.rs") {
+            return Err(crate::error(&job.xaml_dir, "duplicate theme module"));
+        }
+        files.insert("theme.rs".into(), theme.render());
+        index.push_str("pub mod theme;\n");
     }
     files.insert("helpers.rs".into(), helpers.replace("\r\n", "\n"));
     files.insert("mod.rs".into(), index + &register + &uris + "}\n");

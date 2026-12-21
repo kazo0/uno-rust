@@ -20,6 +20,7 @@ fn job() -> Job {
         code_behind_dir: Some(dir),
         out_dir: Default::default(),
         types_file: None,
+        theme: None,
         profile: PlatformProfile::SkiaDesktop,
     }
 }

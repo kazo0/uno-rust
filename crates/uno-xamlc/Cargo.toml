@@ -18,8 +18,11 @@ uno-element.workspace = true
 uno-base.workspace = true
 uno-styling.workspace = true
 
+[features]
+whole-theme = []
+
 [dev-dependencies]
-uno-theme-fluent.workspace = true
+uno-theme-fluent = { workspace = true, features = ["compiled"] }
 uno-host.workspace = true
 uno-dispatch.workspace = true
 uno-types.workspace = true
