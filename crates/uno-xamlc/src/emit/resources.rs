@@ -105,8 +105,8 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
 "#].concat()
     }
 
-    // The reachability graph must see exactly the entries and template members
-    // that survive the embedded loader's permissive schema.
+    // Only entries surviving the embedded loader's permissive schema
+    // can provide a key to the reachability graph.
     pub(crate) fn prepared(
         node: &ObjectNode,
         schema: &SchemaContext,
@@ -411,12 +411,12 @@ enum Destination<'a> {
     Fluent(Option<&'a str>),
 }
 
-pub(super) fn is_dictionary(node: &ObjectNode) -> bool {
+pub(crate) fn is_dictionary(node: &ObjectNode) -> bool {
     node.ty
         .is_some_and(|ty| metadata_api::is_assignable_from(TypeIndex(TYPE_RESOURCEDICTIONARY), ty))
 }
 
-pub(super) fn is_resources(member: &MemberNode) -> bool {
+pub(crate) fn is_resources(member: &MemberNode) -> bool {
     member
         .prop
         .and_then(metadata_api::property_info)

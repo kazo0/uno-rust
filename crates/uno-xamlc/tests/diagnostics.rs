@@ -20,6 +20,7 @@ fn page(body: &str) -> Result<String, uno_xamlc::CompileError> {
         profile: PlatformProfile::SkiaDesktop,
         types_file: None,
         theme: None,
+        rust_types_file: None,
         code_behind_dir: Some(dir),
     };
     let mut files = compile(&job, &[("ClickPage.xaml".into(), text)].into())?;

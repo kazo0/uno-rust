@@ -40,6 +40,8 @@ pub struct Job {
     pub types_file: Option<PathBuf>,
     /// None for component libraries which leave installation to the host app.
     pub theme: Option<ThemeMode>,
+    /// JSON array of additional element type names activated by Rust code.
+    pub rust_types_file: Option<PathBuf>,
 }
 
 fn error(path: &Path, message: impl ToString) -> CompileError {

@@ -4,9 +4,27 @@ use std::process::ExitCode;
 use uno_xaml::namespace::PlatformProfile;
 use uno_xamlc::Job;
 
-fn jobs(root: &Path) -> [Job; 10] {
+fn jobs(root: &Path) -> [Job; 12] {
     let tests = root.join("crates/uno-xamlc/tests");
     [
+        Job {
+            xaml_dir: tests.join("fixtures/byuse/KeyRefs.xaml"),
+            out_dir: tests.join("generated/byuse_keys"),
+            profile: PlatformProfile::SkiaDesktop,
+            code_behind_dir: None,
+            types_file: None,
+            theme: Some(Default::default()),
+            rust_types_file: Some(tests.join("fixtures/byuse/byuse-rust-types.json")),
+        },
+        Job {
+            xaml_dir: tests.join("fixtures/byuse/ComboBoxPage.xaml"),
+            out_dir: tests.join("generated/byuse_combo"),
+            profile: PlatformProfile::SkiaDesktop,
+            code_behind_dir: None,
+            types_file: None,
+            theme: Some(Default::default()),
+            rust_types_file: None,
+        },
         Job {
             xaml_dir: tests.join("fixtures/byuse/ButtonOnly.xaml"),
             out_dir: tests.join("generated/byuse"),
@@ -14,6 +32,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: None,
             theme: Some(Default::default()),
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/build_modes"),
@@ -22,6 +41,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: None,
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/pages"),
@@ -30,6 +50,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: Some(tests.join("fixtures/pages/xamlc-types.json")),
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/templates"),
@@ -38,6 +59,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: None,
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/markup"),
@@ -46,6 +68,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: Some(tests.join("fixtures/markup/xamlc-types.json")),
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/ported_resources"),
@@ -54,6 +77,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: Some(tests.join("fixtures/ported_resources/xamlc-types.json")),
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/ported"),
@@ -62,6 +86,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: None,
             types_file: None,
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/events"),
@@ -70,6 +95,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: Some(tests.join("fixtures/events")),
             types_file: None,
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/xbind"),
@@ -78,6 +104,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: Some(tests.join("fixtures/xbind")),
             types_file: None,
             theme: None,
+            rust_types_file: None,
         },
         Job {
             xaml_dir: tests.join("fixtures/xbind_templates"),
@@ -86,6 +113,7 @@ fn jobs(root: &Path) -> [Job; 10] {
             code_behind_dir: Some(tests.join("fixtures/xbind_templates")),
             types_file: Some(tests.join("fixtures/xbind_templates/xamlc-types.json")),
             theme: None,
+            rust_types_file: None,
         },
     ]
 }
@@ -99,6 +127,7 @@ fn theme_job(root: &Path) -> Job {
         code_behind_dir: None,
         types_file: None,
         theme: None,
+        rust_types_file: None,
     }
 }
 

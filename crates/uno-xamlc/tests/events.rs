@@ -115,6 +115,7 @@ fn rejects(code: &str) -> uno_xamlc::CompileError {
         code_behind_dir: Some(dir.clone()),
         types_file: None,
         theme: None,
+        rust_types_file: None,
     };
     std::fs::write(
         dir.join("ClickPage.xaml"),
