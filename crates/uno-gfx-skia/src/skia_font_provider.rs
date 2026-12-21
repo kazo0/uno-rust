@@ -33,11 +33,21 @@ impl SkiaFontProvider {
         })
     }
 
-    /// Loads libSkiaSharp from `UNO_SKIA_LIB` or the workspace cache written by
+    /// Desktop: loads libSkiaSharp from `UNO_SKIA_LIB` or the workspace cache written by
     /// `tools/fetch-skia.ps1`.
+    #[cfg(not(target_os = "emscripten"))]
     pub fn load_default() -> Result<Self, GfxError> {
         let path = uno_skia_sys::locate_library().map_err(GfxError::LibraryLoad)?;
         Self::load(path)
+    }
+
+    /// Emscripten: builds the provider over the statically linked libSkiaSharp through the
+    /// reserved empty selector in `SkiaLibrary::load`.
+    #[cfg(target_os = "emscripten")]
+    pub fn load_default() -> Result<Self, GfxError> {
+        Ok(Self {
+            lib: SkiaLibrary::load_linked()?,
+        })
     }
 
     fn create_skia_face(
