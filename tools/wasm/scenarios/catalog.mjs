@@ -250,8 +250,10 @@ async function liveRun(ctx, report, pkg, backend, diag, points) {
     if (step.target !== undefined) {
       let at;
       if (diag) {
-        at = await browser.evaluate(`({ x: Module._uno_shell_point(${step.target}, 0), y: Module._uno_shell_point(${step.target}, 1) })`);
-        report.check(`${label}.${step.name}.target`, at.x >= 0 && at.y >= 0 && at.x < 1024 && at.y < 720, JSON.stringify(at));
+        // F3 (10-05): the live window fills the viewport (1100x800 here), so the shell's targets
+        // can sit outside the old fixed 1024x720 window; bound them by the page viewport.
+        at = await browser.evaluate(`({ x: Module._uno_shell_point(${step.target}, 0), y: Module._uno_shell_point(${step.target}, 1), vw: window.innerWidth, vh: window.innerHeight })`);
+        report.check(`${label}.${step.name}.target`, at.x >= 0 && at.y >= 0 && at.x < at.vw && at.y < at.vh, JSON.stringify(at));
         points.set(step.name, at);
       } else {
         at = points.get(step.name);
