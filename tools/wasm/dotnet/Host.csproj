@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- 10-07 Mono compatibility fixture (test only). A plain net11.0 browser-wasm app that relinks
+       the production uno-capi staticlib and the pinned libSkiaSharp.a into one dotnet.native.wasm.
+       tools/wasm/check-dotnet.ps1 copies this project into a fresh directory under target/ and
+       passes UnoCapiArchive (the archive cargo just emitted) and UnoHeader; no SDK file is edited. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmEnableThreads>false</WasmEnableThreads>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <UseMonoRuntime>true</UseMonoRuntime>
+    <WasmAllowUndefinedSymbols>false</WasmAllowUndefinedSymbols>
+    <UnoCapiArchive Condition="'$(UnoCapiArchive)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\wasm-dotnet\cargo\wasm32-unknown-emscripten\release\libuno_capi.a</UnoCapiArchive>
+    <UnoHeader Condition="'$(UnoHeader)' == ''">$(MSBuildThisFileDirectory)..\..\..\bindings\c\uno.h</UnoHeader>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- DllImport module name = the archive file name without extension: "libuno_capi". -->
+    <NativeFileReference Include="$(UnoCapiArchive)" />
+    <!-- buildTransitive targets add the matching libSkiaSharp.a (6.0.2/st,simd) to the same link. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.159.0" />
+  </ItemGroup>
+
+  <!-- The expected fingerprint and the Border type ID come from the generated C header at build time. -->
+  <Target Name="UnoGenerateHeaderConstants" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(UnoCapiArchive)')" Text="UNO_FIXTURE: UnoCapiArchive '$(UnoCapiArchive)' does not exist" />
+    <Error Condition="!Exists('$(UnoHeader)')" Text="UNO_FIXTURE: UnoHeader '$(UnoHeader)' does not exist" />
+    <PropertyGroup>
+      <_UnoHeaderText>$([System.IO.File]::ReadAllText('$(UnoHeader)'))</_UnoHeaderText>
+      <_UnoFingerprint>$([System.Text.RegularExpressions.Regex]::Match($(_UnoHeaderText), '(?&lt;=#define UNO_API_FINGERPRINT )0x[0-9a-fA-F]{16}(?=ULL)').Value)</_UnoFingerprint>
+      <_UnoTypeBorder>$([System.Text.RegularExpressions.Regex]::Match($(_UnoHeaderText), '(?&lt;=#define UNO_TYPE_BORDER )[0-9]+(?=u)').Value)</_UnoTypeBorder>
+      <_UnoGenerated>$(IntermediateOutputPath)UnoHeader.g.cs</_UnoGenerated>
+    </PropertyGroup>
+    <Error Condition="'$(_UnoFingerprint)' == '' or '$(_UnoTypeBorder)' == ''" Text="UNO_FIXTURE: UNO_API_FINGERPRINT or UNO_TYPE_BORDER missing from $(UnoHeader)" />
+    <WriteLinesToFile File="$(_UnoGenerated)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="static partial class UnoHeader { internal const ulong ApiFingerprint = $(_UnoFingerprint)UL%3B internal const uint TypeBorder = $(_UnoTypeBorder)u%3B }" />
+    <ItemGroup>
+      <Compile Include="$(_UnoGenerated)" />
+      <FileWrites Include="$(_UnoGenerated)" />
+    </ItemGroup>
+  </Target>
+</Project>
