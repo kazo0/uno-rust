@@ -84,7 +84,7 @@ use crate::grid::Grid;
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs, invert_matrix};
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
-use crate::scrolling::range_base::{RangeBase, RangeBaseOverrides, with_subclass_data};
+use crate::scrolling::range_base::{RangeBase, RangeBaseOverrides, layout_fraction, with_subclass_data};
 use crate::scrolling::thumb::{DragDeltaEventArgs, Thumb};
 use crate::text_block::TextBlock;
 use crate::tool_tip::{self, InputMode, PLACEMENT_LEFT, PLACEMENT_TOP, ToolTip};
@@ -821,8 +821,7 @@ fn update_track_layout_with(slider: &Strong<DependencyObject>, actual_width: f64
     let (maximum, minimum) = (RangeBase::maximum(slider), RangeBase::minimum(slider));
     let current = get_f64(slider, PROP_SLIDER_INTERMEDIATEVALUE);
     let reversed = get_bool(slider, PROP_SLIDER_ISDIRECTIONREVERSED);
-    let range = maximum - minimum;
-    let multiplier = if range <= 0.0 { 0.0 } else { 1.0 - (maximum - current) / range };
+    let multiplier = layout_fraction(minimum, maximum, current);
 
     if let Some(root) = root_grid(slider) {
         let (star, auto) = (grid_length(GridUnitType::Star), grid_length(GridUnitType::Auto));

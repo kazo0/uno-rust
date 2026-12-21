@@ -300,6 +300,24 @@ fn range_base_property_changed(object: &DependencyObject, change: &PropertyChang
     }
 }
 
+/// Fraction of the usable track occupied by a determinate indicator or a Slider.
+/// Finite opposite endpoints can overflow their difference. Halving all three
+/// operands is exact at these magnitudes and keeps both differences finite.
+pub(crate) fn layout_fraction(min: f64, max: f64, value: f64) -> f64 {
+    if max <= min || value <= min {
+        return 0.0;
+    }
+    if value >= max {
+        return 1.0;
+    }
+    let span = max - min;
+    if span.is_finite() {
+        (value - min) / span
+    } else {
+        (value * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5)
+    }
+}
+
 /// Entry points for `Microsoft.UI.Xaml.Controls.Primitives.RangeBase` (abstract: created only
 /// through a subclass).
 pub struct RangeBase;

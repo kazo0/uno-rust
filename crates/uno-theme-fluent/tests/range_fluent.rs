@@ -261,6 +261,48 @@ fn inline_ticks_fit_the_usable_track() {
     }
 }
 
+#[test]
+fn extreme_progress_bar_width_is_finite() {
+    let window = Window::new(400.0, 400.0);
+    let bar = ProgressBar::create();
+    bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    RangeBase::set_minimum(&bar, -f64::MAX).expect("Minimum");
+    RangeBase::set_maximum(&bar, f64::MAX).expect("Maximum");
+    window.load(&host(&bar, None, None));
+    let indicator = part(&bar, "DeterminateProgressBarIndicator");
+    for (value, expected) in [(-f64::MAX, 0.0), (0.0, 100.0), (f64::MAX, 200.0)] {
+        RangeBase::set_value(&bar, value).expect("Value");
+        window.idle();
+        assert_eq!(f64_of(&indicator, PROP_FRAMEWORKELEMENT_WIDTH), expected);
+    }
+}
+
+#[test]
+fn extreme_slider_track_is_finite() {
+    let window = Window::new(400.0, 400.0);
+    for (orientation, name, dimension, actual) in [
+        (1, "HorizontalDecreaseRect", PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_ACTUALWIDTH),
+        (0, "VerticalDecreaseRect", PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT),
+    ] {
+        let slider = Slider::create();
+        Slider::set_orientation(&slider, orientation).expect("Orientation");
+        slider.set_value(PropertyIndex(dimension), Value::F64(218.0)).expect("length");
+        slider.set_value(PropertyIndex(PROP_SLIDER_TICKFREQUENCY), Value::F64(0.0)).expect("no ticks");
+        RangeBase::set_minimum(&slider, -f64::MAX).expect("Minimum");
+        RangeBase::set_maximum(&slider, f64::MAX).expect("Maximum");
+        window.load(&host(&slider, None, None));
+        let decrease = part(&slider, name);
+        let usable = f64_of(&slider, actual) - f64_of(&Slider::thumb(&slider).expect("thumb"), actual);
+        assert!(usable > 0.0);
+        for (value, fraction) in [(-f64::MAX, 0.0), (0.0, 0.5), (f64::MAX, 1.0)] {
+            RangeBase::set_value(&slider, value).expect("Value");
+            window.idle();
+            let length = f64_of(&decrease, dimension);
+            assert!((length - fraction * usable).abs() <= 0.5, "{name}: {length} at {fraction} of {usable}");
+        }
+    }
+}
+
 fn brush_color(value: &Value) -> Option<uno_types::Color> {
     match value {
         Value::Object(brush) => uno_props::SolidColorBrush::color(brush),

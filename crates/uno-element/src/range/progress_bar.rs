@@ -53,7 +53,7 @@ use crate::framework_element::FrameworkElement;
 use crate::range::progress_bar_template_settings::{self as settings, ProgressBarTemplateSettings};
 use crate::rectangle_geometry::RectangleGeometry;
 use crate::scrolling::RangeBase;
-use crate::scrolling::range_base::with_subclass_data;
+use crate::scrolling::range_base::{layout_fraction, with_subclass_data};
 use crate::visual_state_manager::VisualStateManager;
 
 static PROGRESS_BAR_VTABLE: ClassVTable = ClassVTable {
@@ -246,8 +246,7 @@ fn set_progress_bar_indicator_width(bar: &DependencyObject) {
             set_width(&indicator2, max_indicator_width * factor);
         }
     } else if (maximum - minimum).abs() > f64::EPSILON {
-        let increment = max_indicator_width / (maximum - minimum);
-        let indicator_width = increment * (RangeBase::value(&bar) - minimum);
+        let indicator_width = max_indicator_width * layout_fraction(minimum, maximum, RangeBase::value(&bar));
         let width_delta = indicator_width - prev_indicator_width;
         if let Some(settings) = template_settings(&bar) {
             ProgressBarTemplateSettings::set(&settings, settings::INDICATOR_LENGTH_DELTA, Value::F64(-width_delta));
