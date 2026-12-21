@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Independent 08-60 verification passed all 84 image comparisons and 1237 focused tests. All 77 handoff rows cite reachable commits. The final Phase 8 plan and Phase 9 binding work are running.
-last_updated: "2026-12-21T00:16:07.8602083Z"
+stopped_at: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
+last_updated: "2026-12-21T00:36:07.4429218Z"
 last_activity: 2026-12-20
-last_activity_desc: Independent 08-60 verification passed all 84 image comparisons and 1237 focused tests. All 77 handoff rows cite reachable commits. The final Phase 8 plan and Phase 9 binding work are running.
-state_head: f1523f155c0ff7414de850d46aeba314ca317f76
+last_activity_desc: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
+state_head: 97303f839f1404ceeb1d8fe6688417c0bdd2953c
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 254
-  completed_plans: 239
+  completed_plans: 240
   percent: 94
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 60 of 61 summaries. Phase 9 has 10 of 16.
+Plan: Phase 8 has 60 of 61 summaries. Phase 9 has 11 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Independent 08-60 verification passed all 84 image comparisons and 1237 focused tests. All 77 handoff rows cite reachable commits. The final Phase 8 plan and Phase 9 binding work are running.
+Last activity: 2026-12-20 — Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
 
-Progress: 239/254 active plans (94%). Seven of ten phases verified.
+Progress: 240/254 active plans (94%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 239
+- Total plans completed: 240
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -176,6 +176,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T00:16:07.8602083Z
-Stopped at: Independent 08-60 verification passed all 84 image comparisons and 1237 focused tests. All 77 handoff rows cite reachable commits. The final Phase 8 plan and Phase 9 binding work are running.
+Last session: 2026-12-21T00:36:07.4429218Z
+Stopped at: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
 Resume file: .planning/ROADMAP.md

@@ -643,7 +643,7 @@ Plans:
 - [x] 09-09-PLAN.md — Port the ThemeResource/ResourceDictionary/VSM rows through compiled `x:Class` test pages (XAML-05)
 
 **Wave 10**
-- [ ] 09-05-PLAN.md — `x:Bind` parser, validation and OneTime default; bad path fails with file/line/column (BIND-03)
+- [x] 09-05-PLAN.md — `x:Bind` parser, validation and OneTime default; bad path fails with file/line/column (BIND-03)
 
 **Wave 11**
 - [ ] 09-12-PLAN.md — `x:Bind` OneWay/TwoWay, Bindable surface, converters, function and event binding, bound `x:Load` (BIND-03)
@@ -697,5 +697,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 60/61 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 10/16 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 11/16 | In Progress | - |
 | 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
