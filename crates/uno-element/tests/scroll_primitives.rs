@@ -649,6 +649,31 @@ fn clear_minimum_or_value_during_maximum_contraction_uses_the_revealed_request()
 }
 
 #[test]
+fn clear_pending_bound_restores_value_when_the_bound_needs_no_notification() {
+    thread_local! {
+        static CLEAR: std::cell::Cell<Option<PropertyIndex>> = const { std::cell::Cell::new(None) };
+    }
+    extern "C" fn clear_once(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        if let Some(property) = CLEAR.take() {
+            let _ = sender.clear_value(property);
+        }
+    }
+
+    for (property, bound) in [(PROP_RANGEBASE_MINIMUM, 0.8), (PROP_RANGEBASE_MAXIMUM, 0.2)] {
+        let range = range_base();
+        set(&range, PROP_RANGEBASE_VALUE, 0.5);
+        take_value_changes();
+        CLEAR.set(Some(PropertyIndex(property)));
+        UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), clear_once, std::ptr::null_mut(), None, false);
+        set(&range, property, bound);
+        assert_eq!(range.read_local_value(PropertyIndex(property)), LocalValue::Unset);
+        assert_eq!(values(&range), (0.0, 0.5, 1.0));
+        assert_eq!(take_value_changes(), [(0.5, bound), (bound, 0.5)]);
+        assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+    }
+}
+
+#[test]
 fn maximum_cannot_drop_below_a_pending_minimum() {
     extern "C" fn lower_maximum(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
         if RangeBase::value(sender) == 80.0 {
