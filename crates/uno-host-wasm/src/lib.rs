@@ -33,6 +33,9 @@ use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
 
+pub mod assets;
+#[cfg(feature = "corpus")]
+pub mod corpus;
 pub mod input;
 
 /// Largest backing side, in device pixels, the host allocates (T-10-03).

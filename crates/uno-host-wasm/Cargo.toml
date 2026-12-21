@@ -12,7 +12,10 @@ workspace = true
 # The JS-facing `uno_*` exports and retained browser state. Only the browser package enables it.
 browser = []
 # Diagnostic packages only: the browser exports plus `uno_diagnostic_build`. Never public.
-diagnostic = ["browser"]
+diagnostic = ["browser", "corpus"]
+# The shared corpus metrics export (10-04-3): the diagnostic browser build and the Desktop
+# `catalog` browser_metrics test run the same code.
+corpus = ["dep:serde_json"]
 # The standalone Node adapter smoke binary (10-01-2). Never part of a browser package.
 adapter-smoke = []
 
@@ -29,6 +32,7 @@ uno-imaging.workspace = true
 uno-props.workspace = true
 uno-text.workspace = true
 uno-types.workspace = true
+serde_json = { workspace = true, optional = true }
 
 # Real Fluent controls for the input integration tests (workspace crates, D-10).
 [dev-dependencies]

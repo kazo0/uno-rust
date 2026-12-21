@@ -2184,6 +2184,7 @@ dependencies = [
 name = "uno-host-wasm"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "uno-anim",
  "uno-base",
  "uno-composition",
