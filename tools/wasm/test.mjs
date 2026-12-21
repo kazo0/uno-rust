@@ -32,6 +32,7 @@ const MIME = {
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
+  '.data': 'application/octet-stream',
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -112,7 +113,7 @@ function validatePackage(dir, kind) {
   if (!existsSync(manifestPath)) throw new Error(`PACKAGE_MANIFEST_MISSING ${manifestPath}`);
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
   if (manifest.schema !== 1 || manifest.kind !== kind) throw new Error(`PACKAGE_KIND ${manifest.kind}`);
-  const allowed = new Set(['index.html', 'catalog.js', 'catalog.wasm', 'NOTICES.txt', ...manifest.optional_scripts]);
+  const allowed = new Set(['index.html', 'catalog.js', 'catalog.wasm', 'NOTICES.txt', ...manifest.optional_scripts, ...(manifest.data_files ?? [])]);
   const listed = new Map(manifest.files.map((f) => [f.path, f]));
   for (const name of allowed) if (!listed.has(name)) throw new Error(`PACKAGE_FILE_UNLISTED ${name}`);
   for (const name of readdirSync(dir)) {

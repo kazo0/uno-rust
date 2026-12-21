@@ -292,10 +292,18 @@ $BrowserExports += @(
     '_uno_surface_set_backend', '_uno_surface_backend', '_uno_surface_generation', '_uno_surface_lost',
     '_uno_surface_restored', '_uno_surface_capture', '_uno_surface_gl_info'
 )
+# 10-04 DOM input (input.js): validated pointer/wheel/key/window packets, capture and cursor.
+$BrowserExports += @(
+    '_uno_input_pointer', '_uno_input_key', '_uno_input_window', '_uno_input_take_capture', '_uno_input_cursor',
+    '_uno_input_stat', '_uno_input_text_buffer', '_uno_input_text', '_uno_clipboard_command', '_uno_clipboard_result_ptr',
+    '_uno_clipboard_result_len', '_uno_clipboard_clear', '_uno_ime_state'
+)
 # Diagnostic packages only: the catalog's pump probe (apps/catalog/src/main.rs `probe`, 10-03)
 # and the test scene state and root identity (tools/wasm/scenarios/surface.mjs, 10-02).
 $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_timer', '_uno_probe_stop', '_uno_probe_take',
-    '_uno_diag_root', '_uno_diag_set_state', '_uno_diag_state')
+    '_uno_diag_root', '_uno_diag_set_state', '_uno_diag_state', '_uno_diag_clicks', '_uno_diag_focus', '_uno_diag_scroll',
+    '_uno_diag_text_len', '_uno_diag_text_hash', '_uno_diag_selection',
+    '_uno_diag_metrics', '_uno_diag_metrics_ptr')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {
@@ -600,6 +608,38 @@ $OptionalScripts = @('surface.js', 'pump.js', 'input.js')
 $ScriptsMarker = '<!-- uno:optional-scripts -->'
 $GlueTag = '<script src="catalog.js"></script>'
 
+# The committed package files (10-04-3), read from crates/uno-host-wasm/src/assets.rs so the host's
+# runtime check and this staging share one list: the eight committed faces with their SHA-256 and
+# the package images. Each face must be nonempty, materialized (not a git-lfs pointer) and match
+# its committed hash before anything links; all are preloaded under /package in the module.
+function Get-PackageFiles {
+    $assets = Get-Content -LiteralPath (Join-Path $Repo 'crates/uno-host-wasm/src/assets.rs') -Raw
+    $symbols = ([regex]::Match($assets, 'pub const SYMBOLS_PATH: &str = "([^"]+)"')).Groups[1].Value
+    $files = [Collections.Generic.List[object]]::new()
+    foreach ($m in [regex]::Matches($assets, 'path: (?:"([^"]+)"|SYMBOLS_PATH),\s*source: "([^"]+)",\s*sha256: "([0-9a-f]{64})"')) {
+        $path = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $symbols }
+        $files.Add([ordered]@{ path = $path; source = $m.Groups[2].Value; pinned = $m.Groups[3].Value; font = $true })
+    }
+    foreach ($m in [regex]::Matches($assets, '\("(Assets/[^"]+)", "(tests/[^"]+)"\)')) {
+        $files.Add([ordered]@{ path = $m.Groups[1].Value; source = $m.Groups[2].Value; pinned = $null; font = $false })
+    }
+    if (@($files | Where-Object { $_.font }).Count -ne 8) { throw "PACKAGE_FONTS: expected 8 committed faces in assets.rs, found $(@($files | Where-Object { $_.font }).Count)" }
+    foreach ($f in $files) {
+        $full = [IO.Path]::GetFullPath((Join-Path $Repo $f.source))
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "PACKAGE_SOURCE_MISSING: $($f.source)" }
+        $item = Get-Item -LiteralPath $full
+        $head = [IO.File]::ReadAllBytes($full)[0..([Math]::Min(40, $item.Length) - 1)]
+        if ($item.Length -eq 0 -or [Text.Encoding]::ASCII.GetString($head).StartsWith('version https://git-lfs')) {
+            throw "PACKAGE_SOURCE_NOT_MATERIALIZED: $($f.source) (run git lfs pull)"
+        }
+        $f.full = $full
+        $f.bytes = $item.Length
+        $f.sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($f.font -and $f.sha256 -ne $f.pinned) { throw "PACKAGE_FONT_HASH_MISMATCH: $($f.path) $($f.sha256) != $($f.pinned)" }
+    }
+    , $files
+}
+
 function Get-SourceDigest {
     $sha = [Security.Cryptography.SHA256]::Create()
     $parts = [Collections.Generic.List[byte[]]]::new()
@@ -631,6 +671,8 @@ function New-Notices([string]$Path, [string]$LogPath) {
     $crates = $meta.packages | Sort-Object name, version | ForEach-Object {
         "  $($_.name) $($_.version)  $(if ($_.license) { $_.license } else { 'see repository LICENSE' })" }
     $ofl = Get-Content -LiteralPath (Join-Path $Repo 'spikes/s05-text/fonts/OFL-NotoColorEmoji.txt') -Raw
+    $noto = foreach ($name in 'NotoSans', 'NotoSansArabic', 'NotoSansDevanagari', 'NotoSansSC', 'NotoSansThai', 'NotoColorEmoji') {
+        "-- $name --"; Get-Content -LiteralPath (Join-Path $Repo "spikes/s05-text/fonts/OFL-$name.txt") -Raw }
     @(
         '== uno-rust ==', (Get-Content -LiteralPath (Join-Path $Repo 'NOTICE') -Raw),
         (Get-Content -LiteralPath (Join-Path $Repo 'LICENSE') -Raw),
@@ -638,6 +680,9 @@ function New-Notices([string]$Path, [string]$LogPath) {
         '== Open Sans Regular (bundled font) ==',
         'Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)',
         'Licensed under the SIL Open Font License, Version 1.1. License text:', $ofl,
+        '== Noto fonts (bundled: Noto Sans, Arabic, Devanagari, SC, Thai, Color Emoji; spikes/s05-text/fonts/FONTS.md) ==', ($noto -join "`n"),
+        '== Uno.Fonts.Fluent 2.9.4 (bundled: Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf) ==',
+        'Licensed under the Apache License, Version 2.0 (https://github.com/unoplatform/uno.fonts).',
         '== Rust crates in the workspace graph (cargo metadata, wasm32-unknown-emscripten) ==', ($crates -join "`n")
     ) -join "`n`n" | Set-Content -LiteralPath $Path -Encoding utf8NoBOM
 }
@@ -658,8 +703,10 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $exports = $BrowserExports + $(if ($Kind -eq 'Diagnostic') { $DiagnosticExports } else { @() })
     $linkDir = Join-Path $work 'link'
     $map = Join-Path $linkDir 'link.map'
+    $packageFiles = Get-PackageFiles
+    $preload = @($packageFiles | ForEach-Object { '--preload-file'; "$($_.full -replace '\\', '/')@/package/$($_.path)" })
     $flags = $HostLinkFlags + @('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0', '-sMODULARIZE=0',
-        "-sEXPORTED_FUNCTIONS=$($exports -join ',')", '-sEXPORTED_RUNTIME_METHODS=HEAPU8',
+        "-sEXPORTED_FUNCTIONS=$($exports -join ',')", '-sEXPORTED_RUNTIME_METHODS=HEAPU8') + $preload + @(
         "-Wl,-Map=$map", $tc.Archive)
     $launcher = New-Launcher $tc.Tools $linkDir $flags (Get-EmCache $tc.Tools)
     $buildId = [guid]::NewGuid().ToString('n')
@@ -694,6 +741,16 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     Set-Content -LiteralPath (Join-Path $out 'index.html') -Value $html.Replace($ScriptsMarker, $tags) -NoNewline -Encoding utf8NoBOM
     Copy-Item -LiteralPath $art.Js -Destination (Join-Path $out 'catalog.js')
     Copy-Item -LiteralPath $art.Wasm -Destination (Join-Path $out 'catalog.wasm')
+    # The preloaded package (fonts and images) the linker wrote next to its output.
+    $linkRecord = Get-Content -LiteralPath (Join-Path $linkDir 'link-args.jsonl') | Select-Object -First 1 | ConvertFrom-Json
+    $outIndex = [array]::IndexOf([string[]]$linkRecord.expanded, '-o')
+    $data = if ($outIndex -ge 0) { [IO.Path]::ChangeExtension($linkRecord.expanded[$outIndex + 1].Trim('"'), '.data') } else { $null }
+    if (-not $data -or -not (Test-Path -LiteralPath $data)) { throw "PACKAGE_DATA_MISSING: $data" }
+    if (-not (Select-String -LiteralPath $art.Js -SimpleMatch 'catalog.data' -Quiet)) { throw 'PACKAGE_DATA_UNREFERENCED: catalog.js does not load catalog.data' }
+    $expectedData = [long]0
+    foreach ($f in $packageFiles) { $expectedData += $f.bytes }
+    if ((Get-Item -LiteralPath $data).Length -ne $expectedData) { throw "PACKAGE_DATA_SIZE: $((Get-Item -LiteralPath $data).Length) != $expectedData" }
+    Copy-Item -LiteralPath $data -Destination (Join-Path $out 'catalog.data')
     New-Notices (Join-Path $out 'NOTICES.txt') $log
 
     $files = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
@@ -701,7 +758,8 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $manifest = [ordered]@{
         schema = 1; kind = $Kind; build_id = $buildId
         revision = (git -C $Repo rev-parse HEAD); source_digest = Get-SourceDigest
-        abi = 1; exports = $exports; optional_scripts = $staged
+        abi = 1; exports = $exports; optional_scripts = $staged; data_files = @('catalog.data')
+        package_files = @($packageFiles | ForEach-Object { [ordered]@{ path = $_.path; source = $_.source; bytes = $_.bytes; sha256 = $_.sha256; font = $_.font } })
         rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; nightly = $Pin.Nightly
         link_flags = @($flags | ForEach-Object { if ($_ -eq $tc.Archive) { 'libSkiaSharp.a' } elseif ($_ -like '-Wl,-Map=*') { '-Wl,-Map=<evidence>' } else { $_ } })
         pins = [ordered]@{ sdk = $tc.Pins.sdk; workload_set = $tc.Pins.workload_set; pack = "$($tc.Pins.pack.id)/$($tc.Pins.pack.version)"; revision = $tc.Pins.pack.revision }

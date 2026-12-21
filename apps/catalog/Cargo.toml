@@ -42,10 +42,14 @@ serde_json.workspace = true
 # Keyboard events with modifiers (Shift+Tab) for the a11y walk; a workspace crate (D-10).
 uno-host.workspace = true
 
+# 10-04-3: the Desktop side of the browser metrics comparison runs the host's shared corpus
+# export (a workspace crate, D-10) over the same committed fonts.
+[target.'cfg(not(target_os = "emscripten"))'.dev-dependencies]
+uno-host-wasm = { path = "../../crates/uno-host-wasm", features = ["corpus"] }
+uno-gfx.workspace = true
+uno-gfx-skia.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 uno-host-win32.workspace = true
 uno-composition.workspace = true
 
-[target.'cfg(windows)'.dev-dependencies]
-uno-gfx.workspace = true
-uno-gfx-skia.workspace = true
