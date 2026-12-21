@@ -479,6 +479,11 @@ mod dialog {
         let save = part(&dialog, "PrimaryButton");
         let discard = part(&dialog, "SecondaryButton");
         let cancel = part(&dialog, "CloseButton");
+        for (left, right) in [(&save, &discard), (&discard, &cancel)] {
+            let (x, _, width, _) = rect(left);
+            let (next_x, _, _, _) = rect(right);
+            assert!(x + width <= next_x, "dialog actions overlap: {x} + {width} > {next_x}");
+        }
         for (choice, text) in [(&save, "Save"), (&discard, "Don't save"), (&cancel, "Cancel")] {
             assert!(distinct_colors(&crop(&host.pixels(), &label(choice, text), 0.0)) > 2, "{text} visible");
         }
@@ -495,6 +500,9 @@ mod dialog {
         assert!(ContentDialog::is_showing(&dialog));
         tap(&mut host, &cancel);
         check_close(&host, &button, ContentDialogResult::None);
+        tap(&mut host, &button);
+        tap(&mut host, &save);
+        check_close(&host, &button, ContentDialogResult::Primary);
 
         shell::navigate("Settings").expect("leave page");
         host.run_until_idle().unwrap();
