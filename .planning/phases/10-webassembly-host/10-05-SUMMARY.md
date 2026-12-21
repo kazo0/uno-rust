@@ -107,7 +107,7 @@ coverage:
     requirement: TOOL-03
     verification: []
     human_judgment: true
-    rationale: "FAILED 2026-12-21. F1 (blocking) light-theme accent resources painted transparent on first launch — root-caused as deterministic (BrowserHost installed no system-settings provider) and FIXED at 490deef5, reproduced (0 accent-fill pixels) and verified fixed (1,857) in Edge 159 headless on the owner's build; full chain rerun green, references unchanged. Awaiting the owner's re-check in their browser. F2 (non-blocking, slowness) deferred to 10-06. Details in 'Task 1 human check result' and 'F1 fix after the failed human check'."
+    rationale: "PASSED 2026-12-21. F1 (light-theme accent resources transparent on first launch) was root-caused as deterministic — BrowserHost installed no system-settings provider; fixed at 490deef5 (RED da7f3382), reproduced (0 accent-fill pixels) and verified fixed (1,857) in Edge 159 headless. Owner re-check in their own browser after the fixed Release build (56ad66d1): Accent button and HyperlinkButton render correctly on first launch in Light theme. F2 (non-blocking, slowness) deferred to 10-06. F3 (canvas does not follow window resize) recorded and fixed separately; see 'Task 1 human check result' and 'F1 fix after the failed human check'."
 ---
 
 # Phase 10 Plan 05: Live Fluent catalog in the browser, paired Windows captures and the CI browser matrix summary
@@ -512,7 +512,7 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - **Human check (Task 1):** **FAILED 2026-12-21** (owner, via coordinator). F1 has since been fixed at the root (`490deef5`, see "F1 fix after the failed human check") and verified in the owner's browser engine (Edge 159 headless) plus the full chain; the check itself still needs the owner's re-run in their browser. F2 (slowness) is deferred to 10-06.
 - **TOOL-03:** not marked complete.
 
-## Task 1 human check result — FAILED (2026-12-21)
+## Task 1 human check result — FAILED, then PASSED after the F1 fix (2026-12-21)
 
 The owner ran the release package (build `cfc0b5b8`, revision `99599e63`) served over loopback HTTP, Desktop side-by-side, on their Windows machine in their own Chromium-based browser (Edge; exact version not recorded — the fix should capture it). Screenshots of Light and Dark Buttons pages and comparisons with `tests/golden/catalog-buttons-light-ts100-100.png` and the measured `tests/golden-browser/raster` reference back each finding.
 
@@ -529,6 +529,8 @@ The owner ran the release package (build `cfc0b5b8`, revision `99599e63`) served
 - Feed into 10-06 (measure idle CPU after interaction) and reconsider the default backend (`?backend=webgl`) once 10-06 data exists.
 
 The remaining checklist items (text entry, recovery behaviour) were not re-exercised by the owner after F1 surfaced; Task 1 stays open until F1 is fixed and the shell is re-checked.
+
+**Re-check verdict (2026-12-21, owner, own browser, fixed Release build `56ad66d1` at `490deef5`): PASSED.** The Accent button and the "Uno Platform" hyperlink render correctly on first launch in Light theme. F1 is closed. F2 stays deferred to 10-06; F3 (canvas resize) was found during the same session and fixed separately (see the F3 section).
 
 ## F1 fix after the failed human check (2026-12-21)
 
