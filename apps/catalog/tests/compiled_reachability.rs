@@ -58,6 +58,17 @@ fn check_page(name: &'static str, theme: &str) {
         let style = get_built_in_style_for_key(&key, settings.base_theme, settings.high_contrast);
         if matches!(style, Some(Value::Object(ref style)) if Style::is_style(style)) {
             checked += 1;
+        } else if node.type_index().0 == uno_meta::tables::TYPE_ITEMSCONTROL {
+            // ItemsControl has no default style even in the complete corpus.
+            // CommandBar supplies its own panel through the Fluent template.
+            let parent = uno_props::namescope::templated_parent(&node).expect("template part");
+            assert_eq!(parent.type_index().0, uno_meta::tables::TYPE_COMMANDBAR);
+            assert!(matches!(
+                node.get_value(uno_meta::metadata_api::PropertyIndex(
+                    uno_meta::tables::PROP_ITEMSCONTROL_ITEMSPANEL
+                )),
+                Value::Object(_)
+            ));
         } else {
             missing.insert(type_info(node.type_index()).unwrap().name().to_owned());
         }
@@ -69,4 +80,30 @@ fn check_page(name: &'static str, theme: &str) {
 #[test]
 fn tracer_compiled_buttons_page_finds_styles() {
     check_page("Buttons", "light");
+}
+
+#[test]
+fn every_compiled_page_finds_styles_in_each_theme() {
+    for name in pages::all_pages() {
+        for theme in ["light", "dark", "highcontrast"] {
+            // Registries, application resources and dispatchers are thread-local.
+            std::thread::spawn(move || check_page(name, theme))
+                .join()
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+#[cfg(feature = "whole-theme")]
+fn whole_theme_build_uses_all_units() {
+    let selected = pages::generated::theme::install();
+    let whole = uno_theme_fluent::install_compiled(uno_theme_fluent::compiled::ALL);
+    assert!(
+        selected.ptr_eq(&whole),
+        "ordered builder list must be identical"
+    );
+    assert!(
+        pages::generated::theme::BY_USE_UNITS.len() < uno_theme_fluent::compiled::UNIT_PATHS.len()
+    );
 }

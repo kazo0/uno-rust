@@ -14,10 +14,26 @@ pub struct WelcomePage {
 impl WelcomePage {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
-        let obj1 = self.launcher.clone();
-        helpers::register_name(&page, "Launcher", &obj1);
-        helpers::set_str(&obj1, PropertyIndex(10), "Show dialog");
-        helpers::set_object(&page, PropertyIndex(107), obj1);
+        let obj1 = uno_styling::ResourceDictionary::create();
+        fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+            let obj1 = helpers::activate(TypeIndex(12));
+            helpers::set_enum(&obj1, PropertyIndex(88), 1);
+            let obj2 = helpers::activate(TypeIndex(13));
+            helpers::set_str(&obj2, PropertyIndex(98), "Dialog");
+            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
+            let obj3 = helpers::activate(TypeIndex(3));
+            helpers::register_name(&obj3, "ShowDialogButton", &obj3);
+            helpers::set_str(&obj3, PropertyIndex(10), "Show dialog");
+            helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
+            uno_props::Value::Object(obj1)
+        }
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("DialogHeader"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj2_entry));
+        helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
+        let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
+        let obj3 = self.launcher.clone();
+        helpers::register_name(&page, "Launcher", &obj3);
+        helpers::set_str(&obj3, PropertyIndex(10), "Show dialog");
+        helpers::set_object(&page, PropertyIndex(107), obj3);
     }
 }
 
