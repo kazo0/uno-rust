@@ -26,6 +26,9 @@ key-files:
     - tools/wasm/playwright.mjs
     - tools/wasm/package.json
     - tools/wasm/package-lock.json
+    - tools/wasm/scenarios/browser-refs.mjs
+    - image-diff-policy-browser.toml
+    - tests/golden-browser/ (manifest.json; raster/ and webgl/ references with sidecars; raster-residual/ and webgl-residual/ masks; PNGs in git-lfs)
   modified:
     - apps/catalog/src/main.rs
     - apps/catalog/src/settings.rs
@@ -45,14 +48,15 @@ key-decisions:
   - "Live browser frames clear to WinUI's root visual background. GetRootVisualBackground moved from the Win32 host into framework_theming, and both hosts call it. Deterministic case frames keep the headless host's transparent clear."
   - "Browser cases run the unchanged Desktop golden driver through a CaseHost trait. On Desktop, BrowserHost and HeadlessHost produce byte-identical pixels for the same case."
   - "Diagnostic packages get --scene and --case through a CDP document-start script that appends to Module.arguments. Release accepts only --scale, and build.ps1 refuses uno_shell_ and uno_case_ exports in Release glue."
+  - "SC3 (owner decision 2026-12-21, option 1): browser candidates are compared with a measured browser reference set per backend under the unchanged strict policies; the browser-vs-Windows pairs stay as a bounded check (no differing pixel outside the measured text residual dilated by 1 px, count at most measured + 10 %), with the margin in image-diff-policy-browser.toml."
 requirements-completed: []
 completed: 2026-12-21
 actuals:
-  tokens: 46157
+  tokens: 62710
   tasks: 3
-  commits: 10
+  commits: 13
 plan_head_before: 40ff9c8879c25c788419092b6137a08de061cc6b
-plan_head_after: e57ccd2513389b0d82e2ad318b8c7171f22977c9
+plan_head_after: 99599e63f6e5f8db5223783b11477069acdb9345
 coverage:
   - id: D1
     description: "Release and Diagnostic shell on raster and WebGL2. Real clicks visit all 10 families and Settings; theme light/dark/high contrast; text 100/150/200 %; TextBox editing; selection and focus survive a hidden tab and a WebGL loss and restore; no test exports in Release"
@@ -66,14 +70,17 @@ coverage:
         status: pass
     human_judgment: false
   - id: D2
-    description: "Every frozen case in the browser matches the same-revision Windows capture under the unchanged software and GL policies"
+    description: "SC3 under owner option 1: every frozen case matches the measured browser reference under the unchanged software and GL policies, and stays within the measured text residual (+ margin) of the same-run Windows capture"
     requirement: TOOL-03
     verification:
       - kind: e2e
         ref: "node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000"
-        status: fail
+        status: pass
+      - kind: unit
+        ref: "node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000"
+        status: pass
     human_judgment: false
-    rationale: "0/65 raster and 0/195 WebGL2 pairs pass (0.15 to 1.08 % of pixels differ, text glyph edges only): FreeType glyph rasterization in the browser against DirectWrite on Windows. Owner decision needed."
+    rationale: "Strict browser-vs-Windows equality is not possible (FreeType vs DirectWrite glyphs; 0/260 under the strict policies at e57ccd25). Owner chose option 1. Verification run B at 99599e63: 65/65 raster and 195/195 WebGL2 pairs pass against the references (0 differing pixels), and 260/260 browser-vs-Windows pairs are within the bounded check, with residual counts equal to the measured ones. Local Windows Chrome only; CI not run."
   - id: D3
     description: "Transfer validator, report verifier and pixel controls reject bad evidence"
     requirement: TOOL-03
@@ -108,11 +115,11 @@ coverage:
 - Real clicks visit all eleven registered pages, switch the theme and text scale, and edit a TextBox.
 - After a hidden tab and after a WebGL context loss, the shell keeps its selection and focus.
 
-**SC3 is not met.**
-- All 65 frozen golden cases render in the browser through the Desktop golden driver.
-- None of the 260 browser pairs passes the unchanged pixel policies against the same-revision Windows captures.
-- Every difference is a text pixel. In the browser, Skia rasterizes glyphs with FreeType; on Windows it uses DirectWrite.
-- This needs an owner decision.
+**SC3: met locally under the owner's option 1 decision (2026-12-21).**
+- Strict equality with the Windows captures is not possible: 0 of 260 browser pairs passed the unchanged policies at `e57ccd25`. Every difference is a text pixel: the browser's Skia rasterizes glyphs with FreeType, Windows' with DirectWrite.
+- The browser is now compared with a measured browser reference set (raster and WebGL2) under the **unchanged** strict policies: on a fresh verification run, 65/65 raster and 195/195 WebGL2 pairs pass with 0 differing pixels.
+- The browser-vs-Windows pairs remain a bounded check: no differing pixel outside the measured text residual, and no growth past the measured count + 10 %. All 260 pass; the counts on the fresh run equal the measured ones exactly.
+- Not yet shown on CI (Ubuntu Chrome, Firefox, WebKit).
 
 **CI:** the transfer and engine-matrix jobs are written, and their offline controls pass. The CI run has not happened.
 
@@ -120,7 +127,7 @@ This plan is `autonomous: false`. All automated work is done, and the plan now w
 
 ## Revision and commits
 
-Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. Ten commits; `git rev-list --count 40ff9c88..e57ccd25` = 10.
+Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 13 commits; `git rev-list --count 40ff9c88..99599e63` = 13.
 
 | Commit | Task | Message |
 |---|---|---|
@@ -134,29 +141,77 @@ Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. Ten commits; `git re
 | `ea411816` | deviation 1 | fix(10-05): clear browser frames to the root visual background like the Win32 host |
 | `98152b0f` | deviation 2 | fix(10-05): give every CDP page a viewport that holds the whole host |
 | `e57ccd25` | deviation 3 | fix(10-05): compare the visible case page with the readback over the root background |
+| `f853c4c0` | docs | docs(10-05): record the live catalog, paired captures and CI matrix plan at its human check |
+| `4b900092` | SC3 option 1 RED | test(10-05): require measured browser references and a bounded Windows residual |
+| `99599e63` | SC3 option 1 GREEN | feat(10-05): add the measured browser reference set and the bounded Windows residual policy |
 
-## Verification (final chain at `e57ccd25`, clean tree, Windows 11, Git Bash, Chrome 159.0.8154.108 headless=new)
+## SC3 decision: measured browser references (owner option 1)
+
+The owner chose option 1 on 2026-12-21: a separate, measured browser reference set and policy. `image-diff-policy.toml`, `image-diff-policy-gl.toml` and every file in `tests/golden/` are byte-unchanged (`git diff 40ff9c88..HEAD -- image-diff-policy.toml image-diff-policy-gl.toml tests/golden` is empty).
+
+**New files**
+- `tests/golden-browser/manifest.json`: the binding (static Skia archive SHA-256, the 8 committed font hashes, the SHA-256 of both strict policy files, the browser policy's values), the generation record, and per backend every entry: PNG and sidecar SHA-256, the frozen exclusions, the measured residual (mask PNG SHA-256, count, compared pixels, threshold).
+- `tests/golden-browser/{raster,webgl}/<stem>.png|.json`: 65 references per backend. Each sidecar carries the 12 provenance keys image-diff requires, with host `uno-rust-browser`, the backend, and the **frozen** exclusions, so image-diff applies the same masks as for the Windows references.
+- `tests/golden-browser/{raster,webgl}-residual/<stem>.png`: the pixels that differed from the same-run Windows capture at measurement time (white = residual).
+- PNGs are stored like every golden: `*.png filter=lfs` (260 files in `git lfs ls-files`). The set is 4.3 MB. It sits outside `tests/golden/`, so the Desktop oracle walkers (`--all`, sidecar tests) never see it.
+- `image-diff-policy-browser.toml`: `residual_growth_fraction = 0.10` and `residual_dilation_px = 1`, with the reasons and the measurement. `cargo xtask image-diff` does not read it.
+- `tools/wasm/scenarios/browser-refs.mjs`: the binding, validator, residual rule and bounded check.
+
+**What `catalog --case pairs` now checks**
+1. Windows oracle gate, staging and the transfer validator, as before.
+2. The browser set validates against the current binding and the frozen inventory, and was generated by **another** Windows run than this one.
+3. Controls, all before the positive pairs, each failing for its own reason:
+   - Windows transfer copies: removed sidecar, changed mask, stale SHA (as before).
+   - Browser set copies: removed sidecar (`BROWSER_SIDECAR_MISSING`), changed mask (`BROWSER_MASK`), stale Skia archive and stale policy (`BROWSER_STALE`), flipped PNG byte (`BROWSER_DIGEST`), flipped residual byte (`BROWSER_RESIDUAL_DIGEST`), dropped stem (`BROWSER_MISSING`).
+   - XOR 0x80 copies, each exit 1 with `differing=735232/735232`: Windows reference under both policies, browser raster reference (software policy), browser WebGL reference (GL policy).
+   - Bounded check on real data: one pixel flipped far from any text in a real raster candidate gives `NON_TEXT_DIFF 1 px outside the measured residual (first at 1022,718)`; halving the measured count gives `RESIDUAL_GREW 1184 > 651 (measured 592)`.
+4. Every browser candidate against its browser reference with `cargo xtask image-diff --policy` (strict, unchanged).
+5. Every browser candidate against the same-run Windows capture under the bounded check. The check's residual rule equals image-diff's: one pair per backend is cross-checked (raster 3800/737280 and WebGL 3230/737280 from both).
+
+The offline `artifacts` case gained 12 assertions (24 in total): the browser validator on a miniature set (accepted; removed sidecar, mask, stale binding, digest, unlisted file, missing raster set, unsafe path all rejected) and the bounded check on synthetic images (residual accepted, non-text pixel rejected, growth rejected, frozen exclusion respected).
+
+**Measured residual (generation run A) and margin**
+
+| Backend | Cases | Residual vs Windows, per case | Fraction of compared pixels |
+|---|---:|---|---|
+| raster (T=4) | 65 | 1,150 .. 7,940 px | 0.156 % .. 1.077 % |
+| WebGL2 (T=6) | 65 | 1,077 .. 7,314 px | 0.146 % .. 0.992 % |
+
+Margin (`image-diff-policy-browser.toml`): a pair fails if any differing pixel lies more than 1 px from the measured residual, or if the count exceeds the measured count × 1.10. Reasoning: the residual is deterministic (run B reproduced every count exactly), 10 % covers small glyph-edge movement after a font or Skia rebuild, and 1 px lets a glyph edge pixel move without letting any non-text change through.
+
+**Not self-fulfilling: generate once, verify fresh**
+- **Run A (generation):** `node tools/wasm/test.mjs catalog --case references --timeout-ms 3600000` at `4b900092`: exit 0, 1,775 s, 535 assertions. Fresh Windows oracle (run `local-4b9000925b04-1797861379702`), Diagnostic build `98ff9ab1`, Chrome 159.0.8154.108, WARP. The three WebGL repeats were byte-identical, so both backends got a set. Committed as `99599e63`.
+- **Run B (verification):** the final chain at `99599e63`, a new oracle run (`local-99599e63f6e5-1797863954338`), a rebuilt Diagnostic package and a fresh module per case. Against the references: 65/65 raster and 195/195 WebGL2 pass, maximum 0 differing pixels. Against Windows: 260/260 within bounds, 0 pixels outside the residual, every count equal to the measured one.
+
+**Updating the browser references (review path)**
+1. Regenerate: `node tools/wasm/test.mjs catalog --case references --timeout-ms 3600000` (needs Windows; it runs the oracle first and refuses to run without it). It rewrites `tests/golden-browser/` and writes `target/wasm/evidence/catalog/reference-update.json`: the generation record, the previous record, and per backend and case the number of pixels that changed against the previous reference.
+2. Review: the update report, `git diff --stat tests/golden-browser`, the manifest diff (binding, residual counts) and any residual growth; changes to `image-diff-policy-browser.toml` values need the same review and a regeneration (the manifest binds them).
+3. Accept only after a fresh `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000` passes on a separate run.
+
+## Verification (final chain at `99599e63`, clean tree, Windows 11, Git Bash, Chrome 159.0.8154.108 headless=new)
 
 Environment:
 - `PATH="$HOME/.cargo/bin:$PATH"`.
 - `UNO_SKIA_LIB=X:/src/uno-rust/.cache/nuget/skiasharp.nativeassets.win32.4.159.0/libSkiaSharp.dll`.
 - LFS assets materialized.
 
-Logs are in `target/wasm/evidence/final/` (`chain.txt` plus one log per step). The run of 06:13 to 06:52 executed these steps in order:
+Logs are in `target/wasm/evidence/final/` (`chain.txt` plus one log per step; `pairs.json`). The run of 09:25 to 10:05 executed these steps in order:
 
 | Step | Command | Exit | Elapsed | Result |
 |---|---|---:|---:|---|
-| native | `timeout -k 30s 1200s cargo test --locked -p uno-host-wasm -p uno-host -p uno-dispatch -p uno-gfx-skia` | 0 | 2 s (warm) | 105 passed, 0 failed |
+| native | `timeout -k 30s 1200s cargo test --locked -p uno-host-wasm -p uno-host -p uno-dispatch -p uno-gfx-skia` | 0 | 6 s (warm) | 105 passed, 0 failed |
 | gates | `cargo xtask core-purity && cargo xtask skia-gate` | 0 | 1 s | clean |
-| 10-01 regression | `node tools/wasm/test.mjs link --timeout-ms 90000` | 0 | 138 s (Release rebuild) | `LINK_OK assertions=27` |
-| 10-02 regression | `node tools/wasm/test.mjs surface --timeout-ms 300000` | 0 | 149 s (Diagnostic rebuild) | `SURFACE_OK assertions=156` |
+| 10-01 regression | `node tools/wasm/test.mjs link --timeout-ms 90000` | 0 | 146 s (Release rebuild) | `LINK_OK assertions=27` |
+| 10-02 regression | `node tools/wasm/test.mjs surface --timeout-ms 300000` | 0 | 150 s (Diagnostic rebuild) | `SURFACE_OK assertions=156` |
 | 10-03 regression | `node tools/wasm/test.mjs pump --timeout-ms 180000` | 0 | 7 s | `PUMP_OK assertions=70` |
-| 10-05-2 offline | `node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000` | 0 | <1 s | `CATALOG_OK assertions=12` |
+| 10-05-2 offline | `node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000` | 0 | 1 s | `CATALOG_OK assertions=24` |
 | 10-05-3 offline | `node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000` | 0 | <1 s | `CATALOG_OK assertions=7` |
 | **10-05-1** | `node tools/wasm/test.mjs catalog --case live --timeout-ms 300000` | **0** | 494 s | `CATALOG_OK assertions=334` |
-| **10-05-2** | `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000` | **1** | 1,498 s | `CATALOG_FAILED pairs.raster.all_pass 0/65 pass` (539 checks passed first; details below) |
+| **10-05-2** | `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000` | **0** | 1,517 s | `CATALOG_OK assertions=562` (oracle 5/5, controls, 260 reference pairs, 260 bounded Windows pairs) |
 | 10-04 regression | `node tools/wasm/test.mjs input-fonts --timeout-ms 300000` | 0 | 28 s | `INPUT-FONTS_OK assertions=268` |
 | **10-05-3** | `node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000` | **1** | 0 s | `CI_INPUTS_MISSING` (no CI run; see "Not done") |
+
+Before the SC3 decision, the same chain at `e57ccd25` had `pairs` exit 1 (`pairs.raster.all_pass 0/65`, strict browser-vs-Windows) with every other row passing; that evidence is in `target/wasm/evidence/final-e57ccd25/`.
 
 Also run:
 - **Task 1 verify, first half:** `timeout -k 30s 1200s cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32` passed at `6205a41e`: 21 + 10 + 3 tests in 10 m 43 s. These suites passed again as oracle step 1 in the final pairs run.
@@ -269,7 +324,7 @@ New test `browser_host_case_matches_headless_capture`: on Desktop, BrowserHost a
   - GL policy (T=6, F=0.0007): exit 1, `735232/735232`, `FAIL`.
   - 2,048 masked pixels were preserved and not compared. Alpha and the original reference and sidecar are unchanged.
 
-**Pairs.** Each pair is `cargo xtask image-diff <browser>.png <windows>.png --policy <toml> --out <diff>`, with a 120 s cap per pair and the exit code captured. Policies and masks are unchanged.
+**Strict browser-vs-Windows pairs (at `e57ccd25`, before the SC3 decision).** Each pair was `cargo xtask image-diff <browser>.png <windows>.png --policy <toml> --out <diff>`, with a 120 s cap per pair and the exit code captured. Policies and masks unchanged. These pairs are now the bounded check described in "SC3 decision"; their measured residuals are the numbers below.
 
 | Backend | Pairs | Pass | Exit 1 (measured FAIL) | Differing fraction (min / median / max) | Limit |
 |---|---:|---:|---:|---|---|
@@ -278,7 +333,7 @@ New test `browser_host_case_matches_headless_capture`: on Desktop, BrowserHost a
 
 - The WebGL repeats were identical in all 65 cases, so the worst residual equals every repeat. WebGL renderer: ANGLE / Microsoft Basic Render Driver (WARP), as in 10-02.
 - Best raster case: `catalog-rangeprogress-light-ts100-100`, 1,150 px. Worst: `catalog-textinput-light-ts150-100`, 7,940 px.
-- Full results: `target/wasm/evidence/final/pairs.json`.
+- Full results: `target/wasm/evidence/final-e57ccd25/pairs.json`.
 - Diff images: `target/browser/diff-{software-1,gl-1,gl-2,gl-3}/`.
 
 **Diagnosis (no tolerance or exclusion changed).** Every diff image shows red only on text glyphs, plus a few corner pixels of two button outlines. Fills, borders, icons and layout are exact. `--measure` on `catalog-buttons-light-ts100-100` raster:
@@ -292,7 +347,7 @@ So this is glyph-shape rasterization, not antialiasing noise:
 
 10-04 already made glyph advances, shaping, layout and metrics identical. The coverage masks differ by design of the two scalers. The Windows edging fix (carry-forward 2) brings the edging mode into line, but it cannot make FreeType and DirectWrite draw the same pixels.
 
-**Decision needed (owner).** The plan forbids changing thresholds, masks or oracle assets, and those are the only levers left. The options are:
+**Owner decision (2026-12-21): option 1**, implemented in "SC3 decision" above. The options offered were:
 1. A browser-specific reference set or policy, approved and measured.
 2. Text masks for browser pairs.
 3. Rendering Windows Desktop text through FreeType too. That would break Desktop-vs-Uno parity, because Uno on Windows uses DirectWrite.
@@ -431,15 +486,17 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 
 - **Size (10-06).** Release `catalog.wasm` is now 19,901,333 bytes (was 12,383,401) because the shell brings the Fluent theme, the XAML loader and the pages into the public build. `catalog.data` is unchanged at 45,187,959 bytes. Diagnostic Wasm is 20,042,799 bytes. Release build `3b66b039…`, revision `e57ccd25`.
 - **Frame demand after input.** During the 4 s quiet windows in `live`, the page kept presenting about 200 frames per step on both backends. On Desktop, BrowserHost settles in 8 frames after startup with no input (probe, not committed). The browser source of the continued frames, whether a hover or focus transition, an `Activated` focus visual or something else, was not identified. 10-06 should measure idle CPU after interaction.
-- **WebGL on WARP is deterministic.** Three repeats gave identical diff counts for every case.
+- **WebGL on WARP is deterministic.** Three repeats were byte-identical for every case, on both the generation and the verification run.
+- **Browser references are machine-specific until shown otherwise.** They were generated with Windows Chrome 159 on an AMD EPYC CPU and WARP. The CI `wasm-browser` job compares Ubuntu Chrome output with them; whether raster (CPU SIMD) and WebGL (a different GL stack) reproduce them there is unmeasured. If they do not, the CI job fails on `browser_reference_all_pass` and the set needs a per-runner measurement through the review path, not a looser policy.
+- **Sidecar cosmetic:** the browser sidecars' `cpu` value keeps the trailing spaces Node reports for this CPU model.
 
 ## Not done / not verified
 
-- **SC3 (every frozen case matches Windows):** fails. 0/260 pairs pass, for the reason above. Owner decision needed.
+- **SC3:** met locally under owner option 1 (see "SC3 decision"); strict browser-vs-Windows equality remains impossible (FreeType vs DirectWrite) and is recorded as the bounded residual. Not yet shown on CI or on any other machine.
 - **CI:** not run (no push). No Windows artifact, no Ubuntu run, no Firefox or WebKit engine report exists, so the ADR 0002 engine requirement is not demonstrated. The 10-01 Linux launcher path is still untested.
 - **Ubuntu Desktop, Firefox, WebKit, physical GPU:** not run.
 - **Full workspace test gate** on the final tree: not run. The native suites and gates above, workspace clippy and the Windows oracle sequence ran.
-- **Human check (Task 1):** pending. See the checkpoint.
+- **Human check (Task 1):** the owner is running it; the coordinator will relay the result. Not recorded as passed.
 - **TOOL-03:** not marked complete.
 
 ## Known Stubs
@@ -461,4 +518,5 @@ None beyond the plan's register:
   - `apps/catalog/src/{browser.rs,capture.rs}`
   - `tools/wasm/scenarios/catalog.mjs`
   - `tools/wasm/{playwright.mjs,package.json,package-lock.json}`
-- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f` and `e57ccd25` are ancestors of HEAD (`git rev-list --count 40ff9c88..e57ccd25` = 10).
+  - `tools/wasm/scenarios/browser-refs.mjs`, `image-diff-policy-browser.toml`, `tests/golden-browser/manifest.json` (and 260 LFS PNGs, 130 sidecars)
+- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f`, `e57ccd25`, `f853c4c0`, `4b900092` and `99599e63` are ancestors of HEAD (`git rev-list --count 40ff9c88..99599e63` = 13).
