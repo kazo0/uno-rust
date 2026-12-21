@@ -383,6 +383,32 @@ mod web {
                 .map_or(-1, |index| index as i32 + 1)
         }
 
+        fn text() -> String {
+            named("DiagText").map(|text| uno_element::text_editing::text_box::TextBox::text(&text)).unwrap_or_default()
+        }
+
+        /// `DiagText.Text` length in UTF-16 code units.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_text_len() -> u32 {
+            text().encode_utf16().count() as u32
+        }
+
+        /// FNV-1a over `DiagText.Text`'s UTF-16 code units, so the runner compares values
+        /// without the text crossing into logs.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_text_hash() -> u32 {
+            text().encode_utf16().fold(0x811C_9DC5_u32, |hash, unit| (hash ^ u32::from(unit)).wrapping_mul(0x0100_0193))
+        }
+
+        /// `DiagText` selection: start * 65536 + length (both small in the scenario).
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_selection() -> u32 {
+            use uno_element::text_editing::text_box::TextBox;
+            named("DiagText").map_or(0, |text| {
+                (TextBox::selection_start(&text).max(0) as u32) << 16 | TextBox::selection_length(&text).max(0) as u32
+            })
+        }
+
         /// `DiagScroll.VerticalOffset` in DIPs.
         #[unsafe(no_mangle)]
         pub extern "C" fn uno_diag_scroll() -> f64 {

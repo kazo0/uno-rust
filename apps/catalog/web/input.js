@@ -8,6 +8,20 @@
 // (through unoHost.dispatchSignals, the pump's). The handled result decides preventDefault, except
 // for browser shortcuts, which never reach the core.
 //
+// Text (10-04-2): the hidden textarea sits at the caret the core reports (set_ime_state) and
+// is the only source of text. A non-composed `beforeinput` insertText becomes one Character;
+// compositionstart/update/end become CompositionStart/Update and exactly one Commit or Cancel
+// (the trailing `input` event is ignored, so either final event order commits once). Blur
+// cancels an open composition. Text crosses as UTF-16 through one owned staging buffer, at
+// most 1 MiB, and is scrubbed after the call.
+//
+// Clipboard (10-04-2): Ctrl+C/X/V keydowns are not sent to the core; the trusted copy, cut and
+// paste events that follow run the command inside a one-event clipboard scope
+// (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
+// event's clipboardData. A paste without text/plain is refused before the core could fall back
+// to its own older clipboard; a cut first checks that the event can be written. Untrusted
+// events are ignored. Counts are kept; payloads are never logged.
+//
 // Loaded after surface.js and pump.js; wraps start and teardown.
 (function (host) {
   'use strict';
@@ -16,6 +30,9 @@
     KEY_DOWN: 10, KEY_UP: 11, ACTIVATED: 19, DEACTIVATED: 20,
   };
   var DEVICE = { touch: 0, pen: 1, mouse: 2 };
+  var TEXT = { CHAR: 12, START: 13, UPDATE: 14, COMMIT: 15, CANCEL: 16 };
+  var CLIP = { copy: 1, cut: 2, paste: 3 };
+  var MAX_UNITS = 512 * 1024;
   var PRIMARY = 1 << 16;
   // InputSystemCursorShape -> CSS cursor.
   var CURSORS = ['default', 'crosshair', 'default', 'pointer', 'help', 'text', 'move', 'nesw-resize', 'ns-resize',
@@ -38,8 +55,8 @@
   var parent = host.canvas.parentNode; // #uno-host
   parent.style.touchAction = 'none';
   parent.style.userSelect = 'none';
-  // The keyboard focus target: a visually hidden textarea outside the tab order. 10-04-2 moves it
-  // to the caret and feeds its text and composition events to the core.
+  // The keyboard focus target: a visually hidden textarea outside the tab order, moved to the
+  // caret and the only source of text and composition.
   var sink = document.createElement('textarea');
   sink.id = 'uno-input';
   sink.tabIndex = -1;
@@ -56,8 +73,12 @@
   var input = host.input = {
     sink: sink,
     captured: captured,
-    stats: { sent: 0, handled: 0, refused: 0, captures: 0, releases: 0, lost: 0, shortcuts: 0, composing: 0 },
+    stats: { sent: 0, handled: 0, refused: 0, captures: 0, releases: 0, lost: 0, shortcuts: 0, composing: 0,
+      chars: 0, starts: 0, updates: 0, commits: 0, cancels: 0, copies: 0, cuts: 0, pastes: 0, denied: 0,
+      untrusted: 0, clipboardKeys: 0, imeMoves: 0 },
     listeners: [],
+    composing: false,
+    imeGeneration: -1,
   };
 
   function modifiers(e) {
@@ -90,9 +111,121 @@
     }
     var cursor = Module._uno_input_cursor();
     if (cursor >= 0) parent.style.cursor = CURSORS[cursor] || 'default';
+    placeIme();
     host.dispatchSignals();
     return result;
   }
+
+  // Keeps the textarea at the caret rectangle the core last reported (window DIPs, which are
+  // the host's untransformed CSS px), so IME candidates open next to the text.
+  function placeIme() {
+    var generation = Module._uno_ime_state(6);
+    if (generation === input.imeGeneration) return;
+    input.imeGeneration = generation;
+    input.stats.imeMoves++;
+    if (Module._uno_ime_state(0) !== 1) return;
+    sink.style.left = Module._uno_ime_state(1) + 'px';
+    sink.style.top = Module._uno_ime_state(2) + 'px';
+    sink.style.height = Math.max(1, Module._uno_ime_state(4)) + 'px';
+  }
+
+  // At rest the textarea holds one selected space, so the browser always has a selection to
+  // copy or cut (and fires those events); the space itself is never sent.
+  function rest() {
+    sink.value = ' ';
+    sink.setSelectionRange(0, 1);
+  }
+
+  // Writes `text` (UTF-16) into the module's staging buffer; returns the unit count or -1.
+  function stage(text) {
+    var n = text.length;
+    if (n === 0) return 0;
+    if (n > MAX_UNITS) return -1;
+    var ptr = Module._uno_input_text_buffer(n);
+    if (!ptr) return -1;
+    var units = new Uint16Array(Module.HEAPU8.buffer, ptr, n);
+    for (var j = 0; j < n; j++) units[j] = text.charCodeAt(j);
+    return n;
+  }
+
+  function sendText(kind, text, caret, time) {
+    var n = stage(text);
+    if (n < 0) { input.stats.refused++; return -1; }
+    return after(Module._uno_input_text(kind, n, caret || 0, 0, time === undefined ? performance.now() : time));
+  }
+
+  function onBeforeInput(e) {
+    // Composition text arrives through the composition events (these are not cancelable).
+    if (e.isComposing || /Composition/.test(e.inputType)) return;
+    e.preventDefault();
+    if (e.inputType === 'insertText' && e.data) { input.stats.chars++; sendText(TEXT.CHAR, e.data, 0, e.timeStamp); }
+  }
+  function onCompositionStart(e) {
+    input.composing = true;
+    input.stats.starts++;
+    sendText(TEXT.START, '', 0, e.timeStamp);
+  }
+  function onCompositionUpdate(e) {
+    if (!input.composing) return;
+    input.stats.updates++;
+    var data = e.data || '';
+    sendText(TEXT.UPDATE, data, data.length, e.timeStamp);
+  }
+  function onCompositionEnd(e) {
+    if (!input.composing) return;
+    input.composing = false;
+    // Chrome also ends an open composition this way when the textarea blurs (it commits the
+    // text first); that is one commit like any other. Only a composition still open at blur is
+    // cancelled (onSinkBlur).
+    if (e.data) { input.stats.commits++; sendText(TEXT.COMMIT, e.data, 0, e.timeStamp); }
+    else { input.stats.cancels++; sendText(TEXT.CANCEL, '', 0, e.timeStamp); }
+  }
+  function onInput() { if (!input.composing) rest(); }
+  function onSinkBlur(e) {
+    if (input.composing) {
+      input.composing = false;
+      input.stats.cancels++;
+      sendText(TEXT.CANCEL, '', 0, e.timeStamp);
+    }
+    rest();
+  }
+
+  // Ctrl+C/X/V: let the browser raise the trusted clipboard event instead of sending the key.
+  input.clipboardKey = function (kind, e) {
+    var c = e.code;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || (c !== 'KeyC' && c !== 'KeyX' && c !== 'KeyV')) return false;
+    if (kind === K.KEY_DOWN) input.stats.clipboardKeys++;
+    return true;
+  };
+
+  input.clipboardEvent = function (kind, e) {
+    if (!e.isTrusted) { input.stats.untrusted++; return; }
+    e.preventDefault();
+    var data = e.clipboardData;
+    if (!data) { input.stats.denied++; return; }
+    var r;
+    if (kind === CLIP.paste) {
+      var text = Array.prototype.indexOf.call(data.types || [], 'text/plain') >= 0 ? data.getData('text/plain') : '';
+      if (!text) { input.stats.denied++; return; } // never the core's older local clipboard
+      var n = stage(text);
+      if (n < 0) { input.stats.refused++; return; }
+      r = after(Module._uno_clipboard_command(CLIP.paste, n, e.timeStamp));
+      if (r === 1) input.stats.pastes++;
+      return;
+    }
+    // Preflight: the event must accept a write before a cut removes anything.
+    try { data.setData('text/plain', ''); data.clearData(); } catch (_) { input.stats.denied++; return; }
+    r = after(Module._uno_clipboard_command(kind, 0, e.timeStamp));
+    if (r === 1) {
+      var ptr = Module._uno_clipboard_result_ptr(), len = Module._uno_clipboard_result_len();
+      data.setData('text/plain', new TextDecoder('utf-16le').decode(Module.HEAPU8.slice(ptr, ptr + len * 2)));
+      Module._uno_clipboard_clear();
+      if (kind === CLIP.cut) input.stats.cuts++; else input.stats.copies++;
+    }
+  };
+  function onCopy(e) { input.clipboardEvent(CLIP.copy, e); }
+  function onCut(e) { input.clipboardEvent(CLIP.cut, e); }
+  function onPaste(e) { input.clipboardEvent(CLIP.paste, e); }
 
   function pointer(kind, e, wheel, mode) {
     var device = e.pointerType === undefined ? DEVICE.mouse : DEVICE[e.pointerType];
@@ -177,6 +310,16 @@
     listen(parent, 'keyup', onKeyUp);
     listen(window, 'focus', onFocus);
     listen(window, 'blur', onBlur);
+    listen(sink, 'beforeinput', onBeforeInput);
+    listen(sink, 'input', onInput);
+    listen(sink, 'compositionstart', onCompositionStart);
+    listen(sink, 'compositionupdate', onCompositionUpdate);
+    listen(sink, 'compositionend', onCompositionEnd);
+    listen(sink, 'blur', onSinkBlur);
+    listen(sink, 'copy', onCopy);
+    listen(sink, 'cut', onCut);
+    listen(sink, 'paste', onPaste);
+    rest();
     start();
   };
 

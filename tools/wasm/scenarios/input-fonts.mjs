@@ -9,13 +9,19 @@
 //             cancellation releases without a click, the wheel scrolls in the DOM direction, Tab
 //             and Shift+Tab move focus, a repeated key routes, browser shortcuts stay with the
 //             browser, and invalid packets change nothing.
+//   editing   raster and WebGL2: plain text, a typed key, emoji and IME composition insert once;
+//             cancellation and blur leave the text; both final composition event orders commit once;
+//             malformed, oversized and lone-surrogate transfers are refused; trusted copy, cut and
+//             paste go through one event-scoped buffer; a denied or untrusted paste and a paste
+//             with focus elsewhere change nothing although the core holds an older copy; no text
+//             payload reaches the console.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
 // is trusted CDP input (Input.dispatchMouseEvent/TouchEvent/KeyEvent), so the page sees the same
 // DOM events a user produces. Control outcomes come from diagnostic exports, never from the request.
 import { join } from 'node:path';
 
-const CASES = ['routing'];
+const CASES = ['routing', 'editing'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
 // Diagnostic controls, window DIPs (apps/catalog/src/main.rs `controls`).
@@ -249,6 +255,182 @@ async function runRouting(ctx, report) {
   }
 }
 
+// FNV-1a over UTF-16 code units: the value check without the text crossing into logs.
+function fnv(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash;
+}
+
+const TEXT_STATE = `({ len: Module._uno_diag_text_len(), hash: Module._uno_diag_text_hash() >>> 0, selection: Module._uno_diag_selection(),
+  focus: Module._uno_diag_focus(), stats: Object.assign({}, unoHost.input.stats), active: document.activeElement && document.activeElement.id,
+  ime: [0, 1, 2, 3, 4, 6].map((f) => Module._uno_ime_state(f)) })`;
+
+async function editingCell(ctx, report, backend) {
+  const label = `editing.${backend}`;
+  const browser = await boot(ctx, report, { backend, dpr: 1, label });
+  const read = () => browser.evaluate(TEXT_STATE);
+  let expected = '';
+  const expectValue = async (name, value, detail = '') => {
+    expected = value;
+    await browser.waitFor(`(Module._uno_diag_text_hash() >>> 0) === ${fnv(value)}`, name).catch(() => {});
+    const s = await read();
+    report.check(`${label}.${name}`, s.len === value.length && s.hash === fnv(value),
+      `len=${s.len} want=${value.length} hash=${s.hash} caret=${s.selection >>> 16}+${s.selection & 0xffff} ${detail}`);
+    return s;
+  };
+  const keyDown = (code, keyName, vk, modifiers = 0, commands) => browser.send('Input.dispatchKeyEvent',
+    { type: 'rawKeyDown', code, key: keyName, windowsVirtualKeyCode: vk, modifiers, ...(commands ? { commands } : {}) });
+  const keyUp = (code, keyName, vk, modifiers = 0) => browser.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: keyName, windowsVirtualKeyCode: vk, modifiers });
+  const shortcut = async (code, keyName, vk, command) => { await keyDown(code, keyName, vk, 2, command ? [command] : undefined); await keyUp(code, keyName, vk, 2); await sleep(50); };
+
+  // Focus through a user gesture: the TextBox has focus and the textarea follows it.
+  await tap(browser, TEXT, 'mouse');
+  await sleep(100);
+  const focused = await read();
+  report.check(`${label}.focus`, focused.focus === 2 && focused.active === 'uno-input' && focused.ime[0] === 1, JSON.stringify({ focus: focused.focus, active: focused.active, ime: focused.ime }));
+
+  // Plain text, a typed key (keydown routed and its character inserted once) and an emoji.
+  await browser.send('Input.insertText', { text: 'ab' });
+  await expectValue('plain_text_once', 'ab');
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyC', key: 'c', text: 'c', windowsVirtualKeyCode: 67 });
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyC', key: 'c', windowsVirtualKeyCode: 67 });
+  await expectValue('typed_key_once', 'abc');
+  await browser.send('Input.insertText', { text: '\u{1F600}' });
+  await expectValue('emoji_once', 'abc\u{1F600}');
+
+  // IME composition commits once; an emptied composition cancels; blur cancels.
+  const beforeIme = await read();
+  await browser.send('Input.imeSetComposition', { text: 'k', selectionStart: 1, selectionEnd: 1 });
+  await browser.send('Input.imeSetComposition', { text: '\u304B', selectionStart: 1, selectionEnd: 1 });
+  await sleep(50);
+  const composing = await read();
+  report.check(`${label}.composition.uncommitted_while_open`, composing.hash === fnv(expected), `len=${composing.len}`);
+  await browser.send('Input.insertText', { text: '\u304B' });
+  const committed = await expectValue('composition.commit_once', 'abc\u{1F600}\u304B');
+  report.check(`${label}.composition.counts`, committed.stats.starts - beforeIme.stats.starts === 1 && committed.stats.commits - beforeIme.stats.commits === 1
+    && committed.stats.updates - beforeIme.stats.updates >= 2, JSON.stringify(committed.stats));
+  report.check(`${label}.composition.ime_followed_caret`, committed.ime[0] === 1 && committed.ime[5] > focused.ime[5], JSON.stringify(committed.ime));
+  await browser.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 });
+  await browser.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+  await sleep(50);
+  const cancelled = await expectValue('composition.cancel_unchanged', expected);
+  report.check(`${label}.composition.cancel_counted`, cancelled.stats.cancels > committed.stats.cancels, JSON.stringify(cancelled.stats));
+  // Blur closes an open composition exactly once: the browser either commits it (Chrome) or
+  // leaves it open, and then the host cancels it. Never both, never neither.
+  const beforeBlur = await read();
+  await browser.send('Input.imeSetComposition', { text: 'y', selectionStart: 1, selectionEnd: 1 });
+  await browser.evaluate('document.getElementById("uno-input").blur(), true');
+  await sleep(50);
+  const blurred = await read();
+  const blurCommits = blurred.stats.commits - beforeBlur.stats.commits, blurCancels = blurred.stats.cancels - beforeBlur.stats.cancels;
+  report.fact(`${label}.composition.blur_outcome`, blurCommits ? 'browser-commit' : 'host-cancel');
+  report.check(`${label}.composition.blur_closes_once`, blurCommits + blurCancels === 1 && !(await browser.evaluate('unoHost.input.composing')),
+    `commits=${blurCommits} cancels=${blurCancels}`);
+  await expectValue('composition.blur_no_duplicate', blurCommits ? expected + 'y' : expected);
+  await tap(browser, TEXT, 'mouse');
+  await keyDown('End', 'End', 35); await keyUp('End', 'End', 35);
+  await sleep(50);
+  const refocused = await read();
+  report.check(`${label}.refocus_caret_at_end`, refocused.focus === 2 && refocused.selection === (expected.length << 16),
+    `focus=${refocused.focus} caret=${refocused.selection >>> 16}+${refocused.selection & 0xffff} len=${refocused.len}`);
+
+  // Both final event orders (synthetic, logic level): compositionend before or after the input.
+  for (const [order, char] of [['end-then-input', 'q'], ['input-then-end', 'r']]) {
+    await browser.evaluate(`(() => {
+      const t = document.getElementById('uno-input');
+      t.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+      t.dispatchEvent(new CompositionEvent('compositionupdate', { data: '${char}' }));
+      const before = new InputEvent('beforeinput', { inputType: 'insertCompositionText', data: '${char}', isComposing: true, cancelable: false });
+      const input = new InputEvent('input', { inputType: 'insertCompositionText', data: '${char}', isComposing: ${order === 'input-then-end'} });
+      const end = new CompositionEvent('compositionend', { data: '${char}' });
+      t.dispatchEvent(before);
+      if ('${order}' === 'end-then-input') { t.dispatchEvent(end); t.dispatchEvent(input); } else { t.dispatchEvent(input); t.dispatchEvent(end); }
+    })(), true`);
+    await expectValue(`composition.order.${order}`, expected + char);
+  }
+
+  // Malformed transfers are refused with no change.
+  const malformed = await browser.evaluate(`(() => {
+    const t = performance.now(), stage = (units) => { const p = Module._uno_input_text_buffer(units.length); new Uint16Array(Module.HEAPU8.buffer, p, units.length).set(units); };
+    const r = {};
+    stage([0x61]); r.mismatch = Module._uno_input_text(12, 2, 0, 0, t);
+    stage([0xD800]); r.loneSurrogate = Module._uno_input_text(12, 1, 0, 0, t);
+    stage([0x61, 0x62]); r.caretPastEnd = Module._uno_input_text(14, 2, 1, 5, t);
+    stage([0x61, 0xD83D, 0xDE00]); r.caretSplitsPair = Module._uno_input_text(14, 3, 2, 0, t);
+    stage([0x61]); r.kind = Module._uno_input_text(4, 1, 0, 0, t);
+    stage([0x61]); r.time = Module._uno_input_text(12, 1, 0, 0, NaN);
+    r.emptyChar = Module._uno_input_text(12, 0, 0, 0, t);
+    r.oversizedBuffer = Module._uno_input_text_buffer(512 * 1024 + 1);
+    r.oversizedPaste = Module._uno_clipboard_command(3, 512 * 1024 + 1, t);
+    r.copyWithText = (stage([0x61]), Module._uno_clipboard_command(1, 1, t));
+    r.unknownCommand = Module._uno_clipboard_command(9, 0, t);
+    return r;
+  })()`);
+  await browser.evaluate('unoHost.dispatchSignals(), true');
+  report.check(`${label}.malformed.refused`, Object.values(malformed).every((v) => v === -1 || v === 0) && malformed.oversizedBuffer === 0
+    && Object.entries(malformed).filter(([k]) => k !== 'oversizedBuffer').every(([, v]) => v === -1), JSON.stringify(malformed));
+  await expectValue('malformed.no_change', expected);
+
+  // Trusted copy, cut and paste through one event-scoped buffer.
+  await shortcut('KeyA', 'a', 65);
+  const selected = await read();
+  report.check(`${label}.clipboard.select_all`, selected.selection === expected.length, `selection=${selected.selection >>> 16}+${selected.selection & 0xffff}`);
+  await shortcut('KeyC', 'c', 67, 'copy');
+  const copied = await expectValue('clipboard.copy_keeps_text', expected);
+  report.check(`${label}.clipboard.copy_once`, copied.stats.copies - selected.stats.copies === 1 && copied.stats.clipboardKeys - selected.stats.clipboardKeys === 1, JSON.stringify(copied.stats));
+  const full = expected;
+  await shortcut('KeyX', 'x', 88, 'cut');
+  const cut = await expectValue('clipboard.cut_removes', '');
+  report.check(`${label}.clipboard.cut_once`, cut.stats.cuts - copied.stats.cuts === 1, JSON.stringify(cut.stats));
+  await shortcut('KeyV', 'v', 86, 'paste');
+  const pasted = await expectValue('clipboard.paste_restores', full);
+  report.check(`${label}.clipboard.paste_once`, pasted.stats.pastes - cut.stats.pastes === 1, JSON.stringify(pasted.stats));
+
+  // Denied and untrusted pastes change neither value nor selection, although the core's own
+  // clipboard still holds the earlier copy (stale local data).
+  await shortcut('KeyA', 'a', 65);
+  const held = await read();
+  const denied = await browser.evaluate(`(() => {
+    const t = performance.now(), noop = () => {};
+    unoHost.input.clipboardEvent(3, { isTrusted: true, preventDefault: noop, timeStamp: t, clipboardData: { types: [], getData: () => '' } });
+    unoHost.input.clipboardEvent(3, { isTrusted: true, preventDefault: noop, timeStamp: t, clipboardData: null });
+    unoHost.input.clipboardEvent(2, { isTrusted: true, preventDefault: noop, timeStamp: t, clipboardData: { setData() { throw new Error('denied'); } } });
+    const dt = new DataTransfer(); dt.setData('text/plain', 'untrusted');
+    document.getElementById('uno-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    return Object.assign({}, unoHost.input.stats);
+  })()`);
+  await sleep(50);
+  const afterDenied = await read();
+  report.check(`${label}.clipboard.denied_counted`, denied.denied - held.stats.denied === 3 && denied.untrusted - held.stats.untrusted === 1, JSON.stringify(denied));
+  report.check(`${label}.clipboard.denied_no_change`, afterDenied.hash === held.hash && afterDenied.selection === held.selection,
+    `len=${afterDenied.len} selection=${afterDenied.selection} was ${held.selection}`);
+
+  // A paste while another control has focus does not reach the text.
+  await tap(browser, BUTTON, 'mouse');
+  await sleep(50);
+  const away = await read();
+  await shortcut('KeyV', 'v', 86, 'paste');
+  const afterAway = await read();
+  report.check(`${label}.clipboard.focus_elsewhere_no_change`, away.focus === 1 && afterAway.hash === away.hash, `focus=${away.focus} len=${afterAway.len}`);
+
+  // Payloads never reach diagnostics.
+  const lines = browser.consoleLines().concat(browser.errors());
+  const leaked = lines.filter((l) => /abc|\u304B|untrusted|\u{1F600}/u.test(l ?? ''));
+  report.check(`${label}.no_payload_in_console`, leaked.length === 0, `${leaked.length} lines`);
+  const errors = browser.errors().filter((e) => !SURFACE_DIAGNOSTIC.test(e ?? ''));
+  report.check(`${label}.no_console_errors`, errors.length === 0, errors.join(' | '));
+  report.fact(`${label}.stats`, (await read()).stats);
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
+async function runEditing(ctx, report) {
+  for (const backend of ['raster', 'webgl']) {
+    await editingCell(ctx, report, backend);
+    while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+  }
+}
+
 export async function run(ctx) {
   const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : CASES;
@@ -258,6 +440,6 @@ export async function run(ctx) {
   report.check('package.input_script', ctx.pkg.manifest.optional_scripts.includes('input.js'), ctx.pkg.manifest.optional_scripts.join(','));
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
-  const runners = { routing: runRouting };
+  const runners = { routing: runRouting, editing: runEditing };
   for (const c of cases) await runners[c](ctx, report);
 }

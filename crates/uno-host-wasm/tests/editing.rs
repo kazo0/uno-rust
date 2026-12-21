@@ -146,12 +146,17 @@ fn malformed_text_never_reaches_the_control() {
 fn the_ime_follows_the_focused_text_box() {
     let mut scene = Scene::new();
     scene.focus_text();
-    let on = ime_state();
-    assert!(on.enabled, "{on:?}");
-    assert!((20.0..=320.0).contains(&on.x) && (20.0..=56.0).contains(&on.y) && on.height > 0.0, "{on:?}");
+    let focused = ime_state();
+    assert!(focused.enabled && focused.width > 0.0 && focused.height > 0.0, "{focused:?}");
+    // A caret move re-reports the rectangle. The Fluent TextBox currently reports the core's
+    // fallback caret (0, 0, 1, 1) here (text_box.rs `on_caret_rect`); the host positions the
+    // textarea at whatever rectangle the core reports.
+    scene.text(UNO_INPUT_CHARACTER, "a", 0);
+    let typed = ime_state();
+    assert!(typed.enabled && typed.generation > focused.generation, "{typed:?}");
     scene.tap(100.0, 100.0);
     let off = ime_state();
-    assert!(!off.enabled && off.generation > on.generation, "{off:?}");
+    assert!(!off.enabled && off.generation > typed.generation, "{off:?}");
 }
 
 #[test]

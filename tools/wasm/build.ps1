@@ -295,12 +295,14 @@ $BrowserExports += @(
 # 10-04 DOM input (input.js): validated pointer/wheel/key/window packets, capture and cursor.
 $BrowserExports += @(
     '_uno_input_pointer', '_uno_input_key', '_uno_input_window', '_uno_input_take_capture', '_uno_input_cursor',
-    '_uno_input_stat'
+    '_uno_input_stat', '_uno_input_text_buffer', '_uno_input_text', '_uno_clipboard_command', '_uno_clipboard_result_ptr',
+    '_uno_clipboard_result_len', '_uno_clipboard_clear', '_uno_ime_state'
 )
 # Diagnostic packages only: the catalog's pump probe (apps/catalog/src/main.rs `probe`, 10-03)
 # and the test scene state and root identity (tools/wasm/scenarios/surface.mjs, 10-02).
 $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_timer', '_uno_probe_stop', '_uno_probe_take',
-    '_uno_diag_root', '_uno_diag_set_state', '_uno_diag_state', '_uno_diag_clicks', '_uno_diag_focus', '_uno_diag_scroll')
+    '_uno_diag_root', '_uno_diag_set_state', '_uno_diag_state', '_uno_diag_clicks', '_uno_diag_focus', '_uno_diag_scroll',
+    '_uno_diag_text_len', '_uno_diag_text_hash', '_uno_diag_selection')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {

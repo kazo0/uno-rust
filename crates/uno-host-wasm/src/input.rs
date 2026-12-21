@@ -312,6 +312,9 @@ pub fn services() -> HostServices {
         request_frame: Some(on_request_frame),
         set_cursor: Some(on_set_cursor),
         set_pointer_capture: Some(on_set_pointer_capture),
+        set_ime_state: Some(on_set_ime_state),
+        clipboard_get: Some(on_clipboard_get),
+        clipboard_set: Some(on_clipboard_set),
         ..HostServices::EMPTY
     }
 }
@@ -320,6 +323,8 @@ pub fn services() -> HostServices {
 pub(crate) fn install_services() {
     CAPTURES.with(|queue| queue.borrow_mut().clear());
     CURSOR.with(|cursor| cursor.set(-1));
+    IME.with(|ime| ime.set(ImeState::default()));
+    CLIPBOARD.with(|c| *c.borrow_mut() = None);
     // The table is built here with the current size and version, so it is always accepted.
     let _ = uno_host::services::install(services());
 }
@@ -358,7 +363,7 @@ impl BrowserHost {
 /// handled, `-1` refused (invalid packet, bad time or no host); a refusal changes no state.
 #[cfg(feature = "browser")]
 pub mod exports {
-    use super::{PointerPacket, cursor, key_event, pointer_event, take_capture, window_event};
+    use super::{MAX_TEXT_UNITS, PointerPacket, cursor, key_event, pointer_event, take_capture, window_event};
     use crate::browser::with_host;
     use crate::ms_to_ns;
 
@@ -453,25 +458,156 @@ pub mod exports {
     pub extern "C" fn uno_input_stat(which: u32) -> u32 {
         STATS.with(|s| s.get().get(which as usize).copied().unwrap_or(0))
     }
+
+    thread_local! {
+        /// The owned staging buffer the page writes one UTF-16 transfer into.
+        static STAGING: std::cell::RefCell<Vec<u16>> = const { std::cell::RefCell::new(Vec::new()) };
+        /// The text the last copy or cut wrote, until the page takes it.
+        static RESULT: std::cell::RefCell<Vec<u16>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Takes the staged transfer when it holds exactly `units` code units; any other staged
+    /// content is scrubbed and refused.
+    fn take_staged(units: u32) -> Option<Vec<u16>> {
+        let mut staged = STAGING.with(|s| std::mem::take(&mut *s.borrow_mut()));
+        if staged.len() == units as usize {
+            Some(staged)
+        } else {
+            staged.fill(0);
+            None
+        }
+    }
+
+    /// Allocates the staging buffer for `units` UTF-16 code units (1..=[`MAX_TEXT_UNITS`]) and
+    /// returns where the page writes them; null when out of range. The next `uno_input_text` or
+    /// `uno_clipboard_command` copies and scrubs it.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_input_text_buffer(units: u32) -> *mut u16 {
+        if units == 0 || units as usize > MAX_TEXT_UNITS {
+            return std::ptr::null_mut();
+        }
+        STAGING.with(|s| {
+            let mut s = s.borrow_mut();
+            s.fill(0);
+            s.clear();
+            s.resize(units as usize, 0);
+            s.as_mut_ptr()
+        })
+    }
+
+    /// One text or composition packet of `units` staged code units ([`super::text_event`]).
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_input_text(kind: u32, units: u32, caret_start: u32, caret_len: u32, time_ms: f64) -> i32 {
+        let Some(mut staged) = take_staged(units) else {
+            count(false);
+            return -1;
+        };
+        let result = with_host(|host| host.text_input(kind, &staged, caret_start, caret_len, time_ms));
+        staged.fill(0);
+        match result {
+            Some(Ok(handled)) => {
+                count(true);
+                i32::from(handled)
+            }
+            _ => {
+                count(false);
+                -1
+            }
+        }
+    }
+
+    /// One trusted clipboard event ([`super::CLIPBOARD_COPY`], `CUT`, `PASTE`); a paste carries
+    /// `units` staged code units of `text/plain`. Copy/cut: `1` when text was written (read it
+    /// with `uno_clipboard_result_*`, then `uno_clipboard_clear`), `0` when nothing was. Paste:
+    /// `1` once routed. `-1` refused, with no state change.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_clipboard_command(kind: u32, units: u32, time_ms: f64) -> i32 {
+        let Some(mut staged) = take_staged(units) else {
+            count(false);
+            return -1;
+        };
+        let paste = (kind == super::CLIPBOARD_PASTE || units > 0).then_some(&staged[..]);
+        let result = with_host(|host| host.clipboard_command(kind, paste, time_ms));
+        staged.fill(0);
+        match result {
+            Some(Ok(written)) => {
+                count(true);
+                let wrote = written.is_some();
+                RESULT.with(|r| {
+                    let mut r = r.borrow_mut();
+                    r.fill(0);
+                    *r = written.map(|text| text.encode_utf16().collect()).unwrap_or_default();
+                });
+                i32::from(wrote || kind == super::CLIPBOARD_PASTE)
+            }
+            _ => {
+                count(false);
+                -1
+            }
+        }
+    }
+
+    /// Where the last copy or cut result lives (UTF-16).
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_clipboard_result_ptr() -> *const u16 {
+        RESULT.with(|r| r.borrow().as_ptr())
+    }
+
+    /// Length of the last copy or cut result in code units.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_clipboard_result_len() -> u32 {
+        RESULT.with(|r| r.borrow().len() as u32) // at most MAX_TEXT_UNITS
+    }
+
+    /// Scrubs the copy or cut result once the page has handed it to the DOM event.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_clipboard_clear() {
+        RESULT.with(|r| {
+            let mut r = r.borrow_mut();
+            r.fill(0);
+            r.clear();
+        });
+    }
+
+    /// The IME state the core last reported: 0 enabled, 1 x, 2 y, 3 width, 4 height (window
+    /// DIPs), 5 input scope, 6 generation.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_ime_state(field: u32) -> f64 {
+        let ime = super::ime_state();
+        match field {
+            0 => f64::from(u8::from(ime.enabled)),
+            1 => ime.x,
+            2 => ime.y,
+            3 => ime.width,
+            4 => ime.height,
+            5 => f64::from(ime.input_scope),
+            6 => f64::from(ime.generation),
+            _ => -1.0,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
-// 10-04-2: text, composition and clipboard (stubs)
+// 10-04-2: text, composition and clipboard
 // ---------------------------------------------------------------------------------------------
 
-/// Clipboard command: copy.
+/// Clipboard command: copy (`Ctrl+C` in the focused control).
 pub const CLIPBOARD_COPY: u32 = 1;
-/// Clipboard command: cut.
+/// Clipboard command: cut (`Ctrl+X`).
 pub const CLIPBOARD_CUT: u32 = 2;
-/// Clipboard command: paste.
+/// Clipboard command: paste (`Ctrl+V`) of the event's `text/plain`.
 pub const CLIPBOARD_PASTE: u32 = 3;
 /// Largest text transfer in UTF-16 code units (1 MiB).
 pub const MAX_TEXT_UNITS: usize = 512 * 1024;
+const VK_C: u32 = 67;
+const VK_V: u32 = 86;
+const VK_X: u32 = 88;
+const MODIFIER_CONTROL: u32 = 1;
 
-/// The IME state the core last reported.
+/// The IME state the core last reported through `set_ime_state`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ImeState {
-    /// IME on.
+    /// IME on (a text control has focus).
     pub enabled: bool,
     /// Caret rectangle, window DIPs.
     pub x: f64,
@@ -483,28 +619,158 @@ pub struct ImeState {
     pub height: f64,
     /// `InputScopeNameValue`.
     pub input_scope: u32,
-    /// Bumped on every report.
+    /// Bumped on every report, so the page repositions only on change.
     pub generation: u32,
+}
+
+/// The clipboard of one trusted DOM clipboard event: `read` is the event's `text/plain` for a
+/// paste, `written` what the core wrote during a copy or cut. It exists only while
+/// [`BrowserHost::clipboard_command`] runs; outside it the host clipboard is empty and writes
+/// are dropped, so no stale or cross-event data is ever served.
+#[derive(Default)]
+struct ClipboardScope {
+    read: Option<String>,
+    written: Option<String>,
+}
+
+thread_local! {
+    static IME: Cell<ImeState> = const { Cell::new(ImeState {
+        enabled: false, x: 0.0, y: 0.0, width: 0.0, height: 0.0, input_scope: 0, generation: 0 }) };
+    static CLIPBOARD: RefCell<Option<ClipboardScope>> = const { RefCell::new(None) };
 }
 
 /// The IME state the core last reported.
 pub fn ime_state() -> ImeState {
-    ImeState::default()
+    IME.with(Cell::get)
 }
 
-/// Validates a text packet.
-pub fn text_event(kind: u32, _units: &[u16], _caret_start: u32, _caret_len: u32) -> Result<(InputKind, String, u32, u32), Reject> {
-    Err(Reject::Kind(kind))
+#[allow(clippy::too_many_arguments)]
+extern "C" fn on_set_ime_state(
+    _: *mut c_void,
+    _: u64,
+    enabled: u32,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    input_scope: u32,
+) {
+    IME.with(|ime| {
+        let generation = ime.get().generation.wrapping_add(1);
+        ime.set(ImeState { enabled: enabled != 0, x, y, width, height, input_scope, generation });
+    });
+}
+
+extern "C" fn on_clipboard_get(_: *mut c_void, sink_ctx: *mut c_void, sink: uno_host::services::StrSink) -> u32 {
+    // Cloned first: no borrow is held while the core's sink runs.
+    let text = CLIPBOARD.with(|c| c.borrow().as_ref().and_then(|scope| scope.read.clone()));
+    match text {
+        Some(text) => {
+            sink(sink_ctx, text.as_ptr(), text.len());
+            1
+        }
+        None => 0,
+    }
+}
+
+extern "C" fn on_clipboard_set(_: *mut c_void, ptr: *const u8, len: usize) {
+    let bytes = if ptr.is_null() || len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: only the core calls this entry, with `ptr` valid for `len` bytes for the call.
+        unsafe { std::slice::from_raw_parts(ptr, len) }
+    };
+    let Ok(text) = std::str::from_utf8(bytes) else { return };
+    CLIPBOARD.with(|c| {
+        if let Some(scope) = c.borrow_mut().as_mut() {
+            scope.written = Some(text.to_owned());
+        }
+    });
+}
+
+fn refused(reject: Reject) -> HostError {
+    // Kinds and field names only: payloads never enter diagnostics.
+    HostError::Input(format!("refused {reject:?}"))
+}
+
+/// Validates a text packet: `kind` is `Character`, `CompositionStart/Update/Commit/Cancel`;
+/// `units` is UTF-16 (well-formed, at most [`MAX_TEXT_UNITS`]); the caret range lies within it
+/// and never splits a surrogate pair. Character and commit text is nonempty; start and cancel
+/// carry none. Returns the kind, the owned text and the caret.
+pub fn text_event(kind: u32, units: &[u16], caret_start: u32, caret_len: u32) -> Result<(InputKind, String, u32, u32), Reject> {
+    let kind = match InputKind::from_u32(kind) {
+        Some(kind @ (InputKind::Character
+        | InputKind::CompositionStart
+        | InputKind::CompositionUpdate
+        | InputKind::CompositionCommit
+        | InputKind::CompositionCancel)) => kind,
+        _ => return Err(Reject::Kind(kind)),
+    };
+    if units.len() > MAX_TEXT_UNITS {
+        return Err(Reject::Field("text length"));
+    }
+    let text = String::from_utf16(units).map_err(|_| Reject::Field("text encoding"))?;
+    match kind {
+        InputKind::Character | InputKind::CompositionCommit if text.is_empty() => return Err(Reject::Field("empty text")),
+        InputKind::CompositionStart | InputKind::CompositionCancel if !text.is_empty() => {
+            return Err(Reject::Field("unexpected text"));
+        }
+        _ => {}
+    }
+    let end = u64::from(caret_start) + u64::from(caret_len);
+    if end > units.len() as u64 {
+        return Err(Reject::Field("caret"));
+    }
+    let splits = |at: u64| {
+        let at = at as usize;
+        at > 0 && at < units.len() && (0xDC00..=0xDFFF).contains(&units[at])
+    };
+    if splits(u64::from(caret_start)) || splits(end) {
+        return Err(Reject::Field("caret"));
+    }
+    Ok((kind, text, caret_start, caret_len))
 }
 
 impl BrowserHost {
-    /// Routes one text or composition packet.
-    pub fn text_input(&mut self, _kind: u32, _units: &[u16], _caret_start: u32, _caret_len: u32, _now_ms: f64) -> Result<bool, HostError> {
-        Ok(false)
+    /// Routes one text or composition packet ([`text_event`]) at `now_ms`; returns whether it
+    /// was handled. A refused packet changes nothing.
+    pub fn text_input(&mut self, kind: u32, units: &[u16], caret_start: u32, caret_len: u32, now_ms: f64) -> Result<bool, HostError> {
+        let (kind, text, caret_start, caret_len) = text_event(kind, units, caret_start, caret_len).map_err(refused)?;
+        let event = InputEvent::new(kind, 0).with_text(&text).with_caret(caret_start, caret_len);
+        self.input(&event, now_ms)
     }
 
-    /// Runs one clipboard command inside an event scope.
-    pub fn clipboard_command(&mut self, _kind: u32, _paste: Option<&[u16]>, _now_ms: f64) -> Result<Option<String>, HostError> {
-        Ok(None)
+    /// Runs one trusted clipboard event as the matching `Ctrl` command in the focused control,
+    /// inside a one-event clipboard scope. A paste needs the event's `text/plain` (`paste`);
+    /// without it the paste is refused before the core could fall back to its own stale
+    /// clipboard. Returns the text a copy or cut wrote (`None` when nothing was written).
+    pub fn clipboard_command(&mut self, kind: u32, paste: Option<&[u16]>, now_ms: f64) -> Result<Option<String>, HostError> {
+        let key = match kind {
+            CLIPBOARD_COPY => VK_C,
+            CLIPBOARD_CUT => VK_X,
+            CLIPBOARD_PASTE => VK_V,
+            other => return Err(refused(Reject::Kind(other))),
+        };
+        let read = match (kind, paste) {
+            (CLIPBOARD_PASTE, Some(units)) if !units.is_empty() && units.len() <= MAX_TEXT_UNITS => {
+                Some(String::from_utf16(units).map_err(|_| refused(Reject::Field("text encoding")))?)
+            }
+            (CLIPBOARD_PASTE, _) => return Err(refused(Reject::Field("paste text"))),
+            (_, None) => None,
+            (_, Some(_)) => return Err(refused(Reject::Field("unexpected text"))),
+        };
+        crate::ms_to_ns(now_ms).ok_or(HostError::InvalidTime(now_ms))?;
+        CLIPBOARD.with(|c| *c.borrow_mut() = Some(ClipboardScope { read, written: None }));
+        let mut routed = Ok(());
+        for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+            let event = InputEvent::new(kind, 0).with_key(key, 0, 1).with_modifiers(MODIFIER_CONTROL);
+            if let Err(error) = self.input(&event, now_ms) {
+                routed = Err(error);
+                break;
+            }
+        }
+        let scope = CLIPBOARD.with(|c| c.borrow_mut().take());
+        routed?;
+        Ok(scope.and_then(|scope| scope.written).filter(|text| !text.is_empty()))
     }
 }
