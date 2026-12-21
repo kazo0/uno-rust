@@ -43,8 +43,13 @@
   };
 
   // Frozen golden-case captures (--case <stem>) pin the fixed 1024x720 window the cases were
-  // captured at; they must never observe a viewport-driven resize (F3).
+  // captured at; they must never observe a viewport-driven resize (F3). The host element is pinned
+  // to the same box so the presented canvas is never CSS-scaled against its backing store.
   var pinned = Array.isArray(Module.arguments) && Module.arguments.indexOf('--case') >= 0;
+  if (pinned) {
+    parent.style.width = '1024px';
+    parent.style.height = '720px';
+  }
 
   function note(what) {
     s.events.push({ what: what, backend: s.backend, generation: s.generation, t: performance.now() });
