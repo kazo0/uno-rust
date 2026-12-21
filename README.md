@@ -1,54 +1,156 @@
 # uno-rust
 
-A Rust port of Uno Platform's UI framework: a native core implementing WinUI's
-object model, ported from WinUI 3's C++ with Uno's C# as the behavioural guide.
-Skia Desktop first, WebAssembly second. Planning lives outside this repo.
+A Rust port of Uno Platform's UI framework: a native core that implements WinUI's
+object model, built from Microsoft's WinUI 3 C++ sources (MIT) with Uno's C# as
+the behavioural guide. It renders with Skia on Windows desktop today and is being
+taught to run in the browser on WebAssembly. In milestone two, a C# projection
+over the same core will let the same apps be written in C#.
 
-Phase 1 delivers evidence, not product: spike verdicts, a measured Uno baseline,
-size-budget CI and an image-diff harness.
+**The measure of success is behavioural fidelity**: the port behaves like
+WinUI/Uno — same object model, same template parts, same visual states, same
+layout results — verified by tests ported from upstream and a control catalog
+compared pixel-for-pixel against Uno's own output.
 
-## Layout
+## Status
 
-Directories are created by the plan that fills them; only what Phase 1 needs exists.
+Phases 1–9 of 10 are complete and verified (December 2026). Phase 10, the
+WebAssembly host, is in progress. Today the repo delivers:
 
-| Directory | Contents | Populated by |
-|-----------|----------|--------------|
-| `api/` | API model (`model/`: `uno-api.json`, `ids.lock`, fingerprint) and its inputs (`sources/`) | 01-09 (SPIKE-08) |
-| `tools/` | `xtask` (size, image-diff, API drift), `api-gen`, `oracles/` (C# oracle and capture tools), `skia-bindgen` | 01-01 (`xtask`), 01-02, 01-06, 01-08, 01-09, 01-11 |
-| `crates/` | Survivor crates named up front: `uno-skia-sys`, `uno-host` | 01-02 (SPIKE-01), 01-05 (SPIKE-04) |
-| `apps/` | `hello`, the size-budget subject (TOOL-05) | 01-01 |
-| `tests/` | `golden/`: reference PNGs plus `.json` provenance sidecars (TOOL-06, LFS) | 01-11 |
-| `spikes/` | One `sNN-*` directory per spike | 01-02 to 01-09 |
-| `baseline/` | Uno Chefs/Gallery size and startup numbers, flags, traces (TOOL-04, LFS) | 01-10 |
-| `docs/adr/` | ADRs for decisions that reshape later phases, next to `SPIKE-REPORT.md` | 01-11 |
+| | |
+|---|---|
+| **4,734 tests** | heavily ported from WinUI's and Uno's own suites, all passing |
+| **84/84 golden images** | catalog pages match references captured from Uno, at multiple scales, themes and High Contrast |
+| **Real Fluent theme** | Uno's Fluent XAML ported and rendered, with a theme-trimming compiler (494 KB saved, measured) |
+| **Two XAML back ends** | runtime loader and ahead-of-time compiler produce byte-identical renders (65/65 goldens) |
+| **28 workspace packages** | object model, styling, XAML, binding, animation, input, text, hosts, C ABI, tooling |
 
-## Workspace layout rule
+## Architecture
 
-The root workspace has exactly two members, `tools/xtask` and `apps/hello`.
-`spikes/`, `crates/`, `tools/oracles`, `tools/api-gen` and `tools/skia-bindgen`
-are excluded. Every Phase 1 spike and crate carries its own empty `[workspace]`
-table and its own `Cargo.lock`, so parallel work never edits a shared manifest.
-Run them with `cargo <cmd> --manifest-path <dir>/Cargo.toml`. Phase 2 folds the
-survivors into the root workspace.
-
-## Spikes: evidence first
-
-No timebox: a spike is proven or refuted on the merits. Each `spikes/sNN-*/` holds:
-
-- `README.md`: the question, the exact command, toolchain versions, the verdict
-- `run.ps1`: the one command that reproduces the result
-- `evidence/`: raw logs, tables, PNGs, traces
-
-A refuted spike exercises its fallback far enough to prove the fallback works.
-
-## Size budget
+One rule shapes everything: **the core knows nothing about windows or
+platforms.** Hosts own the event loop; the core is tick-driven through a small
+C ABI; Skia is the only renderer.
 
 ```
-cargo xtask size [--features F] [--target T]
+┌────────────────────────────────────────────────────────────┐
+│ apps: catalog (Fluent control catalog) · hello             │
+├────────────────────────────────────────────────────────────┤
+│ hosts (own the event loop)                                 │
+│   uno-host-win32 (winit, Windows) · uno-host-headless      │
+│   (CI + goldens) · uno-host-wasm (Phase 10, browser)       │
+├────────────────────────────────────────────────────────────┤
+│ C ABI seam: uno-capi + api-gen                             │
+│   property-bag + handle surface, generational IDs,         │
+│   panics caught at the boundary — the only boundary        │
+│   the milestone-two C# projection crosses                  │
+├────────────────────────────────────────────────────────────┤
+│ framework core (host-agnostic, fully testable)             │
+│   uno-element (tree, controls, VSM)                        │
+│   uno-xaml (loader) + uno-xamlc (AOT compiler)             │
+│   uno-styling + uno-theme-fluent (real Fluent XAML)        │
+│   uno-binding · uno-anim · uno-input · uno-composition     │
+│   uno-text (UnicodeText port: HarfRust, ICU4X, bidi)       │
+│   uno-gfx (renderer traits)                                │
+├────────────────────────────────────────────────────────────┤
+│ rendering: uno-gfx-skia → uno-skia-sys →                   │
+│   libSkiaSharp (Skia m159) — the process's single Skia     │
+└────────────────────────────────────────────────────────────┘
 ```
 
-Builds `apps/hello` with `--profile dist` and compares it with `size-budget.toml`.
-Exit 0 within budget, 1 over budget, 2 no entry for the target, 3 error.
-CI also builds the `size-canary` feature and requires it to fail.
+### The frame loop
 
-Toolchain versions: see `TOOLCHAIN.md`.
+The host always owns the event loop — Win32 message pump, browser
+`requestAnimationFrame`, or a .NET-owned loop later. The contract is deliberately
+small:
+
+- **host → core**: `uno_init(host_vtable)` once, then `uno_post_input(event)`,
+  `uno_tick(now_ns)` (runs dispatcher, animations, layout; returns "needs frame"
+  and the next deadline) and `uno_render(window, surface)`.
+- **core → host**: `wake(ctx)` (thread-safe "call me on the UI thread") and
+  `request_frame(ctx)`.
+
+This shape is why the same core can run under Win32 today, a browser tab in
+Phase 10, and iOS/Android later — none of which allow a run-your-own-loop core.
+
+### Wire discipline
+
+Scalars, pointers and `f64` only across the C ABI — no struct-by-value, no
+`i128` — because Mono's WASM P/Invoke table needs a known signature per call.
+Handles are 64-bit generational IDs (`slotmap`), so use-after-free is a checked
+error, not UB. Rust panics never unwind across the boundary: every entry point
+catches and returns a status code plus `uno_last_error()`.
+
+### Text
+
+A general Rust text engine would not reproduce WinUI's line breaking, trimming
+or inline elements, so `Uno.UI`'s `UnicodeText` (3,247 lines + ~1,300 lines of
+ICU/shaping glue) was ported onto Rust primitives: HarfRust shaping, ICU4X
+segmentation, `unicode-bidi`, glyph IDs drawn through Skia `TextBlob` — the same
+HarfBuzz-shapes / Skia-draws split Uno uses.
+
+## Getting started
+
+Windows is the primary development platform.
+
+```sh
+git clone https://github.com/kazo0/uno-rust.git
+cd uno-rust
+./tools/fetch-skia.ps1        # materialize the pinned native Skia (libSkiaSharp 4.159.0)
+
+cargo run -p catalog --release          # the Fluent control catalog
+cargo test --workspace                  # 4,700+ ported tests
+```
+
+The toolchain (Rust 1.100.1, pinned in `rust-toolchain.toml`) installs itself
+via rustup on first build. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full
+setup, the porting rules and the verification gates.
+
+## Repository layout
+
+| Path | Contents |
+|------|----------|
+| `crates/` | The framework: one upstream file maps to one Rust file, ported tests included |
+| `apps/catalog/` | The Fluent control catalog — the fidelity proof and the golden-image subject |
+| `apps/hello/` | Minimal app, the size-budget subject |
+| `api/` | The API model (`uno-api.json`), stable IDs and its pinned upstream inputs |
+| `tests/golden/` | Reference PNGs + provenance sidecars captured from Uno (Git LFS) |
+| `tools/` | `xtask` (gates: `port-status`, `image-diff`, `size`, `stub-gate`, `core-purity`, …), `api-gen`, oracles |
+| `spikes/` | Phase 1 spike evidence: question, verdict, reproduction command |
+| `baseline/` | Measured Uno size/startup numbers the port is judged against |
+| `docs/adr/` | Architecture decision records |
+| `.planning/` | The development roadmap: phases, plans, verification reports (how the port is managed, not part of the framework) |
+
+## How fidelity is proven
+
+Every claim reduces to a gate that runs in CI
+([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+
+- **Ported upstream tests** — including exact focus-order tests checked against
+  WinUI C++ source line by line.
+- **Golden images** — every catalog page rendered headlessly and compared
+  pixel-for-pixel against references captured from Uno, across themes, scales
+  and High Contrast.
+- **Compiled parity** — the XAML compiler's output must render byte-identical
+  to the runtime loader.
+- **Tracker** — `xtask port-status` keeps a per-file ledger of upstream
+  coverage; `stub-gate` fails the build on unported surface, `core-purity` on
+  platform leakage.
+- **Size** — `xtask size` enforces the budget against the measured baseline.
+
+## Roadmap
+
+Planning lives in `.planning/` ([ROADMAP.md](.planning/ROADMAP.md)): ten phases,
+each with reviewed plans and a goal-backward verification report. Phases 1–9
+(spikes/baseline, object model, layout/text/pixels, styling/templating/binding,
+input/focus, XAML loader + Fluent, controls waves 1–2, XAML compiler/theme
+trimming) are complete; Phase 10 brings the same core and catalog to the browser
+with one statically-linked Skia on WebGL2.
+
+## Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) — it covers setup, the porting
+rules that make this project work, and the gates every change must pass.
+
+## License
+
+WinUI 3's C++ sources are MIT; Uno's C# is Apache 2.0. This port derives from
+both; a license decision for this repository is pending.
