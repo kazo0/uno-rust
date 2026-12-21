@@ -948,6 +948,47 @@ fn value_changed_can_raise_minimum_during_maximum_contraction() {
     }
 }
 
+#[test]
+fn value_changed_can_clear_maximum_during_minimum_contraction() {
+    use uno_element::EventIndex;
+    use uno_meta::tables::{EVENT_RANGEBASE_VALUECHANGED, PROP_RANGEBASE_MAXIMUM};
+    use uno_props::{BaseSource, LocalValue};
+
+    thread_local! {
+        static CLEAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        static RESULT: std::cell::Cell<Option<Result<(), PropertyError>>> = const { std::cell::Cell::new(None) };
+        static OBSERVED: RefCell<Vec<(f64, f64, f64)>> = const { RefCell::new(Vec::new()) };
+    }
+    fn observe(sender: &DependencyObject) {
+        let state = (RangeBase::minimum(sender), RangeBase::value(sender), RangeBase::maximum(sender));
+        OBSERVED.with(|events| events.borrow_mut().push(state));
+    }
+    extern "C" fn clear_maximum(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        observe(sender);
+        if CLEAR.replace(false) {
+            RESULT.set(Some(sender.clear_value(PropertyIndex(PROP_RANGEBASE_MAXIMUM))));
+            observe(sender);
+        }
+    }
+
+    for range in [Slider::create(), ProgressBar::create()] {
+        RangeBase::set_maximum(&range, 100.0).expect("Maximum");
+        RangeBase::set_value(&range, 50.0).expect("Value");
+        UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), clear_maximum, std::ptr::null_mut(), None, false);
+        CLEAR.set(true);
+        RangeBase::set_minimum(&range, 200.0).expect("contract Minimum");
+        assert_eq!(RESULT.take(), Some(Ok(())));
+        observe(&range);
+        assert_eq!(OBSERVED.take(), [(0.0, 200.0, 200.0), (0.0, 200.0, 200.0), (200.0, 200.0, 200.0)]);
+        let maximum = PropertyIndex(PROP_RANGEBASE_MAXIMUM);
+        assert_eq!(range.read_local_value(maximum), LocalValue::Unset);
+        assert_eq!(range.base_value_source(maximum), BaseSource::Default);
+        RangeBase::set_minimum(&range, 0.0).expect("expand Minimum");
+        assert_eq!(RangeBase::value(&range), 50.0);
+        OBSERVED.take();
+    }
+}
+
 // ---- RangeValue peers across the family (CTRL-04) ---------------------------------------------
 
 /// Each range control's `OnCreateAutomationPeer` peer reports the RangeValue pattern

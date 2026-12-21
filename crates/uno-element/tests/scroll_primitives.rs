@@ -550,6 +550,130 @@ fn raw_write_bypass_does_not_leak_to_another_range_base() {
 }
 
 #[test]
+fn clear_range_bounds_contracts_before_publishing_the_revealed_source() {
+    use uno_props::BaseSource;
+
+    let range = RangeBase::create_with_vtable(TypeIndex(TYPE_RANGEBASE), &RECORDING_RANGE_VTABLE);
+    let minimum = PropertyIndex(PROP_RANGEBASE_MINIMUM);
+    let maximum = PropertyIndex(PROP_RANGEBASE_MAXIMUM);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+    set(&range, PROP_RANGEBASE_MINIMUM, -100.0);
+    set(&range, PROP_RANGEBASE_VALUE, -50.0);
+    range.set_value_with_source(minimum, Value::F64(20.0), BaseSource::Style).unwrap();
+    range.set_value_with_source(maximum, Value::F64(5.0), BaseSource::BuiltInStyle).unwrap();
+    assert_eq!(values(&range), (-100.0, -50.0, 100.0));
+    OVERRIDE_CALLS.take();
+    range.clear_value(minimum).unwrap();
+    assert_eq!(OVERRIDE_CALLS.take(), [("value", -50.0, 20.0), ("min", -100.0, 20.0)]);
+    range.clear_value(maximum).unwrap();
+    assert_eq!(values(&range), (20.0, 20.0, 20.0));
+    assert_eq!(OVERRIDE_CALLS.take(), [("max", 100.0, 20.0)]);
+    assert_eq!(range.base_value_source(maximum), BaseSource::BuiltInStyle);
+    range.clear_value_with_source(maximum, BaseSource::BuiltInStyle).unwrap();
+    assert_eq!(values(&range), (20.0, 20.0, 20.0));
+    assert_eq!(range.base_value_source(maximum), BaseSource::Default);
+    range.clear_value_with_source(minimum, BaseSource::Style).unwrap();
+    assert_eq!(RangeBase::value(&range), 0.0);
+    set(&range, PROP_RANGEBASE_MINIMUM, -100.0);
+    assert_eq!(RangeBase::value(&range), -50.0);
+}
+
+#[test]
+fn clear_value_restores_the_winning_request_even_when_the_clamp_does_not_change() {
+    use uno_props::BaseSource;
+
+    let range = range_base();
+    let value = PropertyIndex(PROP_RANGEBASE_VALUE);
+    set(&range, PROP_RANGEBASE_VALUE, 30.0);
+    range.set_value_with_source(value, Value::F64(20.0), BaseSource::Style).unwrap();
+    range.set_value_with_source(value, Value::F64(10.0), BaseSource::BuiltInStyle).unwrap();
+    set(&range, PROP_RANGEBASE_MAXIMUM, 40.0);
+    assert_eq!(RangeBase::value(&range), 30.0);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 1.0);
+    take_value_changes();
+    range.clear_value(value).unwrap();
+    assert!(take_value_changes().is_empty());
+    set(&range, PROP_RANGEBASE_MAXIMUM, 40.0);
+    assert_eq!(RangeBase::value(&range), 20.0);
+    range.clear_value_with_source(value, BaseSource::Style).unwrap();
+    assert_eq!(RangeBase::value(&range), 10.0);
+    set(&range, PROP_RANGEBASE_MINIMUM, 5.0);
+    range.clear_value_with_source(value, BaseSource::BuiltInStyle).unwrap();
+    assert_eq!(RangeBase::value(&range), 5.0);
+    range.clear_value(value).unwrap();
+    set(&range, PROP_RANGEBASE_MINIMUM, -1.0);
+    assert_eq!(RangeBase::value(&range), 0.0);
+    assert_eq!(range.read_local_value(value), LocalValue::Unset);
+    assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+}
+
+#[test]
+fn clear_minimum_or_value_during_maximum_contraction_uses_the_revealed_request() {
+    use uno_props::BaseSource;
+
+    thread_local! {
+        static CLEAR: std::cell::Cell<Option<PropertyIndex>> = const { std::cell::Cell::new(None) };
+    }
+    extern "C" fn clear_once(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        if let Some(property) = CLEAR.take()
+            && sender.clear_value(property).is_err()
+        {
+            INVARIANT_BROKEN.with(|broken| broken.set(true));
+        }
+    }
+
+    for property in [PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_VALUE] {
+        let range = range_base();
+        set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+        set(&range, PROP_RANGEBASE_MINIMUM, 0.0);
+        set(&range, PROP_RANGEBASE_VALUE, 50.0);
+        let target = PropertyIndex(property);
+        range.set_value_with_source(target, Value::F64(80.0), BaseSource::Style).unwrap();
+        take_value_changes();
+        CLEAR.set(Some(target));
+        UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), clear_once, std::ptr::null_mut(), None, false);
+        set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+        if property == PROP_RANGEBASE_MINIMUM {
+            assert_eq!(values(&range), (80.0, 80.0, 80.0));
+            assert_eq!(take_value_changes(), [(50.0, 10.0), (10.0, 80.0)]);
+            set(&range, PROP_RANGEBASE_MINIMUM, 0.0);
+            assert_eq!(RangeBase::value(&range), 50.0);
+        } else {
+            assert_eq!(values(&range), (0.0, 10.0, 10.0));
+            assert_eq!(take_value_changes(), [(50.0, 10.0)]);
+            set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+            assert_eq!(RangeBase::value(&range), 80.0);
+        }
+        assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+    }
+}
+
+#[test]
+fn clear_pending_bound_restores_value_when_the_bound_needs_no_notification() {
+    thread_local! {
+        static CLEAR: std::cell::Cell<Option<PropertyIndex>> = const { std::cell::Cell::new(None) };
+    }
+    extern "C" fn clear_once(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        if let Some(property) = CLEAR.take() {
+            let _ = sender.clear_value(property);
+        }
+    }
+
+    for (property, bound) in [(PROP_RANGEBASE_MINIMUM, 0.8), (PROP_RANGEBASE_MAXIMUM, 0.2)] {
+        let range = range_base();
+        set(&range, PROP_RANGEBASE_VALUE, 0.5);
+        take_value_changes();
+        CLEAR.set(Some(PropertyIndex(property)));
+        UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), clear_once, std::ptr::null_mut(), None, false);
+        set(&range, property, bound);
+        assert_eq!(range.read_local_value(PropertyIndex(property)), LocalValue::Unset);
+        assert_eq!(values(&range), (0.0, 0.5, 1.0));
+        assert_eq!(take_value_changes(), [(0.5, bound), (bound, 0.5)]);
+        assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+    }
+}
+
+#[test]
 fn maximum_cannot_drop_below_a_pending_minimum() {
     extern "C" fn lower_maximum(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
         if RangeBase::value(sender) == 80.0 {

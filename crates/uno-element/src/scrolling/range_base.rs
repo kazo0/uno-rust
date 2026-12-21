@@ -12,14 +12,14 @@
 //!   for `Minimum`, `Maximum`, `Value`, `SmallChange` and `LargeChange` (`validate_set`,
 //!   `InvalidValue`), before anything is stored (T-07-22).
 //! - `GetDefaultValue2` (:66-88): `Maximum` and `LargeChange` default to 1, `SmallChange` to 0.1.
-//! - `CRangeBase::SetValue` (RangeBase.cpp:77-184) runs in the `coerce_value` hook, which
-//!   replaces the stored value: a `Value` write records the uncoerced value and stores it
+//! - `CRangeBase::SetValue` (RangeBase.cpp:77-184) runs for the winning request on set
+//!   and clear. The store retains the uncoerced request and exposes the effective `Value`
 //!   clamped to `[Minimum, Maximum]`; a `Minimum` that contracts the range first raises
 //!   `Maximum` to it when needed and re-coerces `Value`, then stores; a `Maximum` that contracts
 //!   is kept at least `Minimum`, re-coerces `Value` first, then stores. An expanding change is
 //!   stored first and `Value` is re-coerced from the uncoerced value afterwards (in the
-//!   property-changed hook). The dependent writes go straight to the store at the property's
-//!   current base source (`SetDoubleValueHelper`). Reapplying the original request against
+//!   property-changed hook). Dependent writes leave the base source and binding intact
+//!   (`SetDoubleValueHelper`). Reapplying the original request against
 //!   pending bounds keeps public writes from callbacks on the normal coercion path.
 //! - `OnPropertyChanged2`/`HandlePropertyChanged` (:90-158) first raise the peer's RangeValue
 //!   `PropertyChanged` event when a listener exists (getting or creating the peer), then call
@@ -38,8 +38,9 @@ use uno_meta::tables::{
     PROP_RANGEBASE_SMALLCHANGE, PROP_RANGEBASE_VALUE, TYPE_RANGEBASE,
 };
 use uno_props::events::raise_direct_event;
+use uno_props::property_system::EffectiveValueCoercion;
 use uno_props::{
-    BaseSource, ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
+    ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
 };
 
 use crate::automation::automation_event_sink::EVENT_PROPERTY_CHANGED;
@@ -53,7 +54,10 @@ pub(crate) static RANGE_BASE_VTABLE: ClassVTable = ClassVTable {
     base: Some(&CONTROL_VTABLE),
     create: Some(create_range_base),
     validate_set: Some(range_base_validate_set),
-    coerce_value: Some(range_base_coerce_value),
+    overrides: Some(&EffectiveValueCoercion {
+        properties: &[PROP_RANGEBASE_MINIMUM, PROP_RANGEBASE_MAXIMUM, PROP_RANGEBASE_VALUE],
+        coerce: range_base_coerce_value,
+    }),
     on_property_changed: Some(range_base_property_changed),
     default_value: Some(range_base_default_value),
     for_each_child: CONTROL_VTABLE.for_each_child,
@@ -92,8 +96,6 @@ impl RangeBaseOverrides {
 
 /// Per-RangeBase state (`CRangeBase` members), stored in `ControlData::extra`.
 pub(crate) struct RangeBaseData {
-    /// `m_uncoercedValue`: the last requested `Value` before clamping.
-    uncoerced_value: f64,
     /// Bounds being contracted before their store commits, including enclosing writes.
     pending: (f64, f64),
     /// A subclass's own state (`ScrollBar`'s template parts), since `ControlData::extra`
@@ -150,27 +152,13 @@ impl Drop for Contraction<'_> {
     }
 }
 
-/// `SetDoubleValueHelper(nullptr, ...)` (RangeBase.cpp:18-48): keep the current base source.
-fn set_dependent(object: &DependencyObject, property: u32, value: f64) {
-    let property = PropertyIndex(property);
-    let _ = match object.base_value_source(property) {
-        source @ (BaseSource::Style | BaseSource::BuiltInStyle) => {
-            object.set_value_with_source(property, Value::F64(value), source)
-        }
-        // A coercion keeps a TemplateBinding (the Fluent ScrollBar's `Value="{TemplateBinding
-        // VerticalOffset}"`, ScrollViewer_themeresources.xaml:211): the coerced value is written at
-        // the template-bound level, as Uno's coercion leaves the binding in place.
-        _ if object.read_local_value(property) == uno_props::LocalValue::TemplateBound => {
-            object.set_template_bound(property, Value::F64(value))
-        }
-        _ => object.set_value(property, Value::F64(value)),
-    };
-}
-
-/// Reapply the original request, so clamping never replaces the remembered Value.
+/// The winning source now supplies `m_uncoercedValue`, including after a clear.
+/// Coercion leaves a TemplateBinding, style or default at its original level.
 fn coerce_and_set_value(object: &DependencyObject) {
-    let requested = with_range_data(object, |data| data.uncoerced_value).unwrap_or(0.0);
-    set_dependent(object, PROP_RANGEBASE_VALUE, requested);
+    let property = PropertyIndex(PROP_RANGEBASE_VALUE);
+    let requested = object.get_uncoerced_value(property);
+    let effective = range_base_coerce_value(object, property, requested.clone());
+    let _ = object.set_coerced_value(property, (effective != requested).then_some(effective));
 }
 
 /// `EnsureValidDoubleValue` on the five double properties (RangeBase_Partial.cpp:11-64).
@@ -197,26 +185,23 @@ fn range_base_validate_set(object: &DependencyObject, property: PropertyIndex, v
 /// contracting range makes first.
 fn range_base_coerce_value(object: &DependencyObject, property: PropertyIndex, value: Value) -> Value {
     let Value::F64(requested) = value else { return value };
-    match property.0 {
+    let effective = match property.0 {
         PROP_RANGEBASE_VALUE => {
-            let (pending_min, pending_max) = with_range_data(object, |data| {
-                data.uncoerced_value = requested;
-                data.pending
-            }).unwrap_or(UNBOUNDED);
+            let (pending_min, pending_max) = pending_bounds(object);
             let min = get(object, PROP_RANGEBASE_MINIMUM).max(pending_min);
             let max = get(object, PROP_RANGEBASE_MAXIMUM).min(pending_max);
-            Value::F64(requested.min(max).max(min))
+            return Value::F64(requested.min(max).max(min));
         }
         PROP_RANGEBASE_MINIMUM => {
             if requested > get(object, PROP_RANGEBASE_MINIMUM) {
                 let (pending_min, pending_max) = pending_bounds(object);
                 let _contraction = Contraction::enter(object, requested.max(pending_min), pending_max);
                 if requested > get(object, PROP_RANGEBASE_MAXIMUM) {
-                    set_dependent(object, PROP_RANGEBASE_MAXIMUM, requested);
+                    let _ = object.set_coerced_value(PropertyIndex(PROP_RANGEBASE_MAXIMUM), Some(value.clone()));
                 }
                 coerce_and_set_value(object);
             }
-            value
+            Value::F64(requested)
         }
         PROP_RANGEBASE_MAXIMUM => {
             if requested >= get(object, PROP_RANGEBASE_MAXIMUM) {
@@ -229,8 +214,14 @@ fn range_base_coerce_value(object: &DependencyObject, property: PropertyIndex, v
             // A ValueChanged handler may have raised Minimum before this store commits.
             Value::F64(max.max(get(object, PROP_RANGEBASE_MINIMUM)))
         }
-        _ => value,
+        _ => return value,
+    };
+    // If a callback superseded this bound, the store won't publish it. Its pending
+    // constraint is now gone, even when the nested clear needed no notification.
+    if object.get_uncoerced_value(property) != value {
+        coerce_and_set_value(object);
     }
+    effective
 }
 
 /// `GetDefaultValue2` (RangeBase_Partial.cpp:66-88).
@@ -343,7 +334,7 @@ impl RangeBase {
     ) -> Strong<DependencyObject> {
         let range = create_control_with(type_index, vtable);
         range.class_data_mut::<ControlData, _>(|data| {
-            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, pending: UNBOUNDED, subclass }));
+            data.extra = Some(Box::new(RangeBaseData { pending: UNBOUNDED, subclass }));
         });
         range
     }
