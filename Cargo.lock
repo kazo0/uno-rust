@@ -2192,9 +2192,13 @@ dependencies = [
  "uno-gfx-skia",
  "uno-host",
  "uno-imaging",
+ "uno-meta",
  "uno-props",
+ "uno-styling",
  "uno-text",
+ "uno-theme-fluent",
  "uno-types",
+ "uno-xaml",
 ]
 
 [[package]]

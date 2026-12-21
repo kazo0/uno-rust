@@ -29,6 +29,13 @@ uno-props.workspace = true
 uno-text.workspace = true
 uno-types.workspace = true
 
+# Real Fluent controls for the input integration tests (workspace crates, D-10).
+[dev-dependencies]
+uno-meta.workspace = true
+uno-styling.workspace = true
+uno-theme-fluent.workspace = true
+uno-xaml.workspace = true
+
 [[bin]]
 name = "adapter_smoke"
 path = "src/bin/adapter_smoke.rs"

@@ -33,6 +33,8 @@ use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
 
+pub mod input;
+
 /// Largest backing side, in device pixels, the host allocates (T-10-03).
 pub const MAX_SIDE_PX: u32 = 8192;
 /// Largest RGBA backing store, in bytes (T-10-03).
