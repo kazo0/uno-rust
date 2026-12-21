@@ -10,9 +10,25 @@ pub struct OneWayPage {
     page: Weak<DependencyObject>,
     pub observed: Strong<DependencyObject>,
     pub runtime: Strong<DependencyObject>,
+    pub editor: Strong<DependencyObject>,
+    pub delayed: Strong<DependencyObject>,
+    pub on_focus: Strong<DependencyObject>,
+    pub custom: Strong<DependencyObject>,
+    pub copy: Strong<DependencyObject>,
+    pub amount: Strong<DependencyObject>,
+    pub deep: Strong<DependencyObject>,
+    pub nullable: Strong<DependencyObject>,
     pub(crate) code: std::cell::RefCell<crate::OneWayPageCode>,
     __changes: helpers::Changes,
     __binding_0: helpers::Link,
+    __binding_1: helpers::Link,
+    __binding_2: helpers::Link,
+    __binding_3: helpers::Link,
+    __binding_4: helpers::Link,
+    __binding_5: helpers::Link,
+    __binding_6: helpers::Link,
+    __binding_7: helpers::Link,
+    __binding_8: helpers::Link,
 }
 
 impl OneWayPage {
@@ -29,7 +45,57 @@ impl OneWayPage {
         uno_binding::Binding::set_path(&obj4, "Title").expect("binding argument");
         uno_binding::BindingOperations::set_binding(&obj3, PropertyIndex(98), &obj4);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
+        let obj5 = self.editor.clone();
+        helpers::register_name(&page, "Editor", &obj5);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj5));
+        let obj6 = self.delayed.clone();
+        helpers::register_name(&page, "Delayed", &obj6);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj6));
+        let obj7 = self.on_focus.clone();
+        helpers::register_name(&page, "OnFocus", &obj7);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
+        let obj8 = self.custom.clone();
+        helpers::register_name(&page, "Custom", &obj8);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj9 = self.copy.clone();
+        helpers::register_name(&page, "Copy", &obj9);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj9));
+        let obj10 = self.amount.clone();
+        helpers::register_name(&page, "Amount", &obj10);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj10));
+        let obj11 = self.deep.clone();
+        helpers::register_name(&page, "Deep", &obj11);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj11));
+        let obj12 = self.nullable.clone();
+        helpers::register_name(&page, "Nullable", &obj12);
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+    }
+
+    pub fn get_count(&self) -> i32 {
+        self.code.borrow().count
+    }
+
+    pub fn set_count(&self, value: i32) {
+        let _old = std::mem::replace(&mut self.code.borrow_mut().count, value);
+        self.notify_count_changed();
+    }
+
+    pub fn notify_count_changed(&self) {
+        self.__changes.notify("count");
+    }
+
+    pub fn get_current(&self) -> Option<Strong<DependencyObject>> {
+        self.code.borrow().current.clone()
+    }
+
+    pub fn set_current(&self, value: Option<Strong<DependencyObject>>) {
+        let _old = std::mem::replace(&mut self.code.borrow_mut().current, value);
+        self.notify_current_changed();
+    }
+
+    pub fn notify_current_changed(&self) {
+        self.__changes.notify("current");
     }
 
     pub fn get_title(&self) -> String {
@@ -47,6 +113,8 @@ impl OneWayPage {
 
     fn __field(name: &str) -> Option<&'static str> {
         match name {
+            "count" | "Count" => Some("count"),
+            "current" | "Current" => Some("current"),
             "title" | "Title" => Some("title"),
             _ => None,
         }
@@ -60,28 +128,285 @@ impl OneWayPage {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
+    fn __target_0(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.observed.clone())
+    }
+
     fn __refresh_0(&self) {
         let component = self;
         let Some(page) = self.page.upgrade() else { return };
         let _ = &page;
-    component.observed.set_value(PropertyIndex(98), uno_props::Value::Str(component.get_title().into())).expect("compiled x:Bind");
+        let Some(ref target) = self.__target_0() else { return };
+        let link = &self.__binding_0;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __write_1(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_1() else { return };
+        self.__binding_1.write(|| {
+            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
+        });
+    }
+
+    fn __target_1(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.editor.clone())
+    }
+
+    fn __refresh_1(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_1() else { return };
+        let link = &self.__binding_1;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __write_2(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_2() else { return };
+        self.__binding_2.write(|| {
+            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
+        });
+    }
+
+    fn __target_2(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.delayed.clone())
+    }
+
+    fn __refresh_2(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_2() else { return };
+        let link = &self.__binding_2;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __write_3(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_3() else { return };
+        self.__binding_3.write(|| {
+            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
+        });
+    }
+
+    fn __target_3(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.on_focus.clone())
+    }
+
+    fn __refresh_3(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_3() else { return };
+        let link = &self.__binding_3;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
+            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __write_4(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_4() else { return };
+        self.__binding_4.write(|| {
+            let Some(value) = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
+            component.save(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
+        });
+    }
+
+    fn __target_4(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.custom.clone())
+    }
+
+    fn __refresh_4(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_4() else { return };
+        let link = &self.__binding_4;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.decorate(component.get_title()).into())));
+            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __target_5(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.copy.clone())
+    }
+
+    fn __refresh_5(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_5() else { return };
+        let link = &self.__binding_5;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(link.read(&component.editor.clone(), PropertyIndex(2639))));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __write_6(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_6() else { return };
+        self.__binding_6.write(|| {
+            let Some(value) = (helpers::Transfer { converter: Some(helpers::resources::lookup(target, "Number", &uno_styling::ResourceScope::empty()).and_then(|resource| match resource { uno_props::Value::Object(obj) => uno_binding::ValueConverterObject::converter(&obj), _ => None })), parameter: uno_props::Value::Str("points".into()), language: "fr", fallback: Some(uno_props::Value::Str("invalid".into())), null: None }).reverse(target, PropertyIndex(2639), 3, 0) else { return };
+            component.set_count(match value { uno_props::Value::I32(v) => v, _ => return });
+        });
+    }
+
+    fn __target_6(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.amount.clone())
+    }
+
+    fn __refresh_6(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_6() else { return };
+        let link = &self.__binding_6;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: Some(helpers::resources::lookup(target, "Number", &uno_styling::ResourceScope::empty()).and_then(|resource| match resource { uno_props::Value::Object(obj) => uno_binding::ValueConverterObject::converter(&obj), _ => None })), parameter: uno_props::Value::Str("points".into()), language: "fr", fallback: Some(uno_props::Value::Str("invalid".into())), null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::I32(component.get_count())));
+            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __target_7(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.deep.clone())
+    }
+
+    fn __refresh_7(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_7() else { return };
+        let link = &self.__binding_7;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("missing".into())), null: None }).forward(target, PropertyIndex(98), 'binding: { Some(link.read(&{ let obj = { let value = component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }, PropertyIndex(2639))) });
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        });
+    }
+
+    fn __target_8(&self) -> Option<Strong<DependencyObject>> {
+        let component = self;
+        Some(component.nullable.clone())
+    }
+
+    fn __refresh_8(&self) {
+        let component = self;
+        let Some(page) = self.page.upgrade() else { return };
+        let _ = &page;
+        let Some(ref target) = self.__target_8() else { return };
+        let link = &self.__binding_8;
+        link.refresh(|| {
+            let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("empty".into())) }).forward(target, PropertyIndex(10), Some(component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object)));
+            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+        });
+    }
+
+    pub fn update_source(&self, target: &Strong<DependencyObject>, property: PropertyIndex) -> bool {
+        if property == PropertyIndex(2639) && self.__target_1().is_some_and(|obj| obj.ptr_eq(target)) {
+            self.__write_1();
+            return true;
+        }
+        if property == PropertyIndex(2639) && self.__target_2().is_some_and(|obj| obj.ptr_eq(target)) {
+            self.__write_2();
+            return true;
+        }
+        if property == PropertyIndex(2639) && self.__target_3().is_some_and(|obj| obj.ptr_eq(target)) {
+            self.__write_3();
+            return true;
+        }
+        if property == PropertyIndex(2639) && self.__target_4().is_some_and(|obj| obj.ptr_eq(target)) {
+            self.__write_4();
+            return true;
+        }
+        if property == PropertyIndex(2639) && self.__target_6().is_some_and(|obj| obj.ptr_eq(target)) {
+            self.__write_6();
+            return true;
+        }
+        false
     }
 
     fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn changed_0(ctx: *mut std::ffi::c_void) {
-            if let Some(component) = helpers::events::owner::<OneWayPage>(ctx as usize) {
-                component.__refresh_0();
-            }
-        }
-        let ctx = this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-        this.subscribe("title", changed_0, ctx);
+        this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_0(), None);
+        this.__binding_0.observe(this.as_ref(), "title");
         this.__refresh_0();
+
+        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_1()));
+        this.__binding_1.observe(this.as_ref(), "title");
+        if let Some(target) = this.__target_1() { this.__binding_1.watch_target(&target, PropertyIndex(2639), false); }
+        this.__refresh_1();
+
+        this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_2(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_2()));
+        this.__binding_2.observe(this.as_ref(), "title");
+        this.__refresh_2();
+
+        this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_3()));
+        this.__binding_3.observe(this.as_ref(), "title");
+        if let Some(target) = this.__target_3() { this.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
+        this.__refresh_3();
+
+        this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_4()));
+        this.__binding_4.observe(this.as_ref(), "title");
+        if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
+        this.__refresh_4();
+
+        this.__binding_5.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_5(), None);
+        this.__refresh_5();
+
+        this.__binding_6.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_6(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_6()));
+        this.__binding_6.observe(this.as_ref(), "count");
+        if let Some(target) = this.__target_6() { this.__binding_6.watch_target(&target, PropertyIndex(2639), false); }
+        this.__refresh_6();
+
+        this.__binding_7.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_7(), None);
+        this.__binding_7.observe(this.as_ref(), "current");
+        this.__refresh_7();
+
+        this.__binding_8.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_8(), None);
+        this.__binding_8.observe(this.as_ref(), "current");
+        this.__refresh_8();
     }
 }
 
 impl uno_binding::BindableObject for OneWayPage {
     fn get(&self, name: &str) -> Result<Option<uno_props::Value>, uno_binding::SourceError> {
         Ok(match name {
+            "count" | "Count" => Some(uno_props::Value::I32(self.get_count())),
+            "current" | "Current" => Some(self.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object)),
             "title" | "Title" => Some(uno_props::Value::Str(self.get_title().into())),
             _ => None,
         })
@@ -89,7 +414,9 @@ impl uno_binding::BindableObject for OneWayPage {
 
     fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {
         match name {
-            "title" | "Title" => { let uno_props::Value::Str(v) = value else { return Err(uno_binding::SourceError::InvalidValue) }; self.set_title(v.to_string()); },
+            "count" | "Count" => { self.set_count(match value { uno_props::Value::I32(v) => v, _ => return Err(uno_binding::SourceError::InvalidValue) }); },
+            "current" | "Current" => { self.set_current(match value { uno_props::Value::Object(v) => Some(v), uno_props::Value::Null => None, _ => return Err(uno_binding::SourceError::InvalidValue) }); },
+            "title" | "Title" => { self.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return Err(uno_binding::SourceError::InvalidValue) }); },
             _ => return Err(uno_binding::SourceError::Unsupported),
         }
         Ok(())
@@ -109,9 +436,25 @@ fn init(page: &Strong<DependencyObject>) {
         page: page.downgrade(),
         observed: helpers::activate(TypeIndex(13)),
         runtime: helpers::activate(TypeIndex(13)),
+        editor: helpers::activate(TypeIndex(451)),
+        delayed: helpers::activate(TypeIndex(451)),
+        on_focus: helpers::activate(TypeIndex(451)),
+        custom: helpers::activate(TypeIndex(451)),
+        copy: helpers::activate(TypeIndex(13)),
+        amount: helpers::activate(TypeIndex(451)),
+        deep: helpers::activate(TypeIndex(13)),
+        nullable: helpers::activate(TypeIndex(3)),
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
         __binding_0: helpers::Link::default(),
+        __binding_1: helpers::Link::default(),
+        __binding_2: helpers::Link::default(),
+        __binding_3: helpers::Link::default(),
+        __binding_4: helpers::Link::default(),
+        __binding_5: helpers::Link::default(),
+        __binding_6: helpers::Link::default(),
+        __binding_7: helpers::Link::default(),
+        __binding_8: helpers::Link::default(),
     };
     component.initialize_component();
     let component = std::rc::Rc::new(component);

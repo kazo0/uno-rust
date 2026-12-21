@@ -203,10 +203,13 @@ pub fn modules(
     }
     if files
         .values()
-        .any(|code| code.contains("helpers::events::"))
+        .any(|code| code.contains("helpers::events::") || code.contains("helpers::Link"))
     {
         helpers.push_str(events::HELPERS);
         index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
+    }
+    if files.values().any(|code| code.contains("helpers::Transfer")) {
+        helpers.push_str(crate::bind::TRANSFER);
     }
     if files.values().any(|code| code.contains("helpers::Changes")) {
         helpers.push_str(crate::bind::bindable::HELPERS);

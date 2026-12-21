@@ -430,13 +430,12 @@ impl<'a> Graph<'a> {
                                     ));
                                     self.init.push_str(&format!("        {slot}: None,\n"));
                                     self.line(format!("self.{slot} = Some({var}.downgrade())"));
-                                    format!(
-                                        "component.{slot}.as_ref().and_then(Weak::upgrade).expect(\"compiled target\")"
-                                    )
+                                    format!("component.{slot}.as_ref().and_then(Weak::upgrade)")
                                 };
                                 self.bindings.push(crate::bind::Assignment {
                                     text: text.clone(),
                                     pos: *pos,
+                                    weak: var != "page" && explicit.is_none(),
                                     target,
                                     prop,
                                 });

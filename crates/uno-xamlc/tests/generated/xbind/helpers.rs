@@ -238,6 +238,49 @@ pub mod events {
     }
 }
 
+pub struct Transfer {
+    // None is no converter, Some(None) is a missing or invalid resource.
+    pub converter: Option<Option<std::rc::Rc<dyn uno_binding::ValueConverter>>>,
+    pub parameter: Value,
+    pub language: &'static str,
+    pub fallback: Option<Value>,
+    pub null: Option<Value>,
+}
+
+impl Transfer {
+    fn convert(&self, value: Value, ty: u32, back: bool) -> Option<Value> {
+        let Some(resource) = &self.converter else { return Some(value) };
+        let converter = resource.as_ref()?;
+        if back {
+            converter.convert_back(&value, TypeIndex(ty), &self.parameter, self.language)
+        } else {
+            converter.convert(&value, TypeIndex(ty), &self.parameter, self.language)
+        }.ok().flatten()
+    }
+
+    pub fn forward(&self, target: &DependencyObject, property: PropertyIndex, raw: Option<Value>) -> Value {
+        let info = uno_meta::metadata_api::property_info(property).expect("binding property");
+        let ty = info.value_type();
+        raw.and_then(|v| self.convert(v, ty, false))
+            .and_then(|v| if v == Value::Null {
+                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(v, ty, false))
+            } else { Some(v) })
+            .and_then(|v| uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty).ok())
+            .or_else(|| self.fallback.clone())
+            .unwrap_or_else(|| target.default_value_for(property))
+    }
+
+    pub fn reverse(&self, target: &DependencyObject, property: PropertyIndex, kind: i32, ty: u32) -> Option<Value> {
+        let mut value = target.get_value(property);
+        if let Some(null) = &self.null
+            && self.forward(target, property, Some(null.clone())) == value {
+            value = Value::Null;
+        }
+        let converted = self.convert(value, ty, true)?;
+        uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty).ok()
+    }
+}
+
 #[derive(Default)]
 pub struct Changes {
     next: std::cell::Cell<u64>,
@@ -278,21 +321,127 @@ impl Changes {
     }
 }
 
+use std::{any::Any, cell::{Cell, OnceCell, RefCell}, ffi::c_void, rc::{Rc, Weak}};
+
+struct Dispatch {
+    owner: Weak<dyn Any>,
+    refresh: fn(&dyn Any),
+    write: Option<fn(&dyn Any)>,
+}
+
+impl Dispatch {
+    fn run(ctx: *mut c_void, reverse: bool) {
+        let Some(link) = events::owner::<Self>(ctx as usize) else { return };
+        let Some(component) = link.owner.upgrade() else { return };
+        if reverse {
+            if let Some(write) = link.write { write(component.as_ref()); }
+        } else {
+            (link.refresh)(component.as_ref());
+        }
+    }
+}
+
+extern "C" fn changed(ctx: *mut c_void) {
+    Dispatch::run(ctx, false);
+}
+
+extern "C" fn source_changed(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    changed(ctx);
+}
+
+extern "C" fn target_changed(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    Dispatch::run(ctx, true);
+}
+
+extern "C" fn lost_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+    Dispatch::run(ctx, true);
+}
+
+struct Watch(uno_base::Weak<DependencyObject>, PropertyIndex, u64);
+
+impl Watch {
+    fn new(source: &Strong<DependencyObject>, prop: PropertyIndex, callback: uno_props::PropertyChangedCallbackFn, ctx: *mut c_void) -> Self {
+        Self(source.downgrade(), prop, source.register_property_changed_callback(prop, callback, ctx))
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(source) = self.0.upgrade() {
+            source.unregister_property_changed_callback(self.1, self.2);
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Link {
-    ctx: std::cell::Cell<*mut std::ffi::c_void>,
+    ctx: Cell<*mut c_void>,
+    dispatch: OnceCell<Rc<Dispatch>>,
+    sources: RefCell<Vec<Watch>>,
+    target: OnceCell<Watch>,
+    focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
+    refreshing: Cell<bool>,
+    writing: Cell<bool>,
 }
 
 impl Link {
-    pub fn connect(&self, owner: std::rc::Weak<dyn std::any::Any>) -> *mut std::ffi::c_void {
-        let ctx = events::insert(owner);
-        self.ctx.set(ctx);
-        ctx
+    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any)>) {
+        let dispatch = self.dispatch.get_or_init(|| Rc::new(Dispatch { owner, refresh, write }));
+        self.ctx.set(events::insert(Rc::downgrade(dispatch) as Weak<dyn Any>));
     }
+
+    pub fn observe(&self, owner: &dyn uno_binding::BindableObject, field: &str) {
+        // The component owns both the list and the link. They expire together.
+        owner.subscribe(field, changed, self.ctx.get());
+    }
+
+    pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
+        let mut sources = self.sources.borrow_mut();
+        if !sources.iter().any(|w| w.1 == prop && w.0.upgrade().is_some_and(|s| s.ptr_eq(source))) {
+            sources.push(Watch::new(source, prop, source_changed, self.ctx.get()));
+        }
+        drop(sources);
+        source.get_value(prop)
+    }
+
+    pub fn watch_target(&self, target: &Strong<DependencyObject>, prop: PropertyIndex, focus: bool) {
+        if focus {
+            self.focus.get_or_init(|| {
+                let event = uno_props::EventIndex(uno_meta::tables::EVENT_UIELEMENT_LOSTFOCUS);
+                let token = uno_element::UIElement::add_handler(target, event, lost_focus, self.ctx.get(), None, false);
+                (target.downgrade(), token)
+            });
+        } else {
+            self.target.get_or_init(|| Watch::new(target, prop, target_changed, self.ctx.get()));
+        }
+    }
+
+    pub fn refresh(&self, apply: impl FnOnce()) {
+        if self.refreshing.replace(true) { return; }
+        let _reset = Reset(&self.refreshing);
+        self.sources.borrow_mut().clear();
+        apply();
+    }
+
+    pub fn write(&self, apply: impl FnOnce()) {
+        if self.refreshing.get() || self.writing.replace(true) { return; }
+        let _reset = Reset(&self.writing);
+        apply();
+    }
+}
+
+struct Reset<'a>(&'a Cell<bool>);
+
+impl Drop for Reset<'_> {
+    fn drop(&mut self) { self.0.set(false); }
 }
 
 impl Drop for Link {
     fn drop(&mut self) {
+        if let Some((weak, token)) = self.focus.take()
+            && let Some(target) = weak.upgrade() {
+            uno_element::UIElement::remove_handler(&target, token);
+        }
         events::release(self.ctx.get());
     }
 }

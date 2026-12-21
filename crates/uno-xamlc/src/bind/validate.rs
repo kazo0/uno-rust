@@ -28,6 +28,8 @@ pub(super) struct Scope<'a> {
     pub graph: &'a Graph<'a>,
     pub schema: &'a SchemaContext,
     pub root: TypeIndex,
+    pub tracking: bool,
+    pub observes_dp: bool,
     pub roots: std::collections::BTreeSet<String>,
 }
 
@@ -125,35 +127,24 @@ impl Expr {
 
 // Failed downcasts, null intermediates and missing indexes leave the target at
 // its default. Evaluation never borrows the code-behind across an app call.
-const MISS: &str = "break 'binding";
+const MISS: &str = "break 'binding None";
+
+pub(super) struct Resolved {
+    pub value: String,
+    pub write: Option<String>,
+    pub kind: i32,
+    pub ty: u32,
+}
 
 impl Scope<'_> {
-    pub fn resolve(&mut self, binding: &Binding, target: PropertyIndex) -> Result<String> {
+    pub fn resolve(&mut self, binding: &Binding, target: PropertyIndex) -> Result<Resolved> {
         let offset = binding.path.last().map_or(0, |s| s.offset);
         let error = |kind| BindPathError { kind, offset };
         let expr = self.path(&binding.path)?;
-        if let Some(back) = &binding.bind_back {
-            let invalid = || BindPathError {
-                kind: "invalid BindBack method",
-                offset: back[0].offset,
-            };
-            let [
-                Step {
-                    kind: Kind::Member(name),
-                    ..
-                },
-            ] = back.as_slice()
-            else {
-                return Err(invalid());
-            };
-            let name = ident::snake(name).ok_or_else(invalid)?;
-            let method = self.code.methods.get(&name).ok_or_else(invalid)?;
-            if !matches!(method.parameters.as_slice(),[r,v] if r=="&self" && native(v).is_some())
-                || method.result != "()"
-            {
-                return Err(invalid());
-            }
-        }
+        let leaf = match &expr.ty {
+            Ty::Native(ty) => Some(ty.clone()),
+            _ => None,
+        };
         let (value, kind, ty) = expr
             .boxed()
             .ok_or_else(|| error("unsupported binding result"))?;
@@ -174,7 +165,117 @@ impl Scope<'_> {
         if !compatible && !binding.options.contains_key("Converter") {
             return Err(error("target type mismatch"));
         }
-        Ok(value)
+        if binding.options.contains_key("Converter")
+            && matches!(binding.path.last().map(|s| &s.kind), Some(Kind::Call(..)))
+        {
+            return Err(error("converter on function binding"));
+        }
+        let write = if let Some(back) = &binding.bind_back {
+            let invalid = || BindPathError {
+                kind: "invalid BindBack method",
+                offset: back.first().map_or(offset, |s| s.offset),
+            };
+            let [
+                Step {
+                    kind: Kind::Member(name),
+                    ..
+                },
+            ] = back.as_slice()
+            else {
+                return Err(invalid());
+            };
+            let name = ident::snake(name).ok_or_else(invalid)?;
+            let param = if let Some(method) = self.code.methods.get(&name) {
+                let [receiver, param] = method.parameters.as_slice() else {
+                    return Err(invalid());
+                };
+                if receiver != "&self" || method.result != "()" {
+                    return Err(invalid());
+                }
+                param
+            } else {
+                let field = name.strip_prefix("set_").ok_or_else(invalid)?;
+                &self
+                    .code
+                    .structs
+                    .get(&format!("{}Code", self.class))
+                    .and_then(|fields| fields.get(field))
+                    .ok_or_else(invalid)?
+                    .ty
+            };
+            if binding.mode != super::Mode::TwoWay || native(param).map(|v| v.0) != Some(kind) {
+                return Err(invalid());
+            }
+            Some(super::bindable::write_value(
+                param,
+                &name,
+                "component",
+                "return",
+            ))
+        } else if binding.mode == super::Mode::TwoWay {
+            self.tracking = false;
+            Some(self.write_path(&binding.path, leaf.as_deref(), offset)?)
+        } else {
+            None
+        };
+        Ok(Resolved {
+            value,
+            write,
+            kind,
+            ty,
+        })
+    }
+
+    fn write_path(&mut self, steps: &[Step], leaf: Option<&str>, offset: usize) -> Result<String> {
+        let invalid = || BindPathError {
+            kind: "expected a writable source or BindBack",
+            offset,
+        };
+        let (last, prefix) = steps.split_last().ok_or_else(invalid)?;
+        if let Some(ty) = leaf {
+            let mut path = steps
+                .iter()
+                .map(|s| match &s.kind {
+                    Kind::Member(n) => ident::snake(n).ok_or_else(invalid),
+                    _ => Err(invalid()),
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let field = path.remove(0);
+            if !self.roots.contains(&field) {
+                return Err(invalid());
+            }
+            let setter = format!("set_{field}");
+            if path.is_empty() {
+                return Ok(super::bindable::write_value(
+                    ty,
+                    &setter,
+                    "component",
+                    "return",
+                ));
+            }
+            let unbox = super::bindable::unbox(ty, "return");
+            let tail = path.join(".");
+            return Ok(format!(
+                "let v = {unbox}; let mut root = component.get_{field}(); root.{tail} = v; component.{setter}(root);"
+            ));
+        }
+        let (object, ty) = self.path(prefix)?.into_object().ok_or_else(invalid)?;
+        let p = match &last.kind {
+            Kind::Member(n) if !prefix.is_empty() => meta::property_by_name(ty, n),
+            Kind::Attached(owner, n) => {
+                meta::property_by_name(self.schema.resolve_type_name(owner).ok_or_else(invalid)?, n)
+            }
+            _ => None,
+        }
+        .ok_or_else(invalid)?;
+        if property_info(p).ok_or_else(invalid)?.flags() & PROP_FLAG_READ_ONLY != 0 {
+            return Err(invalid());
+        }
+        let prop = property(p).ok_or_else(invalid)?;
+        let object = super::optional(&object);
+        Ok(format!(
+            "if let Some(source) = {object} {{ let _ = source.set_value({prop}, value); }}"
+        ))
     }
 
     fn path(&mut self, steps: &[Step]) -> Result<Expr> {
@@ -233,7 +334,7 @@ impl Scope<'_> {
         Ok(expr)
     }
 
-    fn metadata(&self, expr: Expr, kind: &Kind, offset: usize) -> Result<Expr> {
+    fn metadata(&mut self, expr: Expr, kind: &Kind, offset: usize) -> Result<Expr> {
         let error = |kind| BindPathError { kind, offset };
         let unknown = || error("unknown member");
         let (object, ty) = expr
@@ -281,7 +382,12 @@ impl Scope<'_> {
                 }
                 let prop = property(p).ok_or_else(unknown)?;
                 Expr {
-                    text: format!("{object}.get_value({prop})"),
+                    text: if self.tracking {
+                        self.observes_dp = true;
+                        format!("link.read(&{object}, {prop})")
+                    } else {
+                        format!("{object}.get_value({prop})")
+                    },
                     ty: Ty::Boxed(info.value_kind(), info.value_type()),
                 }
             }
@@ -327,7 +433,7 @@ impl Scope<'_> {
         if receiver != "&self" || params.len() != args.len() {
             return Err(BindPathError {
                 kind: "wrong method signature",
-                offset,
+                offset: args.get(params.len()).map_or(offset, |arg| arg.offset),
             });
         }
         let mut values = Vec::new();

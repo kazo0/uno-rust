@@ -273,6 +273,12 @@ use uno_props::DependencyObject;
 
 fn live_page() -> (Strong<DependencyObject>, Rc<OneWayPage>) {
     generated::register_all();
+    let converter = uno_binding::ValueConverterObject::wrap(Rc::new(Number));
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Number".into(),
+        Value::Object(converter),
+    );
     let page = uno_element::activate_type(generated::one_way_page::register()).unwrap();
     let component = Page::component(&page)
         .unwrap()
@@ -359,4 +365,153 @@ fn unsubscribe_during_notification_skips_released_context() {
     component.unsubscribe("Title", one);
     events::release(ctx);
     assert_eq!(component.get_title(), "safe");
+}
+
+use uno_element::text_editing::TextBox;
+use uno_meta::tables::{EVENT_UIELEMENT_LOSTFOCUS, PROP_TEXTBOX_TEXT};
+
+struct Number;
+impl uno_binding::ValueConverter for Number {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        parameter: &Value,
+        language: &str,
+    ) -> Result<Option<Value>, String> {
+        let (Value::I32(n), Value::Str(unit), "fr") = (value, parameter, language) else {
+            return Err("wrong arguments".into());
+        };
+        Ok((*n >= 0).then(|| Value::Str(format!("{n} {unit}").into())))
+    }
+    fn convert_back(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        parameter: &Value,
+        language: &str,
+    ) -> Result<Option<Value>, String> {
+        let (Value::Str(s), Value::Str(unit), "fr") = (value, parameter, language) else {
+            return Err("wrong arguments".into());
+        };
+        Ok(s.strip_suffix(&format!(" {unit}"))
+            .and_then(|n| n.parse().ok())
+            .map(Value::I32))
+    }
+}
+
+#[test]
+fn two_way_routes_only_the_selected_trigger() {
+    let (_page, c) = live_page();
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "typed");
+    assert_eq!(text(&c.observed), "typed");
+    assert_eq!(text(&c.copy), "typed");
+    TextBox::set_text(&c.delayed, "explicit").unwrap();
+    assert_eq!(c.get_title(), "typed");
+    assert!(c.update_source(&c.delayed, PropertyIndex(PROP_TEXTBOX_TEXT)));
+    assert_eq!(c.get_title(), "explicit");
+    TextBox::set_text(&c.on_focus, "focus").unwrap();
+    assert_eq!(c.get_title(), "explicit");
+    uno_props::events::raise_direct_event(
+        &c.on_focus,
+        uno_props::EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
+        &mut uno_props::RoutedEventArgs::new(),
+    );
+    assert_eq!(c.get_title(), "focus");
+}
+
+#[test]
+fn bind_back_calls_method_without_echo() {
+    let (_page, c) = live_page();
+    c.set_title("start".into());
+    assert_eq!(TextBox::text(&c.custom), "[start]");
+    TextBox::set_text(&c.custom, "edited").unwrap();
+    assert_eq!(c.get_title(), "EDITED");
+    assert_eq!(text(&c.observed), "EDITED");
+    assert_eq!(TextBox::text(&c.custom), "[EDITED]");
+}
+
+#[test]
+fn converter_in_both_directions_and_unset_fallback() {
+    let (_page, c) = live_page();
+    c.set_count(4);
+    assert_eq!(TextBox::text(&c.amount), "4 points");
+    TextBox::set_text(&c.amount, "6 points").unwrap();
+    assert_eq!(c.get_count(), 6);
+    TextBox::set_text(&c.amount, "bad").unwrap();
+    assert_eq!(c.get_count(), 6);
+    c.set_count(-1);
+    assert_eq!(TextBox::text(&c.amount), "invalid");
+    assert_eq!(c.get_count(), -1);
+}
+
+#[test]
+fn intermediate_replacement_detaches_old_step_and_distinguishes_null() {
+    let (page, c) = live_page();
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let first = TextBox::create();
+    let next = TextBox::create();
+    let before = first.property_changed_callback_count(property);
+    assert_eq!(text(&c.deep), "missing");
+    assert_eq!(
+        uno_element::ContentControl::content(&c.nullable),
+        Value::Str("empty".into())
+    );
+    c.set_current(Some(first.clone()));
+    TextBox::set_text(&first, "one").unwrap();
+    assert_eq!(text(&c.deep), "one");
+    assert_eq!(first.property_changed_callback_count(property), before + 1);
+    c.set_current(None);
+    assert_eq!(text(&c.deep), "missing");
+    assert_eq!(first.property_changed_callback_count(property), before);
+    c.set_current(Some(next.clone()));
+    TextBox::set_text(&next, "two").unwrap();
+    TextBox::set_text(&first, "stale").unwrap();
+    assert_eq!(text(&c.deep), "two");
+    let editor = c.editor.clone();
+    let count = editor.property_changed_callback_count(property);
+    let weak = Rc::downgrade(&c);
+    drop(c);
+    drop(page);
+    assert!(weak.upgrade().is_none());
+    assert_eq!(next.property_changed_callback_count(property), before);
+    assert_eq!(editor.property_changed_callback_count(property), count - 2);
+    TextBox::set_text(&editor, "after detach").unwrap();
+    assert_eq!(generated::helpers::events::live_slots(), 0);
+}
+
+#[test]
+fn invalid_tracking_options_name_the_offending_argument() {
+    for (expr, bad) in [
+        (
+            "Title, UpdateSourceTrigger=LostFocus",
+            "UpdateSourceTrigger",
+        ),
+        (
+            "Title, Mode=TwoWay, UpdateSourceTrigger=Unknown",
+            "UpdateSourceTrigger",
+        ),
+        ("Title, ConverterLanguage=en", "ConverterLanguage"),
+        ("Title, ConverterParameter=123", "ConverterParameter"),
+        ("Title, Converter=Wrong", "Converter"),
+        (
+            "Title, FallbackValue={StaticResource Invalid}",
+            "FallbackValue",
+        ),
+        ("Title, Mode=TwoWay, BindBack=SetCount", "SetCount"),
+        ("Format(Title, 'x', 2.5), Mode=TwoWay", "Format"),
+        ("Format(Title, 'x', 2.5, 77)", "77"),
+    ] {
+        diagnostic(expr, bad);
+    }
+    compile(
+        &job(),
+        &[(
+            "BindPage.xaml".into(),
+            input("Format(Title, 'x', 2.5), Mode=TwoWay, BindBack=SetTitle"),
+        )]
+        .into(),
+    )
+    .unwrap();
 }
