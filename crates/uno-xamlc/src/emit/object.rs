@@ -104,7 +104,7 @@ pub struct Graph<'a> {
     pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind)>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
-    pub(super) connect: String,
+    pub(crate) connect: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
     // A plain inline UserControl is a runtime namescope boundary even though

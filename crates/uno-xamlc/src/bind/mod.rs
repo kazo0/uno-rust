@@ -190,11 +190,12 @@ pub(crate) fn emit(
     schema: &SchemaContext,
     code: &CodeBehind,
     class: &str,
-    graph: &crate::emit::object::Graph<'_>,
+    graph: &mut crate::emit::object::Graph<'_>,
+    methods: &mut String,
     root: uno_meta::metadata_api::TypeIndex,
 ) -> Result<String, CompileError> {
     let mut output = String::new();
-    for item in &graph.bindings {
+    for (id, item) in std::mem::take(&mut graph.bindings).into_iter().enumerate() {
         let error = |e: BindPathError| {
             schema.error(
                 position(source, item.pos, &item.text, e.offset),
@@ -202,7 +203,8 @@ pub(crate) fn emit(
             )
         };
         let binding = parse_binding(&item.text).map_err(&error)?;
-        let scope = validate::Scope {
+        let mut scope = validate::Scope {
+            roots: Default::default(),
             code,
             class,
             graph,
@@ -210,7 +212,7 @@ pub(crate) fn emit(
             root,
         };
         let mut value = scope.resolve(&binding, item.prop).map_err(error)?;
-        if binding.mode != Mode::OneTime
+        if binding.mode == Mode::TwoWay
             || binding.bind_back.is_some()
             || binding.options.keys().any(|k| {
                 !matches!(
@@ -260,10 +262,53 @@ pub(crate) fn emit(
             );
         }
         let set = format!("{target}.set_value({prop}, {value}).expect(\"compiled x:Bind\");");
+        let output = if binding.mode == Mode::OneWay {
+            if scope.roots.is_empty() {
+                return Err(schema.error(item.pos, "expected an observable source"));
+            }
+            let roots = scope.roots;
+            let link = format!("__binding_{id}");
+            graph
+                .fields
+                .push_str(&format!("    {link}: helpers::Link,\n"));
+            graph
+                .init
+                .push_str(&format!("        {link}: helpers::Link::default(),\n"));
+            graph.connect.push_str(&format!(r#"
+        extern "C" fn changed_{id}(ctx: *mut std::ffi::c_void) {{
+            if let Some(component) = helpers::events::owner::<{class}>(ctx as usize) {{
+                component.__refresh_{id}();
+            }}
+        }}
+        let ctx = this.{link}.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+"#));
+            for field in roots {
+                graph.connect.push_str(&format!(
+                    "        this.subscribe({field:?}, changed_{id}, ctx);\n"
+                ));
+            }
+            graph
+                .connect
+                .push_str(&format!("        this.__refresh_{id}();\n"));
+            methods.push_str(&format!(
+                r#"
+    fn __refresh_{id}(&self) {{
+        let component = self;
+        let Some(page) = self.page.upgrade() else {{ return }};
+        let _ = &page;
+"#
+            ));
+            &mut *methods
+        } else {
+            &mut output
+        };
         if value.contains("break 'binding") {
             output.push_str(&format!("    'binding: {{\n        {set}\n    }}\n"));
         } else {
             output.push_str(&format!("    {set}\n"));
+        }
+        if binding.mode == Mode::OneWay {
+            output.push_str("    }\n");
         }
     }
     Ok(output)

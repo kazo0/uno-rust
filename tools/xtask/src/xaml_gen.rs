@@ -57,7 +57,7 @@ fn jobs(root: &Path) -> [Job; 8] {
             types_file: None,
         },
         Job {
-            xaml_dir: tests.join("fixtures/xbind/BindPage.xaml"),
+            xaml_dir: tests.join("fixtures/xbind"),
             out_dir: tests.join("generated/xbind"),
             profile: PlatformProfile::SkiaDesktop,
             code_behind_dir: Some(tests.join("fixtures/xbind")),

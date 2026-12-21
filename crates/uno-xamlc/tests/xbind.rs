@@ -1,4 +1,4 @@
-//! Generated OneTime bindings and compiler diagnostics.
+//! Generated compiled bindings and compiler diagnostics.
 #[path = "fixtures/xbind/BindPage.xaml.rs"]
 mod code;
 pub use code::{BindPageCode, Model};
@@ -93,7 +93,7 @@ fn tracer_xbind_onetime_and_bad_path() {
     assert!(matches!(TextBlock::text(&component.headline), Value::Str(s) if &*s == "Welcome"));
     Page::set_frame(&page, None).unwrap();
 
-    let bad = include_str!("fixtures/xbind/bad/BadPath.xaml");
+    let bad = include_str!("fixtures/xbind/bad/BadPath.xaml.in");
     let message = compile(&job(), &[("bad/BadPath.xaml".into(), bad.into())].into())
         .unwrap_err()
         .to_string();
@@ -259,4 +259,104 @@ fn tracking_modes_validate_bind_back_before_emission() {
             "{message}"
         );
     }
+}
+
+#[path = "fixtures/xbind/OneWayPage.xaml.rs"]
+mod live;
+use generated::one_way_page::OneWayPage;
+pub use live::OneWayPageCode;
+use std::rc::Rc;
+use uno_base::Strong;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT;
+use uno_props::DependencyObject;
+
+fn live_page() -> (Strong<DependencyObject>, Rc<OneWayPage>) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::one_way_page::register()).unwrap();
+    let component = Page::component(&page)
+        .unwrap()
+        .downcast::<OneWayPage>()
+        .unwrap();
+    (page, component)
+}
+
+fn text(element: &DependencyObject) -> String {
+    let Value::Str(text) = TextBlock::text(element) else {
+        panic!("expected text")
+    };
+    text.to_string()
+}
+
+#[test]
+fn tracer_oneway_and_binding_share_notifications() {
+    use generated::helpers::events;
+    use uno_binding::{BindableObject, ExternalObjectReference};
+    extern "C" fn changed(ctx: *mut std::ffi::c_void) {
+        if let Some(owner) = events::owner::<OneWayPage>(ctx as usize)
+            && owner.get_title() == "B"
+        {
+            owner.set_title("C".into());
+        }
+    }
+    let (page, component) = live_page();
+    let dc = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    page.set_value(
+        dc,
+        Value::Object(ExternalObjectReference::wrap(component.clone())),
+    )
+    .unwrap();
+    component.set_title("B".into());
+    assert_eq!(text(&component.observed), "B");
+    assert_eq!(text(&component.runtime), "B");
+    component.code.borrow_mut().title = "silent".into();
+    assert_eq!(text(&component.observed), "B");
+    assert_eq!(text(&component.runtime), "B");
+    component.notify_title_changed();
+    assert_eq!(text(&component.runtime), "silent");
+    let ctx = events::insert(Rc::downgrade(&component) as std::rc::Weak<dyn std::any::Any>);
+    let token = component.subscribe("Title", changed, ctx);
+    assert_ne!(token, 0);
+    component.set("title", Value::Str("B".into())).unwrap();
+    assert_eq!(text(&component.observed), "C");
+    assert_eq!(text(&component.runtime), "C");
+    assert_eq!(
+        component.get("Title").unwrap(),
+        Some(Value::Str("C".into()))
+    );
+    component.unsubscribe("title", token);
+    events::release(ctx);
+    component.set_title("B".into());
+    assert_eq!(component.get_title(), "B");
+    let weak = Rc::downgrade(&component);
+    page.clear_value(dc).unwrap();
+    drop(component);
+    drop(page);
+    assert!(weak.upgrade().is_none());
+    assert_eq!(events::live_slots(), 0);
+}
+
+#[test]
+fn unsubscribe_during_notification_skips_released_context() {
+    use generated::helpers::events;
+    use std::cell::Cell;
+    thread_local! {static TOKEN: Cell<u64> = const {Cell::new(0)};}
+    extern "C" fn first(ctx: *mut std::ffi::c_void) {
+        if let Some(owner) = events::owner::<OneWayPage>(ctx as usize) {
+            owner.unsubscribe("title", TOKEN.get());
+        }
+    }
+    extern "C" fn second(ctx: *mut std::ffi::c_void) {
+        if let Some(owner) = events::owner::<OneWayPage>(ctx as usize) {
+            owner.code.borrow_mut().title = "stale callback".into();
+        }
+    }
+    let (_page, component) = live_page();
+    let ctx = events::insert(Rc::downgrade(&component) as std::rc::Weak<dyn std::any::Any>);
+    let one = component.subscribe("Title", first, ctx);
+    TOKEN.set(component.subscribe("Title", second, ctx));
+    component.set_title("safe".into());
+    component.unsubscribe("Title", one);
+    events::release(ctx);
+    assert_eq!(component.get_title(), "safe");
 }

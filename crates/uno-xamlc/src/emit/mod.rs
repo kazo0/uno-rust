@@ -208,6 +208,12 @@ pub fn modules(
         helpers.push_str(events::HELPERS);
         index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
     }
+    if files.values().any(|code| code.contains("helpers::Changes")) {
+        helpers.push_str(crate::bind::bindable::HELPERS);
+    }
+    if files.values().any(|code| code.contains("helpers::Link")) {
+        helpers.push_str(crate::bind::bindable::TRACKING);
+    }
     if needs_uid {
         helpers.push_str(include_str!("uid.rs.in"));
     }

@@ -5,5 +5,12 @@
     "file": "BindPage.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.OneWayPage",
+    "conditional": [],
+    "file": "OneWayPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
   }
 ]

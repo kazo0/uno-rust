@@ -23,7 +23,8 @@ pub struct BindPage {
     pub from_call: Strong<DependencyObject>,
     pub lookup: Strong<DependencyObject>,
     pub literal: Strong<DependencyObject>,
-    code: std::cell::RefCell<crate::BindPageCode>,
+    pub(crate) code: std::cell::RefCell<crate::BindPageCode>,
+    __changes: helpers::Changes,
 }
 
 impl BindPage {
@@ -92,7 +93,12 @@ impl BindPage {
     }
 
     pub fn set_count(&self, value: i32) {
-        self.code.borrow_mut().count = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().count, value);
+        self.notify_count_changed();
+    }
+
+    pub fn notify_count_changed(&self) {
+        self.__changes.notify("count");
     }
 
     pub fn get_model(&self) -> crate::Model {
@@ -100,7 +106,12 @@ impl BindPage {
     }
 
     pub fn set_model(&self, value: crate::Model) {
-        self.code.borrow_mut().model = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().model, value);
+        self.notify_model_changed();
+    }
+
+    pub fn notify_model_changed(&self) {
+        self.__changes.notify("model");
     }
 
     pub fn get_title(&self) -> String {
@@ -108,13 +119,62 @@ impl BindPage {
     }
 
     pub fn set_title(&self, value: String) {
-        self.code.borrow_mut().title = value;
+        let _old = std::mem::replace(&mut self.code.borrow_mut().title, value);
+        self.notify_title_changed();
+    }
+
+    pub fn notify_title_changed(&self) {
+        self.__changes.notify("title");
     }
 
     fn __copy_model(_source: &crate::Model) -> crate::Model {
         crate::Model {
             name: _source.name.clone(),
         }
+    }
+
+    fn __field(name: &str) -> Option<&'static str> {
+        match name {
+            "count" | "Count" => Some("count"),
+            "model" | "Model" => Some("model"),
+            "title" | "Title" => Some("title"),
+            _ => None,
+        }
+    }
+
+    pub fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {
+        Self::__field(name).map_or(0, |field| self.__changes.add(field, callback, ctx))
+    }
+
+    pub fn unsubscribe(&self, name: &str, token: u64) {
+        if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
+    }
+}
+
+impl uno_binding::BindableObject for BindPage {
+    fn get(&self, name: &str) -> Result<Option<uno_props::Value>, uno_binding::SourceError> {
+        Ok(match name {
+            "count" | "Count" => Some(uno_props::Value::I32(self.get_count())),
+            "title" | "Title" => Some(uno_props::Value::Str(self.get_title().into())),
+            _ => None,
+        })
+    }
+
+    fn set(&self, name: &str, value: uno_props::Value) -> Result<(), uno_binding::SourceError> {
+        match name {
+            "count" | "Count" => { let uno_props::Value::I32(v) = value else { return Err(uno_binding::SourceError::InvalidValue) }; self.set_count(v); },
+            "title" | "Title" => { let uno_props::Value::Str(v) = value else { return Err(uno_binding::SourceError::InvalidValue) }; self.set_title(v.to_string()); },
+            _ => return Err(uno_binding::SourceError::Unsupported),
+        }
+        Ok(())
+    }
+
+    fn subscribe(&self, name: &str, callback: uno_binding::PropertyChangeFn, ctx: *mut std::ffi::c_void) -> u64 {
+        self.subscribe(name, callback, ctx)
+    }
+
+    fn unsubscribe(&self, name: &str, token: u64) {
+        self.unsubscribe(name, token);
     }
 }
 
@@ -137,6 +197,7 @@ fn init(page: &Strong<DependencyObject>) {
         lookup: helpers::activate(TypeIndex(3)),
         literal: helpers::activate(TypeIndex(13)),
         code: std::cell::RefCell::default(),
+        __changes: helpers::Changes::default(),
     };
     component.initialize_component();
     component.headline.set_value(PropertyIndex(98), uno_props::Value::Str(component.get_title().into())).expect("compiled x:Bind");

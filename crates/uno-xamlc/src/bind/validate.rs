@@ -28,6 +28,7 @@ pub(super) struct Scope<'a> {
     pub graph: &'a Graph<'a>,
     pub schema: &'a SchemaContext,
     pub root: TypeIndex,
+    pub roots: std::collections::BTreeSet<String>,
 }
 
 // A native expression (including helper structs) remains typed up to a DP
@@ -43,7 +44,13 @@ enum Ty {
     Boxed(i32, u32),
 }
 
-fn native(ty: &str) -> Option<(i32, &'static str)> {
+pub(super) fn box_field(field: &str, ty: &str) -> Option<String> {
+    Expr::rust(format!("self.get_{field}()"), ty)
+        .boxed()
+        .map(|x| x.0)
+}
+
+pub(super) fn native(ty: &str) -> Option<(i32, &'static str)> {
     Some(match ty {
         "String" | "Rc<str>" | "&str" => (VALUE_KIND_STRING, "Str"),
         "bool" => (VALUE_KIND_BOOL, "Bool"),
@@ -121,7 +128,7 @@ impl Expr {
 const MISS: &str = "break 'binding";
 
 impl Scope<'_> {
-    pub fn resolve(&self, binding: &Binding, target: PropertyIndex) -> Result<String> {
+    pub fn resolve(&mut self, binding: &Binding, target: PropertyIndex) -> Result<String> {
         let offset = binding.path.last().map_or(0, |s| s.offset);
         let error = |kind| BindPathError { kind, offset };
         let expr = self.path(&binding.path)?;
@@ -170,7 +177,7 @@ impl Scope<'_> {
         Ok(value)
     }
 
-    fn path(&self, steps: &[Step]) -> Result<Expr> {
+    fn path(&mut self, steps: &[Step]) -> Result<Expr> {
         let mut expr = Expr::object("page.clone()".into(), self.root);
         for (index, step) in steps.iter().enumerate() {
             let error = |kind| BindPathError {
@@ -191,6 +198,7 @@ impl Scope<'_> {
                             .get(&format!("{}Code", self.class))
                             .and_then(|fields| fields.get(&field))
                         {
+                            self.roots.insert(field);
                             Expr::rust(format!("component.{getter}()"), &f.ty)
                         } else if self.code.methods.contains_key(&getter) {
                             self.call(&getter, &[], step.offset)?
@@ -306,7 +314,7 @@ impl Scope<'_> {
         })
     }
 
-    fn call(&self, name: &str, args: &[Argument], offset: usize) -> Result<Expr> {
+    fn call(&mut self, name: &str, args: &[Argument], offset: usize) -> Result<Expr> {
         let invalid = || BindPathError {
             kind: "unknown component method",
             offset,
@@ -332,7 +340,7 @@ impl Scope<'_> {
         ))
     }
 
-    fn argument(&self, arg: &Argument, param: &str) -> Result<String> {
+    fn argument(&mut self, arg: &Argument, param: &str) -> Result<String> {
         let mismatch = || BindPathError {
             kind: "argument type mismatch",
             offset: arg.offset,
