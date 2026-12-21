@@ -320,6 +320,104 @@ fn flyouts_dialogs_page() {
     check_page("FlyoutsDialogs", &["Flyout", "MenuFlyout", "ContentDialog"]);
 }
 
+mod dialog {
+    use super::*;
+    use uno_element::dialogs::content_dialog::ContentDialog;
+    use uno_element::{FocusManager, Popup, UIElement};
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_NAME, PROP_TEXTBLOCK_TEXT, TYPE_TEXTBLOCK};
+
+    const VK_TAB: u32 = 9;
+    const VK_ENTER: u32 = 13;
+    const VK_ESCAPE: u32 = 27;
+
+    fn launcher(host: &HeadlessHost) -> Option<Strong<DependencyObject>> {
+        let nav = host.content_root().xaml_root().content().expect("NavigationView");
+        elements_of(&nav).into_iter().find(|element| {
+            element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) == Value::Str("ShowDialogButton".into())
+        })
+    }
+
+    fn part(dialog: &DependencyObject, name: &str) -> Strong<DependencyObject> {
+        Control::get_template_child(dialog, name).unwrap_or_else(|| panic!("missing {name}"))
+    }
+
+    fn focused(host: &HeadlessHost, target: &Strong<DependencyObject>) -> bool {
+        FocusManager::get_focused_element(&host.content_root().xaml_root()).is_some_and(|f| f.ptr_eq(target))
+    }
+
+    fn key(host: &mut HeadlessHost, vk: u32) {
+        host.keyboard().press_key(host, vk).expect("key down and up");
+        host.pump_frames(20).expect("settle transitions");
+    }
+
+    fn tab_to_launcher(host: &mut HeadlessHost) -> Strong<DependencyObject> {
+        let button = launcher(host).expect("ShowDialogButton in the live catalog header");
+        for _ in 0..60 {
+            key(host, VK_TAB);
+            if focused(host, &button) {
+                return button;
+            }
+        }
+        panic!("Tab never reached ShowDialogButton");
+    }
+
+    fn rect(element: &Strong<DependencyObject>) -> (f64, f64, f64, f64) {
+        let m = UIElement::transform_to_visual(element, None);
+        let size = UIElement::render_size(element);
+        let (x, y) = (m.offset_x, m.offset_y);
+        let (w, h) = (size.width as f64 * m.m11, size.height as f64 * m.m22);
+        assert!(w > 0.0 && h > 0.0 && x >= 0.0 && y >= 0.0
+            && x + w <= shell::WINDOW.0 as f64 && y + h <= shell::WINDOW.1 as f64,
+            "{} outside window or empty at {x},{y} {w}x{h}", short_name(element));
+        (x, y, w, h)
+    }
+
+    fn crop(frame: &[u8], element: &Strong<DependencyObject>, pad: f64) -> Vec<u8> {
+        let (x, y, w, h) = rect(element);
+        let stride = shell::WINDOW.0 as usize * 4;
+        let left = (x - pad).floor() as usize * 4;
+        let right = ((x + w + pad).ceil() as usize * 4).min(stride);
+        let bottom = ((y + h + pad).ceil() as usize).min(shell::WINDOW.1 as usize);
+        let mut pixels = Vec::new();
+        for row in (y - pad).floor() as usize..bottom {
+            pixels.extend_from_slice(&frame[row * stride + left..row * stride + right]);
+        }
+        pixels
+    }
+
+    fn label(root: &Strong<DependencyObject>, text: &str) -> Strong<DependencyObject> {
+        elements_of(root).into_iter().find(|e| {
+            e.type_index().0 == TYPE_TEXTBLOCK && e.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) == Value::Str(text.into())
+        }).unwrap_or_else(|| panic!("missing text {text:?}"))
+    }
+
+    #[test]
+    fn flyouts_dialog_keyboard() {
+        let mut host = show("FlyoutsDialogs");
+        let dialog = named("SampleDialog");
+        assert!(!ContentDialog::is_showing(&dialog));
+        let button = tab_to_launcher(&mut host);
+        rect(&button);
+        let closed = host.pixels();
+        key(&mut host, VK_ENTER);
+        assert!(ContentDialog::is_showing(&dialog));
+        let popup = ContentDialog::popup(&dialog).expect("dialog popup");
+        assert!(Popup::is_open(&popup));
+        let layout = part(&dialog, "LayoutRoot");
+        assert!(Popup::child(&popup).is_some_and(|child| child.ptr_eq(&layout)));
+        rect(&layout);
+        assert!(focused(&host, &part(&dialog, "PrimaryButton")));
+        let title = label(&layout, "Save changes?");
+        let open = crop(&host.pixels(), &title, 0.0);
+        assert!(open != crop(&closed, &title, 0.0) && distinct_colors(&open) > 2, "visible dialog title");
+
+        key(&mut host, VK_ESCAPE);
+        assert!(!ContentDialog::is_showing(&dialog));
+        assert!(!Popup::is_open(&popup));
+        assert!(focused(&host, &button), "Escape restores the launcher");
+    }
+}
+
 #[test]
 fn commands_layout_page() {
     check_page("CommandsLayout", &["CommandBar", "AppBarButton", "AppBarToggleButton", "SplitView", "Expander", "InfoBar"]);
