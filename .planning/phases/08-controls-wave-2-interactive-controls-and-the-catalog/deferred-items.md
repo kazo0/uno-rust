@@ -194,3 +194,13 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   errors in `crates/uno-styling/src/framework_theming.rs` (`BUILT_IN_SYSTEM_BRUSHES` :488 and
   `SYSTEM_BRUSHES` :592). The three plan crates are clean with `--no-deps`. Owner: whichever plan
   next edits `framework_theming.rs` (08-44 / 08-49 / 08-58).
+
+## Phase 8 gate at 08-49
+
+On 2026-12-20 the full Windows gate passed at `85e26a03`. The workspace had
+4,594 passing tests, zero failures and one ignored control-template doctest.
+The tracker passed for phases 1 through 8 against that log. All 77 handoff rows
+had closure commits. All 84 image comparisons passed, including 65 catalog
+images, with the policy from `238bbb3` and the sidecar guard recorded by 08-59.
+The build, Clippy with warnings denied, sidecar and ring checks, stub and purity
+checks, API and C header checks, template contracts and corpus checks passed.
