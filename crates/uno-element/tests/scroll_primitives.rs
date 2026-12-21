@@ -549,6 +549,47 @@ fn raw_write_bypass_does_not_leak_to_another_range_base() {
     assert_eq!(RangeBase::value(&other), 200.0);
 }
 
+#[test]
+fn maximum_cannot_drop_below_a_pending_minimum() {
+    extern "C" fn lower_maximum(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        if RangeBase::value(sender) == 80.0 {
+            let _ = RangeBase::set_maximum(sender, 10.0);
+        }
+    }
+
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+    set(&range, PROP_RANGEBASE_VALUE, 50.0);
+    take_value_changes();
+    UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), lower_maximum, std::ptr::null_mut(), None, false);
+    set(&range, PROP_RANGEBASE_MINIMUM, 80.0);
+    assert_eq!(values(&range), (80.0, 80.0, 80.0));
+    assert_eq!(take_value_changes(), [(50.0, 80.0)]);
+    assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+}
+
+#[test]
+fn nested_value_write_respects_the_contracting_bound_and_retains_the_request() {
+    extern "C" fn request_more(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        if RangeBase::value(sender) == 10.0 {
+            let _ = sender.set_value(PropertyIndex(PROP_RANGEBASE_VALUE), Value::F64(300.0));
+        }
+    }
+
+    let range = range_base();
+    set(&range, PROP_RANGEBASE_MAXIMUM, 100.0);
+    set(&range, PROP_RANGEBASE_VALUE, 50.0);
+    take_value_changes();
+    UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), request_more, std::ptr::null_mut(), None, false);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 10.0);
+    assert_eq!(values(&range), (0.0, 10.0, 10.0));
+    assert_eq!(take_value_changes(), [(50.0, 10.0)]);
+    set(&range, PROP_RANGEBASE_MAXIMUM, 500.0);
+    assert_eq!(values(&range), (0.0, 300.0, 500.0));
+    assert_eq!(take_value_changes(), [(10.0, 300.0)]);
+    assert!(!INVARIANT_BROKEN.with(std::cell::Cell::get));
+}
+
 thread_local! {
     static OVERRIDE_CALLS: RefCell<Vec<(&'static str, f64, f64)>> = const { RefCell::new(Vec::new()) };
 }

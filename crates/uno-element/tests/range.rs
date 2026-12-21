@@ -910,6 +910,44 @@ fn when_automation_properties_set_then_round_trip() {
     assert_eq!(automation_properties::get_culture(&slider), 1033);
 }
 
+#[test]
+fn value_changed_can_raise_minimum_during_maximum_contraction() {
+    use uno_element::EventIndex;
+    use uno_meta::tables::EVENT_RANGEBASE_VALUECHANGED;
+
+    thread_local! {
+        static OBSERVED: RefCell<Vec<(f64, f64, f64)>> = const { RefCell::new(Vec::new()) };
+    }
+    fn observe(sender: &DependencyObject) {
+        let state = (RangeBase::minimum(sender), RangeBase::value(sender), RangeBase::maximum(sender));
+        OBSERVED.with(|events| events.borrow_mut().push(state));
+    }
+    extern "C" fn raise_minimum(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        observe(sender);
+        if RangeBase::value(sender) == 10.0 {
+            let _ = RangeBase::set_minimum(sender, 200.0);
+            observe(sender);
+        }
+    }
+
+    for range in [Slider::create(), ProgressBar::create()] {
+        RangeBase::set_maximum(&range, 100.0).expect("Maximum");
+        RangeBase::set_value(&range, 50.0).expect("Value");
+        UIElement::add_handler(&range, EventIndex(EVENT_RANGEBASE_VALUECHANGED), raise_minimum, std::ptr::null_mut(), None, false);
+        RangeBase::set_maximum(&range, 10.0).expect("contract Maximum");
+        observe(&range);
+        let states = OBSERVED.take();
+        assert_eq!(states.last(), Some(&(200.0, 200.0, 200.0)), "{states:?}");
+        assert!(states.iter().all(|&(min, value, max)| min <= value && value <= max), "{states:?}");
+        if range.type_index() == TypeIndex(TYPE_SLIDER) {
+            assert_eq!(Slider::intermediate_value(&range), 200.0);
+        }
+        RangeBase::set_minimum(&range, 0.0).expect("expand Minimum");
+        assert_eq!(RangeBase::value(&range), 50.0);
+        OBSERVED.take();
+    }
+}
+
 // ---- RangeValue peers across the family (CTRL-04) ---------------------------------------------
 
 /// Each range control's `OnCreateAutomationPeer` peer reports the RangeValue pattern

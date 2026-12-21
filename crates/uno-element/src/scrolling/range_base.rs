@@ -19,8 +19,8 @@
 //!   is kept at least `Minimum`, re-coerces `Value` first, then stores. An expanding change is
 //!   stored first and `Value` is re-coerced from the uncoerced value afterwards (in the
 //!   property-changed hook). The dependent writes go straight to the store at the property's
-//!   current base source (`SetDoubleValueHelper`), bypassing this coercion like `CControl::
-//!   SetValue` does.
+//!   current base source (`SetDoubleValueHelper`). Reapplying the original request against
+//!   pending bounds keeps public writes from callbacks on the normal coercion path.
 //! - `OnPropertyChanged2`/`HandlePropertyChanged` (:90-158) first raise the peer's RangeValue
 //!   `PropertyChanged` event when a listener exists (getting or creating the peer), then call
 //!   the overridables
@@ -91,15 +91,11 @@ impl RangeBaseOverrides {
 }
 
 /// Per-RangeBase state (`CRangeBase` members), stored in `ControlData::extra`.
-#[derive(Default)]
 pub(crate) struct RangeBaseData {
     /// `m_uncoercedValue`: the last requested `Value` before clamping.
     uncoerced_value: f64,
-    /// Depth of `SetDoubleValueHelper` writes in progress on this object: they bypass its
-    /// coercion. Per object, so a handler writing another RangeBase is still coerced.
-    /// ponytail: a handler re-writing this same object during its own raw write still bypasses
-    /// (WinUI's bypass is per call); track the bypassed call itself if that case shows up.
-    raw_write_depth: u32,
+    /// Bounds being contracted before their store commits, including enclosing writes.
+    pending: (f64, f64),
     /// A subclass's own state (`ScrollBar`'s template parts), since `ControlData::extra`
     /// holds this struct.
     pub(crate) subclass: Option<Box<dyn std::any::Any>>,
@@ -107,16 +103,7 @@ pub(crate) struct RangeBaseData {
 
 /// Runs `f` on the subclass state of type `T` stored in a RangeBase's [`RangeBaseData`].
 pub(crate) fn with_subclass_data<T: 'static, R>(object: &DependencyObject, f: impl FnOnce(&mut T) -> R) -> Option<R> {
-    object
-        .class_data_mut::<ControlData, _>(|data| {
-            data.extra
-                .as_mut()
-                .and_then(|extra| extra.downcast_mut::<RangeBaseData>())
-                .and_then(|data| data.subclass.as_mut())
-                .and_then(|subclass| subclass.downcast_mut::<T>())
-                .map(f)
-        })
-        .flatten()
+    with_range_data(object, |data| data.subclass.as_mut()?.downcast_mut::<T>().map(f)).flatten()
 }
 
 fn create_range_base(type_index: TypeIndex) -> Strong<DependencyObject> {
@@ -130,30 +117,41 @@ fn get(object: &DependencyObject, property: u32) -> f64 {
     }
 }
 
-fn uncoerced(object: &DependencyObject) -> f64 {
+fn with_range_data<R>(object: &DependencyObject, f: impl FnOnce(&mut RangeBaseData) -> R) -> Option<R> {
     object
-        .class_data::<ControlData, _>(|data| {
-            data.extra
-                .as_ref()
-                .and_then(|extra| extra.downcast_ref::<RangeBaseData>())
-                .map(|data| data.uncoerced_value)
-        })
+        .class_data_mut::<ControlData, _>(|data| data.extra.as_mut()?.downcast_mut::<RangeBaseData>().map(f))
         .flatten()
-        .unwrap_or(0.0)
 }
 
-fn set_uncoerced(object: &DependencyObject, value: f64) {
-    object.class_data_mut::<ControlData, _>(|data| {
-        if let Some(data) = data.extra.as_mut().and_then(|extra| extra.downcast_mut::<RangeBaseData>()) {
-            data.uncoerced_value = value;
-        }
-    });
+const UNBOUNDED: (f64, f64) = (f64::MIN, f64::MAX);
+
+fn pending_bounds(object: &DependencyObject) -> (f64, f64) {
+    with_range_data(object, |data| data.pending).unwrap_or(UNBOUNDED)
 }
 
-/// `SetDoubleValueHelper(nullptr, ...)` (RangeBase.cpp:18-48): a write at the property's
-/// current base source that skips `CRangeBase::SetValue`.
-fn set_raw(object: &DependencyObject, property: u32, value: f64) {
-    let _raw = RawWriteGuard::enter(object);
+/// While a contraction dispatches dependent changes, callbacks see the old stored bound.
+/// Their writes must satisfy both it and the pending bound. A raised Minimum wins over
+/// a pending Maximum, just as it does over an already stored Maximum.
+struct Contraction<'a> {
+    object: &'a DependencyObject,
+    previous: (f64, f64),
+}
+
+impl<'a> Contraction<'a> {
+    fn enter(object: &'a DependencyObject, min: f64, max: f64) -> Self {
+        let previous = with_range_data(object, |data| std::mem::replace(&mut data.pending, (min, max))).unwrap_or(UNBOUNDED);
+        Self { object, previous }
+    }
+}
+
+impl Drop for Contraction<'_> {
+    fn drop(&mut self) {
+        with_range_data(self.object, |data| data.pending = self.previous);
+    }
+}
+
+/// `SetDoubleValueHelper(nullptr, ...)` (RangeBase.cpp:18-48): keep the current base source.
+fn set_dependent(object: &DependencyObject, property: u32, value: f64) {
     let property = PropertyIndex(property);
     let _ = match object.base_value_source(property) {
         source @ (BaseSource::Style | BaseSource::BuiltInStyle) => {
@@ -169,44 +167,10 @@ fn set_raw(object: &DependencyObject, property: u32, value: f64) {
     };
 }
 
-fn adjust_raw_depth(object: &DependencyObject, enter: bool) {
-    object.class_data_mut::<ControlData, _>(|data| {
-        if let Some(data) = data.extra.as_mut().and_then(|extra| extra.downcast_mut::<RangeBaseData>()) {
-            data.raw_write_depth = if enter { data.raw_write_depth + 1 } else { data.raw_write_depth.saturating_sub(1) };
-        }
-    });
-}
-
-/// Scopes a `set_raw` write to one object and restores the depth on unwind.
-struct RawWriteGuard<'a>(&'a DependencyObject);
-
-impl<'a> RawWriteGuard<'a> {
-    fn enter(object: &'a DependencyObject) -> Self {
-        adjust_raw_depth(object, true);
-        RawWriteGuard(object)
-    }
-}
-
-impl Drop for RawWriteGuard<'_> {
-    fn drop(&mut self) {
-        adjust_raw_depth(self.0, false);
-    }
-}
-
-fn raw_write_in_progress(object: &DependencyObject) -> bool {
-    object
-        .class_data::<ControlData, _>(|data| {
-            data.extra
-                .as_ref()
-                .and_then(|extra| extra.downcast_ref::<RangeBaseData>())
-                .is_some_and(|data| data.raw_write_depth > 0)
-        })
-        .unwrap_or(false)
-}
-
-/// `CoerceAndSetValue` (RangeBase.cpp:50-63): the uncoerced value clamped to `[min, max]`.
-fn coerce_and_set_value(object: &DependencyObject, min: f64, max: f64) {
-    set_raw(object, PROP_RANGEBASE_VALUE, uncoerced(object).min(max).max(min));
+/// Reapply the original request, so clamping never replaces the remembered Value.
+fn coerce_and_set_value(object: &DependencyObject) {
+    let requested = with_range_data(object, |data| data.uncoerced_value).unwrap_or(0.0);
+    set_dependent(object, PROP_RANGEBASE_VALUE, requested);
 }
 
 /// `EnsureValidDoubleValue` on the five double properties (RangeBase_Partial.cpp:11-64).
@@ -233,38 +197,37 @@ fn range_base_validate_set(object: &DependencyObject, property: PropertyIndex, v
 /// contracting range makes first.
 fn range_base_coerce_value(object: &DependencyObject, property: PropertyIndex, value: Value) -> Value {
     let Value::F64(requested) = value else { return value };
-    if raw_write_in_progress(object) {
-        return value;
-    }
     match property.0 {
         PROP_RANGEBASE_VALUE => {
-            set_uncoerced(object, requested);
-            let (min, max) = (get(object, PROP_RANGEBASE_MINIMUM), get(object, PROP_RANGEBASE_MAXIMUM));
+            let (pending_min, pending_max) = with_range_data(object, |data| {
+                data.uncoerced_value = requested;
+                data.pending
+            }).unwrap_or(UNBOUNDED);
+            let min = get(object, PROP_RANGEBASE_MINIMUM).max(pending_min);
+            let max = get(object, PROP_RANGEBASE_MAXIMUM).min(pending_max);
             Value::F64(requested.min(max).max(min))
         }
         PROP_RANGEBASE_MINIMUM => {
-            let old_min = get(object, PROP_RANGEBASE_MINIMUM);
-            let mut max = get(object, PROP_RANGEBASE_MAXIMUM);
-            if requested > old_min {
-                // Contracting: raise Maximum to the new minimum when needed, then Value.
-                if requested > max {
-                    max = requested;
-                    set_raw(object, PROP_RANGEBASE_MAXIMUM, max);
+            if requested > get(object, PROP_RANGEBASE_MINIMUM) {
+                let (pending_min, pending_max) = pending_bounds(object);
+                let _contraction = Contraction::enter(object, requested.max(pending_min), pending_max);
+                if requested > get(object, PROP_RANGEBASE_MAXIMUM) {
+                    set_dependent(object, PROP_RANGEBASE_MAXIMUM, requested);
                 }
-                coerce_and_set_value(object, requested, max);
+                coerce_and_set_value(object);
             }
             value
         }
         PROP_RANGEBASE_MAXIMUM => {
-            let old_max = get(object, PROP_RANGEBASE_MAXIMUM);
-            if requested >= old_max {
+            if requested >= get(object, PROP_RANGEBASE_MAXIMUM) {
                 return value;
             }
-            // Contracting: keep Maximum >= Minimum and coerce Value before storing.
-            let min = get(object, PROP_RANGEBASE_MINIMUM);
-            let max = requested.max(min);
-            coerce_and_set_value(object, min, max);
-            Value::F64(max)
+            let (pending_min, pending_max) = pending_bounds(object);
+            let max = requested.max(pending_min).max(get(object, PROP_RANGEBASE_MINIMUM));
+            let _contraction = Contraction::enter(object, pending_min, max.min(pending_max));
+            coerce_and_set_value(object);
+            // A ValueChanged handler may have raised Minimum before this store commits.
+            Value::F64(max.max(get(object, PROP_RANGEBASE_MINIMUM)))
         }
         _ => value,
     }
@@ -329,9 +292,29 @@ fn range_base_property_changed(object: &DependencyObject, change: &PropertyChang
             &range, old, new,
         ),
     }
-    if property != PROP_RANGEBASE_VALUE && !raw_write_in_progress(object) {
-        let (min, max) = (get(object, PROP_RANGEBASE_MINIMUM), get(object, PROP_RANGEBASE_MAXIMUM));
-        coerce_and_set_value(object, min, max);
+    // A Minimum crossing the old Maximum sets Maximum first, then reapplies Value
+    // itself after all Maximum notifications have returned (RangeBase.cpp:118-134).
+    let dependent_maximum = property == PROP_RANGEBASE_MAXIMUM && old < pending_bounds(object).0;
+    if property != PROP_RANGEBASE_VALUE && !dependent_maximum {
+        coerce_and_set_value(object);
+    }
+}
+
+/// Fraction of the usable track occupied by a determinate indicator or a Slider.
+/// Finite opposite endpoints can overflow their difference. Halving all three
+/// operands is exact at these magnitudes and keeps both differences finite.
+pub(crate) fn layout_fraction(min: f64, max: f64, value: f64) -> f64 {
+    if max <= min || value <= min {
+        return 0.0;
+    }
+    if value >= max {
+        return 1.0;
+    }
+    let span = max - min;
+    if span.is_finite() {
+        (value - min) / span
+    } else {
+        (value * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5)
     }
 }
 
@@ -360,7 +343,7 @@ impl RangeBase {
     ) -> Strong<DependencyObject> {
         let range = create_control_with(type_index, vtable);
         range.class_data_mut::<ControlData, _>(|data| {
-            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, raw_write_depth: 0, subclass }));
+            data.extra = Some(Box::new(RangeBaseData { uncoerced_value: 0.0, pending: UNBOUNDED, subclass }));
         });
         range
     }

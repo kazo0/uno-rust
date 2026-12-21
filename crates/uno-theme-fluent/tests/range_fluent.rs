@@ -210,6 +210,99 @@ fn slider_fluent_states_and_tick_bars() {
     clear_system_settings();
 }
 
+#[test]
+fn inline_ticks_fit_the_usable_track() {
+    use uno_element::{Panel, UIElement, UIElementCollection};
+    use uno_meta::tables::PROP_SLIDER_ISDIRECTIONREVERSED;
+
+    let window = Window::new(400.0, 400.0);
+    for (orientation, name, dimension, actual) in [
+        (1, "HorizontalInlineTickBar", PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_ACTUALWIDTH),
+        (0, "VerticalInlineTickBar", PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT),
+    ] {
+        let slider = Slider::create();
+        Slider::set_orientation(&slider, orientation).expect("Orientation");
+        slider.set_value(PropertyIndex(dimension), Value::F64(218.0)).expect("length");
+        slider.set_value(PropertyIndex(PROP_SLIDER_TICKFREQUENCY), Value::F64(1.0)).expect("frequency");
+        slider.set_value(PropertyIndex(PROP_SLIDER_TICKPLACEMENT), Value::Enum(4)).expect("inline");
+        RangeBase::set_maximum(&slider, 10_000.0).expect("Maximum");
+        window.load(&host(&slider, None, None));
+        let bar = part(&slider, name);
+        let children = Panel::children(&bar).expect("ticks");
+        let length = f64_of(&bar, actual);
+        let thumb = f64_of(&Slider::thumb(&slider).expect("thumb"), actual);
+        let usable = (length - thumb).max(0.0);
+        let count = UIElementCollection::size(&children);
+        assert_eq!(count, (usable / 20.0).floor() as u32 + 1, "{name}: {count} ticks over {usable}");
+        assert!(count > 1);
+        let offset = |index| {
+            let Value::Object(mark) = UIElementCollection::get_at(&children, index).expect("mark") else { panic!("tick") };
+            let slot = UIElement::layout_slot(&mark).expect("arranged");
+            f64::from(if orientation == 1 { slot.x } else { slot.y })
+        };
+        for reversed in [false, true] {
+            slider.set_value(PropertyIndex(PROP_SLIDER_ISDIRECTIONREVERSED), Value::Bool(reversed)).expect("direction");
+            window.idle();
+            let (first, last) = (offset(0), offset(count - 1));
+            assert_eq!(last > first, (orientation == 1) != reversed);
+            assert!((0.0..length).contains(&last), "{name}: {last} of {length}");
+            assert!(((last - first).abs() - usable).abs() <= 1.0, "{name}: {first} to {last} over {usable}");
+        }
+        slider.set_value(PropertyIndex(dimension), Value::F64(0.0)).expect("zero length");
+        window.idle();
+        // The template may still reserve the thumb. With no usable travel
+        // there is space for at most the initial tick.
+        let constrained = f64_of(&bar, actual);
+        assert!(constrained <= thumb, "{name}: {constrained} with thumb {thumb}");
+        assert_eq!(UIElementCollection::size(&children), u32::from(constrained >= 1.0), "{name}");
+        slider.set_value(PropertyIndex(PROP_SLIDER_TICKFREQUENCY), Value::F64(0.0)).expect("disable ticks");
+        window.idle();
+        assert_eq!(UIElementCollection::size(&children), 0);
+    }
+}
+
+#[test]
+fn extreme_progress_bar_width_is_finite() {
+    let window = Window::new(400.0, 400.0);
+    let bar = ProgressBar::create();
+    bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    RangeBase::set_minimum(&bar, -f64::MAX).expect("Minimum");
+    RangeBase::set_maximum(&bar, f64::MAX).expect("Maximum");
+    window.load(&host(&bar, None, None));
+    let indicator = part(&bar, "DeterminateProgressBarIndicator");
+    for (value, expected) in [(-f64::MAX, 0.0), (0.0, 100.0), (f64::MAX, 200.0)] {
+        RangeBase::set_value(&bar, value).expect("Value");
+        window.idle();
+        assert_eq!(f64_of(&indicator, PROP_FRAMEWORKELEMENT_WIDTH), expected);
+    }
+}
+
+#[test]
+fn extreme_slider_track_is_finite() {
+    let window = Window::new(400.0, 400.0);
+    for (orientation, name, dimension, actual) in [
+        (1, "HorizontalDecreaseRect", PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_ACTUALWIDTH),
+        (0, "VerticalDecreaseRect", PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT),
+    ] {
+        let slider = Slider::create();
+        Slider::set_orientation(&slider, orientation).expect("Orientation");
+        slider.set_value(PropertyIndex(dimension), Value::F64(218.0)).expect("length");
+        slider.set_value(PropertyIndex(PROP_SLIDER_TICKFREQUENCY), Value::F64(0.0)).expect("no ticks");
+        RangeBase::set_minimum(&slider, -f64::MAX).expect("Minimum");
+        RangeBase::set_maximum(&slider, f64::MAX).expect("Maximum");
+        window.load(&host(&slider, None, None));
+        let decrease = part(&slider, name);
+        let usable = f64_of(&slider, actual) - f64_of(&Slider::thumb(&slider).expect("thumb"), actual);
+        assert!(usable > 0.0);
+        for (value, fraction) in [(-f64::MAX, 0.0), (0.0, 0.5), (f64::MAX, 1.0)] {
+            RangeBase::set_value(&slider, value).expect("Value");
+            window.idle();
+            let length = f64_of(&decrease, dimension);
+            assert!((length - fraction * usable).abs() <= 0.5, "{name}: {length} at {fraction} of {usable}");
+        }
+    }
+}
+
 fn brush_color(value: &Value) -> Option<uno_types::Color> {
     match value {
         Value::Object(brush) => uno_props::SolidColorBrush::color(brush),

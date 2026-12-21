@@ -49,6 +49,10 @@ static TICK_BAR_VTABLE: ClassVTable = ClassVTable {
 /// `MIN_TICKMARK_GAP` (TickBar_Partial.h:8).
 const MIN_TICKMARK_GAP: f64 = 20.0;
 
+// A layout slot can itself be an enormous finite float. Keep a second bound on
+// Rectangle creation even for tracks longer than 81,920 layout pixels.
+const MAX_VISIBLE_INTERVALS: u32 = 4096;
+
 fn create_tick_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_panel_object(type_index, &TICK_BAR_VTABLE)
 }
@@ -65,6 +69,52 @@ fn are_close(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() < (a.abs() + b.abs() + 10.0) * f64::EPSILON
 }
 
+/// Return the number of marks and the distance between retained logical ticks.
+fn tick_layout(length: f64, min: f64, max: f64, frequency: f64) -> (u32, f64) {
+    if !length.is_finite() || !frequency.is_finite() || frequency < 0.0 || are_close(frequency, 0.0) {
+        return (0, 0.0);
+    }
+    let capacity = (length / MIN_TICKMARK_GAP).floor().min(f64::from(MAX_VISIBLE_INTERVALS));
+    if capacity < 1.0 {
+        return (1, 0.0);
+    }
+    let span = max - min;
+    let intervals = if span.is_finite() { span / frequency } else { max / frequency - min / frequency };
+    if !intervals.is_finite() {
+        // Logical spacing is too small to resolve. Only physical slots matter.
+        return (capacity as u32 + 1, length / capacity);
+    }
+    let intervals = intervals.max(1.0);
+    // Keep subpixel spacing until the stride is known. Rounding it up to one
+    // pixel here would leave the number of children proportional to the range.
+    let spacing = length / intervals;
+    let gap = MIN_TICKMARK_GAP.max(length / f64::from(MAX_VISIBLE_INTERVALS));
+    let stride = if spacing < gap && !are_close(spacing, gap) {
+        // Divide by the number of available gaps (at least one) so even
+        // f64::MAX logical intervals yield a finite stride.
+        (intervals / (length / gap)).ceil()
+    } else {
+        1.0
+    };
+    let visible = (intervals / stride).floor().min(capacity);
+    (visible as u32 + 1, spacing * stride)
+}
+
+#[test]
+fn tick_layout_bounds_extreme_ranges_before_creating_children() {
+    assert_eq!(tick_layout(0.0, 0.0, 10_000.0, 1.0), (1, 0.0));
+    assert_eq!(tick_layout(200.0, 0.0, 100.0, 0.0), (0, 0.0));
+    assert_eq!(tick_layout(200.0, -f64::MAX, f64::MAX, f64::MAX), (3, 100.0));
+    assert_eq!(tick_layout(200.0, -f64::MAX, f64::MAX, 1.0), (11, 20.0));
+    assert_eq!(tick_layout(200.0, 0.0, 1_000_000_000.0, 1.0), (11, 20.0));
+    for length in [20.0, 200.0, f64::from(f32::MAX)] {
+        let (count, gap) = tick_layout(length, 0.0, f64::MAX, 1.0);
+        assert!((2..=MAX_VISIBLE_INTERVALS + 1).contains(&count));
+        assert!(gap.is_finite() && gap >= MIN_TICKMARK_GAP);
+        assert!(f64::from(count - 1) * gap <= length);
+    }
+}
+
 /// `TickBar::ArrangeOverride` (:39-290).
 fn tick_bar_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
     let final_size = SizeF { width: final_rect.width, height: final_rect.height };
@@ -74,9 +124,6 @@ fn tick_bar_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
         return final_size;
     };
     let tick_frequency = get_f64(&slider, PROP_SLIDER_TICKFREQUENCY);
-    if tick_frequency < 0.0 || are_close(tick_frequency, 0.0) {
-        return final_size;
-    }
     let single_pixel = 1.0 / f64::from(crate::content_root::rasterization_scale_for(element));
     let vertical = Slider::orientation(&slider) != 1;
     let (final_length, mut tick) = if vertical {
@@ -86,19 +133,13 @@ fn tick_bar_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
     };
     // The track length minus the thumb length, in the direction of orientation.
     let thumb = thumb_length(&slider);
-    let visual_range = final_length - thumb;
+    let visual_range = final_length - thumb.max(single_pixel);
     let (min, max) = (RangeBase::minimum(&slider), RangeBase::maximum(&slider));
-    // One tick at the end of each full interval and one more at the start.
-    let num_intervals = 1.0_f64.max((max - min) / tick_frequency);
-    let mut tick_mark_number = num_intervals.floor() as u32;
-    let mut interval = 1.0_f64.max(visual_range / num_intervals);
-    if interval < MIN_TICKMARK_GAP && !are_close(interval, MIN_TICKMARK_GAP) {
-        // Ticks are never closer than MIN_TICKMARK_GAP: keep every n-th logical tick.
-        let ratio = (MIN_TICKMARK_GAP / interval).ceil() as u32;
-        interval *= f64::from(ratio);
-        tick_mark_number /= ratio;
-    }
-    tick_mark_number += 1;
+    let (tick_mark_number, interval) = if final_length < single_pixel {
+        (0, 0.0)
+    } else {
+        tick_layout(visual_range, min, max, tick_frequency)
+    };
 
     let Some(children) = Panel::children(element) else { return final_size };
     let existing = UIElementCollection::size(&children);
@@ -123,7 +164,7 @@ fn tick_bar_arrange(element: &DependencyObject, final_rect: RectF) -> SizeF {
     }
 
     // The first tick sits under the thumb's centre at its starting position.
-    let thumb_offset = 0.0_f64.max((thumb - single_pixel) / 2.0);
+    let thumb_offset = 0.0_f64.max((thumb.min(final_length) - single_pixel) / 2.0);
     let reversed = matches!(slider.get_value(PropertyIndex(PROP_SLIDER_ISDIRECTIONREVERSED)), Value::Bool(true));
     for (j, child) in children_of(element).into_iter().take(tick_mark_number as usize).enumerate() {
         let j = j as f64;
