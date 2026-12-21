@@ -7,6 +7,8 @@ publish = false
 [features]
 compiled = ["uno-theme-fluent/compiled"]
 whole-theme = ["compiled"]
+# Browser only: the diagnostic scene and the host's diagnostic export (never in a public package).
+browser-diagnostic = ["uno-host-wasm/diagnostic"]
 
 [lints]
 workspace = true
@@ -23,7 +25,13 @@ uno-text.workspace = true
 uno-types.workspace = true
 uno-xaml.workspace = true
 uno-theme-fluent.workspace = true
+
+# Desktop hosts the CLI and capture paths; the browser uses the Rust-owned Emscripten host (10-01).
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 uno-host-headless.workspace = true
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+uno-host-wasm = { path = "../../crates/uno-host-wasm", features = ["browser"] }
 
 # The template-contract JSON (crates/uno-theme-fluent/tests/contract) the page tests read;
 # already a workspace dependency (uno-theme-fluent's suite), not a new crate.

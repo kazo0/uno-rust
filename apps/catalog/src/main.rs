@@ -9,14 +9,22 @@
 //!
 //! `--theme light|dark|highcontrast` and `--text-scale 100|150|200` go through the same
 //! `settings::apply` as the Settings page (D-04).
+//!
+//! On `wasm32-unknown-emscripten` the same binary is the browser entry (module `web`): it builds the
+//! retained `uno-host-wasm` host and returns to the page. The desktop CLI, file output and the
+//! settings/shell modules stay desktop-only until their shared browser path (10-05).
 
+#[cfg(not(target_os = "emscripten"))]
 mod pages;
+#[cfg(not(target_os = "emscripten"))]
 mod settings;
 // `frame`/`current_page` are read by the tests only.
+#[cfg(not(target_os = "emscripten"))]
 #[allow(dead_code)]
 mod shell;
 
 /// Command-line options.
+#[cfg(not(target_os = "emscripten"))]
 #[derive(Default)]
 struct Options {
     headless: Option<String>,
@@ -29,6 +37,7 @@ struct Options {
     gl: bool,
 }
 
+#[cfg(not(target_os = "emscripten"))]
 fn parse(args: &[String]) -> Result<Options, String> {
     fn value<'a>(args: &mut impl Iterator<Item = &'a String>, flag: &str) -> Result<&'a String, String> {
         args.next().ok_or_else(|| format!("{flag} needs a value"))
@@ -84,11 +93,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 /// The page the catalog opens on.
+#[cfg(not(target_os = "emscripten"))]
 fn first_page(options: &Options) -> &str {
     options.page.as_deref().unwrap_or(pages::FAMILIES[0])
 }
 
 /// Renders `options`' page headlessly and writes the PNG to `out`.
+#[cfg(not(target_os = "emscripten"))]
 fn run_headless(out: &str, options: &Options) -> Result<(), String> {
     let (width, height) = shell::WINDOW;
     let mut host = uno_host_headless::HeadlessHost::new(width, height, options.scale.unwrap_or(1.0))
@@ -166,6 +177,7 @@ mod window {
     }
 }
 
+#[cfg(not(target_os = "emscripten"))]
 fn run(args: &[String]) -> Result<(), String> {
     let options = parse(args)?;
     if let Some(out) = &options.headless {
@@ -181,10 +193,144 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
+#[cfg(not(target_os = "emscripten"))]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(error) = run(&args) {
         eprintln!("catalog: {error}");
         std::process::exit(1);
     }
+}
+
+/// The browser entry (ADR 0002 path A): installs the bundled font, creates the retained
+/// `uno-host-wasm` host over the statically linked Skia, sets a text and image scene and returns
+/// to the page with the runtime alive. The page drives frames and wakes through the exported
+/// contract v1 (`apps/catalog/web/index.html`).
+#[cfg(target_os = "emscripten")]
+mod web {
+    use std::rc::Rc;
+
+    use uno_base::Strong;
+    use uno_element::{Canvas, FontFamily, Image, Panel, TextBlock, UIElementCollection};
+    use uno_host_wasm::{BrowserHost, browser};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{
+        PROP_CANVAS_LEFT, PROP_CANVAS_TOP, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+        PROP_IMAGE_SOURCE, PROP_PANEL_BACKGROUND, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FONTFAMILY,
+        PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
+    };
+    use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+    use uno_types::Color;
+
+    /// The bundled face (SIL OFL 1.1; the package's NOTICES.txt carries the license).
+    const OPEN_SANS: &[u8] = include_bytes!("../../../spikes/s01-skia-capi/assets/OpenSans-Regular.ttf");
+    /// A package image (`ms-appx:///Assets/Formats/uno-overalls.jpg`), decoded by the linked Skia.
+    #[cfg_attr(feature = "browser-diagnostic", allow(dead_code))]
+    const OVERALLS_JPG: &[u8] = include_bytes!("../../../tests/assets/package/Assets/Formats/uno-overalls.jpg");
+    /// Set by `tools/wasm/build.ps1`; the runner pairs it with the package manifest.
+    const BUILD_ID: &str = match option_env!("UNO_WASM_BUILD_ID") {
+        Some(id) => id,
+        None => "unset",
+    };
+    /// The catalog window in DIPs (the desktop shell's `WINDOW`).
+    const WINDOW: (f64, f64) = (1024.0, 720.0);
+
+    fn set(element: &DependencyObject, property: u32, value: Value) -> Result<(), String> {
+        element.set_value(PropertyIndex(property), value).map_err(|e| format!("{e:?}"))
+    }
+
+    fn solid(argb: u32) -> Result<Strong<DependencyObject>, String> {
+        let brush = SolidColorBrush::create();
+        let color = Color { a: (argb >> 24) as u8, r: (argb >> 16) as u8, g: (argb >> 8) as u8, b: argb as u8 };
+        set(&brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(color)))?;
+        Ok(brush)
+    }
+
+    fn place(canvas: &Strong<DependencyObject>, element: &Strong<DependencyObject>, left: f64, top: f64) -> Result<(), String> {
+        set(element, PROP_CANVAS_LEFT, Value::F64(left))?;
+        set(element, PROP_CANVAS_TOP, Value::F64(top))?;
+        let children = Panel::children(canvas).ok_or("the canvas has no children collection")?;
+        UIElementCollection::append(&children, Value::Object(element.clone())).map(|_| ()).map_err(|e| format!("{e:?}"))
+    }
+
+    fn text(content: &str, size: f64, argb: u32) -> Result<Strong<DependencyObject>, String> {
+        let block = TextBlock::create();
+        TextBlock::set_text(&block, Value::Str(Rc::from(content))).map_err(|e| format!("{e:?}"))?;
+        set(&block, PROP_TEXTBLOCK_FONTFAMILY, Value::Object(FontFamily::create("Open Sans")))?;
+        set(&block, PROP_TEXTBLOCK_FONTSIZE, Value::F64(size))?;
+        set(&block, PROP_TEXTBLOCK_FOREGROUND, Value::Object(solid(argb)?))?;
+        Ok(block)
+    }
+
+    /// The startup scene: a heading, a caption and the package JPEG on white.
+    #[cfg_attr(feature = "browser-diagnostic", allow(dead_code))]
+    fn scene() -> Result<Strong<DependencyObject>, String> {
+        let canvas = Canvas::create();
+        set(&canvas, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFFFF_FFFF)?))?;
+        place(&canvas, &text("Uno Platform catalog", 36.0, 0xFF1A_1A1A)?, 32.0, 24.0)?;
+        place(&canvas, &text("Rust core, static Skia, WebAssembly", 18.0, 0xFF51_2BD4)?, 32.0, 80.0)?;
+        let source = uno_imaging::BitmapImage::create();
+        uno_imaging::BitmapImage::set_source(&source, OVERALLS_JPG);
+        let image = Image::create();
+        set(&image, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(400.0))?;
+        set(&image, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(300.0))?;
+        set(&image, PROP_IMAGE_SOURCE, Value::Object(source))?;
+        place(&canvas, &image, 32.0, 128.0)?;
+        Ok(canvas)
+    }
+
+    /// Diagnostic packages only: asymmetric quadrants for orientation checks, plus text.
+    #[cfg(feature = "browser-diagnostic")]
+    fn diagnostic_scene() -> Result<Strong<DependencyObject>, String> {
+        let canvas = Canvas::create();
+        set(&canvas, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFF00_00FF)?))?;
+        for (left, top, argb) in [(0.0, 0.0, 0xFFFF_0000), (512.0, 360.0, 0xFF00_FF00)] {
+            let quadrant = Canvas::create();
+            set(&quadrant, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(512.0))?;
+            set(&quadrant, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(360.0))?;
+            set(&quadrant, PROP_PANEL_BACKGROUND, Value::Object(solid(argb)?))?;
+            place(&canvas, &quadrant, left, top)?;
+        }
+        place(&canvas, &text("diagnostic", 24.0, 0xFFFF_FFFF)?, 540.0, 24.0)?;
+        Ok(canvas)
+    }
+
+    /// `--scale S` from `Module.arguments` (the page passes devicePixelRatio).
+    fn scale(args: &[String]) -> Result<f64, String> {
+        match args {
+            [] => Ok(1.0),
+            [flag, value] if flag == "--scale" => {
+                value.parse::<f64>().ok().filter(|s| s.is_finite() && *s > 0.0).ok_or_else(|| format!("bad --scale value {value}"))
+            }
+            other => Err(format!("unexpected arguments {other:?}")),
+        }
+    }
+
+    fn start(args: &[String]) -> Result<(), String> {
+        let scale = scale(args)?;
+        uno_host_wasm::install_fonts(vec![OPEN_SANS.to_vec()]).map_err(|e| e.to_string())?;
+        // The host installs the image decoder, so it exists before the scene sets its source.
+        let mut host = BrowserHost::new(WINDOW.0, WINDOW.1, scale).map_err(|e| e.to_string())?;
+        #[cfg(feature = "browser-diagnostic")]
+        let content = diagnostic_scene()?;
+        #[cfg(not(feature = "browser-diagnostic"))]
+        let content = scene()?;
+        host.set_content(content).map_err(|e| e.to_string())?;
+        browser::retain(host);
+        Ok(())
+    }
+
+    pub fn main() {
+        println!("UNO_BUILD {BUILD_ID}");
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if let Err(error) = start(&args) {
+            eprintln!("catalog: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(target_os = "emscripten")]
+fn main() {
+    web::main();
 }

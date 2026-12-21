@@ -59,3 +59,8 @@ Resolved nightly date: `nightly-2026-11-07`.
 Recorded from the owner's answer to plan 06-01 Task 1 (checkpoint:decision, D-15), 2026-12-18:
 
 - Option: **approve-roxmltree** — `roxmltree = "=0.21.3"` added to `[workspace.dependencies]` (exact pin) as the XML tokenizer for `crates/uno-xaml`. It supplies elements, attributes, text and byte ranges only; XAML semantics (`using:`, property elements, content properties, conditional namespaces, `x:` directives) live in `uno-xaml`.
+
+Recorded for Phase 10 plan 10-01 (owner-approved 2026-12-20; the owner approved the packages the plan names):
+
+- No crate, npm package or toolchain was added. The browser build uses the existing pins: `nightly-2026-11-07` with `rust-src`, SDK `11.0.101`, workload set `11.0.100` and the `Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.<rid>` pack `11.0.0` (revision `6ea9c28c38cdd40c1032fa04400c9d16230ee180`). `tools/wasm/build.ps1 -Mode Pins` checks all of them and rejects pack `11.0.1`, which carries the same revision file.
+- Native asset **SkiaSharp.NativeAssets.WebAssembly `4.159.0`** (owner-approved 2026-12-20), fetched by `tools/wasm/build.ps1` into `.cache/nuget/` from `https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.webassembly/4.159.0/skiasharp.nativeassets.webassembly.4.159.0.nupkg`. Provenance: `dotnet nuget verify --all` passes on every use (author signature `CN=Microsoft Corporation`, SHA-256 `9A1B131BEE0605433056A4EA3815478A8E177961A968C6C0027C1093D1FEB630`; repository signature `CN=NuGet.org Repository by Microsoft`), before extraction. Only `buildTransitive/netstandard1.0/libSkiaSharp.a/6.0.2/st,simd/libSkiaSharp.a` is extracted and it must hash to `f2d3ca6c9b60e2646c159ee67ab2838d2671ab3fc0719e8455c0b0f81a56e124` on every use.

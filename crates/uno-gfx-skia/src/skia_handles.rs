@@ -1335,8 +1335,6 @@ pub(crate) fn layer_alpha_paint(lib: &Arc<SkiaLibrary>, alpha: f32) -> Result<Sk
 
 #[cfg(all(test, not(target_os = "emscripten")))]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
     use uno_gfx::GfxError;
 
     use super::SkiaLibrary;
@@ -1352,14 +1350,10 @@ mod tests {
             "a valid default library is available first"
         );
 
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let missing = std::env::temp_dir().join(format!(
-            "uno-skia-missing-{}-{stamp}.dll",
-            std::process::id()
-        ));
+        // A never-created per-process directory (no clock: core crates stay clock-free, D-18).
+        let missing = std::env::temp_dir()
+            .join(format!("uno-skia-missing-{}", std::process::id()))
+            .join("libSkiaSharp.dll");
         assert!(
             !missing.exists(),
             "the unique probe path must not exist: {}",

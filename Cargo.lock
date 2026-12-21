@@ -189,6 +189,7 @@ dependencies = [
  "uno-gfx-skia",
  "uno-host",
  "uno-host-headless",
+ "uno-host-wasm",
  "uno-host-win32",
  "uno-imaging",
  "uno-meta",
@@ -2174,6 +2175,23 @@ dependencies = [
  "uno-meta",
  "uno-props",
  "uno-styling",
+ "uno-text",
+ "uno-types",
+]
+
+[[package]]
+name = "uno-host-wasm"
+version = "0.0.0"
+dependencies = [
+ "uno-base",
+ "uno-composition",
+ "uno-dispatch",
+ "uno-element",
+ "uno-gfx",
+ "uno-gfx-skia",
+ "uno-host",
+ "uno-imaging",
+ "uno-props",
  "uno-text",
  "uno-types",
 ]
