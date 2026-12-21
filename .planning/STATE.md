@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated 09-13 at e3ccc2aa and added plans 08-62 through 08-64 for the dialog and editor gaps. Workspace build and strict Clippy passed. The full test suite, plan review, prohibition review and 09-06 theme trimming are underway.
-last_updated: "2026-12-21T01:12:01.4416872Z"
+stopped_at: 09-13 at e3ccc2aa passed the workspace gate with 4656 tests, one ignored doctest, 178 compiled Fluent tests, all 84 unchanged image results and tracker checks through Phase 9. The review at 82a83149 identified two range blockers and five warnings. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69, s6a and s6r are underway. Run 08-64 after 08-63.
+last_updated: "2026-12-21T01:23:00.5407037Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated 09-13 at e3ccc2aa and added plans 08-62 through 08-64 for the dialog and editor gaps. Workspace build and strict Clippy passed. The full test suite, plan review, prohibition review and 09-06 theme trimming are underway.
-state_head: e3ccc2aadba33f2784d3650692a466fb34df7700
+last_activity_desc: 09-13 at e3ccc2aa passed the workspace gate with 4656 tests, one ignored doctest, 178 compiled Fluent tests, all 84 unchanged image results and tracker checks through Phase 9. The review at 82a83149 identified two range blockers and five warnings. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69, s6a and s6r are underway. Run 08-64 after 08-63.
+state_head: 82a8314916f570410c4dee96cbedc68d322d696c
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 61 of 64 summaries. Phase 9 has 13 of 16.
 Status: Closing Phase 8 verification gaps and executing Phase 9 plans
-Last activity: 2026-12-20 — Integrated 09-13 at e3ccc2aa and added plans 08-62 through 08-64 for the dialog and editor gaps. Workspace build and strict Clippy passed. The full test suite, plan review, prohibition review and 09-06 theme trimming are underway.
+Last activity: 2026-12-20 — 09-13 at e3ccc2aa passed the workspace gate with 4656 tests, one ignored doctest, 178 compiled Fluent tests, all 84 unchanged image results and tracker checks through Phase 9. The review at 82a83149 identified two range blockers and five warnings. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69, s6a and s6r are underway. Run 08-64 after 08-63.
 
 Progress: 243/257 active plans (95%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
@@ -176,6 +176,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:12:01.4416872Z
-Stopped at: Integrated 09-13 at e3ccc2aa and added plans 08-62 through 08-64 for the dialog and editor gaps. Workspace build and strict Clippy passed. The full test suite, plan review, prohibition review and 09-06 theme trimming are underway.
+Last session: 2026-12-21T01:23:00.5407037Z
+Stopped at: 09-13 at e3ccc2aa passed the workspace gate with 4656 tests, one ignored doctest, 178 compiled Fluent tests, all 84 unchanged image results and tracker checks through Phase 9. The review at 82a83149 identified two range blockers and five warnings. Plans 08-62, 08-63 and 09-06 and quick tasks s5w, s69, s6a and s6r are underway. Run 08-64 after 08-63.
 Resume file: .planning/ROADMAP.md
