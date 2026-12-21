@@ -1,0 +1,9 @@
+[
+  {
+    "name": "fixtures.ItemModel",
+    "base": "Microsoft.UI.Xaml.DependencyObject",
+    "properties": [
+      { "name": "Name", "type": "String", "default": "" }
+    ]
+  }
+]

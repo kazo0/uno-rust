@@ -266,6 +266,8 @@ fn is_relative_panel_attached(property: PropertyIndex) -> bool {
 /// the element's composition visual (Uno's `UIElement._visual`) and its render-dirty flag.
 #[derive(Default)]
 pub(crate) struct ElementRenderState {
+    /// XamlBindingHelper.DataTemplateComponent, retained while this visual is recycled.
+    pub(crate) template_component: Option<std::rc::Rc<dyn crate::repeater::DataTemplateComponent>>,
     /// The element's `ContainerVisual`, created lazily on first access.
     pub(crate) visual: Option<Visual>,
     /// The element's render inputs changed and its content must be re-recorded on the next frame.

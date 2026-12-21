@@ -3,6 +3,7 @@
 //!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/DefaultBindMode.cs
 pub(crate) mod bindable;
 pub mod parser;
+pub(crate) mod phase;
 mod validate;
 
 use crate::{CompileError, code_behind::CodeBehind, emit::object::property};
@@ -149,6 +150,9 @@ pub(crate) struct Assignment {
 // The IR position is the attribute QName. XML normalizes whitespace and expands
 // references, so advance in the source spelling on the diagnostic path only.
 pub(crate) fn position(source: &str, mut pos: SourcePos, text: &str, offset: usize) -> SourcePos {
+    if source.is_empty() {
+        return pos;
+    }
     let line = source
         .split_inclusive('\n')
         .take((pos.line - 1) as usize)
@@ -199,7 +203,6 @@ pub(crate) fn emit(
     methods: &mut String,
     root: uno_meta::metadata_api::TypeIndex,
 ) -> Result<String, CompileError> {
-    use uno_meta::tables::PROP_TEXTBOX_TEXT;
     let mut output = String::new();
     let mut updates = String::new();
     for (id, item) in std::mem::take(&mut graph.bindings).into_iter().enumerate() {
@@ -224,38 +227,11 @@ pub(crate) fn emit(
         let resolved = scope.resolve(&binding, item.prop).map_err(&error)?;
         let prop =
             property(item.prop).ok_or_else(|| schema.error(item.pos, "unknown binding target"))?;
+        let focus = lost_focus(&binding, &item).map_err(&error)?;
         let trigger = binding
             .options
             .get("UpdateSourceTrigger")
             .map(String::as_str);
-        if trigger.is_some() && binding.mode != Mode::TwoWay {
-            return Err(error(BindPathError {
-                kind: "UpdateSourceTrigger requires TwoWay",
-                offset: binding.option_offsets["UpdateSourceTrigger"],
-            }));
-        }
-        let focus = match trigger {
-            Some("LostFocus") => true,
-            Some("PropertyChanged" | "Explicit") => false,
-            None | Some("Default") => item.prop.0 == PROP_TEXTBOX_TEXT,
-            _ => {
-                return Err(error(BindPathError {
-                    kind: "unknown UpdateSourceTrigger",
-                    offset: binding.option_offsets["UpdateSourceTrigger"],
-                }));
-            }
-        };
-        if trigger == Some("LostFocus")
-            && !uno_meta::metadata_api::is_assignable_from(
-                uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_UIELEMENT),
-                item.target_type,
-            )
-        {
-            return Err(error(BindPathError {
-                kind: "UpdateSourceTrigger requires a LostFocus event",
-                offset: binding.option_offsets["UpdateSourceTrigger"],
-            }));
-        }
         let transfer = transfer(&binding, &item, schema, source)?;
         let value = optional(&resolved.value);
         let mut assign = format!(
@@ -385,6 +361,43 @@ pub(crate) fn emit(
 "#));
     }
     Ok(output)
+}
+
+fn lost_focus(binding: &Binding, item: &Assignment) -> Result<bool, BindPathError> {
+    use uno_meta::tables::PROP_TEXTBOX_TEXT;
+    let trigger = binding
+        .options
+        .get("UpdateSourceTrigger")
+        .map(String::as_str);
+    if trigger.is_some() && binding.mode != Mode::TwoWay {
+        return Err(BindPathError {
+            kind: "UpdateSourceTrigger requires TwoWay",
+            offset: binding.option_offsets["UpdateSourceTrigger"],
+        });
+    }
+    let focus = match trigger {
+        Some("LostFocus") => true,
+        Some("PropertyChanged" | "Explicit") => false,
+        None | Some("Default") => item.prop.0 == PROP_TEXTBOX_TEXT,
+        _ => {
+            return Err(BindPathError {
+                kind: "unknown UpdateSourceTrigger",
+                offset: binding.option_offsets["UpdateSourceTrigger"],
+            });
+        }
+    };
+    if trigger == Some("LostFocus")
+        && !uno_meta::metadata_api::is_assignable_from(
+            uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_UIELEMENT),
+            item.target_type,
+        )
+    {
+        return Err(BindPathError {
+            kind: "UpdateSourceTrigger requires a LostFocus event",
+            offset: binding.option_offsets["UpdateSourceTrigger"],
+        });
+    }
+    Ok(focus)
 }
 
 fn optional(value: &str) -> String {

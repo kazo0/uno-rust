@@ -77,6 +77,11 @@ impl Graph<'_> {
                 }
             }
         }
+        let item_type = if ty == TYPE_DATATEMPLATE {
+            crate::bind::phase::item_type(node, schema)?
+        } else {
+            None
+        };
         let target = node
             .attribute("TargetType")
             .map(|s| type_name(s, schema, node.pos))
@@ -90,11 +95,21 @@ impl Graph<'_> {
             let mut recipe = Graph::new(self.file);
             recipe.component = self.component;
             recipe.context = Context::Template;
+            recipe.item_type = item_type;
             recipe.target = target;
             let root = recipe
                 .child(content, schema)?
                 .into_object()
                 .ok_or_else(|| schema.error(content.pos, "a template root must be an object"))?;
+            if let Some(ty) = item_type {
+                crate::bind::phase::emit(
+                    &mut recipe,
+                    schema,
+                    ty,
+                    &super::resources::type_expr(ty),
+                    &root,
+                )?;
+            }
             let name = format!("{var}_template");
             let param = if recipe.body.contains("ctx.") {
                 "ctx"

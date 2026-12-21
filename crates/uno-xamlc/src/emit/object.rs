@@ -101,7 +101,8 @@ pub struct Graph<'a> {
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
-    pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
+    pub(crate) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
+    pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
     pub(crate) connect: String,
@@ -409,6 +410,21 @@ impl<'a> Graph<'a> {
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
                             if crate::bind::is_binding(text) {
+                                if self.item_type.is_some() {
+                                    // Capture before the parent consumes the child's strong handle.
+                                    let target = format!("target_{}", self.bindings.len());
+                                    self.line(format!("let {target} = {var}.downgrade()"));
+                                    self.bindings.push(crate::bind::Assignment {
+                                        text: text.clone(),
+                                        pos: *pos,
+                                        target_type: ty,
+                                        load_names: Vec::new(),
+                                        weak: true,
+                                        target,
+                                        prop,
+                                    });
+                                    continue;
+                                }
                                 if self.component.is_none() || self.context != Context::Page {
                                     return Err(
                                         schema.error(*pos, "x:Bind requires a Page or UserControl")

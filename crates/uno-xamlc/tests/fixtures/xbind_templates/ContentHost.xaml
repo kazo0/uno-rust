@@ -1,0 +1,11 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures" x:Class="fixtures.ContentHost">
+    <ContentControl x:Name="Host">
+        <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="local:ItemModel">
+                <TextBlock Text="{x:Bind Name}"/>
+            </DataTemplate>
+        </ContentControl.ContentTemplate>
+    </ContentControl>
+</Page>

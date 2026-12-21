@@ -261,7 +261,9 @@ impl Scope<'_> {
         }
         let (object, ty) = self.path(prefix)?.into_object().ok_or_else(invalid)?;
         let p = match &last.kind {
-            Kind::Member(n) if !prefix.is_empty() => meta::property_by_name(ty, n),
+            Kind::Member(n) if self.graph.item_type.is_some() || !prefix.is_empty() => {
+                meta::property_by_name(ty, n)
+            }
             Kind::Attached(owner, n) => {
                 meta::property_by_name(self.schema.resolve_type_name(owner).ok_or_else(invalid)?, n)
             }
@@ -287,7 +289,7 @@ impl Scope<'_> {
             };
             let unknown = || error("unknown member");
             expr = match (&step.kind, &expr.ty) {
-                (Kind::Member(name), _) if index == 0 => {
+                (Kind::Member(name), _) if index == 0 && self.graph.item_type.is_none() => {
                     if let Some((ty, expr)) = self.graph.elements.get(name) {
                         Expr::object(expr.clone(), *ty)
                     } else {

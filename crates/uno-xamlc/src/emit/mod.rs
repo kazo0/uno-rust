@@ -201,10 +201,11 @@ pub fn modules(
     {
         helpers.push_str(resources::HELPERS);
     }
-    if files
+    let templates = files
         .values()
-        .any(|code| code.contains("helpers::events::") || code.contains("helpers::Link"))
-    {
+        .any(|code| code.contains("helpers::TemplateBindings"));
+    let tracking = templates || files.values().any(|code| code.contains("helpers::Link"));
+    if tracking || files.values().any(|code| code.contains("helpers::events::")) {
         helpers.push_str(events::HELPERS);
         index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
     }
@@ -217,7 +218,10 @@ pub fn modules(
     if files.values().any(|code| code.contains("helpers::Changes")) {
         helpers.push_str(crate::bind::bindable::HELPERS);
     }
-    if files.values().any(|code| code.contains("helpers::Link")) {
+    if templates {
+        helpers.push_str(crate::bind::phase::HELPERS);
+    }
+    if tracking {
         helpers.push_str(crate::bind::bindable::TRACKING);
     }
     if needs_uid {

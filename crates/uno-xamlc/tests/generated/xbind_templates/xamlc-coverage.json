@@ -1,0 +1,9 @@
+[
+  {
+    "class": "fixtures.ContentHost",
+    "conditional": [],
+    "file": "ContentHost.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]
