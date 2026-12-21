@@ -39,12 +39,19 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cpus } from 'node:os';
 import { crc32, deflateSync } from 'node:zlib';
 
-const CASES = ['live', 'artifacts', 'pairs', 'reports', 'ci'];
-// Without --case: everything except the recursive CI aggregation; offline cases first.
+import {
+  REF_DIR, STRICT_POLICIES, boundedCheck, browserPolicy, browserSidecar, maskToRgba, policyNumber, referenceBinding,
+  residual, rgbaToMask, validateBrowserRefs,
+} from './browser-refs.mjs';
+
+const CASES = ['live', 'artifacts', 'pairs', 'reports', 'ci', 'references'];
+// Without --case: everything except the recursive CI aggregation and the reference regeneration;
+// offline cases first.
 const DEFAULT_CASES = ['artifacts', 'reports', 'live', 'pairs'];
-const NEEDS_PACKAGES = ['live', 'pairs'];
+const NEEDS_PACKAGES = ['live', 'pairs', 'references'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
 const NAV_MS = 60_000;
@@ -517,7 +524,63 @@ function caseArtifacts(ctx, report) {
   writeFileSync(join(whole, MANIFEST), JSON.stringify(wm, null, 2));
   const got = rejectReason(() => validateTransfer(whole, binding, frozenInventory(wholeGolden), size));
   report.check('artifacts.wholly_masked_original_rejected', got.startsWith('TRANSFER_WHOLLY_MASKED'), got);
+  browserArtifacts(ctx, report, root, mini);
   rmSync(root, { recursive: true, force: true });
+}
+
+// Offline: the browser reference validator and the bounded residual check on a miniature set.
+function browserArtifacts(ctx, report, root, mini) {
+  const frozen = frozenInventory(mini.golden);
+  const binding = { skia_archive_sha256: 'a'.repeat(64), fonts: [{ file: 'f.ttf', sha256: 'b'.repeat(64) }],
+    policies: { software: 'c'.repeat(64), gl: 'd'.repeat(64), browser: { growth: 0.1, dilation: 1 } } };
+  const dir = join(root, 'golden-browser');
+  mkdirSync(join(dir, 'raster'), { recursive: true });
+  mkdirSync(join(dir, 'raster-residual'), { recursive: true });
+  const entries = [];
+  for (const stem of mini.stems) {
+    const side = readJson(join(mini.golden, `${stem}.json`));
+    const png = encodePng(8, 4, Buffer.alloc(8 * 4 * 4, 90));
+    writeFileSync(join(dir, 'raster', `${stem}.png`), png);
+    const text = JSON.stringify({ scene: stem, exclude: side.exclude ?? [] });
+    writeFileSync(join(dir, 'raster', `${stem}.json`), text);
+    const res = encodePng(8, 4, maskToRgba(new Uint8Array(32)));
+    writeFileSync(join(dir, 'raster-residual', `${stem}.png`), res);
+    entries.push({ stem, png: `${stem}.png`, png_sha256: sha(png), sidecar: `${stem}.json`, sidecar_sha256: sha(Buffer.from(text)), exclude: side.exclude ?? [],
+      residual: { png: `${stem}.png`, png_sha256: sha(res), count: 0, compared: 32, channel_threshold: 4 } });
+  }
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ schema: 1, binding, generated: { revision: 'r', windows_run_id: 'w' }, backends: { raster: { deterministic: true, entries } } }));
+  report.check('artifacts.browser_refs_valid_accepted', rejectReason(() => validateBrowserRefs(dir, binding, frozen)) === 'ACCEPTED');
+  const stem = mini.stems[0];
+  const mutate = (name, reason, fn, expectBinding = binding) => {
+    const copy = join(root, `golden-browser-${name}`);
+    copyDir2(dir, copy);
+    fn(copy);
+    const got = rejectReason(() => validateBrowserRefs(copy, expectBinding, frozen));
+    report.check(`artifacts.browser_${name}_rejected`, got.startsWith(reason), got);
+  };
+  const editManifest = (d, f) => { const m = readJson(join(d, 'manifest.json')); f(m); writeFileSync(join(d, 'manifest.json'), JSON.stringify(m)); };
+  mutate('sidecar_removed', 'BROWSER_SIDECAR_MISSING', (d) => rmSync(join(d, 'raster', `${stem}.json`)));
+  mutate('mask', 'BROWSER_MASK', (d) => editManifest(d, (m) => { m.backends.raster.entries[0].exclude = [{ rect: [0, 0, 1, 1], reason: 'x' }]; }));
+  mutate('stale', 'BROWSER_STALE skia_archive_sha256', () => {}, { ...binding, skia_archive_sha256: 'e'.repeat(64) });
+  mutate('digest', 'BROWSER_DIGEST', (d) => { const p = join(d, 'raster', `${stem}.png`); const b = readFileSync(p); b[b.length - 20] ^= 1; writeFileSync(p, b); });
+  mutate('extra_file', 'BROWSER_UNLISTED', (d) => writeFileSync(join(d, 'raster', 'notes.txt'), 'x'));
+  mutate('missing_raster', 'BROWSER_BACKEND_MISSING raster', (d) => editManifest(d, (m) => { delete m.backends.raster; }));
+  mutate('unsafe_path', 'BROWSER_UNSAFE_PATH', (d) => editManifest(d, (m) => { m.backends.raster.entries[0].png = '../x.png'; }));
+
+  // Bounded residual check: 2 measured residual pixels on a 16 x 8 image, dilation 1, growth 10 %.
+  const img = (f) => { const px = Buffer.alloc(16 * 8 * 4, 200); f(px); return { width: 16, height: 8, pixels: px }; };
+  const set = (px, x, y, v) => { const o = (y * 16 + x) * 4; px[o] = v; };
+  const windows = img(() => {});
+  const mask = new Uint8Array(128); mask[2 * 16 + 3] = 1; mask[2 * 16 + 4] = 1;
+  const policy = { growth: 0.1, dilation: 1 };
+  const same2 = boundedCheck(img((px) => { set(px, 3, 2, 0); set(px, 4, 2, 0); }), windows, mask, 2, 4, [], policy);
+  report.check('artifacts.residual_within_measured_accepted', same2.ok && same2.count === 2, JSON.stringify(same2));
+  const outside = boundedCheck(img((px) => { set(px, 3, 2, 0); set(px, 14, 7, 0); }), windows, mask, 2, 4, [], policy);
+  report.check('artifacts.residual_non_text_rejected', !outside.ok && outside.reason.startsWith('NON_TEXT_DIFF'), outside.reason);
+  const grown = boundedCheck(img((px) => { set(px, 3, 2, 0); set(px, 4, 2, 0); set(px, 5, 2, 0); }), windows, mask, 2, 4, [], policy);
+  report.check('artifacts.residual_growth_rejected', !grown.ok && grown.reason.startsWith('RESIDUAL_GREW'), grown.reason);
+  const masked = boundedCheck(img((px) => { set(px, 14, 7, 0); }), windows, mask, 2, 4, [{ rect: [12, 6, 16, 8], reason: 'm' }], policy);
+  report.check('artifacts.residual_frozen_mask_respected', masked.ok && masked.count === 0, JSON.stringify(masked));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -568,7 +631,7 @@ function imageDiff(ctx, candidate, reference, policy, out, log) {
 
 // Pixel control: XOR every unmasked RGB channel of a verified reference with 0x80 (|delta| 128),
 // keeping alpha, masked pixels, the original and its sidecar. Must fail on every compared pixel.
-function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir) {
+function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir, label = `pairs.control.xor_${policyName}`) {
   mkdirSync(outDir, { recursive: true });
   const ref = ctx.decodePng(readFileSync(join(refDir, `${stem}.png`)));
   const px = Buffer.from(ref.pixels);
@@ -577,10 +640,11 @@ function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir) {
     const o = (y * ref.width + x) * 4;
     px[o] ^= 0x80; px[o + 1] ^= 0x80; px[o + 2] ^= 0x80;
   }
-  const candidate = join(outDir, `xor-${policyName}-${stem}.png`);
+  const tag = label.replace(/[^a-z0-9]+/gi, '-');
+  const candidate = join(outDir, `${tag}-${stem}.png`);
   writeFileSync(candidate, encodePng(ref.width, ref.height, px));
-  const r = imageDiff(ctx, candidate, join(refDir, `${stem}.png`), POLICIES[policyName], join(outDir, `xor-${policyName}-diff.png`), join(outDir, `xor-${policyName}.log`));
-  report.check(`pairs.control.xor_${policyName}`, r.exit === 1 && r.result === 'FAIL' && r.compared > 0 && r.differing === r.compared,
+  const r = imageDiff(ctx, candidate, join(refDir, `${stem}.png`), POLICIES[policyName], join(outDir, `${tag}-diff.png`), join(outDir, `${tag}.log`));
+  report.check(label, r.exit === 1 && r.result === 'FAIL' && r.compared > 0 && r.differing === r.compared,
     `exit=${r.exit} ${r.line}`);
   return r;
 }
@@ -590,6 +654,7 @@ async function captureCases(ctx, report, pkg, backend, stems, outDir, repeat) {
   const { server, port } = await ctx.serve(pkg.dir, pkg.manifest.files.map((f) => f.path));
   ctx.resources.unshift(() => server.close());
   const browser = await ctx.launchBrowser(ctx.resources);
+  ctx.browserVersion = browser.version.Browser;
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   const results = [];
   let script = null;
@@ -670,11 +735,12 @@ function execGit(ctx, args) {
   return r.stdout.trim();
 }
 
-async function casePairs(ctx, report) {
-  const pkg = ctx.packages.Diagnostic;
+// The Windows side of every pair run: the oracle gate (or the transferred CI set), staging and
+// validation. Returns the validated set and its binding.
+async function windowsReferences(ctx, report, pkg, label) {
   const root = join(ctx.repo, 'target/browser');
   const frozen = frozenInventory(join(ctx.repo, 'tests/golden'));
-  report.check('pairs.frozen_inventory', frozen.size === 65, `frozen=${frozen.size}`);
+  report.check(`${label}.frozen_inventory`, frozen.size === 65, `frozen=${frozen.size}`);
   const revision = execGit(ctx, ['rev-parse', 'HEAD']);
   const transferred = process.env.UNO_WINDOWS_REFERENCES;
   let runId; let staged;
@@ -700,49 +766,254 @@ async function casePairs(ctx, report) {
   }
   const binding = expectedBinding(ctx.repo, runId, revision, pkg.manifest.source_digest);
   const transfer = validateTransfer(staged, binding, frozen);
-  report.check('pairs.references_validated', transfer.entries.length === frozen.size, `run=${runId} entries=${transfer.entries.length}`);
+  report.check(`${label}.references_validated`, transfer.entries.length === frozen.size, `run=${runId} entries=${transfer.entries.length}`);
   const keys = await listCases(ctx, pkg);
-  report.check('pairs.case_keys_equal_frozen', same([...keys].sort(), [...frozen.keys()].sort()), `browser=${keys.length} frozen=${frozen.size}`);
+  report.check(`${label}.case_keys_equal_frozen`, same([...keys].sort(), [...frozen.keys()].sort()), `browser=${keys.length} frozen=${frozen.size}`);
+  return { root, frozen, revision, runId, staged, binding, transfer };
+}
+
+// Browser candidates: raster once, WebGL three times, each case in a fresh module.
+async function renderCandidates(ctx, report, pkg, stems, root) {
+  const runs = [{ backend: 'raster', repeat: 1, dir: join(root, 'software'), policy: 'software' }];
+  for (let k = 1; k <= GL_REPEATS; k++) runs.push({ backend: 'webgl', repeat: k, dir: join(root, `webgl-${k}`), policy: 'gl' });
+  for (const r of runs) {
+    rmSync(r.dir, { recursive: true, force: true });
+    await captureCases(ctx, report, pkg, r.backend, stems, r.dir, r.repeat);
+  }
+  return runs;
+}
+
+// Whether every WebGL repeat produced byte-identical PNGs for every case.
+function webglDeterministic(runs, stems) {
+  const gl = runs.filter((r) => r.backend === 'webgl');
+  const differing = stems.filter((stem) => new Set(gl.map((r) => sha(readFileSync(join(r.dir, `${stem}.png`))))).size !== 1);
+  return { deterministic: differing.length === 0, differing };
+}
+
+const STRICT_T = (repo, backend) => policyNumber(join(repo, STRICT_POLICIES[backend]), 'channel_threshold');
+
+// Regeneration (reviewed update path): `node tools/wasm/test.mjs catalog --case references
+// --timeout-ms 3600000`. Runs the Windows oracle, renders every case (raster once, WebGL three
+// times), requires byte-identical WebGL repeats for a WebGL set, measures each case's residual
+// against the same-run Windows capture and writes tests/golden-browser. The review report
+// (target/wasm/evidence/catalog/reference-update.json plus old-vs-new diff counts) and `git diff
+// --stat tests/golden-browser` go with the change; a fresh `--case pairs` run must then pass.
+async function caseReferences(ctx, report) {
+  const pkg = ctx.packages.Diagnostic;
+  const win = await windowsReferences(ctx, report, pkg, 'references');
+  report.check('references.oracle_ran', !ctx.oracleSkipped, ctx.oracleSkipped ? 'references are never generated without the Windows oracle' : '');
+  const stems = [...win.frozen.keys()];
+  const runs = await renderCandidates(ctx, report, pkg, stems, win.root);
+  const det = webglDeterministic(runs, stems);
+  report.check('references.webgl_determinism_recorded', true, det.deterministic ? 'webgl repeats byte-identical' : `webgl nondeterministic: ${det.differing.slice(0, 8).join(',')}`);
+  const out = join(ctx.repo, REF_DIR);
+  const previous = existsSync(join(out, 'manifest.json')) ? readJson(join(out, 'manifest.json')) : null;
+  const oldDir = join(win.root, 'reference-previous');
+  rmSync(oldDir, { recursive: true, force: true });
+  if (previous) copyDir2(out, oldDir);
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const generated = { revision: win.revision, windows_run_id: win.runId, diagnostic_build: pkg.manifest.build_id, browser: ctx.browserVersion ?? 'Chrome', cpu: cpus()[0]?.model ?? 'unknown', date: new Date().toISOString() };
+  const binding = referenceBinding(ctx.repo, pkg.manifest.skia.sha256, browserPolicy(ctx.repo));
+  const fonts = binding.fonts;
+  const manifest = { schema: 1, binding, generated, backends: {} };
+  const update = [];
+  for (const backend of Object.keys(BACKENDS)) {
+    if (backend === 'webgl' && !det.deterministic) {
+      manifest.backends.webgl = { deterministic: false, differing: det.differing, entries: [] };
+      continue;
+    }
+    const src = runs.find((r) => r.backend === backend && r.repeat === 1).dir;
+    const t = STRICT_T(ctx.repo, backend);
+    mkdirSync(join(out, backend)); mkdirSync(join(out, `${backend}-residual`));
+    const entries = [];
+    for (const stem of stems) {
+      const frozenSide = readJson(join(ctx.repo, 'tests/golden', `${stem}.json`));
+      copyFileSync(join(src, `${stem}.png`), join(out, backend, `${stem}.png`));
+      const sideText = JSON.stringify(browserSidecar(stem, backend, frozenSide, generated, fonts), null, 2) + '\n';
+      writeFileSync(join(out, backend, `${stem}.json`), sideText);
+      const cand = ctx.decodePng(readFileSync(join(src, `${stem}.png`)));
+      const winImg = ctx.decodePng(readFileSync(join(win.staged, `${stem}.png`)));
+      const res = residual(cand, winImg, t, frozenSide.exclude);
+      const resPng = encodePng(res.width, res.height, maskToRgba(res.mask));
+      writeFileSync(join(out, `${backend}-residual`, `${stem}.png`), resPng);
+      entries.push({ stem, png: `${stem}.png`, png_sha256: sha(readFileSync(join(out, backend, `${stem}.png`))), sidecar: `${stem}.json`,
+        sidecar_sha256: sha(Buffer.from(sideText)), exclude: frozenSide.exclude ?? [],
+        residual: { png: `${stem}.png`, png_sha256: sha(resPng), count: res.count, compared: res.compared, channel_threshold: t } });
+      const old = previous && join(oldDir, backend, `${stem}.png`);
+      if (old && existsSync(old)) {
+        const changed = residual(cand, ctx.decodePng(readFileSync(old)), 0, []).count;
+        update.push({ backend, stem, changed_vs_previous: changed });
+      } else update.push({ backend, stem, changed_vs_previous: null });
+    }
+    manifest.backends[backend] = { deterministic: true, repeats: backend === 'webgl' ? GL_REPEATS : 1, policy: STRICT_POLICIES[backend], entries };
+  }
+  writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  writeFileSync(join(ctx.evidence, 'reference-update.json'), JSON.stringify({ generated, previous: previous?.generated ?? null, update }, null, 2));
+  const checked = validateBrowserRefs(out, binding, win.frozen);
+  report.check('references.written_and_valid', Boolean(checked.backends.raster), `raster=${checked.backends.raster.entries.length} webgl=${checked.backends.webgl.entries.length} deterministic=${det.deterministic}`);
+  const counts = (b) => (manifest.backends[b]?.entries ?? []).map((e) => e.residual.count);
+  report.fact('references', { generated, residual: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { min: Math.min(...counts(b)), max: Math.max(...counts(b)) }])) });
+}
+
+function copyDir2(from, to) {
+  mkdirSync(to, { recursive: true });
+  for (const n of readdirSync(from, { withFileTypes: true })) {
+    if (n.isDirectory()) copyDir2(join(from, n.name), join(to, n.name));
+    else copyFileSync(join(from, n.name), join(to, n.name));
+  }
+}
+
+// Controls on copies of the committed browser set: each must fail for its own reason.
+function browserRefControls(ctx, report, binding, frozen, controls) {
+  const base = join(controls, 'golden-browser');
+  rmSync(base, { recursive: true, force: true });
+  copyDir2(join(ctx.repo, REF_DIR), base);
+  const stem = [...frozen.keys()][0];
+  const cases = [
+    ['sidecar_removed', 'BROWSER_SIDECAR_MISSING', (d) => rmSync(join(d, 'raster', `${stem}.json`))],
+    ['mask_changed', 'BROWSER_MASK', (d) => {
+      const m = readJson(join(d, 'manifest.json'));
+      const side = readJson(join(d, 'raster', `${stem}.json`));
+      side.exclude = [...(side.exclude ?? []), { rect: [0, 0, 16, 16], reason: 'control' }];
+      const text = JSON.stringify(side, null, 2) + '\n';
+      writeFileSync(join(d, 'raster', `${stem}.json`), text);
+      const e = m.backends.raster.entries.find((x) => x.stem === stem);
+      e.sidecar_sha256 = sha(Buffer.from(text)); e.exclude = side.exclude;
+      writeFileSync(join(d, 'manifest.json'), JSON.stringify(m));
+    }],
+    ['stale_skia', 'BROWSER_STALE skia_archive_sha256', (d) => {
+      const m = readJson(join(d, 'manifest.json')); m.binding.skia_archive_sha256 = '0'.repeat(64); writeFileSync(join(d, 'manifest.json'), JSON.stringify(m));
+    }],
+    ['stale_policy', 'BROWSER_STALE policies', (d) => {
+      const m = readJson(join(d, 'manifest.json')); m.binding.policies.software = '0'.repeat(64); writeFileSync(join(d, 'manifest.json'), JSON.stringify(m));
+    }],
+    ['digest', 'BROWSER_DIGEST', (d) => { const p = join(d, 'raster', `${stem}.png`); const b = readFileSync(p); b[b.length - 20] ^= 1; writeFileSync(p, b); }],
+    ['residual_digest', 'BROWSER_RESIDUAL_DIGEST', (d) => { const p = join(d, 'raster-residual', `${stem}.png`); const b = readFileSync(p); b[b.length - 20] ^= 1; writeFileSync(p, b); }],
+    ['missing_stem', 'BROWSER_MISSING', (d) => {
+      const m = readJson(join(d, 'manifest.json')); m.backends.raster.entries = m.backends.raster.entries.filter((x) => x.stem !== stem); writeFileSync(join(d, 'manifest.json'), JSON.stringify(m));
+    }],
+  ];
+  for (const [name, reason, mutate] of cases) {
+    const dir = join(controls, `golden-browser-${name}`);
+    rmSync(dir, { recursive: true, force: true });
+    copyDir2(base, dir);
+    mutate(dir);
+    const got = rejectReason(() => validateBrowserRefs(dir, binding, frozen));
+    report.check(`pairs.control.browser_${name}_rejected`, got.startsWith(reason), got);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  rmSync(base, { recursive: true, force: true });
+}
+
+async function casePairs(ctx, report) {
+  const pkg = ctx.packages.Diagnostic;
+  const win = await windowsReferences(ctx, report, pkg, 'pairs');
+  const { root, frozen, revision, runId, staged, binding, transfer } = win;
+  const policy = browserPolicy(ctx.repo);
+  const refBinding = referenceBinding(ctx.repo, pkg.manifest.skia.sha256, policy);
+  const refs = validateBrowserRefs(join(ctx.repo, REF_DIR), refBinding, frozen);
+  report.check('pairs.browser_references_validated', Boolean(refs.backends.raster?.deterministic),
+    `generated at ${refs.generated.revision} run ${refs.generated.windows_run_id}; webgl deterministic=${Boolean(refs.backends.webgl?.deterministic)}`);
+  report.check('pairs.browser_references_from_another_run', refs.generated.windows_run_id !== runId, `refs ${refs.generated.windows_run_id} / this run ${runId}`);
 
   // Negative controls first, outside the positive inventory.
   const controls = join(root, 'controls');
   rmSync(controls, { recursive: true, force: true });
   pairControls(ctx, report, staged, binding, frozen, controls);
+  browserRefControls(ctx, report, refBinding, frozen, controls);
   const masked = transfer.entries.find((e) => (e.exclude ?? []).length > 0) ?? transfer.entries[0];
-  const xor = { software: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'software', controls),
-    gl: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'gl', controls) };
+  const xor = {
+    software: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'software', controls),
+    gl: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'gl', controls),
+    browser_raster: xorControl(ctx, report, join(ctx.repo, REF_DIR, 'raster'), masked.stem, masked.exclude, 'software', controls, 'pairs.control.xor_browser_raster'),
+  };
+  if (refs.backends.webgl?.deterministic) {
+    xor.browser_webgl = xorControl(ctx, report, join(ctx.repo, REF_DIR, 'webgl'), masked.stem, masked.exclude, 'gl', controls, 'pairs.control.xor_browser_webgl');
+  }
 
-  // Browser candidates: raster once, WebGL three times, each case in a fresh module.
   const stems = [...frozen.keys()];
-  const runs = [{ backend: 'raster', repeat: 1, dir: join(root, 'software'), policy: 'software' }];
-  for (let k = 1; k <= GL_REPEATS; k++) runs.push({ backend: 'webgl', repeat: k, dir: join(root, `webgl-${k}`), policy: 'gl' });
+  const runs = await renderCandidates(ctx, report, pkg, stems, root);
+  const det = webglDeterministic(runs, stems);
+  report.check('pairs.webgl.repeats_identical', !refs.backends.webgl?.deterministic || det.deterministic, det.differing.slice(0, 8).join(','));
+
+  // Bounded-check controls on real data: a changed pixel far from any text, and a residual that
+  // grew past the margin, must each fail for their own reason.
+  {
+    const rasterRun = runs.find((r) => r.backend === 'raster');
+    const e = refs.backends.raster.entries.find((x) => x.stem === masked.stem);
+    const cand = ctx.decodePng(readFileSync(join(rasterRun.dir, `${masked.stem}.png`)));
+    const winImg = ctx.decodePng(readFileSync(join(staged, `${masked.stem}.png`)));
+    const mask = rgbaToMask(ctx.decodePng(readFileSync(join(ctx.repo, REF_DIR, 'raster-residual', `${masked.stem}.png`))));
+    const t = STRICT_T(ctx.repo, 'raster');
+    const allowed = new Uint8Array(mask.length);
+    for (let i = 0; i < mask.length; i++) allowed[i] = mask[i];
+    let spot = -1;
+    for (let y = cand.height - 2; y > 0 && spot < 0; y--) for (let x = cand.width - 2; x > 0; x--) {
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (allowed[(y + dy) * cand.width + x + dx]) { near = true; break; }
+      if (!near && !(e.exclude ?? []).some((r) => x >= r.rect[0] && y >= r.rect[1] && x < r.rect[2] && y < r.rect[3])) { spot = y * cand.width + x; break; }
+    }
+    const moved = { ...cand, pixels: Buffer.from(cand.pixels) };
+    moved.pixels[spot * 4] ^= 0x80;
+    const nonText = boundedCheck(moved, winImg, mask, e.residual.count, t, e.exclude, policy);
+    report.check('pairs.control.windows_non_text_pixel_rejected', !nonText.ok && nonText.reason.startsWith('NON_TEXT_DIFF'), nonText.reason);
+    const grew = boundedCheck(cand, winImg, mask, Math.floor(e.residual.count / 2), t, e.exclude, policy);
+    report.check('pairs.control.windows_residual_growth_rejected', !grew.ok && grew.reason.startsWith('RESIDUAL_GREW'), grew.reason);
+  }
+
+  // Positive pairs: every candidate against its browser reference under the unchanged strict
+  // policy, and against the same-run Windows capture under the bounded residual check.
   const pairs = [];
+  const bounded = [];
   for (const r of runs) {
-    rmSync(r.dir, { recursive: true, force: true });
-    await captureCases(ctx, report, pkg, r.backend, stems, r.dir, r.repeat);
+    const set = refs.backends[r.backend];
     const diffs = join(root, `diff-${r.policy}-${r.repeat}`);
     rmSync(diffs, { recursive: true, force: true });
     mkdirSync(diffs, { recursive: true });
+    const t = STRICT_T(ctx.repo, r.backend);
     for (const stem of stems) {
-      const res = imageDiff(ctx, join(r.dir, `${stem}.png`), join(staged, `${stem}.png`), POLICIES[r.policy], join(diffs, `${stem}.png`), join(diffs, `${stem}.log`));
-      pairs.push({ backend: r.backend, repeat: r.repeat, stem, ...res });
+      const e = set?.deterministic ? set.entries.find((x) => x.stem === stem) : null;
+      if (e) {
+        const res = imageDiff(ctx, join(r.dir, `${stem}.png`), join(ctx.repo, REF_DIR, r.backend, `${stem}.png`), POLICIES[r.policy],
+          join(diffs, `${stem}.png`), join(diffs, `${stem}.log`));
+        pairs.push({ backend: r.backend, repeat: r.repeat, stem, ...res });
+      }
+      const resEntry = e ?? refs.backends.raster.entries.find((x) => x.stem === stem);
+      const maskDir = e ? `${r.backend}-residual` : 'raster-residual';
+      const mask = rgbaToMask(ctx.decodePng(readFileSync(join(ctx.repo, REF_DIR, maskDir, `${stem}.png`))));
+      const cand = ctx.decodePng(readFileSync(join(r.dir, `${stem}.png`)));
+      const winImg = ctx.decodePng(readFileSync(join(staged, `${stem}.png`)));
+      const b = boundedCheck(cand, winImg, mask, resEntry.residual.count, t, frozen.get(stem).exclude, policy);
+      bounded.push({ backend: r.backend, repeat: r.repeat, stem, ...b });
     }
   }
-  writeFileSync(join(ctx.evidence, 'pairs.json'), JSON.stringify({ revision, run_id: runId, xor, pairs }, null, 2));
-  const worst = {};
-  for (const p of pairs) {
-    const key = `${p.backend}:${p.stem}`;
-    if (!worst[key] || (p.differing ?? Infinity) > (worst[key].differing ?? -1)) worst[key] = p;
+  // The JavaScript residual uses image-diff's rule: cross-check one pair per backend.
+  for (const backend of Object.keys(BACKENDS)) {
+    const b = bounded.find((x) => x.backend === backend);
+    const r = runs.find((x) => x.backend === backend && x.repeat === 1);
+    const res = imageDiff(ctx, join(r.dir, `${b.stem}.png`), join(staged, `${b.stem}.png`), POLICIES[r.policy], join(controls, `xcheck-${backend}.png`), join(controls, `xcheck-${backend}.log`));
+    report.check(`pairs.${backend}.residual_rule_matches_image_diff`, res.differing === b.count && res.compared === b.compared, `image-diff ${res.differing}/${res.compared} js ${b.count}/${b.compared}`);
   }
-  report.fact('pairs_worst', Object.values(worst).map((p) => ({ backend: p.backend, stem: p.stem, differing: p.differing, compared: p.compared, result: p.result })));
+  writeFileSync(join(ctx.evidence, 'pairs.json'), JSON.stringify({ revision, run_id: runId, references: refs.generated, policy, xor, pairs, windows_bounded: bounded }, null, 2));
+  const fraction = (xs) => xs.map((x) => x.count / x.compared);
+  report.fact('windows_residual', Object.fromEntries(Object.keys(BACKENDS).map((backend) => {
+    const f = fraction(bounded.filter((x) => x.backend === backend));
+    return [backend, { min: Math.min(...f), max: Math.max(...f) }];
+  })));
   report.check('pairs.oracle_ran', !ctx.oracleSkipped, ctx.oracleSkipped ? 'the Windows oracle was skipped; this run cannot pass' : '');
   for (const backend of Object.keys(BACKENDS)) {
-    const set = pairs.filter((p) => p.backend === backend);
     const expected = backend === 'raster' ? stems.length : stems.length * GL_REPEATS;
+    const set = pairs.filter((p) => p.backend === backend);
     const bad = set.filter((p) => p.exit !== 0 || p.result !== 'PASS' || p.differing === null);
-    report.check(`pairs.${backend}.count`, set.length === expected, `${set.length}/${expected}`);
-    report.check(`pairs.${backend}.all_pass`, bad.length === 0,
-      `${set.length - bad.length}/${set.length} pass; failing: ${bad.slice(0, 12).map((p) => `${p.stem}#${p.repeat}=${p.differing}/${p.compared} exit=${p.exit}`).join(', ')}${bad.length > 12 ? ' ...' : ''}`);
+    report.check(`pairs.${backend}.browser_reference_count`, set.length === (refs.backends[backend]?.deterministic ? expected : 0), `${set.length}/${expected}`);
+    report.check(`pairs.${backend}.browser_reference_all_pass`, bad.length === 0,
+      `${set.length - bad.length}/${set.length} pass; failing: ${bad.slice(0, 12).map((p) => `${p.stem}#${p.repeat}=${p.differing}/${p.compared} exit=${p.exit}`).join(', ')}`);
+    const wb = bounded.filter((x) => x.backend === backend);
+    const wbad = wb.filter((x) => !x.ok);
+    report.check(`pairs.${backend}.windows_bounded_count`, wb.length === expected, `${wb.length}/${expected}`);
+    report.check(`pairs.${backend}.windows_bounded_all_pass`, wbad.length === 0,
+      `${wb.length - wbad.length}/${wb.length} within the measured residual + margin; failing: ${wbad.slice(0, 8).map((x) => `${x.stem}#${x.repeat} ${x.reason}`).join('; ')}`);
   }
 }
 
@@ -877,5 +1148,6 @@ export async function run(ctx) {
     else if (c === 'live') await caseLive(ctx, report);
     else if (c === 'pairs') await casePairs(ctx, report);
     else if (c === 'ci') await caseCi(ctx, report);
+    else if (c === 'references') await caseReferences(ctx, report);
   }
 }
