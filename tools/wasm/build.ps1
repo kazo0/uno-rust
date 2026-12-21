@@ -7,10 +7,11 @@
 #                adapter_smoke binary for Node, check the link and EH evidence and run it once.
 #   -Mode Release / Diagnostic  Link the catalog for the browser and stage a fresh, allow-listed
 #                package (target/wasm/release or target/wasm/diagnostic) with manifest and notices.
+#   -Mode Digest  Print the source digest (HEAD plus working edits) a package manifest records.
 #
 # Every external process is bounded by -TimeoutSec and its exit code is checked before logging.
 param(
-    [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic', 'Digest')][string]$Mode,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1200
 )
 $ErrorActionPreference = 'Stop'
@@ -712,4 +713,5 @@ switch ($Mode) {
     'Adapter' { Invoke-Adapter }
     'Release' { Invoke-Package 'Release' }
     'Diagnostic' { Invoke-Package 'Diagnostic' }
+    'Digest' { Get-SourceDigest }
 }

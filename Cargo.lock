@@ -189,6 +189,7 @@ dependencies = [
  "uno-gfx-skia",
  "uno-host",
  "uno-host-headless",
+ "uno-host-wasm",
  "uno-host-win32",
  "uno-imaging",
  "uno-meta",

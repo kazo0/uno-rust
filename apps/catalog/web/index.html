@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uno catalog</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; }
+  #uno-host { position: relative; width: 1024px; height: 720px; }
+  #uno-canvas { display: block; width: 1024px; height: 720px; }
+</style>
+</head>
+<body>
+<div id="uno-host"><canvas id="uno-canvas" width="1024" height="720"></canvas></div>
+<script>
+  // Browser host slots, contract v1 (crates/uno-host-wasm `browser` module). Times are monotonic
+  // milliseconds. These are working defaults so the page runs on its own: one rAF per requested
+  // frame and one task per wake. surface.js (10-02) replaces `present`, pump.js (10-03) replaces
+  // `wake`, `schedule` and `requestFrame`, input.js (10-04) adds DOM input. They load below, in
+  // that order, before the generated glue.
+  var unoHost = {
+    abi: 1,
+    canvas: document.getElementById('uno-canvas'),
+    started: false,
+    wakeQueued: false,
+    frameRequested: false,
+    timer: 0,
+    presented: 0,
+    // Called after every call into the module: the dispatcher's wake and request_frame
+    // callbacks only set bits, and the page acts on them here.
+    dispatchSignals: function () {
+      var bits = Module._uno_signals();
+      if (bits & 1) unoHost.wake();
+      if (bits & 2) unoHost.requestFrame();
+    },
+    wake: function () {
+      if (unoHost.wakeQueued) return;
+      unoHost.wakeQueued = true;
+      setTimeout(unoHost.drain, 0);
+    },
+    drain: function () {
+      unoHost.wakeQueued = false;
+      var delay = Module._uno_drain(performance.now());
+      unoHost.dispatchSignals();
+      unoHost.schedule(delay);
+    },
+    // delay: -1 idle, 0 due now, otherwise milliseconds until the next deadline; -2 error.
+    schedule: function (delay) {
+      clearTimeout(unoHost.timer);
+      unoHost.timer = 0;
+      if (delay === 0) unoHost.wake();
+      else if (delay > 0) unoHost.timer = setTimeout(unoHost.drain, delay);
+    },
+    requestFrame: function () {
+      if (unoHost.frameRequested || document.hidden) return;
+      unoHost.frameRequested = true;
+      requestAnimationFrame(unoHost.frame);
+    },
+    frame: function (now) {
+      unoHost.frameRequested = false;
+      if (Module._uno_frame(now) > 0) unoHost.present();
+      unoHost.dispatchSignals();
+    },
+    // Raster presentation: copy the last frame's straight RGBA into the 2D canvas after checking
+    // the pointer, length and dimensions against the current heap (T-10-03).
+    present: function () {
+      var w = Module._uno_frame_width(), h = Module._uno_frame_height();
+      var ptr = Module._uno_pixels_ptr(), len = Module._uno_pixels_len();
+      var heap = Module.HEAPU8;
+      if (!w || !h || w > 8192 || h > 8192 || len !== w * h * 4 || ptr <= 0 || ptr + len > heap.length) {
+        console.error('uno: frame rejected', w, h, ptr, len, heap.length);
+        return;
+      }
+      var canvas = unoHost.canvas;
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      var image = new ImageData(new Uint8ClampedArray(heap.buffer, ptr, len).slice(), w, h);
+      canvas.getContext('2d').putImageData(image, 0, 0);
+      unoHost.presented++;
+    },
+    onVisibility: function (visible) {
+      Module._uno_visibility(visible ? 1 : 0);
+      unoHost.dispatchSignals();
+    },
+    start: function () {
+      if (unoHost.started) return;
+      unoHost.started = true;
+      document.addEventListener('visibilitychange', function () { unoHost.onVisibility(!document.hidden); });
+      unoHost.dispatchSignals();
+    },
+    // Clears the slots before the module goes away (app-lifetime ownership).
+    teardown: function () {
+      clearTimeout(unoHost.timer);
+      Module._uno_teardown();
+      unoHost.started = false;
+    },
+  };
+  // MODULARIZE=0: the generated glue reads this global. `main` builds the retained host and
+  // returns; the runtime stays alive (EXIT_RUNTIME=0) and postRun starts the slots.
+  var Module = {
+    arguments: ['--scale', String(window.devicePixelRatio || 1)],
+    postRun: [function () { unoHost.start(); }],
+  };
+</script>
+<!-- uno:optional-scripts -->
+<script src="catalog.js"></script>
+</body>
+</html>
