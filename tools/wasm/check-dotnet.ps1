@@ -14,7 +14,7 @@
 # loaded from that file unchanged, so there is one definition of each pin. Every external process
 # is bounded by the remaining -TimeoutSec budget. Outputs live under target/wasm-dotnet/<case>.
 param(
-    [Parameter(Mandatory)][ValidateSet('PinsEvidence', 'Fingerprint')][string]$Case,
+    [Parameter(Mandatory)][ValidateSet('PinsEvidence', 'LinkEvidence', 'Fingerprint', 'Contract')][string]$Case,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1800
 )
 $ErrorActionPreference = 'Stop'
@@ -42,7 +42,7 @@ foreach ($f in $imports) { if (-not (Get-Command $f -ErrorAction SilentlyContinu
 
 # The production DllImport stem and the exports the fixture consumes.
 $Stem = 'libuno_capi'
-$ConsumedExports = @('uno_api_fingerprint')
+$ConsumedExports = @('uno_api_fingerprint', 'uno_init', 'uno_create', 'uno_release', 'uno_post_release', 'uno_post', 'uno_pump', 'uno_next_wake')
 
 function Get-Remaining { [math]::Max(1, [int](($Deadline - (Get-Date)).TotalSeconds)) }
 
@@ -303,6 +303,153 @@ function Assert-Markers($Page, [string[]]$Want, [string[]]$Forbid) {
     }
 }
 
+$Max = [UInt64]::MaxValue.ToString()
+
+# The contract trace Program.cs prints: one wake for one post, work only on pump, the queued handle
+# stale after that pump, and two idle observations with unchanged counts.
+function Test-ContractMarkers($Page) {
+    Assert-Markers $Page @('CONTRACT_OK') @('CONTRACT_FAIL=*')
+    $num = { param($label, $key) $m = [regex]::Match($Page.result, "$label\b[^A-Z]*?\b$key=(-?\d+)"); if (-not $m.Success) { throw "CONTRACT_MARKER_MISSING: $label $key" }; $m.Groups[1].Value }
+    $c = [ordered]@{
+        post_wakes = & $num 'POSTED' 'wakes'; work_before_pump = & $num 'POSTED' 'work'; next_wake_pending = & $num 'POSTED' 'next_wake'
+        work_after_pump = & $num 'PUMPED' 'work'; release_after_pump = & $num 'PUMPED' 'release_after_pump'; pump_next = & $num 'PUMPED' 'pump_next'
+        idle_pump_next = & $num 'IDLE' 'pump_next'; idle_next_wake = & $num 'IDLE' 'next_wake'; idle_work = & $num 'IDLE' 'work'
+    }
+    $want = [ordered]@{ post_wakes = '1'; work_before_pump = '0'; next_wake_pending = '0'; work_after_pump = '1'; release_after_pump = '-5'
+                        pump_next = $Max; idle_pump_next = $Max; idle_next_wake = $Max; idle_work = '1' }
+    $bad = @($want.Keys | Where-Object { $c[$_] -ne $want[$_] } | ForEach-Object { "$_=$($c[$_]) (want $($want[$_]))" })
+    if ($bad.Count) { throw "CONTRACT: $($bad -join '; ')" }
+    $c
+}
+
+# SPIKE-02's corrected scanner (build.ps1) over the Rust archive and the final module: positive call
+# counts on both, no empty disassembly, zero Rust EH and zero final legacy EH (final exnref allowed).
+function Test-EhScan($Pins, [string]$Archive, [string]$Native, [string]$Dir) {
+    $rust = Get-InstructionCounts $Pins.tools.Objdump @($Archive) $Dir
+    $final = Get-InstructionCounts $Pins.tools.Objdump @($Native) $Dir
+    foreach ($s in @(@('archive', $rust), @('final', $final))) {
+        if ($s[1].scanned -ne 1 -or $s[1].failed.Count) { throw "EH_SCANNER_EMPTY: $($s[0]) disassembly empty" }
+        if ($s[1].counts.call -le 0) { throw "EH_SCANNER_MISS: $($s[0]) has no call instructions; refusing a 0 count" }
+    }
+    $rustEh = 0; foreach ($k in $rust.counts.Keys) { if ($k -ne 'call') { $rustEh += $rust.counts[$k] } }
+    $legacy = $final.counts.try + $final.counts.catch + $final.counts.catch_all + $final.counts.delegate + $final.counts.rethrow
+    if ($rustEh -ne 0) { throw "RUST_EH: $rustEh EH instructions in $Archive" }
+    if ($legacy -ne 0) { throw "FINAL_LEGACY_EH: $legacy legacy EH instructions in $Native" }
+    [ordered]@{ archive_calls = $rust.counts.call; rust_eh = $rustEh; final_calls = $final.counts.call; final_legacy_eh = $legacy
+                final_exnref = $final.counts.try_table + $final.counts.throw_ref; final_counts = $final.counts }
+}
+
+# Negative-link record -> reasons (empty = accepted as the intended failure). $Neg carries the
+# publish exit code and log, the link rsp lines, the regenerated table text, the emcc trace and the
+# two archive paths; $Expected the production table entries from the positive build.
+function Test-NegativeLink($Neg, [string[]]$Expected) {
+    $bad = [Collections.Generic.List[string]]::new()
+    if ($Neg.ExitCode -eq 0) { $bad.Add('NEG_RELINK_SUCCEEDED: the empty-archive build linked') }
+    if ($Neg.Log -notmatch '(?m)^\s*_BrowserWasmLinkDotNet:' -or $Neg.Log -notmatch 'Linking with emcc' -or
+        @($Neg.Trace | Where-Object { $_ }).Count -eq 0) { $bad.Add('NEG_NO_RELINK: _BrowserWasmLinkDotNet did not invoke emcc') }
+    $inputs = @($Neg.RspLines | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ -like '*.a' })
+    if (-not (Test-Path -LiteralPath $Neg.EmptyArchive) -or @($inputs | Where-Object { Test-SamePath $_ $Neg.EmptyArchive }).Count -ne 1) {
+        $bad.Add("NEG_INPUT_MISSING: $($Neg.EmptyArchive) is not a link input")
+    }
+    if (@($inputs | Where-Object { Test-SamePath $_ $Neg.RealArchive }).Count) { $bad.Add("NEG_REAL_ARCHIVE_LINKED: $($Neg.RealArchive)") }
+    $entries = @(Get-TableEntries $Neg.TableText $Stem)
+    $missing = @($Expected | Where-Object { $entries -notcontains $_ })
+    if ($entries.Count -eq 0 -or $missing.Count) { $bad.Add("NEG_IMPORTS_ABSENT: $Stem table lacks [$($missing -join ', ')]") }
+    $undefined = @([regex]::Matches($Neg.Log, 'wasm-ld\s*:\s*error\s*:[^\r\n]*?undefined symbol:\s*(\w+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $production = @($undefined | Where-Object { $Expected -contains $_ -and $entries -contains $_ })
+    if ($production.Count -eq 0) { $bad.Add("NEG_NO_PRODUCTION_UNDEFINED: undefined [$($undefined -join ', ')]") }
+    , $bad
+}
+
+# Same-stem empty-archive control: a fresh copy of the fixture whose only change is the Rust
+# archive path, pointing at a valid zero-member archive with the same basename.
+function Invoke-NegativeLink([string]$Dir, $Archive, $Link, $Pins, [string]$Hook) {
+    $negDir = Join-Path $Dir 'negative'
+    $emptyDir = Join-Path $Dir 'negative-archive'
+    if (Test-Path -LiteralPath $emptyDir) { Remove-Item -LiteralPath $emptyDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $emptyDir | Out-Null
+    $empty = Join-Path $emptyDir "$Stem.a"
+    $ar = Join-Path $Pins.tools.LlvmRoot $(if ($IsWindows) { 'llvm-ar.exe' } else { 'llvm-ar' })
+    $mk = Invoke-Step $ar @('rcs', $empty) $null
+    if ($mk.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $empty)) { throw "NEG_ARCHIVE_CREATE_FAILED (exit $($mk.ExitCode))" }
+    $list = Invoke-Step $ar @('t', $empty) $null
+    $members = @($list.Stdout -split "`r?`n" | Where-Object { $_.Trim() })
+    if ($list.ExitCode -ne 0 -or $members.Count -ne 0) { throw "NEG_ARCHIVE_NOT_EMPTY: exit $($list.ExitCode), $($members.Count) members" }
+    $emptySha = Get-Sha256 $empty
+    if ($emptySha -eq (Get-Sha256 $Archive.path)) { throw 'NEG_ARCHIVE_SAME_DIGEST' }
+    $pub = Publish-Fixture $negDir $empty $Hook (Join-Path $Dir 'negative-publish.log')
+    $neg = [ordered]@{
+        ExitCode = $pub.ExitCode; Log = $pub.Log; Trace = $pub.Trace; EmptyArchive = $empty; RealArchive = $Archive.path
+        RspLines = if (Test-Path -LiteralPath $pub.Rsp) { @(Get-Content -LiteralPath $pub.Rsp) } else { @() }
+        TableText = if (Test-Path -LiteralPath $pub.Table) { Get-Content -LiteralPath $pub.Table -Raw } else { '' }
+    }
+    $bad = Test-NegativeLink $neg $Link.table_entries
+    if ($bad.Count) { throw "NEGATIVE_LINK: $($bad -join '; ')" }
+    $meta = Get-PinMetadata
+    $meta.EmccTrace = $pub.Trace
+    $toolBad = Test-MonoToolchain $meta $Pins
+    if ($toolBad.Count) { throw "NEGATIVE_LINK_TOOLCHAIN: $($toolBad -join '; ')" }
+    $symbol = ([regex]::Match($pub.Log, 'wasm-ld\s*:\s*error\s*:[^\r\n]*?undefined symbol:\s*(uno_\w+)')).Groups[1].Value
+    $diag = @($pub.Log -split "`r?`n" | Where-Object { $_ -match 'wasm-ld\s*:\s*error\s*:.*undefined symbol' } | ForEach-Object { $_.Trim() } | Sort-Object -Unique)
+    [ordered]@{ exit_code = $pub.ExitCode; symbol = $symbol; empty_sha256 = $emptySha; members = 0; emcc = @($pub.Trace)
+                table_entries = @(Get-TableEntries $neg.TableText $Stem); diagnostics = $diag }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Offline: LinkEvidence
+# ---------------------------------------------------------------------------------------------
+
+function Invoke-LinkEvidence {
+    $dir = Join-Path $Repo 'target/wasm-dotnet/offline/link'
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $empty = Join-Path $dir "negative/$Stem.a"
+    $real = Join-Path $dir "cargo/$Stem.a"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $empty), (Split-Path -Parent $real) | Out-Null
+    [IO.File]::WriteAllText($empty, "!<arch>`n")
+    [IO.File]::WriteAllText($real, "!<arch>`nreal")
+    $entries = @('uno_api_fingerprint', 'uno_init', 'uno_post')
+    $table = "static PinvokeImport ${Stem}_imports [] = {`n" + (($entries | ForEach-Object { "    {`"$_`", $_}, // Host" }) -join "`n") + "`n    {NULL, NULL}`n};`n"
+    $good = [ordered]@{
+        ExitCode = 1; Trace = @('/sdk/packs/x/11.0.0/tools/emscripten/emcc')
+        Log = "  _BrowserWasmLinkDotNet:`n    Linking with emcc with -O2. This may take a while ...`n" +
+              "wasm-ld: error: pinvoke-table.o: undefined symbol: uno_api_fingerprint`nemcc: error: '/sdk/wasm-ld' failed (returned 1)`n"
+        RspLines = @("`"$empty`"", '"/sdk/libSkiaSharp.a"'); TableText = $table; EmptyArchive = $empty; RealArchive = $real
+    }
+    function Copy-Record($r) { $c = [ordered]@{}; foreach ($k in $r.Keys) { $c[$k] = $r[$k] }; $c }
+    $controls = @(
+        @{ Name = 'absent-imports'; Want = 'NEG_IMPORTS_ABSENT'; Edit = { param($r) $r.TableText = 'static PinvokeImport libSkiaSharp_imports [] = { {NULL, NULL} };' } }
+        @{ Name = 'missing-file'; Want = 'NEG_INPUT_MISSING'; Only = $true; Edit = { param($r) $r.EmptyArchive = Join-Path $dir "gone/$Stem.a"; $r.RspLines = @("`"$($r.EmptyArchive)`"") } }
+        @{ Name = 'unrelated-undefined'; Want = 'NEG_NO_PRODUCTION_UNDEFINED'; Only = $true; Edit = {
+            param($r) $r.Log = $r.Log.Replace('undefined symbol: uno_api_fingerprint', 'undefined symbol: emwgpuDelete') } }
+        @{ Name = 'successful-relink'; Want = 'NEG_RELINK_SUCCEEDED'; Edit = {
+            param($r) $r.ExitCode = 0; $r.Log = "  _BrowserWasmLinkDotNet:`n    Linking with emcc with -O2.`n" } }
+        @{ Name = 'real-archive-linked'; Want = 'NEG_REAL_ARCHIVE_LINKED'; Only = $true; Edit = { param($r) $r.RspLines = @($r.RspLines) + "`"$real`"" } }
+    )
+    $assertions = 0
+    $accepted = Test-NegativeLink $good $entries
+    if ($accepted.Count) { throw "LINK_EVIDENCE: valid control trace rejected: $($accepted -join '; ')" }
+    Write-Host 'LINK_EVIDENCE control=valid-trace accepted'
+    $assertions++
+    foreach ($c in $controls) {
+        $r = Copy-Record $good
+        & $c.Edit $r
+        $reasons = [string[]](Test-NegativeLink $r $entries)
+        $hit = @($reasons | Where-Object { $_ -like "$($c.Want):*" }).Count -gt 0
+        $other = @($reasons | Where-Object { $_ -notlike "$($c.Want):*" })
+        Write-Host "LINK_EVIDENCE control=$($c.Name) reasons=[$($reasons -join '; ')]"
+        if (-not $hit) { throw "LINK_EVIDENCE: $($c.Name) not rejected for $($c.Want)" }
+        if ($c['Only'] -and $other.Count) { throw "LINK_EVIDENCE: $($c.Name) rejected for extra reasons: $($other -join '; ')" }
+        $assertions++
+    }
+    # Table parser control: entries come only from the stem's own block.
+    $parsed = @(Get-TableEntries ($table + 'static PinvokeImport libSkiaSharp_imports [] = { {"sk_x", sk_x}, };') $Stem)
+    if (($parsed -join ',') -ne ($entries -join ',')) { throw "LINK_EVIDENCE: table parser read [$($parsed -join ',')]" }
+    $assertions++
+    Remove-Item -LiteralPath $dir -Recurse -Force
+    Write-Host "LINK_EVIDENCE_OK assertions=$assertions"
+}
+
 function Invoke-Real {
     $dir = Join-Path $Repo "target/wasm-dotnet/$($Case.ToLowerInvariant())"
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
@@ -346,6 +493,16 @@ function Invoke-Real {
     Assert-Markers $mismatch @('EXPECT_OVERRIDE', 'FINGERPRINT_MISMATCH', 'EXIT=3', 'DONE') @('FINGERPRINT_OK', 'EXIT=0', 'ERROR=*')
     "BROWSER_OK fingerprint=$fp chrome=$($positive.chrome) mismatch_control=rejected" | Tee-Object -FilePath $log -Append | Write-Host
 
+    $contract = $null; $scan = $null; $negative = $null
+    if ($Case -ne 'Fingerprint') {
+        $contract = Test-ContractMarkers $positive
+        "CONTRACT_OK $($contract | ConvertTo-Json -Compress)" | Tee-Object -FilePath $log -Append | Write-Host
+        $scan = Test-EhScan $pins $archive.path $link.native $dir
+        "EH_SCAN_OK $($scan | ConvertTo-Json -Compress -Depth 4)" | Tee-Object -FilePath $log -Append | Write-Host
+        $negative = Invoke-NegativeLink $dir $archive $link $pins $hook
+        "NEGATIVE_LINK_OK symbol=$($negative.symbol) empty_sha256=$($negative.empty_sha256)" | Tee-Object -FilePath $log -Append | Write-Host
+    }
+
     $report = [ordered]@{
         schema = 1; case = $Case; revision = $revision; dirty = $dirty
         elapsed_s = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1)
@@ -354,6 +511,7 @@ function Invoke-Real {
                             node = (& node --version) }
         archive = $archive; relink = $link; fingerprint = $fp
         browser = [ordered]@{ positive = $positive; mismatch = $mismatch }
+        contract = $contract; eh_scan = $scan; negative_link = $negative
     }
     Write-Evidence (Join-Path $dir 'report.json') $report
     "CHECK_DOTNET_OK case=$Case revision=$revision elapsed_s=$($report.elapsed_s) report=$(Join-Path $dir 'report.json')" |
@@ -362,5 +520,7 @@ function Invoke-Real {
 
 switch ($Case) {
     'PinsEvidence' { Invoke-PinsEvidence }
+    'LinkEvidence' { Invoke-LinkEvidence }
     'Fingerprint' { Invoke-Real }
+    'Contract' { Invoke-Real }
 }
