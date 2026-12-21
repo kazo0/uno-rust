@@ -4697,7 +4697,7 @@ mod editor_pointer {
         assert_eq!(selection(&field), (10, 0));
     }
 
-    fn outside(text: &str, long: bool) {
+    fn outside(text: &str, long: bool) -> String {
         let (root, field, viewer) = load(text, false);
         let (x, y) = stop(&field, 10);
         let first = stop(&field, 1);
@@ -4718,16 +4718,18 @@ mod editor_pointer {
             assert!(ScrollViewer::horizontal_offset(&viewer) > 0.0);
         }
         mouse(&root, InputKind::PointerUp, right, 6);
+        TextBox::selected_text(&field)
     }
 
     #[test]
     fn when_pointer_hold_drag_out_of_bounds() {
-        outside("Hello world", false);
+        assert_eq!(outside("Hello world", false), "d");
     }
 
     #[test]
     fn when_long_text_pointer_hold_drag_out_of_bounds() {
-        outside("This should be a lot longer than the width of the TextBox.", true);
+        let text = "This should be a lot longer than the width of the TextBox.";
+        assert_eq!(outside(text, true), &text[10..]);
     }
 
     #[test]
@@ -4780,6 +4782,28 @@ mod editor_pointer {
             assert!(UIElement::pointer_captures(&field).is_empty());
             mouse(&root, InputKind::PointerMove, a, 6);
             assert_eq!(selection(&field), (1, 7));
+        }
+    }
+
+    #[test]
+    fn drag_ends_on_disable_or_detach() {
+        for detach in [false, true] {
+            let (root, field, _) = load("Hello world", false);
+            let (a, b) = (stop(&field, 1), stop(&field, 4));
+            mouse(&root, InputKind::PointerDown, a, 1);
+            assert_eq!(UIElement::pointer_captures(&field).len(), 1);
+            if detach {
+                root.set_content(&Grid::create());
+                root.pump();
+                root.set_content(&field);
+                root.layout().unwrap();
+            } else {
+                tb_set_bool(&field, PROP_CONTROL_ISENABLED, false);
+                tb_set_bool(&field, PROP_CONTROL_ISENABLED, true);
+            }
+            assert!(UIElement::pointer_captures(&field).is_empty());
+            mouse(&root, InputKind::PointerMove, b, 2);
+            assert_eq!(selection(&field), (1, 0));
         }
     }
 
