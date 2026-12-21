@@ -503,10 +503,12 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 
 The owner ran the release package (build `cfc0b5b8`, revision `99599e63`) served over loopback HTTP, Desktop side-by-side, on their Windows machine in their own Chromium-based browser (Edge; exact version not recorded — the fix should capture it). Screenshots of Light and Dark Buttons pages and comparisons with `tests/golden/catalog-buttons-light-ts100-100.png` and the measured `tests/golden-browser/raster` reference back each finding.
 
-**F1 — blocking: HyperlinkButton text invisible in Light theme.**
-- Owner's browser, Light theme: the Buttons page renders no "Uno Platform" hyperlink at all (empty space left of "Disabled link"). Dark theme renders it correctly.
-- The Windows reference shows blue "Uno Platform"; the measured browser reference (generated on the author's machine, Chrome 159 + WARP) also shows it; the author's verification run saw 0 differing pixels.
-- So the defect is machine-specific — a theme/brush resolution or text-paint difference on the owner's browser, not FreeType-vs-DirectWrite glyph edges (Dark renders fine). Root-cause the light-theme hyperlink foreground path in the browser backend; do not loosen `image-diff-policy-browser.toml` or regenerate references to hide it.
+**F1 — blocking: Light-theme accent resources paint white/invisible on the owner's browser, at least on first launch.**
+- Owner's browser (Chromium-based, Edge), Light theme, first launch, Buttons page: the Accent button renders as a white/outline button (no blue fill, no visible label) and the "Uno Platform" hyperlink text is absent (empty space left of "Disabled link"). Owner reports the Accent button is at least wrong "not on first launch" — i.e. it corrects after something (theme change, navigation) forces a re-resolve.
+- Dark theme on first launch renders both correctly.
+- Both symptoms are accent-resource-driven content (AccentButton background, hyperlink foreground); the Accent *button* in Light rendered correctly in the author's captures. That pattern points at light-theme accent **resource resolution at startup** (resolved lazily/late, corrected by the next theme re-resolution) rather than a paint path or a glyph-antialiasing difference.
+- The Windows reference and the measured browser reference (author's machine, Chrome 159 + WARP) both show the correct Light-theme rendering; the author's verification run saw 0 differing pixels.
+- So the defect is machine-specific. Root-cause the startup theme-resource resolution for Light accent brushes in the browser backend — first-launch vs post-re-resolve is the key repro axis; do not loosen `image-diff-policy-browser.toml` or regenerate references to hide it.
 - This confirms the summary's warning that browser references are machine-specific: the measured-reference gate cannot catch a regression it inherits from the authoring machine. After fixing F1, regenerate the browser reference set through the documented review path on the fixed tree.
 
 **F2 — non-blocking: the browser catalog is very slow.**
