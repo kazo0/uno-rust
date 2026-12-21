@@ -52,29 +52,77 @@ pub struct SkiaGlTarget {
     session: Option<SkiaDrawingSession>,
     width: u32,
     height: u32,
+    /// Set by [`SkiaGlTarget::abandon`]: no further GL work, and `Drop` skips the release.
+    abandoned: bool,
+    interface: &'static str,
+}
+
+/// Takes a returned interface reference, validates it, and releases it on failure.
+fn validated(
+    lib: &SkiaLibrary,
+    interface: *const sys::gr_glinterface_t,
+    what: &'static str,
+) -> Result<*const sys::gr_glinterface_t, GfxError> {
+    if interface.is_null() {
+        return Err(GfxError::NullHandle(what));
+    }
+    // SAFETY: interface is a live owned reference.
+    if !unsafe { lib.sk.gr_glinterface_validate(interface) } {
+        // SAFETY: release the reference we own.
+        unsafe { lib.sk.gr_glinterface_unref(interface) };
+        return Err(GfxError::NullHandle("gr_glinterface_validate"));
+    }
+    Ok(interface)
 }
 
 impl SkiaGlTarget {
+    /// Desktop: assembles a desktop GL interface through `get_proc`.
+    /// Browser (Emscripten): the WebGL2 context made current on this thread; the archive's
+    /// native WebGL interface first, then the WebGL assembler resolving through `get_proc` (the
+    /// host passes Emscripten's resolver).
     pub(crate) fn new(
         lib: Arc<SkiaLibrary>,
         get_proc: GetProcAddressFn,
         ctx: *mut c_void,
     ) -> Result<Self, GfxError> {
+        #[cfg(target_os = "emscripten")]
+        {
+            // SAFETY: GrGLMakeNativeInterface reads the current Emscripten WebGL context.
+            let native = unsafe { lib.sk.gr_glinterface_create_native_interface() };
+            if let Ok(interface) = validated(&lib, native, "gr_glinterface_create_native_interface") {
+                return Self::from_interface(lib, interface, "native-webgl");
+            }
+        }
         let mut loader = ProcLoader { get_proc, ctx };
         let loader_ptr = &mut loader as *mut ProcLoader as *mut c_void;
         // SAFETY: loader_ptr is valid for the call; the assembled interface copies the pointers.
-        let interface = unsafe {
-            lib.sk.gr_glinterface_assemble_gl_interface(loader_ptr, Some(gl_get_proc_trampoline))
+        #[cfg(not(target_os = "emscripten"))]
+        let (interface, what, kind) = unsafe {
+            (
+                lib.sk.gr_glinterface_assemble_gl_interface(loader_ptr, Some(gl_get_proc_trampoline)),
+                "gr_glinterface_assemble_gl_interface",
+                "assembled-gl",
+            )
         };
-        if interface.is_null() {
-            return Err(GfxError::NullHandle("gr_glinterface_assemble_gl_interface"));
-        }
-        // SAFETY: interface is a live owned reference.
-        if !unsafe { lib.sk.gr_glinterface_validate(interface) } {
-            // SAFETY: release the reference we own.
-            unsafe { lib.sk.gr_glinterface_unref(interface) };
-            return Err(GfxError::NullHandle("gr_glinterface_validate"));
-        }
+        // SAFETY: as above.
+        #[cfg(target_os = "emscripten")]
+        let (interface, what, kind) = unsafe {
+            (
+                lib.sk.gr_glinterface_assemble_webgl_interface(loader_ptr, Some(gl_get_proc_trampoline)),
+                "gr_glinterface_assemble_webgl_interface",
+                "assembled-webgl",
+            )
+        };
+        let interface = validated(&lib, interface, what)?;
+        Self::from_interface(lib, interface, kind)
+    }
+
+    /// Makes the direct context from a validated interface we own a reference to.
+    fn from_interface(
+        lib: Arc<SkiaLibrary>,
+        interface: *const sys::gr_glinterface_t,
+        kind: &'static str,
+    ) -> Result<Self, GfxError> {
         // SAFETY: interface is live; the C API's make_gl takes its own reference (sk_ref_sp).
         let context = unsafe { lib.sk.gr_direct_context_make_gl(interface) };
         // SAFETY: drop our reference; the context holds its own.
@@ -87,11 +135,46 @@ impl SkiaGlTarget {
             session: None,
             width: 0,
             height: 0,
+            abandoned: false,
+            interface: kind,
         })
+    }
+
+    /// Which GL interface the context was built on (`native-webgl`, `assembled-webgl` or
+    /// `assembled-gl`).
+    pub fn interface(&self) -> &'static str {
+        self.interface
+    }
+
+    /// GPU context loss: abandons the direct context first, so no later call (including the
+    /// drop of the surface and session below, and `Drop`) touches the lost GL context, then
+    /// releases the dependent resources. Idempotent; the context reference is released once, in
+    /// `Drop`.
+    pub fn abandon(&mut self) {
+        if self.abandoned {
+            return;
+        }
+        // SAFETY: context is the live direct context owned by this target.
+        unsafe { self.lib.sk.gr_direct_context_abandon_context(self.context) };
+        self.abandoned = true;
+        self.session = None;
+        self.surface = None;
+    }
+
+    /// Whether [`abandon`](Self::abandon) ran.
+    pub fn is_abandoned(&self) -> bool {
+        self.abandoned
     }
 
     /// Reads the current GL surface back and encodes it as PNG (before swap).
     pub fn encode_png(&self) -> Result<Vec<u8>, GfxError> {
+        let pixels = self.read_pixels().map_err(|_| GfxError::PngEncode)?;
+        encode_png_rgba(&self.lib, self.width, self.height, &pixels)
+    }
+
+    /// Reads the current GL surface back as straight (unpremultiplied) RGBA8, top row first,
+    /// before the buffer is presented and discarded.
+    pub fn read_pixels(&self) -> Result<Vec<u8>, GfxError> {
         let surface = self
             .surface
             .as_ref()
@@ -117,9 +200,9 @@ impl SkiaGlTarget {
             )
         };
         if !ok {
-            return Err(GfxError::PngEncode);
+            return Err(GfxError::NullHandle("sk_surface_read_pixels"));
         }
-        encode_png_rgba(&self.lib, width, height, &pixels)
+        Ok(pixels)
     }
 }
 
@@ -134,6 +217,9 @@ impl GlRenderTarget for SkiaGlTarget {
     ) -> Result<&mut dyn DrawingSession, GfxError> {
         if width == 0 || height == 0 {
             return Err(GfxError::InvalidTargetSize { width, height });
+        }
+        if self.abandoned {
+            return Err(GfxError::NullHandle("gr_direct_context (abandoned)"));
         }
         // Wrap the framebuffer fresh each frame; the GR context is cached for its lifetime.
         self.surface = None;
@@ -188,6 +274,9 @@ impl GlRenderTarget for SkiaGlTarget {
     }
 
     fn flush(&mut self) {
+        if self.abandoned {
+            return;
+        }
         // SAFETY: context is live; syncCpu=false submits without waiting for the CPU.
         unsafe {
             self.lib.sk.gr_direct_context_flush_and_submit(self.context, false);
@@ -199,9 +288,12 @@ impl Drop for SkiaGlTarget {
     fn drop(&mut self) {
         self.session = None;
         self.surface = None;
-        // SAFETY: context is a live owned direct context; release GPU resources, then drop our ref.
+        // SAFETY: context is a live owned direct context. A lost context was already abandoned
+        // (no GL calls); otherwise release GPU resources first. Either way drop our ref once.
         unsafe {
-            self.lib.sk.gr_direct_context_release_resources_and_abandon_context(self.context);
+            if !self.abandoned {
+                self.lib.sk.gr_direct_context_release_resources_and_abandon_context(self.context);
+            }
             self.lib.sk.gr_recording_context_unref(
                 self.context as *mut sys::gr_recording_context_t
             );

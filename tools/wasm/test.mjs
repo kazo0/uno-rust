@@ -563,9 +563,10 @@ async function main() {
       if (typeof scenario.run !== 'function') throw new Error(`${module} exports no run(ctx)`);
       run = () => scenario.run(ctx);
     }
-    // The package build inside the scenario is bounded separately; the scenario timer starts after.
+    // A package (re)build inside a scenario is bounded separately (BUILD_S), so every scenario
+    // gets that allowance on top of its own --timeout-ms.
     const timer = { ms: opts.timeoutMs };
-    await withTimeout(run(), timer.ms + (opts.scenario === 'link' ? (BUILD_S + 180) * 1000 : 0), `scenario ${opts.scenario}`);
+    await withTimeout(run(), timer.ms + (BUILD_S + 180) * 1000, `scenario ${opts.scenario}`);
     if (report.assertions.length === 0) throw new Error('no assertions ran');
   } catch (e) {
     failure = e.message;
