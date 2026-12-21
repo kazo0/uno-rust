@@ -1,0 +1,10 @@
+{
+  "name": "uno-wasm-ci-browsers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CI-only (Ubuntu browser job, ADR 0002): Playwright drives Firefox and WebKit for tools/wasm/playwright.mjs. Local verification uses Node/CDP; never installed outside CI.",
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

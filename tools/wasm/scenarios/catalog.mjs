@@ -814,6 +814,9 @@ async function caseCi(ctx, report) {
   if (!runId || !refs || !existsSync(join(refs, MANIFEST))) {
     throw new Error('CI_INPUTS_MISSING: the ci case needs the same-run Windows artifact (UNO_WINDOWS_REFERENCES, UNO_WINDOWS_RUN_ID); it never regenerates references');
   }
+  if (!process.env.UNO_PLAYWRIGHT_DIR || !existsSync(join(process.env.UNO_PLAYWRIGHT_DIR, 'node_modules/playwright/package.json'))) {
+    throw new Error('CI_INPUTS_MISSING: UNO_PLAYWRIGHT_DIR (the verified CI-only Playwright install) is not set; Firefox and WebKit cannot run');
+  }
   const revision = execGit(ctx, ['rev-parse', 'HEAD']);
   const reports = join(ctx.evidence, 'reports');
   rmSync(reports, { recursive: true, force: true });
@@ -836,7 +839,6 @@ async function caseCi(ctx, report) {
   const chromium = { engine: 'chromium', browser_version: live.facts?.browser ?? null, revision, windows_run_id: runId, scenarios: results,
     backends: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { ok: live.ok && perBackend(b).every((a) => a.ok), assertions: perBackend(b).length, actual_backend: b }])) };
   writeFileSync(join(reports, 'chromium.json'), JSON.stringify(chromium, null, 2));
-  if (!process.env.UNO_PLAYWRIGHT_DIR) throw new Error('CI_INPUTS_MISSING: UNO_PLAYWRIGHT_DIR (the verified CI-only Playwright install) is not set');
   for (const engine of ['firefox', 'webkit']) {
     const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
       '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(reports, `${engine}.json`),

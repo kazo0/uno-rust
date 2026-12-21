@@ -194,6 +194,9 @@ jobs:
   # golden in tests/golden against its candidate (tolerance frozen in image-diff-policy.toml).
   # Only the comparison against Windows Uno references is informational on Ubuntu.
   # Compiled and loader renders are compared on the same host on both runners.
+  #
+  # 10-05: after its oracle gate the blocking Windows leg exports the fresh catalog candidates with
+  # their frozen sidecars, bound to this run, commit, source, policies and fonts, for wasm-browser.
   image-diff:
     strategy:
       fail-fast: false
@@ -204,6 +207,7 @@ jobs:
           - os: ubuntu-latest
             informational: true
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
@@ -227,6 +231,14 @@ jobs:
       - name: Fetch and verify libSkiaSharp
         shell: pwsh
         run: ./tools/fetch-skia.ps1
+
+      - name: Record the oracle start (fresh-candidate bound)
+        run: echo "UNO_ORACLE_STARTED=$(node -p 'Date.now()')" >> "$GITHUB_ENV"
+
+      # 10-05 Windows sequence (10-VALIDATION): the catalog suites, sidecars and browser metrics.
+      - name: Catalog oracle suites
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32 --test golden_sidecars --test browser_metrics
 
       # Every goldens_*.rs test's name contains `golden`; each writes its candidate to
       # target/golden-candidates/<name>-<pct>.png, the path its Uno sidecar names.
@@ -254,6 +266,24 @@ jobs:
         continue-on-error: ${{ matrix.informational }}
         run: cargo xtask image-diff --all
 
+      # 10-05: only after the oracle gate passed. Validated by the same transfer validator the
+      # browser job runs; nothing here is executable for the consumer.
+      - name: Stage the Windows catalog references for wasm-browser
+        if: runner.os == 'Windows'
+        env:
+          UNO_WINDOWS_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: >-
+          node --input-type=module -e "const m = await import('./tools/wasm/scenarios/catalog.mjs');
+          m.stageTransfer(process.cwd(), 'target/browser/desktop', process.env.UNO_WINDOWS_RUN_ID, Number(process.env.UNO_ORACLE_STARTED));"
+
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-windows-references-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/browser/desktop/
+          if-no-files-found: error
+          retention-days: 7
+
       # APP-03: the same scene in a live Win32 window (software context) must match the Uno golden
       # and the headless candidate. Whether a hosted runner can create a winit window was not
       # measurable locally; the first CI run measures it (03-23 SUMMARY).
@@ -277,3 +307,130 @@ jobs:
             target/w32-*.png
             spikes/s01-skia-capi/evidence/scene.png
           if-no-files-found: warn
+
+  # 10-05 (TOOL-03, ADR 0002): the browser catalog on clean Ubuntu at the same revision as the
+  # Windows references. Blocking. Consumes only this run's Windows artifact (authenticated artifact
+  # API, digest and entry names checked before extraction), never regenerates references, runs
+  # link/surface/pump/input-fonts/catalog on Chromium over Node/CDP and the Release catalog on
+  # Firefox and WebKit through the CI-only Playwright pin; every engine must report.
+  wasm-browser:
+    needs: image-diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      CARGO_TERM_COLOR: never
+      UNO_WINDOWS_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      UNO_WINDOWS_REFERENCES: ${{ github.workspace }}/target/browser/transferred
+      UNO_PLAYWRIGHT_DIR: ${{ runner.temp }}/playwright
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          # User-writable, job-local SDK root so the workload install needs no sudo.
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          global-json-file: global.json
+
+      - name: Install wasm-tools at the pinned workload set
+        run: |
+          dotnet workload install wasm-tools --version 11.0.100
+          dotnet --version
+          dotnet workload --version
+          dotnet workload list
+
+      - name: Install the pinned toolchains (stable and nightly-2026-11-07 with rust-src)
+        run: |
+          rustup toolchain install && rustup show
+          rustup toolchain install nightly-2026-11-07 --component rust-src --target wasm32-unknown-emscripten --profile minimal
+
+      # 10-01 Pins before any build: SDK 11.0.101, workload set 11.0.100, the 6.0.2 pack at 11.0.0
+      # and its revision. A drifted pack fails even when the revision matches.
+      - name: Pins
+        shell: pwsh
+        run: ./tools/wasm/build.ps1 -Mode Pins -TimeoutSec 1200
+
+      - name: Check the resolved Emscripten pack
+        run: |
+          jq -e '.sdk == "11.0.101" and .workload_set == "11.0.100"
+            and .pack.id == "Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.linux-x64" and .pack.version == "11.0.0"
+            and .pack.revision == "6ea9c28c38cdd40c1032fa04400c9d16230ee180"' target/wasm/pins/pins.json
+
+      # Same-run transfer: exactly one artifact of the expected name in this run, fetched with this
+      # job's read-only token; the zip's SHA-256 must equal the digest the artifact API recorded at
+      # upload, and every entry name is checked (flat, no traversal) before anything is extracted.
+      - name: Fetch the Windows catalog references (same run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_NAME: catalog-windows-references-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${EXPECTED_NAME}")
+          echo "$list" | jq -e '.total_count == 1 and .artifacts[0].expired == false' > /dev/null
+          id=$(echo "$list" | jq -r '.artifacts[0].id')
+          digest=$(echo "$list" | jq -r '.artifacts[0].digest // empty')
+          test -n "$digest"
+          zip="$RUNNER_TEMP/references.zip"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$zip"
+          test "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" = "$digest"
+          unzip -Z1 "$zip" | while IFS= read -r entry; do
+            [[ "$entry" =~ ^(catalog-[a-z0-9-]+\.(png|json)|windows-manifest\.json)$ ]] || { echo "unsafe entry: $entry"; exit 1; }
+          done
+          mkdir -p "$UNO_WINDOWS_REFERENCES"
+          unzip -q "$zip" -d "$UNO_WINDOWS_REFERENCES"
+
+      # CI-only Playwright (owner approval 2026-12-20, 10-VALIDATION): exact pin and lock integrity,
+      # registry signatures and provenance, then only the two pinned engine revisions; installed
+      # outside the source tree with no install scripts.
+      - name: Install and verify Playwright 1.66.1 (Firefox, WebKit)
+        run: |
+          set -euo pipefail
+          mkdir -p "$UNO_PLAYWRIGHT_DIR"
+          cp tools/wasm/package.json tools/wasm/package-lock.json "$UNO_PLAYWRIGHT_DIR/"
+          cd "$UNO_PLAYWRIGHT_DIR"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit signatures
+          test "$(node -p "require('./node_modules/playwright/package.json').version")" = 1.66.1
+          npx --no-install playwright install --with-deps firefox webkit
+          node -e "const b=require('./node_modules/playwright-core/browsers.json').browsers;
+            const want={firefox:'1589',webkit:'2413'};
+            for (const [n,r] of Object.entries(want)) { const e=b.find((x)=>x.name===n); if(!e||e.revision!==r) throw new Error(n+' revision '+(e&&e.revision)); }"
+          ls -d "$HOME/.cache/ms-playwright/firefox-1589" "$HOME/.cache/ms-playwright/webkit-2413"
+
+      - name: Browser report verifier controls (offline)
+        run: node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000
+
+      - name: Transfer validator controls (offline)
+        run: node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000
+
+      - name: Browser matrix (Chromium CDP, Firefox and WebKit Playwright)
+        run: node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000
+
+      # Diagnostics on every outcome: reports, logs, captures, diffs and the transfer as received.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wasm-browser-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/wasm/evidence/
+            target/browser/
+            target/wasm/pins/pins.json
+          if-no-files-found: warn
+
+      # 10-06 measures this exact package: the verified Release manifest and its files, separately.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-release-package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/wasm/release/
+          if-no-files-found: error
