@@ -1,0 +1,5 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="AbominableColorBrush" Color="Teal" />
+</ResourceDictionary>
+
+<!-- uno@2644c82a6f src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Resources/Test_Dictionary_Linked.xaml -->

@@ -685,17 +685,19 @@ fn materialize(
                 high_contrast,
                 ctx,
             };
-            if shared {
-                let cached = cache.borrow().clone();
-                if let Some(value) = cached {
-                    return value;
-                }
-                let value = factory(&context);
-                *cache.borrow_mut() = Some(value.clone());
-                value
-            } else {
-                factory(&context)
+            if shared && let Some(value) = cache.borrow().clone() {
+                return value;
             }
+            let value = factory(&context);
+            if let Value::Object(style) = &value
+                && style.type_index().0 == uno_meta::tables::TYPE_STYLE
+            {
+                crate::Style::remember_definition(style, dictionary);
+            }
+            if shared {
+                *cache.borrow_mut() = Some(value.clone());
+            }
+            value
         }
     }
 }

@@ -5,7 +5,7 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "awaiting:phase9:x:Class page ThemeResource_Named_ResourceDictionary_Override with generated border fields",
+      "disposition": "ported",
       "name": "ThemeResource_Named_ResourceDictionary_Override"
     },
     {
@@ -17,15 +17,15 @@
       "name": "When_App_RequestedTheme_Matches_Default_InternalRequestedTheme_ThemesActive_Syncs"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_By_Type_From_Code"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_By_Type_With_Template"
     },
     {
-      "disposition": "awaiting:phase9:x:Name field SubliminalGradientBrushByName generated on the Test_Control x:Class",
+      "disposition": "ported",
       "name": "When_By_xName_And_Key_In_Element_Resources"
     },
     {
@@ -77,7 +77,7 @@
       "name": "When_Different_Control_Instances"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Direct_Local_Assignation_From_Source"
     },
     {
@@ -93,7 +93,7 @@
       "name": "When_Enumerated_With_StaticResource_Alias"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_External_Source"
     },
     {
@@ -169,15 +169,15 @@
       "name": "When_Lazy"
     },
     {
-      "disposition": "awaiting:phase9:x:Class Test_Control with the views:BooleanToBrushConverter test type bound through DataContext",
+      "disposition": "ported",
       "name": "When_Local_Dictionary_Intra_Reference"
     },
     {
-      "disposition": "awaiting:phase9:x:Class Test_Page with the views:BooleanToBrushConverter test type bound through DataContext",
+      "disposition": "ported",
       "name": "When_Local_Lexically_Forward"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Local_Source_Absolute"
     },
     {
@@ -185,15 +185,15 @@
       "name": "When_Merged"
     },
     {
-      "disposition": "awaiting:phase9:x:Class Test_Control with the views:BooleanToBrushConverter test type bound through DataContext",
+      "disposition": "ported",
       "name": "When_Merged_Dictionary_Local"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler (and ProgressRing)",
+      "disposition": "ported",
       "name": "When_Merged_Dictionary_Style"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Merged_Xaml_By_Type"
     },
     {
@@ -201,7 +201,7 @@
       "name": "When_Needs_Eager_Materialization"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler (and the MyConverter test type)",
+      "disposition": "ported",
       "name": "When_Nested_StaticResource"
     },
     {
@@ -229,7 +229,7 @@
       "name": "When_Resource_In_Merged_Source_Xaml_Check_Source"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Resource_In_Merged_Source_Xaml_Element"
     },
     {
@@ -281,7 +281,7 @@
       "name": "When_XamlControlsResources"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ResourceDictionary subclass (Subclassed_Dictionary.xaml) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Xaml_By_Type_Ref_Equality"
     },
     {
@@ -289,7 +289,7 @@
       "name": "When_xName_In_Dictionary"
     },
     {
-      "disposition": "awaiting:phase9:x:Name field MutableBrush generated on the x:Class page for a dictionary entry",
+      "disposition": "ported",
       "name": "When_xName_In_Dictionary_Reference_Equality"
     },
     {

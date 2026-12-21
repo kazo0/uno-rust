@@ -57,15 +57,15 @@
       "name": "When_Transition_Modifies_SubProperty_Of_Property_Set_By_Previous_State"
     },
     {
-      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithoutTrigger with code-behind Mode/IsTaskState members needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_VisualState_In_UserControl_No_Trigger"
     },
     {
-      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithTrigger with code-behind Mode/SetTriggerSize members needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_VisualState_In_UserControl_With_Trigger_Max"
     },
     {
-      "disposition": "awaiting:phase9:x:Class VisualStateUserControlWithTrigger with code-behind Mode/SetTriggerSize members needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_VisualState_In_UserControl_With_Trigger_Min"
     }
   ]

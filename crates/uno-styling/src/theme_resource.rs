@@ -110,13 +110,15 @@ impl ThemeResourceRef {
         self.base_source
     }
 
-    fn resolve(&self, target: &DependencyObject, theme: Theme) -> Option<Value> {
+    fn resolve(&self, target: &DependencyObject, theme: Theme, refresh: bool) -> Option<Value> {
         let high_contrast = framework_theming::high_contrast();
-        // A style setter, like a VisualState setter, searches the target's entire
-        // visual ancestry. Ordinary template markup stops at the templated parent.
-        let lookup = match self.base_source {
-            BaseSource::Style | BaseSource::BuiltInStyle => resource_resolver::lookup_visual_state_setter,
-            _ => resource_resolver::lookup_with_scope,
+        // Template construction uses the declaration scope. Once loaded, live
+        // ThemeResource refreshes use the visual tree, including ancestors of
+        // the templated parent (Given_ThemeResource.When_Theme_Changed).
+        let lookup = if refresh || matches!(self.base_source, BaseSource::Style | BaseSource::BuiltInStyle) {
+            resource_resolver::lookup_visual_state_setter
+        } else {
+            resource_resolver::lookup_with_scope
         };
         lookup(target, self.scope.as_ref(), &self.key, theme, high_contrast)
     }
@@ -128,7 +130,7 @@ impl ThemeResourceRef {
     /// the reference's base source is cleared, so the property falls back to its next base level
     /// or default, and the reference stays attached to resolve again on a later theme.
     fn apply(&self, target: &DependencyObject, theme: Theme) {
-        let resolved = self.resolve(target, theme);
+        let resolved = self.resolve(target, theme, true);
         if resolved.is_none() {
             record_unresolved(target, Some(self.property), &self.key, theme);
         }
@@ -143,6 +145,14 @@ impl ThemeResourceRef {
 }
 
 impl PropertyExpression for ThemeResourceRef {
+    fn on_enter(&self) {
+        if let Some(target) = self.target.upgrade()
+            && uno_props::namescope::templated_parent(&target).is_some()
+        {
+            self.on_theme_changed(resolution_theme(&target));
+        }
+    }
+
     fn on_theme_changed(&self, theme: Theme) {
         let shadowed = self.shadowed.borrow().clone();
         if let Some(target) = self.target.upgrade() {
@@ -221,7 +231,7 @@ pub fn set_theme_resource(
 /// [`set_theme_resource`] with a template definition scope: the key resolves through
 /// the element's own and ancestor dictionaries (up to the templated parent for ordinary
 /// markup, through it for style setters), then `scope`, then the application. The stored
-/// reference re-resolves with the same scope on every theme change.
+/// reference checks the full visual tree before that scope on load and theme changes.
 pub fn set_theme_resource_with_scope(
     object: &DependencyObject,
     property: PropertyIndex,
@@ -242,7 +252,7 @@ pub fn set_theme_resource_with_scope(
         own_write: Cell::new(false),
         shadowed: RefCell::new(None),
     };
-    let resolved = reference.resolve(object, theme);
+    let resolved = reference.resolve(object, theme, false);
     match &resolved {
         Some(value) => {
             let _ = object.set_value_with_source(property, value.clone(), base_source);

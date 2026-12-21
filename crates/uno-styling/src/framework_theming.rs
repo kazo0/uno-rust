@@ -495,7 +495,7 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
         };
         return built_in_system_brush(target, theme, high_contrast);
     }
-    if key.starts_with("SystemControl") || key == "DefaultTextForegroundThemeBrush" {
+    if key.starts_with("SystemControl") || matches!(key, "DefaultTextForegroundThemeBrush" | "ApplicationForegroundThemeBrush") {
         return built_in_system_brush(key, theme, high_contrast);
     }
     if let Some(value) = generic_value(key) {
@@ -527,7 +527,9 @@ type SystemBrushDefinition = (&'static str, (&'static str, f64), (&'static str, 
 /// listed, plus
 /// `DefaultTextForegroundThemeBrush` (:1101, :3066, :5027), the default text brush
 /// `CCoreServices::GetDefaultTextBrush` resolves when no app dictionary defines it.
-const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 65] = [
+const BUILT_IN_SYSTEM_BRUSHES: [SystemBrushDefinition; 66] = [
+    // uno@2644c82a6f src/Uno.UI/UI/Xaml/Style/Generic/Generic.xaml:1024,2989,4951.
+    ("ApplicationForegroundThemeBrush", ("#DEFFFFFF", 1.0), ("SystemColorWindowTextColor", 1.0), ("#DE000000", 1.0)),
     ("SystemControlBackgroundAltMediumBrush", ("SystemAltMediumColor", 1.0), ("SystemColorButtonFaceColor", 1.0), ("SystemAltMediumColor", 1.0)),
     ("SystemControlTransparentBrush", ("Transparent", 1.0), ("Transparent", 1.0), ("Transparent", 1.0)),
     ("DefaultTextForegroundThemeBrush", ("SystemBaseHighColor", 1.0), ("SystemColorWindowTextColor", 1.0), ("SystemBaseHighColor", 1.0)),
@@ -656,6 +658,9 @@ thread_local! {
 /// A color a generic.xaml system brush refers to: `Transparent`, a provider system color
 /// (`SystemColor*Color`, `SystemAccentColor`), or a built-in theme color.
 fn system_brush_color(key: &str, theme: Theme, high_contrast: bool) -> Option<Color> {
+    if let Some(argb) = key.strip_prefix('#') {
+        return u32::from_str_radix(argb, 16).ok().map(from_argb);
+    }
     if key == "Transparent" {
         return Some(Color { a: 0, r: 0xFF, g: 0xFF, b: 0xFF });
     }

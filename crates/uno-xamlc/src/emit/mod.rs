@@ -158,8 +158,13 @@ pub fn modules(
                 page::emit(root, &schema, &name, &class, &setup, file, body)?
             }
         };
+        let mut source = header(file);
+        if code.contains("uno_anim::") {
+            source.push_str("use uno_xaml::uno_anim;\n");
+        }
+        source.push_str(&code);
         if files
-            .insert(format!("{module}.rs"), header(file) + &code)
+            .insert(format!("{module}.rs"), source)
             .is_some()
         {
             return Err(schema.error(root.pos, "duplicate module name"));

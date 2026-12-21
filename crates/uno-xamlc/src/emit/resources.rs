@@ -772,13 +772,38 @@ impl Graph<'_> {
         schema: &SchemaContext,
         keys: &mut BTreeSet<String>,
     ) -> Result<(), CompileError> {
+        // Register lazy entries first so a field initializer can reference a
+        // lexically later key. Shared named objects on a visual component are
+        // constructed once, in the same field as an ordinary named child.
+        let mut named = Vec::new();
         for value in &member.values {
             let ValueNode::Object(entry) = value else {
                 return Err(
                     schema.error(member.pos, "a resource dictionary takes elements, not text")
                 );
             };
-            self.entry(Destination::Dictionary(dict), entry, schema, keys)?;
+            if self.context == Context::Page
+                && self.component.is_some()
+                && entry.directive(DirectiveKind::Name).is_some()
+                && !entry.directive(DirectiveKind::Shared).is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+            {
+                named.push(entry);
+            } else {
+                self.entry(Destination::Dictionary(dict), entry, schema, keys)?;
+            }
+        }
+        if !named.is_empty() {
+            let scope = format!("&helpers::resources::nested(&{dict}, {})", self.scope_expr());
+            let outer = self.scope.replace(scope);
+            for entry in named {
+                let key = entry_key(entry, schema)?;
+                if !keys.insert(key.clone()) {
+                    return Err(schema.error(entry.pos, format!("duplicate resource key '{key}'")));
+                }
+                let value = self.child(entry, schema)?.expression();
+                self.line(format!("uno_styling::ResourceDictionary::insert(&{dict}, {key}, {value})"));
+            }
+            self.scope = outer;
         }
         Ok(())
     }

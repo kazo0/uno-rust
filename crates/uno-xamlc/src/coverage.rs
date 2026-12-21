@@ -51,6 +51,7 @@ impl Coverage {
             "profile": match profile {
                 PlatformProfile::SkiaDesktop => "skia-desktop",
                 PlatformProfile::WebAssembly => "wasm",
+                PlatformProfile::UnitTests => "unit-tests",
             },
             "conditional": doc.conditional.iter().map(|(pos, prefix, taken)| json!({
                 "line": pos.line, "column": pos.column, "prefix": prefix, "taken": taken,

@@ -9,7 +9,7 @@
       "name": "When_Theme_Changed_ApplicationPageBackground"
     },
     {
-      "disposition": "awaiting:phase9:x:Class Test_Page_Other (generated ResourceKeyThemedTextBlock field) over XamlControlsResources needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Theme_Changed_ResourceKey"
     },
     {
@@ -33,47 +33,47 @@
       "name": "When_Element_Theme_Changed"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Visual_States_Keyframe_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Visual_States_DoubleAnimation_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed"
     },
     {
-      "disposition": "awaiting:phase9:x:Class ThemeResource_In_Visual_States_Page with the StylesTestControl/MyControl test types (Midground, Arduousness, Pilleability dependency properties declared in C#) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_ThemeResource_In_Visual_States_Setter_Theme_Changed_Reapplied"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_System_ThemeResource_Light"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_System_ThemeResource_Dark"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_App_ThemeResource_Default"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_App_ThemeResource_Light"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Inherited_In_Template_Applied"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Inherited_In_Template_Applied_XAML_Scope"
     },
     {
-      "disposition": "awaiting:phase9:x:Class test page with generated named fields (Test_Page / Test_Control code-behind) needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Theme_Changed"
     },
     {
@@ -89,7 +89,7 @@
       "name": "When_Theme_Changed_From_Setter"
     },
     {
-      "disposition": "awaiting:phase9:x:Class Test_Page with the generated MyExtControl field; MyExtControl is a C#-declared Control with MyTagThemed1/MyTagThemed2 dependency properties styled from an external library dictionary with ThemeResource/StaticResource setters; needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_Theme_Changed_From_Setter_Library"
     },
     {
