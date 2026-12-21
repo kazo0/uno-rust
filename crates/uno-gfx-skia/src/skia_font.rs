@@ -13,6 +13,18 @@ use uno_skia_sys as sys;
 use crate::skia_font_face::SkiaFontFace;
 use crate::skia_handles::{SkFont, SkiaDispatch, SkiaLibrary};
 
+/// Uno `SkiaFontProvider.TextEdging`: Antialias on Windows, SubpixelAntialias elsewhere.
+///
+/// Deviation (10-05): the browser build (`emscripten`) also uses Antialias. The browser renders the
+/// same catalog the Windows Desktop goldens hold, and both must draw text with the same edging;
+/// with SubpixelAntialias the browser's glyph edges differ from Windows at every text pixel.
+fn text_edging(target_os: &str) -> sys::sk_font_edging_t {
+    match target_os {
+        "windows" | "emscripten" => sys::sk_font_edging_t_ANTIALIAS_SK_FONT_EDGING,
+        _ => sys::sk_font_edging_t_SUBPIXEL_ANTIALIAS_SK_FONT_EDGING,
+    }
+}
+
 pub(crate) struct SkiaFont {
     lib: Arc<SkiaLibrary>,
     font: SkFont,
@@ -28,19 +40,12 @@ impl SkiaFont {
         size: f32,
     ) -> Result<Self, GfxError> {
         let font = SkFont::new(&lib, face.raw_typeface(), size)?;
-        // Uno SkiaFontProvider.CreateSKFont: Edging = TextEdging (Antialias on Windows, Subpixel
-        // elsewhere), Subpixel = true; hinting keeps Skia's default for SKFont(typeface, size).
+        // Uno SkiaFontProvider.CreateSKFont: Edging = TextEdging, Subpixel = true; hinting keeps
+        // Skia's default for SKFont(typeface, size).
         // SAFETY: font is live; setters configure it.
         unsafe {
             let sk = &lib.sk;
-            sk.sk_font_set_edging(
-                font.raw(),
-                if cfg!(windows) {
-                    sys::sk_font_edging_t_ANTIALIAS_SK_FONT_EDGING
-                } else {
-                    sys::sk_font_edging_t_SUBPIXEL_ANTIALIAS_SK_FONT_EDGING
-                },
-            );
+            sk.sk_font_set_edging(font.raw(), text_edging(std::env::consts::OS));
             sk.sk_font_set_subpixel(font.raw(), true);
             // Deviation (10-04): linear metrics, so Skia's glyph advances are the design advances
             // on every backend. Windows' DirectWrite scaler already reports them; the browser's
@@ -154,5 +159,21 @@ impl Font for SkiaFont {
 
     fn face(&self) -> &dyn FontFace {
         self.face.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The browser draws text with the Windows Desktop edging (grayscale antialias), the edging of
+    /// the goldens it is compared with; other desktops keep Uno's subpixel edging.
+    #[test]
+    fn browser_text_edging_matches_windows() {
+        let windows = text_edging("windows");
+        assert_eq!(windows, sys::sk_font_edging_t_ANTIALIAS_SK_FONT_EDGING);
+        assert_eq!(text_edging("emscripten"), windows);
+        assert_eq!(text_edging("linux"), sys::sk_font_edging_t_SUBPIXEL_ANTIALIAS_SK_FONT_EDGING);
+        assert_eq!(text_edging("macos"), sys::sk_font_edging_t_SUBPIXEL_ANTIALIAS_SK_FONT_EDGING);
     }
 }

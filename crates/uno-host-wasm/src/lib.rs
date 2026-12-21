@@ -25,10 +25,14 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue};
-use uno_element::{ContentRoot, LayoutError, LiveTreeError, composition_target};
+use uno_element::{ContentRoot, LayoutError, LiveTreeError, composition_target, window_input};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
+    UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
@@ -141,6 +145,8 @@ pub enum HostError {
     Input(String),
     /// A committed package asset is missing or does not match (10-04-3).
     Assets(String),
+    /// A deterministic case did not settle within [`CASE_MAX_SETTLE_FRAMES`] frames.
+    NotIdle,
 }
 
 impl fmt::Display for HostError {
@@ -154,6 +160,7 @@ impl fmt::Display for HostError {
             HostError::InvalidTime(ms) => write!(f, "invalid browser time: {ms}"),
             HostError::Input(error) => write!(f, "input: {error}"),
             HostError::Assets(error) => write!(f, "assets: {error}"),
+            HostError::NotIdle => write!(f, "the content did not settle within {CASE_MAX_SETTLE_FRAMES} frames"),
         }
     }
 }
@@ -307,6 +314,11 @@ impl BrowserHost {
     /// [`SIGNAL_WAKE`] for work that became due. Returns the presented frame number (from 1).
     pub fn frame(&mut self, now_ms: f64) -> Result<u32, HostError> {
         let now = self.advance(now_ms)?;
+        self.frame_at(now)
+    }
+
+    /// [`frame`](Self::frame) at host time `now` (nanoseconds, already on the host clock).
+    fn frame_at(&mut self, now: u64) -> Result<u32, HostError> {
         self.dispatcher.pump(now)?;
         let snapshot = composition_target::frame(&self.root, &self.factory, now)?;
         if let Some(gl) = self.gl.as_mut() {
@@ -456,6 +468,81 @@ impl BrowserHost {
     /// Frames presented so far.
     pub fn frames(&self) -> u32 {
         self.frames
+    }
+}
+
+/// Deterministic case driving (10-05-2): the headless host's fake clock, so a browser capture runs
+/// the same frames and input timestamps as the Desktop golden capture. Frames advance the clock
+/// by [`CASE_FRAME_STEP_NS`]; each synthetic pointer event by [`CASE_INPUT_STEP_NS`].
+pub const CASE_FRAME_STEP_NS: u64 = 16_666_667;
+/// Fake-clock step per synthetic pointer event (Uno's injection step).
+pub const CASE_INPUT_STEP_NS: u64 = 1_000_000;
+/// Frame budget for [`BrowserHost::case_settle`].
+pub const CASE_MAX_SETTLE_FRAMES: u32 = 600;
+
+/// A synthetic mouse action for [`BrowserHost::case_pointer`] (pointer 1, left button).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CasePointer {
+    /// Moves without contact (PointerOver).
+    Move,
+    /// Presses the left button.
+    Down,
+    /// Releases it.
+    Up,
+}
+
+impl BrowserHost {
+    /// The host clock in nanoseconds (the last browser time, or the case fake clock).
+    pub fn clock_ns(&self) -> u64 {
+        self.now_ns
+    }
+
+    /// Pumps and renders on the fake clock until the content is idle: no posted work or timers,
+    /// clean layout and no brush transitions (the headless host's `run_until_idle`).
+    pub fn case_settle(&mut self) -> Result<(), HostError> {
+        for _ in 0..CASE_MAX_SETTLE_FRAMES {
+            self.frame_at(self.now_ns)?;
+            if self.dispatcher.next_wake().is_none()
+                && composition_target::layout_is_clean(&self.root)
+                && !uno_element::simple_transitions::has_active_brush_transitions()
+            {
+                return Ok(());
+            }
+            self.now_ns += CASE_FRAME_STEP_NS;
+        }
+        Err(HostError::NotIdle)
+    }
+
+    /// Pumps and renders `frames` frames on the fake clock (the headless host's `pump_frames`).
+    pub fn case_frames(&mut self, frames: u32) -> Result<(), HostError> {
+        for _ in 0..frames {
+            self.frame_at(self.now_ns)?;
+            self.now_ns += CASE_FRAME_STEP_NS;
+        }
+        Ok(())
+    }
+
+    /// The window `Activated` event at timestamp 0, routed without pumping.
+    pub fn case_activate(&mut self) -> Result<(), HostError> {
+        let event = InputEvent::new(InputKind::Activated, 0);
+        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
+    }
+
+    /// One synthetic mouse event at `(x, y)` window DIPs, stamped with the fake clock, which then
+    /// advances by [`CASE_INPUT_STEP_NS`]; routed without pumping, as the headless helpers do.
+    pub fn case_pointer(&mut self, action: CasePointer, x: f64, y: f64) -> Result<(), HostError> {
+        let hover = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        let (kind, flags) = match action {
+            CasePointer::Move => (InputKind::PointerMove, hover),
+            CasePointer::Down => (InputKind::PointerDown, hover | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON),
+            CasePointer::Up => (InputKind::PointerUp, hover),
+        };
+        let event = InputEvent::new(kind, self.now_ns)
+            .with_pointer(1, PointerDeviceKind::Mouse, x, y)
+            .with_flags(flags)
+            .with_wheel_delta(0);
+        self.now_ns += CASE_INPUT_STEP_NS;
+        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
     }
 }
 
@@ -941,6 +1028,28 @@ mod tests {
         assert_eq!(host.frame(2.0).expect("raster frame"), 2);
         assert_eq!(host.frame_size(), (32, 16));
         assert_eq!(host.set_backend(false), Backend::Raster);
+    }
+
+    /// The case clock (10-05-2) follows the headless host's steps: a frame at the current time,
+    /// then 16,666,667 ns per frame; 1 ms per synthetic pointer event; activation at time 0.
+    #[test]
+    fn case_clock_follows_the_headless_steps() {
+        let mut host = BrowserHost::new(64.0, 32.0, 1.0).expect("host");
+        host.set_content(uno_element::Canvas::create()).expect("content");
+        host.case_settle().expect("an empty canvas settles");
+        let settled = host.clock_ns();
+        let frames = host.frames();
+        assert!(frames >= 1, "settling renders");
+        host.case_activate().expect("activation");
+        assert_eq!(host.clock_ns(), settled, "activation carries timestamp 0 and does not advance");
+        host.case_frames(3).expect("frames");
+        assert_eq!((host.frames(), host.clock_ns()), (frames + 3, settled + 3 * CASE_FRAME_STEP_NS));
+        host.case_pointer(CasePointer::Move, 8.0, 8.0).expect("move");
+        host.case_pointer(CasePointer::Down, 8.0, 8.0).expect("press");
+        host.case_pointer(CasePointer::Up, 8.0, 8.0).expect("release");
+        assert_eq!(host.clock_ns(), settled + 3 * CASE_FRAME_STEP_NS + 3 * CASE_INPUT_STEP_NS);
+        assert_eq!(host.frames(), frames + 3, "input renders nothing by itself");
+        assert_eq!(host.pixels().len(), 64 * 32 * 4);
     }
 
     /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the

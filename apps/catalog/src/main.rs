@@ -201,6 +201,9 @@ fn main() {
 
 #[cfg(target_os = "emscripten")]
 mod browser;
+// The frozen golden cases (10-05-2), rendered by diagnostic browser packages only.
+#[cfg(all(target_os = "emscripten", feature = "browser-diagnostic"))]
+mod capture;
 
 #[cfg(target_os = "emscripten")]
 fn main() {

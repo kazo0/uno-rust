@@ -305,7 +305,9 @@ $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_t
     '_uno_diag_text_len', '_uno_diag_text_hash', '_uno_diag_selection',
     '_uno_diag_metrics', '_uno_diag_metrics_ptr',
     # 10-05 live shell identities (apps/catalog/src/browser.rs `shell_probe`).
-    '_uno_shell_point', '_uno_shell_page', '_uno_shell_selected', '_uno_shell_settings', '_uno_shell_focus', '_uno_shell_text_len')
+    '_uno_shell_point', '_uno_shell_page', '_uno_shell_selected', '_uno_shell_settings', '_uno_shell_focus', '_uno_shell_text_len',
+    # 10-05-2 deterministic golden cases (apps/catalog/src/browser.rs `cases`).
+    '_uno_case_status', '_uno_case_backend', '_uno_case_width', '_uno_case_height', '_uno_case_ptr', '_uno_case_len')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {

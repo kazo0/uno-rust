@@ -8,6 +8,8 @@
 //! - `--scene shell` — the same shell plus the `uno_shell_*` identity exports the `catalog live`
 //!   scenario reads (otherwise the earlier diagnostic scene of the surface, pump and input-fonts
 //!   scenarios);
+//! - `--case <stem> --backend raster|webgl` — one frozen golden case (`capture.rs`) rendered on the
+//!   case fake clock into a separate capture buffer (`uno_case_*`); `--case list` prints the keys.
 
 use uno_host_wasm::{BrowserHost, browser};
 
@@ -29,6 +31,9 @@ enum Mode {
     /// Diagnostic packages: the earlier test scene (surface, pump and input-fonts scenarios).
     #[cfg(feature = "browser-diagnostic")]
     Diagnostic,
+    /// Diagnostic packages: one frozen golden case (or `list`) on raster or WebGL2 (`true`).
+    #[cfg(feature = "browser-diagnostic")]
+    Case(String, bool),
 }
 
 struct Args {
@@ -37,12 +42,14 @@ struct Args {
 }
 
 /// `--scale S` from `Module.arguments` (the page passes devicePixelRatio); diagnostic packages
-/// also take `--scene`. Anything else is refused.
+/// also take `--scene` and `--case`/`--backend`. Anything else is refused.
 fn parse(args: &[String]) -> Result<Args, String> {
     #[cfg(feature = "browser-diagnostic")]
     let mut parsed = Args { scale: 1.0, mode: Mode::Diagnostic };
     #[cfg(not(feature = "browser-diagnostic"))]
     let mut parsed = Args { scale: 1.0, mode: Mode::Shell };
+    #[cfg(feature = "browser-diagnostic")]
+    let (mut case, mut backend) = (None::<String>, None::<bool>);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -62,8 +69,31 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     other => return Err(format!("bad --scene value {other}")),
                 }
             }
+            #[cfg(feature = "browser-diagnostic")]
+            "--case" => {
+                // Exact matrix keys (or `list`) only: never a path.
+                if value != "list" && crate::capture::find(value).is_none() {
+                    return Err(format!("unknown case {value}"));
+                }
+                case = Some(value.clone());
+            }
+            #[cfg(feature = "browser-diagnostic")]
+            "--backend" => {
+                backend = Some(match value.as_str() {
+                    "raster" => false,
+                    "webgl" => true,
+                    other => return Err(format!("bad --backend value {other}")),
+                })
+            }
             other => return Err(format!("unexpected argument {other}")),
         }
+    }
+    #[cfg(feature = "browser-diagnostic")]
+    match (case, backend) {
+        (Some(case), Some(gl)) => parsed.mode = Mode::Case(case, gl),
+        (Some(case), None) if case == "list" => parsed.mode = Mode::Case(case, false),
+        (None, None) => {}
+        _ => return Err("--case and --backend go together".to_string()),
     }
     Ok(parsed)
 }
@@ -82,6 +112,8 @@ fn start(args: &[String]) -> Result<(), String> {
         }
         #[cfg(feature = "browser-diagnostic")]
         Mode::Diagnostic => host.set_content(diagnostic::scene()?).map_err(|e| e.to_string())?,
+        #[cfg(feature = "browser-diagnostic")]
+        Mode::Case(key, gl) => cases::run(&mut host, &key, gl, args.scale)?,
     }
     browser::retain(host);
     Ok(())
@@ -107,9 +139,7 @@ mod shell_probe {
     use uno_element::{FocusManager, FrameworkElement, ItemCollection};
     use uno_host_wasm::browser::with_host;
     use uno_props::{DependencyObject, Value};
-    use uno_element::UIElement;
-
-    use crate::{pages, settings, shell};
+    use crate::{capture, pages, settings, shell};
 
     const NAMED: [&str; 7] = ["ThemeLight", "ThemeDark", "ThemeHighContrast", "TextScale100", "TextScale150", "TextScale200", "TextEmpty"];
 
@@ -147,12 +177,9 @@ mod shell_probe {
     /// Target `id`'s centre, `axis` 0 = x, 1 = y, in window DIPs; `-1` when it does not exist.
     #[unsafe(no_mangle)]
     pub extern "C" fn uno_shell_point(id: u32, axis: u32) -> f64 {
-        let Some(element) = target(id) else { return -1.0 };
-        let matrix = UIElement::transform_to_visual(&element, None);
-        let size = UIElement::render_size(&element);
-        match axis {
-            0 => matrix.offset_x + f64::from(size.width) / 2.0,
-            1 => matrix.offset_y + f64::from(size.height) / 2.0,
+        match (target(id).map(|element| capture::centre(&element)), axis) {
+            (Some((x, _)), 0) => x,
+            (Some((_, y)), 1) => y,
             _ => -1.0,
         }
     }
@@ -200,6 +227,109 @@ mod shell_probe {
     #[unsafe(no_mangle)]
     pub extern "C" fn uno_shell_text_len() -> i32 {
         target(17).map_or(-1, |text| TextBox::text(&text).encode_utf16().count() as i32)
+    }
+}
+
+/// Diagnostic packages only (10-05-2): one frozen golden case on the case fake clock, the same
+/// driver and steps as the Desktop golden test (`capture::run_case`), presented on the requested
+/// backend. The last frame's straight RGBA is copied into a capture buffer before anything else
+/// runs; the page's live frames that follow never touch it.
+#[cfg(feature = "browser-diagnostic")]
+mod cases {
+    use std::cell::{Cell, RefCell};
+
+    use uno_host_wasm::{Backend, BrowserHost};
+
+    use crate::capture;
+
+    struct Capture {
+        backend: Backend,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    }
+
+    thread_local! {
+        static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
+        /// 0 not run, 1 captured, 2 keys listed, -1 failed.
+        static STATUS: Cell<i32> = const { Cell::new(0) };
+    }
+
+    pub fn run(host: &mut BrowserHost, key: &str, gl: bool, scale: f64) -> Result<(), String> {
+        let result = capture_case(host, key, gl, scale);
+        STATUS.with(|s| s.set(match (&result, key) {
+            (Err(_), _) => -1,
+            (Ok(()), "list") => 2,
+            (Ok(()), _) => 1,
+        }));
+        result
+    }
+
+    fn capture_case(host: &mut BrowserHost, key: &str, gl: bool, scale: f64) -> Result<(), String> {
+        if key == "list" {
+            let keys: Vec<String> = capture::matrix().iter().map(capture::Case::stem).collect();
+            println!("UNO_CASE_KEYS {}", keys.join(","));
+            return Ok(());
+        }
+        let case = capture::find(key).ok_or_else(|| format!("unknown case {key}"))?;
+        if (f64::from(case.scale) / 100.0 - scale).abs() > f64::EPSILON {
+            return Err(format!("case {key} needs scale {} (page DPR is {scale})", f64::from(case.scale) / 100.0));
+        }
+        if gl {
+            // Read every WebGL frame back before the buffer is discarded.
+            host.set_capture(true);
+            if host.set_backend(true) != Backend::WebGl {
+                return Err("WebGL2 is unavailable for a WebGL case".to_string());
+            }
+        }
+        capture::run_case(host, case)?;
+        let (width, height) = host.frame_size();
+        let pixels = host.pixels().to_vec();
+        if pixels.len() as u64 != u64::from(width) * u64::from(height) * 4 {
+            return Err(format!("case {key}: {} bytes for {width} x {height}", pixels.len()));
+        }
+        let backend = host.backend();
+        CAPTURE.with(|c| *c.borrow_mut() = Some(Capture { backend, width, height, pixels }));
+        println!("UNO_CASE_DONE {key} backend={} {width}x{height}", backend as u32);
+        Ok(())
+    }
+
+    fn with<R>(f: impl FnOnce(&Capture) -> R, none: R) -> R {
+        CAPTURE.with(|c| c.borrow().as_ref().map_or(none, f))
+    }
+
+    /// 0 not run, 1 captured, 2 keys listed, -1 failed.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_status() -> i32 {
+        STATUS.with(Cell::get)
+    }
+
+    /// The backend that rendered the capture (1 raster, 2 WebGL2), 0 without one.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_backend() -> u32 {
+        with(|c| c.backend as u32, 0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_width() -> u32 {
+        with(|c| c.width, 0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_height() -> u32 {
+        with(|c| c.height, 0)
+    }
+
+    /// The capture: straight RGBA8, top row first, `width * height * 4` bytes.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_ptr() -> *const u8 {
+        with(|c| c.pixels.as_ptr(), std::ptr::null())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_case_len() -> u32 {
+        // Capped at 128 MiB by the host's backing-size check.
+        with(|c| c.pixels.len() as u32, 0)
     }
 }
 

@@ -56,8 +56,6 @@ const MIN_SMALL = 100;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
-// The runner's PNG decoder (set by run()); the transfer validator decodes references with it.
-let decodePngBuffer = () => { throw new Error('decoder not set'); };
 
 // Appends `args` to the page's `Module.arguments` before the glue reads them.
 export function argumentsScript(args) {
@@ -217,6 +215,7 @@ async function recover(ctx, report, browser, label, backend, diag) {
 async function liveRun(ctx, report, pkg, backend, diag, points) {
   const label = `live.${diag ? 'diagnostic' : 'release'}.${backend}`;
   const browser = await open(ctx, report, pkg, { backend, label, args: diag ? ['--scene', 'shell'] : [] });
+  report.fact('browser', browser.version.Browser);
   const exportsSeen = await browser.evaluate('Object.keys(Module).filter((k) => /^_uno_(diag|probe|shell|case)/.test(k) || k === "_uno_diagnostic_build")');
   if (diag) report.check(`${label}.shell_exports`, exportsSeen.includes('_uno_shell_page'), exportsSeen.join(','));
   else report.check(`${label}.no_test_exports`, exportsSeen.length === 0, exportsSeen.join(','));
@@ -375,11 +374,17 @@ export function validateTransfer(dir, binding, frozen, { width = 1024, height = 
     const exclude = JSON.parse(sidecar.toString('utf8')).exclude ?? null;
     if (!same(exclude, f.exclude) || !same(e.exclude, f.exclude)) throw new Error(`TRANSFER_MASK ${e.stem}`);
     if (e.sidecar_sha256 !== f.sidecar_sha256) throw new Error(`TRANSFER_SIDECAR_STALE ${e.stem}`);
-    const img = decodePngBuffer(png);
+    const img = pngSize(png);
     if (img.width !== width || img.height !== height) throw new Error(`TRANSFER_SIZE ${e.stem} ${img.width}x${img.height}`);
     if (whollyMasked(exclude, width, height)) throw new Error(`TRANSFER_WHOLLY_MASKED ${e.stem}`);
   }
   return m;
+}
+
+// The IHDR size of a PNG; anything else is refused.
+function pngSize(png) {
+  if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47 || png.toString('latin1', 12, 16) !== 'IHDR') throw new Error('TRANSFER_NOT_PNG');
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
 function whollyMasked(exclude, width, height) {
@@ -406,6 +411,25 @@ export function stageWindows(outDir, binding, frozen, candidatesDir, goldenDir, 
       sidecar_sha256: sha(sidecar), exclude: JSON.parse(sidecar.toString('utf8')).exclude ?? null });
   }
   writeFileSync(join(outDir, MANIFEST), JSON.stringify({ schema: 1, ...binding, os: process.platform, entries }, null, 2));
+}
+
+// The Windows CI job (after its oracle gate): stages the fresh catalog candidates with their frozen
+// sidecars for this workflow run and validates the result with the same validator the browser job
+// uses. `notBefore` is the oracle start (ms since the epoch), so stale candidates are refused.
+export function stageTransfer(repo, outDir, runId, notBefore) {
+  const run = (cmd, args) => {
+    const r = spawnSync(cmd, args, { cwd: repo, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} exited ${r.status}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const revision = run('git', ['rev-parse', 'HEAD']);
+  const digest = run('pwsh', ['-NoProfile', '-File', join(repo, 'tools/wasm/build.ps1'), '-Mode', 'Digest']).split(/\r?\n/).pop();
+  const frozen = frozenInventory(join(repo, 'tests/golden'));
+  const binding = expectedBinding(repo, runId, revision, digest);
+  stageWindows(outDir, binding, frozen, join(repo, 'target/golden-candidates'), join(repo, 'tests/golden'), notBefore);
+  const m = validateTransfer(outDir, binding, frozen);
+  console.log(`WINDOWS_REFERENCES_OK run=${runId} sha=${revision} entries=${m.entries.length}`);
+  return m;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -583,9 +607,16 @@ async function captureCases(ctx, report, pkg, backend, stems, outDir, repeat) {
       await browser.waitFor('unoHost.presented >= 1', 'presented');
       await sleep(300);
       const shot = await screenshot(ctx, browser);
-      const changed = changedPixels(shot, { width: info.w, height: info.h, pixels: rgba });
+      writeFileSync(join(ctx.evidence, `visible-${backend}-${repeat}-${stem}.png`), shot.bytes);
+      // The readback is straight RGBA over a transparent clear; the page composites it over white.
+      const over = Buffer.alloc(rgba.length);
+      for (let i = 0; i < rgba.length; i += 4) {
+        const a = rgba[i + 3] / 255;
+        for (let c = 0; c < 3; c++) over[i + c] = Math.round(rgba[i + c] * a + 255 * (1 - a));
+        over[i + 3] = 255;
+      }
+      const changed = changedPixels(shot, { width: info.w, height: info.h, pixels: over });
       report.check(`pairs.${backend}.${repeat}.visible_matches_readback`, changed >= 0 && changed < info.w * info.h * 0.02, `changed=${changed}`);
-      writeFileSync(join(outDir, `visible-${stem}.png`), shot.bytes);
     }
     results.push({ stem, sha256: sha(rgba) });
   }
@@ -645,8 +676,14 @@ async function casePairs(ctx, report) {
   } else {
     if (process.platform !== 'win32') throw new Error('PAIRS_NEEDS_WINDOWS_REFERENCES: set UNO_WINDOWS_REFERENCES and UNO_WINDOWS_RUN_ID (the browser job never regenerates them)');
     runId = `local-${revision.slice(0, 12)}-${Date.now()}`;
-    const started = Date.now();
-    report.fact('oracle', windowsOracle(ctx, report, join(ctx.evidence, 'oracle')));
+    let started = Date.now();
+    if (process.env.UNO_PAIRS_REUSE_CANDIDATES === '1') {
+      // Development only: reuse existing Windows candidates without rerunning the oracle. The run
+      // records it and fails its oracle check at the end, so it can never pass the gate.
+      started = 0;
+      ctx.oracleSkipped = true;
+      report.fact('oracle', 'SKIPPED (UNO_PAIRS_REUSE_CANDIDATES=1)');
+    } else report.fact('oracle', windowsOracle(ctx, report, join(ctx.evidence, 'oracle')));
     staged = join(root, 'desktop');
     stageWindows(staged, expectedBinding(ctx.repo, runId, revision, pkg.manifest.source_digest), frozen, join(ctx.repo, 'target/golden-candidates'),
       join(ctx.repo, 'tests/golden'), started);
@@ -688,6 +725,7 @@ async function casePairs(ctx, report) {
     if (!worst[key] || (p.differing ?? Infinity) > (worst[key].differing ?? -1)) worst[key] = p;
   }
   report.fact('pairs_worst', Object.values(worst).map((p) => ({ backend: p.backend, stem: p.stem, differing: p.differing, compared: p.compared, result: p.result })));
+  report.check('pairs.oracle_ran', !ctx.oracleSkipped, ctx.oracleSkipped ? 'the Windows oracle was skipped; this run cannot pass' : '');
   for (const backend of Object.keys(BACKENDS)) {
     const set = pairs.filter((p) => p.backend === backend);
     const expected = backend === 'raster' ? stems.length : stems.length * GL_REPEATS;
@@ -701,9 +739,10 @@ async function casePairs(ctx, report) {
 // Builds or validates the packages under the runner's separate build bound.
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
-  if (cases.some((c) => NEEDS_PACKAGES.includes(c))) {
-    ctx.packages = { Release: packageFor(ctx, 'Release'), Diagnostic: packageFor(ctx, 'Diagnostic') };
-  }
+  for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown catalog case ${c}; expected ${CASES.join(', ')}`);
+  ctx.packages = {};
+  if (cases.includes('live')) ctx.packages.Release = packageFor(ctx, 'Release');
+  if (cases.some((c) => NEEDS_PACKAGES.includes(c))) ctx.packages.Diagnostic = packageFor(ctx, 'Diagnostic');
 }
 
 export async function run(ctx) {
@@ -711,7 +750,6 @@ export async function run(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown catalog case ${c}; expected ${CASES.join(', ')}`);
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
-  decodePngBuffer = ctx.decodePng;
   for (const c of cases) {
     if (c === 'artifacts') caseArtifacts(ctx, report);
     else if (c === 'live') await caseLive(ctx, report);
