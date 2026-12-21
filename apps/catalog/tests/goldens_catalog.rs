@@ -1,6 +1,7 @@
 //! Catalog golden candidates (A11Y-02, RESEARCH Pattern 5): renders the same embedded XAML pages
 //! the catalog shows through the headless host, at the tiered matrix of themes, text scales and
-//! states, into `target/golden-candidates/catalog-<page>-<theme>-ts<pct>[-<state>]-<dpi>.png`.
+//! states, into `target/golden-candidates/catalog-<page>-<theme>-ts<pct>[-<state>]-<dpi>.png`
+//! (compiled builds use the separate `target/golden-candidates-compiled` directory).
 //! `cargo xtask image-diff --all` compares each candidate with its Uno reference render in
 //! `tests/golden/` (written by `tools/oracles/uno-capture --scene catalog`).
 //!
@@ -203,8 +204,12 @@ fn capture(case: Case) -> HeadlessHost {
 /// Write the candidate PNG and return its path.
 fn render(case: Case) -> PathBuf {
     let host = capture(case);
+    #[cfg(feature = "compiled")]
+    let dir = "target/golden-candidates-compiled";
+    #[cfg(not(feature = "compiled"))]
+    let dir = "target/golden-candidates";
     let path = repo_root()
-        .join("target/golden-candidates")
+        .join(dir)
         .join(format!("{}.png", stem(case.page, case.theme, case.text_scale, case.state, case.scale)));
     let write = || host.write_png(&path).expect("write candidate PNG");
     if case == BUTTONS_TRACER {

@@ -3,6 +3,7 @@
 //! ```text
 //! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure]
 //! cargo xtask image-diff --all [--measure]
+//! cargo xtask image-diff --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]
 //! ```
 //!
 //! A pixel differs when any RGBA channel's absolute difference is strictly greater than
@@ -13,10 +14,12 @@
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
 //! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
-//! References come only from Uno's own rendering (`tools/oracles/uno-capture`); nothing here writes one.
+//! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
+//! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
 //! Exit codes: 0 pass, 1 fail (differences, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -90,30 +93,117 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
         return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
     }
     let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
-    let mut it = args.iter();
+    let dirs = args.first().is_some_and(|a| a == "--compare-dirs");
+    let mut prefix = "";
+    let mut it = args[usize::from(dirs)..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--out" => out = Some(PathBuf::from(it.next().ok_or("`--out` needs a value")?)),
+            "--out" if !dirs => {
+                out = Some(PathBuf::from(it.next().ok_or("`--out` needs a value")?))
+            }
             "--policy" => {
                 policy_file = Some(PathBuf::from(it.next().ok_or("`--policy` needs a value")?))
             }
-            "--measure" => measure_flag = true,
+            "--measure" if !dirs => measure_flag = true,
+            s if dirs && s.starts_with("--only=") => {
+                prefix = &s["--only=".len()..];
+                if prefix.is_empty() || prefix.contains(['/', '\\', ':']) {
+                    return Err("`--only=` needs a file name prefix".into());
+                }
+            }
             s if s.starts_with("--") => return Err(format!("unknown argument `{s}`")),
             s => pos.push(PathBuf::from(s)),
         }
     }
-    let policy = load_policy_file(
-        &root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))),
-    )?;
+    let policy =
+        load_policy_file(&root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))))?;
     let [cand, reference] = pos.as_slice() else {
-        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all".into());
+        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all | --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]".into());
     };
     let (cand, reference) = (root.join(cand), root.join(reference));
+    if dirs {
+        return compare_dirs(root, &cand, &reference, prefix, policy);
+    }
     let out = out
         .map(|o| root.join(o))
         .unwrap_or_else(|| default_diff_path(root, &reference));
-    let c = decode(&cand)?;
-    let r = decode(&reference)?;
+    Ok(
+        if compare_files(&cand, &reference, policy, &out, measure_flag)? {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        },
+    )
+}
+
+fn png_names(dir: &Path, prefix: &str) -> Result<BTreeSet<String>, String> {
+    let mut names = BTreeSet::new();
+    for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|e| format!("invalid file name {e:?}"))?;
+        if name.starts_with(prefix) && name.ends_with(".png") && entry.path().is_file() {
+            names.insert(name);
+        }
+    }
+    Ok(names)
+}
+
+fn compare_dirs(
+    root: &Path,
+    cand: &Path,
+    refs: &Path,
+    prefix: &str,
+    policy: Policy,
+) -> Result<ExitCode, String> {
+    if !cand.is_dir() || !refs.is_dir() || cand.canonicalize().ok() == refs.canonicalize().ok() {
+        println!(
+            "IMAGE-DIFF need two distinct directories: {} {} RESULT=FAIL",
+            cand.display(),
+            refs.display()
+        );
+        return Ok(ExitCode::FAILURE);
+    }
+    let candidates = png_names(cand, prefix)?;
+    let references = png_names(refs, prefix)?;
+    if candidates.is_empty() && references.is_empty() {
+        println!("IMAGE-DIFF no matches for {prefix}*.png RESULT=FAIL");
+        return Ok(ExitCode::FAILURE);
+    }
+    let output = root.join("target/image-diff-compiled");
+    let mut pass = true;
+    for name in candidates.union(&references) {
+        if !candidates.contains(name) || !references.contains(name) {
+            let missing = if candidates.contains(name) {
+                "reference"
+            } else {
+                "candidate"
+            };
+            println!("IMAGE-DIFF {name} missing {missing} RESULT=FAIL");
+            pass = false;
+            continue;
+        }
+        let out = output.join(name).with_extension("diff.png");
+        pass &= compare_files(&cand.join(name), &refs.join(name), policy, &out, false)?;
+    }
+    Ok(if pass {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn compare_files(
+    cand: &Path,
+    reference: &Path,
+    policy: Policy,
+    out: &Path,
+    measure_flag: bool,
+) -> Result<bool, String> {
+    let c = decode(cand)?;
+    let r = decode(reference)?;
     // A golden's documented exclusions apply whichever candidate it is compared with (a live-host
     // capture as well as the headless one); a reference without a sidecar has none.
     let exclude = std::fs::read_to_string(reference.with_extension("json"))
@@ -125,13 +215,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
     if measure_flag && let Some(text) = measure(&c, &r, &exclude) {
         print!("{text}");
     }
-    Ok(
-        if diff_pair(&cand, &c, &reference, &r, &exclude, policy, &out)? {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::from(1)
-        },
-    )
+    diff_pair(cand, &c, reference, &r, &exclude, policy, out)
 }
 
 fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
@@ -827,6 +911,59 @@ mod tests {
         );
         assert!(load_policy("channel_threshold = 300\nmax_diff_fraction = 0.1\n").is_err());
         assert!(load_policy("channel_threshold = 8\n").is_err());
+    }
+
+    #[test]
+    fn image_diff_dirs_require_nonempty_matching_sets_and_passing_pairs() {
+        let root = std::env::temp_dir().join(format!("xtask-dirs-{}", std::process::id()));
+        let (cand, refs) = (root.join("cand"), root.join("refs"));
+        std::fs::create_dir_all(&cand).unwrap();
+        std::fs::create_dir_all(&refs).unwrap();
+        std::fs::write(
+            root.join(POLICY_FILE),
+            include_str!("../../../image-diff-policy.toml"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("gl.toml"),
+            include_str!("../../../image-diff-policy-gl.toml"),
+        )
+        .unwrap();
+        let check = |extra: &[&str]| {
+            let args: Vec<_> = ["--compare-dirs", "cand", "refs"]
+                .iter()
+                .chain(extra)
+                .map(|s| s.to_string())
+                .collect();
+            run(&args, &root)
+        };
+        let mut pixel = img(1, 1);
+        let write = |dir: &Path, name: &str, image: &Image| {
+            encode(&dir.join(name), 1, 1, &image.rgba).unwrap();
+        };
+        write(&cand, "a.png", &pixel);
+        write(&refs, "a.png", &pixel);
+        assert_eq!(check(&[]).unwrap(), ExitCode::SUCCESS);
+        assert!(root.join("target/image-diff-compiled/a.diff.png").is_file());
+        let fail = ExitCode::from(1);
+        assert_eq!(check(&["--only=absent"]).unwrap(), fail);
+        assert!(check(&["--only=dir/a"]).is_err());
+        assert!(check(&["--only=dir\\a"]).is_err());
+        assert!(check(&["--only", "a"]).is_err());
+        write(&cand, "b.png", &pixel);
+        assert_eq!(check(&[]).unwrap(), fail, "missing reference");
+        assert_eq!(check(&["--only=a"]).unwrap(), ExitCode::SUCCESS);
+        pixel.rgba[0] += 5;
+        write(&refs, "b.png", &pixel);
+        assert_eq!(check(&[]).unwrap(), fail, "one pixel above CPU tolerance");
+        assert_eq!(
+            check(&["--only=b", "--policy", "gl.toml"]).unwrap(),
+            ExitCode::SUCCESS
+        );
+        write(&cand, "b.png", &pixel);
+        write(&refs, "c.png", &pixel);
+        assert_eq!(check(&[]).unwrap(), fail, "missing candidate");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
