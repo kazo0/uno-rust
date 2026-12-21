@@ -165,10 +165,18 @@ const DEFAULT_SELECTION_HIGHLIGHT: &str = "#FF0078D4";
 const DEFAULT_CARET_BRUSH: &str = "#FF000000";
 
 /// `Microsoft.UI.Xaml.Controls.TextBoxBeforeTextChangingEventArgs` payload.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct TextBoxBeforeTextChangingEventArgs {
     new_text: String,
     cancel: bool,
+}
+
+impl std::fmt::Debug for TextBoxBeforeTextChangingEventArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextBoxBeforeTextChangingEventArgs")
+            .field("cancel", &self.cancel)
+            .finish_non_exhaustive()
+    }
 }
 
 impl TextBoxBeforeTextChangingEventArgs {

@@ -69,12 +69,21 @@ pub enum EditError {
 }
 
 /// The shared editing model: UTF-8 text storage, UTF-16 selection and IME composition.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct TextEditModel {
     text: String,
     selection_start: u32,
     selection_length: u32,
     composition: String,
+}
+
+impl std::fmt::Debug for TextEditModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextEditModel")
+            .field("selection_start", &self.selection_start)
+            .field("selection_length", &self.selection_length)
+            .finish_non_exhaustive()
+    }
 }
 
 fn to_units(text: &str) -> Vec<u16> {

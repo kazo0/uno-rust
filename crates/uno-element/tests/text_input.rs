@@ -1607,6 +1607,21 @@ fn when_header_is_text_block_then_name_is_header_text() {
 // ---- Edge cases and model tests ----
 
 #[test]
+fn text_edit_model_debug_omits_committed_and_composing_text() {
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("DUMMY_COMMITTED", false, 0));
+    model.set_selection(2, 3);
+    model.composition_updated("DUMMY_COMPOSING");
+    assert_eq!(model.composition(), "DUMMY_COMPOSING");
+    for debug in [format!("{model:?}"), format!("{model:#?}")] {
+        assert!(!debug.contains("DUMMY_COMMITTED"));
+        assert!(!debug.contains("DUMMY_COMPOSING"));
+        assert!(debug.contains("selection_start: 2"));
+        assert!(debug.contains("selection_length: 3"));
+    }
+}
+
+#[test]
 fn text_edit_model_empty_text_and_select_all() {
     let mut model = TextEditModel::new();
     assert_eq!(model.text(), "");
@@ -1708,6 +1723,9 @@ fn text_box_ime_composition_over_selection_and_cancel() {
 fn text_box_before_text_changing_cancel_refuses_the_write() {
     let (_root, text_box) = tb_tree();
     let _ = TextBox::set_text(&text_box, "keep");
+    thread_local! {
+        static CANCELLED: RefCell<Option<TextBoxBeforeTextChangingEventArgs>> = const { RefCell::new(None) };
+    }
     extern "C" fn cancel_write(
         _ctx: *mut c_void,
         _sender: &DependencyObject,
@@ -1715,6 +1733,7 @@ fn text_box_before_text_changing_cancel_refuses_the_write() {
     ) {
         if let Some(payload) = args.payload_mut::<TextBoxBeforeTextChangingEventArgs>() {
             payload.set_cancel(true);
+            CANCELLED.set(Some(payload.clone()));
         }
     }
     UIElement::add_handler(
@@ -1725,9 +1744,15 @@ fn text_box_before_text_changing_cancel_refuses_the_write() {
         None,
         false,
     );
-    let result = TextBox::set_text(&text_box, "changed");
+    let result = TextBox::set_text(&text_box, "DUMMY_PROPOSED");
     assert!(result.is_err(), "the cancelled write returns a typed error");
     assert_eq!(TextBox::text(&text_box), "keep");
+    let payload = CANCELLED.take().expect("BeforeTextChanging payload");
+    assert_eq!(payload.new_text(), "DUMMY_PROPOSED");
+    for debug in [format!("{payload:?}"), format!("{payload:#?}")] {
+        assert!(!debug.contains("DUMMY_PROPOSED"));
+        assert!(debug.contains("cancel: true"));
+    }
 }
 
 #[test]
@@ -2538,7 +2563,7 @@ fn password_box_paste_and_command_availability() {
 use uno_element::scrolling::RepeatButton;
 use uno_element::text_editing::number_box::{
     NumberBoxInputState, NumberBoxValueChangedEventArgs, SPIN_BUTTON_PLACEMENT_COMPACT, SPIN_BUTTON_PLACEMENT_INLINE,
-    VALIDATION_MODE_DISABLED,
+    VALIDATION_MODE_DISABLED, VALIDATION_MODE_INVALID_INPUT_OVERWRITTEN,
 };
 use uno_element::text_editing::number_box_parser::{NumberBoxFormatter, NumberParseError};
 use uno_element::text_editing::NumberBox;
@@ -2884,6 +2909,27 @@ fn number_box_rejects_non_finite_and_unparseable_text() {
     nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(0));
     NumberBox::set_value(&number_box, f64::INFINITY).expect("Value");
     assert_eq!(NumberBox::value(&number_box), f64::MAX);
+}
+
+#[test]
+fn number_box_rejects_non_finite_denominators_in_both_validation_modes() {
+    let huge = format!("1 / 1{}", "0".repeat(400));
+    for mode in [VALIDATION_MODE_INVALID_INPUT_OVERWRITTEN, VALIDATION_MODE_DISABLED] {
+        let number_box = nb_create();
+        nb_set(&number_box, PROP_NUMBERBOX_ACCEPTSEXPRESSION, TbValue::Bool(true));
+        nb_set(&number_box, PROP_NUMBERBOX_VALIDATIONMODE, TbValue::Enum(mode));
+        let _root = nb_load(&number_box);
+        NumberBox::set_value(&number_box, 4.0).expect("Value");
+        let text_box = NumberBox::text_box(&number_box).expect("InputBox");
+        for expression in ["1 / (10 ^ 400)", huge.as_str()] {
+            TextBox::set_text(&text_box, expression).expect("Text");
+            NumberBox::validate(&number_box);
+            assert_eq!(NumberBox::input_state(&number_box), NumberBoxInputState::Invalid(NumberParseError::NonFinite));
+            assert_eq!(NumberBox::value(&number_box), 4.0);
+            let expected = if mode == VALIDATION_MODE_DISABLED { expression } else { "4" };
+            assert_eq!(TextBox::text(&text_box), expected);
+        }
+    }
 }
 
 /// Empty input: an empty (or whitespace) text makes Value NaN and the state Empty.
