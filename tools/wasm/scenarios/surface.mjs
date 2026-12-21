@@ -399,7 +399,9 @@ async function runLoss(ctx, report) {
   report.check(`${label}.single_frame_stream`, u.max <= 1, `max outstanding ${u.max}`);
   report.check(`${label}.transitions`, u.events.filter((e) => e.startsWith('lost')).length === 2 && u.events.filter((e) => e.startsWith('restored')).length === 2, u.events.join(','));
   const diag = browser.errors().filter((e) => SURFACE_DIAGNOSTIC.test(e ?? ''));
-  report.check(`${label}.diagnostics`, diag.length === 2 && diag.every((d) => /context lost/.test(d)), diag.join(' | '));
+  // One loss report per cycle: from the event, or from a rAF frame that met the lost context
+  // before the event was dispatched (the failure-after-acquisition path presents raster too).
+  report.check(`${label}.diagnostics`, diag.length === 2 && diag.every((d) => /context lost|WebGL frame failed: the WebGL context is lost/.test(d)), diag.join(' | '));
   const errors = unexpectedErrors(browser, [SURFACE_DIAGNOSTIC]);
   report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
   await browser.evaluate('unoHost.teardown(), true');
