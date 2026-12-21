@@ -303,7 +303,9 @@ $BrowserExports += @(
 $DiagnosticExports = @('_uno_diagnostic_build', '_uno_probe_post', '_uno_probe_timer', '_uno_probe_stop', '_uno_probe_take',
     '_uno_diag_root', '_uno_diag_set_state', '_uno_diag_state', '_uno_diag_clicks', '_uno_diag_focus', '_uno_diag_scroll',
     '_uno_diag_text_len', '_uno_diag_text_hash', '_uno_diag_selection',
-    '_uno_diag_metrics', '_uno_diag_metrics_ptr')
+    '_uno_diag_metrics', '_uno_diag_metrics_ptr',
+    # 10-05 live shell identities (apps/catalog/src/browser.rs `shell_probe`).
+    '_uno_shell_point', '_uno_shell_page', '_uno_shell_selected', '_uno_shell_settings', '_uno_shell_focus', '_uno_shell_text_len')
 
 # A job-local writable copy of the pack's Emscripten cache (SDK files stay untouched).
 function Get-EmCache($Tools) {
@@ -719,7 +721,7 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     # The glue must carry every contract export; a public package must not carry diagnostics.
     $glue = Get-Content -LiteralPath $art.Js -Raw
     foreach ($e in $exports) { if (-not $glue.Contains("'$e'") -and -not $glue.Contains("`"$e`"") -and -not $glue.Contains("$e =")) { throw "EXPORT_MISSING: $e" } }
-    if ($Kind -eq 'Release' -and ($glue.Contains('uno_diagnostic_build') -or $glue.Contains('uno_probe_') -or $glue.Contains('uno_diag_'))) { throw 'PUBLIC_PACKAGE_HAS_DIAGNOSTICS' }
+    if ($Kind -eq 'Release' -and ($glue.Contains('uno_diagnostic_build') -or $glue.Contains('uno_probe_') -or $glue.Contains('uno_diag_') -or $glue.Contains('uno_shell_') -or $glue.Contains('uno_case_'))) { throw 'PUBLIC_PACKAGE_HAS_DIAGNOSTICS' }
 
     # Stage a fresh package from an explicit allow-list (never by copying an output tree).
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }

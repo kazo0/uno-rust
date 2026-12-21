@@ -31,8 +31,10 @@ const CHOICE = { light: 11, dark: 12, highcontrast: 13, ts100: 14, ts150: 15, ts
 const TEXT_EMPTY = 17;
 // uno_shell_settings: theme * 10 + text-scale index.
 const SETTINGS = { light: 0, dark: 10, highcontrast: 20 };
-// Pixels that must change for a step to count as a visible change (a caret is far smaller).
+// Pixels that must change for a step to count as a visible change: a page or theme change, and a
+// focus or typing change (a blinking caret alone is about 20 px).
 const MIN_CHANGED = 1500;
+const MIN_SMALL = 100;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -141,11 +143,11 @@ function steps() {
   list.push({ name: 'visit.Buttons', target: 0, expect: { page: 0, selected: 0 } });
   list.push({ name: 'edit.navigate', target: 3, expect: { page: 3, selected: 3 } });
   list.push({ name: 'edit.focus', target: TEXT_EMPTY, expect: { page: 3 }, small: true });
-  list.push({ name: 'edit.type', insert: 'Uno', expect: { page: 3, text: 3 } });
+  list.push({ name: 'edit.type', insert: 'Uno', expect: { page: 3, text: 3 }, small: true });
   list.push({ name: 'select.Lists', target: 4, expect: { page: 4, selected: 4 }, recover: true });
   list.push({ name: 'after.navigate', target: 3, expect: { page: 3, selected: 3 } });
   list.push({ name: 'after.focus', target: TEXT_EMPTY, expect: { page: 3 }, small: true });
-  list.push({ name: 'after.type', insert: 'ab', expect: { page: 3, text: 2 } });
+  list.push({ name: 'after.type', insert: 'ab', expect: { page: 3, text: 2 }, small: true });
   list.push({ name: 'after.Buttons', target: 0, expect: { page: 0, selected: 0 } });
   return list;
 }
@@ -226,7 +228,7 @@ async function liveRun(ctx, report, pkg, backend, diag, points) {
     await quiet(browser, presented);
     const next = await screenshot(ctx, browser);
     const changed = changedPixels(shot, next);
-    report.check(`${label}.${step.name}.visible`, step.small ? changed > 0 : changed >= MIN_CHANGED, `changed=${changed}`);
+    report.check(`${label}.${step.name}.visible`, changed >= (step.small ? MIN_SMALL : MIN_CHANGED), `changed=${changed}`);
     report.check(`${label}.${step.name}.nonblank`, colors(next) >= 8, `colors=${colors(next)}`);
     frames.push({ step: step.name, hash: next.hash, changed });
     if (diag) {
