@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: All 84 image comparisons passed after 14 reviewed replacements. Strict provenance passed. Rechecking the workspace and independently rendering the full matrix before closing 08-60.
-last_updated: "2026-12-21T00:00:46.7225461Z"
+stopped_at: At 43b520cc the workspace passed 4561 tests with one ignored doctest and all 84 image comparisons. The extended tracker check found only the window deactivation popup case assigned to 08-49. Independent 08-60 handoff verification is in progress.
+last_updated: "2026-12-21T00:04:04.3897671Z"
 last_activity: 2026-12-20
-last_activity_desc: All 84 image comparisons passed after 14 reviewed replacements. Strict provenance passed. Rechecking the workspace and independently rendering the full matrix before closing 08-60.
-state_head: 43b520cc1f99101c3bd5e5f7a6da0a018c1e3e2e
+last_activity_desc: At 43b520cc the workspace passed 4561 tests with one ignored doctest and all 84 image comparisons. The extended tracker check found only the window deactivation popup case assigned to 08-49. Independent 08-60 handoff verification is in progress.
+state_head: 1dc7577855b7c29ac1a0b12ad646eb20c9ab641f
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 59 of 61 summaries. Phase 9 has 9 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — All 84 image comparisons passed after 14 reviewed replacements. Strict provenance passed. Rechecking the workspace and independently rendering the full matrix before closing 08-60.
+Last activity: 2026-12-20 — At 43b520cc the workspace passed 4561 tests with one ignored doctest and all 84 image comparisons. The extended tracker check found only the window deactivation popup case assigned to 08-49. Independent 08-60 handoff verification is in progress.
 
 Progress: 237/254 active plans (93%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
@@ -164,6 +164,7 @@ None yet.
 | 261220-q0d | Check pointer focus and sibling identity after TextBlock menu selection | 2026-12-20 | b00cf4b1 | [261220-q0d](./quick/261220-q0d-preserve-focus-moved-by-textblock-select/) |
 | 261220-q2d | Regenerate five reviewed RangeProgress Light and Dark captures | 2026-12-20 | f1a74910 | [261220-q2d](./quick/261220-q2d-regenerate-reviewed-rangeprogress-light-/) |
 | 261220-q5k | Regenerate four reviewed NavigationView references | 2026-12-20 | 007a59f2 | [261220-q5k](./quick/261220-q5k-regenerate-reviewed-navigationview-refer/) |
+| 261220-q7n | Require provenance for the 14 reviewed catalog references | 2026-12-20 | 6d206379 | [261220-q7n](./quick/261220-q7n-validate-isolated-renderer-provenance-fo/) |
 
 ## Deferred Items
 
@@ -175,6 +176,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T00:00:46.7225461Z
-Stopped at: All 84 image comparisons passed after 14 reviewed replacements. Strict provenance passed. Rechecking the workspace and independently rendering the full matrix before closing 08-60.
+Last session: 2026-12-21T00:04:04.3897671Z
+Stopped at: At 43b520cc the workspace passed 4561 tests with one ignored doctest and all 84 image comparisons. The extended tracker check found only the window deactivation popup case assigned to 08-49. Independent 08-60 handoff verification is in progress.
 Resume file: .planning/ROADMAP.md
