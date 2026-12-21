@@ -236,6 +236,14 @@ impl BrowserHost {
     /// devicePixelRatio). Validates the backing size before anything is allocated.
     pub fn new(width_dip: f64, height_dip: f64, scale: f64) -> Result<BrowserHost, HostError> {
         let size_px = backing_size(width_dip, height_dip, scale)?;
+        // D-02: a fixed light provider before any content is built, like `HeadlessHost::new` and
+        // the Win32 host's `apply_platform_system_settings` (before `make_app`). Without one,
+        // `system_resource` resolves nothing, so the Fluent theme's `{ThemeResource
+        // SystemAccentColor*}` accent brushes paint transparent on first launch (F1, 10-05 Task 1
+        // human check); an app (the catalog's Settings page) can still replace the provider later.
+        uno_styling::framework_theming::install_system_settings(Arc::new(
+            uno_styling::framework_theming::FixedSystemSettings::light(),
+        ));
         let factory = SkiaDrawingFactory::load_default()?;
         let dispatcher = DispatcherQueue::create_on_current_thread(HostCallbacks {
             ctx: std::ptr::null_mut(),
