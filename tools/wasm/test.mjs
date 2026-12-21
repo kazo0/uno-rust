@@ -306,6 +306,10 @@ async function launchBrowser(resources) {
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Page.enable');
+  // A 1100 x 800 CSS px viewport at DPR 1, so the whole 1024 x 720 host is inside it (headless
+  // --window-size leaves a 705 px tall viewport, which clips the host's bottom rows from
+  // screenshots). Scenarios that need another DPR override this again.
+  await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Target.setDiscoverTargets', { discover: true });
   // Headless Chrome produces BeginFrames (and so rAF) only while something consumes frames.
   ws.addEventListener('message', (e) => {
