@@ -7,7 +7,7 @@
 mod support;
 
 use uno_base::Strong;
-use uno_element::{FontFamily, StackPanel, TextBlock, UIElement};
+use uno_element::{FontFamily, Popup, StackPanel, TextBlock, UIElement};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED,
@@ -87,6 +87,55 @@ fn text_scale_factor_disabled_block_does_not_scale() {
 
     assert_eq!(UIElement::desired_size(&fixed), fixed_before, "IsTextScaleFactorEnabled=false");
     assert!(UIElement::desired_size(&scaled).height > fixed_before.height);
+}
+
+/// WinUI `CPopup::RecursiveInvalidateFontSize` (Popup.cpp:3569-3578) forwards the scale walk
+/// into an open popup's child; a popup child that was detached while the scale changed
+/// re-resolves its text when it re-enters the tree (ContentDialog's LayoutRoot on reopen).
+#[test]
+fn popup_text_follows_live_scale_change_and_reopen() {
+    support::install_committed_fonts();
+    let _guard = ScaleGuard(text_scale_factor());
+    set_text_scale_factor(1.0);
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    let panel = StackPanel::create();
+    root.set_content(&panel);
+    root.layout().expect("layout");
+
+    let popup = Popup::create();
+    let content = StackPanel::create();
+    let scaled = block("Popup text", true);
+    let fixed = block("Fixed popup text", false);
+    support::append_child(&content, &scaled);
+    support::append_child(&content, &fixed);
+    Popup::set_child(&popup, Some(&content)).expect("popup child");
+    Popup::set_is_open(&popup, true).expect("open");
+    root.layout().expect("layout");
+    let scaled_before = UIElement::desired_size(&scaled);
+    let fixed_before = UIElement::desired_size(&fixed);
+
+    set_text_scale_factor(1.5);
+    root.layout().expect("layout");
+    let open_scaled = UIElement::desired_size(&scaled);
+    assert!(
+        open_scaled.width > scaled_before.width && open_scaled.height > scaled_before.height,
+        "open popup text scales: {scaled_before:?} -> {open_scaled:?}"
+    );
+    assert_eq!(UIElement::desired_size(&fixed), fixed_before, "IsTextScaleFactorEnabled=false in an open popup");
+
+    Popup::set_is_open(&popup, false).expect("close");
+    Popup::set_child(&popup, None).expect("detach");
+    set_text_scale_factor(2.0);
+    root.layout().expect("layout");
+    Popup::set_child(&popup, Some(&content)).expect("reattach");
+    Popup::set_is_open(&popup, true).expect("reopen");
+    root.layout().expect("layout");
+    let reopened = UIElement::desired_size(&scaled);
+    assert!(
+        reopened.width > open_scaled.width && reopened.height > open_scaled.height,
+        "reopened popup text re-measures at 200%: {open_scaled:?} -> {reopened:?}"
+    );
+    assert_eq!(UIElement::desired_size(&fixed), fixed_before, "IsTextScaleFactorEnabled=false after reopen");
 }
 
 #[test]

@@ -133,6 +133,9 @@ struct TextBlockData {
     /// block (the default `DefaultTextForegroundThemeBrush` resolved after load or in another
     /// theme), so the drawn colour is the one the property reads at draw time.
     baked_foreground: Option<Color>,
+    /// The text scale factor the current layout was shaped at (`TextFormatting` font size).
+    /// A retained block that re-enters the tree at a different scale re-measures from this.
+    baked_text_scale: Option<f32>,
     /// `TextBlock.CustomTextLayout` is set (Uno's internal `ICustomTextLayout`): the block's
     /// parsed text is not a `UnicodeText`, so its shaping cannot be reused.
     custom_text_layout: bool,
@@ -169,26 +172,56 @@ pub(crate) fn set_custom_text_layout(block: &DependencyObject, active: bool) {
 }
 
 /// The text-scale change walk (`uno_text::notify_text_scale_changed`, WinUI
-/// `CCoreServices::UpdateFontScale` dirtying text): every TextBlock in the live content roots
-/// re-measures, so its runs re-shape at the new factor (the shaping cache is keyed by the scaled
-/// size). A block whose own `IsTextScaleFactorEnabled` is false keeps its layout. Iterative over
-/// the visual tree (template children included); no borrow is held while invalidating.
-// ponytail: open popups are separate trees and are not walked; they re-measure on their next
-// open. Walk the popup roots too if a popup must follow a live scale change.
+/// `CCoreServices::UpdateFontScale` dirtying text, xcpcore.cpp:11078-11103): every TextBlock in
+/// the live content roots re-measures, so its runs re-shape at the new factor (the shaping cache
+/// is keyed by the scaled size). A block whose own `IsTextScaleFactorEnabled` is false keeps its
+/// layout. Iterative over the visual tree (template children included); no borrow is held while
+/// invalidating.
 pub(crate) fn on_text_scale_changed() {
     for root in uno_styling::framework_theming::live_theme_roots() {
-        let mut stack = vec![root];
-        while let Some(node) = stack.pop() {
-            let is_text_block = node.class_data::<TextBlockData, _>(|_| ()).is_some();
-            if is_text_block && bool_value(&node, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, true) {
-                UIElement::invalidate_measure(&node);
-                UIElement::invalidate_render(&node);
-            }
-            let count = crate::VisualTreeHelper::get_children_count(&node);
-            stack.extend(
-                (0..count as i32).filter_map(|index| crate::VisualTreeHelper::get_child(&node, index)),
-            );
+        invalidate_text_scale_in(&root);
+    }
+    // Open popups live in the per-content-root `PopupRoot`, a sibling of the root visual, so the
+    // theme-root walk does not reach them. WinUI's `CPopup::RecursiveInvalidateFontSize`
+    // (Popup.cpp:3569-3578) forwards the root walk into an open popup's child.
+    for state in crate::content_root::live_root_states() {
+        if let Some(popup_root) = state.popup_root() {
+            invalidate_text_scale_in(&popup_root);
         }
+    }
+}
+
+/// Invalidates measure and render of every scale-enabled TextBlock in `root`'s subtree
+/// (`CUIElement::RecursiveInvalidateFontSize` / `CTextBlock::InvalidateFontSize`,
+/// uielement.cpp:3498-3522, TextBlock.cpp:2285-2293).
+fn invalidate_text_scale_in(root: &Strong<DependencyObject>) {
+    let mut stack = vec![root.clone()];
+    while let Some(node) = stack.pop() {
+        let is_text_block = node.class_data::<TextBlockData, _>(|_| ()).is_some();
+        if is_text_block && bool_value(&node, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, true) {
+            UIElement::invalidate_measure(&node);
+            UIElement::invalidate_render(&node);
+        }
+        let count = crate::VisualTreeHelper::get_children_count(&node);
+        stack.extend(
+            (0..count as i32).filter_map(|index| crate::VisualTreeHelper::get_child(&node, index)),
+        );
+    }
+}
+
+/// An element entering the live tree: a retained TextBlock laid out at a different text scale
+/// (for example a closed ContentDialog's LayoutRoot reopened after a live scale change) is
+/// stale and re-measures. A block with `IsTextScaleFactorEnabled` false keeps its layout.
+pub(crate) fn on_element_entering(element: &DependencyObject) {
+    let stale = element
+        .class_data::<TextBlockData, _>(|data| {
+            data.baked_text_scale
+                .is_some_and(|baked| baked != uno_text::text_scale_factor())
+        })
+        .unwrap_or(false);
+    if stale && bool_value(element, PROP_TEXTBLOCK_ISTEXTSCALEFACTORENABLED, true) {
+        UIElement::invalidate_measure(element);
+        UIElement::invalidate_render(element);
     }
 }
 
@@ -760,6 +793,7 @@ fn layout_text_block(element: &DependencyObject, inner_available: SizeF) -> Size
     let (calculated, baseline) = element
         .class_data_mut::<TextBlockData, _>(|data| {
             data.baked_foreground = Some(block_foreground);
+            data.baked_text_scale = Some(uno_text::text_scale_factor());
             let calculated = uno_text::with_font_source(|source| {
                 layout.measure(source, inner_available, Some(&mut data.shaping_cache))
             })

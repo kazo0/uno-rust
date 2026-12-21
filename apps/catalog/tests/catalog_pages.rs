@@ -530,6 +530,76 @@ mod dialog {
         check_close(&host, &next, ContentDialogResult::Secondary);
     }
 
+    /// G14 (A11Y-02, 08-18): the dialog's own text follows a live text-scale change while open,
+    /// returns when the scale does, and a retained dialog re-measures when reopened after a
+    /// change while closed. Title, body and action labels match a fresh open at the target scale.
+    #[test]
+    fn flyouts_dialog_text_follows_live_scale_change_and_reopen() {
+        const TEXTS: [&str; 3] = ["Save changes?", "Your edits will be lost otherwise.", "Don't save"];
+        let sizes = |host: &HeadlessHost, dialog: &Strong<DependencyObject>| -> Vec<(f64, f64)> {
+            let layout = part(dialog, "LayoutRoot");
+            TEXTS
+                .iter()
+                .map(|text| {
+                    let label = label(&layout, text);
+                    assert!(distinct_colors(&crop(&host.pixels(), &label, 0.0)) > 2, "{text:?} visible");
+                    let (_, _, w, h) = rect(&label);
+                    (w, h)
+                })
+                .collect()
+        };
+        let assert_sizes = |actual: &[(f64, f64)], expected: &[(f64, f64)], context: &str| {
+            for ((aw, ah), (ew, eh)) in actual.iter().zip(expected) {
+                assert!(
+                    (aw - ew).abs() < 0.01 && (ah - eh).abs() < 0.01,
+                    "{context}: expected {expected:?}, got {actual:?}"
+                );
+            }
+        };
+
+        let mut host = show("FlyoutsDialogs");
+        apply(&mut host, &CatalogSettings::DEFAULT);
+        let button = tab_to_launcher(&mut host);
+        key(&mut host, VK_ENTER);
+        let dialog = named("SampleDialog");
+        assert!(ContentDialog::is_showing(&dialog));
+        let at_100 = sizes(&host, &dialog);
+
+        // Live change while open.
+        apply(&mut host, &CatalogSettings::DEFAULT.with_text_scale("200").expect("200%"));
+        let at_200_open = sizes(&host, &dialog);
+        for (before, after) in at_100.iter().zip(&at_200_open) {
+            assert!(after.0 > before.0 && after.1 > before.1, "open dialog text grows at 200%: {before:?} -> {after:?}");
+        }
+        apply(&mut host, &CatalogSettings::DEFAULT);
+        assert_sizes(&sizes(&host, &dialog), &at_100, "open dialog returns to 100%");
+
+        // Scale change while closed, then reopen the same dialog.
+        key(&mut host, VK_ESCAPE);
+        assert!(focused(&host, &button));
+        apply(&mut host, &CatalogSettings::DEFAULT.with_text_scale("200").expect("200%"));
+        key(&mut host, VK_ENTER);
+        assert!(ContentDialog::is_showing(&dialog));
+        assert_sizes(&sizes(&host, &dialog), &at_200_open, "reopened dialog at 200%");
+
+        // Reverse: back to 100% while closed, reopen.
+        key(&mut host, VK_ESCAPE);
+        assert!(focused(&host, &button));
+        apply(&mut host, &CatalogSettings::DEFAULT);
+        key(&mut host, VK_ENTER);
+        assert_sizes(&sizes(&host, &dialog), &at_100, "reopened dialog back at 100%");
+        drop(host);
+
+        // A fresh first open at 200% matches the live-scaled and reopened dialog.
+        let mut fresh = show("FlyoutsDialogs");
+        apply(&mut fresh, &CatalogSettings::DEFAULT.with_text_scale("200").expect("200%"));
+        tab_to_launcher(&mut fresh);
+        key(&mut fresh, VK_ENTER);
+        let fresh_dialog = named("SampleDialog");
+        assert!(ContentDialog::is_showing(&fresh_dialog));
+        assert_sizes(&sizes(&fresh, &fresh_dialog), &at_200_open, "fresh open at 200%");
+    }
+
     #[test]
     fn flyouts_dialog_header_settings() {
         let mut host = show("FlyoutsDialogs");

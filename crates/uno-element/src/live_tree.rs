@@ -152,6 +152,8 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         }
         // `CUIElement::EnterImpl` IsEnabled coercion from the parent (uielement.cpp:1286-1300).
         crate::ui_element::on_enter_coerce_is_enabled(&element);
+        // Retained text re-entering after a live text-scale change re-resolves its size.
+        crate::text_block::on_element_entering(&element);
         // An entering Image subscribes to its source (Uno `Image.OnLoaded`).
         crate::image::on_enter_live_tree(&element);
         // An entering ItemsRepeater runs `OnLoaded` (ItemsRepeater.cpp:494): a reload that
