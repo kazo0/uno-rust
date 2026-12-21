@@ -1607,6 +1607,21 @@ fn when_header_is_text_block_then_name_is_header_text() {
 // ---- Edge cases and model tests ----
 
 #[test]
+fn text_edit_model_debug_omits_committed_and_composing_text() {
+    let mut model = TextEditModel::new();
+    assert!(model.set_text("DUMMY_COMMITTED", false, 0));
+    model.set_selection(2, 3);
+    model.composition_updated("DUMMY_COMPOSING");
+    assert_eq!(model.composition(), "DUMMY_COMPOSING");
+    for debug in [format!("{model:?}"), format!("{model:#?}")] {
+        assert!(!debug.contains("DUMMY_COMMITTED"));
+        assert!(!debug.contains("DUMMY_COMPOSING"));
+        assert!(debug.contains("selection_start: 2"));
+        assert!(debug.contains("selection_length: 3"));
+    }
+}
+
+#[test]
 fn text_edit_model_empty_text_and_select_all() {
     let mut model = TextEditModel::new();
     assert_eq!(model.text(), "");
@@ -1708,6 +1723,9 @@ fn text_box_ime_composition_over_selection_and_cancel() {
 fn text_box_before_text_changing_cancel_refuses_the_write() {
     let (_root, text_box) = tb_tree();
     let _ = TextBox::set_text(&text_box, "keep");
+    thread_local! {
+        static CANCELLED: RefCell<Option<TextBoxBeforeTextChangingEventArgs>> = const { RefCell::new(None) };
+    }
     extern "C" fn cancel_write(
         _ctx: *mut c_void,
         _sender: &DependencyObject,
@@ -1715,6 +1733,7 @@ fn text_box_before_text_changing_cancel_refuses_the_write() {
     ) {
         if let Some(payload) = args.payload_mut::<TextBoxBeforeTextChangingEventArgs>() {
             payload.set_cancel(true);
+            CANCELLED.set(Some(payload.clone()));
         }
     }
     UIElement::add_handler(
@@ -1725,9 +1744,15 @@ fn text_box_before_text_changing_cancel_refuses_the_write() {
         None,
         false,
     );
-    let result = TextBox::set_text(&text_box, "changed");
+    let result = TextBox::set_text(&text_box, "DUMMY_PROPOSED");
     assert!(result.is_err(), "the cancelled write returns a typed error");
     assert_eq!(TextBox::text(&text_box), "keep");
+    let payload = CANCELLED.take().expect("BeforeTextChanging payload");
+    assert_eq!(payload.new_text(), "DUMMY_PROPOSED");
+    for debug in [format!("{payload:?}"), format!("{payload:#?}")] {
+        assert!(!debug.contains("DUMMY_PROPOSED"));
+        assert!(debug.contains("cancel: true"));
+    }
 }
 
 #[test]
