@@ -2,7 +2,7 @@
 //
 //   node tools/wasm/test.mjs catalog [--case NAME] --timeout-ms N
 //
-// Cases (all but `ci` by default):
+// Cases (all by default):
 //   live      The public Release package and the matching Diagnostic package (`--scene shell`) on
 //             raster and WebGL2. Real CDP clicks visit every registered page (ten families and
 //             Settings), change the theme (light, dark, high contrast) and text scale (100/150/200 %),
@@ -12,14 +12,32 @@
 //             registry and shell::current_page identities, selection and focus after every
 //             transition. A blank or disconnected shell, or a public build exposing diagnostic
 //             exports, fails.
+//   artifacts Offline (no builds, browsers or downloads): the real Windows-reference transfer
+//             validator accepts a valid miniature inventory and rejects, each on its own copy, a
+//             changed run id, SHA, PNG digest, sidecar and mask, a duplicate stem, an unsafe path, a
+//             missing stem, a changed policy and a wholly masked original, for the precise reason.
+//   pairs     Runs the Windows oracle gate (10-VALIDATION sequence) unless a transferred set is
+//             given (UNO_WINDOWS_REFERENCES + UNO_WINDOWS_RUN_ID), stages the fresh Windows catalog
+//             candidates with their frozen sidecars in target/browser/desktop, validates them, then
+//             renders every frozen case in a fresh Diagnostic module (`--case <stem>`) on raster once
+//             and WebGL2 three times and compares each lossless readback with
+//             `cargo xtask image-diff --policy` (software / GL policies, unchanged). Negative
+//             controls run first: removed sidecar, changed mask and stale SHA on copies of the real
+//             set, and an XOR-0x80 copy of a reference under each policy, which must exit 1 with
+//             differing == compared > 0.
 //
 // Diagnostic arguments reach the module through a document-start script that appends them to
 // `Module.arguments`; Release builds accept only `--scale` and never read them.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
-const CASES = ['live'];
+const CASES = ['live', 'artifacts', 'pairs'];
+// Without --case: every case, the offline one first.
+const DEFAULT_CASES = ['artifacts', 'live', 'pairs'];
+const NEEDS_PACKAGES = ['live', 'pairs'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
 const NAV_MS = 60_000;
@@ -38,6 +56,8 @@ const MIN_SMALL = 100;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => createHash('sha256').update(b).digest('hex');
+// The runner's PNG decoder (set by run()); the transfer validator decodes references with it.
+let decodePngBuffer = () => { throw new Error('decoder not set'); };
 
 // Appends `args` to the page's `Module.arguments` before the glue reads them.
 export function argumentsScript(args) {
@@ -253,26 +273,448 @@ async function caseLive(ctx, report) {
   report.check('live.packages_same_source', release.manifest.source_digest === diagnostic.manifest.source_digest
     && release.manifest.revision === diagnostic.manifest.revision, `${release.manifest.build_id} / ${diagnostic.manifest.build_id}`);
   const runs = [];
+  const recorded = {};
   for (const backend of Object.keys(BACKENDS)) {
     const points = new Map();
     runs.push(await liveRun(ctx, report, diagnostic, backend, true, points));
     runs.push(await liveRun(ctx, report, release, backend, false, points));
+    recorded[backend] = Object.fromEntries(points);
   }
+  // The Playwright engines (CI) replay these points on the same Release revision.
+  writeFileSync(join(ctx.evidence, 'live-points.json'), JSON.stringify({ revision: release.manifest.revision, build: release.manifest.build_id,
+    steps: steps().map((st) => ({ name: st.name, insert: st.insert ?? null, small: Boolean(st.small), recover: Boolean(st.recover), page: st.expect.page ?? null })),
+    points: recorded }, null, 2));
   report.fact('live', { revision: release.manifest.revision, release: release.manifest.build_id, diagnostic: diagnostic.manifest.build_id, runs });
+}
+
+// ---------------------------------------------------------------------------------------------
+// PNG encoding (lossless straight RGBA8)
+// ---------------------------------------------------------------------------------------------
+
+export function encodePng(width, height, rgba) {
+  const stride = width * 4;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(raw, y * (stride + 1) + 1);
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body) >>> 0);
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Windows reference transfer (T-10-13)
+// ---------------------------------------------------------------------------------------------
+
+const STEM = /^catalog-[a-z0-9]+(-[a-z0-9]+)+$/;
+const MANIFEST = 'windows-manifest.json';
+
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The frozen inventory: every tests/golden/catalog-*.json sidecar (the Phase 8 stems), its digest
+// and its exclusions. Exclusions come from these originals only.
+export function frozenInventory(goldenDir) {
+  const frozen = new Map();
+  for (const name of readdirSync(goldenDir).filter((n) => /^catalog-.*\.json$/.test(n)).sort()) {
+    const bytes = readFileSync(join(goldenDir, name));
+    const stem = name.slice(0, -5);
+    if (!existsSync(join(goldenDir, `${stem}.png`))) throw new Error(`FROZEN_PNG_MISSING ${stem}`);
+    frozen.set(stem, { sidecar_sha256: sha(bytes), exclude: JSON.parse(bytes.toString('utf8')).exclude ?? null });
+  }
+  return frozen;
+}
+
+// The binding a transfer must match: run, commit, source, policies and the committed fonts.
+export function expectedBinding(repo, runId, revision, sourceDigest) {
+  const assets = readFileSync(join(repo, 'crates/uno-host-wasm/src/assets.rs'), 'utf8');
+  const fonts = [...assets.matchAll(/sha256: "([0-9a-f]{64})"/g)].map((m) => m[1]).sort();
+  return {
+    run_id: runId, sha: revision, source_digest: sourceDigest, fonts,
+    policies: { software: sha(readFileSync(join(repo, 'image-diff-policy.toml'))), gl: sha(readFileSync(join(repo, 'image-diff-policy-gl.toml'))) },
+  };
+}
+
+// Validates a staged or transferred Windows reference directory against the expected binding and
+// the frozen inventory. Returns the validated entries or throws with one precise reason.
+export function validateTransfer(dir, binding, frozen, { width = 1024, height = 720 } = {}) {
+  const path = join(dir, MANIFEST);
+  if (!existsSync(path)) throw new Error('TRANSFER_MANIFEST_MISSING');
+  const m = readJson(path);
+  if (m.schema !== 1) throw new Error(`TRANSFER_SCHEMA ${m.schema}`);
+  if (m.run_id !== binding.run_id) throw new Error(`TRANSFER_RUN_ID ${m.run_id} != ${binding.run_id}`);
+  if (m.sha !== binding.sha) throw new Error(`TRANSFER_SHA ${m.sha} != ${binding.sha}`);
+  if (m.source_digest !== binding.source_digest) throw new Error('TRANSFER_SOURCE_DIGEST');
+  if (!same(m.policies, binding.policies)) throw new Error('TRANSFER_POLICY');
+  if (!same(m.fonts, binding.fonts)) throw new Error('TRANSFER_FONTS');
+  if (!Array.isArray(m.entries)) throw new Error('TRANSFER_ENTRIES');
+  const seen = new Set();
+  for (const e of m.entries) {
+    if (typeof e.stem !== 'string' || !STEM.test(e.stem) || e.png !== `${e.stem}.png` || e.sidecar !== `${e.stem}.json`) {
+      throw new Error(`TRANSFER_UNSAFE_PATH ${JSON.stringify([e.stem, e.png, e.sidecar])}`);
+    }
+    if (seen.has(e.stem)) throw new Error(`TRANSFER_DUPLICATE ${e.stem}`);
+    seen.add(e.stem);
+  }
+  for (const stem of frozen.keys()) if (!seen.has(stem)) throw new Error(`TRANSFER_MISSING ${stem}`);
+  for (const stem of seen) if (!frozen.has(stem)) throw new Error(`TRANSFER_EXTRA ${stem}`);
+  const listed = new Set([MANIFEST, ...m.entries.flatMap((e) => [e.png, e.sidecar])]);
+  for (const name of readdirSync(dir)) if (!listed.has(name)) throw new Error(`TRANSFER_UNLISTED ${name}`);
+  for (const e of m.entries) {
+    const f = frozen.get(e.stem);
+    if (!existsSync(join(dir, e.png))) throw new Error(`TRANSFER_PNG_MISSING ${e.stem}`);
+    const png = readFileSync(join(dir, e.png));
+    if (sha(png) !== e.png_sha256) throw new Error(`TRANSFER_DIGEST ${e.stem}`);
+    if (!existsSync(join(dir, e.sidecar))) throw new Error(`TRANSFER_SIDECAR_MISSING ${e.stem}`);
+    const sidecar = readFileSync(join(dir, e.sidecar));
+    if (sha(sidecar) !== e.sidecar_sha256) throw new Error(`TRANSFER_SIDECAR ${e.stem}`);
+    const exclude = JSON.parse(sidecar.toString('utf8')).exclude ?? null;
+    if (!same(exclude, f.exclude) || !same(e.exclude, f.exclude)) throw new Error(`TRANSFER_MASK ${e.stem}`);
+    if (e.sidecar_sha256 !== f.sidecar_sha256) throw new Error(`TRANSFER_SIDECAR_STALE ${e.stem}`);
+    const img = decodePngBuffer(png);
+    if (img.width !== width || img.height !== height) throw new Error(`TRANSFER_SIZE ${e.stem} ${img.width}x${img.height}`);
+    if (whollyMasked(exclude, width, height)) throw new Error(`TRANSFER_WHOLLY_MASKED ${e.stem}`);
+  }
+  return m;
+}
+
+function whollyMasked(exclude, width, height) {
+  return (exclude ?? []).some((x) => x.rect && x.rect[0] <= 0 && x.rect[1] <= 0 && x.rect[2] >= width && x.rect[3] >= height);
+}
+
+function inMask(exclude, x, y) {
+  return (exclude ?? []).some((e) => x >= e.rect[0] && y >= e.rect[1] && x < e.rect[2] && y < e.rect[3]);
+}
+
+// Stages fresh Windows candidates with copies of their frozen sidecars and the binding manifest.
+export function stageWindows(outDir, binding, frozen, candidatesDir, goldenDir, notBefore) {
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  const entries = [];
+  for (const stem of frozen.keys()) {
+    const candidate = join(candidatesDir, `${stem}.png`);
+    if (!existsSync(candidate)) throw new Error(`STAGE_CANDIDATE_MISSING ${stem}`);
+    if (statSync(candidate).mtimeMs < notBefore) throw new Error(`STAGE_CANDIDATE_STALE ${stem}`);
+    copyFileSync(candidate, join(outDir, `${stem}.png`));
+    copyFileSync(join(goldenDir, `${stem}.json`), join(outDir, `${stem}.json`));
+    const sidecar = readFileSync(join(outDir, `${stem}.json`));
+    entries.push({ stem, png: `${stem}.png`, png_sha256: sha(readFileSync(join(outDir, `${stem}.png`))), sidecar: `${stem}.json`,
+      sidecar_sha256: sha(sidecar), exclude: JSON.parse(sidecar.toString('utf8')).exclude ?? null });
+  }
+  writeFileSync(join(outDir, MANIFEST), JSON.stringify({ schema: 1, ...binding, os: process.platform, entries }, null, 2));
+}
+
+// ---------------------------------------------------------------------------------------------
+// artifacts: the real transfer validator against a miniature inventory (offline)
+// ---------------------------------------------------------------------------------------------
+
+function miniature(root) {
+  rmSync(root, { recursive: true, force: true });
+  const golden = join(root, 'golden');
+  const staged = join(root, 'staged');
+  const candidates = join(root, 'candidates');
+  for (const d of [golden, staged, candidates]) mkdirSync(d, { recursive: true });
+  const stems = ['catalog-mini-light-ts100-100', 'catalog-mini-dark-ts100-100'];
+  stems.forEach((stem, i) => {
+    const rgba = Buffer.alloc(8 * 4 * 4, 40 + i * 80);
+    writeFileSync(join(golden, `${stem}.png`), encodePng(8, 4, rgba));
+    writeFileSync(join(candidates, `${stem}.png`), encodePng(8, 4, rgba));
+    writeFileSync(join(golden, `${stem}.json`), JSON.stringify({ scene: stem, exclude: i ? [{ rect: [0, 0, 2, 2], reason: 'mini' }] : [] }, null, 2));
+  });
+  return { golden, staged, candidates, stems };
+}
+
+function copyDir(from, to) {
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(to, { recursive: true });
+  for (const n of readdirSync(from)) copyFileSync(join(from, n), join(to, n));
+  return to;
+}
+
+function rejectReason(fn) {
+  try { fn(); } catch (e) { return e.message; }
+  return 'ACCEPTED';
+}
+
+// Each mutation runs on its own copy of a valid staged directory and must fail with `reason`.
+function transferControls(report, prefix, base, binding, frozen, mutations, size) {
+  for (const [name, reason, mutate] of mutations) {
+    const dir = copyDir(base, `${base}-${name}`);
+    const m = readJson(join(dir, MANIFEST));
+    const expect = mutate(dir, m) ?? binding;
+    writeFileSync(join(dir, MANIFEST), JSON.stringify(m, null, 2));
+    const got = rejectReason(() => validateTransfer(dir, expect, frozen, size));
+    report.check(`${prefix}.${name}_rejected`, got.startsWith(reason), got);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function caseArtifacts(ctx, report) {
+  const root = join(ctx.repo, 'target/wasm/fixtures/catalog-artifacts');
+  const mini = miniature(root);
+  const frozen = frozenInventory(mini.golden);
+  const binding = { run_id: 'mini-run-1', sha: '0'.repeat(39) + '1', source_digest: 'f'.repeat(64), fonts: ['a'.repeat(64)], policies: { software: 'b'.repeat(64), gl: 'c'.repeat(64) } };
+  stageWindows(mini.staged, binding, frozen, mini.candidates, mini.golden, 0);
+  const size = { width: 8, height: 4 };
+  report.check('artifacts.valid_accepted', rejectReason(() => validateTransfer(mini.staged, binding, frozen, size)) === 'ACCEPTED');
+  const flip = (dir, file) => { const b = readFileSync(join(dir, file)); b[b.length - 20] ^= 0x01; writeFileSync(join(dir, file), b); };
+  transferControls(report, 'artifacts', mini.staged, binding, frozen, [
+    ['run_id', 'TRANSFER_RUN_ID', (d, x) => { x.run_id = 'mini-run-0'; }],
+    ['sha', 'TRANSFER_SHA', (d, x) => { x.sha = '0'.repeat(39) + '2'; }],
+    ['digest', 'TRANSFER_DIGEST', (d) => flip(d, `${mini.stems[0]}.png`)],
+    ['sidecar', 'TRANSFER_SIDECAR', (d) => { writeFileSync(join(d, `${mini.stems[0]}.json`), JSON.stringify({ scene: mini.stems[0], exclude: [], extra: 1 })); }],
+    ['mask', 'TRANSFER_MASK', (d, x) => { x.entries[1].exclude = [{ rect: [0, 0, 3, 3], reason: 'mini' }]; }],
+    ['duplicate', 'TRANSFER_DUPLICATE', (d, x) => { x.entries.push({ ...x.entries[0] }); }],
+    ['unsafe_path', 'TRANSFER_UNSAFE_PATH', (d, x) => { x.entries[0].png = `../${x.entries[0].stem}.png`; }],
+    ['missing', 'TRANSFER_MISSING', (d, x) => { x.entries.pop(); }],
+    ['policy', 'TRANSFER_POLICY', (d, x) => { x.policies.gl = 'd'.repeat(64); }],
+    ['mask_whole', 'TRANSFER_MASK', (d, x) => { x.entries[0].exclude = [{ rect: [0, 0, 8, 4], reason: 'all' }]; }],
+  ], size);
+  // A frozen original that masks the whole image is refused even when every digest agrees.
+  const whole = copyDir(mini.staged, `${mini.staged}-whole`);
+  const wholeGolden = copyDir(mini.golden, `${mini.golden}-whole`);
+  const all = JSON.stringify({ scene: mini.stems[0], exclude: [{ rect: [0, 0, 8, 4], reason: 'all' }] });
+  writeFileSync(join(whole, `${mini.stems[0]}.json`), all);
+  writeFileSync(join(wholeGolden, `${mini.stems[0]}.json`), all);
+  const wm = readJson(join(whole, MANIFEST));
+  const we = wm.entries.find((e) => e.stem === mini.stems[0]);
+  we.sidecar_sha256 = sha(Buffer.from(all)); we.exclude = JSON.parse(all).exclude;
+  writeFileSync(join(whole, MANIFEST), JSON.stringify(wm, null, 2));
+  const got = rejectReason(() => validateTransfer(whole, binding, frozenInventory(wholeGolden), size));
+  report.check('artifacts.wholly_masked_original_rejected', got.startsWith('TRANSFER_WHOLLY_MASKED'), got);
+  rmSync(root, { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------------------------
+// pairs: the Windows oracle gate, the staged references and every browser case against them
+// ---------------------------------------------------------------------------------------------
+
+const ORACLE = [
+  ['cargo', ['test', '--locked', '-p', 'catalog', '--test', 'catalog_pages', '--test', 'catalog_a11y', '--test', 'catalog_live_win32', '--test', 'golden_sidecars', '--test', 'browser_metrics']],
+  ['cargo', ['test', '-p', 'uno-host-headless', '--tests', '--', 'golden']],
+  ['cargo', ['test', '-p', 'hello', '--test', 'combined', '--', 'golden']],
+  ['cargo', ['test', '-p', 'catalog', '--test', 'goldens_catalog']],
+  ['cargo', ['xtask', 'image-diff', '--all']],
+];
+const ORACLE_S = 3600;
+const PAIR_S = 120;
+const GL_REPEATS = 3;
+const POLICIES = { software: 'image-diff-policy.toml', gl: 'image-diff-policy-gl.toml' };
+
+function runLogged(ctx, cmd, args, log, seconds, env = {}) {
+  const started = Date.now();
+  const r = spawnSync(cmd, args, { cwd: ctx.repo, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, ...env } });
+  const status = r.error ? `error ${r.error.message}` : r.status;
+  writeFileSync(log, `$ ${cmd} ${args.join(' ')}\nexit=${status} elapsed_ms=${Date.now() - started}\n--- stdout\n${r.stdout ?? ''}\n--- stderr\n${r.stderr ?? ''}`);
+  return { status: r.error ? -1 : r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', ms: Date.now() - started };
+}
+
+// The 10-VALIDATION Windows sequence, in order, stopping at the first failure.
+function windowsOracle(ctx, report, dir) {
+  mkdirSync(dir, { recursive: true });
+  const deadline = Date.now() + ORACLE_S * 1000;
+  const steps = [];
+  ORACLE.forEach(([cmd, args], i) => {
+    const left = Math.max(1, Math.floor((deadline - Date.now()) / 1000));
+    const r = runLogged(ctx, cmd, args, join(dir, `oracle-${i + 1}.log`), left);
+    steps.push({ command: `${cmd} ${args.join(' ')}`, exit: r.status, elapsed_ms: r.ms });
+    report.check(`oracle.${i + 1}`, r.status === 0, `${cmd} ${args.join(' ')} exit=${r.status} (${Math.round(r.ms / 1000)} s)`);
+  });
+  return steps;
+}
+
+// image-diff in pair mode: the child exit first, then the measured line for this pair.
+function imageDiff(ctx, candidate, reference, policy, out, log) {
+  const r = runLogged(ctx, 'cargo', ['xtask', 'image-diff', candidate, reference, '--policy', policy, '--out', out], log, PAIR_S);
+  const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('IMAGE-DIFF ')) ?? '';
+  const m = line.match(/differing=(\d+)\/(\d+) .*RESULT=(PASS|FAIL)/);
+  return { exit: r.status, line, differing: m ? Number(m[1]) : null, compared: m ? Number(m[2]) : null, result: m ? m[3] : null };
+}
+
+// Pixel control: XOR every unmasked RGB channel of a verified reference with 0x80 (|delta| 128),
+// keeping alpha, masked pixels, the original and its sidecar. Must fail on every compared pixel.
+function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir) {
+  mkdirSync(outDir, { recursive: true });
+  const ref = ctx.decodePng(readFileSync(join(refDir, `${stem}.png`)));
+  const px = Buffer.from(ref.pixels);
+  for (let y = 0; y < ref.height; y++) for (let x = 0; x < ref.width; x++) {
+    if (inMask(exclude, x, y)) continue;
+    const o = (y * ref.width + x) * 4;
+    px[o] ^= 0x80; px[o + 1] ^= 0x80; px[o + 2] ^= 0x80;
+  }
+  const candidate = join(outDir, `xor-${policyName}-${stem}.png`);
+  writeFileSync(candidate, encodePng(ref.width, ref.height, px));
+  const r = imageDiff(ctx, candidate, join(refDir, `${stem}.png`), POLICIES[policyName], join(outDir, `xor-${policyName}-diff.png`), join(outDir, `xor-${policyName}.log`));
+  report.check(`pairs.control.xor_${policyName}`, r.exit === 1 && r.result === 'FAIL' && r.compared > 0 && r.differing === r.compared,
+    `exit=${r.exit} ${r.line}`);
+  return r;
+}
+
+async function captureCases(ctx, report, pkg, backend, stems, outDir, repeat) {
+  mkdirSync(outDir, { recursive: true });
+  const { server, port } = await ctx.serve(pkg.dir, pkg.manifest.files.map((f) => f.path));
+  ctx.resources.unshift(() => server.close());
+  const browser = await ctx.launchBrowser(ctx.resources);
+  await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  const results = [];
+  let script = null;
+  for (const stem of stems) {
+    if (script) await browser.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
+    script = (await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: argumentsScript(['--case', stem, '--backend', backend]) })).identifier;
+    const errorsBefore = browser.errors().length;
+    await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, 60_000);
+    await browser.waitFor('typeof Module !== "undefined" && Module._uno_case_status && Module._uno_case_status() !== 0', `${backend} ${stem}`, 30_000);
+    const info = await browser.evaluate(`({ status: Module._uno_case_status(), backend: Module._uno_case_backend(), w: Module._uno_case_width(), h: Module._uno_case_height(), len: Module._uno_case_len() })`);
+    report.check(`pairs.${backend}.${repeat}.${stem}.captured`, info.status === 1 && info.backend === BACKENDS[backend] && info.w === 1024 && info.h === 720 && info.len === 1024 * 720 * 4,
+      JSON.stringify(info));
+    const b64 = await browser.evaluate(`(() => { const p = Module._uno_case_ptr(), n = Module._uno_case_len(); const b = Module.HEAPU8.subarray(p, p + n); let s = '';
+      for (let i = 0; i < n; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); })()`, 30_000);
+    const rgba = Buffer.from(b64, 'base64');
+    writeFileSync(join(outDir, `${stem}.png`), encodePng(info.w, info.h, rgba));
+    const errors = browser.errors().slice(errorsBefore);
+    report.check(`pairs.${backend}.${repeat}.${stem}.no_console_errors`, errors.length === 0, errors.join(' | '));
+    if (results.length === 0) {
+      // Visible check, separate from the lossless readback: the presented page shows the same
+      // scene the right way up (it keeps running on the real clock, so only coarse agreement).
+      await browser.waitFor('unoHost.presented >= 1', 'presented');
+      await sleep(300);
+      const shot = await screenshot(ctx, browser);
+      const changed = changedPixels(shot, { width: info.w, height: info.h, pixels: rgba });
+      report.check(`pairs.${backend}.${repeat}.visible_matches_readback`, changed >= 0 && changed < info.w * info.h * 0.02, `changed=${changed}`);
+      writeFileSync(join(outDir, `visible-${stem}.png`), shot.bytes);
+    }
+    results.push({ stem, sha256: sha(rgba) });
+  }
+  if (script) await browser.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
+  return results;
+}
+
+async function listCases(ctx, pkg) {
+  const { server, port } = await ctx.serve(pkg.dir, pkg.manifest.files.map((f) => f.path));
+  ctx.resources.unshift(() => server.close());
+  const browser = await ctx.launchBrowser(ctx.resources);
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: argumentsScript(['--case', 'list']) });
+  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/` }, 60_000);
+  await browser.waitFor('typeof Module !== "undefined" && Module._uno_case_status && Module._uno_case_status() !== 0', 'case list', 30_000);
+  const line = browser.consoleLines().find((l) => l.startsWith('UNO_CASE_KEYS '));
+  return line ? line.slice('UNO_CASE_KEYS '.length).split(',') : [];
+}
+
+function pairControls(ctx, report, staged, binding, frozen, controlsDir) {
+  // Transfer controls on copies of the real staged set: removed sidecar, changed mask, stale SHA.
+  const base = copyDir(staged, join(controlsDir, 'staged'));
+  const stem = [...frozen.keys()][0];
+  transferControls(report, 'pairs.control', base, binding, frozen, [
+    ['sidecar_removed', 'TRANSFER_SIDECAR_MISSING', (d) => { rmSync(join(d, `${stem}.json`)); }],
+    ['mask_changed', 'TRANSFER_MASK', (d, m) => {
+      const side = readJson(join(d, `${stem}.json`));
+      side.exclude = [...(side.exclude ?? []), { rect: [0, 0, 16, 16], reason: 'control' }];
+      const text = JSON.stringify(side, null, 2);
+      writeFileSync(join(d, `${stem}.json`), text);
+      const e = m.entries.find((x) => x.stem === stem);
+      e.sidecar_sha256 = sha(Buffer.from(text)); e.exclude = side.exclude;
+    }],
+    ['stale_sha', 'TRANSFER_SHA', (d, m) => { m.sha = execGit(ctx, ['rev-parse', 'HEAD~1']); }],
+  ]);
+  rmSync(base, { recursive: true, force: true });
+}
+
+function execGit(ctx, args) {
+  const r = spawnSync('git', args, { cwd: ctx.repo, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed`);
+  return r.stdout.trim();
+}
+
+async function casePairs(ctx, report) {
+  const pkg = ctx.packages.Diagnostic;
+  const root = join(ctx.repo, 'target/browser');
+  const frozen = frozenInventory(join(ctx.repo, 'tests/golden'));
+  report.check('pairs.frozen_inventory', frozen.size === 65, `frozen=${frozen.size}`);
+  const revision = execGit(ctx, ['rev-parse', 'HEAD']);
+  const transferred = process.env.UNO_WINDOWS_REFERENCES;
+  let runId; let staged;
+  if (transferred) {
+    // CI browser job: only the transferred, validated Windows set; never regenerated here.
+    runId = process.env.UNO_WINDOWS_RUN_ID;
+    if (!runId) throw new Error('UNO_WINDOWS_RUN_ID is required with UNO_WINDOWS_REFERENCES');
+    staged = transferred;
+  } else {
+    if (process.platform !== 'win32') throw new Error('PAIRS_NEEDS_WINDOWS_REFERENCES: set UNO_WINDOWS_REFERENCES and UNO_WINDOWS_RUN_ID (the browser job never regenerates them)');
+    runId = `local-${revision.slice(0, 12)}-${Date.now()}`;
+    const started = Date.now();
+    report.fact('oracle', windowsOracle(ctx, report, join(ctx.evidence, 'oracle')));
+    staged = join(root, 'desktop');
+    stageWindows(staged, expectedBinding(ctx.repo, runId, revision, pkg.manifest.source_digest), frozen, join(ctx.repo, 'target/golden-candidates'),
+      join(ctx.repo, 'tests/golden'), started);
+  }
+  const binding = expectedBinding(ctx.repo, runId, revision, pkg.manifest.source_digest);
+  const transfer = validateTransfer(staged, binding, frozen);
+  report.check('pairs.references_validated', transfer.entries.length === frozen.size, `run=${runId} entries=${transfer.entries.length}`);
+  const keys = await listCases(ctx, pkg);
+  report.check('pairs.case_keys_equal_frozen', same([...keys].sort(), [...frozen.keys()].sort()), `browser=${keys.length} frozen=${frozen.size}`);
+
+  // Negative controls first, outside the positive inventory.
+  const controls = join(root, 'controls');
+  rmSync(controls, { recursive: true, force: true });
+  pairControls(ctx, report, staged, binding, frozen, controls);
+  const masked = transfer.entries.find((e) => (e.exclude ?? []).length > 0) ?? transfer.entries[0];
+  const xor = { software: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'software', controls),
+    gl: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'gl', controls) };
+
+  // Browser candidates: raster once, WebGL three times, each case in a fresh module.
+  const stems = [...frozen.keys()];
+  const runs = [{ backend: 'raster', repeat: 1, dir: join(root, 'software'), policy: 'software' }];
+  for (let k = 1; k <= GL_REPEATS; k++) runs.push({ backend: 'webgl', repeat: k, dir: join(root, `webgl-${k}`), policy: 'gl' });
+  const pairs = [];
+  for (const r of runs) {
+    rmSync(r.dir, { recursive: true, force: true });
+    await captureCases(ctx, report, pkg, r.backend, stems, r.dir, r.repeat);
+    const diffs = join(root, `diff-${r.policy}-${r.repeat}`);
+    rmSync(diffs, { recursive: true, force: true });
+    mkdirSync(diffs, { recursive: true });
+    for (const stem of stems) {
+      const res = imageDiff(ctx, join(r.dir, `${stem}.png`), join(staged, `${stem}.png`), POLICIES[r.policy], join(diffs, `${stem}.png`), join(diffs, `${stem}.log`));
+      pairs.push({ backend: r.backend, repeat: r.repeat, stem, ...res });
+    }
+  }
+  writeFileSync(join(ctx.evidence, 'pairs.json'), JSON.stringify({ revision, run_id: runId, xor, pairs }, null, 2));
+  const worst = {};
+  for (const p of pairs) {
+    const key = `${p.backend}:${p.stem}`;
+    if (!worst[key] || (p.differing ?? Infinity) > (worst[key].differing ?? -1)) worst[key] = p;
+  }
+  report.fact('pairs_worst', Object.values(worst).map((p) => ({ backend: p.backend, stem: p.stem, differing: p.differing, compared: p.compared, result: p.result })));
+  for (const backend of Object.keys(BACKENDS)) {
+    const set = pairs.filter((p) => p.backend === backend);
+    const expected = backend === 'raster' ? stems.length : stems.length * GL_REPEATS;
+    const bad = set.filter((p) => p.exit !== 0 || p.result !== 'PASS' || p.differing === null);
+    report.check(`pairs.${backend}.count`, set.length === expected, `${set.length}/${expected}`);
+    report.check(`pairs.${backend}.all_pass`, bad.length === 0,
+      `${set.length - bad.length}/${set.length} pass; failing: ${bad.slice(0, 12).map((p) => `${p.stem}#${p.repeat}=${p.differing}/${p.compared} exit=${p.exit}`).join(', ')}${bad.length > 12 ? ' ...' : ''}`);
+  }
 }
 
 // Builds or validates the packages under the runner's separate build bound.
 export async function prepare(ctx) {
-  const cases = ctx.case ? [ctx.case] : CASES;
-  if (cases.some((c) => ['live'].includes(c))) {
+  const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
+  if (cases.some((c) => NEEDS_PACKAGES.includes(c))) {
     ctx.packages = { Release: packageFor(ctx, 'Release'), Diagnostic: packageFor(ctx, 'Diagnostic') };
   }
 }
 
 export async function run(ctx) {
   const report = ctx.report;
-  const cases = ctx.case ? [ctx.case] : CASES;
+  const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown catalog case ${c}; expected ${CASES.join(', ')}`);
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
-  if (cases.includes('live')) await caseLive(ctx, report);
+  decodePngBuffer = ctx.decodePng;
+  for (const c of cases) {
+    if (c === 'artifacts') caseArtifacts(ctx, report);
+    else if (c === 'live') await caseLive(ctx, report);
+    else if (c === 'pairs') await casePairs(ctx, report);
+  }
 }
