@@ -146,7 +146,9 @@ async function boot(ctx, report, { backend, dpr = 1, fault = null, label }) {
   const { server, port } = await ctx.serve(dir, files);
   ctx.resources.unshift(() => server.close());
   const browser = await ctx.launchBrowser(ctx.resources);
-  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: dpr, mobile: false });
+  // The live window now follows the viewport (F3), so the diagnostic scene runs at its fixed
+  // 1024x720 window: pin the viewport to exactly that.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: dpr, mobile: false });
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: instrumentation(fault) });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, 60_000);
@@ -494,8 +496,11 @@ async function runResize(ctx, report) {
   report.check(`${label}.frame_presented`, followed && shrunk.presented > initial.presented && shrunk.len === 900 * 640 * 4,
     `presented ${initial.presented} -> ${shrunk.presented}`);
 
-  // A DPR change on the same viewport resizes the backing store again.
+  // A DPR change on an unchanged viewport: under CDP emulation neither the resolution media
+  // query nor the size observer fires, so the page also re-checks the DPR on every frame it
+  // presents. One requested frame is enough for the page to notice and resize the backing store.
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 640, deviceScaleFactor: 2, mobile: false });
+  await browser.evaluate('unoHost.requestFrame(), true');
   let scaled = true;
   try {
     await browser.waitFor('Module._uno_frame_width() === 1800 && Module._uno_frame_height() === 1280', 'DPR resize reflected', 10_000);

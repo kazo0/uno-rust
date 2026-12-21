@@ -108,8 +108,11 @@ async function open(ctx, report, pkg, { backend, args = [], label, dpr = 1 }) {
   await browser.waitFor('typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', `${label} first frame`, NAV_MS);
   const build = browser.consoleLines().find((l) => l.startsWith('UNO_BUILD '));
   report.check(`${label}.build_identity`, build === `UNO_BUILD ${pkg.manifest.build_id}`, build ?? 'no UNO_BUILD line');
-  const state = await browser.evaluate('({ backend: Module._uno_surface_backend(), w: Module._uno_frame_width(), h: Module._uno_frame_height() })');
-  report.check(`${label}.backend`, state.backend === BACKENDS[backend] && state.w === 1024 * dpr && state.h === 720 * dpr, JSON.stringify(state));
+  // F3 (10-05): the live window follows the viewport, so expect the module's frame to match the
+  // page's viewport at the current DPR (the runner keeps the 1100x800 default for live runs).
+  const state = await browser.evaluate('({ backend: Module._uno_surface_backend(), w: Module._uno_frame_width(), h: Module._uno_frame_height(), vw: window.innerWidth, vh: window.innerHeight, dpr: window.devicePixelRatio || 1 })');
+  report.check(`${label}.backend`, state.backend === BACKENDS[backend]
+    && state.w === Math.round(state.vw * state.dpr) && state.h === Math.round(state.vh * state.dpr), JSON.stringify(state));
   browser.port = port;
   return browser;
 }

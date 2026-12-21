@@ -34,11 +34,17 @@
     callbacks: 0,     // rAF callbacks run
     events: [],       // surface transitions, for evidence
     frames: [],       // last 256 { t, id, backend, generation }
+    width: 1024,      // the module's window in DIPs (F3)
+    height: 720,
     dpr: window.devicePixelRatio || 1,
     // Test hooks (diagnostic runs): called inside the rAF callback around the module call.
     hooks: { beforeFrame: null, afterFrame: null },
     listeners: [],
   };
+
+  // Frozen golden-case captures (--case <stem>) pin the fixed 1024x720 window the cases were
+  // captured at; they must never observe a viewport-driven resize (F3).
+  var pinned = Array.isArray(Module.arguments) && Module.arguments.indexOf('--case') >= 0;
 
   function note(what) {
     s.events.push({ what: what, backend: s.backend, generation: s.generation, t: performance.now() });
@@ -73,6 +79,9 @@
   };
 
   host.frame = function (now) {
+    // A DPR change can arrive with no event at all under emulation (F3): a real browser pairs it
+    // with a resize event the observer catches, and this per-frame check is the safety net.
+    if ((window.devicePixelRatio || 1) !== s.dpr) requery();
     // Clear before calling into the module, so a request made during the frame registers anew.
     s.raf = 0;
     host.frameRequested = false;
@@ -94,21 +103,39 @@
     rasterPresent();
   };
 
-  // DPR or size change: the module re-sizes the backing store once; snapshots carry the scale.
+  // DPR or size change (F3): the host element fills the window (index.html), so the module's
+  // window follows the viewport in DIPs at the current DPR; case mode keeps the frozen captures'
+  // fixed 1024x720 window. The module re-sizes the backing store once; snapshots carry the scale.
   function requery() {
     var dpr = window.devicePixelRatio || 1;
-    if (dpr !== s.dpr) {
-      s.dpr = dpr;
-      if (Module._uno_resize(1024, 720, dpr) !== 0) note('resize-rejected');
+    var w = pinned ? 1024 : parent.clientWidth;
+    var h = pinned ? 720 : parent.clientHeight;
+    watchDpr();
+    if (!w || !h) return; // not laid out yet; the observer's next callback resizes
+    if (dpr !== s.dpr || w !== s.width || h !== s.height) {
+      s.dpr = dpr; s.width = w; s.height = h;
+      if (Module._uno_resize(w, h, dpr) !== 0) note('resize-rejected');
+      else note('resize');
       host.dispatchSignals();
     }
-    watchDpr();
   }
   var dprQuery = null;
   function watchDpr() {
     if (dprQuery) dprQuery.removeEventListener('change', requery);
-    dprQuery = matchMedia('(resolution: ' + s.dpr + 'dppx)');
+    dprQuery = matchMedia('(resolution: ' + s.dpr + 'dppx');
     dprQuery.addEventListener('change', requery);
+  }
+  // Viewport-driven resizing (F3): a ResizeObserver on the host element (a window resize event as
+  // the fallback) reaches requery, which owns the one _uno_resize call.
+  var resizeObserver = null;
+  function watchSize() {
+    if (pinned) return;
+    if (window.ResizeObserver) {
+      resizeObserver = new ResizeObserver(requery);
+      resizeObserver.observe(parent);
+    } else {
+      listen(window, 'resize', requery);
+    }
   }
 
   function listen(target, type, fn) {
@@ -149,6 +176,7 @@
     listen(glCanvas, 'webglcontextrestored', onRestored);
     listen(document, 'visibilitychange', onVisibility);
     watchDpr();
+    watchSize();
     Module._uno_surface_set_backend(wanted === WEBGL ? 1 : 0);
     sync();
     note(wanted === WEBGL && s.backend !== WEBGL ? 'webgl-unavailable' : 'start');
@@ -160,6 +188,7 @@
     cancel();
     s.listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2]); });
     s.listeners = [];
+    if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
     if (dprQuery) dprQuery.removeEventListener('change', requery);
     s.hooks.beforeFrame = s.hooks.afterFrame = null;
     teardown();

@@ -71,7 +71,9 @@ async function boot(ctx, report, { backend, dpr, label }) {
   const { server, port } = await ctx.serve(dir, manifest.files.map((f) => f.path));
   ctx.resources.unshift(() => server.close());
   const browser = await ctx.launchBrowser(ctx.resources);
-  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: dpr, mobile: false });
+  // The live window now follows the viewport (F3); the controls scene asserts the fixed
+  // 1024x720 window, so pin the viewport to exactly that.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: dpr, mobile: false });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, 60_000);
   await browser.waitFor('typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1 && unoHost.input', `${label} first frame`, 60_000);

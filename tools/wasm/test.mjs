@@ -407,6 +407,9 @@ async function linkBoot(ctx, report) {
 
   const browser = await launchBrowser(ctx.resources);
   report.fact('browser', browser.version.Browser);
+  // The live window now follows the viewport (F3, 10-05); the link boot checks assert the fixed
+  // 1024x720 window, so pin the viewport to exactly that.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: 1, mobile: false });
   await bootPage(browser, `http://127.0.0.1:${port}/`);
   await browser.waitFor('typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', 'first presented frame', NAV_MS);
   const state = await browser.evaluate(PAGE_STATE);
