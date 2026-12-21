@@ -67,7 +67,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, EVENT_UIELEMENT_RIGHTTAPPED,
-    PROP_BORDER_BACKGROUND, PROP_CONTROL_FONTSIZE, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTBOX_ACCEPTSRETURN,
@@ -161,8 +161,6 @@ const CARET_BLINK_TICKS: i64 = 530 * 10_000;
 
 /// Default selection highlight when `SelectionHighlightColor` is unset.
 const DEFAULT_SELECTION_HIGHLIGHT: &str = "#FF0078D4";
-/// The caret colour when no foreground brush is available.
-const DEFAULT_CARET_BRUSH: &str = "#FF000000";
 
 /// `Microsoft.UI.Xaml.Controls.TextBoxBeforeTextChangingEventArgs` payload.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -524,6 +522,12 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
         return;
     };
     let property = change.property.0;
+    if property == PROP_CONTROL_FOREGROUND {
+        if let Some(caret) = data(&text_box, |data| data.caret.as_ref().and_then(Weak::upgrade)) {
+            super::refresh_caret_brush(&text_box, &caret);
+        }
+        return;
+    }
     if data(&text_box, |data| data.syncing) {
         return;
     }
@@ -1010,6 +1014,7 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
     if let Some(caret) = &snap.caret {
         let show = focused && enabled && snap.caret_visible;
         if show {
+            super::refresh_caret_brush(text_box, caret);
             let (x, y, height) = snap
                 .editor
                 .as_ref()
@@ -1109,9 +1114,7 @@ fn text_box_on_apply_template(text_box: &Strong<DependencyObject>) {
         let _ = TextHighlighter::set_background(&highlighter, Some(&selection_brush(text_box)));
 
         let caret = Border::create();
-        let _ = caret.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), Value::Object(
-            SolidColorBrush::from_string(DEFAULT_CARET_BRUSH).expect("caret brush"),
-        ));
+        super::refresh_caret_brush(text_box, &caret);
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(16.0));
         let _ = caret.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT), Value::Enum(0));
