@@ -1084,6 +1084,40 @@ mod tests {
         assert_eq!(&host.pixels()[..4], &[0, 0, 0, 0], "case frames clear transparent");
     }
 
+    /// F1 (10-05 Task 1 human check, reproduced in Edge 159 headless on the owner's build
+    /// cfc0b5b8): `BrowserHost` used to create no system-settings provider, so the live shell's
+    /// first launch resolved the Fluent Light accent brushes (`AccentFillColorDefaultBrush` ->
+    /// `{ThemeResource SystemAccentColorDark1}`) to nothing — the accent fill and hyperlink text
+    /// painted transparent (0 accent-fill pixels against 1819 in the committed reference). Like
+    /// `HeadlessHost::new` (D-02) and the Win32 host (`apply_platform_system_settings` before
+    /// `make_app`), the host installs a fixed light provider at creation, so accent resources
+    /// resolve before any content is built.
+    #[test]
+    fn accent_theme_resources_resolve_before_the_first_frame() {
+        let mut host = BrowserHost::new(8.0, 8.0, 1.0).expect("host");
+        let brush = uno_props::SolidColorBrush::create();
+        assert!(
+            uno_styling::set_theme_resource(
+                &brush,
+                uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+                "SystemAccentColorDark1",
+                uno_props::BaseSource::Local,
+            ),
+            "the accent key resolves before any content is built"
+        );
+        let border = uno_element::Border::create();
+        border
+            .set_value(
+                uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_BORDER_BACKGROUND),
+                uno_props::Value::Object(brush),
+            )
+            .expect("background");
+        host.set_content(border).expect("content");
+        host.frame(1.0).expect("first frame");
+        // `SystemAccentColorDark1` of the default accent (0xFF0078D7): 0xFF005A9E.
+        assert_eq!(&host.pixels()[..4], &[0x00, 0x5A, 0x9E, 0xFF], "the accent fill paints");
+    }
+
     /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the
     /// previous size presenting (T-10-04).
     #[test]
