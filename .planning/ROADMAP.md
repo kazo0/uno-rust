@@ -28,8 +28,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 5: Input, Focus, Gestures and Popups** - Pointer, keyboard, focus, gestures, manipulation engine, popup layer, Win32 IME and the complete host contract (completed 2026-12-18)
 - [x] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate (completed 2026-12-19)
 - [x] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree (completed 2026-12-19)
-- [ ] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
-- [ ] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
+- [x] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
+- [x] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
 - [ ] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads
 
 ## Phase Details
@@ -680,7 +680,7 @@ Plans:
 
 Run 10-08 before 10-01. After 10-01, run 10-02, 10-03 and 10-07 in parallel. Join 10-02 and 10-03 for 10-04, then run 10-05 and 10-06. Phase verification requires both 10-06 and 10-07.
 
-- [ ] 10-08: Shared Skia dispatch adapter, Desktop loading and decoded Buttons pixel controls (APP-06)
+- [x] 10-08: Shared Skia dispatch adapter, Desktop loading and decoded Buttons pixel controls (APP-06)
 - [ ] 10-01: Rust-owned wasm host crate - pinned toolchain, `panic=abort`, `-Zbuild-std`, build and packaging (APP-06)
 - [ ] 10-02: Browser surface - WebGL context registered with Skia, software fallback, requestAnimationFrame frame source, context-loss handling (APP-06)
 - [ ] 10-03: Browser pump - `request_wake` through MessageChannel or `setTimeout`, no blocking, no threads (APP-06)
@@ -705,4 +705,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 16/16 | Complete | 2026-12-20 |
-| 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
+| 10. WebAssembly Host | 1/8 | In Progress | - |
