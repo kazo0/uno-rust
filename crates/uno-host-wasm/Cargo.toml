@@ -17,6 +17,7 @@ diagnostic = ["browser"]
 adapter-smoke = []
 
 [dependencies]
+uno-anim.workspace = true
 uno-base.workspace = true
 uno-composition.workspace = true
 uno-dispatch.workspace = true

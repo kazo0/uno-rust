@@ -308,7 +308,89 @@ mod web {
         set(&marker, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFFFF_FFFF)?))?;
         place(&canvas, &marker, diag::marker_left(0), diag::MARKER_TOP)?;
         diag::MARKER.with(|slot| *slot.borrow_mut() = Some(marker));
+        controls::install(&canvas)?;
         Ok(canvas)
+    }
+
+    /// Diagnostic packages only (10-04): real Fluent controls in the green quadrant, clear of the
+    /// surface probes, for the `input-fonts` scenario. Exports report control outcomes, never
+    /// text payloads to a log.
+    #[cfg(feature = "browser-diagnostic")]
+    mod controls {
+        use std::cell::{Cell, RefCell};
+        use std::ffi::c_void;
+
+        use uno_base::Strong;
+        use uno_element::{EventIndex, FocusManager, FrameworkElement, RoutedEventArgs, UIElement};
+        use uno_host_wasm::browser::with_host;
+        use uno_meta::metadata_api::PropertyIndex;
+        use uno_meta::tables::{EVENT_BUTTONBASE_CLICK, PROP_SCROLLVIEWER_VERTICALOFFSET};
+        use uno_props::{DependencyObject, Value};
+        use uno_styling::{Application, ResourceDictionary};
+        use uno_xaml::XamlReader;
+
+        /// Control rectangles in window DIPs (`tools/wasm/scenarios/input-fonts.mjs` uses the same).
+        const CONTROLS: &str = r##"<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="1024" Height="720">
+            <Button x:Name="DiagButton" Canvas.Left="560" Canvas.Top="380" Width="160" Height="40" Content="Press"/>
+            <TextBox x:Name="DiagText" Canvas.Left="560" Canvas.Top="440" Width="300" Height="36"/>
+            <ScrollViewer x:Name="DiagScroll" Canvas.Left="560" Canvas.Top="500" Width="300" Height="150">
+                <Border Width="280" Height="900" Background="#FF404040"/>
+            </ScrollViewer>
+        </Canvas>"##;
+        /// Focus ids `uno_diag_focus` reports, in tab order.
+        const NAMES: [&str; 3] = ["DiagButton", "DiagText", "DiagScroll"];
+
+        thread_local! {
+            static ROOT: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+            static CLICKS: Cell<u32> = const { Cell::new(0) };
+        }
+
+        extern "C" fn on_click(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+            CLICKS.with(|c| c.set(c.get() + 1));
+        }
+
+        /// Installs the Fluent theme once and adds the controls to `canvas`.
+        pub fn install(canvas: &Strong<DependencyObject>) -> Result<(), String> {
+            let dictionary = uno_theme_fluent::install().map_err(|e| format!("Fluent theme: {e}"))?;
+            ResourceDictionary::merge(&Application::resources(), &dictionary).map_err(|e| format!("merge Fluent: {e:?}"))?;
+            let controls = XamlReader::load(CONTROLS, None).map_err(|e| format!("controls: {e}"))?;
+            let button = FrameworkElement::find_name(&controls, "DiagButton").ok_or("no DiagButton")?;
+            UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), on_click, std::ptr::null_mut(), None, false);
+            super::place(canvas, &controls, 0.0, 0.0)?;
+            ROOT.with(|root| *root.borrow_mut() = Some(controls));
+            Ok(())
+        }
+
+        fn named(name: &str) -> Option<Strong<DependencyObject>> {
+            ROOT.with(|root| root.borrow().as_ref().and_then(|root| FrameworkElement::find_name(root, name)))
+        }
+
+        /// Click count of `DiagButton`.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_clicks() -> u32 {
+            CLICKS.with(Cell::get)
+        }
+
+        /// The focused control: 1 DiagButton, 2 DiagText, 3 DiagScroll, 0 none, -1 another element.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_focus() -> i32 {
+            let focused = with_host(|host| FocusManager::get_focused_element(&host.content_root().xaml_root())).flatten();
+            let Some(focused) = focused else { return 0 };
+            NAMES
+                .iter()
+                .position(|name| named(name).is_some_and(|control| control.ptr_eq(&focused)))
+                .map_or(-1, |index| index as i32 + 1)
+        }
+
+        /// `DiagScroll.VerticalOffset` in DIPs.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_scroll() -> f64 {
+            match named("DiagScroll").map(|s| s.get_value(PropertyIndex(PROP_SCROLLVIEWER_VERTICALOFFSET))) {
+                Some(Value::F64(offset)) => offset,
+                _ => -1.0,
+            }
+        }
     }
 
     /// Diagnostic packages only (never public, 10-VALIDATION item 3): scripted posts and timers

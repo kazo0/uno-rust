@@ -134,6 +134,8 @@ pub enum HostError {
     InvalidSize(String),
     /// A browser timestamp that is not a finite, nonnegative millisecond value.
     InvalidTime(f64),
+    /// `window_input` refused an event.
+    Input(String),
 }
 
 impl fmt::Display for HostError {
@@ -145,6 +147,7 @@ impl fmt::Display for HostError {
             HostError::Layout(error) => write!(f, "layout: {error}"),
             HostError::InvalidSize(what) => write!(f, "invalid size: {what}"),
             HostError::InvalidTime(ms) => write!(f, "invalid browser time: {ms}"),
+            HostError::Input(error) => write!(f, "input: {error}"),
         }
     }
 }
@@ -233,6 +236,7 @@ impl BrowserHost {
         });
         root.set_rasterization_scale(scale as f32);
         root.set_host_window(HOST_WINDOW_TOKEN);
+        input::install_services();
         uno_element::window::install_window_factory();
         uno_imaging::install_image_decoder(factory.create_image_decoder());
         uno_imaging::set_display_scale(scale);
@@ -322,7 +326,7 @@ impl BrowserHost {
         if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
             raise_signals(SIGNAL_WAKE);
         }
-        if !composition_target::layout_is_clean(&self.root) {
+        if needs_another_frame(&self.root) {
             raise_signals(SIGNAL_FRAME);
         }
         Ok(self.frames)
@@ -447,6 +451,15 @@ impl BrowserHost {
     pub fn frames(&self) -> u32 {
         self.frames
     }
+}
+
+/// Whether the content keeps changing without new input: layout is pending, or a storyboard or
+/// brush transition is still running (the parts of `prepare_frame`'s "needs another frame" a
+/// host can observe; Win32 redraws continuously instead).
+fn needs_another_frame(root: &ContentRoot) -> bool {
+    !composition_target::layout_is_clean(root)
+        || uno_anim::time_manager::has_active_timelines()
+        || uno_element::simple_transitions::has_active_brush_transitions()
 }
 
 /// Reports a surface fallback once on stderr (the page's console).
