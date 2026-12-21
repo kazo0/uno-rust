@@ -9,4 +9,11 @@ workspace = true
 
 [dependencies]
 uno-gfx.workspace = true
+
+# 10-01: the two link modes are exclusive (uno-skia-sys compile_error!). The browser links
+# libSkiaSharp.a statically; every other target resolves the already-loaded library at runtime.
+[target.'cfg(target_os = "emscripten")'.dependencies]
+uno-skia-sys = { workspace = true, features = ["static-link"] }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 uno-skia-sys = { workspace = true, features = ["dynamic"] }
