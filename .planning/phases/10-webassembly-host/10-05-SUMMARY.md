@@ -1,0 +1,464 @@
+---
+phase: 10-webassembly-host
+plan: 05
+status: checkpoint
+subsystem: wasm-host
+tags: [wasm, browser, catalog, fluent, goldens, image-diff, ci, playwright, cdp]
+requires:
+  - phase: 10-webassembly-host
+    provides: 10-04 joined browser host (surface.js, pump.js, input.js, committed fonts, metrics export)
+provides:
+  - apps/catalog/src/browser.rs (production Fluent shell entry; diagnostic shell identities and golden-case capture)
+  - apps/catalog/src/capture.rs (the frozen 65-case matrix and state driver shared by Desktop and browser)
+  - BrowserHost case clock (case_settle, case_frames, case_activate, case_pointer) and the root visual background clear
+  - tools/wasm/scenarios/catalog.mjs (live, artifacts, pairs, reports, ci)
+  - .github/workflows/ci.yml Windows reference export (image-diff) and the blocking wasm-browser job
+  - tools/wasm/playwright.mjs and the CI-only Playwright 1.66.1 pin (package.json, package-lock.json)
+affects: [10-06]
+tech-stack:
+  added: ["playwright 1.66.1 (npm; CI-only, Ubuntu wasm-browser job; owner-approved 2026-12-20)"]
+  patterns: [one case driver over a small host trait, fake-clock captures into a separate buffer, document-start Module.arguments injection for diagnostic packages only, same-run artifact transfer bound to run, SHA, source, policies and fonts]
+key-files:
+  created:
+    - apps/catalog/src/browser.rs
+    - apps/catalog/src/capture.rs
+    - tools/wasm/scenarios/catalog.mjs
+    - tools/wasm/playwright.mjs
+    - tools/wasm/package.json
+    - tools/wasm/package-lock.json
+  modified:
+    - apps/catalog/src/main.rs
+    - apps/catalog/src/settings.rs
+    - apps/catalog/tests/goldens_catalog.rs
+    - crates/uno-host-wasm/src/lib.rs
+    - crates/uno-host-wasm/Cargo.toml
+    - crates/uno-gfx-skia/src/skia_font.rs
+    - crates/uno-styling/src/framework_theming.rs
+    - crates/uno-host-win32/src/host.rs
+    - tools/wasm/build.ps1
+    - tools/wasm/test.mjs
+    - .github/workflows/ci.yml
+    - TOOLCHAIN.md
+key-decisions:
+  - "Default browser backend stays raster; WebGL2 stays opt-in with ?backend=webgl (carry-forward 1; reasons in the body)."
+  - "Browser text uses the Windows edging (grayscale antialias). Linux and macOS Desktop keep Uno's subpixel edging (carry-forward 2)."
+  - "Live browser frames clear to WinUI's root visual background. GetRootVisualBackground moved from the Win32 host into framework_theming, and both hosts call it. Deterministic case frames keep the headless host's transparent clear."
+  - "Browser cases run the unchanged Desktop golden driver through a CaseHost trait. On Desktop, BrowserHost and HeadlessHost produce byte-identical pixels for the same case."
+  - "Diagnostic packages get --scene and --case through a CDP document-start script that appends to Module.arguments. Release accepts only --scale, and build.ps1 refuses uno_shell_ and uno_case_ exports in Release glue."
+requirements-completed: []
+completed: 2026-12-21
+actuals:
+  tokens: 46157
+  tasks: 3
+  commits: 10
+plan_head_before: 40ff9c8879c25c788419092b6137a08de061cc6b
+plan_head_after: e57ccd2513389b0d82e2ad318b8c7171f22977c9
+coverage:
+  - id: D1
+    description: "Release and Diagnostic shell on raster and WebGL2. Real clicks visit all 10 families and Settings; theme light/dark/high contrast; text 100/150/200 %; TextBox editing; selection and focus survive a hidden tab and a WebGL loss and restore; no test exports in Release"
+    requirement: TOOL-03
+    verification:
+      - kind: e2e
+        ref: "node tools/wasm/test.mjs catalog --case live --timeout-ms 300000"
+        status: pass
+      - kind: integration
+        ref: "timeout -k 30s 1200s cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32"
+        status: pass
+    human_judgment: false
+  - id: D2
+    description: "Every frozen case in the browser matches the same-revision Windows capture under the unchanged software and GL policies"
+    requirement: TOOL-03
+    verification:
+      - kind: e2e
+        ref: "node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000"
+        status: fail
+    human_judgment: false
+    rationale: "0/65 raster and 0/195 WebGL2 pairs pass (0.15 to 1.08 % of pixels differ, text glyph edges only): FreeType glyph rasterization in the browser against DirectWrite on Windows. Owner decision needed."
+  - id: D3
+    description: "Transfer validator, report verifier and pixel controls reject bad evidence"
+    requirement: TOOL-03
+    verification:
+      - kind: unit
+        ref: "node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000"
+        status: pass
+      - kind: unit
+        ref: "node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000"
+        status: pass
+    human_judgment: false
+  - id: D4
+    description: "Ubuntu wasm-browser CI job with same-run Windows transfer and Chromium, Firefox and WebKit engine reports"
+    requirement: TOOL-03
+    verification:
+      - kind: e2e
+        ref: "node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000"
+        status: fail
+    human_judgment: false
+    rationale: "Not run. It needs a push, so no CI run exists. Locally it fails at once with CI_INPUTS_MISSING, as designed."
+  - id: D5
+    description: "Release shell on Desktop and in a physical browser: theme, scale, real text entry, navigation after restore (Task 1 human check)"
+    requirement: TOOL-03
+    verification: []
+    human_judgment: true
+    rationale: "Pending. See the checkpoint."
+---
+
+# Phase 10 Plan 05: Live Fluent catalog in the browser, paired Windows captures and the CI browser matrix summary
+
+**The production browser package now runs the same Fluent catalog shell, pages and settings as Desktop, on raster and on WebGL2.**
+- Real clicks visit all eleven registered pages, switch the theme and text scale, and edit a TextBox.
+- After a hidden tab and after a WebGL context loss, the shell keeps its selection and focus.
+
+**SC3 is not met.**
+- All 65 frozen golden cases render in the browser through the Desktop golden driver.
+- None of the 260 browser pairs passes the unchanged pixel policies against the same-revision Windows captures.
+- Every difference is a text pixel. In the browser, Skia rasterizes glyphs with FreeType; on Windows it uses DirectWrite.
+- This needs an owner decision.
+
+**CI:** the transfer and engine-matrix jobs are written, and their offline controls pass. The CI run has not happened.
+
+This plan is `autonomous: false`. All automated work is done, and the plan now waits on the Task 1 human check (see Checkpoint). TOOL-03 is not marked complete.
+
+## Revision and commits
+
+Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. Ten commits; `git rev-list --count 40ff9c88..e57ccd25` = 10.
+
+| Commit | Task | Message |
+|---|---|---|
+| `987395df` | 10-05-1 RED | test(10-05): add failing live catalog shell scenario |
+| `6205a41e` | 10-05-1 GREEN (tracer) | feat(10-05): run the production Fluent catalog shell in the browser |
+| `4aeda8be` | 10-05-2 RED | test(10-05): add failing shared capture driver, transfer validator and pair scenario |
+| `be4808c0` | 10-05-2 GREEN | feat(10-05): render the frozen golden cases in the browser on the Desktop case clock |
+| `33d7a389` | 10-05-3 RED | test(10-05): add failing CI engine-report verifier and browser matrix case |
+| `5c0cacd1` | 10-05-3 GREEN | feat(10-05): transfer same-run Windows references to a blocking Ubuntu browser job |
+| `6dc3027e` | deviation 1 RED | test(10-05): add failing test for the browser host's root visual background |
+| `ea411816` | deviation 1 | fix(10-05): clear browser frames to the root visual background like the Win32 host |
+| `98152b0f` | deviation 2 | fix(10-05): give every CDP page a viewport that holds the whole host |
+| `e57ccd25` | deviation 3 | fix(10-05): compare the visible case page with the readback over the root background |
+
+## Verification (final chain at `e57ccd25`, clean tree, Windows 11, Git Bash, Chrome 159.0.8154.108 headless=new)
+
+Environment:
+- `PATH="$HOME/.cargo/bin:$PATH"`.
+- `UNO_SKIA_LIB=X:/src/uno-rust/.cache/nuget/skiasharp.nativeassets.win32.4.159.0/libSkiaSharp.dll`.
+- LFS assets materialized.
+
+Logs are in `target/wasm/evidence/final/` (`chain.txt` plus one log per step). The run of 06:13 to 06:52 executed these steps in order:
+
+| Step | Command | Exit | Elapsed | Result |
+|---|---|---:|---:|---|
+| native | `timeout -k 30s 1200s cargo test --locked -p uno-host-wasm -p uno-host -p uno-dispatch -p uno-gfx-skia` | 0 | 2 s (warm) | 105 passed, 0 failed |
+| gates | `cargo xtask core-purity && cargo xtask skia-gate` | 0 | 1 s | clean |
+| 10-01 regression | `node tools/wasm/test.mjs link --timeout-ms 90000` | 0 | 138 s (Release rebuild) | `LINK_OK assertions=27` |
+| 10-02 regression | `node tools/wasm/test.mjs surface --timeout-ms 300000` | 0 | 149 s (Diagnostic rebuild) | `SURFACE_OK assertions=156` |
+| 10-03 regression | `node tools/wasm/test.mjs pump --timeout-ms 180000` | 0 | 7 s | `PUMP_OK assertions=70` |
+| 10-05-2 offline | `node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000` | 0 | <1 s | `CATALOG_OK assertions=12` |
+| 10-05-3 offline | `node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000` | 0 | <1 s | `CATALOG_OK assertions=7` |
+| **10-05-1** | `node tools/wasm/test.mjs catalog --case live --timeout-ms 300000` | **0** | 494 s | `CATALOG_OK assertions=334` |
+| **10-05-2** | `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000` | **1** | 1,498 s | `CATALOG_FAILED pairs.raster.all_pass 0/65 pass` (539 checks passed first; details below) |
+| 10-04 regression | `node tools/wasm/test.mjs input-fonts --timeout-ms 300000` | 0 | 28 s | `INPUT-FONTS_OK assertions=268` |
+| **10-05-3** | `node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000` | **1** | 0 s | `CI_INPUTS_MISSING` (no CI run; see "Not done") |
+
+Also run:
+- **Task 1 verify, first half:** `timeout -k 30s 1200s cargo test --locked -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32` passed at `6205a41e`: 21 + 10 + 3 tests in 10 m 43 s. These suites passed again as oracle step 1 in the final pairs run.
+- **Lint:** `cargo clippy --locked --workspace --all-targets -- -D warnings` was clean after the last Rust change (`ea411816`). Nightly `cargo check` for the Emscripten catalog was clean in both Release and `browser-diagnostic` builds.
+- **Desktop parity:** all 65 Desktop catalog candidates in `target/golden-candidates/` are byte-identical (SHA-256) to a baseline taken at `40ff9c88` before any change. The capture refactor, the edging change (Windows only takes the Windows branch) and the move of the root background function did not change any Desktop pixel. `cargo xtask image-diff --all` (oracle step 5) also passed.
+
+Not run:
+- the full workspace gate (`cargo test --workspace`, `port-status`, `size`, `api-gen check`) on the final tree;
+- Ubuntu, Firefox, WebKit and a physical GPU.
+
+### Task 10-05-1: the live Fluent shell
+
+The browser entry is now `apps/catalog/src/browser.rs`. Startup runs in this order:
+1. Verify the committed fonts (`assets::install_from_fs`).
+2. Create `BrowserHost` (1024×720 DIPs at the page DPR).
+3. Set `shell::startup()` as content.
+4. Call `shell::navigate(FAMILIES[0])`.
+5. Retain the host for the live pump.
+
+`settings::apply` calls `install_system_settings`, `notify_system_settings_changed` and `set_text_scale_factor` directly. So `pages`, `settings` and `shell` build for the browser without `uno-host-headless`. The earlier Release text/JPEG scene is gone. The 10-02/03/04 diagnostic scene is now in Diagnostic packages only, and stays their default.
+
+The `live` scenario runs four times: Diagnostic then Release, on raster and on WebGL2.
+- The Diagnostic run reads target points and identities from the `uno_shell_*` exports.
+- The Release run replays the same points.
+
+Both runs require a visible change of at least 1,500 px per navigation or theme step, and at least 100 px per focus or typing step. Results:
+- **Pages.** Every registered page was visited on both backends: 0..10, that is Buttons through TabView plus Settings. In each Diagnostic run, `uno_shell_page`, which matches `shell::current_page()`'s registered type against `pages::page_type`, equalled the clicked target after every step, and so did `uno_shell_selected`.
+- **Theme.** Dark changed 500,187 px, HighContrast 717,986 px and Light 719,123 px. Each value of `uno_shell_settings` matched (10/20/0).
+- **Text scale.** Text at 150 % changed 15.4k px, 200 % changed 22.9k px and 100 % changed 20.3k px, with settings 1/2/0.
+- **Editing.** CDP `Input.insertText` "Uno" into `TextEmpty` gave `uno_shell_text_len` = 3.
+- **Recovery.** After selecting Lists, a real second tab hid the page during the selection animation, and the page was brought back.
+  - Page, selection and focus identity were unchanged: page 4, selected 4, same focus id on raster and WebGL.
+  - On WebGL, `WEBGL_lose_context` switched to raster; on restore it returned to WebGL. Page, selection and focus were unchanged through both transitions.
+  - After recovery: navigate to TextInput, focus, type "ab" (`text_len` 2), navigate to Buttons.
+- **Same pixels in both builds.** For every step, the Release screenshot hash equals the Diagnostic one: raster start `3723ddaa…` to end `5098bc7b…`, WebGL `60ddb818…` to `41e0a33f…`.
+- **Controls.**
+  - Release exposes no `_uno_(diag|probe|shell|case)` or `_uno_diagnostic_build` function. The page checks this, and `build.ps1` refuses such exports at link.
+  - A blank start (fewer than 16 colours) or a step with no visible change fails.
+  - No console errors other than the expected `WebGL context lost`.
+- **Evidence.** `target/wasm/evidence/catalog/{report.json, live.*.png, live-points.json}`. The final copy is `target/wasm/evidence/final/live-report.json`.
+
+**Tracer gate.** Before Task 2, the Task 1 `<verify>` was rerun end to end on the Task 1 tree. The live run (334 assertions) and the three Windows suites both passed.
+
+### Task 10-05-2: deterministic captures against the Windows oracle
+
+**Shared driver.** `apps/catalog/src/capture.rs` holds:
+- the frozen matrix (65 stems), `stem`, `state_input`, `centre`, `drive_state` and `run_case`;
+- a `CaseHost` trait with six methods: `set_content`, `run_until_idle`, `activate`, `pump_frames`, `hover` and `tap`.
+
+`goldens_catalog.rs` imports it with `#[path]` and implements `CaseHost` for `HeadlessHost` through its own `Mouse`. All Desktop assertions are kept.
+
+**Browser case clock.** `BrowserHost` (`crates/uno-host-wasm/src/lib.rs`) gains the headless host's fake clock:
+- a frame at the current clock, then +16,666,667 ns per frame;
+- +1 ms per synthetic mouse event;
+- `Activated` at time 0;
+- input routed without a pump;
+- settling bounded at 600 frames;
+- a transparent clear.
+
+New test `browser_host_case_matches_headless_capture`: on Desktop, BrowserHost and HeadlessHost give byte-identical pixels for four cases (pointer-over, focused TextBox, checked HighContrast toggle, Lists at 200 %). So any browser difference can only come from the browser's Skia build or GPU path, not from the driver.
+
+**Capture.** A Diagnostic package started with `--case <stem> --backend raster|webgl` runs the case synchronously in `main`, before the page drives any frame, in a fresh module per case (one page navigation each).
+- The last frame's straight RGBA, read before the WebGL buffer is discarded, is copied into a separate buffer that `uno_case_*` exposes.
+- `--case list` prints the 65 keys; the runner requires them to equal the frozen set.
+- Unknown keys and any other argument are refused.
+- The runner writes lossless RGBA PNGs to `target/browser/software/` and `target/browser/webgl-{1,2,3}/`.
+- Visible screenshots are a separate check: the first case of each backend and repeat must show the readback, composited over the root background, to within 2 % of pixels. Measured: 0 px changed on raster and WebGL.
+
+**Windows oracle gate** (10-VALIDATION sequence, in the same run). All five steps passed at `e57ccd25`:
+
+| Step | Command | Exit | Elapsed |
+|---|---|---:|---:|
+| 1 | catalog pages, a11y, live_win32, golden_sidecars and browser_metrics | 0 | 646 s |
+| 2 | `cargo test -p uno-host-headless --tests -- golden` | 0 | 1 s (warm) |
+| 3 | `cargo test -p hello --test combined -- golden` | 0 | 1 s |
+| 4 | `cargo test -p catalog --test goldens_catalog` | 0 | 478 s |
+| 5 | `cargo xtask image-diff --all` | 0 | 19 s |
+
+**Staging.** The fresh candidates (newer than the oracle start) go to `target/browser/desktop/` with copies of their frozen `tests/golden` sidecars. `windows-manifest.json` binds them to:
+- run `local-e57ccd251338-1797852406405`;
+- the SHA;
+- the Diagnostic source digest;
+- both policy hashes;
+- the eight committed font hashes;
+- per entry: the PNG SHA-256, the sidecar SHA-256 and the exclusions.
+
+**Controls, all before the positive pairs, each failing for its own reason:**
+- **Offline (`artifacts`, miniature inventory).** A valid set is accepted. Each of the following is rejected with the reason shown:
+
+  | Change | Rejection |
+  |---|---|
+  | run id | `TRANSFER_RUN_ID` |
+  | SHA | `TRANSFER_SHA` |
+  | PNG digest | `TRANSFER_DIGEST` |
+  | sidecar | `TRANSFER_SIDECAR` |
+  | mask | `TRANSFER_MASK` |
+  | duplicate stem | `TRANSFER_DUPLICATE` |
+  | `../` path | `TRANSFER_UNSAFE_PATH` |
+  | missing stem | `TRANSFER_MISSING` |
+  | policy | `TRANSFER_POLICY` |
+  | whole-image mask in the manifest | `TRANSFER_MASK` |
+  | wholly masked original | `TRANSFER_WHOLLY_MASKED` |
+
+- **On copies of the real staged set:**
+  - removed sidecar: `TRANSFER_SIDECAR_MISSING`;
+  - changed mask: `TRANSFER_MASK`;
+  - stale SHA (`HEAD~1`): `TRANSFER_SHA`.
+- **XOR 0x80 pixel controls** on an isolated copy of the verified `catalog-rangeprogress-dark-ts100-100` reference, which has an exclusion rect:
+  - Software policy (T=4, F=0.0001): exit 1, `differing=735232/735232`, `RESULT=FAIL`.
+  - GL policy (T=6, F=0.0007): exit 1, `735232/735232`, `FAIL`.
+  - 2,048 masked pixels were preserved and not compared. Alpha and the original reference and sidecar are unchanged.
+
+**Pairs.** Each pair is `cargo xtask image-diff <browser>.png <windows>.png --policy <toml> --out <diff>`, with a 120 s cap per pair and the exit code captured. Policies and masks are unchanged.
+
+| Backend | Pairs | Pass | Exit 1 (measured FAIL) | Differing fraction (min / median / max) | Limit |
+|---|---:|---:|---:|---|---|
+| raster (software policy) | 65 | **0** | 65 | 0.156 % / 0.392 % / 1.077 % | 0.01 % |
+| WebGL2 ×3 (GL policy) | 195 | **0** | 195 | 0.146 % / 0.325 % / 0.992 % | 0.07 % |
+
+- The WebGL repeats were identical in all 65 cases, so the worst residual equals every repeat. WebGL renderer: ANGLE / Microsoft Basic Render Driver (WARP), as in 10-02.
+- Best raster case: `catalog-rangeprogress-light-ts100-100`, 1,150 px. Worst: `catalog-textinput-light-ts150-100`, 7,940 px.
+- Full results: `target/wasm/evidence/final/pairs.json`.
+- Diff images: `target/browser/diff-{software-1,gl-1,gl-2,gl-3}/`.
+
+**Diagnosis (no tolerance or exclusion changed).** Every diff image shows red only on text glyphs, plus a few corner pixels of two button outlines. Fills, borders, icons and layout are exact. `--measure` on `catalog-buttons-light-ts100-100` raster:
+- 731,575 px have max delta 0;
+- the tail reaches deltas of 128 to 255;
+- T=4 still leaves 0.563 %, and T=16 leaves 0.182 %.
+
+So this is glyph-shape rasterization, not antialiasing noise:
+- In the browser, Skia's custom font manager (FreeType) rasterizes the committed faces.
+- On Windows, `sk_fontmgr_create_default` uses DirectWrite.
+
+10-04 already made glyph advances, shaping, layout and metrics identical. The coverage masks differ by design of the two scalers. The Windows edging fix (carry-forward 2) brings the edging mode into line, but it cannot make FreeType and DirectWrite draw the same pixels.
+
+**Decision needed (owner).** The plan forbids changing thresholds, masks or oracle assets, and those are the only levers left. The options are:
+1. A browser-specific reference set or policy, approved and measured.
+2. Text masks for browser pairs.
+3. Rendering Windows Desktop text through FreeType too. That would break Desktop-vs-Uno parity, because Uno on Windows uses DirectWrite.
+4. Accepting SC3 as "matches except glyph rasterization", with the measured residuals.
+
+### Task 10-05-3: same-run transfer and the browser matrix in CI (implemented, not run)
+
+**`image-diff` job (Windows leg, blocking):**
+- Records the oracle start.
+- Runs the catalog oracle suites (pages, a11y, live_win32, golden_sidecars, browser_metrics) with the existing golden steps and `image-diff --all`.
+- Only after these pass, runs `stageTransfer` (from `catalog.mjs`). It stages and validates the fresh candidates for `${run_id}-${run_attempt}`.
+- Uploads `catalog-windows-references-<run>-<attempt>` with the SHA-pinned `upload-artifact` (v7.0.2).
+- The job now has `timeout-minutes: 120`.
+
+**New `wasm-browser` job.** It runs on Ubuntu, `needs: image-diff`, is blocking, has a 150 min timeout and `permissions: actions: read, contents: read`. Its steps:
+1. Checkout without persisted credentials.
+2. SDK from `global.json` (11.0.101) in a job-local root, then `dotnet workload install wasm-tools --version 11.0.100`.
+3. Stable and `nightly-2026-11-07` (rust-src, `wasm32-unknown-emscripten`).
+4. `build.ps1 -Mode Pins`, then a `jq` check for:
+   - SDK 11.0.101 and workload set 11.0.100;
+   - `Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.linux-x64` at 11.0.0;
+   - revision `6ea9c28c…`.
+
+   A drifted pack fails even when the revision matches; Pins' own control covers that.
+5. Same-run transfer with built-in `gh`, `jq`, `sha256sum` and `unzip`:
+   - exactly one artifact of the expected name in this run, not expired;
+   - the zip's SHA-256 must equal the API's recorded `digest`;
+   - every entry must match `^(catalog-[a-z0-9-]+\.(png|json)|windows-manifest\.json)$` before extraction (filter checked locally against good, traversal, nested and uppercase names).
+6. Playwright install, outside the source tree:
+   - `npm ci --ignore-scripts`;
+   - `npm audit signatures`;
+   - exact version check 1.66.1;
+   - `playwright install --with-deps firefox webkit`;
+   - revision check: Firefox 1589, WebKit 2413.
+7. Offline `reports` and `artifacts` controls.
+8. `catalog --case ci`.
+9. Evidence upload on every outcome, then the Release package uploaded separately for 10-06.
+
+The informational Ubuntu Desktop leg of `image-diff` is unchanged.
+
+**`catalog --case ci`:**
+- Refuses to start without the transferred references and the verified Playwright install.
+- Runs `link`, `surface`, `pump`, `input-fonts`, `catalog live` and `catalog pairs` (with `UNO_WINDOWS_REFERENCES`, never regenerating them) on Chromium over CDP.
+- Writes a Chromium engine report from the live run's per-backend assertions.
+- Runs `tools/wasm/playwright.mjs` for Firefox and WebKit, on the Release package with the recorded live points.
+- Removes the WebKit report from a copy and requires `REPORT_ENGINE_MISSING webkit`.
+- Validates the complete matrix: three engines, two backends each, matching revision and Windows run, nonzero assertions, actual backend equal to the requested one.
+
+**`reports` offline controls** (7 assertions):
+- A complete synthetic matrix is accepted.
+- Each of the following is rejected for its own reason:
+  - missing chromium, firefox or webkit;
+  - missing `firefox/webgl`;
+  - stale Windows run;
+  - a backend marked `skipped` (`REPORT_FAILED`).
+
+**Playwright provenance** (in `TOOLCHAIN.md`). Exact pin `playwright` 1.66.1, whose only dependency is `playwright-core` 1.66.1:
+- registry `registry.npmjs.org`, repository `microsoft/playwright`, Microsoft maintainers;
+- SLSA v1 provenance attestation on `playwright@1.66.1`;
+- lockfile v3 with both `sha512` integrities; `playwright-core` tarball SHA-256 `278b2353…ec743`;
+- browser revisions Firefox 1589 (162.0.1) and WebKit 2413 (27.2).
+
+Nothing was installed locally: `npm install --package-lock-only --ignore-scripts` resolved metadata only, in the scratchpad.
+
+**Not validated:**
+- The workflow itself has not run. That needs a push, and none was made or authorized.
+- `playwright.mjs` was checked only with `node --check`.
+- The CI staging export (`stageTransfer`) was run locally and printed `WINDOWS_REFERENCES_OK … entries=65`.
+- YAML parses (Python `yaml.safe_load`).
+
+## Carry-forward decisions
+
+1. **Default backend: raster.** WebGL2 stays opt-in with `?backend=webgl`. Reasons:
+   - Raster is the configuration the 10-01 link gate pins (canvas equals readback, 0 px).
+   - Raster is the only path checked against the stricter software policy.
+   - WebGL2 has run only on WARP; there is no physical-GPU evidence yet (open human checks in 10-02 and here).
+   - Both paths share the same fallback machinery and pass the same live scenario. On WARP, the WebGL pair residuals are not closer to Windows than raster: the medians are 0.325 % and 0.392 %, and the cause, glyph rasterization, is the same.
+   - Revisit once 10-06 measures first-frame cost and a physical GPU has been checked.
+2. **Text edging fixed at the root.** `SkiaFont` chose edging with `cfg!(windows)`, so the browser drew text with SubpixelAntialias.
+   - `text_edging(std::env::consts::OS)` now returns Antialias for `windows` and `emscripten`, and SubpixelAntialias elsewhere. Unit test: `browser_text_edging_matches_windows`.
+   - Deviation from Uno, recorded in the code: Uno's `TextEdging` is subpixel everywhere except Windows, including WASM.
+   - No threshold or oracle asset was touched.
+   - The pairs above were run with this fix in place. The remaining residual is glyph rasterization (see "Diagnosis" above).
+3. **Known core gaps (from 10-04), not hidden.**
+   - *Button release outside still clicks.* Not exercised by `live`, which uses only in-place clicks, so it is not asserted either way. Still open.
+   - *TextBox IME caret rect is the placeholder (0, 0, 1, 1).* `live` uses `Input.insertText` (no composition) and does not depend on it. A physical IME will open candidates at the window origin. This is part of the owner's checkpoint.
+   - *Async clipboard for toolbar or context-menu actions is not built.* The catalog shell has no toolbar copy or paste, and `live` does not use the clipboard. Context-menu paste outside a trusted event still reads only the core's local clipboard. Still open.
+4. **Merged content preserved.**
+   - `build.ps1`: one export list grew; the Release refusal now also covers `uno_shell_` and `uno_case_`.
+   - `test.mjs`: one viewport line added.
+   - `main.rs`: the 10-02/03/04 diagnostic code moved verbatim to `browser.rs`.
+   - `surface.js`, `pump.js`, `input.js`: unchanged.
+   - Diagnostic exports stay out of Release: checked at build and by `live`.
+
+## Deviations from Plan
+
+### Auto-fixed issues
+
+**1. [Rule 1 - Bug] Browser frames cleared to transparent, so dark and high-contrast pages showed the white page behind**
+- **Found during:** the final chain (the link screenshot mismatched, then the visible dark case read white text on white).
+- **Issue:** The Win32 host clears to WinUI's `GetRootVisualBackground`; the browser host cleared to 0.
+- **Fix:**
+  - `root_visual_background()` moved from `uno-host-win32/src/host.rs` into `uno-styling/src/framework_theming.rs`, the FrameworkTheming.cpp port. The Win32 host calls it, with unchanged behaviour.
+  - Live raster and WebGL frames clear to it.
+  - Case frames keep the transparent clear the golden candidates use.
+- **Files:**
+  - `crates/uno-host-wasm/Cargo.toml`: `uno-styling` moves from dev to normal dependency. It is a workspace crate, and `Cargo.lock` is unchanged.
+  - The three source files above.
+- **Commits:** `6dc3027e` (RED: `live_frames_clear_to_the_root_visual_background` failed with `[0,0,0,0]`), `ea411816`.
+
+**2. [Rule 1 - Test environment] The CDP viewport was 705 px tall**
+- **Issue:** `--window-size=1100,800` under headless=new gives `innerHeight` 705, so screenshots of the 720 px host lost the bottom 15 rows. The old all-white scene hid this; the shell's pane border at x=320 exposed it (15 px mismatch).
+- **Fix:** `launchBrowser` sets a 1100×800 viewport at DPR 1; DPR-2 scenarios still override it.
+- **File:** `tools/wasm/test.mjs`. **Commit:** `98152b0f`.
+
+**3. [Rule 1 - Test] The visible case check composited over white**
+- **Fix:** Composite over the case theme's root background instead.
+- **Commit:** `e57ccd25`.
+
+**4. [Rule 3 - Blocking] Files outside the task lists**
+- `tools/wasm/build.ps1`: shell and case exports, and the Release refusal.
+- `crates/uno-gfx-skia/src/skia_font.rs`: the edging carry-forward.
+- `TOOLCHAIN.md`: provenance, as the plan requires.
+- The deviation 1 and 2 files listed above.
+
+### Process notes
+
+- **Task 1 RED.** The Diagnostic module refused `--scene shell` (exit, no first frame). Log: `target/wasm/evidence/catalog/red-live.log`.
+- **Task 2 RED.** The shared driver did not compile against `BrowserHost` (no case clock): 10 errors, in `red-capture.log`.
+- **Task 3 RED.** `ci` failed with `CI_INPUTS_MISSING`, in `red-ci.log`.
+- **JUnit RED records** were not produced with `gsd_run check tdd-red-evidence`. The RED evidence is the logs above and the committed RED tests.
+- **Splitting `catalog.mjs` across task commits.** The file grows across all three tasks. Task 2's commit carries only its cases. Task 3's RED commit adds `reports` and `ci`.
+- **Development switch.** `UNO_PAIRS_REUSE_CANDIDATES=1` reuses existing Windows candidates without the oracle. Such a run records it and always fails `pairs.oracle_ran`, so it cannot pass the gate. It was used once to debug the visible check and is not part of any evidence above.
+
+## Findings for later plans
+
+- **Size (10-06).** Release `catalog.wasm` is now 19,901,333 bytes (was 12,383,401) because the shell brings the Fluent theme, the XAML loader and the pages into the public build. `catalog.data` is unchanged at 45,187,959 bytes. Diagnostic Wasm is 20,042,799 bytes. Release build `3b66b039…`, revision `e57ccd25`.
+- **Frame demand after input.** During the 4 s quiet windows in `live`, the page kept presenting about 200 frames per step on both backends. On Desktop, BrowserHost settles in 8 frames after startup with no input (probe, not committed). The browser source of the continued frames, whether a hover or focus transition, an `Activated` focus visual or something else, was not identified. 10-06 should measure idle CPU after interaction.
+- **WebGL on WARP is deterministic.** Three repeats gave identical diff counts for every case.
+
+## Not done / not verified
+
+- **SC3 (every frozen case matches Windows):** fails. 0/260 pairs pass, for the reason above. Owner decision needed.
+- **CI:** not run (no push). No Windows artifact, no Ubuntu run, no Firefox or WebKit engine report exists, so the ADR 0002 engine requirement is not demonstrated. The 10-01 Linux launcher path is still untested.
+- **Ubuntu Desktop, Firefox, WebKit, physical GPU:** not run.
+- **Full workspace test gate** on the final tree: not run. The native suites and gates above, workspace clippy and the Windows oracle sequence ran.
+- **Human check (Task 1):** pending. See the checkpoint.
+- **TOOL-03:** not marked complete.
+
+## Known Stubs
+
+None. Diagnostic code paths (`--scene`, `--case`, `uno_shell_*`, `uno_case_*`) exist only in `browser-diagnostic` builds, and Release refuses them at build time.
+
+## Threat Flags
+
+None beyond the plan's register:
+- **T-10-13:** the transfer is bound to run, SHA, source digest, policies, fonts, PNG and sidecar digests and the exclusions; missing, extra, duplicate, unsafe and stale inputs are refused.
+- **T-10-14:** diagnostic entry points are excluded from Release at build and checked by `live`; `--case` accepts only exact matrix keys.
+- **T-10-15:** reports correlate the actual backend, per-engine counts and negative controls.
+- **T-10-SC:** Playwright is pinned exactly, with lock integrity, signature and provenance checks and revision checks, and is CI-only.
+- **CI surface:** the new `wasm-browser` job holds `actions: read` and `contents: read` and uses the run token only to read this run's artifact.
+
+## Self-Check: PASSED
+
+- Files exist:
+  - `apps/catalog/src/{browser.rs,capture.rs}`
+  - `tools/wasm/scenarios/catalog.mjs`
+  - `tools/wasm/{playwright.mjs,package.json,package-lock.json}`
+- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f` and `e57ccd25` are ancestors of HEAD (`git rev-list --count 40ff9c88..e57ccd25` = 10).
