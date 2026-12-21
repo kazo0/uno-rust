@@ -15,6 +15,11 @@
 //   restore-failure  restoration cannot reacquire WebGL2: raster stays usable with a diagnostic
 //   visibility       hidden cancels the rAF, shown reaches the scheduler slot and repaints; the
 //                    surface script schedules no timers of its own
+//   resize           F3 (10-05 post-checkpoint): the live window follows the browser viewport.
+//                    Resizing the CDP viewport resizes the module's frame and the canvas backing
+//                    store (the page calls _uno_resize; the test never does), a resize is recorded
+//                    in the surface events, a fresh frame presents, and a DPR change resizes the
+//                    backing store again. Restoring the viewport restores the frame.
 //
 // Runs the Diagnostic package (test scene with a state-driven marker), rebuilt from the current
 // tree when it is missing or stale. Backend identity is read from the module and the GL context,
@@ -22,7 +27,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CASES = ['cadence', 'unavailable', 'ganesh', 'acquire-lost', 'loss', 'restore-failure', 'visibility'];
+const CASES = ['cadence', 'unavailable', 'ganesh', 'acquire-lost', 'loss', 'restore-failure', 'visibility', 'resize'];
 const FRAMES = 30;
 const RASTER = 1;
 const WEBGL = 2;
@@ -141,7 +146,9 @@ async function boot(ctx, report, { backend, dpr = 1, fault = null, label }) {
   const { server, port } = await ctx.serve(dir, files);
   ctx.resources.unshift(() => server.close());
   const browser = await ctx.launchBrowser(ctx.resources);
-  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: dpr, mobile: false });
+  // The live window now follows the viewport (F3), so the diagnostic scene runs at its fixed
+  // 1024x720 window: pin the viewport to exactly that.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: dpr, mobile: false });
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: instrumentation(fault) });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, 60_000);
@@ -460,6 +467,62 @@ async function runRestoreFailure(ctx, report) {
   await browser.evaluate('unoHost.teardown(), true');
 }
 
+// F3 (10-05 post-checkpoint): the live window tracks the browser viewport. The page's surface
+// script must call _uno_resize itself (the test only changes the emulated viewport), the module's
+// frame and the 2D canvas backing store must follow, and a fresh frame must present at the new
+// size. Restoring the viewport restores the fixed window and the scene keeps rendering.
+async function runResize(ctx, report) {
+  const label = 'resize';
+  const browser = await boot(ctx, report, { backend: 'raster', dpr: 1, label });
+  await browser.evaluate('Module._uno_surface_capture(1), true');
+  const initial = await browser.evaluate(`({ w: Module._uno_frame_width(), h: Module._uno_frame_height(),
+    len: Module._uno_pixels_len(), presented: unoHost.presented, events: unoHost.surface.events.map((e) => e.what) })`);
+  report.check(`${label}.initial_window`, initial.w === 1024 && initial.h === 720 && initial.len === 1024 * 720 * 4,
+    JSON.stringify(initial));
+  report.check(`${label}.no_spurious_resize`, !initial.events.includes('resize'), initial.events.join(','));
+
+  // Shrink the viewport: the page must resize the module's window and the canvas backing store.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 640, deviceScaleFactor: 1, mobile: false });
+  let followed = true;
+  try {
+    await browser.waitFor('Module._uno_frame_width() === 900 && Module._uno_frame_height() === 640', 'viewport resize reflected', 10_000);
+  } catch { followed = false; }
+  const shrunk = await browser.evaluate(`({ w: Module._uno_frame_width(), h: Module._uno_frame_height(),
+    len: Module._uno_pixels_len(), cw: unoHost.canvas.width, ch: unoHost.canvas.height,
+    presented: unoHost.presented, events: unoHost.surface.events.map((e) => e.what) })`);
+  report.check(`${label}.viewport_follows`, followed && shrunk.w === 900 && shrunk.h === 640, JSON.stringify(shrunk));
+  report.check(`${label}.backing_store_follows`, followed && shrunk.cw === 900 && shrunk.ch === 640, `${shrunk.cw}x${shrunk.ch}`);
+  report.check(`${label}.resize_recorded`, followed && shrunk.events.includes('resize'), shrunk.events.join(','));
+  report.check(`${label}.frame_presented`, followed && shrunk.presented > initial.presented && shrunk.len === 900 * 640 * 4,
+    `presented ${initial.presented} -> ${shrunk.presented}`);
+
+  // A DPR change on an unchanged viewport: under CDP emulation neither the resolution media
+  // query nor the size observer fires, so the page also re-checks the DPR on every frame it
+  // presents. One requested frame is enough for the page to notice and resize the backing store.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 640, deviceScaleFactor: 2, mobile: false });
+  await browser.evaluate('unoHost.requestFrame(), true');
+  let scaled = true;
+  try {
+    await browser.waitFor('Module._uno_frame_width() === 1800 && Module._uno_frame_height() === 1280', 'DPR resize reflected', 10_000);
+  } catch { scaled = false; }
+  const dpr = await browser.evaluate(`({ w: Module._uno_frame_width(), h: Module._uno_frame_height(), dpr: window.devicePixelRatio || 1,
+    cw: unoHost.canvas.width, ch: unoHost.canvas.height, len: Module._uno_pixels_len() })`);
+  report.check(`${label}.dpr_follows`, scaled && dpr.dpr === 2 && dpr.w === 1800 && dpr.h === 1280, JSON.stringify(dpr));
+  report.check(`${label}.dpr_backing_store_follows`, scaled && dpr.cw === 1800 && dpr.ch === 1280 && dpr.len === 1800 * 1280 * 4,
+    `${dpr.cw}x${dpr.ch}`);
+
+  // Back to the fixed window at DPR 1: the frame restores and the scene still renders.
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: 1, mobile: false });
+  await browser.waitFor('Module._uno_frame_width() === 1024 && Module._uno_frame_height() === 720', 'viewport restored', 10_000);
+  const state = await browser.evaluate('Module._uno_diag_state()');
+  const rec = await step(browser, state + 1);
+  report.check(`${label}.scene_renders_after_restore`, rec.backend === RASTER && rec.probe.ok
+    && Math.abs(rec.probe.marker - expectedMarker(state + 1)) <= 1, `marker=${rec.probe.marker}`);
+  const errors = unexpectedErrors(browser, [RESIZE_DIAGNOSTIC]);
+  report.check(`${label}.no_unexpected_errors`, errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+}
+
 export async function run(ctx) {
   const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : CASES;
@@ -475,6 +538,7 @@ export async function run(ctx) {
     loss: runLoss,
     'restore-failure': runRestoreFailure,
     visibility: runVisibility,
+    resize: runResize,
   };
   for (const c of cases) {
     // Each case starts from a clean resource list; earlier browsers are already disposed.

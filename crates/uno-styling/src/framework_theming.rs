@@ -159,6 +159,21 @@ pub fn effective_base_theme() -> Theme {
     crate::application::Application::explicit_requested_theme().unwrap_or_else(provider_base_theme)
 }
 
+/// The color a host clears its window to before drawing the root visual (WinUI
+/// FrameworkTheming.cpp:306-334, `GetRootVisualBackground` / `GetHwndBackground(Theme::None)`): the
+/// high-contrast window color, white in Light, black otherwise; always opaque. Hosts resolve it on
+/// the UI thread each frame so the clear uses the same theme as the snapshot.
+pub fn root_visual_background() -> Color {
+    if high_contrast() {
+        if let Some(Value::Struct(StructValue::Color(color))) = system_resource("SystemColorWindowColor") {
+            return Color { a: 255, ..color };
+        }
+    } else if effective_base_theme() == Theme::Light {
+        return Color::from_argb(255, 255, 255, 255);
+    }
+    Color::from_argb(255, 0, 0, 0)
+}
+
 fn address(object: &DependencyObject) -> usize {
     std::ptr::from_ref(object) as usize
 }

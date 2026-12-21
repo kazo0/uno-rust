@@ -25,10 +25,14 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_composition::frame_snapshot::replay;
 use uno_dispatch::{DispatchError, DispatcherQueue};
-use uno_element::{ContentRoot, LayoutError, LiveTreeError, composition_target};
+use uno_element::{ContentRoot, LayoutError, LiveTreeError, composition_target, window_input};
 use uno_gfx::{DrawingFactory, GfxError, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaFontProvider};
 use uno_host::HostCallbacks;
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_LEFT_BUTTON,
+    UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_props::DependencyObject;
 use uno_text::{FontSource, install_font_provider, install_font_source, reset_font_cache};
 use uno_types::SizeF;
@@ -141,6 +145,8 @@ pub enum HostError {
     Input(String),
     /// A committed package asset is missing or does not match (10-04-3).
     Assets(String),
+    /// A deterministic case did not settle within [`CASE_MAX_SETTLE_FRAMES`] frames.
+    NotIdle,
 }
 
 impl fmt::Display for HostError {
@@ -154,6 +160,7 @@ impl fmt::Display for HostError {
             HostError::InvalidTime(ms) => write!(f, "invalid browser time: {ms}"),
             HostError::Input(error) => write!(f, "input: {error}"),
             HostError::Assets(error) => write!(f, "assets: {error}"),
+            HostError::NotIdle => write!(f, "the content did not settle within {CASE_MAX_SETTLE_FRAMES} frames"),
         }
     }
 }
@@ -229,6 +236,14 @@ impl BrowserHost {
     /// devicePixelRatio). Validates the backing size before anything is allocated.
     pub fn new(width_dip: f64, height_dip: f64, scale: f64) -> Result<BrowserHost, HostError> {
         let size_px = backing_size(width_dip, height_dip, scale)?;
+        // D-02: a fixed light provider before any content is built, like `HeadlessHost::new` and
+        // the Win32 host's `apply_platform_system_settings` (before `make_app`). Without one,
+        // `system_resource` resolves nothing, so the Fluent theme's `{ThemeResource
+        // SystemAccentColor*}` accent brushes paint transparent on first launch (F1, 10-05 Task 1
+        // human check); an app (the catalog's Settings page) can still replace the provider later.
+        uno_styling::framework_theming::install_system_settings(Arc::new(
+            uno_styling::framework_theming::FixedSystemSettings::light(),
+        ));
         let factory = SkiaDrawingFactory::load_default()?;
         let dispatcher = DispatcherQueue::create_on_current_thread(HostCallbacks {
             ctx: std::ptr::null_mut(),
@@ -307,10 +322,19 @@ impl BrowserHost {
     /// [`SIGNAL_WAKE`] for work that became due. Returns the presented frame number (from 1).
     pub fn frame(&mut self, now_ms: f64) -> Result<u32, HostError> {
         let now = self.advance(now_ms)?;
+        // Live frames clear to the root visual background, as the Win32 host does, so content
+        // without its own background never shows the page behind the canvas.
+        let uno_types::Color { a, r, g, b } = uno_styling::framework_theming::root_visual_background();
+        self.frame_at(now, u32::from_be_bytes([a, r, g, b]))
+    }
+
+    /// [`frame`](Self::frame) at host time `now` (nanoseconds, already on the host clock), cleared
+    /// to `clear` (ARGB) before the snapshot is replayed.
+    fn frame_at(&mut self, now: u64, clear: u32) -> Result<u32, HostError> {
         self.dispatcher.pump(now)?;
         let snapshot = composition_target::frame(&self.root, &self.factory, now)?;
         if let Some(gl) = self.gl.as_mut() {
-            match gl.render(&snapshot, self.size_px, self.capture) {
+            match gl.render(&snapshot, self.size_px, self.capture, clear) {
                 Ok(pixels) => self.pixels = pixels,
                 // Failure after acquisition: this same frame presents raster.
                 Err(reason) => self.drop_gl(&format!("WebGL frame failed: {reason}")),
@@ -323,7 +347,7 @@ impl BrowserHost {
             }
             let target = self.target.as_mut().expect("target created above");
             let session = target.session();
-            session.clear(0);
+            session.clear(clear);
             replay(&snapshot, session);
             self.pixels = target.read_pixels();
         }
@@ -459,6 +483,81 @@ impl BrowserHost {
     }
 }
 
+/// Deterministic case driving (10-05-2): the headless host's fake clock and transparent clear, so a
+/// browser capture runs the same frames and input timestamps as the Desktop golden capture. Frames advance the clock
+/// by [`CASE_FRAME_STEP_NS`]; each synthetic pointer event by [`CASE_INPUT_STEP_NS`].
+pub const CASE_FRAME_STEP_NS: u64 = 16_666_667;
+/// Fake-clock step per synthetic pointer event (Uno's injection step).
+pub const CASE_INPUT_STEP_NS: u64 = 1_000_000;
+/// Frame budget for [`BrowserHost::case_settle`].
+pub const CASE_MAX_SETTLE_FRAMES: u32 = 600;
+
+/// A synthetic mouse action for [`BrowserHost::case_pointer`] (pointer 1, left button).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CasePointer {
+    /// Moves without contact (PointerOver).
+    Move,
+    /// Presses the left button.
+    Down,
+    /// Releases it.
+    Up,
+}
+
+impl BrowserHost {
+    /// The host clock in nanoseconds (the last browser time, or the case fake clock).
+    pub fn clock_ns(&self) -> u64 {
+        self.now_ns
+    }
+
+    /// Pumps and renders on the fake clock until the content is idle: no posted work or timers,
+    /// clean layout and no brush transitions (the headless host's `run_until_idle`).
+    pub fn case_settle(&mut self) -> Result<(), HostError> {
+        for _ in 0..CASE_MAX_SETTLE_FRAMES {
+            self.frame_at(self.now_ns, 0)?;
+            if self.dispatcher.next_wake().is_none()
+                && composition_target::layout_is_clean(&self.root)
+                && !uno_element::simple_transitions::has_active_brush_transitions()
+            {
+                return Ok(());
+            }
+            self.now_ns += CASE_FRAME_STEP_NS;
+        }
+        Err(HostError::NotIdle)
+    }
+
+    /// Pumps and renders `frames` frames on the fake clock (the headless host's `pump_frames`).
+    pub fn case_frames(&mut self, frames: u32) -> Result<(), HostError> {
+        for _ in 0..frames {
+            self.frame_at(self.now_ns, 0)?;
+            self.now_ns += CASE_FRAME_STEP_NS;
+        }
+        Ok(())
+    }
+
+    /// The window `Activated` event at timestamp 0, routed without pumping.
+    pub fn case_activate(&mut self) -> Result<(), HostError> {
+        let event = InputEvent::new(InputKind::Activated, 0);
+        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
+    }
+
+    /// One synthetic mouse event at `(x, y)` window DIPs, stamped with the fake clock, which then
+    /// advances by [`CASE_INPUT_STEP_NS`]; routed without pumping, as the headless helpers do.
+    pub fn case_pointer(&mut self, action: CasePointer, x: f64, y: f64) -> Result<(), HostError> {
+        let hover = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        let (kind, flags) = match action {
+            CasePointer::Move => (InputKind::PointerMove, hover),
+            CasePointer::Down => (InputKind::PointerDown, hover | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON),
+            CasePointer::Up => (InputKind::PointerUp, hover),
+        };
+        let event = InputEvent::new(kind, self.now_ns)
+            .with_pointer(1, PointerDeviceKind::Mouse, x, y)
+            .with_flags(flags)
+            .with_wheel_delta(0);
+        self.now_ns += CASE_INPUT_STEP_NS;
+        window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
+    }
+}
+
 /// Whether the content keeps changing without new input: layout is pending, or a storyboard or
 /// brush transition is still running (the parts of `prepare_frame`'s "needs another frame" a
 /// host can observe; Win32 redraws continuously instead).
@@ -486,7 +585,7 @@ mod webgl {
             Err("WebGL is browser-only".to_string())
         }
 
-        pub(crate) fn render(&mut self, _: &FrameSnapshot, _: (u32, u32), _: bool) -> Result<Vec<u8>, String> {
+        pub(crate) fn render(&mut self, _: &FrameSnapshot, _: (u32, u32), _: bool, _: u32) -> Result<Vec<u8>, String> {
             match *self {}
         }
 
@@ -628,13 +727,13 @@ mod webgl {
             Ok(())
         }
 
-        pub(crate) fn render(&mut self, snapshot: &FrameSnapshot, size: (u32, u32), capture: bool) -> Result<Vec<u8>, String> {
+        pub(crate) fn render(&mut self, snapshot: &FrameSnapshot, size: (u32, u32), capture: bool, clear: u32) -> Result<Vec<u8>, String> {
             self.make_current()?;
             self.resize(size)?;
             let (fbo, samples, stencil) = (self.fbo, self.samples, self.stencil);
             let target = self.target.as_mut().ok_or("no Ganesh target")?;
             let session = target.begin(size.0, size.1, fbo, samples, stencil).map_err(|e| e.to_string())?;
-            session.clear(0);
+            session.clear(clear);
             replay(snapshot, session);
             target.flush();
             if capture { target.read_pixels().map_err(|e| e.to_string()) } else { Ok(Vec::new()) }
@@ -941,6 +1040,90 @@ mod tests {
         assert_eq!(host.frame(2.0).expect("raster frame"), 2);
         assert_eq!(host.frame_size(), (32, 16));
         assert_eq!(host.set_backend(false), Backend::Raster);
+    }
+
+    /// The case clock (10-05-2) follows the headless host's steps: a frame at the current time,
+    /// then 16,666,667 ns per frame; 1 ms per synthetic pointer event; activation at time 0.
+    #[test]
+    fn case_clock_follows_the_headless_steps() {
+        let mut host = BrowserHost::new(64.0, 32.0, 1.0).expect("host");
+        host.set_content(uno_element::Canvas::create()).expect("content");
+        host.case_settle().expect("an empty canvas settles");
+        let settled = host.clock_ns();
+        let frames = host.frames();
+        assert!(frames >= 1, "settling renders");
+        host.case_activate().expect("activation");
+        assert_eq!(host.clock_ns(), settled, "activation carries timestamp 0 and does not advance");
+        host.case_frames(3).expect("frames");
+        assert_eq!((host.frames(), host.clock_ns()), (frames + 3, settled + 3 * CASE_FRAME_STEP_NS));
+        host.case_pointer(CasePointer::Move, 8.0, 8.0).expect("move");
+        host.case_pointer(CasePointer::Down, 8.0, 8.0).expect("press");
+        host.case_pointer(CasePointer::Up, 8.0, 8.0).expect("release");
+        assert_eq!(host.clock_ns(), settled + 3 * CASE_FRAME_STEP_NS + 3 * CASE_INPUT_STEP_NS);
+        assert_eq!(host.frames(), frames + 3, "input renders nothing by itself");
+        assert_eq!(host.pixels().len(), 64 * 32 * 4);
+    }
+
+    /// Live frames clear to the root visual background (WinUI `GetRootVisualBackground`), as the
+    /// Win32 host does: white in Light, black in Dark, the window color in high contrast, so
+    /// transparent content never shows the page behind the canvas. Case frames keep the headless
+    /// host's transparent clear (the golden candidates are captured that way).
+    #[test]
+    fn live_frames_clear_to_the_root_visual_background() {
+        use uno_styling::framework_theming::{FixedSystemSettings, install_system_settings};
+        use uno_types::Color;
+        let mut host = BrowserHost::new(8.0, 8.0, 1.0).expect("host");
+        host.set_content(uno_element::Canvas::create()).expect("content");
+        install_system_settings(Arc::new(FixedSystemSettings::dark()));
+        host.frame(1.0).expect("dark frame");
+        assert_eq!(&host.pixels()[..4], &[0, 0, 0, 255], "dark");
+        install_system_settings(Arc::new(FixedSystemSettings::light()));
+        host.frame(2.0).expect("light frame");
+        assert_eq!(&host.pixels()[..4], &[255, 255, 255, 255], "light");
+        let window = Color { a: 0x40, r: 0x12, g: 0x34, b: 0x56 };
+        install_system_settings(Arc::new(FixedSystemSettings {
+            high_contrast: true,
+            palette: vec![("SystemColorWindowColor", window)],
+            ..FixedSystemSettings::dark()
+        }));
+        host.frame(3.0).expect("high contrast frame");
+        assert_eq!(&host.pixels()[..4], &[0x12, 0x34, 0x56, 255], "high contrast window color, opaque");
+        host.case_frames(1).expect("case frame");
+        assert_eq!(&host.pixels()[..4], &[0, 0, 0, 0], "case frames clear transparent");
+    }
+
+    /// F1 (10-05 Task 1 human check, reproduced in Edge 159 headless on the owner's build
+    /// cfc0b5b8): `BrowserHost` used to create no system-settings provider, so the live shell's
+    /// first launch resolved the Fluent Light accent brushes (`AccentFillColorDefaultBrush` ->
+    /// `{ThemeResource SystemAccentColorDark1}`) to nothing — the accent fill and hyperlink text
+    /// painted transparent (0 accent-fill pixels against 1819 in the committed reference). Like
+    /// `HeadlessHost::new` (D-02) and the Win32 host (`apply_platform_system_settings` before
+    /// `make_app`), the host installs a fixed light provider at creation, so accent resources
+    /// resolve before any content is built.
+    #[test]
+    fn accent_theme_resources_resolve_before_the_first_frame() {
+        let mut host = BrowserHost::new(8.0, 8.0, 1.0).expect("host");
+        let brush = uno_props::SolidColorBrush::create();
+        assert!(
+            uno_styling::set_theme_resource(
+                &brush,
+                uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR),
+                "SystemAccentColorDark1",
+                uno_props::BaseSource::Local,
+            ),
+            "the accent key resolves before any content is built"
+        );
+        let border = uno_element::Border::create();
+        border
+            .set_value(
+                uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_BORDER_BACKGROUND),
+                uno_props::Value::Object(brush),
+            )
+            .expect("background");
+        host.set_content(border).expect("content");
+        host.frame(1.0).expect("first frame");
+        // `SystemAccentColorDark1` of the default accent (0xFF0078D7): 0xFF005A9E.
+        assert_eq!(&host.pixels()[..4], &[0x00, 0x5A, 0x9E, 0xFF], "the accent fill paints");
     }
 
     /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the

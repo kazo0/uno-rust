@@ -1,0 +1,2288 @@
+{
+  "schema": 1,
+  "binding": {
+    "skia_archive_sha256": "f2d3ca6c9b60e2646c159ee67ab2838d2671ab3fc0719e8455c0b0f81a56e124",
+    "fonts": [
+      {
+        "file": "spikes/s01-skia-capi/assets/OpenSans-Regular.ttf",
+        "sha256": "6530480277da62efde047eb26e78a7e532d1cfaeec91603e68d63876b9669f0d"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoSans-Regular.ttf",
+        "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoSansArabic-Regular.ttf",
+        "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoSansDevanagari-Regular.ttf",
+        "sha256": "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoSansSC-VF.ttf",
+        "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoSansThai-Regular.ttf",
+        "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44"
+      },
+      {
+        "file": "spikes/s05-text/fonts/NotoColorEmoji-Regular.ttf",
+        "sha256": "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"
+      },
+      {
+        "file": "tests/assets/package/Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf",
+        "sha256": "2573f53b71ebee599dfc94c60e1ea848d6d20e7e777d2c65d063822850e738b6"
+      }
+    ],
+    "policies": {
+      "software": "f14dcc9b9dacc139aacd22d164703dec5ffdf3b5501e5b09a6039a31ac147740",
+      "gl": "a2a15bf4efb4140459f14fdffef789a669fc1c9761621907d90fa6a68613ffbc",
+      "browser": {
+        "growth": 0.1,
+        "dilation": 1
+      }
+    }
+  },
+  "generated": {
+    "revision": "4b9000925b04a09b9ff0ac2ba56ef44daf56d053",
+    "windows_run_id": "local-4b9000925b04-1797861379702",
+    "diagnostic_build": "98ff9ab19d624fd99f89e6af96f59139",
+    "browser": "Chrome/159.0.8154.108",
+    "cpu": "AMD EPYC 4244P 6-Core Processor                ",
+    "date": "2026-12-21T14:24:20.359Z"
+  },
+  "backends": {
+    "raster": {
+      "deterministic": true,
+      "repeats": 1,
+      "policy": "image-diff-policy.toml",
+      "entries": [
+        {
+          "stem": "catalog-buttons-dark-ts100-100",
+          "png": "catalog-buttons-dark-ts100-100.png",
+          "png_sha256": "a8905b95ff8eb60357928565859bd52ef451f4514f098d47ac3ce8d88f05b6f2",
+          "sidecar": "catalog-buttons-dark-ts100-100.json",
+          "sidecar_sha256": "a1396693ed7988bc6ad4d2cb1061ae514508ff21d17a8728969efe1cd75c97c7",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts100-100.png",
+            "png_sha256": "d4a966af3589cf9e33e3f4560839ba2ac37787a6c28a41d908740febd7211694",
+            "count": 3800,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-dark-ts100-pointerover-100",
+          "png": "catalog-buttons-dark-ts100-pointerover-100.png",
+          "png_sha256": "34aaaae7bf424c2b3a3035fe7f7e84cf1ee69bee900bcb7a18549a0f67d00779",
+          "sidecar": "catalog-buttons-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "8670177cb5ee07e1e29d8284fdc985219b9534e2724cd023fdf16a580afab3de",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts100-pointerover-100.png",
+            "png_sha256": "f20d3150394c028b86e36af61ce40fa993d80c16f2eeff39d7114290921ac77f",
+            "count": 3792,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-dark-ts200-100",
+          "png": "catalog-buttons-dark-ts200-100.png",
+          "png_sha256": "88d295b40dda72161df5b60365d845f0c1e0341f68373bba166bfe1fe37f3611",
+          "sidecar": "catalog-buttons-dark-ts200-100.json",
+          "sidecar_sha256": "80a10fd34f6c4718f7183c6096f640d12abfa22268f9e00fd6fb50f67dbb8bc1",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts200-100.png",
+            "png_sha256": "1ef82daa159380d9d2b3e2cb78752dfb9a3d9bd1d4f57457fc6a45299956f893",
+            "count": 5487,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-highcontrast-ts100-100",
+          "png": "catalog-buttons-highcontrast-ts100-100.png",
+          "png_sha256": "a9ceaf63e70d45ee91a33895be0d7a4898941548e765f75d4457578a0e0f0204",
+          "sidecar": "catalog-buttons-highcontrast-ts100-100.json",
+          "sidecar_sha256": "a8441cf55884f64da55fa09dd2b72e05c22a20559e4da5a165f3e1e92748c812",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-highcontrast-ts100-100.png",
+            "png_sha256": "5e8d80ad9383af70cc8684ddff777c9f3fba5b74612114bf3d3a87bbb8345ec3",
+            "count": 4211,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-highcontrast-ts100-pointerover-100",
+          "png": "catalog-buttons-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "f59e62caa9cc65d5a601ced8aff10dd153460c5763c8d05de133f876f439d709",
+          "sidecar": "catalog-buttons-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "6431a4662691e7f72fce67415fb481ad17bd157bb1335c5c4c8a24b2aa7f2e77",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "96ef3cddc59c71bbc59ff9e5e633b67ad41ba4389ae61065a09642a2882e6834",
+            "count": 4212,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts100-100",
+          "png": "catalog-buttons-light-ts100-100.png",
+          "png_sha256": "06725571425da395bc20042bf6f9bd613d07f20ab85384268a0c4266cf716a00",
+          "sidecar": "catalog-buttons-light-ts100-100.json",
+          "sidecar_sha256": "f1004ba61d945626f2a67c60f9478a8f5acb766cf3e2c8eb203ff8e86da31a85",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts100-100.png",
+            "png_sha256": "ad8e3dbcf6b8497979ae504e2dfeb93763ccd42c9cd29117d38c48ccd0379b22",
+            "count": 4154,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts100-pointerover-100",
+          "png": "catalog-buttons-light-ts100-pointerover-100.png",
+          "png_sha256": "78a18c2ee95ec7f829ed0596544f55f4c89424c0de6d778383834f0ef2eebe99",
+          "sidecar": "catalog-buttons-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "d0e6b62f53bd9de34e6d2ff97fc6af986e96b745e51100752c2e32e6ec659f13",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts100-pointerover-100.png",
+            "png_sha256": "cf551b7d4c8a5db3b3b776f424709555af608dd3ee91b971d7b1af310e91aa27",
+            "count": 4155,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts150-100",
+          "png": "catalog-buttons-light-ts150-100.png",
+          "png_sha256": "6e2f68e9d0268577ebfdd19ebb33a3db7d531c3e244b956918fe80efb682b022",
+          "sidecar": "catalog-buttons-light-ts150-100.json",
+          "sidecar_sha256": "2c4ab67f462f846a618551c5f4fc3be0605008660409f77afc474b55ec321c2d",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts150-100.png",
+            "png_sha256": "fe698dc7a19f92ca6f3bed08c978ccac2f33b88999f939aae55bcbbb02ae70b4",
+            "count": 5494,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-dark-ts100-100",
+          "png": "catalog-commandslayout-dark-ts100-100.png",
+          "png_sha256": "bed84099d3e54aaa9ebead7c77bae7a43accd525e18526e06c49be5b659a931e",
+          "sidecar": "catalog-commandslayout-dark-ts100-100.json",
+          "sidecar_sha256": "f5a0d2ba2948b516557ff88dab2afc68591f2cadcb8fad8bb707eef57fbba1ce",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-dark-ts100-100.png",
+            "png_sha256": "8cf658ab8f8d7e55c5eec0be8a968db9d71c0e0ec4d1f444de7043157770b995",
+            "count": 4929,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-highcontrast-ts100-100",
+          "png": "catalog-commandslayout-highcontrast-ts100-100.png",
+          "png_sha256": "b3d6b8d7f973cd47537541509a187f4038e0ec3f9ad706a1c639b4fe624e1f8a",
+          "sidecar": "catalog-commandslayout-highcontrast-ts100-100.json",
+          "sidecar_sha256": "eb2b30631aa3a47f35df5a6788089aa3476fd58588d2ca2ccbe2376b3110599d",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-highcontrast-ts100-100.png",
+            "png_sha256": "d65e9ba514a8fc21e27d526f9248ae65136bd30c68d931fcc0b122f300aab84a",
+            "count": 4724,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-light-ts100-100",
+          "png": "catalog-commandslayout-light-ts100-100.png",
+          "png_sha256": "c4850e69ecf5dee32bf62705ca9c4c810674e61f6eb8e3d7a29b17c28e9b3ba4",
+          "sidecar": "catalog-commandslayout-light-ts100-100.json",
+          "sidecar_sha256": "144886a32e4d6b3de3dbac0311954763e1fd0634cb1cae59c47c81199fdbe063",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-light-ts100-100.png",
+            "png_sha256": "5ebfcf58e2786cb3be24a7f1ae35bf76737c285dffcfc920b5440563a6280687",
+            "count": 5035,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-light-ts150-100",
+          "png": "catalog-commandslayout-light-ts150-100.png",
+          "png_sha256": "15c3839f27242da89c4d2329deedbbb24fbbb541adba29371e1c2803e76709ba",
+          "sidecar": "catalog-commandslayout-light-ts150-100.json",
+          "sidecar_sha256": "3981221bc4a7c7444254eaf3d453766e6b8ed1fc5d36f00fbcdd3207e8e610ad",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-light-ts150-100.png",
+            "png_sha256": "c5d2214fa2fb419b8315174aa9ed57a0e688e888916927aab6402b87e108fbc7",
+            "count": 6348,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-dark-ts100-100",
+          "png": "catalog-dropdowns-dark-ts100-100.png",
+          "png_sha256": "955fef4a3ea117813c3e30be2f2cf32c9ed81a088b172eccc561a175dc3927ae",
+          "sidecar": "catalog-dropdowns-dark-ts100-100.json",
+          "sidecar_sha256": "ba54ee7392017f6a17680f7d3059e8ce3f820e8c531db7639c082d4112d5da28",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-dark-ts100-100.png",
+            "png_sha256": "5d1150c99ca99978040cb00d579ed9a95b1f316cd020f60961449b570527fb67",
+            "count": 2152,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-dark-ts100-pointerover-100",
+          "png": "catalog-dropdowns-dark-ts100-pointerover-100.png",
+          "png_sha256": "b9c67135fee5204adc889e6c63a03248080d4904363cc82b9d438850beef4a94",
+          "sidecar": "catalog-dropdowns-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "c1f22e9869d2457c2c72077ab87d0f5202a37b3ebb3ed85642002065a254e5db",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-dark-ts100-pointerover-100.png",
+            "png_sha256": "799437441ee299e5416ff9c8849db33b53f00a920be9f1f1909c7bf9e1f0a6e2",
+            "count": 2146,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-highcontrast-ts100-100",
+          "png": "catalog-dropdowns-highcontrast-ts100-100.png",
+          "png_sha256": "8f8311ee9c87fdb2ba0429a053c530f98c234c6cc36ebb7db94dc4bc47847768",
+          "sidecar": "catalog-dropdowns-highcontrast-ts100-100.json",
+          "sidecar_sha256": "25cfbf6c20c44a9c9209370ed362d82729cbcbed787902e36751ee2ef13cfd5b",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-highcontrast-ts100-100.png",
+            "png_sha256": "6d3a7774c71981baaca3838e4f3315defd95fc017eea698c472878cbcf50ebaf",
+            "count": 2402,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-highcontrast-ts100-pointerover-100",
+          "png": "catalog-dropdowns-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "02f22db2be9b2f425bd39fbed7df28ed9889ab617c19a7e4dea407cd5213a78d",
+          "sidecar": "catalog-dropdowns-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "8d2df7e3199e5df9bd94292942ecf0592de90f3acf30bfa3f1f59d91302013ad",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "4509f825c439b9399fa3e82d95bd61fb95cc5754c96e146a640ff5ec3af64767",
+            "count": 2403,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts100-100",
+          "png": "catalog-dropdowns-light-ts100-100.png",
+          "png_sha256": "3501b6c5a05f3a1321e00198f54e3742bd7c51f7a690d22e1e3e26fc79ba253e",
+          "sidecar": "catalog-dropdowns-light-ts100-100.json",
+          "sidecar_sha256": "94ea3079805f805ab1b4ab87547db83d698cb3fd7a4bd347ca6bc71f51082134",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts100-100.png",
+            "png_sha256": "c3581ec264798ce7124546e5095bc9b306a9f958f5b89c52a01a4fff1a3a71b0",
+            "count": 2253,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts100-pointerover-100",
+          "png": "catalog-dropdowns-light-ts100-pointerover-100.png",
+          "png_sha256": "577876192a4774819efd838171abb3852ebd53647d81e4cabd080fb7248cef6f",
+          "sidecar": "catalog-dropdowns-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "78ff1ecaa6a86e8e8f7c683aec237b53faebfeb07e9c351202d2bd234995bba7",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts100-pointerover-100.png",
+            "png_sha256": "b8da23b7f8b1c84083897ea3f5dcb2db1afa061586b633e59b5903b3b272f575",
+            "count": 2255,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts150-100",
+          "png": "catalog-dropdowns-light-ts150-100.png",
+          "png_sha256": "b3170b0b161ec113c90b110e347e45865e19eebdb511c100599db93cf976a670",
+          "sidecar": "catalog-dropdowns-light-ts150-100.json",
+          "sidecar_sha256": "376e0f371f9a2aad3e03366f1a3be3c11cdcd97d507070512faf1a9fe2c0e9c7",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts150-100.png",
+            "png_sha256": "84839713fcc54ee7efba4aec8fffbd47d759ffe776114f1ec64ab7e15aeff26d",
+            "count": 2887,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-dark-ts100-100",
+          "png": "catalog-flyoutsdialogs-dark-ts100-100.png",
+          "png_sha256": "21dd5f6211eeeb5caf2b5d62d28971b3ae3399dab645cca80fa510c9bdd5e052",
+          "sidecar": "catalog-flyoutsdialogs-dark-ts100-100.json",
+          "sidecar_sha256": "f1f7c2d628f794c8cee9ddb3ca62c7f3441dd10a8fe831d27d7199561bdb12fd",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-dark-ts100-100.png",
+            "png_sha256": "b71e09f0e852d477aefdeed194a859298a40b7d6a751bc863105727a996ffda0",
+            "count": 1299,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-dark-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.png",
+          "png_sha256": "7a7afe4c360e20226bb8eac631883e0b1eabc7ec6c4d12ea71e3be8121153a92",
+          "sidecar": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "bedb54249f6dc8dbc616bebe8fb603e42ded10fa955182d7abdf8fb5134b3d02",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.png",
+            "png_sha256": "9730c751c156f2c844eeec10ab8f7c1e39e2292a25213478af31b9678c83a35f",
+            "count": 1281,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-highcontrast-ts100-100",
+          "png": "catalog-flyoutsdialogs-highcontrast-ts100-100.png",
+          "png_sha256": "b90f9a3df061b664004b92850ceab3249404db286cfd7cb27501ad1dfc45e39b",
+          "sidecar": "catalog-flyoutsdialogs-highcontrast-ts100-100.json",
+          "sidecar_sha256": "b823b256dad942f179da0d8be1e2d0a67e72002834f7b7133a64bbad851cbcb0",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-highcontrast-ts100-100.png",
+            "png_sha256": "4782bb31ff86a42cc8f4252f5978f87c8bd62bf83e41ec84d873fe721558ec33",
+            "count": 1291,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "38fa7d3f490ce3805f1844895738c4382121a8bf097c1b7040b279442240d579",
+          "sidecar": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "cb808992239501f1316a90bd166c4a2160533aa18abc2c9aba4b5ca636f49cc5",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "b96d910d1cc788e2db3ca8e8033af4adce315e5a50f6817573b2f5b18300a7f0",
+            "count": 1292,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts100-100",
+          "png": "catalog-flyoutsdialogs-light-ts100-100.png",
+          "png_sha256": "a128e93630e48c1b48944ba6b3552b9da409c4f442f9183345f9826dae52c119",
+          "sidecar": "catalog-flyoutsdialogs-light-ts100-100.json",
+          "sidecar_sha256": "e6a3ef28f8449fdfca87277160b2059c89bc315ac175a4247100c92fd661d740",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts100-100.png",
+            "png_sha256": "30949db7a0f975a3bb8aac9210aab8a139ae5d51ee90fc499db0abac52897096",
+            "count": 1275,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-light-ts100-pointerover-100.png",
+          "png_sha256": "fbc3f55e8860ba166d9f9c9c679e91e59e793d3c379cd15a4102105a37629451",
+          "sidecar": "catalog-flyoutsdialogs-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "5cee5a273bd8bc56d0fd6ea9d14ad3963414af1bb3b76137040bb3cdab3473b5",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts100-pointerover-100.png",
+            "png_sha256": "f36ced33d9c95f3d2c2dbbb56f792a457c012a601e04eeb472624b18125bcb15",
+            "count": 1286,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts150-100",
+          "png": "catalog-flyoutsdialogs-light-ts150-100.png",
+          "png_sha256": "e5fc625d3123e97d86bf7b8ae5b884ec1cd4c29ce834eb2c56b7868f6f6cf6a2",
+          "sidecar": "catalog-flyoutsdialogs-light-ts150-100.json",
+          "sidecar_sha256": "060a1b72327a20ce68a57b394f8b5a3388a79914951111b5abe7e6bb9783340c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts150-100.png",
+            "png_sha256": "3b3196aab501f4b637d111726e0895feb9ab6b297d6712adf8d89f8b5f32ef95",
+            "count": 1761,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-lists-dark-ts100-100",
+          "png": "catalog-lists-dark-ts100-100.png",
+          "png_sha256": "5053912c12e51f3319c3511fa5d2c5eefd1f54500e9896b34d68ec3d026b5af9",
+          "sidecar": "catalog-lists-dark-ts100-100.json",
+          "sidecar_sha256": "ac97f46cf818eb4ed314a2fe31f05370066be598b5b31ac727aefd550bb31e99",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-dark-ts100-100.png",
+            "png_sha256": "278852cabaec30c151a7de3ee48d957a4c4bb94b01fa4b69b2f5958a482b2433",
+            "count": 4185,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-lists-dark-ts200-100",
+          "png": "catalog-lists-dark-ts200-100.png",
+          "png_sha256": "c017fdfdf587dd766e668fcb4f051c820b931afa52154d17f55e14b2fc3ca61f",
+          "sidecar": "catalog-lists-dark-ts200-100.json",
+          "sidecar_sha256": "d8356ca3a09b8f2e24fa98114abf4af37a17ab7e1cbc461364ebadab70dceb14",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-dark-ts200-100.png",
+            "png_sha256": "c449d767eeb167fa75ec72cd0128ae326d64c4ad767bad6e7d868adb4e60d7e6",
+            "count": 6201,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-lists-highcontrast-ts100-100",
+          "png": "catalog-lists-highcontrast-ts100-100.png",
+          "png_sha256": "5a331d9714e44be2d4069c5687148ca8ed7e47cc015c4cd8bbc5fc5113603cb1",
+          "sidecar": "catalog-lists-highcontrast-ts100-100.json",
+          "sidecar_sha256": "1abdc1629346b5139775f45b9061d5cbd9d7f2043a97426cbaf19921db65d6f4",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-highcontrast-ts100-100.png",
+            "png_sha256": "de0a04928ee1c85b0fd63f025847d8590d577ccf232328d8e7d24486794c27cc",
+            "count": 4277,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-lists-light-ts100-100",
+          "png": "catalog-lists-light-ts100-100.png",
+          "png_sha256": "eb752114648108f75980cac939b103458e1b689f5148450e995e02bb96065265",
+          "sidecar": "catalog-lists-light-ts100-100.json",
+          "sidecar_sha256": "f9b8967352008098a39b64e3c36a1f49360ae21dd22e2fa4b09f40ffc6baf78b",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-light-ts100-100.png",
+            "png_sha256": "606328dab3caab357576c90897ff6e876cd3b7a731da890bdef6c3de4a226b33",
+            "count": 4285,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-lists-light-ts150-100",
+          "png": "catalog-lists-light-ts150-100.png",
+          "png_sha256": "8ecc4e0a7080df9dab5f2cdb2fe6bbdfb6b80055abc10c723cf8ba6e6840a0d4",
+          "sidecar": "catalog-lists-light-ts150-100.json",
+          "sidecar_sha256": "257fc091753c7c3c94d36852b512918c7ecc2ac6cd7d72d886af24423c4ba51f",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-light-ts150-100.png",
+            "png_sha256": "5663bd23fc0823afa513acbd74fd29fcd286342ac343fe5064980598cd18bfc7",
+            "count": 5633,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-navigationview-dark-ts100-100",
+          "png": "catalog-navigationview-dark-ts100-100.png",
+          "png_sha256": "316e8c7b5c58d6f326da44226c2607851747f9f6c595f79141f84048cf4c0d82",
+          "sidecar": "catalog-navigationview-dark-ts100-100.json",
+          "sidecar_sha256": "fbdbcd83237e17c7bfad9288c39e2d548dc2639c8ced65ddc89f0b3619b49699",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-dark-ts100-100.png",
+            "png_sha256": "fad5bfe5ed844c3179b5929057dd0535ea00a64b4b89d267e6cd6efd78b4de15",
+            "count": 2012,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-navigationview-highcontrast-ts100-100",
+          "png": "catalog-navigationview-highcontrast-ts100-100.png",
+          "png_sha256": "61f79a85af10bfa2bad434c5265a8cc097002f9dde2ffb633fcad04616ef6f5c",
+          "sidecar": "catalog-navigationview-highcontrast-ts100-100.json",
+          "sidecar_sha256": "afd9940be386c925d3422cf6879505dd6355cc103dda4671983ffded10df4a7d",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-highcontrast-ts100-100.png",
+            "png_sha256": "1c6836b15e4dd53952ae6133f0d224fc1a863940e705e51a5a48882297b1cb61",
+            "count": 2196,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-navigationview-light-ts100-100",
+          "png": "catalog-navigationview-light-ts100-100.png",
+          "png_sha256": "02eef1662278344219d0cdb0c1584d6c1fc0d9b316fa7d7576dc3ba406ad5d32",
+          "sidecar": "catalog-navigationview-light-ts100-100.json",
+          "sidecar_sha256": "e96d21af5688977abb05bce18fb4f6322bd2423eca71dce6e1364d8683d39fbb",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-light-ts100-100.png",
+            "png_sha256": "54c26e6bfebca6b4eaa43dab390b16e8937ea5bd094d355126a58ea12e3fe379",
+            "count": 2134,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-navigationview-light-ts150-100",
+          "png": "catalog-navigationview-light-ts150-100.png",
+          "png_sha256": "d22f5c15b067b5a7e4b99404539ad0b4b3115175e4cbddd06d7ffb5132bd4dde",
+          "sidecar": "catalog-navigationview-light-ts150-100.json",
+          "sidecar_sha256": "3789e116db5ab1f193e94337af1873e3eb38f08380686398766acadb0d32291a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-light-ts150-100.png",
+            "png_sha256": "522d55ae51a28d92e5618ac8175b341ba13dff667e84794a887082561abac356",
+            "count": 2777,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-dark-ts100-100",
+          "png": "catalog-rangeprogress-dark-ts100-100.png",
+          "png_sha256": "3e0b42e9b482dc17f452da22358cfba66083129419c9b4387143c6771546d3e1",
+          "sidecar": "catalog-rangeprogress-dark-ts100-100.json",
+          "sidecar_sha256": "44020aff7afdeda542bea57e6f3bb32bb113db887b41a602c19c8104869cd904",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-dark-ts100-100.png",
+            "png_sha256": "cd8dafa9da78836b51c20e524e33ebbfdef65422ca77e30df645d0e48b860bcd",
+            "count": 1184,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-dark-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-dark-ts100-pointerover-100.png",
+          "png_sha256": "665153f1cccb7c08547f5f43e2c1ff08454c90744d62803ff4aa05aaedce7869",
+          "sidecar": "catalog-rangeprogress-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "527362f92fc4d50962ec35659111474174da91d322daf5068bd0dfa0cab4165b",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-dark-ts100-pointerover-100.png",
+            "png_sha256": "cd8dafa9da78836b51c20e524e33ebbfdef65422ca77e30df645d0e48b860bcd",
+            "count": 1184,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-highcontrast-ts100-100",
+          "png": "catalog-rangeprogress-highcontrast-ts100-100.png",
+          "png_sha256": "9a5c14380be2b5b83d85868c68c02b19844c2880835f6ef65ff2072077541535",
+          "sidecar": "catalog-rangeprogress-highcontrast-ts100-100.json",
+          "sidecar_sha256": "bc782924bc1f5bc3edb741214531e5c2a84e6fd298474a5ed6509ed11c7921ef",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                368,
+                104,
+                400
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                368,
+                56,
+                400
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-highcontrast-ts100-100.png",
+            "png_sha256": "237a744a57ed323c2b6c69e6713e57a62c7bc0bc970190f09956192b38e305da",
+            "count": 1256,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-highcontrast-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "1b9760aa172f113aad57e068edbe9b3c679572f4642db62b25c0e9e3dad0a1dd",
+          "sidecar": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "5e4e1d4785dcfb38b378e898fe23e178638ed4c22efbbeda88211b4aa615f1f9",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                368,
+                104,
+                400
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                368,
+                56,
+                400
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "237a744a57ed323c2b6c69e6713e57a62c7bc0bc970190f09956192b38e305da",
+            "count": 1256,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts100-100",
+          "png": "catalog-rangeprogress-light-ts100-100.png",
+          "png_sha256": "d39067bb71a4f548b01b336cd800fdfaa188b31e99adabea08d97dba889635ee",
+          "sidecar": "catalog-rangeprogress-light-ts100-100.json",
+          "sidecar_sha256": "22b2a45149f6563ea4cbfd9849b5861994cbe2cca0d6c55056a969138439f7a9",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts100-100.png",
+            "png_sha256": "be7da8106c77923763cab39507bc3578d2d3e0245f4587185faf0c7e7878db62",
+            "count": 1150,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-light-ts100-pointerover-100.png",
+          "png_sha256": "110dafddf448e29260184eb36880dbbbed1ffe1503c140bb1de593107ff01bc2",
+          "sidecar": "catalog-rangeprogress-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "d5e60985ceafaa5f5947c406ca9716bbc6d986c66119fb4bedc3a80ffdd83236",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts100-pointerover-100.png",
+            "png_sha256": "be7da8106c77923763cab39507bc3578d2d3e0245f4587185faf0c7e7878db62",
+            "count": 1150,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts150-100",
+          "png": "catalog-rangeprogress-light-ts150-100.png",
+          "png_sha256": "443c76b1ebada907bff5aac574701f475ffa49d01f15d7d956c342377844749c",
+          "sidecar": "catalog-rangeprogress-light-ts150-100.json",
+          "sidecar_sha256": "3cc62210c25bfc47537b508851ab446a236a873a0ff1b25e3d00e3108b4db0bc",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                395,
+                104,
+                427
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                395,
+                56,
+                427
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts150-100.png",
+            "png_sha256": "5d3f860a36ad2ff08b4ad0f25cdf97220d08ce60c8bf23c44ee1cf1d761aeaf5",
+            "count": 1559,
+            "compared": 735232,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-settings-dark-ts100-100",
+          "png": "catalog-settings-dark-ts100-100.png",
+          "png_sha256": "5301ea959606a6cd0844a79aca9ef94d2b6a3f9c016e9e53a29e3a7c6a032684",
+          "sidecar": "catalog-settings-dark-ts100-100.json",
+          "sidecar_sha256": "fc7f000ab1d97e5344b06676cdb2ef4b2d300c6b9921ee2fcf6bd7f53bfd9c34",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-dark-ts100-100.png",
+            "png_sha256": "bcfe10cd2672f1abcf87cd7a6138722a8e36153a489abe176dcaaf627ffa73f2",
+            "count": 1442,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-settings-highcontrast-ts100-100",
+          "png": "catalog-settings-highcontrast-ts100-100.png",
+          "png_sha256": "e71aa3ac0df99f90086cebaf55c9f6a0bb5bab65709d2a7184a35c7d578149bf",
+          "sidecar": "catalog-settings-highcontrast-ts100-100.json",
+          "sidecar_sha256": "ed8fe8d34ee7a9ba51c1332965f3c72a2084fb72df1316069e697e5ab25d3780",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-highcontrast-ts100-100.png",
+            "png_sha256": "040c86f44e57373b17c14c424a6b23e6a8cd2e2395d69778dff981c6c4d32d05",
+            "count": 1406,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-settings-light-ts100-100",
+          "png": "catalog-settings-light-ts100-100.png",
+          "png_sha256": "5b83391a98e37ba0288edaff09ada3c41daf65860d11e99d41791a273b209fac",
+          "sidecar": "catalog-settings-light-ts100-100.json",
+          "sidecar_sha256": "24295fa2b54f2380e40c33491fe16991d3a99bfdf49988d2482b6ba48dfaf7ff",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-light-ts100-100.png",
+            "png_sha256": "d842fa27c1e46fdac7c343c753f20c1c394c0ce56098517fb82c0ac76aed0ad5",
+            "count": 1350,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-settings-light-ts150-100",
+          "png": "catalog-settings-light-ts150-100.png",
+          "png_sha256": "b22ce6b4407d904bc44b0e8f403666eb29dd0b44794b9e54894486f58f79c897",
+          "sidecar": "catalog-settings-light-ts150-100.json",
+          "sidecar_sha256": "5a7e08dc29b9715c888c64e8f87e09e10d7b385744d8e05fe5becd9171464a56",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-light-ts150-100.png",
+            "png_sha256": "403cf7f97c8f9596632a996d3013da2318434c73089c0d43be5ba0d999fb83b8",
+            "count": 1880,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-tabview-dark-ts100-100",
+          "png": "catalog-tabview-dark-ts100-100.png",
+          "png_sha256": "f150f7ac9410cd23076e6c5740c479461c0dc2c3d90bc686c2889ada9b79ebbc",
+          "sidecar": "catalog-tabview-dark-ts100-100.json",
+          "sidecar_sha256": "24eccfd31f6520fe835be5268133df22603b75585048fa6bbd6a65cf971e9599",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-dark-ts100-100.png",
+            "png_sha256": "604212effe2b2b10af8651b7c3cd6a202ecff27da0a9618722683623fc47ed4b",
+            "count": 1241,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-tabview-highcontrast-ts100-100",
+          "png": "catalog-tabview-highcontrast-ts100-100.png",
+          "png_sha256": "88d577709fa9e29ffd1f4ab427348a19f23f9c5e4b656509de5e53a774f7b720",
+          "sidecar": "catalog-tabview-highcontrast-ts100-100.json",
+          "sidecar_sha256": "8f5a134c7a5c78aa65b02c2dfa661fe805a6c77e4d8fe3add94687bf7c528a4a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-highcontrast-ts100-100.png",
+            "png_sha256": "c92bdc8b7047437139fcdf0a9bd599c495d768d12b08be58fc7613504fc08b86",
+            "count": 1314,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-tabview-light-ts100-100",
+          "png": "catalog-tabview-light-ts100-100.png",
+          "png_sha256": "52e7bb890071a89b2eadfb1cc0192f83da451d96e475e6670fd98ae362db06f5",
+          "sidecar": "catalog-tabview-light-ts100-100.json",
+          "sidecar_sha256": "d42d46bfba8a253138ea3098d84927b0b2b8d1945cdf32ead38bc1629ca6ce12",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-light-ts100-100.png",
+            "png_sha256": "32389bdbb567847674eec4b451cc874fd2203ee873f2b5b6b3ebf8e4dc8d2b89",
+            "count": 1246,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-tabview-light-ts150-100",
+          "png": "catalog-tabview-light-ts150-100.png",
+          "png_sha256": "c440811eb983c0b5023cc6df9ee88537cfa3f9ab737a887bd6bc72ea4d8501f3",
+          "sidecar": "catalog-tabview-light-ts150-100.json",
+          "sidecar_sha256": "86d10badc51b18ccdca7df325d6b83a9b2dc0ab28c2bfb2ec8b8bee8682d6189",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-light-ts150-100.png",
+            "png_sha256": "3c573b9d8e61a2f52d91a5aa230b3fd35388dfa04f8e789aac76d085aa9844fe",
+            "count": 1588,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts100-100",
+          "png": "catalog-textinput-dark-ts100-100.png",
+          "png_sha256": "afea1478edc20b89af063404447fe933d447e1acc30db95ad314b5fe62cdff20",
+          "sidecar": "catalog-textinput-dark-ts100-100.json",
+          "sidecar_sha256": "543b27d4a9f26127b2d70b616be2e3bc18270579ae00940696a195976e34f540",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts100-100.png",
+            "png_sha256": "56bf6ae7e7d375ab523ac8cdb452d09e69db120645145accdc07650482b2d45d",
+            "count": 6554,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts100-focused-100",
+          "png": "catalog-textinput-dark-ts100-focused-100.png",
+          "png_sha256": "a31d8583f0739163d755539367073baa477763a44e893198337a27778d7cba5f",
+          "sidecar": "catalog-textinput-dark-ts100-focused-100.json",
+          "sidecar_sha256": "4c3aa96c4bd4551aa0495d3b9dc70fa2647942db66f0f0ce4e00f7b1b90b1c98",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts100-focused-100.png",
+            "png_sha256": "5f5ae68805d028e1162647189ef7483bf4167d7bf3ca7d5eebe0587f64a1858d",
+            "count": 6608,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts200-100",
+          "png": "catalog-textinput-dark-ts200-100.png",
+          "png_sha256": "ef3ccf8ffcddea7a164387bd223c941e0575ad983065aee510a93a27d84a4118",
+          "sidecar": "catalog-textinput-dark-ts200-100.json",
+          "sidecar_sha256": "b0f69a0f6513c617f62c7f66e98aba0ba2efb475e5f9b8450cc280beae447dd1",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts200-100.png",
+            "png_sha256": "48c820b61cd495bd0f38136ff975ba51825c993f79115acb21e3fc817bab13c3",
+            "count": 7909,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-highcontrast-ts100-100",
+          "png": "catalog-textinput-highcontrast-ts100-100.png",
+          "png_sha256": "7adecfdbff161c885d606e0b84d62b4faef8b4500c078c95836d7a359da221de",
+          "sidecar": "catalog-textinput-highcontrast-ts100-100.json",
+          "sidecar_sha256": "bd6a926017b325b1db9351672727d0d9f567002f31567b4d87f14f5d37f7115c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-highcontrast-ts100-100.png",
+            "png_sha256": "f385adc7b21b8f5e74dea6b3612a2d542a0ffb08335f03648f7b7eccd8e1a41a",
+            "count": 6926,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-highcontrast-ts100-focused-100",
+          "png": "catalog-textinput-highcontrast-ts100-focused-100.png",
+          "png_sha256": "0a310f52aa0f75531cd547bad9a1b04d727979f525d6e2355dd022be339575fa",
+          "sidecar": "catalog-textinput-highcontrast-ts100-focused-100.json",
+          "sidecar_sha256": "66b78e5ab370645a0bf84ad6dfb0cd7deff7e02e92c97dd2dabfafb369b59b61",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-highcontrast-ts100-focused-100.png",
+            "png_sha256": "0b0186260c66267602c680d383b5a384aa9b7ad33544ed5034eb7c24aacc4b97",
+            "count": 6974,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts100-100",
+          "png": "catalog-textinput-light-ts100-100.png",
+          "png_sha256": "eca0ed35c8e50467cc49505dc6ce62d20a79f5508ccbea9f57628b0b6ee3b0e4",
+          "sidecar": "catalog-textinput-light-ts100-100.json",
+          "sidecar_sha256": "46a6ee1da024720837092103bb994dbf419b380451cd79dd759bc492e49f7130",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts100-100.png",
+            "png_sha256": "9358b623387fe2b852ee6c0c041e95c7209ee7b7da00fa5787fc8d0276f13c1d",
+            "count": 6853,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts100-focused-100",
+          "png": "catalog-textinput-light-ts100-focused-100.png",
+          "png_sha256": "b37522f7a8ce08abd221d9419ccd50314b15a110a5f64aebfd08dc18ae37c5c5",
+          "sidecar": "catalog-textinput-light-ts100-focused-100.json",
+          "sidecar_sha256": "ee1cc0c64f7141d8af753a8ba8f0e205c476343337adad40755b7e26ae886110",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts100-focused-100.png",
+            "png_sha256": "4cec8f47b1b9cbc1ce9a6a3dc4f5144bd70286ad2ddccbceadc7f7e36c94475b",
+            "count": 6903,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts150-100",
+          "png": "catalog-textinput-light-ts150-100.png",
+          "png_sha256": "f10623c9bc5324d7f90f4e02af7a3975bb2af26ff3126c781ca051b26668a505",
+          "sidecar": "catalog-textinput-light-ts150-100.json",
+          "sidecar_sha256": "87fc1273a1fba0c88b2221f6a49e299502e43b470ccbe55fc3f692d14af5d62a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts150-100.png",
+            "png_sha256": "b2e9075897baa6e7fc7ed726b24b988a35f110396f4df490d10957773596b72c",
+            "count": 7940,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-dark-ts100-100",
+          "png": "catalog-toggles-dark-ts100-100.png",
+          "png_sha256": "10164a963807e8459feb604a325bf9601c02f7deccb3a6d6ad3f37f311d230a8",
+          "sidecar": "catalog-toggles-dark-ts100-100.json",
+          "sidecar_sha256": "de89599d59d4a79e62a91963024e90f86adc877a9802ab8fa9d96913656c92a9",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-dark-ts100-100.png",
+            "png_sha256": "c5215c25b602fbe80caaf7e652cd630f1a8225d8a480cdbcc41b9fc8733b10a8",
+            "count": 3425,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-dark-ts100-checked-100",
+          "png": "catalog-toggles-dark-ts100-checked-100.png",
+          "png_sha256": "028981451adde3aaf80e30ed5b4a98547b7d752ea3726fa0c8785d08374ccd85",
+          "sidecar": "catalog-toggles-dark-ts100-checked-100.json",
+          "sidecar_sha256": "413de710c103ce9e35eba9da3440eb6bffdb00533a391ddb0c2d91bf3b5cd929",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-dark-ts100-checked-100.png",
+            "png_sha256": "102e213ac2116037f48993e6a1fb5b37e15e1d557d4f3d8deb1f650945f76b09",
+            "count": 3427,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-highcontrast-ts100-100",
+          "png": "catalog-toggles-highcontrast-ts100-100.png",
+          "png_sha256": "04b118f1e02c78eb6b6d6c260c0080e1214bc7a2a37c46e4dfd5528e631da818",
+          "sidecar": "catalog-toggles-highcontrast-ts100-100.json",
+          "sidecar_sha256": "d9b301e02759a98aa2988111b2e497c87e717f31ce608e7a2fa1196f26a73803",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-highcontrast-ts100-100.png",
+            "png_sha256": "cc427d3873932d0ed57a41d3e54fa7b985f35df65eadf5d59b3aee31d859c422",
+            "count": 3925,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-highcontrast-ts100-checked-100",
+          "png": "catalog-toggles-highcontrast-ts100-checked-100.png",
+          "png_sha256": "46e9d19315d33e9721898432a26f052bba4310c7ec2800181de975485643fdde",
+          "sidecar": "catalog-toggles-highcontrast-ts100-checked-100.json",
+          "sidecar_sha256": "5fe4a66f61ead7f6f1049ad55244bc51c23abf74f536fb2e9088bdc179ce8fcf",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-highcontrast-ts100-checked-100.png",
+            "png_sha256": "3deee1bcc107263478782fcb9cb020c7aee9b130cebe7e5d9c778fb6213693be",
+            "count": 3943,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts100-100",
+          "png": "catalog-toggles-light-ts100-100.png",
+          "png_sha256": "3fc4b3384956ee1fec00a678d99d1d29f92892404213039c83343dbbb77cbb86",
+          "sidecar": "catalog-toggles-light-ts100-100.json",
+          "sidecar_sha256": "59ca19883cc8e5902511ade405fbfee19a8f02b7e142b2fc28f6fc65d1f1af8e",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts100-100.png",
+            "png_sha256": "b61b276a9299f3aa63cc8a6e2278958b66fa08eccbb80f5d10c09c024c74d9ce",
+            "count": 3489,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts100-checked-100",
+          "png": "catalog-toggles-light-ts100-checked-100.png",
+          "png_sha256": "14eeff376f71b8d2f06bcf684ce6e9f42392e9e3ad1879849a3967b85f936abd",
+          "sidecar": "catalog-toggles-light-ts100-checked-100.json",
+          "sidecar_sha256": "73496ac10d69b110ff9a02e1ee3384dc0e2878067b58a58e89607a98120f1b67",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts100-checked-100.png",
+            "png_sha256": "be3b86c96eb0850bf4ff6dc13ec857dc0a824e9a71fcb99d1d8a2e492bcc41ef",
+            "count": 3494,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts150-100",
+          "png": "catalog-toggles-light-ts150-100.png",
+          "png_sha256": "5293a55c8e5240c162d70631c196fad5ec7ae9a24775f3f4cf2f83a7c8c84be0",
+          "sidecar": "catalog-toggles-light-ts150-100.json",
+          "sidecar_sha256": "19dd4358740ea982583e0e26096fdbfe5fecbba9cba1f31c4f7d13736e7c6c4a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts150-100.png",
+            "png_sha256": "6eed2e661d918069c9d0aeaacd86f4bc86977afd6c1563e39903f480e83df0d6",
+            "count": 4722,
+            "compared": 737280,
+            "channel_threshold": 4
+          }
+        }
+      ]
+    },
+    "webgl": {
+      "deterministic": true,
+      "repeats": 3,
+      "policy": "image-diff-policy-gl.toml",
+      "entries": [
+        {
+          "stem": "catalog-buttons-dark-ts100-100",
+          "png": "catalog-buttons-dark-ts100-100.png",
+          "png_sha256": "a31ff7b13824c69d8e3793b3897cb70436b0ededa61781493439b717a42065da",
+          "sidecar": "catalog-buttons-dark-ts100-100.json",
+          "sidecar_sha256": "6a9a31e310ef9cceaf9f122d022796ff7946cda299efaa17e105488e7064b2ee",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts100-100.png",
+            "png_sha256": "dc1aa0b459f8af826a541d144dc6f32b2b99594912a14c15286859664c31d563",
+            "count": 3230,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-dark-ts100-pointerover-100",
+          "png": "catalog-buttons-dark-ts100-pointerover-100.png",
+          "png_sha256": "616fad187011ee8f4a1b4669c24ebdc42297fae673f7b43abc125af51be9fa16",
+          "sidecar": "catalog-buttons-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "83d9bd578435e390b320ef39d214aea4862362e62fde59dda01a52f555342526",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts100-pointerover-100.png",
+            "png_sha256": "937631374ad18d587e7abdfdf0454af21214fc36a1dc3854554f5b92b2da912a",
+            "count": 3225,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-dark-ts200-100",
+          "png": "catalog-buttons-dark-ts200-100.png",
+          "png_sha256": "a5fdb41e13cc3577c3d0736975fee13a4f0d377f436b9535a386dd4a0e0af1b1",
+          "sidecar": "catalog-buttons-dark-ts200-100.json",
+          "sidecar_sha256": "587a01386368153e9efe2079ff835fc99670dbe533de4910a76b8629f4cfd849",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-dark-ts200-100.png",
+            "png_sha256": "1d870bd53a2fc7b00bddd2d63fa69501c5767204af2ed39e5d3b9d369852f830",
+            "count": 4385,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-highcontrast-ts100-100",
+          "png": "catalog-buttons-highcontrast-ts100-100.png",
+          "png_sha256": "c3bf4ed54eabd0c47ec7bbe15fd45458c01c1e4d2ef7dfa2bb35463a27edbfd6",
+          "sidecar": "catalog-buttons-highcontrast-ts100-100.json",
+          "sidecar_sha256": "13cf9327d1959a4dbdf2acf3064827c04254bf7ba7f34a7864d9b8ac54c1e9bc",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-highcontrast-ts100-100.png",
+            "png_sha256": "4a4beb896efc96edd930992862e5269bb6203e8c49bd0cbcd2c061581aed4267",
+            "count": 4229,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-highcontrast-ts100-pointerover-100",
+          "png": "catalog-buttons-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "c96e31d7815d28ce4815506026243569cd2ae9d6dfc11c4705bb01f5c4495c28",
+          "sidecar": "catalog-buttons-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "60df2421a62bfc72ce091108c35cdaa0834c1bb88755bb71ef13705a701725a4",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "4a4beb896efc96edd930992862e5269bb6203e8c49bd0cbcd2c061581aed4267",
+            "count": 4229,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts100-100",
+          "png": "catalog-buttons-light-ts100-100.png",
+          "png_sha256": "003b32aed91449b8c6c34a419c34c823a47d19bd5567f5cc84cb793b937ebfc0",
+          "sidecar": "catalog-buttons-light-ts100-100.json",
+          "sidecar_sha256": "b74a6181963f12562031b25a915710a1b3451c7edccbc8a5b4298ca3c6957702",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts100-100.png",
+            "png_sha256": "9543f3b173d724ba44df545f96109cbe8f8d574e8066cd3576dc28cc88a43c4c",
+            "count": 3500,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts100-pointerover-100",
+          "png": "catalog-buttons-light-ts100-pointerover-100.png",
+          "png_sha256": "81295221734ff6591b5229fe79377788c6d171a3f78769c72672ee5afd145aff",
+          "sidecar": "catalog-buttons-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "a6850914d111440222268b330ebc995a26b4b6d7f4283267c0585915704b86dd",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts100-pointerover-100.png",
+            "png_sha256": "dc9a23ddb5c534d901cb66e4f5a1c047b19df67535991aa0f9db6b43c24b2d29",
+            "count": 3503,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-buttons-light-ts150-100",
+          "png": "catalog-buttons-light-ts150-100.png",
+          "png_sha256": "dab5127b6c6049f15a8b4c8ade63d240d2f4804d83d6056b7d03340852dac164",
+          "sidecar": "catalog-buttons-light-ts150-100.json",
+          "sidecar_sha256": "cb757c4dbb8f07ae2535afa1cbe6b1942f443a3938f7dc515f5cce5dfc197ee3",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-buttons-light-ts150-100.png",
+            "png_sha256": "d4929932c058788221386ce3b3b6b73599b28b60ade3d789388d2fadb503c850",
+            "count": 4748,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-dark-ts100-100",
+          "png": "catalog-commandslayout-dark-ts100-100.png",
+          "png_sha256": "8918afbe2bc1f81f28f0ae7d991da3804b7fe1761d0a07ad919032c91aa3fee2",
+          "sidecar": "catalog-commandslayout-dark-ts100-100.json",
+          "sidecar_sha256": "092a9724ed237070dc4a969a0fc297c5fb8ae2770de7c70629433573946c6e7f",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-dark-ts100-100.png",
+            "png_sha256": "aafc7dad91b3519bca9b3fb19282b9e1b9c96950761749bd08d31bcf9336019e",
+            "count": 4300,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-highcontrast-ts100-100",
+          "png": "catalog-commandslayout-highcontrast-ts100-100.png",
+          "png_sha256": "a2b92d74d38b5788f04d3bdd2f0e38f134720b8addd5ba31a9b013fea8363cc1",
+          "sidecar": "catalog-commandslayout-highcontrast-ts100-100.json",
+          "sidecar_sha256": "e4f3c0789fd2eacdc5d8da9d9fadfdb6a547df1a28671e0cacbedf6294317e8a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-highcontrast-ts100-100.png",
+            "png_sha256": "29d4e782462896a020fb7d323989b138581bcf3b32cec3eb1e94a5024ad52360",
+            "count": 4444,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-light-ts100-100",
+          "png": "catalog-commandslayout-light-ts100-100.png",
+          "png_sha256": "8125ccd22495918e06bbe2dc38d27bc962f527ff031b63c23544c7cc993e9724",
+          "sidecar": "catalog-commandslayout-light-ts100-100.json",
+          "sidecar_sha256": "b79c721db0d669e89ce75ef06e0f571fb6c098f86848b2f5622344ee950520cf",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-light-ts100-100.png",
+            "png_sha256": "528b6dfd524d06e57e9eaf8cb75698f77ac50e2c2c7a0ea6c1853db184e48c27",
+            "count": 4352,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-commandslayout-light-ts150-100",
+          "png": "catalog-commandslayout-light-ts150-100.png",
+          "png_sha256": "bc0b4979d1b6f43c097d226673f8a73bf908eb0492b21d85f8606853ce1d0f0d",
+          "sidecar": "catalog-commandslayout-light-ts150-100.json",
+          "sidecar_sha256": "30db80ed44b4f21b1ccb30f57e6d52e694c27b9ce96c976e2e880e3f5127d155",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-commandslayout-light-ts150-100.png",
+            "png_sha256": "178c8bdbf96300f68a866a18163ff2470db0fd2e2c20623d1ddc69987c44172e",
+            "count": 5487,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-dark-ts100-100",
+          "png": "catalog-dropdowns-dark-ts100-100.png",
+          "png_sha256": "b502717a039550807043b8f1fd2ff4bb1f3aab7060c1ec2794932b397947db41",
+          "sidecar": "catalog-dropdowns-dark-ts100-100.json",
+          "sidecar_sha256": "db6858a81c7c32634775f0f1a3543f696b916d0a25165ef91ab4d4dfab28665e",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-dark-ts100-100.png",
+            "png_sha256": "b9652addcbcc64bbd38545bd2eab5bb947104a26120460b21bad925fcf85d7f9",
+            "count": 1794,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-dark-ts100-pointerover-100",
+          "png": "catalog-dropdowns-dark-ts100-pointerover-100.png",
+          "png_sha256": "b5152b7c81a4f4de022d69e4321c8d87799953d1ae41a7364b9dc51e7ebbdfba",
+          "sidecar": "catalog-dropdowns-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "b04cef35882432ea5837ced1a5da90b5aacd531128940f7aecd49b0d9df25504",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-dark-ts100-pointerover-100.png",
+            "png_sha256": "0d30125529a9fce65d2f36bab749d951c0feef8c07172a9af26fec3c1e936f3d",
+            "count": 1788,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-highcontrast-ts100-100",
+          "png": "catalog-dropdowns-highcontrast-ts100-100.png",
+          "png_sha256": "38e5a18b770333f6b28095a7ca8288a168b404bc4512e9155a48c8c1718f07b3",
+          "sidecar": "catalog-dropdowns-highcontrast-ts100-100.json",
+          "sidecar_sha256": "e8e53d92e9c0b41e3cf3601fb0b31a814dba51dc8d48919163754084bd35591c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-highcontrast-ts100-100.png",
+            "png_sha256": "8c643247fe6f0e9e9a7a1f3c287f3d82e603b10decde306af1bd6ae21f8d9629",
+            "count": 2167,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-highcontrast-ts100-pointerover-100",
+          "png": "catalog-dropdowns-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "c2bd0ac8ec699825fbcd70f94ba2352683a6fd3337882c46f1f95bbe057473c6",
+          "sidecar": "catalog-dropdowns-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "872356e1b067340e6b4935a55e31b54e5ccba4aaf4198b701763e6b4aaeb981c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "8c643247fe6f0e9e9a7a1f3c287f3d82e603b10decde306af1bd6ae21f8d9629",
+            "count": 2167,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts100-100",
+          "png": "catalog-dropdowns-light-ts100-100.png",
+          "png_sha256": "64c4a9a27d2298718d55b86b931d173fbf1c5bed879058b8a45ba07cbe0b7e4d",
+          "sidecar": "catalog-dropdowns-light-ts100-100.json",
+          "sidecar_sha256": "225e24d06c909ed88c97ea3e5296a9cba28d6cd995158c7106175b3aa7e5a975",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts100-100.png",
+            "png_sha256": "7903f969f9426de0bdee215e8795254499921bc647a6c092c1208bc903f24dc2",
+            "count": 1868,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts100-pointerover-100",
+          "png": "catalog-dropdowns-light-ts100-pointerover-100.png",
+          "png_sha256": "deac25dd07842f3ba948f0c47af6956a50b7b97e09fa873260ce35a4718e5924",
+          "sidecar": "catalog-dropdowns-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "87d29f4007545a7eacddee9f1d124d7c9d1c1af737a6d668d46e360cdd07d665",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts100-pointerover-100.png",
+            "png_sha256": "a60add8a1246f21da8e671c7314a89eee5b84ff8592c0f7c51bc0ef436425aa5",
+            "count": 1864,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-dropdowns-light-ts150-100",
+          "png": "catalog-dropdowns-light-ts150-100.png",
+          "png_sha256": "0cfddbbc49c9f2ecabd8c13e6164c4163b21146a2aae2d03942b4730c7595b42",
+          "sidecar": "catalog-dropdowns-light-ts150-100.json",
+          "sidecar_sha256": "f150720ccb92f9aef79c568fb5deef7f38a4b97a3f14ea32db1fb8e5c1642862",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-dropdowns-light-ts150-100.png",
+            "png_sha256": "07ba056f1d07f9d2a3eacb39274d72d05ba070c18f6729bedcca5325923de3a5",
+            "count": 2356,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-dark-ts100-100",
+          "png": "catalog-flyoutsdialogs-dark-ts100-100.png",
+          "png_sha256": "306e61e2d75149d4d4033b79081f0c3bedb49d6a74ede2c54d82f27ec926dd65",
+          "sidecar": "catalog-flyoutsdialogs-dark-ts100-100.json",
+          "sidecar_sha256": "8ddb3463e2fa866928815550b7b4371d0b56dc258b9aaa31e443a314a5236fa8",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-dark-ts100-100.png",
+            "png_sha256": "c8b0d06dd2368fb741c6063daca7a17389c2487707b7cec468e4f490cde0f481",
+            "count": 1099,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-dark-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.png",
+          "png_sha256": "c80a58bf6022e3780dd4a0b5f389e87f5b0d581d579cc6754e3604f30080f6c0",
+          "sidecar": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "24ae74dff34c1e8beae794e8fce7505ae2321e8b6a5cf5aa2bc012b5eccf7276",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-dark-ts100-pointerover-100.png",
+            "png_sha256": "1ad723a4e9604a60d69bf559e75750bf7dcaa7709d2df73b80505d755880fed9",
+            "count": 1097,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-highcontrast-ts100-100",
+          "png": "catalog-flyoutsdialogs-highcontrast-ts100-100.png",
+          "png_sha256": "097252df097690ffc0358e8e8efde71e70d2ea1258408825923102d974cf1b0b",
+          "sidecar": "catalog-flyoutsdialogs-highcontrast-ts100-100.json",
+          "sidecar_sha256": "3244fce0a5d6158751b9f58bb7af7fc50c0aaa25f8d1601eec81a3d95b1b9390",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-highcontrast-ts100-100.png",
+            "png_sha256": "0912d8e6d63bc9f09cd5eb58e36b834f566cd158a9a7eb03827421fe8ffdde8a",
+            "count": 1172,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "ced71d693e4ef719cd566bb9850679dbcaac9b60a9dea60d78e5dc132d75abca",
+          "sidecar": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "ae1dcf95f3b807209050ef1f5317a2c176ec4c24738e85bb329e0134223f76fd",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "0912d8e6d63bc9f09cd5eb58e36b834f566cd158a9a7eb03827421fe8ffdde8a",
+            "count": 1172,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts100-100",
+          "png": "catalog-flyoutsdialogs-light-ts100-100.png",
+          "png_sha256": "6054ff8ceb45fbc66348c877c016c1b55169b879afa2b21a43b77369ae56f72d",
+          "sidecar": "catalog-flyoutsdialogs-light-ts100-100.json",
+          "sidecar_sha256": "e81beb72fa6a1e39c24bf5d91a408a22fa5a1369c5c29236cabb367da2111f8c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts100-100.png",
+            "png_sha256": "3c2aad1e9fc2699b22b2c4eca392812393c1de6613ff3f87f7af16dca4b91b2c",
+            "count": 1101,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts100-pointerover-100",
+          "png": "catalog-flyoutsdialogs-light-ts100-pointerover-100.png",
+          "png_sha256": "56f49ec1f51da297b01043c7e2e10cd652a7ceaec7449a95a9790e453cf7bb5c",
+          "sidecar": "catalog-flyoutsdialogs-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "1d3ec47639dc3c78e6511bdf9a2f73165bdedd10ef8c7650fc0443e00cfb818d",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts100-pointerover-100.png",
+            "png_sha256": "da566f9a11eb91c2f92d21f908b147709b2c78ea458d4b88d8cf537062a5c8a7",
+            "count": 1102,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-flyoutsdialogs-light-ts150-100",
+          "png": "catalog-flyoutsdialogs-light-ts150-100.png",
+          "png_sha256": "4d76b6440b792e784cb35511ee75e9625aef7041ff305849d4fc3961cce625fa",
+          "sidecar": "catalog-flyoutsdialogs-light-ts150-100.json",
+          "sidecar_sha256": "7c0cebeff9b7a5f071c31b3873f3511a61a41389e496cde7ca41c8580c2eb1a7",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-flyoutsdialogs-light-ts150-100.png",
+            "png_sha256": "775e79207e54a4d1aa03e164b4f01ff150a657f39cb6e24fa9421d87748312a3",
+            "count": 1540,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-lists-dark-ts100-100",
+          "png": "catalog-lists-dark-ts100-100.png",
+          "png_sha256": "beee19f27ee1119bd12ed841a2118030a88be3563d5c2cce01581f3b0cde105c",
+          "sidecar": "catalog-lists-dark-ts100-100.json",
+          "sidecar_sha256": "9876d02abb054150fbb5f39c777aee491fa4e966ac9a4de85d1624f0fc348110",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-dark-ts100-100.png",
+            "png_sha256": "26a500ed4759ecdb0f2eee4f1c92c40cb8152e716bb2dc749a37d79c5bcc9118",
+            "count": 3558,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-lists-dark-ts200-100",
+          "png": "catalog-lists-dark-ts200-100.png",
+          "png_sha256": "cf973168c35cb4373654ef7f6b366a89d68d39553fbd4890fd2ab7d4428072a5",
+          "sidecar": "catalog-lists-dark-ts200-100.json",
+          "sidecar_sha256": "d0c4a607d6bdaa36a05e8a325560a6459166b7af32f8f8cc8b81e33bedbf47e2",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-dark-ts200-100.png",
+            "png_sha256": "13ec85f6cb21a33e1fd11c7875d9d3c63d1a7928686aaa9bbabcc8cb044285b8",
+            "count": 5221,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-lists-highcontrast-ts100-100",
+          "png": "catalog-lists-highcontrast-ts100-100.png",
+          "png_sha256": "47bb2f1fcdf9232a5ae4ee83fdfa0683e631e4a21ea485f79d8aaba07bbde7fa",
+          "sidecar": "catalog-lists-highcontrast-ts100-100.json",
+          "sidecar_sha256": "322f4600c3696340332f0564d840befc59086d67d2da4704c0d6f865e991a2ba",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-highcontrast-ts100-100.png",
+            "png_sha256": "ab1881a3c0e64c7d0e93a3445535e13d53677b0ff37b54fd39d1a2ddf10d77d2",
+            "count": 3974,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-lists-light-ts100-100",
+          "png": "catalog-lists-light-ts100-100.png",
+          "png_sha256": "eb862ab8d82d8d9667e6d27f63ff8114ce9e33e0ac2cf5121e9fa356fec9cf89",
+          "sidecar": "catalog-lists-light-ts100-100.json",
+          "sidecar_sha256": "aa8d42fb7b60a6c428a16e16aa1b9d524da347770f75fa95f4c67daa41ddf97a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-light-ts100-100.png",
+            "png_sha256": "3c5b663196144ef0baddfefcd50390c12ee510371433bb7a032930d18f22aa2c",
+            "count": 3433,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-lists-light-ts150-100",
+          "png": "catalog-lists-light-ts150-100.png",
+          "png_sha256": "faef0dcb14a3d9908a7cc8ae91f446b508c1379a08cf011271341ecfd0a91111",
+          "sidecar": "catalog-lists-light-ts150-100.json",
+          "sidecar_sha256": "c374ecdc874159f623a0cf4b6082a4e8c21e6963a30e2516b16d995158fe3cc3",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-lists-light-ts150-100.png",
+            "png_sha256": "e58b4480b1bd5890999f5e277623baa89044e189901fdc2577ee1b78be9e697b",
+            "count": 4824,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-navigationview-dark-ts100-100",
+          "png": "catalog-navigationview-dark-ts100-100.png",
+          "png_sha256": "a40af1f6e261b8ff37b738dbec67df6834b3a992cf8a9c6995b5dcf4709cf2a0",
+          "sidecar": "catalog-navigationview-dark-ts100-100.json",
+          "sidecar_sha256": "761a17f4ab71ebd765fd4d5dc9b8dea0e5e743cde939f0a0b87ecb36f98bd7ef",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-dark-ts100-100.png",
+            "png_sha256": "bb22101dff24a02d100fca57a37aca2a9b2af0e170aad6d02ec5313a7135decf",
+            "count": 1591,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-navigationview-highcontrast-ts100-100",
+          "png": "catalog-navigationview-highcontrast-ts100-100.png",
+          "png_sha256": "db7562eb3caac959d43f6b09648999b8fb1f0e675544ddb222b084a10a71d01e",
+          "sidecar": "catalog-navigationview-highcontrast-ts100-100.json",
+          "sidecar_sha256": "3eeecfedb811e811daeeb5e1bbdb37e150bf41960202d72202e1d621038f6903",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-highcontrast-ts100-100.png",
+            "png_sha256": "d2762173e9a828c8f8245dca5be875b3df2522cc671d1fac109a895206aae065",
+            "count": 2022,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-navigationview-light-ts100-100",
+          "png": "catalog-navigationview-light-ts100-100.png",
+          "png_sha256": "c128bbfea0ea85b4096571273745d7bec8a1bf6213df9f06c9635eda2d1a8db8",
+          "sidecar": "catalog-navigationview-light-ts100-100.json",
+          "sidecar_sha256": "b26b126353c3201ce845930f735b8fdc9cb66051a573511c8cd37dd97853f62a",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-light-ts100-100.png",
+            "png_sha256": "4f578024a83aa011ccedd7e5e41d5af6475f08882ed12a4f25c4155c0597304c",
+            "count": 1856,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-navigationview-light-ts150-100",
+          "png": "catalog-navigationview-light-ts150-100.png",
+          "png_sha256": "249dbd2f932c9001a6bd13a56fbd3f004bfed8dad1af43aa81aef64e927d84d3",
+          "sidecar": "catalog-navigationview-light-ts150-100.json",
+          "sidecar_sha256": "9d85730288f7df4c6cf198b27f1694a8d60b6821abe56679f8b68f70c2d350b2",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-navigationview-light-ts150-100.png",
+            "png_sha256": "d2a41731e5439b27b657ee99458d339421496b978862955332ce838f6ec4ab79",
+            "count": 2395,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-dark-ts100-100",
+          "png": "catalog-rangeprogress-dark-ts100-100.png",
+          "png_sha256": "384f54d53d52d4527d0f2234d2a260aa4e5047c316eec01ba8dd40b5ddc62ef4",
+          "sidecar": "catalog-rangeprogress-dark-ts100-100.json",
+          "sidecar_sha256": "ba7c880e760ae278090c508281c60f38b1e03e43d8cf6f34d51c42d8ff1e96b5",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-dark-ts100-100.png",
+            "png_sha256": "38071adbe9f61ce0dfee4d5ef8fc25f5fbb071c0761cb5ea1d838794f1a1092f",
+            "count": 1266,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-dark-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-dark-ts100-pointerover-100.png",
+          "png_sha256": "a8de7733c4a1ba55107b96251cdcf65d951bcafc9f32bd32e8bd36b75469a1a7",
+          "sidecar": "catalog-rangeprogress-dark-ts100-pointerover-100.json",
+          "sidecar_sha256": "45e8fbc44ae66228b8cf5a49a3053c616e40d2f9cc7b6f58e4aaabfaef5e64a3",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-dark-ts100-pointerover-100.png",
+            "png_sha256": "cc58ac66257418ccf7d560783e4be3772bc5fed383a2e9087ab38c8d3d8f8079",
+            "count": 1264,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-highcontrast-ts100-100",
+          "png": "catalog-rangeprogress-highcontrast-ts100-100.png",
+          "png_sha256": "238de505e675838d9a185bf1ea1d33b92b8ad81e777c4444eec282ec1affa5ae",
+          "sidecar": "catalog-rangeprogress-highcontrast-ts100-100.json",
+          "sidecar_sha256": "2b790b857a21eb5b518841f3fd2b49746a0c6c679dc12fad19bc3a0c597328d0",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                368,
+                104,
+                400
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                368,
+                56,
+                400
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-highcontrast-ts100-100.png",
+            "png_sha256": "cc125896ae38017ec1e4d709af40ee4b36320960d39822f3df013707b66f4fc9",
+            "count": 1545,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-highcontrast-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.png",
+          "png_sha256": "4975faf96ca89ed15ecc55a9f75e180713aeec9df65a10be6e232146603247d9",
+          "sidecar": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.json",
+          "sidecar_sha256": "8b2b3b8fd34ebe77ccf8cec41f95b13a6d408edd828507b3df23ef3e57c0ed54",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                368,
+                104,
+                400
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                368,
+                56,
+                400
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-highcontrast-ts100-pointerover-100.png",
+            "png_sha256": "0ea6acc6a674a35d05d1067bb6f5cf9540691f399b671c546d09475af1e49893",
+            "count": 1575,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts100-100",
+          "png": "catalog-rangeprogress-light-ts100-100.png",
+          "png_sha256": "8a0f9e25edc98768241f622b6c4fa60482c07d4ebdbd37e86259a45cb4a2c08c",
+          "sidecar": "catalog-rangeprogress-light-ts100-100.json",
+          "sidecar_sha256": "5ed8145bf01829779eddafc64a4c72b839dce4b7da8bcb6f533fc80f2fd57cab",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts100-100.png",
+            "png_sha256": "c6443cadb746c121e00514cbf448cd3d799188feebbea48e5e13f379ab8d17e1",
+            "count": 1202,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts100-pointerover-100",
+          "png": "catalog-rangeprogress-light-ts100-pointerover-100.png",
+          "png_sha256": "9181ae9a924a9685ffecf5e47adada3a05e2b5ddb88c89359ebafac44f6406a4",
+          "sidecar": "catalog-rangeprogress-light-ts100-pointerover-100.json",
+          "sidecar_sha256": "7d33003876deda569632283217ae70fd96a826ad36988558ae4be9a8d962cb22",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                360,
+                104,
+                392
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                360,
+                56,
+                392
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts100-pointerover-100.png",
+            "png_sha256": "0f6f134371772720b41d27b096eb8ae25b3f2b73f787c5277ee7a37d9ca8eb2b",
+            "count": 1204,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-rangeprogress-light-ts150-100",
+          "png": "catalog-rangeprogress-light-ts150-100.png",
+          "png_sha256": "3ad7b922a1ea0be6e8a48564cbde0c13305f0512996146d4301e8c1ba1ede7be",
+          "sidecar": "catalog-rangeprogress-light-ts150-100.json",
+          "sidecar_sha256": "c0950278392fb8beb7398dd8801256f954e4d9313f1c3c9a51fef018445f17e6",
+          "exclude": [
+            {
+              "reason": "ProgressRing RingDeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                72,
+                395,
+                104,
+                427
+              ]
+            },
+            {
+              "reason": "ProgressRing RingIndeterminate: Uno draws it through AnimatedVisualPlayer (Lottie, REND-05 v2); tracking/deviations/08-31-catalog-oracle.md",
+              "rect": [
+                24,
+                395,
+                56,
+                427
+              ]
+            }
+          ],
+          "residual": {
+            "png": "catalog-rangeprogress-light-ts150-100.png",
+            "png_sha256": "e91443e106895b41c05ea15712eb90caa959777dbb8d1cbcb044adaeb77e3736",
+            "count": 1581,
+            "compared": 735232,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-settings-dark-ts100-100",
+          "png": "catalog-settings-dark-ts100-100.png",
+          "png_sha256": "6cb265185ebe28eb44c00a5ea87597846a8dfdcc8ca9315e7382dd6dbc6552cb",
+          "sidecar": "catalog-settings-dark-ts100-100.json",
+          "sidecar_sha256": "64512debd69578adbb4f867a88e1e125d5712525de37de014cdb69e4547a2d20",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-dark-ts100-100.png",
+            "png_sha256": "05628dd7a74e7e1b89e657a514be61068a68838eb432fe2e1a7dea115a3531ea",
+            "count": 1820,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-settings-highcontrast-ts100-100",
+          "png": "catalog-settings-highcontrast-ts100-100.png",
+          "png_sha256": "409e6911447288b78655cdc1f1829aaf610360e101f98f2fc4fdcb05f91b1090",
+          "sidecar": "catalog-settings-highcontrast-ts100-100.json",
+          "sidecar_sha256": "79facf8b40bda6f755ab9536d4a4b6683b1eb73f96c053623e0b67eae757c641",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-highcontrast-ts100-100.png",
+            "png_sha256": "1508d92d1499e6d2a82d03fc0c1c4f12d88243bd5103b6581b34b895319273f1",
+            "count": 1880,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-settings-light-ts100-100",
+          "png": "catalog-settings-light-ts100-100.png",
+          "png_sha256": "9584f21821c171fe7bf387bbf177cd5f36c00721c1118202f7407c686428bfd9",
+          "sidecar": "catalog-settings-light-ts100-100.json",
+          "sidecar_sha256": "21e10c2e4816cdada8e38d5f2d3f16a242aae4c84f32a17b94c41e2cc4c39a1f",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-light-ts100-100.png",
+            "png_sha256": "6dc02b163b61a5f7b494f984b8d07e4c65a20b679ed8953670abfe53cd2015ea",
+            "count": 1587,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-settings-light-ts150-100",
+          "png": "catalog-settings-light-ts150-100.png",
+          "png_sha256": "b99f8cc5c0e33d3c01e82c0f01b747d1e641ec80b8c3803794d7165dc7c60169",
+          "sidecar": "catalog-settings-light-ts150-100.json",
+          "sidecar_sha256": "62d81c01dc49e3b48ce4e14d20141f9194e9b56f5564b4909632d982c9893e07",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-settings-light-ts150-100.png",
+            "png_sha256": "79f093ac9f3ed214eeea5a6005c0893db998334356d289ce952a8844aaa5d3f8",
+            "count": 2065,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-tabview-dark-ts100-100",
+          "png": "catalog-tabview-dark-ts100-100.png",
+          "png_sha256": "475144eb7b6b2cf60064758e621699cf3bd115212cee9c6f46321fe0cd488fbb",
+          "sidecar": "catalog-tabview-dark-ts100-100.json",
+          "sidecar_sha256": "b2fded4bfd5193ddc0115735616b10d1b8a613756243ebfabb093e30c99a30fa",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-dark-ts100-100.png",
+            "png_sha256": "65d6001d867d56c15931152b6f197a022767df3326f2d08c0572eab937365a62",
+            "count": 1141,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-tabview-highcontrast-ts100-100",
+          "png": "catalog-tabview-highcontrast-ts100-100.png",
+          "png_sha256": "13abf985cbc3c38a767467661a2ef560dea024e4f2a0609b0c55b8d61c7664f7",
+          "sidecar": "catalog-tabview-highcontrast-ts100-100.json",
+          "sidecar_sha256": "4bb9c1275b6cfb211a29614abef741e200d875305d4e7626166ce95b15799dec",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-highcontrast-ts100-100.png",
+            "png_sha256": "a5c016af156a58f5ad10a29357f1f7a67a3aab91722a0ac1863c81b192376792",
+            "count": 1237,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-tabview-light-ts100-100",
+          "png": "catalog-tabview-light-ts100-100.png",
+          "png_sha256": "bd3f230e6fba6d1789dabea1e6d3b345da88a803cd659b36b252ba7a9aa3f673",
+          "sidecar": "catalog-tabview-light-ts100-100.json",
+          "sidecar_sha256": "a3315b6051988edd996876bbf01df2fd6d45fa09d04396030b9ad9bf2ce0bf89",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-light-ts100-100.png",
+            "png_sha256": "db7b6edcf0f2349602303b94166d30dfef0a5ff01a572ff886588ba26016a30a",
+            "count": 1077,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-tabview-light-ts150-100",
+          "png": "catalog-tabview-light-ts150-100.png",
+          "png_sha256": "be337864e8061920351c2d0c05a1b28a905cebe6ecb40c0e3a22c532bc2d36aa",
+          "sidecar": "catalog-tabview-light-ts150-100.json",
+          "sidecar_sha256": "f9d1813d71f5806e6f8c909bc5d19f885213c6db9ca419d1b2e70fae838fb876",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-tabview-light-ts150-100.png",
+            "png_sha256": "65e538e670d8c77a9959811943681c0272363288df2ab15e6dd724282906bc63",
+            "count": 1370,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts100-100",
+          "png": "catalog-textinput-dark-ts100-100.png",
+          "png_sha256": "d4c59f5fa38da02d275d8cef0667a109b9ff5a8dbc212f074e076205d4dfb6e2",
+          "sidecar": "catalog-textinput-dark-ts100-100.json",
+          "sidecar_sha256": "a39b3b32f68355272e73464daaf1f65ed3e935a2bb26870f1f7abd0c38cce472",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts100-100.png",
+            "png_sha256": "57434051526a6f4f9fb5d9c5857580ecedf87f59389547ceae5bbe71180e53a1",
+            "count": 6055,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts100-focused-100",
+          "png": "catalog-textinput-dark-ts100-focused-100.png",
+          "png_sha256": "641bfaa64507cc105b25ba7d551f458af897e40b899b652bb7d93cce5d481638",
+          "sidecar": "catalog-textinput-dark-ts100-focused-100.json",
+          "sidecar_sha256": "1c79e5fba7fd5400f3c7b7d21178d43507214c5091bd8b48edea9a0ab6cd953f",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts100-focused-100.png",
+            "png_sha256": "03a2d7f29251851842f1d2117231dea5a925cff016eef86112d81525a1251ed4",
+            "count": 6055,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-dark-ts200-100",
+          "png": "catalog-textinput-dark-ts200-100.png",
+          "png_sha256": "1e267ad646a44f9fca2ee5f0eed33f403c3d34f279b87a4cdb96d63bda65a45f",
+          "sidecar": "catalog-textinput-dark-ts200-100.json",
+          "sidecar_sha256": "a02d4ca74056253002c8284a53ca47b57660f794ab95278cdfb6e099a936e78f",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-dark-ts200-100.png",
+            "png_sha256": "be1b36922298839dbe493edfb00a044859d390359bc3698400914977978556a2",
+            "count": 6907,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-highcontrast-ts100-100",
+          "png": "catalog-textinput-highcontrast-ts100-100.png",
+          "png_sha256": "9b3c2643f53b19b2b0bab093acaeaa8f326106c1c58ff7e331f1a791d67afa3c",
+          "sidecar": "catalog-textinput-highcontrast-ts100-100.json",
+          "sidecar_sha256": "f5bcdfd07ec6b41c912ee7d5c1639eb80db70b8bda2b785a563450d5a69c0973",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-highcontrast-ts100-100.png",
+            "png_sha256": "e3646102ff94f3498330d092086f0bea77c5a077fc872c1d603bfd2bf39aa3e8",
+            "count": 6226,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-highcontrast-ts100-focused-100",
+          "png": "catalog-textinput-highcontrast-ts100-focused-100.png",
+          "png_sha256": "bfcae93227f78013283efae3d4fb3040f583de63c4728b6d5fe2efe9a006ddbd",
+          "sidecar": "catalog-textinput-highcontrast-ts100-focused-100.json",
+          "sidecar_sha256": "1447ad9c4ebc2966b8d8364c3eafe3d6a0b0c2582f5bb3b009d3b1afe9ee8854",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-highcontrast-ts100-focused-100.png",
+            "png_sha256": "2c4445d31da416f78ef3f1abfce189dfdf38188d37078c92bb5ce75f68ca74c6",
+            "count": 6274,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts100-100",
+          "png": "catalog-textinput-light-ts100-100.png",
+          "png_sha256": "53d0fd15c84771df827acf628ffcdfd1ae5d8e509cbab48563a1bfb2754dc427",
+          "sidecar": "catalog-textinput-light-ts100-100.json",
+          "sidecar_sha256": "fc65ea2efa3efafa61ed33e2808a521f4e40d3c1477c6c2a8253959f2cb96675",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts100-100.png",
+            "png_sha256": "7b265978af2f7b51bb17c53c68be1540fccbf6af587f0ae6bfb86175e08e1df2",
+            "count": 6260,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts100-focused-100",
+          "png": "catalog-textinput-light-ts100-focused-100.png",
+          "png_sha256": "ef4348b9d92261fcd86dc23af097060463af4177c9dea4bb3d7483825f2f35d7",
+          "sidecar": "catalog-textinput-light-ts100-focused-100.json",
+          "sidecar_sha256": "76de0c80b57dacb6fefeffffe882915eab2a9aa7bcb0c2d21fb6678034b5cb4c",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts100-focused-100.png",
+            "png_sha256": "a7772f07070f9e8372119ff59a324b8212e84c67135ed8f45450db68f3743c06",
+            "count": 6305,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-textinput-light-ts150-100",
+          "png": "catalog-textinput-light-ts150-100.png",
+          "png_sha256": "bb488eac9da3a1e537f84ad42baf3698206db99fb91316c49f8fd774e2f8aa8c",
+          "sidecar": "catalog-textinput-light-ts150-100.json",
+          "sidecar_sha256": "1133f7d1ff383654cfa9e61427b88b36967fecb6ba98aac5f7e355f9e185a2f3",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-textinput-light-ts150-100.png",
+            "png_sha256": "9aff738006eff088bbbde32c5c8b95b6c8dc12e89fda4ebea0a6f8862159d280",
+            "count": 7314,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-dark-ts100-100",
+          "png": "catalog-toggles-dark-ts100-100.png",
+          "png_sha256": "0088f3cf3f78806e4ba7d1c2c50855cfc2759c5d217ac975aa9377321372a943",
+          "sidecar": "catalog-toggles-dark-ts100-100.json",
+          "sidecar_sha256": "b5522600cbbc36f98efad31e20fe0d7acf80a96f401dd731eeb3718f67bd2d11",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-dark-ts100-100.png",
+            "png_sha256": "777342fbcb1088e492401e9629c41791849cb37b876a45b7e6576e7b904bf50d",
+            "count": 3311,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-dark-ts100-checked-100",
+          "png": "catalog-toggles-dark-ts100-checked-100.png",
+          "png_sha256": "63eebb7a74fc5abef1dd1d7e16651fac50aeb7b363fe98b544284470bb7e3a3c",
+          "sidecar": "catalog-toggles-dark-ts100-checked-100.json",
+          "sidecar_sha256": "172c458cf7802f196f71a583b718f4445bc969bba0b9b6ddbc635c1f21606940",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-dark-ts100-checked-100.png",
+            "png_sha256": "f8aa7a72a6758d355f69db70933c7a32d08727747e3c1eb52b6972852d5485a2",
+            "count": 3300,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-highcontrast-ts100-100",
+          "png": "catalog-toggles-highcontrast-ts100-100.png",
+          "png_sha256": "66bfc03939ca4f7bf61064a427b021e0b3ed7aac3ea369a2d0023b5bd23b25ba",
+          "sidecar": "catalog-toggles-highcontrast-ts100-100.json",
+          "sidecar_sha256": "b0ac0f5f238fd04218d6602b5dc3caced0d71a391e38da455fa4e9e6188e4b92",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-highcontrast-ts100-100.png",
+            "png_sha256": "38dc8d4cb260dd28c253ef685e3052c5f2d0f07f2a5f2c625469dea437ee99ad",
+            "count": 4288,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-highcontrast-ts100-checked-100",
+          "png": "catalog-toggles-highcontrast-ts100-checked-100.png",
+          "png_sha256": "9f58b0d7c691a05d050ab73ea858fb2b4d89fdacb426d140cd7c685049ce035c",
+          "sidecar": "catalog-toggles-highcontrast-ts100-checked-100.json",
+          "sidecar_sha256": "9867d1a6653b5692e09743abf7edadd3075a02245c5f5fd76510c4ea90162d96",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-highcontrast-ts100-checked-100.png",
+            "png_sha256": "dc3371837d24465004d6c5fa0b7c455d6b16a2f5569a84ddfde3485fbb782373",
+            "count": 4288,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts100-100",
+          "png": "catalog-toggles-light-ts100-100.png",
+          "png_sha256": "b4977180cfb493e6b8b3718bf79261519cc5e238170ed2b6bbcee86b015ad334",
+          "sidecar": "catalog-toggles-light-ts100-100.json",
+          "sidecar_sha256": "8fb9eb352ab72a523e81549fbf6eb8bc2b994bdbef27d9fc9adb05d8490441ef",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts100-100.png",
+            "png_sha256": "38c924e70793cd519ff745c6f344af0c170d68d628506809baf73f6efd11cb25",
+            "count": 3303,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts100-checked-100",
+          "png": "catalog-toggles-light-ts100-checked-100.png",
+          "png_sha256": "1223a0f73e16b18f0ba6bd8b915da12480e4e41a9b42b51101da6f477ce76655",
+          "sidecar": "catalog-toggles-light-ts100-checked-100.json",
+          "sidecar_sha256": "b0f75350eb22d4a2e8e40565f5833015b3b169385b99d8658523d36ee2d1b575",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts100-checked-100.png",
+            "png_sha256": "ac740f12b2b1d588db40c779f0ae30709fbbcb11970a70158397093696b33cc5",
+            "count": 3304,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        },
+        {
+          "stem": "catalog-toggles-light-ts150-100",
+          "png": "catalog-toggles-light-ts150-100.png",
+          "png_sha256": "8fa3300d2183b90675997b5e33f63f3f56dec4debb7003be772ad2992a2ec58a",
+          "sidecar": "catalog-toggles-light-ts150-100.json",
+          "sidecar_sha256": "708bc17e9b50f446e0158790738b00cfbc953ad10bfc0ce60fc7d7fd2a42ce91",
+          "exclude": [],
+          "residual": {
+            "png": "catalog-toggles-light-ts150-100.png",
+            "png_sha256": "fdad0fbe2116471f4ff6ebcaa201ff50d97d809dc051777af6f2ddfe20cbf503",
+            "count": 4348,
+            "compared": 737280,
+            "channel_threshold": 6
+          }
+        }
+      ]
+    }
+  }
+}

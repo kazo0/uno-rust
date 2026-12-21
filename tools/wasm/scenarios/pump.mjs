@@ -566,7 +566,7 @@ async function caseVisibility(ctx, report) {
   report.check('visibility.hidden_edge', hiddenAt.state === 'hidden' && !hiddenAt.timer && !hiddenAt.wakeQueued, JSON.stringify(hiddenAt));
   // Stay hidden for at least five repeater periods; resize the device scale while hidden.
   await sleep(650);
-  await b.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 2, mobile: false });
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor: 2, mobile: false });
   await sleep(50);
   const resumeMark = await b.evaluate('__probe.turns.length');
   await b.send('Page.bringToFront');

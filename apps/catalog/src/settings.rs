@@ -1,10 +1,10 @@
 //! The catalog settings (D-04): Light / Dark / HighContrast and text scale 100% / 150% / 200%,
-//! applied through the one host-supplied settings path that the Win32 host uses on
-//! `WM_SETTINGCHANGE` and the golden runner uses programmatically:
-//! `uno_host_headless::apply_system_settings`, which installs the provider, calls
+//! applied through the one settings path that the Win32 host uses on `WM_SETTINGCHANGE`, the golden
+//! runner uses programmatically and the browser shell shares (10-05): install the provider, call
 //! `uno_styling::notify_system_settings_changed` (HighContrast dictionaries update in place, live
-//! `ThemeResource` references re-resolve) and then `uno_text::set_text_scale_factor` (live
-//! TextBlocks re-measure, 08-18).
+//! `ThemeResource` references re-resolve), then `uno_text::set_text_scale_factor` (live TextBlocks
+//! re-measure, 08-18). Same order as `uno_host_headless::apply_system_settings`, without depending
+//! on the headless host.
 //!
 //! The Settings page (`pages/Settings.xaml`) is plain XAML radio buttons; [`wire`] hooks their
 //! `Checked` events from the shell, so the page has no code-behind handlers.
@@ -52,6 +52,7 @@ impl CatalogSettings {
     }
 
     /// The `--text-scale` values: `1.0`/`1.5`/`2.0` or `100`/`150`/`200`.
+    #[cfg_attr(target_os = "emscripten", allow(dead_code))]
     pub fn with_text_scale(self, text: &str) -> Option<CatalogSettings> {
         let value: f32 = text.trim_end_matches('%').parse().ok()?;
         let text_scale = if value >= 10.0 { value / 100.0 } else { value };
@@ -102,7 +103,9 @@ pub fn apply(settings: &CatalogSettings) {
         }));
     }
     CURRENT.with(|current| current.set(*settings));
-    uno_host_headless::apply_system_settings(Arc::new(provider), settings.text_scale);
+    uno_styling::install_system_settings(Arc::new(provider));
+    uno_styling::notify_system_settings_changed();
+    uno_text::set_text_scale_factor(settings.text_scale);
 }
 
 /// The Settings page's radio buttons, by `x:Name`, in handler-context order.

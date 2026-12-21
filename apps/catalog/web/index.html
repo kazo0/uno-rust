@@ -7,8 +7,9 @@
 <link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; background: #fff; }
-  #uno-host { position: relative; width: 1024px; height: 720px; }
-  #uno-canvas { display: block; width: 1024px; height: 720px; }
+  /* The host region fills the window: surface.js resizes the module's window to match (F3). */
+  #uno-host { position: relative; width: 100%; height: 100%; }
+  #uno-canvas { display: block; width: 100%; height: 100%; }
 </style>
 </head>
 <body>

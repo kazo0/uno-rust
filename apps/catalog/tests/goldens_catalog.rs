@@ -17,89 +17,53 @@ mod settings;
 #[path = "../src/shell.rs"]
 #[allow(dead_code)]
 mod shell;
+// The shared matrix, stems and state driver (10-05-2); the browser capture build runs the same.
+#[path = "../src/capture.rs"]
+#[allow(dead_code)]
+mod capture;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
+use capture::{Case, CaseHost, DARK_200_PAGES, PAGES, STATE_SHEETS, THEMES, matrix, stem};
 use uno_base::Strong;
 use uno_element::activation::activate_type;
-use uno_element::{Control, FrameworkElement, UIElement, VisualState, VisualStateGroup, VisualStateManager};
+use uno_element::{Control, FrameworkElement, VisualState, VisualStateGroup, VisualStateManager};
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_props::DependencyObject;
 use settings::CatalogSettings;
 
-/// The catalog family pages, plus the Settings page.
-const PAGES: [&str; 11] = [
-    "Buttons",
-    "Toggles",
-    "RangeProgress",
-    "TextInput",
-    "Lists",
-    "Dropdowns",
-    "FlyoutsDialogs",
-    "CommandsLayout",
-    "NavigationView",
-    "TabView",
-    "Settings",
-];
-
-/// The three themes every page is captured in (HighContrast runs on the Dark base theme).
-const THEMES: [&str; 3] = ["light", "dark", "highcontrast"];
-
-/// Representative pages at 200% text scale (the full cross-product is deliberately not built).
-const DARK_200_PAGES: [&str; 3] = ["Buttons", "TextInput", "Lists"];
-
-/// One state sheet per interactive family: `(page, state)`, captured in all three themes.
-const STATE_SHEETS: [(&str, &str); 6] = [
-    ("Buttons", "pointerover"),
-    ("Toggles", "checked"),
-    ("RangeProgress", "pointerover"),
-    ("TextInput", "focused"),
-    ("Dropdowns", "pointerover"),
-    ("FlyoutsDialogs", "pointerover"),
-];
-
-/// One entry of the tiered matrix.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Case {
-    page: &'static str,
-    theme: &'static str,
-    text_scale: u32,
-    state: &'static str,
-    scale: u32,
-}
-
-impl Case {
-    const fn new(page: &'static str, theme: &'static str, text_scale: u32, state: &'static str, scale: u32) -> Case {
-        Case { page, theme, text_scale, state, scale }
-    }
-}
-
 const BUTTONS_TRACER: Case = Case::new("Buttons", "light", 100, "normal", 100);
 
-/// The tiered matrix (RESEARCH Pattern 5, flagged assumption A7):
-/// - every page in Light, Dark and HighContrast at 100% text scale;
-/// - Light@150% on every page, plus representative pages at Dark@200%;
-/// - one state sheet per interactive family in three themes.
-fn matrix() -> Vec<Case> {
-    let mut cases = Vec::new();
-    for page in PAGES {
-        for theme in THEMES {
-            cases.push(Case::new(page, theme, 100, "normal", 100));
-        }
-        cases.push(Case::new(page, "light", 150, "normal", 100));
+/// The headless host drives the shared cases with its own fake clock and synthetic mouse.
+impl CaseHost for HeadlessHost {
+    fn set_content(&mut self, root: Strong<DependencyObject>) -> Result<(), String> {
+        HeadlessHost::set_content(self, root).map_err(|e| e.to_string())
     }
-    for page in DARK_200_PAGES {
-        cases.push(Case::new(page, "dark", 200, "normal", 100));
+
+    fn run_until_idle(&mut self) -> Result<(), String> {
+        HeadlessHost::run_until_idle(self).map_err(|e| e.to_string())
     }
-    for (page, state) in STATE_SHEETS {
-        for theme in THEMES {
-            cases.push(Case::new(page, theme, 100, state, 100));
-        }
+
+    fn activate(&mut self) -> Result<(), String> {
+        self.input(&InputEvent::new(InputKind::Activated, 0)).map(|_| ()).map_err(|e| format!("window Activated: {e}"))
     }
-    cases
+
+    fn pump_frames(&mut self, frames: u32) -> Result<(), String> {
+        HeadlessHost::pump_frames(self, frames).map_err(|e| e.to_string())
+    }
+
+    fn hover(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let mut mouse = self.mouse();
+        mouse.move_to(self, x, y).map(|_| ()).map_err(|e| format!("pointer move: {e}"))
+    }
+
+    fn tap(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let mut mouse = self.mouse();
+        mouse.tap(self, x, y).map(|_| ()).map_err(|e| format!("pointer tap: {e}"))
+    }
 }
 
 /// The repository root (where `target/` and `tests/golden/` live).
@@ -107,97 +71,11 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The candidate stem `catalog-<page>-<theme>-ts<pct>[-<state>]-<dpi>`.
-fn stem(page: &str, theme: &str, text_scale: u32, state: &str, scale: u32) -> String {
-    let state = if state == "normal" { String::new() } else { format!("-{state}") };
-    format!("catalog-{}-{theme}-ts{text_scale}{state}-{scale}", page.to_lowercase())
-}
-
-/// How the Rust candidate drives a transient state (D-03: synthetic input only).
-#[derive(Clone, Copy)]
-enum StateInput {
-    /// `Mouse::move_to` over the control centre (PointerOver).
-    Hover,
-    /// A mouse tap on the control centre (focus or toggle).
-    Click,
-}
-
-/// The control and input that drives `(page, state)`, mirroring the oracle's `StateTargets`.
-fn state_input(page: &str, state: &str) -> (&'static str, StateInput) {
-    match (page, state) {
-        ("Buttons", "pointerover") => ("DefaultButton", StateInput::Hover),
-        ("Toggles", "checked") => ("CheckUnchecked", StateInput::Click),
-        ("RangeProgress", "pointerover") => ("SliderDefault", StateInput::Hover),
-        ("TextInput", "focused") => ("TextFilled", StateInput::Click),
-        ("Dropdowns", "pointerover") => ("ComboSelected", StateInput::Hover),
-        ("FlyoutsDialogs", "pointerover") => ("FlyoutButton", StateInput::Hover),
-        _ => panic!("no state sheet input for {page}/{state}"),
-    }
-}
-
-/// The element's centre in window coordinates (its layout offset plus half its render size).
-fn centre(element: &Strong<DependencyObject>) -> (f64, f64) {
-    let matrix = UIElement::transform_to_visual(element, None);
-    let size = UIElement::render_size(element);
-    (
-        matrix.offset_x + f64::from(size.width) / 2.0,
-        matrix.offset_y + f64::from(size.height) / 2.0,
-    )
-}
-
-/// Drives transient state `state` on page `page` through `window_input`.
-fn drive_state(host: &mut HeadlessHost, root: &Strong<DependencyObject>, page: &str, state: &str) {
-    let (name, input) = state_input(page, state);
-    let element = FrameworkElement::find_name(root, name).unwrap_or_else(|| panic!("{page}: no element {name}"));
-    let (x, y) = centre(&element);
-    let mut mouse = host.mouse();
-    match input {
-        StateInput::Hover => {
-            mouse.move_to(host, x, y).expect("pointer move");
-        }
-        StateInput::Click => {
-            mouse.tap(host, x, y).expect("pointer tap");
-        }
-    }
-    // State transition storyboards keep the dispatcher busy past the idle budget; pump enough
-    // frames (0.5 s on the fake clock) for the transition to finish and the state to settle.
-    host.pump_frames(30).expect("renders after state input");
-}
-
-/// Renders the same tree as CatalogScene.cs at the requested settings.
+/// Renders the same tree as CatalogScene.cs at the requested settings (`capture::run_case`).
 fn capture(case: Case) -> HeadlessHost {
     let (width, height) = shell::WINDOW;
-    let scale = case.scale as f32 / 100.0;
-    let text_scale = case.text_scale as f32 / 100.0;
-    let mut host = HeadlessHost::new(width, height, scale).expect("headless host");
-    shell::install_fluent().expect("Fluent theme");
-    pages::install().expect("page registry");
-    let chosen = CatalogSettings::DEFAULT
-        .with_theme(case.theme)
-        .unwrap_or_else(|| panic!("theme {}", case.theme))
-        .with_text_scale(&format!("{text_scale}"))
-        .unwrap_or_else(|| panic!("text scale {text_scale}"));
-    // Apply the settings before the page is loaded, so templates are born in the target theme
-    // (no theme walk: checked states are lost on a walk, see deferred-items.md).
-    settings::apply(&chosen);
-    let page_type = pages::page_type(case.page).unwrap_or_else(|| panic!("unknown page {}", case.page));
-    let root = activate_type(page_type).unwrap_or_else(|e| panic!("activate {}: {e}", case.page));
-    pages::load_into(&root, case.page).unwrap_or_else(|e| panic!("load {}: {e}", case.page));
-    let root_clone = root.clone();
-    host.set_content(root).expect("set content");
-    host.run_until_idle().unwrap_or_else(|e| panic!("{} settles: {e}", case.page));
-    // The oracle sets the window content and then activates the window (`new Window { Content =
-    // root }; window.Activate()`, ElementSceneBase.cs:57-58), which gives the page's first
-    // focusable element Programmatic focus (WinUI `CFocusManager::SetWindowFocus`). The candidate
-    // sends the same host activation (D-03: host input, not a page state override). A focused
-    // TextBox's caret blink keeps the scene from idling, so the focus transition is pumped for
-    // 0.5 s (inside the caret's first 530 ms visible phase) like `drive_state`.
-    host.input(&InputEvent::new(InputKind::Activated, 0)).expect("window Activated");
-    host.pump_frames(30).expect("renders after activation");
-    if case.state != "normal" {
-        drive_state(&mut host, &root_clone, case.page, case.state);
-    }
-
+    let mut host = HeadlessHost::new(width, height, case.scale as f32 / 100.0).expect("headless host");
+    capture::run_case(&mut host, case).unwrap_or_else(|e| panic!("{}: {e}", case.stem()));
     host
 }
 
@@ -292,7 +170,7 @@ fn dropdowns_hover_puts_combo_selected_in_pointer_over() {
     host.set_content(root.clone()).expect("set content");
     host.run_until_idle().expect("Dropdowns settles");
 
-    drive_state(&mut host, &root, "Dropdowns", "pointerover");
+    capture::drive_state(&mut host, &root, "Dropdowns", "pointerover").expect("hover ComboSelected");
 
     let combo = FrameworkElement::find_name(&root, "ComboSelected").expect("ComboSelected");
     assert_eq!(common_state(&combo).as_deref(), Some("PointerOver"), "ComboSelected is hovered");
@@ -655,5 +533,27 @@ fn high_contrast_underlines_generated_hyperlink_text() {
             let decorations = text.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXTDECORATIONS));
             assert_eq!(decorations, uno_props::Value::Enum(expected), "{theme} {name}");
         }
+    }
+}
+
+/// 10-05-2: the browser host runs a case through the same driver and fake clock as the headless
+/// host. On Desktop both replay into the same raster Skia, so the pixels are identical; the
+/// browser capture build differs from this only in its graphics library build and backend.
+#[test]
+fn browser_host_case_matches_headless_capture() {
+    for key in [
+        "catalog-buttons-dark-ts100-pointerover-100",
+        "catalog-textinput-light-ts100-focused-100",
+        "catalog-toggles-highcontrast-ts100-checked-100",
+        "catalog-lists-dark-ts200-100",
+    ] {
+        let case = capture::find(key).unwrap_or_else(|| panic!("no case {key}"));
+        let headless = capture(case).pixels();
+        let (width, height) = shell::WINDOW;
+        let mut browser = uno_host_wasm::BrowserHost::new(width.into(), height.into(), 1.0).expect("browser host");
+        capture::run_case(&mut browser, case).unwrap_or_else(|e| panic!("{key}: {e}"));
+        assert_eq!(browser.frame_size(), (1024, 720), "{key}");
+        assert!(browser.pixels() == headless.as_slice(), "{key}: browser host pixels differ from the headless capture");
+        assert!(browser.clock_ns() > 0, "{key}: the fake clock advanced");
     }
 }

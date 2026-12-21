@@ -30,6 +30,8 @@ uno-gfx-skia.workspace = true
 uno-host.workspace = true
 uno-imaging.workspace = true
 uno-props.workspace = true
+# The root visual background the live frames clear to (WinUI GetRootVisualBackground).
+uno-styling.workspace = true
 uno-text.workspace = true
 uno-types.workspace = true
 serde_json = { workspace = true, optional = true }
@@ -37,7 +39,6 @@ serde_json = { workspace = true, optional = true }
 # Real Fluent controls for the input integration tests (workspace crates, D-10).
 [dev-dependencies]
 uno-meta.workspace = true
-uno-styling.workspace = true
 uno-theme-fluent.workspace = true
 uno-xaml.workspace = true
 

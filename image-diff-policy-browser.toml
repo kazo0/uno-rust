@@ -1,0 +1,41 @@
+# Browser catalog policy (10-05, SC3 option 1, owner decision 2026-12-21). Read by
+# tools/wasm/scenarios/browser-refs.mjs; `cargo xtask image-diff` does not read this file.
+#
+# The browser candidates are compared two ways:
+#   1. Against the measured browser reference set in tests/golden-browser/ (per backend), with the
+#      UNCHANGED strict policies: image-diff-policy.toml (raster, T=4 F=0.0001) and
+#      image-diff-policy-gl.toml (WebGL2, T=6 F=0.0007). Nothing in this file loosens them.
+#   2. Against the same-run Windows Desktop capture, as a bounded check. The browser's Skia rasterizes
+#      glyphs with FreeType and Windows' with DirectWrite, so text pixels differ (10-05 diagnosis).
+#      The residual measured when the reference set was generated is stored per case
+#      (tests/golden-browser/<backend>-residual/<stem>.png, count in manifest.json). A pair fails
+#      when any pixel differs (strict-policy T, frozen exclusions) outside that residual, dilated
+#      by `residual_dilation_px`, or when the differing count exceeds the measured count times
+#      (1 + `residual_growth_fraction`).
+#
+# Margins, and why:
+#   residual_growth_fraction = 0.10: the residual is deterministic run to run (identical counts on
+#     the generation run and the verification run). 10 % leaves room for small glyph-edge shifts
+#     from a font or Skia rebuild, while far smaller than any real non-text change.
+#   residual_dilation_px = 1: a glyph edge pixel that moves by one pixel still counts as text; any
+#     differing pixel two or more pixels from the measured text residual is a non-text change.
+#
+# Changing either value, or regenerating tests/golden-browser, needs the reviewed update path in
+# 10-05-SUMMARY.md ("Updating the browser references"). The reference manifest binds these values,
+# so changing them without regenerating fails validation (BROWSER_STALE policies).
+#
+# Measurement: see the block at the end of this file.
+residual_growth_fraction = 0.10
+residual_dilation_px = 1
+
+# Measurement (generation run A, 2026-12-21): `node tools/wasm/test.mjs catalog --case references
+# --timeout-ms 3600000` at 4b900092, Windows oracle run local-4b9000925b04-1797861379702, Diagnostic
+# build 98ff9ab1, Chrome 159.0.8154.108 headless on Windows 11 (AMD EPYC 4244P), WebGL2 on ANGLE /
+# Microsoft Basic Render Driver (WARP). 65 frozen cases per backend; the three WebGL repeats were
+# byte-identical, so both backends have a reference set.
+#   residual vs Windows (strict-policy T, frozen exclusions), per case:
+#     raster  1,150 .. 7,940 px (0.156 % .. 1.077 % of compared pixels)
+#     webgl   1,077 .. 7,314 px (0.146 % .. 0.992 %)
+#   every residual pixel lies on text glyphs, plus a few corner pixels of two button outlines
+#   (diff images, 10-05 diagnosis).
+# Verification run B (fresh oracle, fresh modules): see 10-05-SUMMARY.md.
