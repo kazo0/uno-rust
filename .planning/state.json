@@ -41,23 +41,23 @@
     {
       "number": "8",
       "name": "Controls Wave 2 - Interactive Controls and the Catalog",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "9",
       "name": "XAML Compiler and Theme Trimming",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "10",
       "name": "WebAssembly Host",
-      "status": "pending"
+      "status": "in_progress"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 8 of 10 · 70% · executing"
+    "reason": "Phase 10 of 10 · 90% · executing"
   },
-  "updated_at": "2026-12-20T05:47:48.319Z"
+  "updated_at": "2026-12-21T04:21:46.017Z"
 }
