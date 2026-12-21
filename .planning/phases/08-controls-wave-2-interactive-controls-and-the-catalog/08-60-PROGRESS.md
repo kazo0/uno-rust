@@ -1,8 +1,12 @@
 # 08-60 progress — catalog rendering and handoffs
 
-**Blocked on separately reviewed Uno captures.** The base is `3859814e`. With candidate code at `94274d8b`, 51 of 65 catalog pairs pass, up from 35. All 19 other pairs pass. `cargo xtask image-diff --all` exits 1 with 14 failures out of 84. There are 59 stamped handoff rows and 18 open rows across eight handoff files. Four Lists failures appear in both 08-45 and 08-47. Each stamp was checked against a passing pair and a commit reachable from HEAD.
+**Verified at `43b520cc`.** All 65 catalog pairs and all 19 other pairs pass. All 77 handoff rows cite reachable closure commits. See the [plan summary](08-60-SUMMARY.md) for the final counts, capture provenance and limits. The original counts below remain a record of the comparison before the three separately reviewed Uno fixes.
 
-All measurements below use the original local LFS references. The owner approved separate isolated Uno changes for five Lists, four NavigationView and five RangeProgress references. The Lists fix passed separate review and regeneration is underway. NavigationView and RangeProgress await separate review. This branch contains no reference, sidecar, guard, exclusion, policy, lockfile, configuration, dependency or ratchet changes. No KnownGap was added. Re-run the matrix after integration before stamping the outstanding rows or writing a summary.
+## Historical checkpoint at bda43698
+
+Against the 08-59 references, the base `3859814e` passed 35 of 65 catalog pairs. Candidate code at `94274d8b` passed 51 of 65, plus all 19 other pairs. At that point `cargo xtask image-diff --all` exited 1. There were 59 stamped rows and 18 open rows for 14 images because four Lists cases appear in both 08-45 and 08-47.
+
+The owner subsequently approved isolated renderer fixes and regeneration of only five Lists (`41fec493`), four NavigationView (`007a59f2`) and five RangeProgress (`f1a74910`) references and their sidecars. Those captures supersede the original references for the final gate. The original set remains available at `e693cc85:tests/golden`. The Rust fixes and original measurements below predate those replacements.
 
 ## Changes and regression evidence
 
@@ -22,23 +26,23 @@ The pinned sources are winui@14364e6c and uno@2644c82a6f.
 | `94274d8b` | Opaque GridView content hid the selected border. `composition_target.rs` and `selectors/list_view_item_presenter.rs` now append the selection layer above content and detach on deselection. See `ListViewBaseItemChrome.cpp` lines 4043 and 4083 and `ListViewBaseItemChrome.mux.cs` lines 2678–2733. |
 | `723bbcb1` | Stamped the remaining Settings Dark T6 handoff after all four Settings captures matched pixel for pixel. |
 
-The solid brush fix copies color, opacity and transform references. Other shareable objects and deep transform cloning are outside this change. The input model has no software input panel discriminator. The focus tests cover the available device kinds. All tests here use the Windows headless Skia path. No full workspace test was run.
+The solid brush fix copies color, opacity and transform references. Other shareable objects and deep transform cloning are outside this change. The input model has no software input panel discriminator. The focus tests cover the available device kinds. Rendering used Windows headless Skia. The parent owns the workspace run.
 
 ### Diagnostic evidence
 
 - **Settings.** Initial Dark differed on 78 thresholded pixels, 13 on each of six unchecked radio rings. An isolated comparison using both SkiaSharp 4.158.1 and the pinned 4.159.0 produced identical Rust pixels. The independent Uno replay traced a 20×20 ellipse with #19000000 fill and #8BFFFFFF stroke under antialiased 4 DIP rounded clips from RootGrid. With no clip, replay matched the original Rust raster. One or two rounded clips matched Uno on all 24 radios. Panel child clipping removed every raw difference on all four sheets.
 - **Lists.** The original Uno managed layout omits group headers, shifting rows and their high-contrast backgrounds. See 08-47 and `VirtualizingPanelLayout.managed.cs`. Rust retains the headers. After correcting the border order, the counts outside the grouped area (x ≥ 408 and y ≥ 225) are 59, 59, 59, 52 and 52 in table order. These are diagnostic counts only. The comparison includes that entire area.
-- **NavigationView.** The independent Uno probe found the pane clip intact. In ListSizeCompact, PaneContentGrid.Width's templated binding resolves 48 into Setter.InternalValueProperty. `Setter.cs` lines 49–59 and 160–175 then supply a null Value and Width becomes Auto. Uno arranges 88 DIPs at 100% and 103 at 150%. Rust applies 48. Applying the resolved value to PaneContentGrid alone in a diagnostic capture aligned the left pane on all four sheets. The current official differences lie entirely within x=64–71. No change was made to the Rust binding or pane clip.
+- **NavigationView.** The independent Uno probe found the pane clip intact. In ListSizeCompact, PaneContentGrid.Width's templated binding resolves 48 into Setter.InternalValueProperty. `Setter.cs` lines 49–59 and 160–175 then supply a null Value and Width becomes Auto. Uno arranges 88 DIPs at 100% and 103 at 150%. Rust applies 48. Applying the resolved value to PaneContentGrid alone in a diagnostic capture aligned the left pane on all four sheets. The original differences lie entirely within x=64–71. No change was made to the Rust binding or pane clip.
 - **CommandsLayout.** The same Uno setter behavior loses ExpandDown's resolved 4,4,0,0 header CornerRadius. Uno draws square top corners where Rust keeps the bound radius. The 24–30 remaining pixels are confined to the expanded header's top corners. All four pairs pass against their original captures.
 - **RangeProgress.** Independent pinned Uno captures confirmed shared brush mutation in Light and Dark, including paused color in sliders and unrelated progress bars. The Rust test asserts separate normal accent, error #C42B1C and paused #9D5D00 in Light. The two high-contrast pairs pass. Their existing ring exclusions are unchanged.
 
 ## Reproduction
 
-Use PowerShell in the assigned worktree with locally materialized LFS assets. The two focused commands passed 549 and 664 tests respectively, including eight catalog tests and five sidecar tests. The first command regenerates the catalog, hello and headless candidates. The spike comparison uses the existing S01 asset. No candidates were copied from a parent target.
+Use PowerShell in a fresh worktree with hydrated LFS assets. At the historical checkpoint the first two commands passed 549 and 664 tests with two build jobs. The final run used three jobs and passed 552 and 684 tests respectively, plus one ring-bounds test. The first command renders the catalog, hello and headless candidates. S01 uses the checked-in spike image. Compare the reference tree with the integrated revision when reproducing this run. The original no-change check against `3859814e` for that tree applied only before capture integration.
 
 ```powershell
 $env:UNO_SKIA_LIB='X:/src/uno-rust/.cache/nuget/skiasharp.nativeassets.win32.4.159.0/libSkiaSharp.dll'
-$env:CARGO_BUILD_JOBS='2'
+$env:CARGO_BUILD_JOBS='3'
 $env:CARGO_INCREMENTAL='0'
 $env:CARGO_PROFILE_DEV_DEBUG='0'
 $env:CARGO_PROFILE_TEST_DEBUG='0'
@@ -46,20 +50,22 @@ $env:CARGO_PROFILE_TEST_OPT_LEVEL='1'
 $env:CARGO_TARGET_DIR=(Join-Path (Get-Location) 'target')
 cargo test --locked -p catalog -p uno-element -p uno-theme-fluent -p uno-props -p uno-anim -p hello -p uno-host-headless --test transforms --test lists_fluent --lib --test combined --test goldens_border --test goldens_brushes --test goldens_images --test goldens_panels --test goldens_shapes --test goldens_text --test goldens_transforms --test focus --test focus_async --test focus_xy --test access_keys --test keyboard --test text_block --test theme_flip --test button_chrome --test navigation_fluent --test commands_fluent --test text_input_fluent --test range_fluent --test shapes --test goldens_catalog --test golden_sidecars --no-fail-fast
 cargo test --locked -p catalog -p uno-element -p uno-theme-fluent -p uno-props -p uno-anim -p hello -p uno-host-headless --test focus_tab --test focus_visuals --test selectors --test panels_border --test buttons --test button --test data_templates --test templates --test text_input --test range --test visual_state_manager --test storyboard --test key_frames --test dependent_seam --test scroll_viewer --test scroll_viewer_viewport --no-fail-fast
+cargo test --locked -p catalog --test progress_ring_bounds
 cargo xtask image-diff --all
 git diff --quiet 238bbb3 -- image-diff-policy.toml
-git diff --quiet 3859814e -- tests/golden apps/catalog/tests/golden_sidecars.rs Cargo.lock
+git diff --quiet 43b520cc -- tests/golden
+git diff --quiet 3859814e -- tools/xtask/src/image_diff.rs apps/catalog/tests/golden_sidecars.rs Cargo.lock
 git hash-object apps/catalog/tests/golden_sidecars.rs
 git diff --check 3859814e
 ```
 
-The guard blob is `03b17e9fc9d51b382e170bf8874c96b9bac63254`, matching the 08-59 record in `tracking/deviations/08-57-catalog-oracle-alignment.md`. Both protected diffs and the whitespace check pass.
+The guard blob is `03b17e9fc9d51b382e170bf8874c96b9bac63254`, matching the 08-59 record in `tracking/deviations/08-57-catalog-oracle-alignment.md`. The protected diffs and the whitespace check pass.
 
-## Per-pair comparison
+## Historical per-pair comparison against 08-59
 
-The frozen policy compares pixels at T=4 and permits a fraction of 0.0001. Base and current counts come from the same comparison tool. RangeProgress retains the two existing ring exclusions on each sheet. The denominator is unchanged for every pair.
+The frozen policy compares pixels at T=4 and permits a fraction of 0.0001. Base and pre-integration counts come from the same comparison tool. RangeProgress retains the two existing ring exclusions on each sheet. The denominator is unchanged for every pair.
 
-| Catalog pair | Base pixels | Current pixels / compared | Current % | Result | Finding |
+| Catalog pair | Base pixels | Pre-integration pixels / compared | Pre-integration % | Result | Finding |
 |---|---:|---:|---:|---|---|
 | catalog-buttons-dark-ts100-100.png | 0 | 0/737280 | 0.0000% | PASS | Zero above T |
 | catalog-buttons-dark-ts100-pointerover-100.png | 0 | 0/737280 | 0.0000% | PASS | Zero above T |
