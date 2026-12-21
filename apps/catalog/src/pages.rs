@@ -2,16 +2,25 @@
 //! serves it as `ms-appx:///catalog/pages/<Name>.xaml`, and one dynamic `Page` subclass per
 //! family so `Frame.Navigate` holds real registered types.
 
+#[cfg(not(feature = "compiled"))]
 use std::ffi::c_void;
 
+#[cfg(feature = "compiled")]
+#[path = "generated/mod.rs"]
+pub(crate) mod generated;
+
 use uno_base::Strong;
+#[cfg(not(feature = "compiled"))]
 use uno_imaging::ms_appx::PackagePath;
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{TypeIndex, type_by_name};
+#[cfg(not(feature = "compiled"))]
 use uno_meta::tables::TYPE_PAGE;
 use uno_props::DependencyObject;
+#[cfg(not(feature = "compiled"))]
 use uno_styling::Application;
 
+#[cfg(not(feature = "compiled"))]
 include!(concat!(env!("OUT_DIR"), "/pages_table.rs"));
 
 /// The family pages in shell order. `Settings` is the NavigationView settings item, not a menu
@@ -34,11 +43,13 @@ pub fn all_pages() -> impl Iterator<Item = &'static str> {
     FAMILIES.iter().copied().chain(std::iter::once("Settings"))
 }
 
+#[cfg(not(feature = "compiled"))]
 /// The package URI of page `name`.
 pub fn page_uri(name: &str) -> String {
     format!("ms-appx:///catalog/pages/{name}.xaml")
 }
 
+#[cfg(not(feature = "compiled"))]
 fn provide(_ctx: *mut c_void, path: &PackagePath) -> Option<&'static str> {
     PAGES
         .binary_search_by(|(entry, _)| (*entry).cmp(path.as_str()))
@@ -56,6 +67,18 @@ pub fn install() -> Result<(), String> {
     if INSTALLED.with(|installed| installed.replace(true)) {
         return Ok(());
     }
+    #[cfg(feature = "compiled")]
+    {
+        debug_assert!(!generated::theme::BY_USE_UNITS.is_empty());
+        generated::register_all();
+    }
+    #[cfg(not(feature = "compiled"))]
+    register_loader_pages()?;
+    Ok(())
+}
+
+#[cfg(not(feature = "compiled"))]
+fn register_loader_pages() -> Result<(), String> {
     uno_imaging::package_provider::install_package_provider(std::ptr::null_mut(), provide);
     uno_xaml::install_styling_loader();
     for name in all_pages() {
@@ -73,12 +96,12 @@ pub fn page_type(name: &str) -> Option<TypeIndex> {
     all_pages().any(|page| page == name).then(|| type_by_name(&type_name(name))).flatten()
 }
 
-/// `InitializeComponent`: loads page `name`'s XAML into the activated `page` through the Phase 6
-/// loader (`Application.LoadComponent(page, uri)`). Load errors carry file, line and column.
+/// Generated pages initialize during activation. Both paths finish with the same app data.
 pub fn load_into(page: &Strong<DependencyObject>, name: &str) -> Result<(), String> {
     if page_type(name).is_none() {
         return Err(format!("unknown catalog page '{name}'"));
     }
+    #[cfg(not(feature = "compiled"))]
     Application::load_component_into(page, &page_uri(name))
         .map_err(|e| e.to_string())?;
     if name == "Lists" {

@@ -20,6 +20,7 @@ fn page(body: &str) -> Result<String, uno_xamlc::CompileError> {
         profile: PlatformProfile::SkiaDesktop,
         types_file: None,
         theme: None,
+        class_less_name: None,
         rust_types_file: None,
         code_behind_dir: Some(dir),
     };

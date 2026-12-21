@@ -4,6 +4,10 @@ version = "0.0.0"
 edition.workspace = true
 publish = false
 
+[features]
+compiled = ["uno-theme-fluent/compiled"]
+whole-theme = ["compiled"]
+
 [lints]
 workspace = true
 

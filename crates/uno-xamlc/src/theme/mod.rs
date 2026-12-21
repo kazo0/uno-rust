@@ -234,6 +234,7 @@ mod tests {
             code_behind_dir: None,
             types_file: None,
             theme: None,
+            class_less_name: None,
             rust_types_file: None,
         };
         let file = "Priority01/Example.xaml".to_owned();

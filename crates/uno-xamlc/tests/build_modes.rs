@@ -22,6 +22,7 @@ fn job(profile: PlatformProfile) -> Job {
         code_behind_dir: None,
         types_file: None,
         theme: None,
+        class_less_name: None,
         rust_types_file: None,
     }
 }

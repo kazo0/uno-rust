@@ -2,13 +2,14 @@ use std::process::ExitCode;
 use uno_xaml::namespace::PlatformProfile;
 use uno_xamlc::{Job, check, generate};
 
-const USAGE: &str = "usage: uno-xamlc gen|check --xaml DIR --out DIR [--profile skia-desktop|wasm] [--types FILE] [--rust-types FILE] [--code-behind DIR]";
+const USAGE: &str = "usage: uno-xamlc gen|check --xaml DIR --out DIR [--profile skia-desktop|wasm] [--types FILE] [--rust-types FILE] [--class-less-name TEMPLATE] [--code-behind DIR]";
 
 fn run() -> Result<Vec<String>, String> {
     let mut args = std::env::args().skip(1);
     let cmd = args.next().ok_or(USAGE)?;
     let (mut xaml, mut out, mut types_file) = (None, None, None);
     let mut code_behind_dir = None;
+    let mut class_less_name = None;
     let mut rust_types_file = None;
     let mut profile = PlatformProfile::SkiaDesktop;
     while let Some(flag) = args.next() {
@@ -18,6 +19,7 @@ fn run() -> Result<Vec<String>, String> {
             "--out" => out = Some(value.into()),
             "--code-behind" => code_behind_dir = Some(value.into()),
             "--types" => types_file = Some(value.into()),
+            "--class-less-name" => class_less_name = Some(value),
             "--rust-types" => rust_types_file = Some(value.into()),
             "--profile" if value == "skia-desktop" => profile = PlatformProfile::SkiaDesktop,
             "--profile" if value == "wasm" => profile = PlatformProfile::WebAssembly,
@@ -31,6 +33,7 @@ fn run() -> Result<Vec<String>, String> {
         types_file,
         theme: Some(Default::default()),
         rust_types_file,
+        class_less_name,
         code_behind_dir,
     };
     match cmd.as_str() {

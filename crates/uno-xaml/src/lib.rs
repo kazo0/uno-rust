@@ -24,6 +24,10 @@ pub mod xuid;
 // Compiled key frames and splines use the same animation runtime as the loader.
 #[doc(hidden)]
 pub use uno_anim;
+
+// Generated applications share the loader's binding runtime.
+#[doc(hidden)]
+pub use uno_binding;
 pub use context::ParseOptions;
 pub use error::{XamlParseError, XamlParseException};
 pub use front_end::{FoldedDocument, SchemaContext, parse_and_fold};

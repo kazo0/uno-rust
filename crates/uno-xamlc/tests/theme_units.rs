@@ -159,6 +159,7 @@ fn job() -> Job {
         code_behind_dir: None,
         types_file: None,
         theme: Some(Default::default()),
+        class_less_name: None,
         rust_types_file: None,
     }
 }

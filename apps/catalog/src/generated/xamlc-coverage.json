@@ -1,0 +1,79 @@
+[
+  {
+    "class": "catalog.ButtonsPage",
+    "conditional": [],
+    "file": "Buttons.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.CommandsLayoutPage",
+    "conditional": [],
+    "file": "CommandsLayout.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.DropdownsPage",
+    "conditional": [],
+    "file": "Dropdowns.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.FlyoutsDialogsPage",
+    "conditional": [],
+    "file": "FlyoutsDialogs.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.ListsPage",
+    "conditional": [],
+    "file": "Lists.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.NavigationViewPage",
+    "conditional": [],
+    "file": "NavigationView.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.RangeProgressPage",
+    "conditional": [],
+    "file": "RangeProgress.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.SettingsPage",
+    "conditional": [],
+    "file": "Settings.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.TabViewPage",
+    "conditional": [],
+    "file": "TabView.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.TextInputPage",
+    "conditional": [],
+    "file": "TextInput.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "catalog.TogglesPage",
+    "conditional": [],
+    "file": "Toggles.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

@@ -31,6 +31,7 @@ pub enum ThemeMode {
 }
 
 /// One compile set, with a dedicated directory for generated modules.
+#[derive(Clone)]
 pub struct Job {
     /// Directory of package inputs or a single XAML file rooted at its parent.
     pub xaml_dir: PathBuf,
@@ -42,6 +43,8 @@ pub struct Job {
     pub theme: Option<ThemeMode>,
     /// JSON array of additional element type names activated by Rust code.
     pub rust_types_file: Option<PathBuf>,
+    /// Registered type template for roots without x:Class. Defaults to "{Stem}Page".
+    pub class_less_name: Option<String>,
 }
 
 fn error(path: &Path, message: impl ToString) -> CompileError {

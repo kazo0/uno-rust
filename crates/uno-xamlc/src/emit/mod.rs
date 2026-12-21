@@ -68,10 +68,14 @@ pub fn modules(
         let module = ident::snake(stem)
             .filter(|m| m != "helpers")
             .ok_or_else(|| schema.error(root.pos, "invalid module name"))?;
+        let template = job.class_less_name.as_deref().unwrap_or("{Stem}Page");
+        if !template.contains("{Stem}") {
+            return Err(schema.error(root.pos, "--class-less-name requires {Stem}"));
+        }
         let name = root
             .directive(DirectiveKind::Class)
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("{stem}Page"));
+            .unwrap_or_else(|| template.replace("{Stem}", stem));
         let class =
             ident::class(&name).ok_or_else(|| schema.error(root.pos, "invalid class name"))?;
         let base = root
@@ -184,6 +188,11 @@ pub fn modules(
         let mut source = header(file);
         if let Some(theme) = &mut theme {
             theme.page(file, text, root, &schema)?;
+        }
+        // Applications can use the XAML runtime alone. Component libraries
+        // retain their existing direct imports (including code-behind).
+        if theme.is_some() && code.contains("uno_binding::") {
+            source.push_str("use uno_xaml::uno_binding;\n");
         }
         if code.contains("uno_anim::") {
             source.push_str("use uno_xaml::uno_anim;\n");

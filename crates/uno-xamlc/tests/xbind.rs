@@ -21,6 +21,7 @@ fn job() -> Job {
         out_dir: Default::default(),
         types_file: None,
         theme: None,
+        class_less_name: None,
         rust_types_file: None,
         profile: PlatformProfile::SkiaDesktop,
     }
