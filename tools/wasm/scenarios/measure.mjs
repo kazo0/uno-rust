@@ -977,7 +977,7 @@ function caseCompleteness(ctx, report) {
   const names = [];
   for (const req of REQUIRED_SERIES.filter((r) => !(r.series === 'upstream'))) {
     for (let n = 1; n <= req.count; n++) {
-      const name = `${req.series}-${req.app}-${req.backend}-${req.mode}-${n}.json`;
+      const name = `catalog-${req.backend}-${req.mode}-${n}.json`;
       writeFileSync(join(root, name), JSON.stringify(mk(req, n)));
       names.push(name);
     }
@@ -988,7 +988,7 @@ function caseCompleteness(ctx, report) {
       base.timing = { fetch_start: 10, fetch_end: 1500, instantiate_start: 40, instantiate_end: 1600, runtime_ready: 1600, first_content: 3000 + n * 10, presented: 3000 + n * 10 };
       base.module_sha256 = 'e'.repeat(64);
       base.revision = req.app === 'chefs' ? 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211' : 'e724bfda8d59ac72398d6bfb7865d0e298e21354';
-      const name = `${req.series}-${req.app}-${req.backend}-${req.mode}-${n}.json`;
+      const name = `upstream-${req.app}-${req.mode}-${n}.json`;
       writeFileSync(join(root, name), JSON.stringify(base));
       names.push(name);
     }
@@ -1096,6 +1096,8 @@ export async function run(ctx) {
     else if (c === 'provenance') caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
     else if (c === 'upstream') await caseUpstream(ctx, report);
+    else if (c === 'completeness') caseCompleteness(ctx, report);
+    else if (c === 'report') caseReport(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   }
 }

@@ -434,3 +434,143 @@ jobs:
           name: wasm-release-package-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/wasm/release/
           if-no-files-found: error
+
+  # 10-06 (APP-06/SC4): record release transfer, isolated instantiation and time to first
+  # meaningful frame for the real release content in CI, beside the preserved Phase 1 data. This
+  # job measures the exact Release package the wasm-browser parity run verified (same-run
+  # artifact, digest and entry checks); no ranking, budget or comparative claim is published.
+  wasm-measure:
+    needs: wasm-browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      UNO_RELEASE_PACKAGE: ${{ github.workspace }}/target/wasm/release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      # The exact release manifest from the successful parity run: the same artifact API digest
+      # and entry-name checks as the references transfer above.
+      - name: Fetch the verified Release package (same run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_NAME: wasm-release-package-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${EXPECTED_NAME}")
+          echo "$list" | jq -e '.total_count == 1 and .artifacts[0].expired == false' > /dev/null
+          id=$(echo "$list" | jq -r '.artifacts[0].id')
+          digest=$(echo "$list" | jq -r '.artifacts[0].digest // empty')
+          test -n "$digest"
+          zip="$RUNNER_TEMP/release-package.zip"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$zip"
+          test "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" = "$digest"
+          unzip -Z1 "$zip" | while IFS= read -r entry; do
+            [[ "$entry" =~ ^(catalog\.(js|wasm|data)|index\.html|manifest\.json|NOTICES\.txt|surface\.js|pump\.js|input\.js)$ ]] || { echo "unsafe entry: $entry"; exit 1; }
+          done
+          mkdir -p "$UNO_RELEASE_PACKAGE"
+          unzip -q "$zip" -d "$UNO_RELEASE_PACKAGE"
+
+      # The manifest must carry the pinned SDK, workload set and the actual Emscripten 6.0.2 pack
+      # and revision link evidence from 10-05 (Pins validated them before the build).
+      - name: Check the catalog manifest pins
+        run: |
+          jq -e '.pins.sdk == "11.0.101" and .pins.workload_set == "11.0.100"
+            and (.pins.pack | test("^Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk.linux-x64/11.0.0$"))
+            and .pins.revision == "6ea9c28c38cdd40c1032fa04400c9d16230ee180"' "$UNO_RELEASE_PACKAGE/manifest.json"
+
+      - name: Cold browser measurement (raster and WebGL2)
+        run: node tools/wasm/test.mjs measure --case catalog --timeout-ms 900000 --package "$UNO_RELEASE_PACKAGE"
+
+      # Diagnostics and raw runs survive every outcome; missing samples fail the job above.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/wasm/evidence/measure/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The pinned upstream publications: isolated jobs with no secrets (public clone transport only),
+  # one bounded publish per app, both attempted, blocked cells reported explicitly. The baseline
+  # report lands beside byte-identical copies of the Phase 1 evidence.
+  wasm-upstream:
+    needs: wasm-measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          global-json-file: global.json
+
+      - name: Install wasm-tools at the pinned workload set
+        run: |
+          dotnet workload install wasm-tools --version 11.0.100
+          dotnet --version
+          dotnet workload --version
+          dotnet workload list
+
+      - name: Publish and measure both pinned upstream apps
+        run: node tools/wasm/test.mjs measure --case upstream --timeout-ms 3600000
+
+      # The report needs the catalog series from the measurement job (same revision), next to
+      # this job's upstream series.
+      - name: Fetch the catalog measurement (same run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_NAME: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${EXPECTED_NAME}")
+          echo "$list" | jq -e '.total_count == 1 and .artifacts[0].expired == false' > /dev/null
+          id=$(echo "$list" | jq -r '.artifacts[0].id')
+          digest=$(echo "$list" | jq -r '.artifacts[0].digest // empty')
+          test -n "$digest"
+          zip="$RUNNER_TEMP/measure-catalog.zip"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$zip"
+          test "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" = "$digest"
+          unzip -Z1 "$zip" | while IFS= read -r entry; do
+            [[ "$entry" =~ ^(raw/[A-Za-z0-9._-]+\.json|catalog\.json)$ ]] || { echo "unsafe entry: $entry"; exit 1; }
+          done
+          mkdir -p target/wasm/evidence/measure
+          unzip -q -o "$zip" -d target/wasm/evidence/measure
+
+      - name: Baseline report beside the Phase 1 evidence
+        run: node tools/wasm/test.mjs measure --case report --timeout-ms 60000
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-upstream-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/wasm/upstream/logs/
+            target/wasm/upstream/records/
+            target/wasm/evidence/measure/
+          if-no-files-found: warn
+          retention-days: 7
