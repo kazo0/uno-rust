@@ -184,6 +184,7 @@ dependencies = [
  "serde_json",
  "uno-base",
  "uno-composition",
+ "uno-dispatch",
  "uno-element",
  "uno-gfx",
  "uno-gfx-skia",

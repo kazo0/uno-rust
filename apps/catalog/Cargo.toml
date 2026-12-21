@@ -32,6 +32,8 @@ uno-host-headless.workspace = true
 
 [target.'cfg(target_os = "emscripten")'.dependencies]
 uno-host-wasm = { path = "../../crates/uno-host-wasm", features = ["browser"] }
+# The `browser-diagnostic` pump probe posts work and starts timers (workspace crate, D-10).
+uno-dispatch.workspace = true
 
 # The template-contract JSON (crates/uno-theme-fluent/tests/contract) the page tests read;
 # already a workspace dependency (uno-theme-fluent's suite), not a new crate.
