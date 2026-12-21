@@ -59,6 +59,15 @@ use crate::theming;
 use crate::value::{Value, zero_of_type};
 use crate::value_buffer;
 
+/// Class overrides for scalar properties whose **winning request** must be coerced
+/// on both set and clear. Unlike a write rewrite, the request stays at its source.
+/// The hook reads the old effective value and can update dependent properties before
+/// its result becomes visible. Register on the owning class's `ClassVTable::overrides`.
+pub struct EffectiveValueCoercion {
+    pub properties: &'static [u32],
+    pub coerce: crate::class_vtable::CoerceValueFn,
+}
+
 /// One sparse store entry: the settable base levels, the animation modifier and the
 /// template-bound bit. An entry holding none of them is removed.
 #[derive(Default)]
@@ -426,11 +435,35 @@ impl DependencyObject {
         }
     }
 
+    /// Change a base or animation level. Only opted-in properties retain the old
+    /// effective value over the new request while dependent changes run.
+    fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+        let Some(hook) = self.class.overrides_chain::<EffectiveValueCoercion>()
+            .find(|hook| hook.properties.contains(&property.0))
+        else {
+            return self.update_effective(property, mutate);
+        };
+        let old = self.get_value(property);
+        let displaced = self.with_entry(property, |entry| {
+            let previous = entry.coerced.replace(old);
+            (previous, mutate(entry))
+        });
+        drop(displaced);
+        let request = self.get_uncoerced_value(property);
+        let effective = (hook.coerce)(self, property, request.clone());
+        // A dependent notification can itself replace or clear this request.
+        // A newer request already went through its own coercion and dispatch.
+        if self.get_uncoerced_value(property) == request {
+            let overlay = (effective != request).then_some(effective);
+            self.update_effective(property, |entry| std::mem::replace(&mut entry.coerced, overlay));
+        }
+    }
+
     /// The single change path (`UpdateEffectiveValue`, PropertySystem.cpp:1831): capture the
     /// old effective value, mutate the entry, drop displaced values after the store borrow
     /// ends (a `Foreign` release callback may re-enter the core), re-read the effective value
     /// and call out only when it changed.
-    fn update<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
+    fn update_effective<R>(&self, property: PropertyIndex, mutate: impl FnOnce(&mut Entry) -> R) {
         inherited_properties::note_mutation();
         let old_effective = self.get_value(property);
         let inherited = inherited_properties::property_inherits(property);
@@ -795,7 +828,7 @@ impl DependencyObject {
         if value.is_none() && !self.with_existing(property, |entry| entry.coerced.is_some()).unwrap_or(false) {
             return Ok(());
         }
-        self.update(property, |entry| std::mem::replace(&mut entry.coerced, value));
+        self.update_effective(property, |entry| std::mem::replace(&mut entry.coerced, value));
         Ok(())
     }
 
@@ -944,6 +977,44 @@ mod tests {
         _change: *const PropertyChange,
     ) {
         CALLED.with(|c| c.set(c.get() + 1));
+    }
+
+    #[test]
+    fn effective_coercion_preserves_requests_across_source_changes() {
+        use uno_meta::tables::PROP_UIELEMENT_OPACITY;
+
+        fn clamp(object: &DependencyObject, property: PropertyIndex, value: Value) -> Value {
+            assert_eq!(object.get_uncoerced_value(property), value);
+            let Value::F64(request) = value else { unreachable!() };
+            Value::F64(request.min(0.5))
+        }
+        static TABLE: ClassVTable = ClassVTable {
+            type_index: TypeIndex(TYPE_UIELEMENT),
+            overrides: Some(&EffectiveValueCoercion {
+                properties: &[PROP_UIELEMENT_OPACITY],
+                coerce: clamp,
+            }),
+            ..ClassVTable::EMPTY
+        };
+        let object = DependencyObject::with_type(TypeIndex(TYPE_UIELEMENT), &TABLE);
+        let property = PropertyIndex(PROP_UIELEMENT_OPACITY);
+        object.register_property_changed_callback(property, count_callback, std::ptr::null_mut());
+        CALLED.set(0);
+        object.set_template_bound(property, Value::F64(0.9)).unwrap();
+        object.set_value_with_source(property, Value::F64(0.8), BaseSource::Style).unwrap();
+        assert_eq!(object.read_local_value(property), LocalValue::TemplateBound);
+        assert_eq!(object.get_value(property), Value::F64(0.5));
+        object.clear_value(property).unwrap();
+        assert_eq!(object.read_local_value(property), LocalValue::Unset);
+        assert_eq!(object.get_uncoerced_value(property), Value::F64(0.8));
+        assert_eq!(object.base_value_source(property), BaseSource::Style);
+        object.clear_value_with_source(property, BaseSource::Style).unwrap();
+        assert_eq!(object.base_value_source(property), BaseSource::Default);
+        assert_eq!(object.get_value(property), Value::F64(0.5));
+        assert_eq!(CALLED.get(), 1);
+        object.set_value(property, Value::F64(0.25)).unwrap();
+        assert_eq!(object.get_value(property), Value::F64(0.25));
+        assert_eq!(CALLED.get(), 2);
     }
 
     #[test]
