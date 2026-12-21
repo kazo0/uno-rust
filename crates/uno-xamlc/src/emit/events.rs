@@ -62,7 +62,7 @@ impl Graph<'_> {
             .ok_or_else(|| error("event requires a component".into()))?;
         let method =
             ident::snake(handler).ok_or_else(|| error(format!("invalid handler '{handler}'")))?;
-        let signature = methods.get(&method).ok_or_else(|| {
+        let signature = methods.methods.get(&method).ok_or_else(|| {
             error(format!(
                 "missing handler '{handler}' ({method}) in {}.rs",
                 self.file

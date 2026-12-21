@@ -95,13 +95,15 @@ pub(super) enum Context {
 
 #[derive(Default)]
 pub struct Graph<'a> {
-    pub(super) file: &'a str,
+    pub(crate) file: &'a str,
     pub(super) context: Context,
     pub(super) target: Option<TypeIndex>,
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
-    pub(super) component: Option<(&'a str, &'a crate::code_behind::Methods)>,
+    pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind)>,
+    pub(super) bindings: Vec<crate::bind::Assignment>,
+    pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
     pub(super) connect: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
@@ -111,11 +113,11 @@ pub struct Graph<'a> {
     pub fields: String,
     pub init: String,
     pub body: String,
-    pub(super) names: BTreeSet<String>,
+    pub(crate) names: BTreeSet<String>,
     next: usize,
 }
 
-pub(super) fn property(prop: PropertyIndex) -> Option<String> {
+pub(crate) fn property(prop: PropertyIndex) -> Option<String> {
     if prop.0 < DYNAMIC_BASE {
         return Some(format!("PropertyIndex({})", prop.0));
     }
@@ -285,6 +287,12 @@ impl<'a> Graph<'a> {
                 self.line(format!("uno_props::namescope::register_name(&{scope}, {name:?}, &{var}).expect(\"inline name\")"));
             }
             if explicit.is_some() {
+                let source = if var == "page" {
+                    "page.clone()".to_owned()
+                } else {
+                    format!("component.{field}.clone()")
+                };
+                self.elements.insert(name.into(), (ty, source));
                 // A root named by the document must not create a strong self-cycle.
                 if var == "page" {
                     if field == "page" {
@@ -395,6 +403,39 @@ impl<'a> Graph<'a> {
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
+                            if crate::bind::is_binding(text) {
+                                if self.component.is_none() || self.context != Context::Page {
+                                    return Err(
+                                        schema.error(*pos, "x:Bind requires a Page or UserControl")
+                                    );
+                                }
+                                let target = if var == "page" {
+                                    "page".to_string()
+                                } else if let Some(name) = explicit {
+                                    format!(
+                                        "component.{}",
+                                        ident::snake(name).expect("validated name")
+                                    )
+                                } else {
+                                    // An unnamed target only needs to survive until the post-build assignment.
+                                    let slot = format!("__target_{}", self.bindings.len());
+                                    self.fields.push_str(&format!(
+                                        "    {slot}: Option<Weak<DependencyObject>>,\n"
+                                    ));
+                                    self.init.push_str(&format!("        {slot}: None,\n"));
+                                    self.line(format!("self.{slot} = Some({var}.downgrade())"));
+                                    format!(
+                                        "component.{slot}.as_ref().and_then(Weak::upgrade).expect(\"compiled target\")"
+                                    )
+                                };
+                                self.bindings.push(crate::bind::Assignment {
+                                    text: text.clone(),
+                                    pos: *pos,
+                                    target,
+                                    prop,
+                                });
+                                continue;
+                            }
                             if let Some(extension) =
                                 parse_markup_extension(text, *pos).map_err(|mut e| {
                                     e.file = self.file.to_owned();

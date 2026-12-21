@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bind;
 pub mod front_end;
 pub mod theme;
 
@@ -55,7 +56,15 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>, CompileError> {
 
 fn sources(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
     let mut sources = BTreeMap::new();
-    let mut pending = entries(&job.xaml_dir)?;
+    // A single-file job can share a fixture directory with negative inputs.
+    let (base, mut pending) = if job.xaml_dir.is_file() {
+        (
+            job.xaml_dir.parent().expect("file has parent"),
+            vec![job.xaml_dir.clone()],
+        )
+    } else {
+        (job.xaml_dir.as_path(), entries(&job.xaml_dir)?)
+    };
     while let Some(path) = pending.pop() {
         if path.is_dir() && !path.is_symlink() && path != job.out_dir {
             pending.extend(entries(&path)?);
@@ -66,7 +75,7 @@ fn sources(job: &Job) -> Result<BTreeMap<String, String>, CompileError> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("xaml"))
         {
             let name = path
-                .strip_prefix(&job.xaml_dir)
+                .strip_prefix(base)
                 .ok()
                 .and_then(Path::to_str)
                 .ok_or_else(|| error(&path, "invalid filename"))?
