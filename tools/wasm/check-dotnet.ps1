@@ -14,7 +14,7 @@
 # loaded from that file unchanged, so there is one definition of each pin. Every external process
 # is bounded by the remaining -TimeoutSec budget. Outputs live under target/wasm-dotnet/<case>.
 param(
-    [Parameter(Mandatory)][ValidateSet('PinsEvidence', 'LinkEvidence', 'Fingerprint', 'Contract')][string]$Case,
+    [Parameter(Mandatory)][ValidateSet('PinsEvidence', 'LinkEvidence', 'ReportEvidence', 'Fingerprint', 'Contract', 'All', 'Spike')][string]$Case,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1800
 )
 $ErrorActionPreference = 'Stop'
@@ -242,6 +242,10 @@ function Publish-Fixture([string]$Dir, [string]$Archive, [string]$Hook, [string]
     $text = $r.Stdout + "`n" + $r.Stderr
     Set-Content -LiteralPath $Log -Value $text -Encoding utf8NoBOM
     $wasmDir = Join-Path $project 'obj/Release/net11.0/wasm/for-publish'
+    # Keep the link inputs and the generated table next to the publish log as evidence.
+    foreach ($e in 'emcc-link.rsp', 'pinvoke-table.h') {
+        if (Test-Path -LiteralPath (Join-Path $wasmDir $e)) { Copy-Item -LiteralPath (Join-Path $wasmDir $e) -Destination $Dir }
+    }
     [ordered]@{
         ExitCode = $r.ExitCode; Log = $text; Out = $out; WasmDir = $wasmDir
         Rsp = Join-Path $wasmDir 'emcc-link.rsp'; Table = Join-Path $wasmDir 'pinvoke-table.h'
@@ -273,7 +277,7 @@ function Test-PositiveLink($Pub, [string]$Archive) {
     $native = Join-Path $Pub.Out "wwwroot/_framework/$($names[0])"
     if (-not (Test-Path -LiteralPath $native)) { throw "NATIVE_MODULE_MISSING: $native" }
     [ordered]@{ archive = $ours[0]; skia = (Get-FullPath $skiaInputs[0]); skia_sha256 = $Skia.Sha256; native_inputs = $inputs.Count
-                table_entries = $entries; native = $native; native_sha256 = Get-Sha256 $native; native_bytes = (Get-Item $native).Length }
+                relink_ran = $true; table_entries = $entries; native = $native; native_sha256 = Get-Sha256 $native; native_bytes = (Get-Item $native).Length }
 }
 
 # Names in the `<stem>_imports` block of a generated pinvoke-table.h.
@@ -285,7 +289,8 @@ function Get-TableEntries([string]$Table, [string]$Module) {
 
 # Drives one page load through the spike's loopback CDP driver; returns the #result text.
 function Invoke-Page([string]$Root, [string]$Query, [string]$Log) {
-    $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+    # The pinned Emscripten Node pack (built-in WebSocket) drives Chrome, not whatever node is on PATH.
+    $node = $script:PinnedNode
     $port = Get-Random -Minimum 20000 -Maximum 40000
     $driver = Join-Path $Repo 'spikes/s02-dotnet-wasm/serve.mjs'
     $r = Invoke-Step $node @($driver, $Root, [string]$port, '--chrome', (Get-Chrome), '--page', "/?$Query") $Log -WorkDir $Repo
@@ -460,6 +465,7 @@ function Invoke-Real {
     $dirty = [bool](git -C $Repo status --porcelain --untracked-files=no)
 
     $pins = Get-Pins $log
+    $script:PinnedNode = $pins.tools.Node
     $archive = Build-Staticlib $dir $pins $log
     "ARCHIVE $($archive.path) sha256=$($archive.sha256) uno_exports=$($archive.uno_exports)" | Tee-Object -FilePath $log -Append | Write-Host
 
@@ -508,19 +514,142 @@ function Invoke-Real {
         elapsed_s = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1)
         tools = [ordered]@{ sdk = $meta.Sdk; workload_set = $meta.WorkloadSet; pack = "$($meta.PackId)/$($meta.PackVersion)"
                             revision = $meta.Revision; emcc = @($pub.Trace); nightly = $Pin.Nightly; chrome = $positive.chrome
-                            node = (& node --version) }
+                            node = (& $script:PinnedNode --version) }
         archive = $archive; relink = $link; fingerprint = $fp
         browser = [ordered]@{ positive = $positive; mismatch = $mismatch }
         contract = $contract; eh_scan = $scan; negative_link = $negative
     }
-    Write-Evidence (Join-Path $dir 'report.json') $report
-    "CHECK_DOTNET_OK case=$Case revision=$revision elapsed_s=$($report.elapsed_s) report=$(Join-Path $dir 'report.json')" |
+    $reportPath = Join-Path $dir 'report.json'
+    Write-Evidence $reportPath $report
+    if ($Case -eq 'All') {
+        # The same validator ReportEvidence exercises, applied to this run's report as written.
+        $bad = Test-Report (Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json -AsHashtable) $revision
+        if ($bad.Count) { throw "REPORT_REJECTED: $($bad -join '; ')" }
+        "REPORT_OK $reportPath" | Tee-Object -FilePath $log -Append | Write-Host
+    }
+    "CHECK_DOTNET_OK case=$Case revision=$revision elapsed_s=$($report.elapsed_s) report=$reportPath" |
         Tee-Object -FilePath $log -Append | Write-Host
+}
+
+# ---------------------------------------------------------------------------------------------
+# Report validation (ReportEvidence offline, then the real -Case All report)
+# ---------------------------------------------------------------------------------------------
+
+# Production report (hashtable) -> reasons (empty = complete). Every SC4 record must be present.
+function Test-Report($Report, [string]$Revision) {
+    $bad = [Collections.Generic.List[string]]::new()
+    $get = { param($path) $o = $Report; foreach ($k in $path -split '\.') { if ($o -is [Collections.IDictionary] -and $o.Contains($k)) { $o = $o[$k] } else { return $null } }; $o }
+    if ((& $get 'revision') -ne $Revision) { $bad.Add("REPORT_REVISION_MISMATCH: $(& $get 'revision') != $Revision") }
+    if ((& $get 'relink.relink_ran') -ne $true -or -not (& $get 'relink.native_sha256') -or @(& $get 'tools.emcc' | Where-Object { $_ }).Count -eq 0) {
+        $bad.Add('REPORT_RELINK_MISSING: no fresh relink record')
+    }
+    if (-not (& $get 'archive.sha256') -or -not (& $get 'relink.skia_sha256')) { $bad.Add('REPORT_ARCHIVE_MISSING: archive or Skia identity absent') }
+    $positive = @(& $get 'browser.positive.markers'); $mismatch = @(& $get 'browser.mismatch.markers')
+    if ($positive -notcontains 'FINGERPRINT_OK' -or $mismatch -notcontains 'FINGERPRINT_MISMATCH') { $bad.Add('REPORT_BROWSER_MISSING: fingerprint markers absent') }
+    if ((& $get 'contract.post_wakes') -ne '1' -or (& $get 'contract.work_after_pump') -ne '1' -or (& $get 'contract.release_after_pump') -ne '-5') {
+        $bad.Add('REPORT_CALLBACK_MISSING: wake, work or stale-handle record absent')
+    }
+    foreach ($k in 'archive_calls', 'final_calls') { if (-not ((& $get "eh_scan.$k") -gt 0)) { $bad.Add("REPORT_SCANNER_MISSING: eh_scan.$k") } }
+    if ((& $get 'eh_scan.rust_eh') -ne 0 -or (& $get 'eh_scan.final_legacy_eh') -ne 0) { $bad.Add('REPORT_SCANNER_MISSING: EH counts absent or nonzero') }
+    $symbol = & $get 'negative_link.symbol'
+    if (-not $symbol -or $symbol -notmatch '^uno_\w+$' -or (& $get 'negative_link.exit_code') -eq 0 -or -not (& $get 'negative_link.empty_sha256')) {
+        $bad.Add('REPORT_NEGATIVE_LINK_MISSING: no unresolved production symbol record')
+    }
+    , $bad
+}
+
+function Invoke-ReportEvidence {
+    $rev = 'a' * 40
+    $good = @{
+        revision = $rev
+        tools = @{ emcc = @('/sdk/packs/x/11.0.0/tools/emscripten/emcc') }
+        archive = @{ sha256 = 'b' * 64 }
+        relink = @{ relink_ran = $true; native_sha256 = 'c' * 64; skia_sha256 = $Skia.Sha256 }
+        browser = @{ positive = @{ markers = @('FINGERPRINT_OK', 'CONTRACT_OK', 'EXIT=0', 'DONE') }
+                     mismatch = @{ markers = @('FINGERPRINT_MISMATCH', 'EXIT=3', 'DONE') } }
+        contract = @{ post_wakes = '1'; work_after_pump = '1'; release_after_pump = '-5' }
+        eh_scan = @{ archive_calls = 100; final_calls = 200; rust_eh = 0; final_legacy_eh = 0; final_exnref = 3 }
+        negative_link = @{ symbol = 'uno_api_fingerprint'; exit_code = 1; empty_sha256 = 'd' * 64 }
+    }
+    $clone = { param($o) $o | ConvertTo-Json -Depth 10 | ConvertFrom-Json -AsHashtable }
+    $controls = @(
+        @{ Name = 'missing-relink-marker'; Want = 'REPORT_RELINK_MISSING'; Edit = { param($r) $r.relink.Remove('relink_ran') } }
+        @{ Name = 'missing-callback'; Want = 'REPORT_CALLBACK_MISSING'; Edit = { param($r) $r.contract.Remove('work_after_pump') } }
+        @{ Name = 'missing-scanner-count'; Want = 'REPORT_SCANNER_MISSING'; Edit = { param($r) $r.eh_scan.Remove('final_calls') } }
+        @{ Name = 'missing-negative-link'; Want = 'REPORT_NEGATIVE_LINK_MISSING'; Edit = { param($r) $r.Remove('negative_link') } }
+        @{ Name = 'mismatched-revision'; Want = 'REPORT_REVISION_MISMATCH'; Edit = { param($r) $r.revision = 'e' * 40 } }
+    )
+    $assertions = 0
+    $accepted = Test-Report (& $clone $good) $rev
+    if ($accepted.Count) { throw "REPORT_EVIDENCE: complete report rejected: $($accepted -join '; ')" }
+    Write-Host 'REPORT_EVIDENCE control=complete accepted'
+    $assertions++
+    foreach ($c in $controls) {
+        $r = & $clone $good
+        & $c.Edit $r
+        $reasons = [string[]](Test-Report $r $rev)
+        Write-Host "REPORT_EVIDENCE control=$($c.Name) reasons=[$($reasons -join '; ')]"
+        if ($reasons.Count -ne 1 -or $reasons[0] -notlike "$($c.Want):*") { throw "REPORT_EVIDENCE: $($c.Name) not rejected for $($c.Want) alone" }
+        $assertions++
+    }
+    Write-Host "REPORT_EVIDENCE_OK assertions=$assertions"
+}
+
+# ---------------------------------------------------------------------------------------------
+# Spike: SPIKE-02 unchanged in a disposable checkout, with the same pin and link-time driver checks
+# ---------------------------------------------------------------------------------------------
+
+function Invoke-Spike {
+    $dir = Join-Path $Repo 'target/wasm-dotnet/spike'
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $log = Join-Path $dir 'check.log'
+    "== check-dotnet Spike $(Get-Date -Format o) ==" | Set-Content -LiteralPath $log
+    $revision = (git -C $Repo rev-parse HEAD).Trim()
+    $pins = Get-Pins $log
+    $hook = New-TraceHook $dir
+    $trace = Join-Path $dir 'emcc-trace.txt'
+    $spike = Join-Path $Repo 'spikes/s02-dotnet-wasm'
+    $pwsh = (Get-Process -Id $PID).Path
+    # MSBuild reads environment variables as properties, so the hook reaches the spike's own
+    # `dotnet publish` without editing it. The pinned Node pack goes first on PATH for serve.mjs.
+    $sep = [IO.Path]::PathSeparator
+    $r = Invoke-Step $pwsh @('-NoProfile', '-File', (Join-Path $spike 'run.ps1')) (Join-Path $dir 'run-stdout.log') @{
+        CustomAfterMicrosoftCommonTargets = $hook; UnoEmccTraceFile = $trace
+        PATH = "$(Split-Path -Parent $pins.tools.Node)$sep$env:PATH"
+    } -WorkDir $spike
+    $runLog = Join-Path $spike 'evidence/run.log'
+    if (-not (Test-Path -LiteralPath $runLog) -or (Get-Item -LiteralPath $runLog).LastWriteTime -lt $Started) { throw "SPIKE_LOG_STALE: $runLog" }
+    Copy-Item -LiteralPath $runLog -Destination $dir
+    $text = Get-Content -LiteralPath $runLog -Raw
+    $need = @('RELINK_RAN=yes', 'LINK_HAS_LIBUNO_SPIKE=yes', 'RUST_EH_COUNT=0 ', 'legacy(try+catch+delegate+rethrow)=0',
+              '[mono] DONE', '[mono-panic] PANIC_CALL', '[mono-panic] PANIC_TRAPPED=', 'RESULT=PASS')
+    $missing = @($need | Where-Object { -not $text.Contains($_) })
+    if ($r.ExitCode -ne 0 -or $missing.Count) { throw "SPIKE_FAILED (exit $($r.ExitCode)) missing [$($missing -join ', ')]; see $runLog" }
+    $meta = Get-PinMetadata
+    $meta.EmccTrace = if (Test-Path -LiteralPath $trace) { @(Get-Content -LiteralPath $trace) } else { @() }
+    $toolBad = Test-MonoToolchain $meta $pins
+    if ($toolBad.Count) { throw "SPIKE_TOOLCHAIN: $($toolBad -join '; ')" }
+    $coreclr = ([regex]::Match($text, '(?m)^CoreCLR RESULT=.*$')).Value
+    Write-Evidence (Join-Path $dir 'report.json') ([ordered]@{
+        schema = 1; case = 'Spike'; revision = $revision; emcc = $meta.EmccTrace; pack = "$($meta.PackId)/$($meta.PackVersion)"
+        revision_pack = $meta.Revision; panic = ([regex]::Match($text, '(?m)^\[mono-panic\] PANIC_TRAPPED=.*$')).Value
+        coreclr_diagnostic = $coreclr; elapsed_s = [math]::Round(((Get-Date) - $Started).TotalSeconds, 1) })
+    "SPIKE_OK revision=$revision emcc=$($meta.EmccTrace[0]) panic=trapped $coreclr" | Tee-Object -FilePath $log -Append | Write-Host
 }
 
 switch ($Case) {
     'PinsEvidence' { Invoke-PinsEvidence }
     'LinkEvidence' { Invoke-LinkEvidence }
+    'ReportEvidence' { Invoke-ReportEvidence }
     'Fingerprint' { Invoke-Real }
     'Contract' { Invoke-Real }
+    'All' {
+        # Offline controls first (no build, download or browser), then one shared fresh build.
+        Invoke-PinsEvidence
+        Invoke-LinkEvidence
+        Invoke-ReportEvidence
+        Invoke-Real
+    }
+    'Spike' { Invoke-Spike }
 }
