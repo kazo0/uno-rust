@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
-last_updated: "2026-12-21T00:36:07.4429218Z"
+stopped_at: At a3628cdf the full keyboard cycle and all three Win32 tests passed. Workspace passed 4628 tests with one ignored doctest, compiled Fluent passed 178, all 84 images passed and the tracker reported zero Phase 1 through 8 violations. The 08-49 summary and 09-12 live binding work are pending.
+last_updated: "2026-12-21T00:44:17.1298917Z"
 last_activity: 2026-12-20
-last_activity_desc: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
-state_head: 97303f839f1404ceeb1d8fe6688417c0bdd2953c
+last_activity_desc: At a3628cdf the full keyboard cycle and all three Win32 tests passed. Workspace passed 4628 tests with one ignored doctest, compiled Fluent passed 178, all 84 images passed and the tracker reported zero Phase 1 through 8 violations. The 08-49 summary and 09-12 live binding work are pending.
+state_head: a3628cdf88899261647c9ff63589cc968d158e87
 progress:
   total_phases: 10
   completed_phases: 7
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
 Plan: Phase 8 has 60 of 61 summaries. Phase 9 has 11 of 16.
 Status: Executing Phase 8 gap closure and independent Phase 9 plans
-Last activity: 2026-12-20 — Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
+Last activity: 2026-12-20 — At a3628cdf the full keyboard cycle and all three Win32 tests passed. Workspace passed 4628 tests with one ignored doctest, compiled Fluent passed 178, all 84 images passed and the tracker reported zero Phase 1 through 8 violations. The 08-49 summary and 09-12 live binding work are pending.
 
 Progress: 240/254 active plans (94%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
@@ -176,6 +176,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T00:36:07.4429218Z
-Stopped at: Integrated popup ordering and OneTime bindings at 97303f83. All 4628 workspace tests passed with one additional ignored doctest. All 84 image comparisons and the Phase 1 through 8 tracker passed. Checking Settings keyboard navigation in 08-49 and live bindings in 09-12.
+Last session: 2026-12-21T00:44:17.1298917Z
+Stopped at: At a3628cdf the full keyboard cycle and all three Win32 tests passed. Workspace passed 4628 tests with one ignored doctest, compiled Fluent passed 178, all 84 images passed and the tracker reported zero Phase 1 through 8 violations. The 08-49 summary and 09-12 live binding work are pending.
 Resume file: .planning/ROADMAP.md
