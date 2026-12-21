@@ -5,7 +5,7 @@
 //!
 //! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
 //! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
-//! extensions. Bound Load uses the page binding pass. Phase (09-13) is a positioned error.
+//! extensions. Bound Load uses the page binding pass. Phase is scoped to DataTemplate content.
 //! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
 mod events;

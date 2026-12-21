@@ -31,6 +31,15 @@ pub fn check_directives(
     schema: &SchemaContext,
     entry: bool,
 ) -> Result<(), CompileError> {
+    check_scope(node, schema, entry, None)
+}
+
+fn check_scope(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+    entry: bool,
+    template: Option<u32>,
+) -> Result<(), CompileError> {
     use DirectiveKind::*;
     if entry {
         uno_xaml::front_end::check_not_root(node, schema)?;
@@ -38,6 +47,14 @@ pub fn check_directives(
     // Distinct XML prefixes can resolve to one property after profile filtering.
     let mut assigned = BTreeSet::new();
     for member in &node.members {
+        if template == Some(TYPE_CONTROLTEMPLATE)
+            && member
+                .values
+                .iter()
+                .any(|v| matches!(v, ValueNode::Attribute(text,_) if crate::bind::is_binding(text)))
+        {
+            return Err(schema.error(member.pos, "x:Bind is not supported in a ControlTemplate"));
+        }
         if !member.implicit
             && let Some(prop) = member.prop
             && !assigned.insert(prop.0)
@@ -57,7 +74,15 @@ pub fn check_directives(
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
             }
             Load | DeferLoadStrategy => {}
-            Shared | Type | Null | Phase => {
+            Phase => {
+                if template != Some(TYPE_DATATEMPLATE) {
+                    return Err(schema.error(*pos, "x:Phase requires a DataTemplate"));
+                }
+                if !matches!(text.trim().parse::<i32>(), Ok(0..)) {
+                    return Err(schema.error(*pos, "x:Phase requires a non-negative integer"));
+                }
+            }
+            Shared | Type | Null => {
                 return Err(schema.error(
                     *pos,
                     format!("x:{kind:?} is not supported by the compiler yet"),
@@ -78,7 +103,13 @@ pub fn check_directives(
                 }
                 let entry = (m.implicit && resources::is_dictionary(node))
                     || (resources::is_resources(m) && !resources::is_dictionary(child));
-                check_directives(child, schema, entry)?;
+                let scope = match node.ty.map(|t| t.0) {
+                    Some(
+                        ty @ (TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE),
+                    ) => Some(ty),
+                    _ => template,
+                };
+                check_scope(child, schema, entry, scope)?;
             }
         }
     }
@@ -197,8 +228,8 @@ impl<'a> Graph<'a> {
                 .ok_or_else(|| schema.error(node.pos, "unknown component"))?;
             format!("helpers::activate(helpers::type_named({:?}))", info.name())
         };
-        // A bare deferred root can return the activation directly.
-        if self.replay
+        // A bare recipe root can return the activation directly.
+        if (self.replay || self.context == Context::Template)
             && self.root.is_none()
             && node.members.is_empty()
             && node.directive(DirectiveKind::Name).is_none()
@@ -415,6 +446,11 @@ impl<'a> Graph<'a> {
                                     let target = format!("target_{}", self.bindings.len());
                                     self.line(format!("let {target} = {var}.downgrade()"));
                                     self.bindings.push(crate::bind::Assignment {
+                                        phase: node
+                                            .directive(DirectiveKind::Phase)
+                                            .map_or(0, |p| {
+                                                p.trim().parse().expect("checked phase")
+                                            }),
                                         text: text.clone(),
                                         pos: *pos,
                                         target_type: ty,
@@ -424,6 +460,12 @@ impl<'a> Graph<'a> {
                                         prop,
                                     });
                                     continue;
+                                }
+                                if self.context == Context::Template {
+                                    return Err(schema.error(
+                                        *pos,
+                                        "template x:Bind requires a DataTemplate with x:DataType",
+                                    ));
                                 }
                                 if self.component.is_none() || self.context != Context::Page {
                                     return Err(
@@ -454,6 +496,7 @@ impl<'a> Graph<'a> {
                                     format!("component.{slot}.as_ref().and_then(Weak::upgrade)")
                                 };
                                 self.bindings.push(crate::bind::Assignment {
+                                    phase: 0,
                                     text: text.clone(),
                                     pos: *pos,
                                     target_type: ty,

@@ -66,6 +66,12 @@ impl Graph<'_> {
         let mut signatures = &methods.methods;
         let mut pos = member.pos;
         let method = if crate::bind::is_binding(handler) {
+            if self.context == Context::Template {
+                return Err(error(
+                    "x:Bind event methods require a page or UserControl, not a template item"
+                        .into(),
+                ));
+            }
             use crate::bind::{Mode, parse_binding, parser::Kind, position};
             let at = |offset| position(source, member.pos, handler, offset);
             let binding = parse_binding(handler).map_err(|e| schema.error(at(e.offset), e.kind))?;

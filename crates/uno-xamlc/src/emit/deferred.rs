@@ -137,6 +137,7 @@ impl Graph<'_> {
             self.init.push_str(&format!("        {slot}: None,\n"));
             self.line(format!("self.{slot} = Some({var}.clone())"));
             self.bindings.push(crate::bind::Assignment {
+                phase: 0,
                 text: text.trim().into(),
                 pos: *pos,
                 prop: metadata_api::PropertyIndex(uno_meta::tables::PROP_ELEMENTSTUB_LOAD),

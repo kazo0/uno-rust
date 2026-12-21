@@ -22,9 +22,9 @@ impl ContentHost {
             let target_0 = obj1.downgrade();
             helpers::TemplateBindings::attach(&obj1, helpers::type_named("fixtures.ItemModel"), vec![
                 helpers::TemplateAssignment {
-                    target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
+                    phase: 0, target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
-                    transfer: |target| { let _ = target; helpers::Transfer::PLAIN },
+                    transfer: |_| helpers::Transfer::PLAIN,
                     write: None,
                 },
             ]);

@@ -5,5 +5,19 @@
     "file": "ContentHost.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ListHosts",
+    "conditional": [],
+    "file": "ListHosts.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RepeaterPhases",
+    "conditional": [],
+    "file": "RepeaterPhases.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
   }
 ]

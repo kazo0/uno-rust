@@ -1,0 +1,15 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures" x:Class="fixtures.RepeaterPhases">
+    <ItemsRepeater x:Name="Repeater">
+        <ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="local:ItemModel">
+                <Grid Height="30">
+                    <TextBlock Text="{x:Bind Name, Mode=OneWay}"/>
+                    <TextBlock x:Phase="3" Text="{x:Bind Name}"/>
+                    <TextBlock x:Phase="1" Text="{x:Bind Name, Mode=TwoWay}"/>
+                </Grid>
+            </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+    </ItemsRepeater>
+</Page>

@@ -138,6 +138,7 @@ pub fn parse_binding(text: &str) -> Result<Binding, BindPathError> {
 }
 
 pub(crate) struct Assignment {
+    pub phase: i32,
     pub text: String,
     pub pos: SourcePos,
     pub target: String,
