@@ -49,10 +49,12 @@ mod linked {
     forward! {
         fn gr_backendrendertarget_delete(rendertarget: *mut sys::gr_backendrendertarget_t);
         fn gr_backendrendertarget_new_gl(width: ::std::os::raw::c_int, height: ::std::os::raw::c_int, samples: ::std::os::raw::c_int, stencils: ::std::os::raw::c_int, glInfo: *const sys::gr_gl_framebufferinfo_t) -> *mut sys::gr_backendrendertarget_t;
+        fn gr_direct_context_abandon_context(context: *mut sys::gr_direct_context_t);
         fn gr_direct_context_flush_and_submit(context: *mut sys::gr_direct_context_t, syncCpu: bool);
         fn gr_direct_context_make_gl(glInterface: *const sys::gr_glinterface_t) -> *mut sys::gr_direct_context_t;
         fn gr_direct_context_release_resources_and_abandon_context(context: *mut sys::gr_direct_context_t);
-        fn gr_glinterface_assemble_gl_interface(ctx: *mut ::std::os::raw::c_void, get: sys::gr_gl_get_proc) -> *const sys::gr_glinterface_t;
+        fn gr_glinterface_assemble_webgl_interface(ctx: *mut ::std::os::raw::c_void, get: sys::gr_gl_get_proc) -> *const sys::gr_glinterface_t;
+        fn gr_glinterface_create_native_interface() -> *const sys::gr_glinterface_t;
         fn gr_glinterface_unref(glInterface: *const sys::gr_glinterface_t);
         fn gr_glinterface_validate(glInterface: *const sys::gr_glinterface_t) -> bool;
         fn gr_recording_context_get_max_surface_sample_count_for_color_type(context: *mut sys::gr_recording_context_t, colorType: sys::sk_colortype_t) -> ::std::os::raw::c_int;

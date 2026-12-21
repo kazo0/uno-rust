@@ -9,6 +9,11 @@
 //! itself, so the module links no JS import. This is sound because the build is single-threaded:
 //! every post happens inside a call the browser made.
 //!
+//! Presentation (10-02): frames go to the production raster target, copied into the page's 2D
+//! canvas, or through Ganesh into a separate WebGL2 canvas ([`Backend`]). Both replay the same
+//! fresh snapshot. A WebGL failure before or after acquisition, or a context loss, abandons the
+//! GPU state and presents raster with the same content root; restoration rebuilds GPU state.
+//!
 //! The `browser` feature adds the retained state and the frozen `uno_*` exports ([`browser`]).
 
 use std::cell::Cell;
@@ -168,6 +173,15 @@ impl From<LayoutError> for HostError {
     }
 }
 
+/// The renderer presenting frames. The values cross the export boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend {
+    /// The production raster target; the page copies its straight RGBA into the 2D canvas.
+    Raster = 1,
+    /// Ganesh over the page's WebGL2 canvas (`#uno-gl`).
+    WebGl = 2,
+}
+
 /// What a [`BrowserHost::drain`] left behind.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrainResult {
@@ -189,6 +203,14 @@ pub struct BrowserHost {
     now_ns: u64,
     frames: u32,
     visible: bool,
+    /// The page asked for WebGL; raster is used while it is unavailable or lost.
+    prefer_gl: bool,
+    gl: Option<webgl::GlSurface>,
+    /// Bumped whenever the presenting surface changes; stale GPU work never crosses it.
+    generation: u32,
+    /// Also read WebGL frames back into `pixels` (evidence; raster always fills them).
+    capture: bool,
+    presented_size: (u32, u32),
 }
 
 impl BrowserHost {
@@ -222,6 +244,11 @@ impl BrowserHost {
             now_ns: 0,
             frames: 0,
             visible: true,
+            prefer_gl: false,
+            gl: None,
+            generation: 0,
+            capture: false,
+            presented_size: (0, 0),
         })
     }
 
@@ -270,14 +297,25 @@ impl BrowserHost {
         let now = self.advance(now_ms)?;
         self.dispatcher.pump(now)?;
         let snapshot = composition_target::frame(&self.root, &self.factory, now)?;
-        if self.target.is_none() {
-            self.target = Some(self.factory.create_software_target(self.size_px.0, self.size_px.1)?);
+        if let Some(gl) = self.gl.as_mut() {
+            match gl.render(&snapshot, self.size_px, self.capture) {
+                Ok(pixels) => self.pixels = pixels,
+                // Failure after acquisition: this same frame presents raster.
+                Err(reason) => self.drop_gl(&format!("WebGL frame failed: {reason}")),
+            }
         }
-        let target = self.target.as_mut().expect("target created above");
-        let session = target.session();
-        session.clear(0);
-        replay(&snapshot, session);
-        self.pixels = target.read_pixels();
+        if self.gl.is_none() {
+            if self.target.is_none() {
+                self.target =
+                    Some(self.factory.create_software_target(self.size_px.0, self.size_px.1)?);
+            }
+            let target = self.target.as_mut().expect("target created above");
+            let session = target.session();
+            session.clear(0);
+            replay(&snapshot, session);
+            self.pixels = target.read_pixels();
+        }
+        self.presented_size = self.size_px;
         self.frames = self.frames.saturating_add(1);
         if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
             raise_signals(SIGNAL_WAKE);
@@ -318,19 +356,306 @@ impl BrowserHost {
         self.visible
     }
 
-    /// The last presented frame: straight RGBA8, tightly packed, `frame_size()` pixels.
+    /// The last presented frame: straight RGBA8, tightly packed, `frame_size()` pixels. Empty
+    /// for a WebGL frame unless [`set_capture`](Self::set_capture) is on.
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
 
     /// The backing size, in device pixels, of the last presented frame (zero before the first).
     pub fn frame_size(&self) -> (u32, u32) {
-        if self.pixels.is_empty() { (0, 0) } else { self.size_px }
+        self.presented_size
+    }
+
+    /// The renderer that presents the next frame.
+    pub fn backend(&self) -> Backend {
+        if self.gl.is_some() { Backend::WebGl } else { Backend::Raster }
+    }
+
+    /// The surface generation; it changes whenever the presenting surface does.
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
+    /// Reads WebGL frames back into [`pixels`](Self::pixels) before the buffer is discarded.
+    pub fn set_capture(&mut self, capture: bool) {
+        self.capture = capture;
+    }
+
+    /// Selects the renderer: raster, or WebGL2 when it can be acquired (raster otherwise, with
+    /// a diagnostic). Returns the renderer actually in use and asks for a full frame.
+    pub fn set_backend(&mut self, prefer_gl: bool) -> Backend {
+        self.prefer_gl = prefer_gl;
+        if !prefer_gl {
+            // Deliberate switch: the context is live, so GPU resources are released normally.
+            if self.gl.take().is_some() {
+                self.generation = self.generation.wrapping_add(1);
+            }
+        } else if self.gl.is_none() {
+            self.attach_gl();
+        }
+        raise_signals(SIGNAL_FRAME);
+        self.backend()
+    }
+
+    /// The page reported `webglcontextlost`: abandon the GPU state without touching the lost
+    /// context and present raster from the same content root.
+    pub fn context_lost(&mut self) -> Backend {
+        self.drop_gl("WebGL context lost");
+        raise_signals(SIGNAL_FRAME);
+        self.backend()
+    }
+
+    /// The page reported `webglcontextrestored`: rebuild the GPU state if WebGL is wanted and
+    /// repaint everything. A failed rebuild keeps raster and reports why.
+    pub fn context_restored(&mut self) -> Backend {
+        if self.prefer_gl && self.gl.is_none() {
+            self.attach_gl();
+        }
+        raise_signals(SIGNAL_FRAME);
+        self.backend()
+    }
+
+    /// WebGL facts for evidence: 0 interface (1 native, 2 assembled), 1 FBO, 2 samples,
+    /// 3 stencil bits, 4 width, 5 height. `-1` without WebGL.
+    pub fn gl_info(&self, field: u32) -> i32 {
+        self.gl.as_ref().map_or(-1, |gl| gl.info(field))
+    }
+
+    fn attach_gl(&mut self) {
+        match webgl::GlSurface::create(&self.factory, self.size_px) {
+            Ok(gl) => {
+                self.gl = Some(gl);
+                self.generation = self.generation.wrapping_add(1);
+            }
+            Err(reason) => surface_diagnostic(&format!("WebGL unavailable: {reason}")),
+        }
+    }
+
+    /// Abandons the GPU state first (no call reaches a lost or failed context), then drops it.
+    fn drop_gl(&mut self, reason: &str) {
+        if let Some(mut gl) = self.gl.take() {
+            gl.abandon();
+            self.generation = self.generation.wrapping_add(1);
+            surface_diagnostic(reason);
+        } // the abandoned surface drops here
     }
 
     /// Frames presented so far.
     pub fn frames(&self) -> u32 {
         self.frames
+    }
+}
+
+/// Reports a surface fallback once on stderr (the page's console).
+fn surface_diagnostic(reason: &str) {
+    eprintln!("uno-host-wasm: surface: {reason}; presenting raster");
+}
+
+/// Desktop builds have no WebGL: acquisition always fails, so the host presents raster.
+#[cfg(not(target_os = "emscripten"))]
+mod webgl {
+    use uno_composition::FrameSnapshot;
+    use uno_gfx_skia::SkiaDrawingFactory;
+
+    pub(crate) enum GlSurface {}
+
+    impl GlSurface {
+        pub(crate) fn create(_: &SkiaDrawingFactory, _: (u32, u32)) -> Result<GlSurface, String> {
+            Err("WebGL is browser-only".to_string())
+        }
+
+        pub(crate) fn render(&mut self, _: &FrameSnapshot, _: (u32, u32), _: bool) -> Result<Vec<u8>, String> {
+            match *self {}
+        }
+
+        pub(crate) fn abandon(&mut self) {
+            match *self {}
+        }
+
+        pub(crate) fn info(&self, _: u32) -> i32 {
+            match *self {}
+        }
+    }
+}
+
+/// One Emscripten-registered WebGL2 context on `#uno-gl` (stencil, no MSAA) and the Ganesh
+/// target over its default framebuffer.
+#[cfg(target_os = "emscripten")]
+mod webgl {
+    use std::ffi::{CStr, c_char, c_void};
+
+    use uno_composition::FrameSnapshot;
+    use uno_composition::frame_snapshot::replay;
+    use uno_gfx::GlRenderTarget;
+    use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
+
+    const CANVAS: &CStr = c"#uno-gl";
+    const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+    const GL_SAMPLES: u32 = 0x80A9;
+    const GL_STENCIL_BITS: u32 = 0x0D57;
+
+    /// `EmscriptenWebGLContextAttributes` (html5_webgl.h of the pinned pack).
+    #[repr(C)]
+    #[derive(Default)]
+    struct Attributes {
+        alpha: bool,
+        depth: bool,
+        stencil: bool,
+        antialias: bool,
+        premultiplied_alpha: bool,
+        preserve_drawing_buffer: bool,
+        power_preference: i32,
+        fail_if_major_performance_caveat: bool,
+        major_version: i32,
+        minor_version: i32,
+        enable_extensions_by_default: bool,
+        explicit_swap_control: bool,
+        proxy_context_to_main_thread: i32,
+        render_via_offscreen_back_buffer: bool,
+        desynchronized: bool,
+    }
+
+    unsafe extern "C" {
+        fn emscripten_webgl_init_context_attributes(attributes: *mut Attributes);
+        fn emscripten_webgl_create_context(target: *const c_char, attributes: *const Attributes) -> usize;
+        fn emscripten_webgl_make_context_current(context: usize) -> i32;
+        fn emscripten_webgl_destroy_context(context: usize) -> i32;
+        fn emscripten_is_webgl_context_lost(context: usize) -> bool;
+        fn emscripten_webgl_get_proc_address(name: *const c_char) -> *mut c_void;
+        fn emscripten_set_canvas_element_size(target: *const c_char, width: i32, height: i32) -> i32;
+        fn glGetIntegerv(name: u32, data: *mut i32);
+    }
+
+    /// The Emscripten resolver for the WebGL assembler fallback.
+    extern "C" fn resolve(name: *const c_char, _: *mut c_void) -> *const c_void {
+        // SAFETY: name is a NUL-terminated GL function name from Skia.
+        unsafe { emscripten_webgl_get_proc_address(name) }.cast_const()
+    }
+
+    fn integer(name: u32) -> i32 {
+        let mut value = 0;
+        // SAFETY: a single-integer query on the current context.
+        unsafe { glGetIntegerv(name, &mut value) };
+        value
+    }
+
+    pub(crate) struct GlSurface {
+        handle: usize,
+        target: Option<SkiaGlTarget>,
+        fbo: u32,
+        samples: i32,
+        stencil: i32,
+        size: (u32, u32),
+    }
+
+    impl GlSurface {
+        pub(crate) fn create(factory: &SkiaDrawingFactory, size: (u32, u32)) -> Result<GlSurface, String> {
+            let mut attributes = Attributes::default();
+            // SAFETY: fills the struct with Emscripten's defaults.
+            unsafe { emscripten_webgl_init_context_attributes(&mut attributes) };
+            attributes.alpha = true;
+            attributes.depth = false;
+            attributes.stencil = true;
+            attributes.antialias = false;
+            attributes.premultiplied_alpha = true;
+            attributes.preserve_drawing_buffer = false;
+            attributes.major_version = 2;
+            attributes.minor_version = 0;
+            // SAFETY: CANVAS is NUL-terminated and attributes is initialized.
+            let handle = unsafe { emscripten_webgl_create_context(CANVAS.as_ptr(), &attributes) };
+            if handle == 0 {
+                return Err("no WebGL2 context on #uno-gl".to_string());
+            }
+            // From here on, dropping `surface` destroys the context handle.
+            let mut surface = GlSurface { handle, target: None, fbo: 0, samples: 0, stencil: 0, size: (0, 0) };
+            surface.make_current()?;
+            surface.resize(size)?;
+            surface.fbo = u32::try_from(integer(GL_FRAMEBUFFER_BINDING)).unwrap_or(0);
+            surface.samples = integer(GL_SAMPLES);
+            surface.stencil = integer(GL_STENCIL_BITS);
+            let target = factory
+                .create_gl_target(resolve, std::ptr::null_mut())
+                .map_err(|error| format!("Ganesh setup failed: {error}"))?;
+            surface.target = Some(target);
+            Ok(surface)
+        }
+
+        fn make_current(&self) -> Result<(), String> {
+            // SAFETY: handle is a live Emscripten context handle.
+            if unsafe { emscripten_webgl_make_context_current(self.handle) } != 0 {
+                return Err("emscripten_webgl_make_context_current failed".to_string());
+            }
+            // SAFETY: as above.
+            if unsafe { emscripten_is_webgl_context_lost(self.handle) } {
+                return Err("the WebGL context is lost".to_string());
+            }
+            Ok(())
+        }
+
+        /// Sizes the canvas backing store (the drawing buffer) to the device-pixel size. The
+        /// snapshot already carries the scale, so the surface is never scaled again.
+        fn resize(&mut self, size: (u32, u32)) -> Result<(), String> {
+            if size != self.size {
+                // SAFETY: CANVAS is NUL-terminated; `backing_size` capped both sides.
+                let result = unsafe { emscripten_set_canvas_element_size(CANVAS.as_ptr(), size.0 as i32, size.1 as i32) };
+                if result != 0 {
+                    return Err(format!("emscripten_set_canvas_element_size failed ({result})"));
+                }
+                self.size = size;
+            }
+            Ok(())
+        }
+
+        pub(crate) fn render(&mut self, snapshot: &FrameSnapshot, size: (u32, u32), capture: bool) -> Result<Vec<u8>, String> {
+            self.make_current()?;
+            self.resize(size)?;
+            let (fbo, samples, stencil) = (self.fbo, self.samples, self.stencil);
+            let target = self.target.as_mut().ok_or("no Ganesh target")?;
+            let session = target.begin(size.0, size.1, fbo, samples, stencil).map_err(|e| e.to_string())?;
+            session.clear(0);
+            replay(snapshot, session);
+            target.flush();
+            if capture { target.read_pixels().map_err(|e| e.to_string()) } else { Ok(Vec::new()) }
+        }
+
+        /// Abandons the Ganesh context so nothing after this touches GL.
+        pub(crate) fn abandon(&mut self) {
+            if let Some(target) = self.target.as_mut() {
+                target.abandon();
+            }
+        }
+
+        pub(crate) fn info(&self, field: u32) -> i32 {
+            match field {
+                0 => match self.target.as_ref().map(SkiaGlTarget::interface) {
+                    Some("native-webgl") => 1,
+                    Some(_) => 2,
+                    None => 0,
+                },
+                1 => self.fbo as i32,
+                2 => self.samples,
+                3 => self.stencil,
+                4 => self.size.0 as i32,
+                5 => self.size.1 as i32,
+                _ => -1,
+            }
+        }
+    }
+
+    impl Drop for GlSurface {
+        fn drop(&mut self) {
+            if let Some(target) = self.target.take() {
+                // A live target releases its GPU resources on its own context first.
+                if !target.is_abandoned() {
+                    // SAFETY: handle is live.
+                    unsafe { emscripten_webgl_make_context_current(self.handle) };
+                }
+                drop(target);
+            }
+            // SAFETY: handle is live and owned; no Ganesh state refers to it any more.
+            unsafe { emscripten_webgl_destroy_context(self.handle) };
+        }
     }
 }
 
@@ -347,6 +672,12 @@ impl BrowserHost {
 /// | `uno_pixels_ptr() -> *const u8`, `uno_pixels_len() -> u32` | last frame, straight RGBA |
 /// | `uno_frame_width() -> u32`, `uno_frame_height() -> u32` | last frame size in pixels |
 /// | `uno_teardown()` | drop the host and clear its callbacks |
+/// | `uno_surface_set_backend(prefer_gl: u32) -> u32` | 10-02: request raster (0) or WebGL2 (1); returns the [`Backend`](crate::Backend) in use |
+/// | `uno_surface_backend() -> u32`, `uno_surface_generation() -> u32` | renderer in use, surface generation |
+/// | `uno_surface_lost() -> u32`, `uno_surface_restored() -> u32` | `webglcontextlost` / `webglcontextrestored`; renderer after |
+/// | `uno_surface_capture(on: u32)` | also read WebGL frames back into the pixel buffer |
+/// | `uno_surface_gl_info(field: u32) -> i32` | [`BrowserHost::gl_info`](crate::BrowserHost::gl_info) |
+/// | `uno_diag_root() -> u32` | `diagnostic` only: identity of the content root's root visual |
 /// | `uno_diagnostic_build() -> u32` | `diagnostic` feature only |
 ///
 /// Times are monotonic milliseconds as `f64`; Rust converts them to nanoseconds once.
@@ -450,6 +781,54 @@ pub mod browser {
         with_host(|host| host.frame_size().1).unwrap_or(0)
     }
 
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_set_backend(prefer_gl: u32) -> u32 {
+        with_host(|host| host.set_backend(prefer_gl != 0) as u32).unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_backend() -> u32 {
+        with_host(|host| host.backend() as u32).unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_generation() -> u32 {
+        with_host(|host| host.generation()).unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_lost() -> u32 {
+        with_host(|host| host.context_lost() as u32).unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_restored() -> u32 {
+        with_host(|host| host.context_restored() as u32).unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_capture(on: u32) {
+        with_host(|host| host.set_capture(on != 0));
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_surface_gl_info(field: u32) -> i32 {
+        with_host(|host| host.gl_info(field)).unwrap_or(-1)
+    }
+
+    /// Diagnostic packages only: the root visual's identity, so the runner can prove a surface
+    /// change never replaced the tree. `0` without a root.
+    #[cfg(feature = "diagnostic")]
+    #[unsafe(no_mangle)]
+    pub extern "C" fn uno_diag_root() -> u32 {
+        with_host(|host| {
+            host.content_root()
+                .root_visual()
+                .map_or(0, |root| &*root as *const uno_props::DependencyObject as usize as u32)
+        })
+        .unwrap_or(0)
+    }
+
     /// `1` in diagnostic packages; public packages do not export it (the runner checks).
     #[cfg(feature = "diagnostic")]
     #[unsafe(no_mangle)]
@@ -521,5 +900,41 @@ mod tests {
         assert!(matches!(host.frame(f64::NAN), Err(HostError::InvalidTime(_))));
         let drained = host.drain(40.0).expect("drain");
         assert_eq!(drained.delay_ms, -1.0, "an empty root is idle");
+    }
+
+    /// Desktop has no WebGL: asking for it is an acquisition failure that keeps presenting
+    /// raster from the same root; loss and restoration without GPU state change nothing.
+    #[test]
+    fn unavailable_webgl_presents_raster() {
+        let mut host = BrowserHost::new(32.0, 16.0, 1.0).expect("host");
+        assert_eq!(host.backend(), Backend::Raster);
+        take_signals();
+        assert_eq!(host.set_backend(true), Backend::Raster);
+        assert_eq!(take_signals() & SIGNAL_FRAME, SIGNAL_FRAME, "a backend request asks for a full frame");
+        assert_eq!(host.generation(), 0, "no surface was acquired");
+        assert_eq!(host.gl_info(0), -1);
+        assert_eq!(host.frame(1.0).expect("raster frame"), 1);
+        assert_eq!(host.pixels().len(), 32 * 16 * 4);
+        assert_eq!(host.context_lost(), Backend::Raster);
+        assert_eq!(host.context_restored(), Backend::Raster);
+        assert_eq!(host.frame(2.0).expect("raster frame"), 2);
+        assert_eq!(host.frame_size(), (32, 16));
+        assert_eq!(host.set_backend(false), Backend::Raster);
+    }
+
+    /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the
+    /// previous size presenting (T-10-04).
+    #[test]
+    fn bad_resizes_never_allocate() {
+        let mut host = BrowserHost::new(32.0, 16.0, 2.0).expect("host");
+        host.frame(1.0).expect("frame");
+        for (w, h, s) in [(0.0, 16.0, 1.0), (32.0, 16.0, f64::NAN), (8192.0, 8192.0, 1.0), (32.0, f64::INFINITY, 1.0)] {
+            assert!(host.resize(w, h, s).is_err(), "{w} x {h} at {s}");
+        }
+        host.frame(2.0).expect("frame");
+        assert_eq!(host.frame_size(), (64, 32));
+        host.resize(64.0, 16.0, 1.0).expect("growth");
+        host.frame(3.0).expect("frame");
+        assert_eq!((host.frame_size(), host.pixels().len()), ((64, 16), 64 * 16 * 4));
     }
 }

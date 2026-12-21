@@ -279,24 +279,35 @@ mod web {
         Ok(canvas)
     }
 
-    /// Diagnostic packages only: asymmetric quadrants for orientation checks, plus text and the
-    /// pump probe's indicator.
+    /// Diagnostic packages only: asymmetric quadrants for orientation checks, a 50% white square
+    /// for alpha, text, the pump probe's indicator (10-03) and a white marker whose position is
+    /// the test state (10-02 surface).
     #[cfg(feature = "browser-diagnostic")]
     fn diagnostic_scene() -> Result<Strong<DependencyObject>, String> {
         let canvas = Canvas::create();
         set(&canvas, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFF00_00FF)?))?;
-        for (left, top, argb) in [(0.0, 0.0, 0xFFFF_0000), (512.0, 360.0, 0xFF00_FF00)] {
-            let quadrant = Canvas::create();
-            set(&quadrant, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(512.0))?;
-            set(&quadrant, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(360.0))?;
-            set(&quadrant, PROP_PANEL_BACKGROUND, Value::Object(solid(argb)?))?;
-            place(&canvas, &quadrant, left, top)?;
+        for (left, top, size, argb) in [
+            (0.0, 0.0, (512.0, 360.0), 0xFFFF_0000),
+            (512.0, 360.0, (512.0, 360.0), 0xFF00_FF00),
+            (800.0, 120.0, (96.0, 96.0), 0x80FF_FFFF),
+        ] {
+            let block = Canvas::create();
+            set(&block, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(size.0))?;
+            set(&block, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(size.1))?;
+            set(&block, PROP_PANEL_BACKGROUND, Value::Object(solid(argb)?))?;
+            place(&canvas, &block, left, top)?;
         }
         place(&canvas, &text("diagnostic", 24.0, 0xFFFF_FFFF)?, 540.0, 24.0)?;
         let indicator = Canvas::create();
         set(&indicator, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(48.0))?;
         place(&canvas, &indicator, 540.0, 80.0)?;
         probe::set_indicator(indicator)?;
+        let marker = Canvas::create();
+        set(&marker, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(diag::MARKER_SIZE))?;
+        set(&marker, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(diag::MARKER_SIZE))?;
+        set(&marker, PROP_PANEL_BACKGROUND, Value::Object(solid(0xFFFF_FFFF)?))?;
+        place(&canvas, &marker, diag::marker_left(0), diag::MARKER_TOP)?;
+        diag::MARKER.with(|slot| *slot.borrow_mut() = Some(marker));
         Ok(canvas)
     }
 
@@ -439,6 +450,49 @@ mod web {
         pub extern "C" fn uno_probe_take() -> i32 {
             // Ids are at most `MAX_ID`, so they fit.
             PROBE.with(|p| p.borrow_mut().ran.pop_front()).map_or(-1, |id| id as i32)
+        }
+    }
+
+    /// The diagnostic test state: a counter the runner sets and reads back, rendered as the
+    /// marker's position (`left = 32 + 8 * (state % 50)` DIPs at `top = 560`).
+    #[cfg(feature = "browser-diagnostic")]
+    mod diag {
+        use std::cell::{Cell, RefCell};
+
+        use uno_base::Strong;
+        use uno_meta::tables::PROP_CANVAS_LEFT;
+        use uno_props::{DependencyObject, Value};
+
+        pub const MARKER_SIZE: f64 = 48.0;
+        pub const MARKER_TOP: f64 = 560.0;
+
+        thread_local! {
+            pub static MARKER: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+            static STATE: Cell<u32> = const { Cell::new(0) };
+        }
+
+        pub fn marker_left(state: u32) -> f64 {
+            32.0 + 8.0 * f64::from(state % 50)
+        }
+
+        /// Moves the marker to `state`; `0` on success, `-1` without a marker.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_set_state(state: u32) -> i32 {
+            MARKER.with(|slot| match slot.borrow().as_ref() {
+                Some(marker) => match super::set(marker, PROP_CANVAS_LEFT, Value::F64(marker_left(state))) {
+                    Ok(()) => {
+                        STATE.with(|s| s.set(state));
+                        0
+                    }
+                    Err(_) => -1,
+                },
+                None => -1,
+            })
+        }
+
+        #[unsafe(no_mangle)]
+        pub extern "C" fn uno_diag_state() -> u32 {
+            STATE.with(Cell::get)
         }
     }
 
