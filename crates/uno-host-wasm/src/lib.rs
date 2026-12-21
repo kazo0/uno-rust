@@ -1052,6 +1052,34 @@ mod tests {
         assert_eq!(host.pixels().len(), 64 * 32 * 4);
     }
 
+    /// Live frames clear to the root visual background (WinUI `GetRootVisualBackground`), as the
+    /// Win32 host does: white in Light, black in Dark, the window color in high contrast, so
+    /// transparent content never shows the page behind the canvas. Case frames keep the headless
+    /// host's transparent clear (the golden candidates are captured that way).
+    #[test]
+    fn live_frames_clear_to_the_root_visual_background() {
+        use uno_styling::framework_theming::{FixedSystemSettings, install_system_settings};
+        use uno_types::Color;
+        let mut host = BrowserHost::new(8.0, 8.0, 1.0).expect("host");
+        host.set_content(uno_element::Canvas::create()).expect("content");
+        install_system_settings(Arc::new(FixedSystemSettings::dark()));
+        host.frame(1.0).expect("dark frame");
+        assert_eq!(&host.pixels()[..4], &[0, 0, 0, 255], "dark");
+        install_system_settings(Arc::new(FixedSystemSettings::light()));
+        host.frame(2.0).expect("light frame");
+        assert_eq!(&host.pixels()[..4], &[255, 255, 255, 255], "light");
+        let window = Color { a: 0x40, r: 0x12, g: 0x34, b: 0x56 };
+        install_system_settings(Arc::new(FixedSystemSettings {
+            high_contrast: true,
+            palette: vec![("SystemColorWindowColor", window)],
+            ..FixedSystemSettings::dark()
+        }));
+        host.frame(3.0).expect("high contrast frame");
+        assert_eq!(&host.pixels()[..4], &[0x12, 0x34, 0x56, 255], "high contrast window color, opaque");
+        host.case_frames(1).expect("case frame");
+        assert_eq!(&host.pixels()[..4], &[0, 0, 0, 0], "case frames clear transparent");
+    }
+
     /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the
     /// previous size presenting (T-10-04).
     #[test]
