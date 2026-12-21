@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 8
 current_phase_name: Controls Wave 2 - Interactive Controls and the Catalog
 status: executing
-stopped_at: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
-last_updated: "2026-12-21T01:54:47.5531071Z"
+stopped_at: Integrated all 64 Phase 8 plans and 15 of 16 Phase 9 plans through e5f3d93b. The prefix fix passed 4699 workspace tests, 181 compiled Fluent tests and 84 image comparisons before the range, pointer and compiled catalog integrations. Combined verification is underway. Next are independent Phase 8 verification and 09-07 compiled parity.
+last_updated: "2026-12-21T02:13:01.0708791Z"
 last_activity: 2026-12-20
-last_activity_desc: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
-state_head: 0840ecd5f58925a5e6efd8088201588fa31cc6cd
+last_activity_desc: Integrated all 64 Phase 8 plans and 15 of 16 Phase 9 plans through e5f3d93b. The prefix fix passed 4699 workspace tests, 181 compiled Fluent tests and 84 image comparisons before the range, pointer and compiled catalog integrations. Combined verification is underway. Next are independent Phase 8 verification and 09-07 compiled parity.
+state_head: e5f3d93b1cf7999278b243b6406ad93d6ac4be69
 progress:
   total_phases: 10
   completed_phases: 7
   total_plans: 257
-  completed_plans: 246
+  completed_plans: 248
   percent: 96
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 ## Current Position
 
 Phase: 8 (Controls Wave 2 - Interactive Controls and the Catalog) — IN PROGRESS
-Plan: Phase 8 has 63 of 64 summaries. Phase 9 has 14 of 16.
+Plan: Phase 8 has 64 of 64 summaries. Phase 9 has 15 of 16.
 Status: Closing Phase 8 verification gaps and executing Phase 9 plans
-Last activity: 2026-12-20 — Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
+Last activity: 2026-12-20 — Integrated all 64 Phase 8 plans and 15 of 16 Phase 9 plans through e5f3d93b. The prefix fix passed 4699 workspace tests, 181 compiled Fluent tests and 84 image comparisons before the range, pointer and compiled catalog integrations. Combined verification is underway. Next are independent Phase 8 verification and 09-07 compiled parity.
 
-Progress: 246/257 active plans (96%). Seven of ten phases verified.
+Progress: 248/257 active plans (96%). Seven of ten phases verified.
 Phase 10: Eight plans in six waves are ready. Implementation depends on Phase 8 verification.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 246
+- Total plans completed: 248
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -169,6 +169,8 @@ None yet.
 | 261220-s5w | Preserve range invariants and bound tick and progress layout | 2026-12-20 | 291c3185 | [261220-s5w](./quick/261220-s5w-repair-range-reentry-tick-density-and-fi/) |
 | 261220-s69 | Dismiss nonsticky CommandBar overflow on the first outside press | 2026-12-20 | 4699eec1 | [261220-s69](./quick/261220-s69-dismiss-nonsticky-command-overflow-on-ou/) |
 | 261220-s6r | Redact editor diagnostics and reject NumberBox intermediate overflow | 2026-12-20 | 61f1023c | [261220-s6r](./quick/261220-s6r-redact-editor-diagnostics-and-reject-num/) |
+| 261220-syz | Resolve prefixed Fluent state targets while preserving attached columns | 2026-12-20 | 991cb118 | [261220-syz](./quick/261220-syz-preserve-fluent-visual-states-for-attach/) |
+| 261220-svc | Keep RangeBase bounds and requests consistent across property clears | 2026-12-20 | 278d4553 | [261220-svc](./quick/261220-svc-keep-range-invariants-on-clearvalue-and-/) |
 
 ## Deferred Items
 
@@ -180,6 +182,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T01:54:47.5531071Z
-Stopped at: Merged 08-62, 08-63, 09-06 and review fixes at 2cf7579b. Build, Clippy, Win32 smoke, tracker through Phase 9 and all 84 images passed. Workspace had 4694 passes, one ignored doctest and three failures in Expander and CheckBox visual states. The separate compiled Fluent run stopped on Expander. Quick task syz addresses prefixed properties. Review confirmed six of seven fixes and svc covers the remaining CR-01 ClearValue case. Plans 08-64 and 09-15 are underway.
+Last session: 2026-12-21T02:13:01.0708791Z
+Stopped at: Integrated all 64 Phase 8 plans and 15 of 16 Phase 9 plans through e5f3d93b. The prefix fix passed 4699 workspace tests, 181 compiled Fluent tests and 84 image comparisons before the range, pointer and compiled catalog integrations. Combined verification is underway. Next are independent Phase 8 verification and 09-07 compiled parity.
 Resume file: .planning/ROADMAP.md

@@ -489,7 +489,7 @@ Plans:
   2. Every catalog page can be operated with the keyboard alone with visible focus visuals, and flipping to high-contrast themes, Light and Dark, and larger text scaling leaves no clipped or invisible content, with golden images within tolerance of reference renders.
   3. TextBox, PasswordBox, NumberBox and AutoSuggestBox edit text with caret, selection, clipboard and IME composition, and selection indices stay correct for emoji and surrogate pairs.
   4. ComboBox, ListView, GridView, FlipView, Flyout, MenuFlyout and ContentDialog open, place, select and dismiss as ported upstream tests specify, and each control's AutomationPeer reports its Invoke, Toggle, Selection, Value, RangeValue or ExpandCollapse pattern.
-**Plans**: 63/64 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps, and 08-62..08-64 address G11..G13 from independent verification)
+**Plans**: 64/64 plans executed (ROADMAP 08-01..08-10 split along the research sizing seams; mapping in each plan objective; 08-22..08-51 are gap-closure plans from 08-VERIFICATION.md G1..G10; 08-52..08-60 fix the shared root causes named in the 08-35/08-38..08-42 golden hand-offs; 08-61 closes the live Win32 host gaps, and 08-62..08-64 address G11..G13 from independent verification)
 **UI hint**: yes
 
 Plans:
@@ -607,7 +607,7 @@ GW12:
 - [x] 08-63: Keep TextBox and PasswordBox carets visible across live theme changes (G12, CTRL-02, A11Y-02)
 
 GW13:
-- [ ] 08-64: Map pointer taps and drags to UTF-16 text positions in standalone and hosted editors (G13, CTRL-02, CTRL-04)
+- [x] 08-64: Map pointer taps and drags to UTF-16 text positions in standalone and hosted editors (G13, CTRL-02, CTRL-04)
 
 ### Phase 9: XAML Compiler and Theme Trimming
 **Goal**: The same markup compiles to Rust as a second backend over the loader's IR, the compiled catalog is image-identical to the loader catalog, and the theme links by use.
@@ -662,7 +662,7 @@ Plans:
 - [x] 09-06-PLAN.md — Per-control theme units and by-use reachability seeded by element types, page resource keys and a Rust type list (XAML-05)
 
 **Wave 14** *(also blocked on Phase 8: 08-21, enforced by task preconditions)*
-- [ ] 09-15-PLAN.md — Catalog `compiled`/`whole-theme` builds, size report with measured per-unit rodata against the Phase 1 baseline (XAML-05)
+- [x] 09-15-PLAN.md — Catalog `compiled`/`whole-theme` builds, size report with measured per-unit rodata against the Phase 1 baseline (XAML-05)
 
 **Wave 15**
 - [ ] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
@@ -703,6 +703,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 5. Input, Focus, Gestures and Popups | 30/30 | Complete    | 2026-12-18 |
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
-| 8. Controls Wave 2 - Interactive Controls and the Catalog | 63/64 | In Progress | - |
-| 9. XAML Compiler and Theme Trimming | 14/16 | In Progress | - |
+| 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | In Progress | - |
+| 9. XAML Compiler and Theme Trimming | 15/16 | In Progress | - |
 | 10. WebAssembly Host | 0/8 | Planned, awaiting Phase 8 | - |
