@@ -435,7 +435,8 @@ fn on_value_changed(range: &Strong<DependencyObject>, old: f64, new: f64) {
     RangeBase::on_value_changed_base(range, old, new);
     // `OnValueChanged` (:1085-1099): input moves IntermediateValue itself.
     if !with_data(range, |data| data.processing_input_event).unwrap_or(false) {
-        let _ = Slider::set_intermediate_value(range, new);
+        // ValueChanged may have synchronously changed Value again.
+        let _ = Slider::set_intermediate_value(range, RangeBase::value(range));
     }
 }
 
