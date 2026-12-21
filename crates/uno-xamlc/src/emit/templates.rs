@@ -94,6 +94,7 @@ impl Graph<'_> {
             uno_xaml::front_end::validate(content, schema)?;
             let mut recipe = Graph::new(self.file);
             recipe.component = self.component;
+            recipe.setters = self.setters;
             recipe.context = Context::Template;
             recipe.item_type = item_type;
             recipe.target = target;

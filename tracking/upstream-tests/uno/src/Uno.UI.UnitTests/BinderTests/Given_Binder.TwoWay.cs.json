@@ -25,7 +25,7 @@
       "name": "When_TwoWay_And_ConvertBack_Normal_Binding"
     },
     {
-      "disposition": "awaiting:phase9:xbind",
+      "disposition": "ported",
       "name": "When_TwoWay_And_ConvertBack_Normal_xBind"
     },
     {

@@ -109,6 +109,17 @@ const FLAGS_ENUMS: [u32; 8] = [
     uno_meta::tables::TYPE_VIRTUALKEYMODIFIERS,
 ];
 
+/// Uno BindingPropertyHelper.ConvertToEnum resolves an integral value through
+/// Enum.GetName. Undefined members take the binding fallback.
+fn enum_from_number(number: i64, value_type: u32) -> Result<Value, ConversionFailed> {
+    match type_info(TypeIndex(value_type)) {
+        Some(TypeRef::Static(info)) if info.enum_values.iter().any(|v| v.value == number) => {
+            Ok(Value::Enum(number))
+        }
+        _ => Err(ConversionFailed),
+    }
+}
+
 /// An enum value by member name (case-insensitive) or by its integer text. A flags enum takes
 /// a comma-separated list (`FlagsEnumerateFromString`, winui@14364e6c
 /// src/dxaml/xcp/components/xstring/StringConversions.cpp:1010-1095).
@@ -196,6 +207,8 @@ pub fn convert(value: &Value, kind: i32, value_type: u32) -> Result<Value, Conve
         _ if is_numeric_kind(kind) => {
             numeric_value(value).ok_or(ConversionFailed).and_then(|n| number_to_number(n, kind))
         }
+        Value::I32(n) if kind == VALUE_KIND_ENUM => enum_from_number(i64::from(*n), value_type),
+        Value::I64(n) if kind == VALUE_KIND_ENUM => enum_from_number(*n, value_type),
         // BoolToVisibilityValueConverter::Convert.
         Value::Bool(flag) if kind == VALUE_KIND_ENUM && value_type == TYPE_VISIBILITY => Ok(
             Value::Enum(if *flag { VISIBILITY_VISIBLE } else { VISIBILITY_COLLAPSED }),

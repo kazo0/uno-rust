@@ -821,6 +821,7 @@ impl Graph<'_> {
         }
         let mut entry = Graph::new(self.file);
         entry.component = self.component;
+        entry.setters = self.setters;
         entry.context = Context::Entry;
         let theme_alias = node.ty == Some(TypeIndex(TYPE_THEMERESOURCE));
         let value = if matches!(destination, Destination::Fluent(_))

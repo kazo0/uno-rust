@@ -1,11 +1,18 @@
 //! DataTemplate binding through both the DataContext and phasing host contracts.
+#[path = "fixtures/xbind_templates/TextDecorationsBinding.xaml.rs"]
+mod decorations;
+pub use decorations::TextDecorationsBindingCode;
 #[path = "generated/xbind_templates/mod.rs"]
-mod generated;
+pub mod generated;
+#[path = "fixtures/xbind_templates/UserControl_WriteOnlyProperty_UserControl.xaml.rs"]
+mod write_only;
 
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    ContentControl, ContentRoot, DataTemplate, FrameworkElement, TextBlock, activate, activate_type,
+    ContentControl, ContentRoot, DataTemplate, FrameworkElement, ItemCollection, ItemsControl,
+    TextBlock, VisualTreeHelper, activate, activate_type,
+    repeater::{ItemsRepeater, PHASE_REACHED_END, get_data_template_component},
 };
 use uno_host::HostCallbacks;
 use uno_meta::{
@@ -50,6 +57,32 @@ fn item(name: &str) -> Object {
 
 fn host(page: &Object, name: &str) -> Object {
     FrameworkElement::find_name(page, name).unwrap()
+}
+
+#[test]
+fn api_and_compiled_item_types_use_metadata_and_release_observers() {
+    let _q = queue();
+    let page = activate_type(generated::content_host::register()).unwrap();
+    let context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    let api = DataTemplate::load_content(&host(&page, "Api")).unwrap();
+    let source = TextBlock::create();
+    let text = PropertyIndex(PROP_TEXTBLOCK_TEXT);
+    let before = source.property_changed_callback_count(text);
+    api.set_value(context, Value::Object(source.clone()))
+        .unwrap();
+    TextBlock::set_text(&source, Value::Str("updated".into())).unwrap();
+    assert_eq!(TextBlock::text(&api), Value::Str("updated".into()));
+    assert_eq!(source.property_changed_callback_count(text), before + 1);
+    drop(api);
+    assert_eq!(source.property_changed_callback_count(text), before);
+
+    let compiled = DataTemplate::load_content(&host(&page, "Compiled")).unwrap();
+    let width = PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH);
+    page.set_value(width, Value::F64(71.0)).unwrap();
+    compiled
+        .set_value(context, Value::Object(page.clone()))
+        .unwrap();
+    assert_eq!(compiled.get_value(width), Value::F64(71.0));
 }
 
 fn content_template() -> Object {
@@ -105,11 +138,6 @@ fn dropping_root_releases_context_slot() {
     assert!(weak.upgrade().is_none());
     assert_eq!(generated::helpers::events::live_slots(), before);
 }
-
-use uno_element::{
-    ItemCollection, ItemsControl, VisualTreeHelper,
-    repeater::{ItemsRepeater, PHASE_REACHED_END, get_data_template_component},
-};
 
 fn child(root: &Object, index: i32) -> Object {
     VisualTreeHelper::get_child(root, index).unwrap()

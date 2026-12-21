@@ -15,9 +15,46 @@ impl ContentHost {
     pub fn initialize_component(&mut self) {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
         uno_styling::resource_resolver::stamp_source(&page, "ContentHost.xaml#L1:2");
-        let obj1 = self.host.clone();
-        helpers::register_name(&page, "Host", &obj1);
+        let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+            let obj1 = helpers::activate(TypeIndex(13));
+            let target_0 = obj1.downgrade();
+            helpers::TemplateBindings::attach(&obj1, TypeIndex(13), vec![
+                helpers::TemplateAssignment {
+                    phase: 0, target: target_0, property: PropertyIndex(98), tracked: true, focus: false,
+                    read: |page, link| Some(link.read(&page.clone(), PropertyIndex(98))),
+                    transfer: |_| helpers::Transfer::PLAIN,
+                    write: None,
+                },
+            ]);
+            obj1
+        }
+        let obj2 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj2_template), uno_styling::ResourceScope::clone(&helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty())));
+        uno_element::FrameworkTemplate::set_origin(&obj2, Some(uno_props::diagnostics::XamlPosition { file: "ContentHost.xaml".into(), line: 12, column: 9 }));
+        helpers::register_name(&page, "Api", &obj2);
+        uno_styling::ResourceDictionary::insert(&obj1, uno_styling::ResourceKey::string("Api"), uno_props::Value::Object(obj2));
+        fn obj3_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
+            let obj1 = helpers::activate(TypeIndex(13));
+            let target_0 = obj1.downgrade();
+            helpers::TemplateBindings::attach(&obj1, helpers::type_named("fixtures.ContentHost"), vec![
+                helpers::TemplateAssignment {
+                    phase: 0, target: target_0, property: PropertyIndex(132), tracked: false, focus: false,
+                    read: |page, _link| Some(page.clone().get_value(PropertyIndex(132))),
+                    transfer: |_| helpers::Transfer::PLAIN,
+                    write: None,
+                },
+            ]);
+            obj1
+        }
+        let obj3 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj3_template), uno_styling::ResourceScope::clone(&helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty())));
+        uno_element::FrameworkTemplate::set_origin(&obj3, Some(uno_props::diagnostics::XamlPosition { file: "ContentHost.xaml".into(), line: 15, column: 9 }));
+        helpers::register_name(&page, "Compiled", &obj3);
+        uno_styling::ResourceDictionary::insert(&obj1, uno_styling::ResourceKey::string("Compiled"), uno_props::Value::Object(obj3));
+        helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
+        let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
+        let obj4 = self.host.clone();
+        helpers::register_name(&page, "Host", &obj4);
+        fn obj5_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(13));
             let target_0 = obj1.downgrade();
             helpers::TemplateBindings::attach(&obj1, helpers::type_named("fixtures.ItemModel"), vec![
@@ -30,10 +67,10 @@ impl ContentHost {
             ]);
             obj1
         }
-        let obj2 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj2_template), uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()));
-        uno_element::FrameworkTemplate::set_origin(&obj2, Some(uno_props::diagnostics::XamlPosition { file: "ContentHost.xaml".into(), line: 6, column: 13 }));
-        helpers::set_object(&obj1, PropertyIndex(11), obj2);
-        helpers::set_object(&page, PropertyIndex(107), obj1);
+        let obj5 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj5_template), uno_styling::ResourceScope::clone(&_obj1_scope));
+        uno_element::FrameworkTemplate::set_origin(&obj5, Some(uno_props::diagnostics::XamlPosition { file: "ContentHost.xaml".into(), line: 6, column: 13 }));
+        helpers::set_object(&obj4, PropertyIndex(11), obj5);
+        helpers::set_object(&page, PropertyIndex(107), obj4);
     }
 }
 

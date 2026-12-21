@@ -76,7 +76,10 @@ fn check_scope(
             Load | DeferLoadStrategy => {}
             Phase => {
                 if template != Some(TYPE_DATATEMPLATE) {
-                    return Err(schema.error(*pos, "x:Phase requires a DataTemplate"));
+                    return Err(schema.error(
+                        *pos,
+                        "x:Phase outside a DataTemplate is not supported by the compiler yet",
+                    ));
                 }
                 if !matches!(text.trim().parse::<i32>(), Ok(0..)) {
                     return Err(schema.error(*pos, "x:Phase requires a non-negative integer"));
@@ -124,6 +127,9 @@ pub(super) enum Context {
     Entry,
 }
 
+// (qualified x:Class, snake-case member) -> generated component type.
+pub(super) type Setters = std::collections::BTreeMap<(String, String), String>;
+
 #[derive(Default)]
 pub struct Graph<'a> {
     pub(crate) file: &'a str,
@@ -133,6 +139,7 @@ pub struct Graph<'a> {
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
     pub(crate) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
+    pub(super) setters: Option<&'a Setters>,
     pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
@@ -351,6 +358,21 @@ impl<'a> Graph<'a> {
         for member in members {
             let Some(prop) = member.prop else {
                 if !member.implicit && self.event(ty, member, schema, var)? {
+                    continue;
+                }
+                // Only a scanned string setter on a compiled UserControl may
+                // receive an otherwise unresolved literal. DP and event lookup win.
+                if ty.0 >= DYNAMIC_BASE
+                    && !member.implicit
+                    && let [ValueNode::Attribute(value, _)] = member.values.as_slice()
+                    && !value.starts_with('{')
+                    && let Some(field) = ident::snake(&member.name)
+                    && let Some(owner) = metadata_api::type_info(ty)
+                    && let Some(class) = self
+                        .setters
+                        .and_then(|map| map.get(&(owner.name().to_owned(), field.clone())))
+                {
+                    self.line(format!("uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).expect(\"compiled UserControl\").set_{field}({value:?})"));
                     continue;
                 }
                 if member.implicit && type_registry::is_collection_type(ty) {

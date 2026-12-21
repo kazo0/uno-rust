@@ -76,7 +76,11 @@ pub fn register() -> TypeIndex {{
 
 pub(super) enum Body<'a> {
     Loader(String),
-    Compiled(&'a str, crate::code_behind::CodeBehind),
+    Compiled(
+        &'a str,
+        crate::code_behind::CodeBehind,
+        &'a super::object::Setters,
+    ),
 }
 
 pub(super) fn emit(
@@ -99,7 +103,8 @@ pub(super) fn emit(
     let mut assignments = String::new();
     match &body {
         Body::Loader(code) => graph.body.push_str(code),
-        Body::Compiled(source, methods) => {
+        Body::Compiled(source, methods, setters) => {
+            graph.setters = Some(setters);
             graph.component = Some((class, methods, source));
             if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
                 graph.stamp(root, "page");

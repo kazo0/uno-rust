@@ -8,4 +8,12 @@
             </DataTemplate>
         </ContentControl.ContentTemplate>
     </ContentControl>
+    <Page.Resources>
+        <DataTemplate x:Key="Api" x:Name="Api" x:DataType="TextBlock">
+            <TextBlock Text="{x:Bind Text, Mode=OneWay}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="Compiled" x:Name="Compiled" x:DataType="local:ContentHost">
+            <TextBlock Width="{x:Bind Width}"/>
+        </DataTemplate>
+    </Page.Resources>
 </Page>

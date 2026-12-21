@@ -66,6 +66,7 @@ impl Graph<'_> {
         let mut recipe = Graph::new(self.file);
         recipe.replay = true;
         recipe.component = self.component;
+        recipe.setters = self.setters;
         recipe.target = self.target;
         recipe.context = if self.context == Context::Template {
             Context::Template

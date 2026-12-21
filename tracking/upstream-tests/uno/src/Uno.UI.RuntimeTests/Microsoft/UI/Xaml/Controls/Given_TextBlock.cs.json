@@ -29,7 +29,7 @@
       "name": "Check_Single_Character_Run_With_Wrapping_Constrained"
     },
     {
-      "disposition": "awaiting:phase9:x:Class TextDecorationsBinding binds TextDecorations to the page's own C# properties P1..P6 (DataContext = this) and needs the XAML compiler",
+      "disposition": "ported",
       "name": "Check_TextDecorations_Binding"
     },
     {
