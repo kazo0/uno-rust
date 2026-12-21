@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, w
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { inflateSync } from 'node:zlib';
+import { gzipSync, inflateSync } from 'node:zlib';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCENARIOS = ['link', 'surface', 'pump', 'input-fonts', 'catalog', 'measure'];
@@ -159,10 +159,20 @@ function releasePackage(opts, report) {
 
 // Serves exactly the allow-listed files of one package on 127.0.0.1. Validates Host, normalizes
 // the path, rejects traversal and sends no COOP/COEP or credentials. `overrides` maps a file to
-// { status } to stage a broken launch.
-function serve(dir, files, overrides = {}) {
+// { status } to stage a broken launch. With `options.gzip` (10-06 measure) every asset is served
+// gzip level 9 when the client accepts it, and each request record carries the raw and encoded
+// byte counts so transfer measurements can be validated against the server's own accounting.
+function serve(dir, files, overrides = {}, options = {}) {
   const allowed = new Set(files);
   const requests = [];
+  const gzipped = options.gzip ? new Map() : null;
+  const gzipOf = (name) => {
+    if (!gzipped.has(name)) {
+      const raw = readFileSync(join(dir, name));
+      gzipped.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
+    }
+    return gzipped.get(name);
+  };
   const server = createServer((req, res) => {
     const host = req.headers.host;
     const port = server.address().port;
@@ -179,6 +189,18 @@ function serve(dir, files, overrides = {}) {
     const name = path && /^\/[A-Za-z0-9._-]+$/.test(path) && !path.includes('..') ? path.slice(1) : null;
     if (!name || !allowed.has(name)) return res.writeHead(404).end();
     if (overrides[name]) return res.writeHead(overrides[name].status).end();
+    if (gzipped) {
+      const body = gzipOf(name);
+      const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+      const last = requests[requests.length - 1];
+      last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
+      res.writeHead(200, {
+        'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
+        ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+      });
+      res.end(req.method === 'HEAD' ? undefined : (accepts ? body.gz : body.raw));
+      return;
+    }
     const body = readFileSync(join(dir, name));
     res.writeHead(200, { 'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(req.method === 'HEAD' ? undefined : body);
