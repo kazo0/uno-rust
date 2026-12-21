@@ -5,7 +5,7 @@
 //! `target/golden-candidates/<name>-<round(scale * 100)>.png`, the candidate path named in the
 //! Uno golden's provenance sidecar (`cargo xtask image-diff --all`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use uno_base::Strong;
 use uno_props::DependencyObject;
@@ -20,14 +20,29 @@ pub fn render_scene(
     build: fn() -> Strong<DependencyObject>,
     window: (f32, f32),
 ) -> Result<PathBuf, HostError> {
+    render_scene_into(
+        &repo_root().join("target/golden-candidates"),
+        name,
+        scale,
+        build,
+        window,
+    )
+}
+
+/// Renders the same scene into a caller-selected candidate directory.
+pub fn render_scene_into(
+    dir: &Path,
+    name: &str,
+    scale: f32,
+    build: fn() -> Strong<DependencyObject>,
+    window: (f32, f32),
+) -> Result<PathBuf, HostError> {
     let mut host = HeadlessHost::new(window.0, window.1, scale)?;
     let content = build();
     host.set_content(content)?;
     host.run_until_idle()?;
     let percent = (scale * 100.0).round() as u32;
-    let path = repo_root()
-        .join("target/golden-candidates")
-        .join(format!("{name}-{percent}.png"));
+    let path = dir.join(format!("{name}-{percent}.png"));
     host.write_png(&path)?;
     Ok(path)
 }

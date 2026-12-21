@@ -108,6 +108,27 @@ fn template_content(template: &ObjectNode) -> &ObjectNode {
 }
 
 #[test]
+fn catalog_pages_ir_is_identical() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/catalog/pages");
+    let mut count = 0;
+    for entry in std::fs::read_dir(dir).expect("catalog pages") {
+        let path = entry.expect("catalog page entry").path();
+        if !path.extension().is_some_and(|ext| ext == "xaml") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("catalog XAML");
+        let uri = format!("ms-appx:///catalog/pages/{}", path.file_name().unwrap().to_str().unwrap());
+        for profile in PROFILES {
+            let ir = assert_page_paths_equal(&text, &uri, profile)
+                .unwrap_or_else(|e| panic!("{uri} under {profile:?}: {e}"));
+            assert_eq!(ir.roots.len(), 1, "{uri} under {profile:?}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, 11, "catalog page coverage");
+}
+
+#[test]
 fn fluent_corpus_resources_ir_is_identical_on_both_profiles() {
     let corpus: Vec<_> = uno_theme_fluent::corpus_table().iter().filter(|(path, _)| path.contains("/Resources/")).collect();
     assert!(corpus.len() > 50, "the embedded corpus has its Resources/** files ({})", corpus.len());

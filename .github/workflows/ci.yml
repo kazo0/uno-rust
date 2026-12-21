@@ -74,7 +74,7 @@ jobs:
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
-        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8
+        run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8 --closed-phase phase9
 
       # SC2/A11Y-02 (08-21): the control catalog builds, every family page loads with its Fluent
       # template contract, and the keyboard-only / focus-visual / theme / text-scale pass and the
@@ -96,6 +96,9 @@ jobs:
 
       - name: XAML compiler drift check
         run: cargo xtask xaml-check
+
+      - name: Check compiled catalog theme size and reachability
+        run: cargo xtask size-report --check
 
       # Each job checks only its own host triple's entry in size-budget.toml.
       - name: Size budget
@@ -189,8 +192,8 @@ jobs:
 
   # TOOL-06/APP-04: render the headless golden candidates through the real renderer and diff every
   # golden in tests/golden against its candidate (tolerance frozen in image-diff-policy.toml).
-  # windows-latest is the gate; ubuntu-latest is informational until cross-OS raster differences are
-  # measured (the policy was measured on Windows only).
+  # Only the comparison against Windows Uno references is informational on Ubuntu.
+  # Compiled and loader renders are compared on the same host on both runners.
   image-diff:
     strategy:
       fail-fast: false
@@ -201,7 +204,6 @@ jobs:
           - os: ubuntu-latest
             informational: true
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.informational }}
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
@@ -239,7 +241,17 @@ jobs:
       - name: Render the catalog golden candidates
         run: cargo test -p catalog --test goldens_catalog
 
+      - name: Render the compiled catalog golden candidates
+        run: cargo test -p catalog --features compiled --test goldens_catalog
+
+      - name: Compare compiled catalog renders with loader renders
+        run: cargo xtask image-diff --compare-dirs target/golden-candidates-compiled target/golden-candidates --only=catalog-
+
+      - name: Compare live catalog theme changes
+        run: cargo test -p catalog --features compiled --test compiled_theme_flip
+
       - name: Image diff against the Uno goldens
+        continue-on-error: ${{ matrix.informational }}
         run: cargo xtask image-diff --all
 
       # APP-03: the same scene in a live Win32 window (software context) must match the Uno golden
@@ -259,7 +271,9 @@ jobs:
           name: image-diff-${{ matrix.os }}
           path: |
             target/image-diff/*.png
+            target/image-diff-compiled/*.png
             target/golden-candidates/*.png
+            target/golden-candidates-compiled/*.png
             target/w32-*.png
             spikes/s01-skia-capi/evidence/scene.png
           if-no-files-found: warn
