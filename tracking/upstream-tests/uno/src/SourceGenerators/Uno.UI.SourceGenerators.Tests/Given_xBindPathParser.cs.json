@@ -1,0 +1,12 @@
+{
+  "blob": "b12f2c89b7897451129c3c78e935926d4f919634",
+  "path": "src/SourceGenerators/Uno.UI.SourceGenerators.Tests/Given_xBindPathParser.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "ParseXBind"
+    }
+  ]
+}

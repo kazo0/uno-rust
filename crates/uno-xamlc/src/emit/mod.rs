@@ -9,9 +9,9 @@
 //! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
 mod events;
-mod ident;
+pub(crate) mod ident;
 mod markup;
-mod object;
+pub(crate) mod object;
 mod page;
 mod resources;
 mod templates;
@@ -149,11 +149,10 @@ pub fn modules(
                 let body = if opt_out {
                     page::Body::Loader(crate::coverage::loader_body(job, file)?)
                 } else {
-                    page::Body::Compiled(crate::code_behind::read(
-                        job.code_behind_dir.as_deref(),
-                        file,
-                        &class,
-                    )?)
+                    page::Body::Compiled(
+                        text,
+                        crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?,
+                    )
                 };
                 page::emit(root, &schema, &name, &class, &setup, file, body)?
             }

@@ -1,0 +1,100 @@
+{
+  "blob": "376561a4242ca9b265269338bd5320f5389b279e",
+  "path": "src/SourceGenerators/Uno.UI.SourceGenerators.Tests/Given_XBindParser.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Chained_AttachedProperties"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Chained_AttachedProperties_Globalized"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indexer_Followed_By_Access"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indexer_Followed_By_Two_Accesses"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indexer_In_Invocation_Path_And_Argument"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Indexer_In_Invocation_Path_And_Argument_Complex"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_From_Identifier"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_From_Identifier_With_Two_Identifier_Argument"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_From_Member_Access"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_Static_With_One_Identifier_Argument"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_With_One_Argument"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_With_Three_Arguments"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_With_Two_Arguments"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Invocation_With_Two_Identifier_Argument"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Cast_Followed_By_Member_Access"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Empty_String"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Identifier_Multiple_Characters_With_Digits"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Identifier_Single_Character"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Indexer_Access_Numeric"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Indexer_Access_String"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Member_Access"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Pathless_Cast"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Parsing_Pathless_Cast_In_Argument"
+    }
+  ]
+}

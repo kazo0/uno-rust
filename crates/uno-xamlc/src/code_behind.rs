@@ -1,4 +1,4 @@
-//! Restricted Rust source scanner. Only inherent methods on the component participate.
+//! Restricted Rust source scanner. Record named fields and inherent component methods.
 //! Bodies are opaque balanced groups. Never expand a macro or execute app code.
 use crate::CompileError;
 use std::{collections::BTreeMap, path::Path};
@@ -10,16 +10,28 @@ pub struct Method {
     pub pos: SourcePos,
 }
 
-pub type Methods = BTreeMap<String, Method>;
+pub struct Field {
+    pub ty: String,
+    pub pos: SourcePos,
+}
 
-pub fn read(dir: Option<&Path>, file: &str, class: &str) -> Result<Methods, CompileError> {
+pub type Fields = BTreeMap<String, Field>;
+
+#[derive(Default)]
+pub struct CodeBehind {
+    pub methods: BTreeMap<String, Method>,
+    pub structs: BTreeMap<String, Fields>,
+    pub private_fields: BTreeMap<String, SourcePos>,
+}
+
+pub fn read(dir: Option<&Path>, file: &str, class: &str) -> Result<CodeBehind, CompileError> {
     let Some(dir) = dir else {
-        return Ok(Methods::new());
+        return Ok(CodeBehind::default());
     };
     let path = dir.join(format!("{file}.rs"));
     match std::fs::read_to_string(&path) {
         Ok(source) => scan(&path.to_string_lossy(), &source, class),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Methods::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(CodeBehind::default()),
         Err(e) => Err(crate::error(&path, e)),
     }
 }
@@ -141,7 +153,7 @@ fn tokens<'a>(file: &str, mut source: &'a str) -> Result<Vec<Token<'a>>, Compile
     Ok(tokens)
 }
 
-fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> {
+fn scan(file: &str, source: &str, class: &str) -> Result<CodeBehind, CompileError> {
     let tokens = tokens(file, source)?;
     let at = |i: usize| tokens.get(i).map_or("", |t| t.text);
     let join = |start: usize, end| {
@@ -151,9 +163,75 @@ fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> 
             .map(|t| if t.text == "mut" { "mut " } else { t.text })
             .collect::<String>()
     };
-    let mut methods = Methods::new();
+    let mut code = CodeBehind::default();
     let mut i = 0;
     while i < tokens.len() {
+        if at(i) == "pub" && at(i + 1) == "struct" && at(i + 3) == "{" {
+            let name = at(i + 2);
+            let pos = tokens[i + 2].pos;
+            let end = tokens[i + 3].next - 1;
+            i += 4;
+            let mut fields = Fields::new();
+            while i < end {
+                while at(i) == "#" && at(i + 1) == "[" {
+                    i = tokens[i + 1].next;
+                }
+                let public = at(i) == "pub" && at(i + 1) != "(";
+                if public {
+                    i += 1;
+                }
+                if !public && i < end {
+                    code.private_fields
+                        .entry(name.into())
+                        .or_insert(tokens[i].pos);
+                }
+                let field = at(i);
+                let start = i;
+                let mut depth = 0usize;
+                while i < end {
+                    match at(i) {
+                        "," if depth == 0 => break,
+                        "<" => depth += 1,
+                        ">" => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    i = tokens[i].next;
+                }
+                if public {
+                    let pos = tokens[start].pos;
+                    if start + 2 >= i
+                        || at(start + 1) != ":"
+                        || crate::emit::ident::snake(field).is_none()
+                    {
+                        return Err(CompileError::at(
+                            file,
+                            pos,
+                            format!("expected pub {field}: Type"),
+                        ));
+                    }
+                    let ty = join(start + 2, i);
+                    if fields.insert(field.into(), Field { ty, pos }).is_some() {
+                        return Err(CompileError::at(
+                            file,
+                            pos,
+                            format!("duplicate field '{field}'"),
+                        ));
+                    }
+                }
+                i += 1;
+            }
+            if crate::emit::ident::snake(name).is_none()
+                || code.structs.insert(name.into(), fields).is_some()
+            {
+                return Err(CompileError::at(
+                    file,
+                    pos,
+                    format!("invalid or duplicate struct '{name}'"),
+                ));
+            }
+            i = end + 1;
+            continue;
+        }
         if at(i) != "impl" || at(i + 1) != class {
             i = tokens[i].next;
             continue;
@@ -241,7 +319,8 @@ fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> 
                 return Err(error("expected method body"));
             }
             i = tokens[i].next;
-            if methods
+            if code
+                .methods
                 .insert(
                     name.to_owned(),
                     Method {
@@ -257,7 +336,7 @@ fn scan(file: &str, source: &str, class: &str) -> Result<Methods, CompileError> 
         }
         i = end + 1;
     }
-    Ok(methods)
+    Ok(code)
 }
 
 #[cfg(test)]
@@ -275,7 +354,7 @@ mod tests {
             }
             impl Page { fn two(&self, x: Result<u32, ()>) -> u32 { 3 } }
         "###;
-        let methods = scan("Page.xaml.rs", source, "Page").unwrap();
+        let methods = scan("Page.xaml.rs", source, "Page").unwrap().methods;
         assert_eq!(methods.len(), 2);
         assert_eq!(methods["one"].pos.line, 6);
         assert_eq!(methods["two"].parameters, ["&self", "Result<u32,()>"]);

@@ -74,9 +74,9 @@ pub fn register() -> TypeIndex {{
     Ok(code)
 }
 
-pub(super) enum Body {
+pub(super) enum Body<'a> {
     Loader(String),
-    Compiled(crate::code_behind::Methods),
+    Compiled(&'a str, crate::code_behind::CodeBehind),
 }
 
 pub(super) fn emit(
@@ -86,7 +86,7 @@ pub(super) fn emit(
     class: &str,
     setup: &str,
     file: &str,
-    body: Body,
+    body: Body<'_>,
 ) -> Result<String, CompileError> {
     let base = match root.ty {
         Some(TypeIndex(TYPE_PAGE)) => "Page",
@@ -94,14 +94,25 @@ pub(super) fn emit(
         _ => return Err(schema.error(root.pos, "expected a Page or UserControl")),
     };
     let mut graph = Graph::new(file);
+    let mut accessors = String::new();
+    let mut assignments = String::new();
     match &body {
         Body::Loader(code) => graph.body.push_str(code),
-        Body::Compiled(methods) => {
+        Body::Compiled(source, methods) => {
             graph.component = Some((class, methods));
             if root.directive(uno_xaml::DirectiveKind::Class).is_some() {
                 graph.stamp(root, "page");
             }
             graph.populate(root, schema, "page")?;
+            accessors = crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
+            assignments = crate::bind::emit(
+                source,
+                schema,
+                methods,
+                class,
+                &graph,
+                root.ty.expect("visual root"),
+            )?;
         }
     }
     let Graph {
@@ -119,6 +130,7 @@ pub(super) fn emit(
         constructor.push_str("        __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),\n");
     }
     constructor.push_str("    };\n    component.initialize_component();\n");
+    constructor.push_str(&assignments);
     // Recipes need the weak owner while initialize_component builds the graph.
     // Ordinary handlers only need an Rc after the component has been initialized.
     if needs_handlers {
@@ -160,7 +172,7 @@ impl {class} {{
     pub fn initialize_component(&mut self) {{
         let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
 {body}    }}
-{connect}}}
+{accessors}{connect}}}
 
 fn init(page: &Strong<DependencyObject>) {{
 {constructor}}}
@@ -192,15 +204,19 @@ pub fn register() -> TypeIndex {{
 }}
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
-        helper_import = if !body.contains("helpers::") && connect.is_empty() {
+        helper_import = if !body.contains("helpers::")
+            && !assignments.contains("helpers::")
+            && connect.is_empty()
+        {
             ""
         } else {
             "use super::helpers;\n"
         },
-        property_import = if body.contains("PropertyIndex(") {
-            "use uno_meta::metadata_api::PropertyIndex;\n"
-        } else {
-            ""
-        }
+        property_import =
+            if body.contains("PropertyIndex(") || assignments.contains("PropertyIndex(") {
+                "use uno_meta::metadata_api::PropertyIndex;\n"
+            } else {
+                ""
+            }
     ))
 }

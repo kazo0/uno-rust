@@ -1,0 +1,9 @@
+[
+  {
+    "class": "fixtures.BindPage",
+    "conditional": [],
+    "file": "BindPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]
