@@ -49,14 +49,15 @@ key-decisions:
   - "Browser cases run the unchanged Desktop golden driver through a CaseHost trait. On Desktop, BrowserHost and HeadlessHost produce byte-identical pixels for the same case."
   - "Diagnostic packages get --scene and --case through a CDP document-start script that appends to Module.arguments. Release accepts only --scale, and build.ps1 refuses uno_shell_ and uno_case_ exports in Release glue."
   - "SC3 (owner decision 2026-12-21, option 1): browser candidates are compared with a measured browser reference set per backend under the unchanged strict policies; the browser-vs-Windows pairs stay as a bounded check (no differing pixel outside the measured text residual dilated by 1 px, count at most measured + 10 %), with the margin in image-diff-policy-browser.toml."
+  - "F1 (after the failed human check): BrowserHost installs FixedSystemSettings::light() at creation, before any content is built — the same D-02 host step the headless and Win32 hosts already take — so the Fluent accent brushes resolve before the first frame. The defect was deterministic (no provider in the live browser shell), not a race; frozen-case rendering and all references are unchanged."
 requirements-completed: []
 completed: 2026-12-21
 actuals:
-  tokens: 62710
+  tokens: 71674
   tasks: 3
-  commits: 13
+  commits: 18
 plan_head_before: 40ff9c8879c25c788419092b6137a08de061cc6b
-plan_head_after: 99599e63f6e5f8db5223783b11477069acdb9345
+plan_head_after: 490deef53229d83395cb96c950c8b868f182dc34
 coverage:
   - id: D1
     description: "Release and Diagnostic shell on raster and WebGL2. Real clicks visit all 10 families and Settings; theme light/dark/high contrast; text 100/150/200 %; TextBox editing; selection and focus survive a hidden tab and a WebGL loss and restore; no test exports in Release"
@@ -106,7 +107,7 @@ coverage:
     requirement: TOOL-03
     verification: []
     human_judgment: true
-    rationale: "FAILED 2026-12-21. Two findings: F1 (blocking) HyperlinkButton text invisible in Light theme in the owner's browser — present in the Windows reference and the measured browser reference, and visible in Dark theme, so a theme/brush or text-paint difference on the owner's machine, not glyph antialiasing. F2 (non-blocking) browser rendering is very slow. Details in 'Task 1 human check result'. Do not loosen the policy to hide F1."
+    rationale: "FAILED 2026-12-21. F1 (blocking) light-theme accent resources painted transparent on first launch — root-caused as deterministic (BrowserHost installed no system-settings provider) and FIXED at 490deef5, reproduced (0 accent-fill pixels) and verified fixed (1,857) in Edge 159 headless on the owner's build; full chain rerun green, references unchanged. Awaiting the owner's re-check in their browser. F2 (non-blocking, slowness) deferred to 10-06. Details in 'Task 1 human check result' and 'F1 fix after the failed human check'."
 ---
 
 # Phase 10 Plan 05: Live Fluent catalog in the browser, paired Windows captures and the CI browser matrix summary
@@ -123,11 +124,11 @@ coverage:
 
 **CI:** the transfer and engine-matrix jobs are written, and their offline controls pass. The CI run has not happened.
 
-This plan is `autonomous: false`. All automated work is done, and the plan now waits on the Task 1 human check (see Checkpoint). TOOL-03 is not marked complete.
+This plan is `autonomous: false`. All automated work is done, including the F1 fix from the failed human check (deterministic root cause, fixed at `490deef5`, full chain green). The plan now waits on the Task 1 human re-check in the owner's browser (see Checkpoint and "F1 fix after the failed human check"). TOOL-03 is not marked complete.
 
 ## Revision and commits
 
-Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 13 commits; `git rev-list --count 40ff9c88..99599e63` = 13.
+Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 18 commits plus this SUMMARY commit; `git rev-list --count 40ff9c88..490deef5` = 18.
 
 | Commit | Task | Message |
 |---|---|---|
@@ -144,6 +145,11 @@ Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 13 commits; `git rev
 | `f853c4c0` | docs | docs(10-05): record the live catalog, paired captures and CI matrix plan at its human check |
 | `4b900092` | SC3 option 1 RED | test(10-05): require measured browser references and a bounded Windows residual |
 | `99599e63` | SC3 option 1 GREEN | feat(10-05): add the measured browser reference set and the bounded Windows residual policy |
+| `0de0a96e` | docs (checkpoint) | docs(10-05): record the SC3 browser reference decision and its verification |
+| `97cfab14` | docs (checkpoint) | docs(10-05): record the failed Task 1 human check with findings |
+| `86c6a72c` | docs (checkpoint) | docs(10-05): broaden F1 to light-theme accent resources on first launch |
+| `da7f3382` | F1 RED | test(10-05): capture the browser live shell's unresolved first-launch accent resources |
+| `490deef5` | F1 GREEN | fix(10-05): install a system-settings provider in BrowserHost before content is built |
 
 ## SC3 decision: measured browser references (owner option 1)
 
@@ -473,6 +479,13 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - `TOOLCHAIN.md`: provenance, as the plan requires.
 - The deviation 1 and 2 files listed above.
 
+**5. [Rule 1 - Bug] The live browser shell painted light-theme accent resources transparent on first launch (F1, the failed Task 1 human check)**
+- **Found during:** the owner's Task 1 human check; root-caused and fixed after the checkpoint.
+- **Issue:** `BrowserHost::new` installed no `SystemSettingsProvider`, so `SystemAccentColor*` resolved to nothing and the Fluent Light accent brushes (`AccentFillColorDefaultBrush` → `{ThemeResource SystemAccentColorDark1}`) painted transparent; only the Settings page's `settings::apply` re-resolve "fixed" it. Deterministic — the author's frozen-case path always applied settings first, which is why their captures were correct.
+- **Fix:** install `FixedSystemSettings::light()` at host creation (the headless and Win32 hosts' existing D-02 step), plus the regression test `accent_theme_resources_resolve_before_the_first_frame`. Details and evidence in "F1 fix after the failed human check".
+- **Files:** `crates/uno-host-wasm/src/lib.rs`.
+- **Commits:** `da7f3382` (RED), `490deef5` (GREEN).
+
 ### Process notes
 
 - **Task 1 RED.** The Diagnostic module refused `--scene shell` (exit, no first frame). Log: `target/wasm/evidence/catalog/red-live.log`.
@@ -496,7 +509,7 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - **CI:** not run (no push). No Windows artifact, no Ubuntu run, no Firefox or WebKit engine report exists, so the ADR 0002 engine requirement is not demonstrated. The 10-01 Linux launcher path is still untested.
 - **Ubuntu Desktop, Firefox, WebKit, physical GPU:** not run.
 - **Full workspace test gate** on the final tree: not run. The native suites and gates above, workspace clippy and the Windows oracle sequence ran.
-- **Human check (Task 1):** **FAILED 2026-12-21** (owner, via coordinator). Findings below.
+- **Human check (Task 1):** **FAILED 2026-12-21** (owner, via coordinator). F1 has since been fixed at the root (`490deef5`, see "F1 fix after the failed human check") and verified in the owner's browser engine (Edge 159 headless) plus the full chain; the check itself still needs the owner's re-run in their browser. F2 (slowness) is deferred to 10-06.
 - **TOOL-03:** not marked complete.
 
 ## Task 1 human check result — FAILED (2026-12-21)
@@ -516,6 +529,39 @@ The owner ran the release package (build `cfc0b5b8`, revision `99599e63`) served
 - Feed into 10-06 (measure idle CPU after interaction) and reconsider the default backend (`?backend=webgl`) once 10-06 data exists.
 
 The remaining checklist items (text entry, recovery behaviour) were not re-exercised by the owner after F1 surfaced; Task 1 stays open until F1 is fixed and the shell is re-checked.
+
+## F1 fix after the failed human check (2026-12-21)
+
+**F1 is fixed at the root.** The defect was deterministic, not a startup race and not machine-specific.
+
+**Reproduction (the owner's browser, headless).** The worktree holds the owner's exact Release package (build `cfc0b5b8`, revision `99599e63`; code-identical to the checkpoint tree — the two later commits are docs only). A scratchpad CDP script (same launch flags and decoder as `tools/wasm/test.mjs`) served it over loopback HTTP to `msedge.exe` headless (Edge 159.0.4402.72), waited for the live shell's settled first-launch Light Buttons page, screenshotted the host region and counted `SystemAccentColorDark1` (0xFF005A9E, the Light `AccentFillColorDefaultBrush` fill, measured in the committed reference) pixels with tolerance 8:
+- **Pre-fix: 0 accent-fill pixels** (reference: 1,819). F1 reproduced on the first frame — the Accent button has no fill and the hyperlink foreground is transparent. Evidence: `target/wasm/evidence/f1-repro/edge-first-launch-light-buttons.png`.
+- **Post-fix (build `287cdc92`, revision `490deef5`): 1,857 pixels** — the fill paints (the surplus over 1,819 is the NavigationView's selected-item accent, which the page-alone reference does not contain). Evidence: `target/wasm/evidence/f1-repro/edge-post-fix.txt`.
+
+**Root cause.** `BrowserHost::new` (`crates/uno-host-wasm/src/lib.rs:237`) was the only host that created no `SystemSettingsProvider`. `system_resource` (`crates/uno-styling/src/framework_theming.rs:729-734`) resolves nothing when no provider is installed (D-02: the core reads no OS state), and `SystemAccentColor*` has no built-in fallback, so the live browser shell's first launch left the Fluent Light accent brushes (`AccentFillColorDefaultBrush` → `{ThemeResource SystemAccentColorDark1}`, `Common_themeresources_any.xaml`) unresolved — `set_theme_resource_with_scope` recorded them unresolved and the `SolidColorBrush` kept its default (transparent) color. It "corrected itself" only when the Settings page ran `settings::apply` (`apps/catalog/src/settings.rs:106-107`), whose `notify_system_settings_changed` re-resolves the recorded references and writes the accent colors into the theme dictionaries — exactly the owner's "not on first launch". The author's captures never saw it because every one went through the frozen-case path, which applies the case settings before the page loads (`apps/catalog/src/capture.rs:210`). Desktop was unaffected because the Win32 host applies platform settings at init, before `make_app` (`crates/uno-host-win32/src/host.rs:951`), and the headless host installs a fixed light provider in `new` (`crates/uno-host-headless/src/headless_host.rs:411-413`).
+
+**Fix (TDD, commits `da7f3382` RED → `490deef5` GREEN).** `BrowserHost::new` installs `FixedSystemSettings::light()` at creation, the same D-02 step the headless and Win32 hosts already take, so accent resources resolve before any content is built. An app can still replace the provider later (the catalog's Settings page does). Regression test `accent_theme_resources_resolve_before_the_first_frame` (`crates/uno-host-wasm/src/lib.rs`): a live `{ThemeResource SystemAccentColorDark1}` reference on a brush must resolve and paint (0xFF005A9E) through the host's first frame without the test installing a provider. Upstream semantics: `winui@14364e6c src/dxaml/xcp/components/theming/FrameworkTheming.cpp` — the theming seam is host-driven and initialized before content. Desktop behaviour is unchanged (the Win32 host still replaces the provider with the OS-read one at init).
+
+**Verification (final chain rerun on the fixed tree, logs in `target/wasm/evidence/f1-fix/`).**
+
+| Step | Command | Exit | Result |
+|---|---|---:|---|
+| native | `cargo test --locked -p uno-host-wasm -p uno-host -p uno-dispatch -p uno-gfx-skia` | 0 | 106 passed (105 + the new regression test) |
+| gates | `cargo xtask core-purity && cargo xtask skia-gate` | 0 | clean |
+| lint | `cargo clippy --locked --workspace --all-targets -- -D warnings` | 0 | clean |
+| 10-01 | `link --timeout-ms 90000` | 0 | `LINK_OK assertions=27` (Release rebuilt at `490deef5`) |
+| 10-02 | `surface --timeout-ms 300000` | 0 | `SURFACE_OK assertions=156` |
+| 10-03 | `pump --timeout-ms 180000` | 0 | `PUMP_OK assertions=70` |
+| 10-05-2 offline | `catalog --case artifacts` / `--case reports` | 0 | 24 / 7 assertions |
+| **10-05-1** | `catalog --case live --timeout-ms 300000` | **0** | `CATALOG_OK assertions=334` |
+| **10-05-2** | `catalog --case pairs --timeout-ms 3600000` | **0** | `CATALOG_OK assertions=562` (oracle 5/5; 65/65 raster and 195/195 WebGL2 browser-reference pairs, 0 differing pixels; 260/260 bounded Windows pairs) |
+| 10-04 | `input-fonts --timeout-ms 300000` | 0 | `INPUT-FONTS_OK assertions=268` (after regenerating `desktop-metrics.json` at the fixed revision: `cargo test -p catalog --test browser_metrics`) |
+
+- **Desktop goldens byte-identical:** oracle step 5 `cargo xtask image-diff --all` exit 0 inside the pairs run.
+- **Browser references NOT regenerated:** the fix does not change the frozen-case path (the case settings are still applied before the page loads; the only delta is that the same default values now resolve during dictionary install instead of at the case's `apply`). Confirmed empirically by pairs: all 260 browser-reference pairs pass with 0 differing pixels against the committed `tests/golden-browser/` set. No file in `tests/golden/`, `tests/golden-browser/` or any `image-diff-policy*.toml` was touched.
+- The first `input-fonts` run failed its `fonts.desktop_same_revision` control because `target/wasm/evidence/input-fonts/desktop-metrics.json` was stale from the author's `99599e63` chain; regenerating it with `browser_metrics` on the fixed tree (3 passed) resolved it. Not a code defect.
+
+**Task 1 remains open** pending the owner's re-check in their browser: Light theme on first launch (Accent button fill and label, hyperlink text), then the remaining checklist items (text entry, recovery behaviour). F2 (slowness) stays deferred to 10-06.
 
 ## Known Stubs
 
@@ -537,4 +583,5 @@ None beyond the plan's register:
   - `tools/wasm/scenarios/catalog.mjs`
   - `tools/wasm/{playwright.mjs,package.json,package-lock.json}`
   - `tools/wasm/scenarios/browser-refs.mjs`, `image-diff-policy-browser.toml`, `tests/golden-browser/manifest.json` (and 260 LFS PNGs, 130 sidecars)
-- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f`, `e57ccd25`, `f853c4c0`, `4b900092` and `99599e63` are ancestors of HEAD (`git rev-list --count 40ff9c88..99599e63` = 13).
+  - F1 evidence: `target/wasm/evidence/f1-repro/edge-first-launch-light-buttons.png`, `target/wasm/evidence/f1-repro/edge-post-fix.txt`, chain logs in `target/wasm/evidence/f1-fix/`
+- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f`, `e57ccd25`, `f853c4c0`, `4b900092`, `99599e63`, `0de0a96e`, `97cfab14`, `86c6a72c`, `da7f3382` and `490deef5` are ancestors of HEAD (`git rev-list --count 40ff9c88..490deef5` = 18).
