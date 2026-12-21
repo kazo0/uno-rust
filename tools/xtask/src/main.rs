@@ -15,6 +15,7 @@ mod core_purity;
 mod corpus_unknowns;
 mod image_diff;
 mod port_status;
+mod size_report;
 mod skia_gate;
 mod stub_gate;
 mod template_contract;
@@ -29,6 +30,7 @@ const BUDGET_FILE: &str = "size-budget.toml";
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
+        Some("size-report") => size_report::run(&args[1..], &workspace_root()),
         Some("size") => size(&args[1..]),
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
         Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
@@ -44,7 +46,7 @@ fn main() -> ExitCode {
         Some("capi-harness") => capi::harness(&workspace_root()),
         Some("capi-readiness-gate") => capi::readiness_gate(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
+            "usage: cargo xtask size [--features F] [--target T] | size-report [--check] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
                 .into(),
         ),
     };
