@@ -9,7 +9,7 @@
       "name": "When_UserControl_TopLevel_Binding"
     },
     {
-      "disposition": "awaiting:phase9:x:Class UserControl_WriteOnlyProperty_UserControl declares a write-only CLR property Text (setter writes the named TextDisplay TextBlock) assigned from the page XAML, and the test reaches TextDisplay with the page's FindName; generated-code CLR property assignment needs the XAML compiler",
+      "disposition": "ported",
       "name": "When_UserControl_WriteOnlyProperty_Binding"
     }
   ]

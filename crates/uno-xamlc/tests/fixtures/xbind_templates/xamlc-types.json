@@ -1,0 +1,17 @@
+[
+  {
+    "name": "fixtures.ItemModel",
+    "base": "Microsoft.UI.Xaml.DependencyObject",
+    "properties": [
+      { "name": "Name", "type": "String", "default": "" }
+    ]
+  },
+  {
+    "name": "fixtures.MyDP",
+    "base": "Microsoft.UI.Xaml.DependencyObject",
+    "properties": [
+      { "name": "MyDouble", "type": "Double", "default": 0.0 },
+      { "name": "MyString", "type": "String", "default": "" }
+    ]
+  }
+]

@@ -54,7 +54,18 @@ pub(crate) fn emit(
             |alias| format!("{field:?} | {alias:?}"),
         );
         names.push_str(&format!("            {pattern} => Some({field:?}),\n"));
-        if let Some(value) = super::validate::box_field(field, &info.ty) {
+        // Value has no unsigned integer variant. I64 preserves all u32 values.
+        if info.ty == "u32" {
+            get.push_str(&format!("            {pattern} => Some(uno_props::Value::I64(i64::from(self.get_{field}()))),\n"));
+            set.push_str(&format!("            {pattern} => {{ let uno_props::Value::I64(v) = value else {{ return Err(uno_binding::SourceError::InvalidValue) }}; self.set_{field}(u32::try_from(v).map_err(|_| uno_binding::SourceError::InvalidValue)?); Ok(()) }},\n"));
+        } else if matches!(info.ty.as_str(), "Value" | "uno_props::Value") {
+            get.push_str(&format!(
+                "            {pattern} => Some(self.get_{field}()),\n"
+            ));
+            set.push_str(&format!(
+                "            {pattern} => {{ self.set_{field}(value); Ok(()) }},\n"
+            ));
+        } else if let Some(value) = super::validate::box_field(field, &info.ty) {
             get.push_str(&format!("            {pattern} => Some({value}),\n"));
             let write = write_value(
                 &info.ty,
@@ -163,7 +174,8 @@ fn accessor(
 ) -> Result<(String, String), CompileError> {
     let ty = info.ty.as_str();
     let (ty, copy) = match ty {
-        "bool" | "i32" | "i64" | "f64" => (ty.to_owned(), ""),
+        "bool" | "i32" | "u32" | "i64" | "f64" => (ty.to_owned(), ""),
+        "Value" | "uno_props::Value" => ("uno_props::Value".into(), ".clone()"),
         "String" | "Strong<DependencyObject>" | "Option<Strong<DependencyObject>>" => {
             (ty.to_owned(), ".clone()")
         }

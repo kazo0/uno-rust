@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use uno_xaml::namespace::PlatformProfile;
 use uno_xamlc::Job;
 
-fn jobs(root: &Path) -> [Job; 8] {
+fn jobs(root: &Path) -> [Job; 9] {
     let tests = root.join("crates/uno-xamlc/tests");
     [
         Job {
@@ -62,6 +62,13 @@ fn jobs(root: &Path) -> [Job; 8] {
             profile: PlatformProfile::SkiaDesktop,
             code_behind_dir: Some(tests.join("fixtures/xbind")),
             types_file: None,
+        },
+        Job {
+            xaml_dir: tests.join("fixtures/xbind_templates"),
+            out_dir: tests.join("generated/xbind_templates"),
+            profile: PlatformProfile::SkiaDesktop,
+            code_behind_dir: Some(tests.join("fixtures/xbind_templates")),
+            types_file: Some(tests.join("fixtures/xbind_templates/xamlc-types.json")),
         },
     ]
 }

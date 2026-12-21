@@ -31,6 +31,15 @@ pub fn check_directives(
     schema: &SchemaContext,
     entry: bool,
 ) -> Result<(), CompileError> {
+    check_scope(node, schema, entry, None)
+}
+
+fn check_scope(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+    entry: bool,
+    template: Option<u32>,
+) -> Result<(), CompileError> {
     use DirectiveKind::*;
     if entry {
         uno_xaml::front_end::check_not_root(node, schema)?;
@@ -38,6 +47,14 @@ pub fn check_directives(
     // Distinct XML prefixes can resolve to one property after profile filtering.
     let mut assigned = BTreeSet::new();
     for member in &node.members {
+        if template == Some(TYPE_CONTROLTEMPLATE)
+            && member
+                .values
+                .iter()
+                .any(|v| matches!(v, ValueNode::Attribute(text,_) if crate::bind::is_binding(text)))
+        {
+            return Err(schema.error(member.pos, "x:Bind is not supported in a ControlTemplate"));
+        }
         if !member.implicit
             && let Some(prop) = member.prop
             && !assigned.insert(prop.0)
@@ -57,7 +74,18 @@ pub fn check_directives(
                 return Err(schema.error(*pos, "expected public or private x:FieldModifier"));
             }
             Load | DeferLoadStrategy => {}
-            Shared | Type | Null | Phase => {
+            Phase => {
+                if template != Some(TYPE_DATATEMPLATE) {
+                    return Err(schema.error(
+                        *pos,
+                        "x:Phase outside a DataTemplate is not supported by the compiler yet",
+                    ));
+                }
+                if !matches!(text.trim().parse::<i32>(), Ok(0..)) {
+                    return Err(schema.error(*pos, "x:Phase requires a non-negative integer"));
+                }
+            }
+            Shared | Type | Null => {
                 return Err(schema.error(
                     *pos,
                     format!("x:{kind:?} is not supported by the compiler yet"),
@@ -78,7 +106,13 @@ pub fn check_directives(
                 }
                 let entry = (m.implicit && resources::is_dictionary(node))
                     || (resources::is_resources(m) && !resources::is_dictionary(child));
-                check_directives(child, schema, entry)?;
+                let scope = match node.ty.map(|t| t.0) {
+                    Some(
+                        ty @ (TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE),
+                    ) => Some(ty),
+                    _ => template,
+                };
+                check_scope(child, schema, entry, scope)?;
             }
         }
     }
@@ -93,6 +127,9 @@ pub(super) enum Context {
     Entry,
 }
 
+// (qualified x:Class, snake-case member) -> generated component type.
+pub(super) type Setters = std::collections::BTreeMap<(String, String), String>;
+
 #[derive(Default)]
 pub struct Graph<'a> {
     pub(crate) file: &'a str,
@@ -101,7 +138,9 @@ pub struct Graph<'a> {
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
-    pub(super) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
+    pub(crate) component: Option<(&'a str, &'a crate::code_behind::CodeBehind, &'a str)>,
+    pub(super) setters: Option<&'a Setters>,
+    pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
     pub(crate) connect: String,
@@ -196,8 +235,8 @@ impl<'a> Graph<'a> {
                 .ok_or_else(|| schema.error(node.pos, "unknown component"))?;
             format!("helpers::activate(helpers::type_named({:?}))", info.name())
         };
-        // A bare deferred root can return the activation directly.
-        if self.replay
+        // A bare recipe root can return the activation directly.
+        if (self.replay || self.context == Context::Template)
             && self.root.is_none()
             && node.members.is_empty()
             && node.directive(DirectiveKind::Name).is_none()
@@ -321,6 +360,21 @@ impl<'a> Graph<'a> {
                 if !member.implicit && self.event(ty, member, schema, var)? {
                     continue;
                 }
+                // Only a scanned string setter on a compiled UserControl may
+                // receive an otherwise unresolved literal. DP and event lookup win.
+                if ty.0 >= DYNAMIC_BASE
+                    && !member.implicit
+                    && let [ValueNode::Attribute(value, _)] = member.values.as_slice()
+                    && !value.starts_with('{')
+                    && let Some(field) = ident::snake(&member.name)
+                    && let Some(owner) = metadata_api::type_info(ty)
+                    && let Some(class) = self
+                        .setters
+                        .and_then(|map| map.get(&(owner.name().to_owned(), field.clone())))
+                {
+                    self.line(format!("uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).expect(\"compiled UserControl\").set_{field}({value:?})"));
+                    continue;
+                }
                 if member.implicit && type_registry::is_collection_type(ty) {
                     for v in &member.values {
                         let item = match v {
@@ -409,6 +463,32 @@ impl<'a> Graph<'a> {
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
                             if crate::bind::is_binding(text) {
+                                if self.item_type.is_some() {
+                                    // Capture before the parent consumes the child's strong handle.
+                                    let target = format!("target_{}", self.bindings.len());
+                                    self.line(format!("let {target} = {var}.downgrade()"));
+                                    self.bindings.push(crate::bind::Assignment {
+                                        phase: node
+                                            .directive(DirectiveKind::Phase)
+                                            .map_or(0, |p| {
+                                                p.trim().parse().expect("checked phase")
+                                            }),
+                                        text: text.clone(),
+                                        pos: *pos,
+                                        target_type: ty,
+                                        load_names: Vec::new(),
+                                        weak: true,
+                                        target,
+                                        prop,
+                                    });
+                                    continue;
+                                }
+                                if self.context == Context::Template {
+                                    return Err(schema.error(
+                                        *pos,
+                                        "template x:Bind requires a DataTemplate with x:DataType",
+                                    ));
+                                }
                                 if self.component.is_none() || self.context != Context::Page {
                                     return Err(
                                         schema.error(*pos, "x:Bind requires a Page or UserControl")
@@ -438,6 +518,7 @@ impl<'a> Graph<'a> {
                                     format!("component.{slot}.as_ref().and_then(Weak::upgrade)")
                                 };
                                 self.bindings.push(crate::bind::Assignment {
+                                    phase: 0,
                                     text: text.clone(),
                                     pos: *pos,
                                     target_type: ty,

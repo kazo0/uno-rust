@@ -111,6 +111,10 @@ impl ItemTemplateWrapper {
                 pool
             }
         };
+        // Release item observers while the element is parked, even if it is never reused.
+        if let Some(component) = super::phaser::get_data_template_component(element) {
+            component.recycle();
+        }
         RecyclePool::put_element(&pool, element, "", parent)
     }
 }

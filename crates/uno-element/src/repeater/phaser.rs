@@ -14,15 +14,9 @@
 //! [`build_tree_scheduler`], visible-window elements first, within the scheduler's per-frame
 //! budget. `StopPhasing` drops a cleared element and clears its phase.
 //!
-//! The XAML compiler that generates `IDataTemplateComponent` is Phase 9; until then the
-//! component is a Rust trait attached to an element with [`set_data_template_component`]
-//! (WinUI's `XamlBindingHelper.SetDataTemplateComponent` attached property). The attachment
-//! table is keyed weakly by the element and, like the recycle-pool table, is not dropped at
-//! thread exit. The phasing fields WinUI keeps in `VirtualizationInfo` (`Data` and the weak
-//! component) are read from that table and from `ItemsSourceView` instead, so
-//! `VirtualizationInfo` only carries the phase number.
+//! The element owns its component so its observers and data root are released immediately
+//! on teardown. Generated components hold only weak references back to the visual tree.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
@@ -52,61 +46,25 @@ pub trait DataTemplateComponent {
     fn recycle(&self);
 }
 
-struct ComponentEntry {
-    addr: usize,
-    element: Weak<DependencyObject>,
-    component: Rc<dyn DataTemplateComponent>,
-}
-
-thread_local! {
-    /// `XamlBindingHelper.DataTemplateComponent` attached to each element (WinUI stores it on
-    /// the element). Never dropped at thread exit: a component may own app state that touches
-    /// thread-locals, and the table is pruned on every write and read during the thread's life.
-    static COMPONENTS: std::mem::ManuallyDrop<RefCell<Vec<ComponentEntry>>> =
-        const { std::mem::ManuallyDrop::new(RefCell::new(Vec::new())) };
-}
-
-fn addr(object: &DependencyObject) -> usize {
-    std::ptr::from_ref(object).addr()
-}
-
 /// `XamlBindingHelper.SetDataTemplateComponent(element, component)`.
 pub fn set_data_template_component(
     element: &Strong<DependencyObject>,
     component: Option<Rc<dyn DataTemplateComponent>>,
 ) {
-    let address = addr(element);
-    let removed: Vec<ComponentEntry> = COMPONENTS.with(|table| {
-        let mut table = table.borrow_mut();
-        let (removed, kept): (Vec<ComponentEntry>, Vec<ComponentEntry>) = std::mem::take(&mut *table)
-            .into_iter()
-            .partition(|entry| entry.addr == address || entry.element.upgrade().is_none());
-        *table = kept;
-        if let Some(component) = component {
-            table.push(ComponentEntry {
-                addr: address,
-                element: element.downgrade(),
-                component,
-            });
-        }
-        removed
+    // Dropping a component can call back into the tree. Release outside the storage borrow.
+    let old = element.with_render_state::<crate::ui_element::ElementRenderState, _>(|state| {
+        std::mem::replace(&mut state.template_component, component)
     });
-    drop(removed);
+    drop(old);
 }
 
 /// `XamlBindingHelper.GetDataTemplateComponent(element)`.
 pub fn get_data_template_component(
     element: &DependencyObject,
 ) -> Option<Rc<dyn DataTemplateComponent>> {
-    let address = addr(element);
-    COMPONENTS.with(|table| {
-        let mut table = table.borrow_mut();
-        table.retain(|entry| entry.element.upgrade().is_some());
-        table
-            .iter()
-            .find(|entry| entry.addr == address)
-            .map(|entry| Rc::clone(&entry.component))
-    })
+    element
+        .render_state::<crate::ui_element::ElementRenderState, _>(|state| state.template_component.clone())
+        .flatten()
 }
 
 /// The per-repeater phasing state carried in `ItemsRepeaterData` (`ViewManager::m_phaser`).

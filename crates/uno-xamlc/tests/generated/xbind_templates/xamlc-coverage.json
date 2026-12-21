@@ -1,0 +1,51 @@
+[
+  {
+    "class": "fixtures.ContentHost",
+    "conditional": [],
+    "file": "ContentHost.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ListHosts",
+    "conditional": [],
+    "file": "ListHosts.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RepeaterPhases",
+    "conditional": [],
+    "file": "RepeaterPhases.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextDecorationsBinding",
+    "conditional": [],
+    "file": "TextDecorationsBinding.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.TwoWayConverter",
+    "conditional": [],
+    "file": "TwoWayConverter.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_XAML_Controls.UserControlTests.UserControl_WriteOnlyProperty",
+    "conditional": [],
+    "file": "UserControl_WriteOnlyProperty.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "Uno.UI.Tests.Windows_UI_XAML_Controls.UserControlTests.UserControl_WriteOnlyProperty_UserControl",
+    "conditional": [],
+    "file": "UserControl_WriteOnlyProperty_UserControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

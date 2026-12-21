@@ -5,7 +5,7 @@
 //!
 //! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
 //! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
-//! extensions. Bound Load uses the page binding pass. Phase (09-13) is a positioned error.
+//! extensions. Bound Load uses the page binding pass. Phase is scoped to DataTemplate content.
 //! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
 mod events;
@@ -55,6 +55,7 @@ pub fn modules(
     let mut files = BTreeMap::new();
     let mut pages = BTreeMap::new();
     let mut declarations = Vec::new();
+    let mut setters = object::Setters::new();
     // The shared parser retains unresolved children. Read only root declarations here,
     // then resolve members with the entire compile set in the schema.
     for (file, text) in sources {
@@ -81,7 +82,32 @@ pub fn modules(
                 .map_err(|e| schema.error(root.pos, format!("{name}: {e}")))?;
             pages.insert(ty, module.clone());
         }
-        declarations.push((file, text, module, name, class));
+        let mut code = crate::code_behind::CodeBehind::default();
+        if matches!(
+            base.0,
+            uno_meta::tables::TYPE_PAGE | uno_meta::tables::TYPE_USERCONTROL
+        ) && !root
+            .directive(DirectiveKind::Compile)
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+        {
+            code = crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?;
+            if base.0 == uno_meta::tables::TYPE_USERCONTROL
+                && root.directive(DirectiveKind::Class).is_some()
+            {
+                for (method, signature) in &code.methods {
+                    if let Some(field) = method.strip_prefix("set_")
+                        && signature.parameters == ["&self", "&str"]
+                        && signature.result == "()"
+                    {
+                        setters.insert(
+                            (name.clone(), field.to_owned()),
+                            format!("super::{module}::{class}"),
+                        );
+                    }
+                }
+            }
+        }
+        declarations.push((file, text, module, name, class, code));
     }
     let app = types::register(job.types_file.as_deref())?;
     let input = sources.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -95,7 +121,7 @@ pub fn modules(
     let mut uris = String::new();
     let mut needs_uid = false;
     let mut coverage = crate::coverage::Coverage::default();
-    for (file, text, module, name, class) in declarations {
+    for (file, text, module, name, class, code) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
         let schema = SchemaContext::new(&folded.doc, None, false);
         let [root] = folded.roots.as_slice() else {
@@ -149,10 +175,7 @@ pub fn modules(
                 let body = if opt_out {
                     page::Body::Loader(crate::coverage::loader_body(job, file)?)
                 } else {
-                    page::Body::Compiled(
-                        text,
-                        crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?,
-                    )
+                    page::Body::Compiled(text, code, &setters)
                 };
                 page::emit(root, &schema, &name, &class, &setup, file, body)?
             }
@@ -201,9 +224,14 @@ pub fn modules(
     {
         helpers.push_str(resources::HELPERS);
     }
-    if files
+    let templates = files
         .values()
-        .any(|code| code.contains("helpers::events::") || code.contains("helpers::Link"))
+        .any(|code| code.contains("helpers::TemplateBindings"));
+    let tracking = templates || files.values().any(|code| code.contains("helpers::Link"));
+    if tracking
+        || files
+            .values()
+            .any(|code| code.contains("helpers::events::"))
     {
         helpers.push_str(events::HELPERS);
         index = index.replacen("mod helpers;", "pub(crate) mod helpers;", 1);
@@ -217,7 +245,10 @@ pub fn modules(
     if files.values().any(|code| code.contains("helpers::Changes")) {
         helpers.push_str(crate::bind::bindable::HELPERS);
     }
-    if files.values().any(|code| code.contains("helpers::Link")) {
+    if templates {
+        helpers.push_str(crate::bind::phase::HELPERS);
+    }
+    if tracking {
         helpers.push_str(crate::bind::bindable::TRACKING);
     }
     if needs_uid {
