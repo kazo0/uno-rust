@@ -1,12 +1,41 @@
 name: wasm-dotnet
 
-# SPIKE-02 clean-machine proof: a fresh runner with only the .NET SDK (global.json), the wasm-tools
-# workload and rustup (the spike's pinned nightly) builds the Rust staticlib, relinks it with
-# libSkiaSharp.a into a net11.0 browser-wasm app and runs it in the runner's headless Chrome.
+# Two independent clean-machine Mono jobs (10-07, SC4). Each provisions an isolated SDK from
+# global.json, installs wasm-tools at the pinned workload set and checks the pins, the Emscripten
+# pack and the emcc that _BrowserWasmLinkDotNet actually resolved (tools/wasm/check-dotnet.ps1).
+#   production: the real uno-capi staticlib relinked into a fresh net11.0 browser-wasm app and
+#               driven in headless Chrome (fingerprint, Skia, host contract, EH scan, empty-archive
+#               link failure), plus the offline validator controls.
+#   s02:        SPIKE-02 unchanged (bidirectional calls and the panic trap), with the same pin and
+#               link-time driver checks. CoreCLR stays a recorded diagnostic inside the spike.
 on:
   push:
     branches: [main]
     paths:
+      - 'crates/**'
+      - 'bindings/**'
+      - 'api/**'
+      - 'tools/api-gen/**'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'global.json'
+      - 'rust-toolchain.toml'
+      - 'TOOLCHAIN.md'
+      - 'tools/wasm/**'
+      - 'spikes/s02-dotnet-wasm/**'
+      - '.github/workflows/wasm-dotnet.yml'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'bindings/**'
+      - 'api/**'
+      - 'tools/api-gen/**'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'global.json'
+      - 'rust-toolchain.toml'
+      - 'TOOLCHAIN.md'
+      - 'tools/wasm/**'
       - 'spikes/s02-dotnet-wasm/**'
       - '.github/workflows/wasm-dotnet.yml'
   workflow_dispatch:
@@ -14,40 +43,93 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  CARGO_TERM_COLOR: never
+
 jobs:
-  s02:
+  production:
     runs-on: ubuntu-latest
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          lfs: true
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
-          # User-writable SDK location so `dotnet workload install` needs no sudo.
-          # (Step-level: the runner context is not available in job-level env.)
+          # User-writable, job-local SDK root so the workload install needs no sudo.
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           global-json-file: global.json
 
-      - name: Install the wasm-tools workload
-        run: dotnet workload install wasm-tools
+      - name: Install wasm-tools at the pinned workload set
+        run: |
+          dotnet workload install wasm-tools --version 11.0.100
+          dotnet --version
+          dotnet workload --version
+          dotnet workload list
+
+      - name: Install the pinned nightly (rust-src, wasm32-unknown-emscripten)
+        run: rustup toolchain install nightly-2026-11-07 --component rust-src --target wasm32-unknown-emscripten --profile minimal
+
+      - name: Production Mono relink (offline controls, Fingerprint, Contract, report)
+        shell: pwsh
+        run: ./tools/wasm/check-dotnet.ps1 -Case All -TimeoutSec 3000
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wasm-dotnet-production-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/wasm-dotnet/all/*.log
+            target/wasm-dotnet/all/*.json
+            target/wasm-dotnet/all/*/emcc-trace.txt
+            target/wasm-dotnet/all/*/emcc-link.rsp
+            target/wasm-dotnet/all/*/pinvoke-table.h
+            target/wasm/pins/pins.json
+            target/wasm/pins/pins.log
+
+  s02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          global-json-file: global.json
+
+      - name: Install wasm-tools at the pinned workload set
+        run: |
+          dotnet workload install wasm-tools --version 11.0.100
+          dotnet --version
+          dotnet workload --version
+          dotnet workload list
 
       - name: Install the spike's pinned nightly (rust-toolchain.toml)
         working-directory: spikes/s02-dotnet-wasm
         run: rustup toolchain install && rustup show
 
-      - name: Build, relink and run in headless Chrome
+      - name: SPIKE-02 relink, bidirectional calls and panic trap, with pin and driver checks
         shell: pwsh
-        run: ./spikes/s02-dotnet-wasm/run.ps1
+        run: ./tools/wasm/check-dotnet.ps1 -Case Spike -TimeoutSec 3000
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: s02-evidence
+          name: wasm-dotnet-s02-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             spikes/s02-dotnet-wasm/evidence/run.log
             spikes/s02-dotnet-wasm/target/publish-*.log
+            target/wasm-dotnet/spike/*.log
+            target/wasm-dotnet/spike/*.json
+            target/wasm-dotnet/spike/emcc-trace.txt
+            target/wasm/pins/pins.json
