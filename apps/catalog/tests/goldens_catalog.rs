@@ -573,6 +573,13 @@ fn sidecars_carry_provenance_and_flat_naming() {
         }
     }
     assert!(checked.len() >= 40, "checked {} catalog sidecars (expected >= 40)", checked.len());
+    // A case dropped from both builds would otherwise be invisible to --compare-dirs.
+    let expected: BTreeSet<_> = matrix()
+        .into_iter()
+        .map(|c| stem(c.page, c.theme, c.text_scale, c.state, c.scale))
+        .collect();
+    assert_eq!(checked.len(), 65, "frozen catalog references");
+    assert_eq!(expected, checked, "render every catalog reference in both builds");
 }
 
 /// The union of provenance and catalog keys (used to require every one).
