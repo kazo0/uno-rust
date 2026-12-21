@@ -50,14 +50,15 @@ key-decisions:
   - "Diagnostic packages get --scene and --case through a CDP document-start script that appends to Module.arguments. Release accepts only --scale, and build.ps1 refuses uno_shell_ and uno_case_ exports in Release glue."
   - "SC3 (owner decision 2026-12-21, option 1): browser candidates are compared with a measured browser reference set per backend under the unchanged strict policies; the browser-vs-Windows pairs stay as a bounded check (no differing pixel outside the measured text residual dilated by 1 px, count at most measured + 10 %), with the margin in image-diff-policy-browser.toml."
   - "F1 (after the failed human check): BrowserHost installs FixedSystemSettings::light() at creation, before any content is built — the same D-02 host step the headless and Win32 hosts already take — so the Fluent accent brushes resolve before the first frame. The defect was deterministic (no provider in the live browser shell), not a race; frozen-case rendering and all references are unchanged."
+  - "F3 (after the owner's re-check): the live browser window follows the viewport — surface.js owns one _uno_resize call driven by a ResizeObserver on the host element (plus the resolution matchMedia and a per-frame DPR check; under CDP emulation a DPR-only change fires no event at all), while --case mode pins the frozen captures' fixed 1024x720 window (no observer, host element pinned) so responsive resizing can never perturb case captures."
 requirements-completed: []
 completed: 2026-12-21
 actuals:
-  tokens: 71674
+  tokens: 77184
   tasks: 3
-  commits: 18
+  commits: 24
 plan_head_before: 40ff9c8879c25c788419092b6137a08de061cc6b
-plan_head_after: 490deef53229d83395cb96c950c8b868f182dc34
+plan_head_after: d8fc805fcac0511e04a5df06eb9332f7878284b
 coverage:
   - id: D1
     description: "Release and Diagnostic shell on raster and WebGL2. Real clicks visit all 10 families and Settings; theme light/dark/high contrast; text 100/150/200 %; TextBox editing; selection and focus survive a hidden tab and a WebGL loss and restore; no test exports in Release"
@@ -124,11 +125,11 @@ coverage:
 
 **CI:** the transfer and engine-matrix jobs are written, and their offline controls pass. The CI run has not happened.
 
-This plan is `autonomous: false`. All automated work is done, including the F1 fix from the failed human check (deterministic root cause, fixed at `490deef5`, full chain green). The plan now waits on the Task 1 human re-check in the owner's browser (see Checkpoint and "F1 fix after the failed human check"). TOOL-03 is not marked complete.
+This plan is `autonomous: false`. All automated work is done, including the F1 fix from the failed human check (deterministic root cause, fixed at `490deef5`, full chain green; the owner's re-check then PASSED) and the F3 fix from the re-check that followed (the responsive window, `93665b7a` + follow-ups, full chain green). What remains for a human is the owner's re-check of the responsive window in their own browser (see "F3 fix after the owner's re-check"). TOOL-03 is not marked complete.
 
 ## Revision and commits
 
-Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 18 commits plus this SUMMARY commit; `git rev-list --count 40ff9c88..490deef5` = 18.
+Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 24 commits plus this SUMMARY commit; `git rev-list --count 40ff9c88..d8fc805f` = 24.
 
 | Commit | Task | Message |
 |---|---|---|
@@ -150,6 +151,11 @@ Base `40ff9c88`, branch `worktree-agent-a66f48b677746c8e3`. 18 commits plus this
 | `86c6a72c` | docs (checkpoint) | docs(10-05): broaden F1 to light-theme accent resources on first launch |
 | `da7f3382` | F1 RED | test(10-05): capture the browser live shell's unresolved first-launch accent resources |
 | `490deef5` | F1 GREEN | fix(10-05): install a system-settings provider in BrowserHost before content is built |
+| `5b77e5d4` | docs (F1) | docs(10-05): record the F1 root cause, fix and full-chain verification |
+| `9ce9b579` | F3 RED | test(10-05): require the browser surface to follow viewport and DPR changes |
+| `93665b7a` | F3 GREEN | fix(10-05): make the live browser window follow the viewport and DPR |
+| `09d1ebba` | F3 follow-up | fix(10-05): bound live target points by the page viewport, not the fixed window |
+| `d8fc805f` | F3 follow-up | fix(10-05): pin the case-mode host element to the frozen captures' window |
 
 ## SC3 decision: measured browser references (owner option 1)
 
@@ -486,6 +492,13 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - **Files:** `crates/uno-host-wasm/src/lib.rs`.
 - **Commits:** `da7f3382` (RED), `490deef5` (GREEN).
 
+**6. [Rule 1 - Bug] The live browser window never resized (F3, the owner's re-check finding)**
+- **Found during:** the owner's re-check, after the F1 fix; fixed on the coordinator's instruction in the same worktree.
+- **Issue:** `surface.js` called `_uno_resize(1024, 720, dpr)` once with hardcoded dimensions and never again; the host element was a fixed 1024x720 CSS box, so the content sat top-left of a larger window and ignored DPR changes.
+- **Fix:** responsive host element + observer-driven `_uno_resize` (details and evidence in "F3 fix after the owner's re-check"), with `--case` mode pinned to the frozen captures' fixed window.
+- **Files:** `apps/catalog/web/{index.html,surface.js}`, `tools/wasm/{test.mjs, scenarios/{surface,pump,input-fonts,catalog}.mjs}`.
+- **Commits:** `9ce9b579` (RED), `93665b7a` (GREEN), `09d1ebba`, `d8fc805f` (follow-ups found by the chain).
+
 ### Process notes
 
 - **Task 1 RED.** The Diagnostic module refused `--scene shell` (exit, no first frame). Log: `target/wasm/evidence/catalog/red-live.log`.
@@ -509,7 +522,7 @@ Nothing was installed locally: `npm install --package-lock-only --ignore-scripts
 - **CI:** not run (no push). No Windows artifact, no Ubuntu run, no Firefox or WebKit engine report exists, so the ADR 0002 engine requirement is not demonstrated. The 10-01 Linux launcher path is still untested.
 - **Ubuntu Desktop, Firefox, WebKit, physical GPU:** not run.
 - **Full workspace test gate** on the final tree: not run. The native suites and gates above, workspace clippy and the Windows oracle sequence ran.
-- **Human check (Task 1):** **FAILED 2026-12-21** (owner, via coordinator). F1 has since been fixed at the root (`490deef5`, see "F1 fix after the failed human check") and verified in the owner's browser engine (Edge 159 headless) plus the full chain; the check itself still needs the owner's re-run in their browser. F2 (slowness) is deferred to 10-06.
+- **Human check (Task 1):** first run **FAILED 2026-12-21** (F1); after the F1 fix the owner's re-check **PASSED** (see "Task 1 human check result"). F3 (the canvas never resizing), found in that same re-check, is fixed (`93665b7a` + follow-ups, see "F3 fix after the owner's re-check") with the full chain green, but the owner has not yet re-checked the responsive window in their own browser. F2 (slowness) is deferred to 10-06.
 - **TOOL-03:** not marked complete.
 
 ## Task 1 human check result — FAILED, then PASSED after the F1 fix (2026-12-21)
@@ -563,7 +576,35 @@ The remaining checklist items (text entry, recovery behaviour) were not re-exerc
 - **Browser references NOT regenerated:** the fix does not change the frozen-case path (the case settings are still applied before the page loads; the only delta is that the same default values now resolve during dictionary install instead of at the case's `apply`). Confirmed empirically by pairs: all 260 browser-reference pairs pass with 0 differing pixels against the committed `tests/golden-browser/` set. No file in `tests/golden/`, `tests/golden-browser/` or any `image-diff-policy*.toml` was touched.
 - The first `input-fonts` run failed its `fonts.desktop_same_revision` control because `target/wasm/evidence/input-fonts/desktop-metrics.json` was stale from the author's `99599e63` chain; regenerating it with `browser_metrics` on the fixed tree (3 passed) resolved it. Not a code defect.
 
-**Task 1 remains open** pending the owner's re-check in their browser: Light theme on first launch (Accent button fill and label, hyperlink text), then the remaining checklist items (text entry, recovery behaviour). F2 (slowness) stays deferred to 10-06.
+**Task 1's F1 finding is closed by the owner's re-check** (fixed Release build `56ad66d1` at `490deef5`: the Accent button and hyperlink render correctly on first launch in Light theme). F2 (slowness) stays deferred to 10-06. F3, found in the same re-check, is fixed below and awaits its own owner re-check.
+
+## F3 fix after the owner's re-check (2026-12-21)
+
+**F3 (non-blocking, fixed on request): the browser canvas never resized.** The owner saw the 1024x720 content stuck at the top-left of a larger window: `surface.js` called `Module._uno_resize(1024, 720, dpr)` exactly once with hardcoded dimensions, and nothing called it again on a window resize or DPR change — even though `BrowserHost::resize` (`crates/uno-host-wasm/src/lib.rs:366-380`) fully supports it (sets the content-root size and rasterization scale, reallocates the backing store, asks for a frame).
+
+**Fix (TDD, RED `9ce9b579` → GREEN `93665b7a` + follow-ups `09d1ebba`, `d8fc805f`).**
+- `apps/catalog/web/index.html`: `#uno-host` and `#uno-canvas` fill the window instead of the fixed 1024x720 box.
+- `apps/catalog/web/surface.js`: `requery()` reads the host element's CSS size as well as the DPR and owns the one `_uno_resize` call with the actual viewport DIPs. A `ResizeObserver` on the host element (window `resize` fallback) drives it; the existing resolution `matchMedia` stays for real-browser DPR changes; and a per-frame DPR check is the safety net — measured: under CDP `Emulation.setDeviceMetricsOverride` a deviceScaleFactor-only change fires **neither** the media query nor the observer, so the check on every presented frame is what makes DPR changes observable under emulation (in a real browser a DPR change is paired with a resize event the observer catches). No timers are added (the `visibility.surface_adds_no_timer` grep still passes).
+- **Case captures stay pinned (the critical constraint):** `--case` mode (detected from `Module.arguments`) keeps the frozen 1024x720 window — no observer is installed and the host element is pinned back to the fixed 1024x720 CSS box. The first pairs run caught why pinning the element matters: with only the observer skipped, the 100%-sized element CSS-stretched the 1024x720 case canvas over the 1100x800 viewport and the visible-case check failed with 35,371/737,280 differing pixels; after the element pin it is 0 (verified directly on `catalog-buttons-dark-ts100-100` before the rerun).
+- **Runner viewports:** surface, pump's DPR step, input-fonts and link pin their CDP viewport to the fixed 1024x720 window their assertions describe; the live catalog run keeps the 1100x800 viewport (the shell now renders responsively at 1100x800) and its boot check asserts the frame matches the page viewport at the current DPR instead of the old fixed size. The live target-point bounds check now uses the page viewport (the Settings item legitimately lands at y=776 in the taller window; the first live run failed the old `y < 720` bound).
+
+**Verification (final tree `d8fc805f`; logs in `target/wasm/evidence/f1-fix/`).** No Rust source changed for F3, so the F1 chain's native suites (106 passed), `core-purity`/`skia-gate` and workspace clippy results remain valid for this tree. The only page change after the link/pump/input-fonts/live runs is the case-mode pin, dead code in those modes, so their results stand; surface and pairs were rerun fresh.
+
+| Step | Command | Exit | Result |
+|---|---|---:|---|
+| RED | `surface --case resize` (pre-fix page) | 1 | `resize.viewport_follows` FAIL: the frame stays 1024x720 after a viewport change (`surface-red.log`) |
+| surface | `surface --timeout-ms 300000` | 0 | `SURFACE_OK assertions=168` (156 existing + 12 new; all seven prior cases unchanged at the pinned viewport) |
+| 10-01 | `link --timeout-ms 90000` | 0 | `LINK_OK assertions=27` |
+| 10-03 | `pump --timeout-ms 180000` | 0 | `PUMP_OK assertions=70` (DPR step pinned to 1024x720) |
+| 10-04 | `input-fonts --timeout-ms 300000` | 0 | `INPUT-FONTS_OK assertions=268` (desktop-metrics regenerated at the moving revision, as before) |
+| 10-05-2 offline | `catalog --case artifacts` / `--case reports` | 0 | 24 / 7 assertions |
+| **10-05-1** | `catalog --case live --timeout-ms 300000` | **0** | `CATALOG_OK assertions=334` (after the target-bounds fix; the responsive shell renders at 1100x800) |
+| **10-05-2** | `catalog --case pairs --timeout-ms 3600000` | **0** | `CATALOG_OK assertions=562` — oracle 5/5 (incl. `image-diff --all`: Desktop goldens byte-identical), every visible-case check 0 differing pixels, 65/65 raster and 195/195 WebGL2 browser-reference pairs byte-identical, 260/260 bounded Windows pairs |
+
+- **Browser references NOT regenerated:** the frozen-case capture path is byte-identical (all 260 reference pairs pass with 0 differing pixels), so no review-path regeneration is needed. No golden, reference or policy file was touched.
+- **F1 re-confirmed on the F3 Release package** (build `b893a1f4`): first-launch Light accent fill present — 1,857 accent-fill pixels in Edge 159 headless (`target/wasm/evidence/f1-repro/edge-post-f3.txt`).
+
+**Remaining for the owner's re-check:** the responsive window itself (resize the browser window, move it across monitors of different DPR, zoom), plus the Task 1 checklist items and F2 (slowness, deferred to 10-06). The CI Playwright engines replay the recorded live points at the same 1100x800 viewport, so the recorded coordinates remain valid there.
 
 ## Known Stubs
 
@@ -586,4 +627,5 @@ None beyond the plan's register:
   - `tools/wasm/{playwright.mjs,package.json,package-lock.json}`
   - `tools/wasm/scenarios/browser-refs.mjs`, `image-diff-policy-browser.toml`, `tests/golden-browser/manifest.json` (and 260 LFS PNGs, 130 sidecars)
   - F1 evidence: `target/wasm/evidence/f1-repro/edge-first-launch-light-buttons.png`, `target/wasm/evidence/f1-repro/edge-post-fix.txt`, chain logs in `target/wasm/evidence/f1-fix/`
-- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f`, `e57ccd25`, `f853c4c0`, `4b900092`, `99599e63`, `0de0a96e`, `97cfab14`, `86c6a72c`, `da7f3382` and `490deef5` are ancestors of HEAD (`git rev-list --count 40ff9c88..490deef5` = 18).
+  - F3 evidence: `target/wasm/evidence/f1-fix/surface-red.log` (RED), `surface-final.log`, `live-f3b.log`, `pairs-f3b.log`
+- Commits `987395df`, `6205a41e`, `4aeda8be`, `be4808c0`, `33d7a389`, `5c0cacd1`, `6dc3027e`, `ea411816`, `98152b0f`, `e57ccd25`, `f853c4c0`, `4b900092`, `99599e63`, `0de0a96e`, `97cfab14`, `86c6a72c`, `da7f3382`, `490deef5`, `5b77e5d4`, `9ce9b579`, `93665b7a`, `09d1ebba` and `d8fc805f` are ancestors of HEAD (`git rev-list --count 40ff9c88..d8fc805f` = 24).
