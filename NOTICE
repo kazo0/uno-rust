@@ -1,0 +1,17 @@
+uno-rust
+Copyright 2026 the uno-rust authors
+
+This product is licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License. A copy of the
+License is available in the LICENSE file or at http://www.apache.org/licenses/LICENSE-2.0.
+
+This product includes code ported from third-party sources:
+
+- Microsoft's WinUI 3 C++ sources (microsoft/microsoft-ui-xaml), licensed under
+  the MIT License. Ported files retain the behaviour of their MIT-licensed
+  originals.
+- Uno Platform (unoplatform/uno), licensed under the Apache License, Version 2.0.
+  Ported behaviour and tests derive from that codebase.
+
+Native Skia binaries are consumed through the libSkiaSharp C API
+(mono/SkiaSharp), distributed under its own license terms.

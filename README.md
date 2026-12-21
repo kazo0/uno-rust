@@ -152,5 +152,6 @@ rules that make this project work, and the gates every change must pass.
 
 ## License
 
-WinUI 3's C++ sources are MIT; Uno's C# is Apache 2.0. This port derives from
-both; a license decision for this repository is pending.
+Licensed under the [Apache License, Version 2.0](LICENSE) — the same license as
+Uno Platform. Ported WinUI 3 C++ sources are MIT; see [NOTICE](NOTICE) for the
+attribution details.
