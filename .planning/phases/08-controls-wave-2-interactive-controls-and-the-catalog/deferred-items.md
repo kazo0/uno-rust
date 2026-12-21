@@ -204,3 +204,24 @@ had closure commits. All 84 image comparisons passed, including 65 catalog
 images, with the policy from `238bbb3` and the sidecar guard recorded by 08-59.
 The build, Clippy with warnings denied, sidecar and ring checks, stub and purity
 checks, API and C header checks, template contracts and corpus checks passed.
+
+## Resolved by gap closure (08-22..08-60)
+
+The entries above describe the checkout where each issue was found. This reconciliation
+preserves those observations and the approved renderer changes and original hashes.
+
+| Found in | Resolution and limits |
+| --- | --- |
+| 08-03 | Quick task 261220-nye (`1d034b2d`) corrected the pinned PropertyPath source paths. This gate uses the checked-in inventories. 08-22 resolved `SliderThumbStyle` through template resources and 08-23 realized lazy storyboard targets (G1). 08-38 verified Slider states and pixels with the settings-backed Fluent suite. The generic contract suite alone still provides no accent-state evidence. |
+| 08-08 | 08-33 added group header containers and GroupStyleSelector, 08-51 the group cache and extent estimates, and 08-47 grouped realization, arrangement and the sample (G10). 08-60 closed the grouped comparisons with the reviewed inline header captures. Pointer drag-and-drop reorder remains v2 TREE-10. |
+| 08-19 | 08-28 added IconElement and Uri conversions and the three content properties. 08-32 added the XAML page harness (G8). 08-25 supplied acrylic and 08-36 restored visual states and pane brushes on theme changes. 08-30/35 restored button layout and backgrounds, 08-42 toggle chrome, 08-40 AppBarButton and InfoBar, 08-41 TabView content and 08-45/60 list selection and GridView wrapping (G2). 08-38 applies the ProgressRing template. AnimatedVisualPlayer stays v2 REND-05. |
+| 08-20 | 08-22 restored the 14 px text default, 08-23 deferred headers and 08-24 synthetic hover. 08-31 supplied the packaged symbol font and populated the Lists oracle. TabView already had content and needed its glyphs. 08-36 corrected the HighContrast background diagnosis and 08-43 drew the text backplates. 08-38..42, 08-45 and 08-47 covered the control families. 08-52..56 addressed conversions, text, focus, hit testing, corners and geometry. 08-57..59 aligned the oracle, palette and captures. 08-60 closed every handoff (G1–G3). |
+| 08-21 | 08-36 fixed live HighContrast text, 08-31/40 the icons and labels and 08-52 the 200% Search placeholder. 08-34 ported selected-menu focus and 08-49 checks the full reverse cycle. RepeatButton was fixed in 08-21. See the [current scope](../../../tracking/deviations/08-21-a11y-scope.md) for the intentional compact labels. |
+| 08-24 | 08-35 scoped background transitions to each element and waited for idle. 08-60 isolated animated solid brushes. The headless Finger helper still sets the left-button flag only for mouse input. These comparisons do not establish touch dragging. |
+| 08-36 | 08-43 added backplates and foreground. The separate HighContrast opacity override and selection colours remain outside that evidence. 08-54's Dropdowns focus observation (H8) was resolved by the activated Uno probe and 08-60 (`d9dde74e`, `f3f8e80c`). All seven Dropdowns comparisons pass. 08-46 (`141b863`) named the system brush tuple types flagged by Clippy in 08-52. |
+
+For the other verifier findings, 08-36/43/44/46/50 covered theme changes (G4),
+08-26/48 enabled-state coercion and disabled rendering (G5), 08-27/29 asynchronous
+focus and frame navigation (G6), 08-34 repeater focus and menu entry (G7), and 08-37
+Tier 2 accelerator behaviour (G9). [08-49](08-49-SUMMARY.md) lists the 29 accepted
+or out-of-scope tracker rows individually.

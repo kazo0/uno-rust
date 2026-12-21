@@ -1,59 +1,56 @@
 kind: behaviour
-files: apps/catalog/tests/catalog_a11y.rs, crates/uno-element/src/navigation/navigation_view.rs
-upstream: winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:2854
-reason: The Phase 8 catalog accessibility pass (A11Y-02) is headless and peer-tree based, as 08-18-a11y-scope.md decided (the OS UIA bridge is v2 A11Y-03). Running it found high-contrast, text-scale and keyboard gaps that Phase 8 does not close; they are recorded here and pinned as a ratchet in catalog_a11y.rs (a new failure fails the suite, a fixed gap fails it until its entry is removed).
-evidence: apps/catalog/tests/catalog_a11y.rs (INVISIBLE_GAPS, CLIPPED_GAPS, shift_tab_walks_the_focus_order_backwards); the 08-20 golden diffs in .planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/deferred-items.md.
+files: apps/catalog/tests/catalog_a11y.rs, apps/catalog/tests/catalog_focus.rs, crates/uno-element/src/navigation/navigation_view.rs
+upstream: winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:2626-2684,2854
+upstream: winui@14364e6c src/controls/dev/CommonStyles/SplitView_themeresources.xaml (ClosedCompactLeft)
+reason: The closed LeftCompact pane intentionally clips its item labels. The catalog keeps both visibility and clipping checks for this case.
+evidence: apps/catalog/tests/catalog_a11y.rs (INVISIBLE_GAPS, CLIPPED_GAPS, shift_tab_walks_the_focus_order_backwards), apps/catalog/tests/catalog_focus.rs, crates/uno-element/tests/automation_tier2.rs
 
-# 08-21 A11Y-02 catalog pass: scope and recorded gaps
+# 08-21 A11Y-02 catalog scope after gap closure
 
-## Scope (unchanged from 08-18)
+## Remaining exception
 
-A11Y-02 in Phase 8 is checked through the automation peer tree, keyboard-only operation of the
-catalog, focus visuals, the HighContrast theme and the 100/150/200% text scales, all headless
-(`apps/catalog/tests/catalog_a11y.rs`, `crates/uno-element/tests/automation_tier2.rs`). The
-platform bridges (Win32 UIA, ARIA, AT-SPI, NSAccessibility) stay v2 **A11Y-03**; see
-`08-18-a11y-scope.md`.
+Only the NavigationView page's **Home** and **Mail** labels match the two existing
+`KnownGap` predicates. The visibility check permits them in HighContrast and the clipping
+check permits them at the tested text scales. A new failure or a predicate that stops
+matching fails the suite.
 
-## What the pass proves
+WinUI's closed LeftCompact pane uses SplitView's `ClosedCompactLeft` state.
+`PaneClipRectangle` restricts the pane to 48 DIPs. Icons remain visible and the labels
+remain in the automation tree. [08-41](08-41-navigation-compact-labels.md) documents
+the state and the bound width. The reviewed NavigationView captures in 08-60 apply
+that width on state entry. The image comparisons exclude no part of the pane.
 
-- Tab alone reaches every interactive `x:Name`d control on all 11 pages, and the focus order
-  cycles within a bounded number of presses (no focus trap).
-- Shift+Tab walks each page's stops in exactly the reverse order of Tab.
-- Enter and Space click Button, RepeatButton and HyperlinkButton; Space toggles ToggleButton,
-  CheckBox and ToggleSwitch and checks RadioButton; arrows/Home/End drive Slider.
-- Keyboard focus shows the system focus visual (outer and inner rectangles) on every page.
-- Every Tier 2, NavigationView and TabView peer reports its Invoke / Toggle / Selection /
-  SelectionItem / Value / RangeValue / ExpandCollapse pattern.
+## What the checks cover
 
-## Bug fixed by the pass
+- Tab cycles through the named interactive controls on all 11 pages. Keyboard focus
+  produces two focus rectangles and changes pixels around the focused control.
+- On Buttons, Toggles, TextInput, RangeProgress and Settings, the test compares
+  the complete Tab and Shift+Tab cycles by object identity. WinUI redirects entry
+  to the selected item only in its own repeater (`NavigationView.cpp:2854-2955`).
+  With Settings selected, both directions reach that footer item. The separate
+  main menu has no selection, so Tab enters on Buttons and Shift+Tab on TabView.
+  All other stops must match in reverse order. The shell focus suite also checks
+  focus across frame navigation.
+- Enter and Space activate buttons, Space operates the toggle controls, and Right,
+  Home and End operate Slider. The peer tests check the supported automation patterns.
+- The theme pass counts colours inside visible, nonempty, fully in-window TextBlocks
+  under Light, Dark and HighContrast. The 100%, 150% and 200% text passes check
+  layout clipping. Colour counts alone cannot establish a contrast ratio on a
+  transparent background. The image gate compares the rendered catalog to Uno.
 
-- RepeatButton never clicked from the keyboard: its KeyDown/KeyUp class handlers replaced
-  ButtonBase's instead of chaining to them (WinUI `RepeatButton::OnKeyDown` calls
-  `RepeatButtonGenerated::OnKeyDown`, RepeatButton_Partial.cpp:200-250). Fixed in
-  `crates/uno-element/src/scrolling/repeat_button.rs`.
+The pass uses headless Skia and the automation peer tree. OS bridges remain v2
+A11Y-03 under [08-18](08-18-a11y-scope.md).
 
-## Recorded gaps (not closed in Phase 8)
+## Closed findings
 
-| Gap | Where | Owner |
-|-----|-------|-------|
-| ~~Live HighContrast switch: TextBlock text keeps the Light default text brush and draws black on the black HighContrast window colour, on every page~~ **Closed by 08-36** (default text brush refreeze, theme walk into control templates, visual-state re-application, generic.xaml system brushes; see 08-36-theme-walk.md) | all pages, HighContrast | 08-36 |
-| Icon glyphs (Segoe Fluent Icons code points) draw nothing and measure wider than their slot headlessly | TextInput, Dropdowns, CommandsLayout, NavigationView, TabView | the headless committed font set has no symbol font; the Win32 host uses the system font |
-| InfoBar title/message and CommandBar AppBarButton labels are not drawn | CommandsLayout, Light/Dark | 08-19 deferred-items (Fluent rendering gaps) |
-| GridView items "Three"/"Four" are clipped | Lists, 100% and 150% | 08-19 deferred-items (GridView items render clipped) |
-| The AutoSuggestBox "Search" placeholder is clipped at 200% | Dropdowns, 200% | the page fixes the box at `Width="200"` |
-| Shift+Tab into the shell NavigationView menu lands on the last item, not the selected one | catalog shell | `NavigationView::OnRepeaterGettingFocus` (NavigationView.cpp:2854) is not ported |
+| Finding | Evidence |
+| --- | --- |
+| RepeatButton keyboard activation | 08-21 chained the key handlers to ButtonBase. |
+| Missing icons and command text | 08-31 supplied the symbol font and 08-40 restored AppBarButton and InfoBar content. 08-60 corrected fallback icon sizing. |
+| Invisible live HighContrast text | 08-36 refreshed the theme and default foreground. 08-43 drew the text backplates and 08-60 restored hyperlink underlines. |
+| Clipped GridView items | 08-45 wrapped the rows and sized them to the labels. |
+| Clipped AutoSuggestBox Search placeholder at 200% | 08-52 corrected the grid column width. The placeholder fits and the old exception was removed there. |
+| Shift+Tab entered the last menu item | 08-34 ported `OnRepeaterGettingFocus`. 08-49 compares the full cycle by object identity. |
 
-The pixel check for invisible text counts distinct colours inside each TextBlock's bounds. On a
-transparent page background (Light/Dark: the page background is not painted, see 08-20's
-HighContrast page background note) black text on a transparent pixel counts as visible, so the
-check cannot see dark-on-dark contrast there; the golden diffs (`cargo xtask image-diff --all`)
-remain the pixel authority.
-
-## Tracker reconciliation
-
-At the Phase 8 close every `awaiting:08-NN` row was ported (`Given_ComboBox` When_IsEditable_*,
-three rows) or re-dispositioned `awaiting:v2:<original blocker>` (102 rows). Each keeps the
-blocker recorded when the row was triaged (CoerceIsEnabled, the theme re-resolution walk, the
-TryFocusAsync/TryMoveFocusAsync harness, keyboard-accelerator tooltips and Button.Flyout
-accelerators, ViewManager focus pinning, effective viewport under transforms/clips, XAML-loaded
-pages in crates that cannot depend on uno-xaml, ProtectedCursor, multi-contact manipulation).
+The [08-49 summary](../../.planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-49-SUMMARY.md)
+lists the 29 remaining Phase 8 close notes and their scope.

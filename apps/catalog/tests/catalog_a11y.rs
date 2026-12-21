@@ -25,8 +25,9 @@ use uno_base::Strong;
 use uno_element::buttons::{ToggleButton, ToggleSwitch};
 use uno_element::focus_properties::{are_all_ancestors_visible, is_focusable, is_visible};
 use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
+use uno_element::navigation::NavigationView;
 use uno_element::scrolling::RangeBase;
-use uno_element::{EventIndex, FocusManager, RoutedEventArgs, UIElement, VisualTreeHelper};
+use uno_element::{EventIndex, FocusManager, ItemCollection, RoutedEventArgs, UIElement, VisualTreeHelper};
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -167,28 +168,40 @@ fn tab_reaches_every_interactive_control_on_every_page() {
     assert!(failures.is_empty(), "keyboard walk failures:\n{}", failures.join("\n"));
 }
 
-/// Shift+Tab walks the page's stops in exactly the reverse order of Tab, and visits as many shell
-/// stops. (The shell's NavigationView is compared by count only: WinUI's
-/// `NavigationView::OnRepeaterGettingFocus`, which puts Tab/Shift+Tab focus entering the menu on
-/// the selected item, is not ported, so Shift+Tab enters the menu on its last item; recorded in
-/// tracking/deviations/08-21-a11y-scope.md.)
+/// Shift+Tab reverses the whole Tab cycle, including the selected shell item
+/// (WinUI `NavigationView::OnRepeaterGettingFocus`).
 #[test]
 fn shift_tab_walks_the_focus_order_backwards() {
     for name in ["Buttons", "Toggles", "TextInput", "RangeProgress", "Settings"] {
         let mut host = show(name);
         let page = shell::current_page().expect("page");
-        let forward = tab_cycle(&mut host, 0);
-        let backward = tab_cycle(&mut host, VIRTUAL_KEY_MODIFIER_SHIFT);
-        assert_eq!(forward.len(), backward.len(), "{name}: Shift+Tab visits as many stops as Tab");
-        let on_page = |stops: &[Strong<DependencyObject>]| -> Vec<Strong<DependencyObject>> {
-            stops.iter().filter(|stop| is_within(stop, &page)).cloned().collect()
+        let nav = host.content_root().xaml_root().content().expect("shell NavigationView");
+        let Value::Object(selected) = NavigationView::selected_item(&nav) else {
+            panic!("{name}: no selected shell item");
         };
-        let (mut forward, backward) = (on_page(&forward), on_page(&backward));
-        assert!(!forward.is_empty(), "{name}: Tab reaches the page");
-        forward.reverse();
-        assert_eq!(forward.len(), backward.len(), "{name}: Shift+Tab visits every page stop");
-        for (index, (expected, stop)) in forward.iter().zip(&backward).enumerate() {
-            assert!(stop.ptr_eq(expected), "{name}: page stop {index} under Shift+Tab is not the reverse of Tab");
+        let mut expected = tab_cycle(&mut host, 0);
+        let backward = tab_cycle(&mut host, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(expected.len(), backward.len(), "{name}: Shift+Tab visits as many stops as Tab");
+        assert!(expected.iter().any(|stop| is_within(stop, &page)), "{name}: Tab reaches the page");
+        assert!(backward.iter().any(|stop| stop.ptr_eq(&selected)), "{name}: Shift+Tab reaches the selected shell item");
+
+        // NavigationView.cpp:2854-2955 redirects only in the repeater containing the
+        // selection. With Settings in the footer, Tab enters the unselected main menu
+        // at its first item and Shift+Tab at its last.
+        if name == "Settings" {
+            let Value::Object(footer) = NavigationView::settings_item(&nav) else { panic!("Settings item") };
+            assert!(selected.ptr_eq(&footer), "Settings is selected in the footer");
+            let menu = NavigationView::menu_items(&nav).expect("shell menu");
+            let item = |index| match ItemCollection::get_at(&menu, index).expect("menu item") {
+                Value::Object(item) => item,
+                _ => panic!("expected a shell menu container"),
+            };
+            let first = item(0);
+            let entry = expected.iter_mut().find(|stop| stop.ptr_eq(&first)).expect("Tab enters the first menu item");
+            *entry = item(ItemCollection::size(&menu) - 1);
+        }
+        for (index, (expected, stop)) in expected.iter().rev().zip(&backward).enumerate() {
+            assert!(stop.ptr_eq(expected), "{name}: stop {index} under Shift+Tab is not the reverse of Tab");
         }
     }
 }
