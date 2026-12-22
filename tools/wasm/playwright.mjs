@@ -160,6 +160,14 @@ async function runBackend(pw, engine, url, backend, points, log) {
     await waitFor(page, 'typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', 'first frame', 60_000);
     const actual = await page.evaluate('Module._uno_surface_backend()');
     result.actual_backend = Object.keys(BACKENDS).find((k) => BACKENDS[k] === actual) ?? `unknown:${actual}`;
+    if (result.actual_backend !== backend) {
+      // The engine's own reason (webglcontextcreationerror.statusMessage) on a scratch canvas.
+      const why = await page.evaluate(`(() => { const c = document.createElement('canvas'); let m = 'no event';
+        c.addEventListener('webglcontextcreationerror', (e) => { m = e.statusMessage || '(empty statusMessage)'; });
+        const gl = c.getContext('webgl2'); return gl ? 'webgl2 created on a scratch canvas' : m; })()`);
+      log.push(`${engine}.${backend} context creation: ${why}`);
+      errors.push(`engine: ${why}`);
+    }
     check('backend', result.actual_backend === backend, `actual=${result.actual_backend} ${errors.join(' | ')}`); // the host's fallback reason is on stderr
     const exposed = await page.evaluate('Object.keys(Module).filter((k) => /^_uno_(diag|probe|shell|case)/.test(k) || k === "_uno_diagnostic_build")');
     check('no_test_exports', exposed.length === 0, exposed.join(','));
