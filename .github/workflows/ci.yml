@@ -334,6 +334,8 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+          # catalog pairs' stale-SHA transfer control binds the set to a real earlier commit (HEAD~1).
+          fetch-depth: 2
 
       # The runner context is not available in job-level env, so the path is exported here.
       - name: Export the Playwright install dir
