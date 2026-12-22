@@ -35,7 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, isAbsolute, join, relative } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { cpus } from 'node:os';
 import { gzipSync } from 'node:zlib';
 
@@ -261,12 +261,29 @@ export function hookScript(mode) {
         return { module: T.module, instance: inst };
       })();
     }
-    if (T.instantiateStart == null) T.instantiateStart = performance.now();
+    if (T.instantiateStart == null) { T.instantiateStart = performance.now(); T.instantiateVia = 'instantiateStreaming'; }
     const p = orig.call(WebAssembly, response, imports);
     p.then(() => { if (T.instantiateEnd == null) T.instantiateEnd = performance.now(); },
       (e) => mark('instantiate_error'));
     return p;
   };
+  // Other runtimes (the .NET browser runtime of the upstream apps) compile with compileStreaming
+  // and instantiate the Module: the first such call starts the span, the first instantiate ends
+  // it. Trace mode only (the isolated hook calls instantiate itself).
+  if (M === 'trace') {
+    const origCompile = WebAssembly.compileStreaming;
+    if (origCompile) WebAssembly.compileStreaming = function (source) {
+      if (T.instantiateStart == null) { T.instantiateStart = performance.now(); T.instantiateVia = 'compileStreaming+instantiate'; }
+      return origCompile.call(WebAssembly, source);
+    };
+    const origInst = WebAssembly.instantiate;
+    WebAssembly.instantiate = function (what, imports) {
+      if (T.instantiateStart == null) { T.instantiateStart = performance.now(); T.instantiateVia = 'instantiate'; }
+      const p = origInst.call(WebAssembly, what, imports);
+      p.then(() => { if (T.instantiateEnd == null) T.instantiateEnd = performance.now(); }, () => mark('instantiate_error'));
+      return p;
+    };
+  }
   // The production pixel buffer is the readback for both backends; WebGL frames are read back
   // only while the boot window lasts (switched off at first content), so idle frames stay
   // unperturbed. Content rule: enough distinct colors AND real dark text pixels — the shell's
@@ -329,7 +346,8 @@ const PAGE_TIMINGS = `(() => {
   const wasm = performance.getEntriesByType('resource').find((r) => r.name.endsWith('catalog.wasm'));
   return {
     navigation: { fetchStart: nav.fetchStart, responseStart: nav.responseStart, responseEnd: nav.responseEnd,
-      domContentLoaded: nav.domContentLoadedEventEnd, load: nav.loadEventEnd },
+      domContentLoaded: nav.domContentLoadedEventEnd, load: nav.loadEventEnd,
+      encoded: nav.encodedBodySize, decoded: nav.decodedBodySize, transfer: nav.transferSize },
     wasmFetch: wasm ? { start: wasm.startTime, end: wasm.responseEnd, encoded: wasm.encodedBodySize, decoded: wasm.decodedBodySize } : null,
     resources: performance.getEntriesByType('resource').map((r) => ({ name: r.name.split('/').pop(),
       start: r.startTime, end: r.responseEnd, encoded: r.encodedBodySize, decoded: r.decodedBodySize, transfer: r.transferSize })),
@@ -638,6 +656,11 @@ function caseProvenance(ctx, report) {
   const both = collectPublishes([publishFixture('chefs'), publishFixture('gallery', { status: 'failed', failure: { reason: 'timeout', stage: 'publish' }, out_dir: null, entry: null, wasm: [] })], pins);
   report.check('provenance.partial_failure_records_both', both.measured.length === 1 && both.measured[0] === 'chefs'
     && both.blocked.length === 1 && both.blocked[0].app === 'gallery', JSON.stringify(both));
+  // A splash-like frame (white page, a little logo colour) satisfies neither content marker.
+  const splash = { width: 64, height: 64, pixels: Buffer.alloc(64 * 64 * 4, 255) };
+  for (let i = 0; i < 400; i += 4) { splash.pixels[i] = 120; splash.pixels[i + 1] = 80; splash.pixels[i + 2] = 200; }
+  report.check('provenance.splash_fails_markers', !appSignature('chefs', splash).ok && !appSignature('gallery', splash).ok,
+    `chefs: ${appSignature('chefs', splash).detail}; gallery: ${appSignature('gallery', splash).detail}`);
   report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
 }
 
@@ -681,26 +704,75 @@ function serveDir(root) {
 const MIME_UPSTREAM = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
   '.json': 'application/json', '.css': 'text/css', '.data': 'application/octet-stream', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
-// First nonblank frame from the screencast stream (Node side): the generic first meaningful frame
-// for apps without a host counter. The page's own monotonic time is read right after detection.
+// The Uno bootstrapper's splash (.uno-loader) must not count as content: the page records when the
+// loader was first seen and when it was removed from the DOM (uno-bootstrap.js removes it when the
+// app takes over). Installed before page code; measurement-only.
+export const LOADER_PROBE = `(() => {
+  const L = window.__unoLoader = { seen: null, lastSeen: null, removed: null };
+  const tick = () => {
+    const el = document.querySelector('.uno-loader');
+    if (el && L.seen === null) L.seen = performance.now();
+    if (el) L.lastSeen = performance.now();
+    if (!el && L.seen !== null && L.removed === null) { L.removed = performance.now(); return; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})()`;
+
+// First meaningful frame for an upstream app: the first screencast frame captured after the splash
+// was removed that is nonblank. The frame's own capture time (metadata.timestamp, epoch seconds)
+// is mapped onto the page's monotonic clock through performance.timeOrigin, so polling latency
+// never enters the measurement.
 async function firstContentScreencast(ctx, browser, navWallStart) {
+  let origin = null;
   while (Date.now() - navWallStart < NAV_MS) {
-    const frames = browser.events.filter((e) => e.method === 'Page.screencastFrame');
-    for (const f of frames) {
-      if (f.__decoded) continue;
-      f.__decoded = true;
-      try {
-        const img = ctx.decodePng(Buffer.from(f.params.data, 'base64'));
-        const colors = new Set();
-        for (let i = 0; i < img.pixels.length && colors.size < 64; i += 400) colors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
-        if (colors.size >= COLORS_MIN) {
-          return { wall_ms: Date.now() - navWallStart, page_ms: await browser.evaluate('performance.now()'), colors: colors.size };
-        }
-      } catch { /* undecodable frame */ }
+    const loader = await browser.evaluate('window.__unoLoader ? { ...window.__unoLoader, origin: performance.timeOrigin } : null');
+    if (loader && loader.removed !== null) {
+      origin = loader.origin;
+      const frames = browser.events.filter((e) => e.method === 'Page.screencastFrame');
+      for (const f of frames) {
+        const pageMs = f.params.metadata.timestamp * 1000 - origin;
+        // Removal is noticed on the next rAF tick, so any frame after the last tick that still saw
+        // the loader may already be the app's first frame.
+        if (f.__checked || pageMs <= loader.lastSeen) { f.__checked = true; continue; }
+        f.__checked = true;
+        try {
+          const img = ctx.decodePng(Buffer.from(f.params.data, 'base64'));
+          const colors = new Set();
+          for (let i = 0; i < img.pixels.length && colors.size < 64; i += 400) colors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
+          if (colors.size >= COLORS_MIN) return { page_ms: pageMs, loader_seen: loader.seen, loader_removed: loader.removed, colors: colors.size };
+        } catch { /* undecodable frame */ }
+      }
     }
     await sleep(250);
   }
-  throw new Error('TIMEOUT first nonblank screencast frame');
+  throw new Error('TIMEOUT first nonblank frame after the splash was removed');
+}
+
+// Per-app content markers, verified against the retained visible capture of each run (measured
+// from the first captures at the pinned SHAs): Chefs' welcome page shows its accent-pink primary
+// button (#FFA3B6) on the near-black page; the splash (white page, Uno logo, progress bar) has
+// neither. Each app's signature also fails on the other app's capture (cross-checked).
+export function appSignature(app, img) {
+  const near = (i, rgb, tol) => Math.abs(img.pixels[i] - rgb[0]) <= tol && Math.abs(img.pixels[i + 1] - rgb[1]) <= tol && Math.abs(img.pixels[i + 2] - rgb[2]) <= tol;
+  const count = (rgb, tol) => { let n = 0; for (let i = 0; i < img.pixels.length; i += 4) if (near(i, rgb, tol)) n++; return n; };
+  const sig = APP_SIGNATURES[app];
+  if (!sig) return { ok: false, detail: `no signature for ${app}` };
+  const counts = sig.map((s) => ({ ...s, n: count(s.rgb, s.tol) }));
+  return { ok: counts.every((c) => c.n >= c.min), detail: counts.map((c) => `${c.name}=${c.n}/${c.min}`).join(' ') };
+}
+const APP_SIGNATURES = {
+  chefs: [{ name: 'accent_pink', rgb: [255, 163, 182], tol: 12, min: 5000 }, { name: 'page_dark', rgb: [15, 16, 18], tol: 6, min: 100000 }],
+  // Gallery's Overview page: the dark Material surface (#302D37) and the lavender filled button
+  // (#C7BFFF); the splash has neither.
+  gallery: [{ name: 'surface_dark', rgb: [48, 45, 55], tol: 6, min: 100000 }, { name: 'filled_lavender', rgb: [199, 191, 255], tol: 12, min: 1500 }],
+};
+
+// The .NET runtime's native module (not a webcil assembly), the series' module identity.
+function nativeModule(rec) {
+  const hits = rec.wasm.filter((w) => /(^|\/)dotnet\.native\.[a-z0-9]+\.wasm$/.test(w.path));
+  if (hits.length !== 1) throw new Error(`UPSTREAM_NATIVE_MODULE ${rec.app} ${hits.map((h) => h.path).join(',')}`);
+  return hits[0];
 }
 
 // One upstream cold run: navigation, streaming trace, first content, and the record.
@@ -708,10 +780,12 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
   const res = [];
   const browser = await ctx.launchBrowser(res);
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') });
+  await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: LOADER_PROBE });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   const reqFrom = requests.length;
   const navWallStart = Date.now();
-  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/${rec.entry === 'index.html' ? '' : rec.entry}` }, NAV_MS);
+  // root is the entry's directory: the bootstrapper's references are root-absolute.
+  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/` }, NAV_MS);
   const content = await firstContentScreencast(ctx, browser, navWallStart);
   const marker = await browser.evaluate('document.title');
   const timings = await browser.evaluate(PAGE_TIMINGS);
@@ -724,39 +798,43 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
   const img = ctx.decodePng(shotBytes);
   const shotColors = new Set();
   for (let i = 0; i < img.pixels.length && shotColors.size < 64; i += 400) shotColors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
-  report.check(`upstream.${app}.cold.${run}.content_marker`, typeof marker === 'string' && marker.length > 0
-    && shotColors.size >= COLORS_MIN, `title="${marker}" colors=${shotColors.size}`);
+  const sig = appSignature(app, img);
+  report.check(`upstream.${app}.cold.${run}.content_marker`, sig.ok && shotColors.size >= COLORS_MIN, `${sig.detail} colors=${shotColors.size} title="${marker}"`);
   report.fact(`upstream.${app}.title`, marker);
   const perAsset = new Map();
   for (const r of served.requests) if (r.name) perAsset.set(r.name, (perAsset.get(r.name) ?? 0) + 1);
-  const instantiateEnd = trace.instantiateEnd ?? content.page_ms;
+  const native = timings.resources.find((x) => /^dotnet\.native\.[a-z0-9]+\.wasm$/.test(x.name));
+  const instantiateEnd = trace.instantiateEnd;
   const record = {
     schema: 1, series: 'upstream', app, backend: null, mode: 'cold', run,
     revision: rec.app_sha, build_id: rec.build_id,
-    module_sha256: rec.wasm[0].sha256, manifest_sha256: sha(readFileSync(join(root, rec.entry))),
+    module_sha256: nativeModule(rec).sha256, manifest_sha256: sha(readFileSync(join(root, 'index.html'))),
     runner: runnerName(), browser: browser.version.Browser, viewport: timings.viewport,
     cache: 'no-store', compression: served.requests.some((r) => r.gzip) ? 'gzip-9' : 'identity',
     commands: ['node tools/wasm/test.mjs measure --case upstream --timeout-ms 3600000',
       `pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream`],
     unit: { time: 'ms', bytes: 'bytes' },
     bytes: {
-      raw_total: served.requests.reduce((s, r) => s + (r.raw ?? 0), 0),
-      gzip_total: served.requests.reduce((s, r) => s + (r.encoded ?? 0), 0),
-      encoded_total: timings.resources.reduce((s, r) => s + r.encoded, 0),
+      // Same instrument as the catalog: Resource Timing (decoded = raw, encoded = gzip on the wire).
+      raw_total: timings.resources.reduce((s, r) => s + r.decoded, 0) + (timings.navigation.decoded ?? 0),
+      gzip_total: timings.resources.reduce((s, r) => s + r.encoded, 0) + (timings.navigation.encoded ?? 0),
+      encoded_total: timings.resources.reduce((s, r) => s + r.transfer, 0) + (timings.navigation.transfer ?? 0),
       through_first_content: timings.resources.filter((r) => r.end <= content.page_ms).reduce((s, r) => s + r.encoded, 0),
     },
     resources: timings.resources.map((r) => ({ name: r.name, encoded: r.encoded, decoded: r.decoded, transfer: r.transfer })),
     retries: Object.fromEntries([...perAsset].filter(([, n]) => n > 1)),
-    content: { nonblank: true, colors: shotColors.size, marker: `title:${marker}` },
+    content: { nonblank: true, colors: Math.min(content.colors, shotColors.size), marker: `title:${marker}; splash removed at ${Math.round(content.loader_removed)} ms` },
     timing: {
-      fetch_start: timings.wasmFetch?.start ?? timings.navigation.fetchStart,
-      fetch_end: timings.wasmFetch?.end ?? timings.navigation.responseEnd,
+      fetch_start: native?.start ?? null, fetch_end: native?.end ?? null,
       instantiate_start: trace.instantiateStart, instantiate_end: instantiateEnd,
       runtime_ready: instantiateEnd, first_content: content.page_ms, presented: content.page_ms,
     },
     isolated: null, idle: null,
     method: {
-      first_content: 'first nonblank screencast frame (Node-decoded); page time read right after detection',
+      first_content: 'first nonblank screencast frame captured after the Uno splash (.uno-loader) was removed; page time from the frame metadata timestamp minus performance.timeOrigin',
+      fetch: 'Resource Timing of the dotnet.native wasm module',
+      instantiate: 'instantiateStreaming wrap (first call: the native runtime module)',
+      runtime_ready: 'end of the native module instantiation (the managed app starts after it)',
       presented: 'equal to first_content for upstream: the screencast frame is the presentation proxy',
       marker: 'the document title, verified against the retained visible capture',
     },
@@ -773,11 +851,18 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
 async function caseUpstream(ctx, report) {
   const pins = expectedPins(ctx.repo);
   const outRoot = join(ctx.repo, 'target/wasm/upstream');
-  rmSync(outRoot, { recursive: true, force: true });
-  // Both publishes are attempted even if the first fails; the collector keeps both outcomes.
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], {
-    cwd: ctx.repo, encoding: 'utf8', timeout: 2700 * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env },
-  });
+  // Development only: UNO_UPSTREAM_REUSE_PUBLISH=1 measures the existing publications without
+  // republishing. Such a run records it and always fails upstream.fresh_publish, so it can never
+  // pass the gate (the same pattern as 10-05's UNO_PAIRS_REUSE_CANDIDATES).
+  const reuse = process.env.UNO_UPSTREAM_REUSE_PUBLISH === '1';
+  let r = { status: 0, stdout: 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)', stderr: '' };
+  if (!reuse) {
+    rmSync(outRoot, { recursive: true, force: true });
+    // Both publishes are attempted even if the first fails; the collector keeps both outcomes.
+    r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], {
+      cwd: ctx.repo, encoding: 'utf8', timeout: 2700 * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env },
+    });
+  } else report.fact('upstream_publish', 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)');
   mkdirSync(join(ctx.evidence, 'upstream'), { recursive: true });
   writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
   report.check('upstream.script_ran', r.status !== null, `exit=${r.status}`);
@@ -797,13 +882,14 @@ async function caseUpstream(ctx, report) {
   let blocked = [...collected.blocked];
   for (const rec of records) {
     if (rec.status !== 'ok') continue;
-    const root = join(outRoot, rec.out_dir);
+    const root = join(outRoot, rec.out_dir, dirname(rec.entry));
     const { server, port, requests } = await serveDir(root);
     ctx.resources.unshift(() => server.close());
     for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root);
   }
   // A blocked cell is reported explicitly and prevents unqualified completion.
   for (const b of blocked) report.check(`upstream.${b.app}.measured`, false, `blocked: ${b.reason} (log ${b.log})`);
+  report.check('upstream.fresh_publish', !reuse, reuse ? 'publications were reused; this run cannot pass' : 'published in this run');
   report.check('upstream.no_blocked_cells', blocked.length === 0, blocked.map((b) => `${b.app}: ${b.reason}`).join('; '));
 }
 

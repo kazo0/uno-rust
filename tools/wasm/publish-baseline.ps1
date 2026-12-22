@@ -120,7 +120,11 @@ function Publish-One {
         $record['measurement_overrides'] = @($MeasurementOverrides)
         $record['publish_command'] = "dotnet $($args -join ' ')"
         $psi = [Diagnostics.ProcessStartInfo]::new('dotnet')
-        foreach ($a in $args) { $psi.ArgumentList.Add($a) }
+        # Supervision only (same as baseline/run.ps1): no build servers and no MSBuild node reuse, so
+        # a worker node left by an earlier publish (with another SkiaSharp loaded into Uno.Resizetizer's
+        # in-process task) can never serve this one. Not part of the measured command.
+        foreach ($a in @($args) + @('--disable-build-servers', '-nodeReuse:false')) { $psi.ArgumentList.Add($a) }
+        $psi.Environment['MSBUILDDISABLENODEREUSE'] = '1'
         $psi.WorkingDirectory = $src
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
