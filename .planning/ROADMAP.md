@@ -693,7 +693,7 @@ Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
 
 - [x] 10-09-PLAN.md — GC-1: self-contained Pins drift control, valid ci.yml (no job-level runner context), owner push approval (APP-06, TOOL-03)
 - [x] 10-10-PLAN.md — GC-1 exit: ci.yml runs, wasm-dotnet production and s02 green on main (APP-06, TOOL-03)
-- [ ] 10-11-PLAN.md — GC-2 triage: Ubuntu wasm-browser driven end to end and classified, owner reference decision (TOOL-03)
+- [x] 10-11-PLAN.md — GC-2 triage: Ubuntu wasm-browser driven end to end and classified, owner reference decision (TOOL-03)
 - [ ] 10-12-PLAN.md — GC-2: per-runner Linux browser reference set through the review path, dispatch-only generation, owner review (TOOL-03; no-op if references reproduce)
 - [ ] 10-13-PLAN.md — GC-2 close: one main revision with image-diff, wasm-browser, wasm-measure, wasm-upstream and wasm-dotnet green; Linux IL-strip observation recorded (APP-06, TOOL-03)
 
@@ -713,4 +713,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 16/16 | Complete | 2026-12-20 |
-| 10. WebAssembly Host | 10/13 | In Progress | - |
+| 10. WebAssembly Host | 11/13 | In Progress | - |
