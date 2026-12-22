@@ -1,0 +1,83 @@
+# TEMPORARY (10-11): Firefox WebGL diagnosis on the Ubuntu runner. Deleted before 10-11 closes.
+name: ff-probe
+on:
+  push:
+    branches: [gc/phase10-ci]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "UNO_PLAYWRIGHT_DIR=$RUNNER_TEMP/playwright" >> "$GITHUB_ENV"
+      - name: Install and verify Playwright 1.66.1 (Firefox, WebKit)
+        run: |
+          set -euo pipefail
+          mkdir -p "$UNO_PLAYWRIGHT_DIR"
+          cp tools/wasm/package.json tools/wasm/package-lock.json "$UNO_PLAYWRIGHT_DIR/"
+          cd "$UNO_PLAYWRIGHT_DIR"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit signatures
+          test "$(node -p "require('./node_modules/playwright/package.json').version")" = 1.66.1
+          npx --no-install playwright install --with-deps firefox webkit
+      - name: GL outside the browsers
+        run: |
+          set +e
+          echo "DISPLAY=${DISPLAY-unset} WAYLAND_DISPLAY=${WAYLAND_DISPLAY-unset}"
+          ls -la /dev/dri /usr/share/glvnd/egl_vendor.d /usr/lib/x86_64-linux-gnu/dri 2>&1 | head -40
+          dpkg-query -W libegl1 libegl-mesa0 libgl1-mesa-dri libgl1 libglx-mesa0 xvfb 2>&1
+          cat > "$RUNNER_TEMP/egl.py" <<'PY'
+          import ctypes as C
+          E=C.CDLL('libEGL.so.1'); E.eglQueryString.restype=C.c_char_p; E.eglQueryString.argtypes=[C.c_void_p,C.c_int]
+          E.eglGetPlatformDisplay.restype=C.c_void_p; E.eglGetPlatformDisplay.argtypes=[C.c_uint,C.c_void_p,C.c_void_p]
+          E.eglGetDisplay.restype=C.c_void_p; E.eglGetDisplay.argtypes=[C.c_void_p]
+          print('client', E.eglQueryString(None,0x3055))
+          for n,d in (('surfaceless',E.eglGetPlatformDisplay(0x31DD,None,None)),('default',E.eglGetDisplay(None))):
+              a,b=C.c_int(),C.c_int()
+              E.eglInitialize.argtypes=[C.c_void_p,C.c_void_p,C.c_void_p]
+              ok=E.eglInitialize(d,C.byref(a),C.byref(b)) if d else 0
+              print('egl',n,'display',bool(d),'init',ok,a.value,b.value,'err',hex(E.eglGetError()))
+              if not ok: continue
+              print('  vendor',E.eglQueryString(d,0x3053))
+              E.eglBindAPI(0x30A0)
+              cfg,num=C.c_void_p(),C.c_int(); at=(C.c_int*5)(0x3033,1,0x3040,0x40,0x3038)
+              E.eglChooseConfig.argtypes=[C.c_void_p]*3+[C.c_int,C.c_void_p]; E.eglChooseConfig(d,at,C.byref(cfg),1,C.byref(num))
+              E.eglCreateContext.restype=C.c_void_p; E.eglCreateContext.argtypes=[C.c_void_p]*4
+              ctx=E.eglCreateContext(d,cfg,None,(C.c_int*3)(0x3098,3,0x3038)); E.eglMakeCurrent.argtypes=[C.c_void_p]*4
+              print('  ctx',bool(ctx),'current',E.eglMakeCurrent(d,None,None,ctx))
+              G=C.CDLL('libGLESv2.so.2'); G.glGetString.restype=C.c_char_p; print('  renderer',G.glGetString(0x1F01),G.glGetString(0x1F02))
+          PY
+          python3 "$RUNNER_TEMP/egl.py" || echo "egl.py exit $?"
+          D=$(echo "$HOME"/.cache/ms-playwright/firefox-1589/firefox); ls "$D" | grep -v '\.ftl$' | tr '\n' ' '; echo
+          for b in glxtest gfxprobe; do [ -x "$D/$b" ] && { echo "== $b (no DISPLAY)"; timeout 20 "$D/$b" glx; echo "exit $?"; echo "== $b (xvfb)"; timeout 20 xvfb-run -a "$D/$b" glx; echo "exit $?"; }; done; true
+      - name: Launch variants
+        run: |
+          set +e
+          run() { echo "=== $1"; DEBUG='pw:browser*' $3 node tools/wasm/ff-probe.mjs "$2" > out.txt 2> err.txt; cat out.txt; grep -aiE 'gl[xt ]|egl|gpu|gfx|display|mesa|dri' err.txt | grep -v 'Subprocess launching' | cut -c1-400 | sort -u | head -25; }
+          F='{"webgl.force-enabled":true}'
+          export PROBE_SUPPORT=1
+          run "A current launch" "[\"A\",\"firefox\",true,$F,{}]" ""
+          run "A2 no prefs" '["A2","firefox",true,{},{}]' ""
+          run "B A under xvfb (headless, only DISPLAY differs)" "[\"B\",\"firefox\",true,$F,{}]" "xvfb-run -a"
+          run "C A + MOZ_WEBGL_FORCE_EGL" "[\"C\",\"firefox\",true,$F,{\"MOZ_WEBGL_FORCE_EGL\":\"1\"}]" ""
+          run "D C without force-enabled" '["D","firefox",true,{},{"MOZ_WEBGL_FORCE_EGL":"1"}]' ""
+          run "E headed under xvfb" "[\"E\",\"firefox\",false,$F,{}]" "xvfb-run -a"
+          run "G forbid-hardware pref, no force-enabled" '["G","firefox",true,{"webgl.forbid-hardware":true},{}]' ""
+          unset PROBE_SUPPORT
+          run "X A with a fake X server that only counts connections" "[\"X\",\"firefox\",true,$F,{\"DISPLAY\":\"127.0.0.1:77\"},true]" ""
+          run "W webkit" '["W","webkit",true,{},{}]' ""
+      - name: Which GL libraries Firefox loads (A and C)
+        run: |
+          set +e
+          for v in A C; do
+            mkdir -p "ld$v"; e='{}'; [ $v = C ] && e='{"MOZ_WEBGL_FORCE_EGL":"1"}'
+            LD_DEBUG=files LD_DEBUG_OUTPUT="$PWD/ld$v/l" node tools/wasm/ff-probe.mjs "[\"$v-ld\",\"firefox\",true,{\"webgl.force-enabled\":true},$e]" | cut -c1-300
+            grep -alE 'libxul.so.*(dynamically loaded|init)|calling init: .*libxul' ld$v/* | while read -r f; do echo "$v $f: $(grep -aoE 'calling init: .*(libEGL|libGLX?|libGLES|libEGL_mesa|gallium|llvm|LLVM)[^/]*$' "$f" | awk '{print $3}' | xargs -rn1 basename | sort -u | tr '\n' ' ')"; done
+          done
