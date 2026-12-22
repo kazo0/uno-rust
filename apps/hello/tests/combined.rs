@@ -2,6 +2,9 @@
 //! host, compared with the Uno goldens `tests/golden/combined-basic-{100,150}.png` by
 //! `cargo xtask image-diff --all`.
 
+#[path = "../src/live.rs"]
+#[allow(dead_code)]
+mod live;
 #[path = "../src/scene.rs"]
 #[allow(dead_code)]
 mod scene;
@@ -28,15 +31,15 @@ fn recolor_no_rebuild() {
 
     let (width, height) = scene::WINDOW;
     let mut host = uno_host_headless::HeadlessHost::new(width, height, 1.0).expect("host");
-    let (root, shared) = scene::combined_scene();
+    let (root, shared, owners) = scene::combined_scene();
     host.set_content(root.clone()).expect("content");
     host.run_until_idle().expect("settle");
     let before = host.pixels();
-    let elements: Vec<_> = std::iter::once(root.clone()).chain(shared.owners.iter().cloned()).collect();
+    let elements: Vec<_> = std::iter::once(root.clone()).chain(owners.iter().cloned()).collect();
     let visuals: Vec<_> = elements.iter().map(|e| UIElement::visual(e)).collect();
     let sizes: Vec<_> = elements.iter().map(|e| UIElement::render_size(e)).collect();
 
-    shared.recolor(scene::RECOLOR);
+    scene::set_solid_color(&shared, live::RECOLOR);
     assert!(
         composition_target::layout_is_clean(host.content_root()),
         "a brush colour change does not invalidate layout"
@@ -64,7 +67,7 @@ fn recolor_no_rebuild() {
         }
     }
     assert_eq!(changed, 2 * 80 * 40, "every owner pixel changed");
-    let [r, g, b] = [(scene::RECOLOR >> 16) as u8, (scene::RECOLOR >> 8) as u8, scene::RECOLOR as u8];
+    let [r, g, b] = [(live::RECOLOR >> 16) as u8, (live::RECOLOR >> 8) as u8, live::RECOLOR as u8];
     let centre = (196 * width + 160) * 4;
     assert_eq!(&after[centre..centre + 4], &[r, g, b, 255], "owner shows the new color");
 }
@@ -82,15 +85,15 @@ fn animated_gif_animates_outside_the_golden_scene() {
     // thread-local current host, so the two must never be alive together.
     let before = {
         let mut host = uno_host_headless::HeadlessHost::new(width, height, 1.0).expect("host A");
-        let (root, _shared) = scene::combined_scene();
+        let (root, ..) = scene::combined_scene();
         host.set_content(root).expect("content A");
         host.run_until_idle().expect("golden scene settles");
         host.pixels()
     };
 
     let mut host = uno_host_headless::HeadlessHost::new(width, height, 1.0).expect("host B");
-    let (root, _shared) = scene::combined_scene();
-    let gif = scene::add_animated_gif(&root);
+    let (root, ..) = scene::combined_scene();
+    let gif = live::add_animated_gif(&root);
     host.set_content(root).expect("content B");
     assert!(
         matches!(host.run_until_idle(), Err(HostError::NotIdle)),
