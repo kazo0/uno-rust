@@ -640,6 +640,7 @@ mod webgl {
         fn emscripten_webgl_init_context_attributes(attributes: *mut Attributes);
         fn emscripten_webgl_create_context(target: *const c_char, attributes: *const Attributes) -> usize;
         fn emscripten_webgl_make_context_current(context: usize) -> i32;
+        fn emscripten_webgl_enable_extension(context: usize, extension: *const c_char) -> bool;
         fn emscripten_webgl_destroy_context(context: usize) -> i32;
         fn emscripten_is_webgl_context_lost(context: usize) -> bool;
         fn emscripten_webgl_get_proc_address(name: *const c_char) -> *mut c_void;
@@ -690,6 +691,11 @@ mod webgl {
             // From here on, dropping `surface` destroys the context handle.
             let mut surface = GlSurface { handle, target: None, fbo: 0, samples: 0, stencil: 0, size: (0, 0) };
             surface.make_current()?;
+            // Emscripten lists WEBGL_debug_renderer_info in GL_EXTENSIONS without enabling it,
+            // and Skia then queries UNMASKED_RENDERER_WEBGL; engines that follow the spec
+            // (WebKit) reject that with INVALID_ENUM. Enable it before Skia reads the strings.
+            // SAFETY: handle is the live, current context; the name is NUL-terminated.
+            unsafe { emscripten_webgl_enable_extension(handle, c"WEBGL_debug_renderer_info".as_ptr()) };
             surface.resize(size)?;
             surface.fbo = u32::try_from(integer(GL_FRAMEBUFFER_BINDING)).unwrap_or(0);
             surface.samples = integer(GL_SAMPLES);

@@ -334,6 +334,8 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+          # catalog pairs' stale-SHA transfer control binds the set to a real earlier commit (HEAD~1).
+          fetch-depth: 2
 
       # The runner context is not available in job-level env, so the path is exported here.
       - name: Export the Playwright install dir
@@ -411,11 +413,31 @@ jobs:
             for (const [n,r] of Object.entries(want)) { const e=b.find((x)=>x.name===n); if(!e||e.revision!==r) throw new Error(n+' revision '+(e&&e.revision)); }"
           ls -d "$HOME/.cache/ms-playwright/firefox-1589" "$HOME/.cache/ms-playwright/webkit-2413"
 
+      # Owner approval 2026-12-22 (10-11): Firefox has no built-in software GL; without a native
+      # driver its WebGL fails with FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS. Mesa's EGL vendor and
+      # llvmpipe DRI driver give it one (headless Firefox uses EGL). This job only.
+      - name: Install Mesa software GL (Firefox WebGL)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          dpkg-query -W libegl1 libegl-mesa0 libgl1-mesa-dri
+
       - name: Browser report verifier controls (offline)
         run: node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000
 
       - name: Transfer validator controls (offline)
         run: node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000
+
+      # input-fonts compares the browser's corpus export with the Desktop export at the same
+      # revision (target/wasm/evidence/input-fonts/desktop-metrics.json), written by this test on
+      # this runner's Desktop Skia; nothing else in this job produces it.
+      - name: Fetch and verify libSkiaSharp (Desktop metrics)
+        shell: pwsh
+        run: ./tools/fetch-skia.ps1
+
+      - name: Desktop font metrics export
+        run: cargo test --locked -p catalog --test browser_metrics
 
       - name: Browser matrix (Chromium CDP, Firefox and WebKit Playwright)
         run: node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000

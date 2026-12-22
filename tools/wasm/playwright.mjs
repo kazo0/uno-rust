@@ -24,6 +24,9 @@ const BACKENDS = { raster: 1, webgl: 2 };
 const MIN_CHANGED = 1500;
 const MIN_SMALL = 100;
 const WAIT_MS = 15_000;
+// GPU-less CI runner: Firefox blocklists software WebGL and the host would fall back to raster;
+// force it on, like Chrome's SwiftShader opt-in (tools/wasm/test.mjs). WebKit needs nothing.
+const launchOptions = (engine) => (engine === 'firefox' ? { headless: true, firefoxUserPrefs: { 'webgl.force-enabled': true } } : { headless: true });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.data': 'application/octet-stream' };
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -145,7 +148,7 @@ async function runBackend(pw, engine, url, backend, points, log) {
     console.log(`${ok ? 'PASS' : 'FAIL'} ${engine}.${backend}.${name} ${detail}`);
     if (!ok) throw new Error(`assertion failed: ${engine}.${backend}.${name} ${detail}`);
   };
-  const browser = await pw[engine].launch({ headless: true });
+  const browser = await pw[engine].launch(launchOptions(engine));
   const result = { ok: false, assertions: 0, actual_backend: null, checks };
   try {
     const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 });
@@ -157,7 +160,15 @@ async function runBackend(pw, engine, url, backend, points, log) {
     await waitFor(page, 'typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', 'first frame', 60_000);
     const actual = await page.evaluate('Module._uno_surface_backend()');
     result.actual_backend = Object.keys(BACKENDS).find((k) => BACKENDS[k] === actual) ?? `unknown:${actual}`;
-    check('backend', result.actual_backend === backend, `actual=${result.actual_backend}`);
+    if (result.actual_backend !== backend) {
+      // The engine's own reason (webglcontextcreationerror.statusMessage) on a scratch canvas.
+      const why = await page.evaluate(`(() => { const c = document.createElement('canvas'); let m = 'no event';
+        c.addEventListener('webglcontextcreationerror', (e) => { m = e.statusMessage || '(empty statusMessage)'; });
+        const gl = c.getContext('webgl2'); return gl ? 'webgl2 created on a scratch canvas' : m; })()`);
+      log.push(`${engine}.${backend} context creation: ${why}`);
+      errors.push(`engine: ${why}`);
+    }
+    check('backend', result.actual_backend === backend, `actual=${result.actual_backend} ${errors.join(' | ')}`); // the host's fallback reason is on stderr
     const exposed = await page.evaluate('Object.keys(Module).filter((k) => /^_uno_(diag|probe|shell|case)/.test(k) || k === "_uno_diagnostic_build")');
     check('no_test_exports', exposed.length === 0, exposed.join(','));
     await quiet(page, 0);
@@ -232,7 +243,7 @@ async function main() {
   const report = { engine: o.engine, browser_version: null, revision: o.revision, windows_run_id: o['windows-run'], playwright: pkg.version, build_id: manifest.build_id, backends: {}, notes: log };
   let failed = null;
   try {
-    const probe = await pw[o.engine].launch({ headless: true });
+    const probe = await pw[o.engine].launch(launchOptions(o.engine));
     report.browser_version = `${o.engine} ${probe.version()}`;
     await probe.close();
     for (const backend of Object.keys(BACKENDS)) {
