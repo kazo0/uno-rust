@@ -1034,9 +1034,10 @@ const REPORT_BACKENDS = ['raster', 'webgl'];
 export function validateReports(dir, expect) {
   const files = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.json')) : [];
   for (const name of files) if (!ENGINES.includes(name.slice(0, -5))) throw new Error(`REPORT_UNKNOWN ${name}`);
+  // Presence first, so a missing engine is reported as missing whatever the others contain.
+  for (const engine of ENGINES) if (!files.includes(`${engine}.json`)) throw new Error(`REPORT_ENGINE_MISSING ${engine}`);
   const out = {};
   for (const engine of ENGINES) {
-    if (!files.includes(`${engine}.json`)) throw new Error(`REPORT_ENGINE_MISSING ${engine}`);
     const r = readJson(join(dir, `${engine}.json`));
     if (r.engine !== engine) throw new Error(`REPORT_ENGINE_MISMATCH ${engine} ${r.engine}`);
     if (r.revision !== expect.revision) throw new Error(`REPORT_REVISION ${engine}`);
@@ -1121,21 +1122,24 @@ async function caseCi(ctx, report) {
   const perBackend = (b) => live.assertions.filter((a) => a.name.includes(`.${b}.`));
   const chromium = { engine: 'chromium', browser_version: live.facts?.browser ?? null, revision, windows_run_id: runId, scenarios: results,
     backends: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { ok: live.ok && perBackend(b).every((a) => a.ok), assertions: perBackend(b).length, actual_backend: b }])) };
-  writeFileSync(join(reports, 'chromium.json'), JSON.stringify(chromium, null, 2));
+  // Engine reports get their own directory: validateReports rejects any other file in it.
+  const engineDir = join(reports, 'engines');
+  mkdirSync(engineDir, { recursive: true });
+  writeFileSync(join(engineDir, 'chromium.json'), JSON.stringify(chromium, null, 2));
   for (const engine of ['firefox', 'webkit']) {
     const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
-      '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(reports, `${engine}.json`),
+      '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(engineDir, `${engine}.json`),
       '--revision', revision, '--windows-run', runId], join(reports, `${engine}.log`), 1800);
     record(`ci.${engine}`, r.status === 0, `exit=${r.status}`);
   }
-  const injected = copyDir(reports, join(ctx.evidence, 'reports-missing-engine'));
+  const injected = copyDir(engineDir, join(ctx.evidence, 'reports-missing-engine'));
   rmSync(join(injected, 'webkit.json'));
   const got = rejectReason(() => validateReports(injected, { revision, windows_run_id: runId }));
   record('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
   rmSync(injected, { recursive: true, force: true });
-  const engines = Object.fromEntries(ENGINES.map((e) => [e, existsSync(join(reports, `${e}.json`)) ? readJson(join(reports, `${e}.json`)) : null]));
+  const engines = Object.fromEntries(ENGINES.map((e) => [e, existsSync(join(engineDir, `${e}.json`)) ? readJson(join(engineDir, `${e}.json`)) : null]));
   report.fact('ci', Object.fromEntries(Object.entries(engines).map(([k, v]) => [k, v && { browser: v.browser_version, backends: v.backends }])));
-  const complete = rejectReason(() => validateReports(reports, { revision, windows_run_id: runId }));
+  const complete = rejectReason(() => validateReports(engineDir, { revision, windows_run_id: runId }));
   record('ci.engine_matrix_complete', complete === 'ACCEPTED', complete);
   if (failures.length) throw new Error(`${failures.length} failed: ${failures.join(' | ')}`);
 }
