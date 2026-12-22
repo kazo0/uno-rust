@@ -171,7 +171,7 @@ fn max_bytes(text: &str, target: &str) -> Result<Option<u64>, String> {
 mod tests {
     use super::max_bytes;
 
-    const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nallow_growth_bytes = 5\n\n[targets.b]\nallow_growth_bytes = 5\n";
+    const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nother_key = 5\n\n[targets.b]\nother_key = 5\n";
 
     #[test]
     fn reads_only_the_named_table() {
