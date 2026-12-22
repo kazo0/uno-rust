@@ -35,8 +35,8 @@ prefix `win`, and compare with `compare.py` (both in the 002 folder).
 2. On the emulator (Android 16, x86_64) the first page rendered, then the process aborted:
    `fatal runtime error: out of TLS keys`.
 3. Cause: Rust's stock Android targets give every `thread_local!` its own pthread key. The device reports
-   `PTHREAD_KEYS_MAX` = 128 per process (shared with libc and ART); a source count finds about 240 statics in
-   the core (135 in `uno-element`).
+   `PTHREAD_KEYS_MAX` = 128 per process (shared with libc and ART); a source count finds 234 statics in
+   the core crates (135 in `uno-element`).
 4. `-Zhas-thread-local=yes` with a rebuilt std (`-Zbuild-std`, the pinned `nightly-2026-11-07` the browser build
    already uses) puts them all behind one key. It needs compiler-rt's `__emutls_get_address`; rustc links with
    `-nodefaultlibs`, so `build.rs` names the NDK's `libclang_rt.builtins` archive.
@@ -45,8 +45,9 @@ prefix `win`, and compare with `compare.py` (both in the 002 folder).
 ## Results
 **VALIDATED, with one required build change.** `evidence/compare.txt` has the numbers and
 `evidence/windows-vs-android.png` one pair: identical layout by eye; 0.4% to 1.9% of pixels differ, 0.6% or
-fewer by more than 16/255. By eye these are glyph edges; the cause (probably FreeType on Android against
-DirectWrite on Windows) was not isolated. Android will likely need its own image baselines or tolerance.
+fewer by more than 16/255. In the one mask checked (`evidence/diff-mask.png`, desktop Buttons) the differences
+are the edges of text and icons and the anti-aliasing of some rounded corners; nothing is shifted. The cause was
+not isolated. Android will likely need its own image baselines or tolerance.
 
 **Decision for the Android phase:** keep the nightly flag plus `-Zbuild-std`, or stay on stable by moving the
 core's thread-locals into far fewer statics. Not tested: native ELF TLS with a minimum of Android 10 (API 29).
