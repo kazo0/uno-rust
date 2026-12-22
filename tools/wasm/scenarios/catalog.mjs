@@ -1101,6 +1101,10 @@ async function caseCi(ctx, report) {
   rmSync(reports, { recursive: true, force: true });
   mkdirSync(reports, { recursive: true });
   const node = process.execPath;
+  // Every engine reports even when an earlier scenario fails (one failure must not hide the
+  // others); each failure is recorded as it happens and the case still fails at the end.
+  const failures = [];
+  const record = (name, ok, detail) => { try { report.check(name, ok, detail); } catch (e) { failures.push(e.message); } };
   const scenarios = [['link'], ['surface'], ['pump'], ['input-fonts'], ['catalog', '--case', 'live'], ['catalog', '--case', 'pairs']];
   const results = {};
   for (const args of scenarios) {
@@ -1110,7 +1114,7 @@ async function caseCi(ctx, report) {
     results[name] = r.status;
     const childReport = join(ctx.repo, 'target/wasm/evidence', args[0], 'report.json');
     if (existsSync(childReport)) copyFileSync(childReport, join(reports, `cdp-${name}.report.json`));
-    report.check(`ci.chromium.${name}`, r.status === 0, `exit=${r.status}`);
+    record(`ci.chromium.${name}`, r.status === 0, `exit=${r.status}`);
   }
   // Chromium's engine report: the live run's per-backend assertions (both packages) and outcome.
   const live = readJson(join(reports, 'cdp-catalog-live.report.json'));
@@ -1122,15 +1126,18 @@ async function caseCi(ctx, report) {
     const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
       '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(reports, `${engine}.json`),
       '--revision', revision, '--windows-run', runId], join(reports, `${engine}.log`), 1800);
-    report.check(`ci.${engine}`, r.status === 0, `exit=${r.status}`);
+    record(`ci.${engine}`, r.status === 0, `exit=${r.status}`);
   }
   const injected = copyDir(reports, join(ctx.evidence, 'reports-missing-engine'));
   rmSync(join(injected, 'webkit.json'));
   const got = rejectReason(() => validateReports(injected, { revision, windows_run_id: runId }));
-  report.check('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
+  record('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
   rmSync(injected, { recursive: true, force: true });
-  const all = validateReports(reports, { revision, windows_run_id: runId });
-  report.fact('ci', Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { browser: v.browser_version, backends: v.backends }])));
+  const engines = Object.fromEntries(ENGINES.map((e) => [e, existsSync(join(reports, `${e}.json`)) ? readJson(join(reports, `${e}.json`)) : null]));
+  report.fact('ci', Object.fromEntries(Object.entries(engines).map(([k, v]) => [k, v && { browser: v.browser_version, backends: v.backends }])));
+  const complete = rejectReason(() => validateReports(reports, { revision, windows_run_id: runId }));
+  record('ci.engine_matrix_complete', complete === 'ACCEPTED', complete);
+  if (failures.length) throw new Error(`${failures.length} failed: ${failures.join(' | ')}`);
 }
 
 // Builds or validates the packages under the runner's separate build bound.
