@@ -676,7 +676,9 @@ function New-Notices([string]$Path, [string]$LogPath) {
         $skiaNotices = & $read 'THIRD-PARTY-NOTICES.txt'
     } finally { $zip.Dispose() }
     $cargo = (Get-Command cargo -CommandType Application | Select-Object -First 1).Source
-    $meta = Invoke-Checked $cargo @("+$($Pin.Nightly)", 'metadata', '--locked', '--offline', '--format-version', '1',
+    # Not --offline: metadata reads every package in the workspace resolve, and a clean runner has
+    # fetched only what the wasm build compiled. --locked still forbids any lockfile change.
+    $meta = Invoke-Checked $cargo @("+$($Pin.Nightly)", 'metadata', '--locked', '--format-version', '1',
         '--filter-platform', $Pin.Target) -LogPath $LogPath | ConvertFrom-Json
     $crates = $meta.packages | Sort-Object name, version | ForEach-Object {
         "  $($_.name) $($_.version)  $(if ($_.license) { $_.license } else { 'see repository LICENSE' })" }
