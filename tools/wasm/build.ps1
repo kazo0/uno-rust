@@ -163,7 +163,7 @@ function Invoke-Pins {
 
     # Negative control first: the same resolved metadata with only the pack patch version changed
     # (11.0.1, whose revision file is identical) must fail on the pack version and nothing else.
-    # Its pack directory is synthetic, recreated here every run: clean runners have no 11.0.1 pack,
+    # Its pack directory is synthetic, recreated under target/wasm/pins/control every run: clean runners have no 11.0.1 pack,
     # and pointing at the installed tree made the control fail there with PACK_MISSING (10-VERIFICATION gap 2).
     $controlDir = Join-Path $dir "control/$($meta.PackId)/11.0.1"
     $controlRoot = Join-Path $dir 'control'
