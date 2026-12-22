@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
-stopped_at: Completed 10-06-PLAN.md (upstream cells blocked pending owner disposition)
-last_updated: "2026-12-21T22:49:15.884Z"
+stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
+last_updated: "2026-12-22T01:04:11.814Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 10 execution resumed (wave continue)
-state_head: a739a3582d950fed4066be2f423bc7c8b5276787
+state_head: 7c202deab4f321a757e41f10a21e382e1e99213c
 progress:
   total_phases: 10
   completed_phases: 9
@@ -118,6 +118,7 @@ Recent decisions affecting current work:
 - [Phase 06]: WR-08 (`xaml-strict` stays on four unresolved fixtures) and WR-05 (prefix scope) accepted as limitations by owner 2026-12-19; UAT 4/4 pass, security audit threats_open 0
 - [Phase 10]: 10-06: idle CPU after interaction measures 2-2.5 frames/s on both backends (F2 quiet-window); raster and WebGL2 cold TTFF within ~40 ms (2.16 s vs 2.20 s medians) - recorded data does not justify switching the default backend off raster
 - [Phase 10]: 10-06: both pinned upstream browser publishes blocked at their own pinned WebAssembly.Sdk 10.0.15 (IL-strip token files missing); recorded with logs, no toolchain override applied, owner disposition pending
+- [Phase 10]: 10-06 (owner option 2): upstream Chefs/Gallery browser publishes pass with the measurement-only override -p:WasmStripILAfterAOT=false on WebAssembly.Sdk 10.0.15 (workload set 11.0.100 unchanged); recorded in tracking/deviations/10-06-upstream-wasm-il-strip.md; upstream sizes are upper bounds
 
 ### Pending Todos
 
@@ -184,6 +185,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-21T22:49:00.102Z
-Stopped at: Completed 10-06-PLAN.md (upstream cells blocked pending owner disposition)
+Last session: 2026-12-22T01:04:08.877Z
+Stopped at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
 Resume file: None
