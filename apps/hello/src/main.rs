@@ -15,9 +15,9 @@ mod live;
 mod scene;
 
 #[cfg(feature = "size-canary")]
-#[allow(long_running_const_eval)] // bounded 256 Ki-iteration fill
-static CANARY: [u8; 262144] = {
-    let mut t = [0u8; 262144];
+#[allow(long_running_const_eval)] // bounded 512 Ki-iteration fill
+static CANARY: [u8; 524288] = {
+    let mut t = [0u8; 524288];
     let mut i = 0;
     while i < t.len() {
         // Non-uniform bytes so the table cannot be folded into .bss.

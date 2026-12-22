@@ -8,7 +8,8 @@ publish = false
 workspace = true
 
 [features]
-# Deliberate 256 KiB regression; CI proves `cargo xtask size` rejects it.
+# Deliberate 512 KiB regression; CI proves `cargo xtask size` rejects it. The table must stay larger
+# than the 5% headroom in size-budget.toml.
 size-canary = []
 
 [dependencies]
