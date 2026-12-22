@@ -259,7 +259,11 @@ async function launchBrowser(resources) {
   const chrome = spawn(chromePath(), [
     '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--window-size=1100,800', 'about:blank',
+    '--window-size=1100,800',
+    // GPU-less Linux (CI): Chrome 137+ gives WebGL no context unless SwiftShader is opted into,
+    // and the host then falls back to raster. Windows keeps its default (WARP) unchanged.
+    ...(process.platform === 'linux' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
+    'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   resources.unshift(() => killTree(chrome));
   let stderr = '';
