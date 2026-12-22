@@ -326,7 +326,6 @@ jobs:
       CARGO_TERM_COLOR: never
       UNO_WINDOWS_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       UNO_WINDOWS_REFERENCES: ${{ github.workspace }}/target/browser/transferred
-      UNO_PLAYWRIGHT_DIR: ${{ runner.temp }}/playwright
     defaults:
       run:
         shell: bash
@@ -335,6 +334,10 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+
+      # The runner context is not available in job-level env, so the path is exported here.
+      - name: Export the Playwright install dir
+        run: echo "UNO_PLAYWRIGHT_DIR=$RUNNER_TEMP/playwright" >> "$GITHUB_ENV"
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
