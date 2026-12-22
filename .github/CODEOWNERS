@@ -1,0 +1,15 @@
+# A PR runs its own copy of the plan gate and of the workflows, so changes to them need the
+# owner's review. This file only blocks a merge when the branch rules require review from code
+# owners.
+
+/.planning/                @kazo0
+/tests/golden/             @kazo0
+/tests/golden-browser/     @kazo0
+/image-diff-policy*.toml   @kazo0
+/size-budget.toml          @kazo0
+/.github/                  @kazo0
+/tools/xtask/              @kazo0
+/.claude/                  @kazo0
+/AGENTS.md                 @kazo0
+# Defines the `cargo xtask` alias: a PR could point it past the gate.
+/.cargo/                   @kazo0
