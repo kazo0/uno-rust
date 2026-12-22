@@ -417,6 +417,16 @@ jobs:
       - name: Transfer validator controls (offline)
         run: node tools/wasm/test.mjs catalog --case artifacts --timeout-ms 30000
 
+      # input-fonts compares the browser's corpus export with the Desktop export at the same
+      # revision (target/wasm/evidence/input-fonts/desktop-metrics.json), written by this test on
+      # this runner's Desktop Skia; nothing else in this job produces it.
+      - name: Fetch and verify libSkiaSharp (Desktop metrics)
+        shell: pwsh
+        run: ./tools/fetch-skia.ps1
+
+      - name: Desktop font metrics export
+        run: cargo test --locked -p catalog --test browser_metrics
+
       - name: Browser matrix (Chromium CDP, Firefox and WebKit Playwright)
         run: node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000
 
