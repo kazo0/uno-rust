@@ -122,6 +122,39 @@ header now says so. Commit 1ab2aca4.
    the 524288-byte canary is still larger than 5% of the Linux size.
 4. A failure in an earlier ubuntu step is a new cause and needs its own plan.
 
+## Follow-up after the first CI run
+
+CI run 51114976505 at 81616441 is the first one with these fixes. It replaces the "nothing has run
+on CI yet" statement above.
+
+| Job | Result |
+| --- | --- |
+| `capi`, both runners | pass |
+| `size`, windows-latest | pass, including the budget (actual=6780928) and the canary (over by 185242) |
+| `size`, ubuntu-latest | clippy and all tests pass (4911), then `Port status check` fails with 8 violations |
+
+Cause: `crates/uno-host-win32/src/lib.rs` is `#![cfg(windows)]`, so its 8 ported tests do not exist
+on Linux, and the tracker treated a test that is missing from the log as failed. Commit 116e81b2 fixes
+the tracker. Off Windows, a ported test is reported as not run, and not as passing, when every citing
+crate that defines it is wholly `#![cfg(windows)]` and the log does not mention it. A failed or
+ignored test is still a violation, and the Windows leg still requires all 8.
+
+| Check | Result |
+| --- | --- |
+| `cargo test -p xtask` | exit 0, 110 passed (4 new) |
+| Workspace clippy, `-D warnings`, Windows and Linux targets | exit 0 on both |
+| `cargo xtask stub-gate` | exit 0 |
+| `port-status --check`, ubuntu log, host forced to non-Windows (temporary build) | exit 0, "8 ported test(s) not run on this host" |
+| The same with a FAILED line added for one of the 8 | exit 1, 1 violation |
+| `port-status --check`, ubuntu log, Windows host | exit 1, the same 8 violations as before |
+| `port-status --check`, windows-latest log, Windows host | exit 0, 8 of 8 passing |
+
+The two logs are the ones CI wrote in that run. There is no complete local log: the local workspace
+run was stopped at its 30 minute limit after 1815 passing tests and no failure.
+
+Still open: the tracker fix has not run on CI, the ubuntu steps after `Port status check` have still
+never run with the current code, and the Linux entry in `size-budget.toml` is still to be set.
+
 ## Known Stubs
 
 None.
