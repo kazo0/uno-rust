@@ -1,0 +1,13 @@
+--- a/crates/uno-gfx-skia/src/skia_gl_target.rs
++++ b/crates/uno-gfx-skia/src/skia_gl_target.rs
+@@ -99,8 +99,8 @@
+         #[cfg(not(target_os = "emscripten"))]
+         let (interface, what, kind) = unsafe {
+             (
+-                lib.sk.gr_glinterface_assemble_gl_interface(loader_ptr, Some(gl_get_proc_trampoline)),
+-                "gr_glinterface_assemble_gl_interface",
++                lib.sk.gr_glinterface_assemble_interface(loader_ptr, Some(gl_get_proc_trampoline)),
++                "gr_glinterface_assemble_interface",
+                 "assembled-gl",
+             )
+         };

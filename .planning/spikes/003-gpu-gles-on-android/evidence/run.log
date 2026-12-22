@@ -1,0 +1,50 @@
+--------- beginning of main
+12-22 17:11:08.695 16283 16283 I unospike: skia /data/app/~~l3u5d5k0RTLX_z_zF56lBg==/platform.uno.rustspike-KpgoKYHQrG2ErH2PAFVdOA==/lib/x86_64/libSkiaSharp.so exists=true
+12-22 17:11:09.275 16283 16283 I unospike: created sdk=36 density=420 gl=true setup=580.7815ms
+12-22 17:11:09.314 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:09.628 16283 16283 I unospike: tree built in 313.501ms
+12-22 17:11:09.640 16283 16283 I unospike: GL OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-22 17:11:09.640 16283 16283 I unospike: GL Android Emulator OpenGL ES Translator (Google SwiftShader)
+12-22 17:11:09.665 16283 16283 I unospike: GL PROBE create_native: interface=true valid=true context=true
+12-22 17:11:09.666 16283 16283 I unospike: GL PROBE assemble_gles: interface=true valid=true context=true
+12-22 17:11:09.667 16283 16283 I unospike: GL PROBE assemble_any: interface=true valid=true context=true
+12-22 17:11:09.667 16283 16283 I unospike: GL PROBE assemble_gl (used today): interface=true valid=false context=false
+12-22 17:11:09.672 16283 16283 I unospike: GL target ready (assembled-gl)
+12-22 17:11:09.675 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:09.676 16283 16283 I unospike: content rect [0, 0, 1080, 2337]
+12-22 17:11:09.681 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:10.561 16283 16283 I unospike: frame 1 draw=873.922ms total=873.9292ms
+12-22 17:11:10.645 16283 16283 I unospike: frame 2 draw=78.5694ms total=78.5785ms
+12-22 17:11:10.645 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:10.734 16283 16283 I unospike: frame 3 draw=84.4286ms total=84.4394ms
+12-22 17:11:10.765 16283 16283 I unospike: frame 4 draw=12.2193ms total=12.2303ms
+12-22 17:11:16.075 16283 16283 I unospike: touch kind=4 id=0 at 24,23 -> Ok(true)
+12-22 17:11:16.085 16283 16283 I unospike: touch kind=5 id=0 at 24,23 -> Ok(true)
+12-22 17:11:16.804 16283 16283 I unospike: frame 5 draw=716.4172ms total=716.4286ms
+12-22 17:11:18.538 16283 16283 I unospike: touch kind=4 id=0 at 114,160 -> Ok(true)
+12-22 17:11:18.554 16283 16283 I unospike: touch kind=5 id=0 at 114,160 -> Ok(true)
+12-22 17:11:19.838 16283 16283 I unospike: frame 60 draw=17.3978ms total=17.4098ms
+12-22 17:11:21.688 16283 16283 I unospike: frame 120 draw=21.5504ms total=21.559ms
+12-22 17:11:22.498 16283 16283 I unospike: window destroyed
+12-22 17:11:22.617 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:22.636 16283 16283 I unospike: GL OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-22 17:11:22.636 16283 16283 I unospike: GL Android Emulator OpenGL ES Translator (Google SwiftShader)
+12-22 17:11:22.663 16283 16283 I unospike: GL PROBE create_native: interface=true valid=true context=true
+12-22 17:11:22.663 16283 16283 I unospike: GL PROBE assemble_gles: interface=true valid=true context=true
+12-22 17:11:22.664 16283 16283 I unospike: GL PROBE assemble_any: interface=true valid=true context=true
+12-22 17:11:22.664 16283 16283 I unospike: GL PROBE assemble_gl (used today): interface=true valid=false context=false
+12-22 17:11:22.672 16283 16283 I unospike: GL target ready (assembled-gl)
+12-22 17:11:22.673 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:22.675 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:23.295 16283 16283 I unospike: window 1080x2400px 411.4x914.3dip scale 2.625
+12-22 17:11:24.440 16283 16283 I unospike: frame 180 draw=17.0818ms total=17.0913ms
+12-22 17:11:26.399 16283 16283 I unospike: frame 240 draw=14.9014ms total=14.9099ms
+12-22 17:11:28.291 16283 16283 I unospike: frame 300 draw=16.2996ms total=16.3085ms
+12-22 17:11:30.149 16283 16283 I unospike: frame 360 draw=15.8006ms total=15.8092ms
+12-22 17:11:32.132 16283 16283 I unospike: frame 420 draw=16.1157ms total=16.1248ms
+12-22 17:11:33.979 16283 16283 I unospike: frame 480 draw=14.563ms total=14.5742ms
+12-22 17:11:35.817 16283 16283 I unospike: frame 540 draw=16.496ms total=16.5074ms
+12-22 17:11:37.583 16283 16283 I unospike: frame 600 draw=13.8973ms total=13.908ms
+12-22 17:11:39.522 16283 16283 I unospike: frame 660 draw=17.5774ms total=17.5866ms
+12-22 17:11:41.303 16283 16283 I unospike: frame 720 draw=16.5124ms total=16.5221ms
+12-22 17:11:43.068 16283 16283 I unospike: frame 780 draw=15.0269ms total=15.0429ms

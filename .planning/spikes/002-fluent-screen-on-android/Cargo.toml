@@ -1,0 +1,38 @@
+[package]
+name = "uno-android-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace, as the spikes/ folder does. No external crate: raw NDK FFI only.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "headless"
+path = "src/headless.rs"
+
+[dependencies]
+uno-anim = { path = "../../../crates/uno-anim" }
+uno-base = { path = "../../../crates/uno-base" }
+uno-composition = { path = "../../../crates/uno-composition" }
+uno-element = { path = "../../../crates/uno-element" }
+uno-gfx = { path = "../../../crates/uno-gfx" }
+uno-gfx-skia = { path = "../../../crates/uno-gfx-skia" }
+uno-host = { path = "../../../crates/uno-host" }
+uno-host-wasm = { path = "../../../crates/uno-host-wasm" }
+uno-imaging = { path = "../../../crates/uno-imaging" }
+uno-meta = { path = "../../../crates/uno-meta" }
+uno-props = { path = "../../../crates/uno-props" }
+uno-skia-sys = { path = "../../../crates/uno-skia-sys" }
+uno-styling = { path = "../../../crates/uno-styling" }
+uno-text = { path = "../../../crates/uno-text" }
+uno-theme-fluent = { path = "../../../crates/uno-theme-fluent" }
+uno-types = { path = "../../../crates/uno-types" }
+uno-xaml = { path = "../../../crates/uno-xaml" }
+
+[profile.release]
+panic = "abort"
+strip = "symbols"

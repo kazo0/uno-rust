@@ -1,0 +1,6 @@
+desktop-Buttons    1024x720 differ=1.390% over16=0.410% max=159 bbox=(4, 0, 1000, 705)
+desktop-RangeProgress 1024x720 differ=0.997% over16=0.280% max=159 bbox=(4, 0, 745, 705)
+desktop-TextInput  1024x720 differ=1.909% over16=0.581% max=159 bbox=(4, 0, 745, 705)
+phone-Buttons      822x1828 differ=0.616% over16=0.170% max=77 bbox=(0, 32, 774, 624)
+phone-RangeProgress 822x1828 differ=0.402% over16=0.092% max=55 bbox=(0, 32, 608, 856)
+phone-TextInput    822x1828 differ=1.553% over16=0.485% max=136 bbox=(0, 32, 774, 1794)
