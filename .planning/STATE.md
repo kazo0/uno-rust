@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 10 (WebAssembly Host) — READY TO EXECUTE
 Plan: 2 of 8 (10-08 done; 10-01 next)
 Status: Ready to execute
-Last activity: 2026-12-22 — Completed quick task 261222-fwy: fix the capi and size CI jobs (Linux size limit still to be measured on CI)
+Last activity: 2026-12-22 — Completed quick task 261222-fwy: fix the capi and size CI jobs
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
 

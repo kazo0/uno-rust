@@ -163,3 +163,12 @@ None.
 
 All local checks above hold, and the six commits and `apps/hello/src/live.rs` exist. CI is not part
 of this self-check.
+
+## Linux size limit
+
+Set from a local measurement, not from CI: 7258688 bytes under WSL (Ubuntu 26.04, rustc 1.100.1),
+limit 7621622 (plus 5%). The remaining steps of the ubuntu `size` job were run the same way before
+pushing: catalog build, api-gen, xaml-check, `size-report --check`, `size`, the canary (exit 1,
+164586 bytes over) and cargo-bloat all gave the expected result, and `port-status --check` passes on
+Linux with the test log of CI run 51114976505. The first CI measurement still has to be compared
+with this number.

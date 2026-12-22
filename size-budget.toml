@@ -29,8 +29,7 @@ max_bytes = 7119974
 
 [targets.x86_64-unknown-linux-gnu]
 # measured 281912 bytes on 2026-12-15 (rustc 1.100.1, ubuntu-latest CI run 49466537777)
-# Not re-measured in Phase 3 D-20: no Linux Rust toolchain on the dev machine (WSL has none). The
-# ubuntu `size` job's next run with hello drawing gives the number; update this entry from it.
-# Still the value from before hello drew anything, so the ubuntu `size` job is expected to report
-# OVER BUDGET until this entry is set from that job's first `actual=` value with the 5% rule.
-max_bytes = 347448
+# measured 7258688 bytes on 2026-12-22 (rustc 1.100.1, apps/hello dist, Ubuntu 26.04 under WSL; tree 81616441)
+# Reason (owner decision, 2026-12-22): the first measurement since hello draws anything, plus the 5% headroom
+# (7258688 * 105 / 100 = 7621622). It includes the same ICU4X word dictionary as the Windows binary.
+max_bytes = 7621622
