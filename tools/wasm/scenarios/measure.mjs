@@ -1015,6 +1015,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
         labels: [
           v.cold_label === 'warm' ? 'warm (no reboot, no standby-list flush; Windows ZIP)' : null,
           k === 'gallery-untrimmed' ? 'untrimmed size ceiling, NOT the D-10 default-trimmed figure' : null,
+          v.status === 'not_completed' || v.status === 'not_attempted' ? `${v.status.replace('_', ' ')} in Phase 1${v.failure?.reason ? ` (${v.failure.reason})` : ''}; no runs` : null,
         ].filter(Boolean),
       })),
     },
@@ -1176,7 +1177,7 @@ function caseReport(ctx, report) {
     && /^Microsoft.NET.Runtime.Emscripten.6.0.2.Sdk\.[a-z0-9-]+\/11\.0\.0$/.test(r.catalog_manifest.pins?.pack ?? '')
     && r.catalog_manifest.pins?.revision === '6ea9c28c38cdd40c1032fa04400c9d16230ee180', JSON.stringify(r.catalog_manifest.pins));
   report.check('report.no_claims', r.claim.includes('No ranking, budget or comparative performance claim'), r.claim);
-  report.check('report.phase1_labels', r.phase1.cells.every((c) => c.labels.some((l) => l.includes('warm')))
+  report.check('report.phase1_labels', r.phase1.cells.every((c) => c.labels.some((l) => (c.status === 'not_completed' || c.status === 'not_attempted' ? l.startsWith('not ') : l.includes('warm'))))
     && r.phase1.cells.some((c) => c.cell === 'gallery-untrimmed' && c.labels.some((l) => l.includes('untrimmed size ceiling'))));
   writeFileSync(join(outDir, 'report.json'), JSON.stringify(r, null, 2));
   writeFileSync(join(outDir, 'report.md'), markdownReport(r));
