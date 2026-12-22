@@ -46,6 +46,7 @@ import {
   REF_DIR, STRICT_POLICIES, boundedCheck, browserPolicy, browserSidecar, maskToRgba, policyNumber, referenceBinding,
   residual, rgbaToMask, validateBrowserRefs,
 } from './browser-refs.mjs';
+import * as browserRefs from './browser-refs.mjs';
 
 const CASES = ['live', 'artifacts', 'pairs', 'reports', 'ci', 'references'];
 // Without --case: everything except the recursive CI aggregation and the reference regeneration;
@@ -571,6 +572,21 @@ function browserArtifacts(ctx, report, root, mini) {
   mutate('extra_file', 'BROWSER_UNLISTED', (d) => writeFileSync(join(d, 'raster', 'notes.txt'), 'x'));
   mutate('missing_raster', 'BROWSER_BACKEND_MISSING raster', (d) => editManifest(d, (m) => { delete m.backends.raster; }));
   mutate('unsafe_path', 'BROWSER_UNSAFE_PATH', (d) => editManifest(d, (m) => { m.backends.raster.entries[0].png = '../x.png'; }));
+
+  // The platform map (10-12): each supported runner has its own set, and nothing falls back to
+  // another runner's.
+  const dirOf = (platform) => { try { return browserRefs.refDir(platform); } catch (e) { return e.message; } };
+  report.check('artifacts.browser_refs_win32_dir', dirOf('win32') === 'tests/golden-browser', dirOf('win32'));
+  report.check('artifacts.browser_refs_linux_dir', dirOf('linux') === 'tests/golden-browser-linux', dirOf('linux'));
+  report.check('artifacts.browser_refs_unsupported_platform_rejected', dirOf('darwin').startsWith('BROWSER_REFS_UNSUPPORTED_PLATFORM darwin'), dirOf('darwin'));
+  const dirs = Object.keys(browserRefs.REF_DIRS ?? {}).map(dirOf);
+  report.check('artifacts.browser_refs_one_dir_per_platform', dirs.length >= 2 && new Set(dirs).size === dirs.length, dirs.join(','));
+  // The check `pairs` runs on the resolved directory: a set never generated is a named failure.
+  const strict = { check: (name, ok, detail) => { if (!ok) throw new Error(detail); } };
+  const absent = rejectReason(() => requireBrowserRefs(strict, join(root, 'never-generated')));
+  report.check('artifacts.browser_refs_missing_manifest_rejected', absent.startsWith('BROWSER_REFS_MISSING'), absent);
+  const present = rejectReason(() => requireBrowserRefs(strict, dir));
+  report.check('artifacts.browser_refs_present_accepted', present === 'ACCEPTED', present);
 
   // Bounded residual check: 2 measured residual pixels on a 16 x 8 image, dilation 1, growth 10 %.
   const img = (f) => { const px = Buffer.alloc(16 * 8 * 4, 200); f(px); return { width: 16, height: 8, pixels: px }; };
