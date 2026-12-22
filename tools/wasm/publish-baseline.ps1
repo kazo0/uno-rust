@@ -110,8 +110,9 @@ function Publish-One {
         $record['out_dir'] = "publish/$App-$buildId"
 
         # 3. Actual toolchain identity.
-        $record['sdk'] = (& dotnet --version).Trim()
-        $record['workload_set'] = (& dotnet workload --version).Trim()
+        $record['sdk'] = @(& dotnet --version | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })[0]
+        # First nonempty line only: the command also prints a trailing blank line.
+        $record['workload_set'] = @(& dotnet workload --version | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })[0]
         $wl = (& dotnet workload list | Out-String)
         $record['wasm_workload'] = if ($wl -match 'wasm-tools\s+(\S+)') { $Matches[1] } else { $null }
 
