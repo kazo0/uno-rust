@@ -689,6 +689,14 @@ Run 10-08 before 10-01. After 10-01, run 10-02, 10-03 and 10-07 in parallel. Joi
 - [x] 10-06: Size, instantiate time and time-to-first-frame CI against the Phase 1 baseline (APP-06)
 - [x] 10-07: .NET-link compatibility check - staticlib build kept linking per the SPIKE-02 outcome, milestone-two re-scope recorded if it failed (APP-06)
 
+Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
+
+- [ ] 10-09-PLAN.md — GC-1: self-contained Pins drift control, valid ci.yml (no job-level runner context), owner push approval (APP-06, TOOL-03)
+- [ ] 10-10-PLAN.md — GC-1 exit: ci.yml runs, wasm-dotnet production and s02 green on main (APP-06, TOOL-03)
+- [ ] 10-11-PLAN.md — GC-2 triage: Ubuntu wasm-browser driven end to end and classified, owner reference decision (TOOL-03)
+- [ ] 10-12-PLAN.md — GC-2: per-runner Linux browser reference set through the review path, dispatch-only generation, owner review (TOOL-03; no-op if references reproduce)
+- [ ] 10-13-PLAN.md — GC-2 close: one main revision with image-diff, wasm-browser, wasm-measure, wasm-upstream and wasm-dotnet green; Linux IL-strip observation recorded (APP-06, TOOL-03)
+
 ## Progress
 
 **Execution Order:**
