@@ -117,7 +117,13 @@ None.
 
 ## Reference decision
 
-Pending the owner (Task 2 checkpoint).
+Chosen option: **per-runner-linux**. Owner's words (relayed by the coordinator, 2026-12-22): "REFERENCE_DECISION per-runner-linux. Write that exact machine line into 10-11-SUMMARY.md. Generating and reviewing the Linux set is 10-12's work, so don't do it here."
+
+Assumption delta: **promote**. The runner profile becomes the reference set's identity, using a platform-keyed directory map in `browser-refs.mjs` (win32 keeps `tests/golden-browser`, linux gets `tests/golden-browser-linux`, and no existing file moves). Rationale: Ubuntu raster already matches the Windows set exactly, but Ubuntu WebGL (SwiftShader) differs from it deterministically. A pixel-exact comparison has to be keyed by the machine that renders, and an ad-hoc second path beside the single REF_DIR constant would not express that. Generation and review are 10-12's work; nothing was generated here.
+
+REFERENCE_DECISION per-runner-linux
+
+The webgl-vs-Windows bounded failures (class b) are expected to stay red until 10-12 adds the Linux set.
 
 ## Self-Check (Task 1): PASSED
 
