@@ -996,6 +996,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
       revision: runs[0].revision, build_id: runs[0].build_id, module_sha256: runs[0].module_sha256,
       runner: runs[0].runner, browser: runs[0].browser, viewport: runs[0].viewport, cache: runs[0].cache,
       compression: runs[0].compression, commands: runs[0].commands, metrics, idle,
+      measurement_overrides: runs[0].publish?.measurement_overrides ?? null,
     });
   }
   // The Phase 1 evidence ships unchanged beside the report; it is never rewritten here.
@@ -1027,7 +1028,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
 function markdownReport(r) {
   const rows = r.cells.map((c) => `| ${c.key} | ${c.samples} | ${Object.entries(c.metrics).filter(([, v]) => v && v.median !== null)
     .map(([k, v]) => `${k} ${v.median}${v.unit === 'bytes' ? ' B' : ' ms'}` +
-      ` (${v.min}..${v.max})`).join('<br>')} | ${c.browser} | ${c.cache}/${c.compression} | ${c.revision.slice(0, 12)} |`).join('\n');
+      ` (${v.min}..${v.max})`).join('<br>')} | ${c.browser} | ${c.cache}/${c.compression} | ${c.revision.slice(0, 12)} | ${c.measurement_overrides ? `${c.measurement_overrides.join(' ')} (measurement-only deviation; sizes are upper bounds)` : '-'} |`).join('\n');
   const p1 = r.phase1.cells.map((c) => `| ${c.cell} | ${c.status} | ${c.publish_bytes ?? '-'} | ${c.zip_bytes ?? '-'} | ${c.labels.join('; ')} |`).join('\n');
   return `# 10-06 WebAssembly measurement report
 
@@ -1037,8 +1038,8 @@ Revision ${r.catalog_manifest.revision}. Generated ${r.generated_at}.
 
 ## This phase: browser measurements (cold = five fresh profiles, warm = one labelled repeat)
 
-| Series | Samples | Metrics: median (min..max) | Browser | Cache / compression | Revision |
-|---|---|---|---|---|---|
+| Series | Samples | Metrics: median (min..max) | Browser | Cache / compression | Revision | Overrides |
+|---|---|---|---|---|---|---|
 ${rows}
 
 ## Phase 1 baseline (preserved beside this report, byte-identical copies)
