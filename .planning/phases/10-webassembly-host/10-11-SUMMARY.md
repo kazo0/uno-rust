@@ -56,7 +56,7 @@ The last Linux defect was Firefox WebGL. Headless Firefox creates its WebGL cont
 | [51059563388](https://github.com/kazo0/uno-rust/actions/runs/51059563388) | gc/phase10-ci 17bf006e | failure | pairs (b); firefox webgl |
 | [51076380508](https://github.com/kazo0/uno-rust/actions/runs/51076380508) | gc/phase10-ci 83c0a022 | failure | pairs (b); firefox webgl (the Mesa step installed 0 packages) |
 | [51097331528](https://github.com/kazo0/uno-rust/actions/runs/51097331528) | main 68b5e1a3 | failure | pairs (b); firefox webgl |
-| [51134767410](https://github.com/kazo0/uno-rust/actions/runs/51134767410) | PR 1, aa37bdd7 | failure | pairs (b); firefox webgl |
+| [51134767410](https://github.com/kazo0/uno-rust/actions/runs/51134767410) | PR [#1](https://github.com/kazo0/uno-rust/pull/1), aa37bdd7 | failure | pairs (b); firefox webgl |
 | [51177222818](https://github.com/kazo0/uno-rust/actions/runs/51177222818) | gc/phase10-ci 8efb1f57 | n/a | temporary ff-probe workflow, not ci.yml (see "Firefox WebGL diagnosis") |
 | [51178016883](https://github.com/kazo0/uno-rust/actions/runs/51178016883) | gc/phase10-ci 1f3a8e20 | failure | **latest:** pairs (b) only |
 
@@ -96,9 +96,9 @@ Probe run 51177222818 used the same image (ubuntu-26.04 / 20261214.36.1), the sa
 
 - B shows the missing display is the cause, and X shows the `getContext` call itself trying to reach an X server.
 - Mesa works on the runner without a display: outside the browsers, an EGL surfaceless context reports `llvmpipe (LLVM 22.1.2, 256 bits)`, `OpenGL ES 3.2 Mesa 26.2.4`.
-- The Firefox 162.0.1 source agrees. `gfxPlatformGtk` enables EGL only when Firefox's GPU test process reports it, `GLContextProviderLinux::CreateHeadless` otherwise uses GLX, and the GLX path returns without a failure id, hence the empty `tryNativeGL ()`.
+- Why headless Firefox picks GLX comes from reading the Firefox 162.0.1 source; the result of its own GPU test was not captured at run time. `gfxPlatformGtk` enables EGL only when Firefox's GPU test process reports it, `GLContextProviderLinux::CreateHeadless` otherwise uses GLX, and the GLX path returns without a failure id, hence the empty `tryNativeGL ()`.
 - C, the committed fix, keeps the run headless, changes no sandbox or security setting and adds no package. In the probe, B, C and E also drew, lost and restored the context correctly.
-- Not collected: `about:support` timed out under Playwright, and the step that listed loaded GL libraries was skipped. Neither was needed.
+- Not collected: `about:support` timed out under Playwright, and the step that listed loaded GL libraries was skipped. The probe run is red because its variants step returned the exit status of a final `grep` that matched nothing, after every variant had reported; that also skipped the library step.
 
 The Mesa install step is gone. `libegl1` and `libegl-mesa0` come with `playwright install --with-deps`, and `libgl1-mesa-dri` was already installed when that step ran.
 
