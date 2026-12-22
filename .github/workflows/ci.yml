@@ -413,6 +413,16 @@ jobs:
             for (const [n,r] of Object.entries(want)) { const e=b.find((x)=>x.name===n); if(!e||e.revision!==r) throw new Error(n+' revision '+(e&&e.revision)); }"
           ls -d "$HOME/.cache/ms-playwright/firefox-1589" "$HOME/.cache/ms-playwright/webkit-2413"
 
+      # Owner approval 2026-12-22 (10-11): Firefox has no built-in software GL; without a native
+      # driver its WebGL fails with FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS. Mesa's EGL vendor and
+      # llvmpipe DRI driver give it one (headless Firefox uses EGL). This job only.
+      - name: Install Mesa software GL (Firefox WebGL)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          dpkg-query -W libegl1 libegl-mesa0 libgl1-mesa-dri
+
       - name: Browser report verifier controls (offline)
         run: node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000
 
