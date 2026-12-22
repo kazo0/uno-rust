@@ -163,10 +163,16 @@ function Invoke-Pins {
 
     # Negative control first: the same resolved metadata with only the pack patch version changed
     # (11.0.1, whose revision file is identical) must fail on the pack version and nothing else.
+    # Its pack directory is synthetic, recreated here every run: clean runners have no 11.0.1 pack,
+    # and pointing at the installed tree made the control fail there with PACK_MISSING (10-VERIFICATION gap 2).
+    $controlDir = Join-Path $dir "control/$($meta.PackId)/11.0.1"
+    $controlRoot = Join-Path $dir 'control'
+    if (Test-Path -LiteralPath $controlRoot) { Remove-Item -LiteralPath $controlRoot -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $controlDir | Out-Null
     $drift = [ordered]@{}
     foreach ($k in $meta.Keys) { $drift[$k] = $meta[$k] }
     $drift.PackVersion = '11.0.1'
-    $drift.PackDir = Join-Path (Split-Path -Parent $meta.PackDir) '11.0.1'
+    $drift.PackDir = [IO.Path]::GetFullPath($controlDir)
     $driftBad = Test-PinMetadata $drift
     $driftOk = $driftBad.Count -gt 0 -and @($driftBad | Where-Object { $_ -notlike 'PACK_VERSION_MISMATCH:*' }).Count -eq 0
     "PINS_CONTROL pack=11.0.1 rejected=$($driftBad.Count -gt 0) reasons=[$($driftBad -join '; ')]" | Tee-Object -FilePath $log -Append | Write-Log
