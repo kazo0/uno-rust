@@ -4,6 +4,7 @@
 //! 2 no budget entry for the target (never a silent pass), 3 usage or build error.
 //! `cargo xtask image-diff ...`: see `image_diff.rs`.
 //! `cargo xtask stub-gate`: see `stub_gate.rs`.
+//! `cargo xtask plan-gate --base <rev> --head <rev>`: see `plan_gate.rs`.
 //! `cargo xtask skia-gate`: see `skia_gate.rs`.
 //! `cargo xtask core-purity`: see `core_purity.rs`.
 //! `cargo xtask xaml-strict`: see `xaml_strict.rs`.
@@ -14,6 +15,7 @@ mod capi;
 mod core_purity;
 mod corpus_unknowns;
 mod image_diff;
+mod plan_gate;
 mod port_status;
 mod size_report;
 mod skia_gate;
@@ -34,6 +36,7 @@ fn main() -> ExitCode {
         Some("size") => size(&args[1..]),
         Some("image-diff") => image_diff::run(&args[1..], &workspace_root()),
         Some("stub-gate") => stub_gate::run(&args[1..], &workspace_root()),
+        Some("plan-gate") => plan_gate::run(&args[1..], &workspace_root()),
         Some("skia-gate") => skia_gate::run(&args[1..], &workspace_root()),
         Some("core-purity") => core_purity::run(&args[1..], &workspace_root()),
         Some("port-status") => port_status::run(&args[1..], &workspace_root()),
@@ -46,7 +49,7 @@ fn main() -> ExitCode {
         Some("capi-harness") => capi::harness(&workspace_root()),
         Some("capi-readiness-gate") => capi::readiness_gate(&workspace_root()),
         _ => Err(
-            "usage: cargo xtask size [--features F] [--target T] | size-report [--check] | image-diff ... | stub-gate | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
+            "usage: cargo xtask size [--features F] [--target T] | size-report [--check] | image-diff ... | stub-gate | plan-gate --base <rev> --head <rev> | skia-gate | core-purity | port-status [--capture] [--check] | xaml-gen | xaml-check | xaml-strict | corpus-unknowns [--check] | template-contract [--check | --extract <Control> ...] | capi-header-check | capi-harness | capi-readiness-gate"
                 .into(),
         ),
     };
@@ -168,7 +171,7 @@ fn max_bytes(text: &str, target: &str) -> Result<Option<u64>, String> {
 mod tests {
     use super::max_bytes;
 
-    const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nallow_growth_bytes = 5\n\n[targets.b]\nallow_growth_bytes = 5\n";
+    const T: &str = "# comment\n[targets.a]\nmax_bytes = 1_000 # note\nother_key = 5\n\n[targets.b]\nother_key = 5\n";
 
     #[test]
     fn reads_only_the_named_table() {

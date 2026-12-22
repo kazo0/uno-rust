@@ -3,7 +3,9 @@
 //! `--capture` (local only) reads the pinned WinUI/Uno blobs via git and writes
 //! `tracking/upstream-tests/<repo>/<path>.json` inventories. `--check` (CI) reads only
 //! checked-in files (Pitfall 8), enforces the pins (D-13) and the disposition grammar,
-//! and requires every `ported` upstream test to have a passing, asserting Rust test.
+//! and requires every `ported` upstream test to have a passing, asserting Rust test. Off
+//! Windows, a ported test that is absent from the log because its whole crate is
+//! `#![cfg(windows)]` is reported as not run instead of failing.
 //! `--closed-phase <token>` (repeatable, needs `--check`) also fails every row still
 //! `awaiting:<token>:*`, where the token is a phase (`phase7`) or a plan (`07-20`).
 //! No flags: report only. Writes `target/port-status/PORTING.json` in check mode.
@@ -63,6 +65,8 @@ struct CheckReport {
     rows: Vec<Row>,
     violations: Vec<String>,
     warnings: Vec<String>,
+    /// Ported tests this host cannot compile ([`not_compiled_on_host`]); never counted as passing.
+    not_run: BTreeSet<String>,
 }
 
 struct ModelType {
@@ -116,7 +120,7 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
         }
         None => Some(run_cargo_tests(root)?),
     };
-    let report = run_check(root, log.as_deref(), &closed_phases)?;
+    let report = run_check(root, log.as_deref(), &closed_phases, cfg!(windows))?;
     println!("file | members present/total | tests ported/total | ported passing/ported");
     for row in &report.rows {
         println!(
@@ -125,6 +129,12 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
             fmt_pair(row.members),
             fmt_pair(row.tests),
             fmt_pair(row.passing)
+        );
+    }
+    if !report.not_run.is_empty() {
+        println!(
+            "port-status: {} ported test(s) not run on this host and not counted as passing: their crate is Windows-only (`#![cfg(windows)]` in src/lib.rs)",
+            report.not_run.len()
         );
     }
     for w in &report.warnings {
@@ -636,6 +646,41 @@ fn parse_test_log(log: &str) -> BTreeMap<String, String> {
     m
 }
 
+/// Whether a `src/lib.rs` compiles to nothing off Windows: `#![cfg(windows)]` on a line of its
+/// own among the leading inner attributes, not in a comment. Anything unusual reads as `false`,
+/// which keeps the strict check.
+fn is_windows_only(lib_rs: &str) -> bool {
+    let mut comment_depth = 0usize;
+    for line in lib_rs.lines().map(str::trim) {
+        if comment_depth == 0 {
+            if line == "#![cfg(windows)]" {
+                return true;
+            }
+            if line.is_empty() || line.starts_with("//") {
+                continue;
+            }
+            // Inner attributes end at the first item.
+            if !line.starts_with("#![") && !line.starts_with("/*") {
+                return false;
+            }
+        }
+        comment_depth += line.matches("/*").count();
+        comment_depth = comment_depth.saturating_sub(line.matches("*/").count());
+    }
+    false
+}
+
+/// Whether ported test `name` is missing from `log` only because this host never compiles it: the
+/// host is not Windows, every crate that defines the test (`holder_libs`, their `src/lib.rs`
+/// texts) is Windows-only, and the log does not mention the test. Any mention, a failed or
+/// ignored run included, keeps the strict check.
+fn not_compiled_on_host(windows_host: bool, log: &str, name: &str, holder_libs: &[String]) -> bool {
+    !windows_host
+        && !holder_libs.is_empty()
+        && holder_libs.iter().all(|lib| is_windows_only(lib))
+        && !contains_ident(log, name)
+}
+
 fn is_ok(log: &BTreeMap<String, String>, name: &str) -> bool {
     log.get(name).is_some_and(|s| s == "ok")
 }
@@ -666,7 +711,13 @@ fn completed_plan_ids(root: &Path) -> BTreeSet<String> {
 }
 
 /// `closed_phases` are awaiting owner tokens (`phase7`, `07-20`) whose rows must all be gone.
-fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> Result<CheckReport, String> {
+/// `windows_host` says which host wrote `test_log` (see [`not_compiled_on_host`]).
+fn run_check(
+    root: &Path,
+    test_log: Option<&str>,
+    closed_phases: &[String],
+    windows_host: bool,
+) -> Result<CheckReport, String> {
     let model = load_model(root)?;
     let deviations = deviation_files(root)?;
     let log = test_log.map(parse_test_log);
@@ -879,6 +930,23 @@ fn run_check(root: &Path, test_log: Option<&str>, closed_phases: &[String]) -> R
                         } else if let Some(l) = &log {
                             if is_ok(l, &mapped) {
                                 passing += 1;
+                                continue;
+                            }
+                            let mut holder_libs = Vec::new();
+                            for dir in citing_crates
+                                .get(&(r.repo.clone(), r.path.clone()))
+                                .into_iter()
+                                .flatten()
+                            {
+                                if crate_test_status(dir, &mapped)?.0 {
+                                    holder_libs.push(
+                                        fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default(),
+                                    );
+                                }
+                            }
+                            let raw_log = test_log.unwrap_or_default();
+                            if not_compiled_on_host(windows_host, raw_log, &mapped, &holder_libs) {
+                                report.not_run.insert(format!("{inv_rel}: {name}"));
                             } else {
                                 report.violations.push(format!(
                                     "{}: ported {name} (`{mapped}`) is not passing",
@@ -1102,7 +1170,7 @@ mod tests {
     }
 
     fn check(root: &Path, log: &str) -> CheckReport {
-        run_check(root, Some(log), &[]).unwrap()
+        run_check(root, Some(log), &[], true).unwrap()
     }
 
     fn git(dir: &Path, args: &[&str]) -> String {
@@ -1355,6 +1423,99 @@ mod tests {
         );
         let report = check(&root_missing, "test when_alpha ... ok\n");
         assert!(!report.violations.is_empty(), "missing fn must not count");
+    }
+
+    /// A one-test ported file in a crate whose src/lib.rs starts with `attribute`.
+    fn host_fixture(name: &str, attribute: &str) -> PathBuf {
+        fixture(
+            name,
+            &[
+                ("api/model/uno-api.json", MODEL_EMPTY),
+                ("crates/demo/Cargo.toml", CRATE_TOML),
+                ("crates/demo/src/lib.rs", &format!("//! Demo.\n\n{attribute}\n\nmod foo;\n")),
+                (
+                    "crates/demo/src/foo.rs",
+                    "//! Port of:\n//!   uno@2644c82a6f src/Foo.cs\n//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Foo.cs\n\n#[test]\nfn when_alpha() { assert_eq!(1, 1); }\n",
+                ),
+                (
+                    "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Foo.cs.json",
+                    &inventory("uno", "src/Uno.UI.UnitTests/Foo.cs", &[("When_Alpha", "ported")]),
+                ),
+            ],
+        )
+    }
+
+    #[test]
+    fn absent_test_is_excused_only_in_a_windows_only_crate_off_windows() {
+        let on = |root: &Path, log: &str, windows| run_check(root, Some(log), &[], windows).unwrap();
+        let windows_only = host_fixture("windows_only", "#![cfg(windows)]");
+        let ordinary = host_fixture("ordinary", "#![allow(dead_code)]");
+        let other_log = "test when_beta ... ok\n";
+
+        let excused = on(&windows_only, other_log, false);
+        assert!(excused.violations.is_empty(), "{:?}", excused.violations);
+        assert_eq!(excused.not_run.len(), 1);
+        assert_eq!(excused.rows[0].passing, Some((0, 1)), "not counted as passing");
+
+        for (root, windows) in [(&windows_only, true), (&ordinary, false), (&ordinary, true)] {
+            let report = on(root, other_log, windows);
+            assert_eq!(report.violations.len(), 1, "{} windows={windows}", root.display());
+            assert!(report.not_run.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_in_the_log_is_never_excused() {
+        let root = host_fixture("windows_only_ran", "#![cfg(windows)]");
+        for line in [
+            "test foo::tests::when_alpha ... FAILED",
+            "test foo::tests::when_alpha ... ignored",
+            "test foo::tests::when_alpha ... ignored, needs a host",
+            // Not a line parse_test_log understands, but the test did start.
+            "stray outputtest foo::tests::when_alpha ... FAILED",
+        ] {
+            for windows in [false, true] {
+                let report = run_check(&root, Some(line), &[], windows).unwrap();
+                assert_eq!(report.violations.len(), 1, "{line} windows={windows}");
+                assert!(report.not_run.is_empty(), "{line} windows={windows}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_also_defined_in_an_ordinary_citing_crate_is_not_excused() {
+        let root = host_fixture("windows_only_and_ordinary", "#![cfg(windows)]");
+        fs::create_dir_all(root.join("crates/b/src")).unwrap();
+        fs::write(root.join("crates/b/Cargo.toml"), CRATE_TOML).unwrap();
+        fs::copy(root.join("crates/demo/src/foo.rs"), root.join("crates/b/src/lib.rs")).unwrap();
+        let report = run_check(&root, Some(""), &[], false).unwrap();
+        assert_eq!(report.violations.len(), 2, "{:?}", report.violations);
+        assert!(report.not_run.is_empty());
+    }
+
+    #[test]
+    fn windows_only_needs_a_real_attribute_line() {
+        for lib in [
+            "#![cfg(windows)]\n",
+            "//! Doc.\r\n\r\n#![cfg(windows)]\r\nmod a;\r\n",
+            "/* note */\n#![allow(dead_code)]\n  #![cfg(windows)]\n",
+        ] {
+            assert!(is_windows_only(lib), "{lib}");
+        }
+        for lib in [
+            "",
+            "mod a;\n",
+            "// #![cfg(windows)]\nmod a;\n",
+            "//! #![cfg(windows)]\nmod a;\n",
+            "/*\n#![cfg(windows)]\n*/\nmod a;\n",
+            "/* a /* b */\n#![cfg(windows)]\n*/\nmod a;\n",
+            "#[cfg(windows)]\nmod a;\n",
+            "#![cfg(not(windows))]\nmod a;\n",
+            "#![cfg_attr(windows, allow(dead_code))]\nmod a;\n",
+            "const S: &str = r\"\n#![cfg(windows)]\n\";\n",
+        ] {
+            assert!(!is_windows_only(lib), "{lib}");
+        }
     }
 
     #[test]
@@ -1653,7 +1814,7 @@ public class Given_Foo
 
     fn closed(root: &Path, phases: &[&str]) -> Vec<String> {
         let phases: Vec<String> = phases.iter().map(|p| p.to_string()).collect();
-        run_check(root, Some(""), &phases).unwrap().violations
+        run_check(root, Some(""), &phases, true).unwrap().violations
     }
 
     #[test]

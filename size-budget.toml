@@ -1,6 +1,8 @@
 # Size budget for apps/hello built with --profile dist (TOOL-05).
 # `cargo xtask size` fails when actual > max_bytes. Raising a value needs a
 # recorded reason in the commit body; never raise it to turn a red check green.
+# max_bytes is the measured size plus 5%, rounded down (owner decision 2026-12-22). Before that
+# date the Phase 1 and 3 values were the measured size plus 65536, and the later ones the exact size.
 
 [targets.x86_64-pc-windows-msvc]
 # measured 108544 bytes on 2026-12-15 (rustc 1.100.1, local; windows-latest CI run 49466537777 identical)
@@ -19,12 +21,15 @@
 # measured 4290048 bytes on 2026-12-18 (rustc 1.100.1, apps/hello dist after Phase 6 incl. review fixes, MSVC 14.52.37025; tree cf058e8)
 # Breakdown of the +27648 over the Phase 5 budget: toolset 14.51->14.52 0, Phase 6 code 27648 (uno-xaml, uno-appmodel and uno-theme-fluent are not linked into apps/hello; the growth is Phase 6 code in already-linked crates: uno-element, uno-styling, uno-props, uno-meta, uno-host, uno-host-win32, uno-host-headless, uno-imaging, uno-binding, uno-text).
 # Reason (G-01 extension, Phase 6 gap closure G-06-03, owner decision 2026-12-18): measured, then raised; 0 bytes come from the MSVC 14.51->14.52 toolset and 27648 from Phase 6 code linked through uno-element; raised to the measured size with the same headroom as prior raises (max_bytes = measured), not trimmed; the size-canary feature stays.
-max_bytes = 4290048
-allow_growth_bytes = 65536
+# measured 6780928 bytes on 2026-12-22 (rustc 1.100.1, apps/hello dist; local and windows-latest builds identical)
+# History: Phase 6 d3dd441c 4289536, Phase 7 c99792c8 4428288, Phase 8 1d0a3e73 6780928, main 68b5e1a3 6780928.
+# Breakdown of the +2490880 over the Phase 6 budget: 2012672 is ICU4X's Chinese/Japanese word dictionary, linked by WordSegmenter::new_dictionary in crates/uno-text/src/unicode_text_icu.rs and reachable from hello since Phase 8 text selection (a build with new_for_non_complex_scripts is 4768256); 478208 is Phase 7 to 9 growth in crates that were already linked, the largest part being uno-element text with +241293.
+# Reason (two owner decisions, 2026-12-22): keep the dictionary, because it makes CJK word selection match Uno; and use 5% headroom from now on (6780928 * 105 / 100 = 7119974). The size-canary feature stays, with a table larger than the headroom.
+max_bytes = 7119974
 
 [targets.x86_64-unknown-linux-gnu]
 # measured 281912 bytes on 2026-12-15 (rustc 1.100.1, ubuntu-latest CI run 49466537777)
-# Not re-measured in Phase 3 D-20: no Linux Rust toolchain on the dev machine (WSL has none). The
-# ubuntu `size` job's next run with hello drawing gives the number; update this entry from it.
-max_bytes = 347448
-allow_growth_bytes = 65536
+# measured 7258688 bytes on 2026-12-22 (rustc 1.100.1, apps/hello dist, Ubuntu 26.04 under WSL; tree 81616441)
+# Reason (owner decision, 2026-12-22): the first measurement since hello draws anything, plus the 5% headroom
+# (7258688 * 105 / 100 = 7621622). It includes the same ICU4X word dictionary as the Windows binary.
+max_bytes = 7621622

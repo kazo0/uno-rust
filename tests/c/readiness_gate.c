@@ -225,14 +225,18 @@ int main(void) {
                                           uno_release(app) == UNO_OK);
 
     /* The first frame of a window with content creates the thread's framework caches (theme
-     * resources), which live as long as the thread; run one before taking the baseline so the
-     * object count measures this scenario's objects only. */
+     * resources), which live as long as the thread, and the first text layout creates the
+     * thread's shared default text brush, which does too. Run one frame with a TextBlock before
+     * taking the baseline so the object count measures this scenario's objects only. */
     uint64_t warm_window = 0;
     uint64_t warm_content = 0;
     int32_t warm_frame = 0;
     check("warm_up_frame",
           uno_window_create(10.0, 10.0, 1.0, &warm_window) == UNO_OK &&
-              uno_create(UNO_TYPE_CONTENTCONTROL, &warm_content) == UNO_OK &&
+              load("<ContentControl"
+                   " xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">"
+                   "<TextBlock Text=\"warm-up\" /></ContentControl>",
+                   &warm_content) == UNO_OK &&
               uno_window_set_content(warm_window, warm_content) == UNO_OK &&
               uno_window_frame(warm_window, 0, &warm_frame) == UNO_OK &&
               uno_window_destroy(warm_window) == UNO_OK && uno_release(warm_content) == UNO_OK);

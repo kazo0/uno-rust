@@ -10,12 +10,14 @@
 //!   frame re-records exactly the two owners with no layout pass and unchanged identities;
 //!   `--capture-before` writes frame N - 1.
 
+#[cfg(windows)]
+mod live;
 mod scene;
 
 #[cfg(feature = "size-canary")]
-#[allow(long_running_const_eval)] // bounded 256 Ki-iteration fill
-static CANARY: [u8; 262144] = {
-    let mut t = [0u8; 262144];
+#[allow(long_running_const_eval)] // bounded 512 Ki-iteration fill
+static CANARY: [u8; 524288] = {
+    let mut t = [0u8; 524288];
     let mut i = 0;
     while i < t.len() {
         // Non-uniform bytes so the table cannot be folded into .bss.
@@ -101,12 +103,13 @@ mod window {
     };
 
     use crate::Options;
-    use crate::scene::{self, SharedBrush};
+    use crate::{live, scene};
 
     struct App {
         host: ElementHost,
         root: uno_base::Strong<uno_props::DependencyObject>,
-        shared: SharedBrush,
+        shared: uno_base::Strong<uno_props::DependencyObject>,
+        owners: [uno_base::Strong<uno_props::DependencyObject>; 2],
         frame: u64,
         recolor_at: Option<u64>,
         failure: Rc<RefCell<Option<String>>>,
@@ -120,7 +123,7 @@ mod window {
 
     fn elements(app: &App) -> Vec<uno_base::Strong<uno_props::DependencyObject>> {
         let mut elements = vec![app.root.clone()];
-        elements.extend(app.shared.owners.iter().cloned());
+        elements.extend(app.owners.iter().cloned());
         elements
     }
 
@@ -157,7 +160,7 @@ mod window {
         });
         let mut layout_clean = true;
         if recolor {
-            app.shared.recolor(scene::RECOLOR);
+            scene::set_solid_color(&app.shared, live::RECOLOR);
             layout_clean = composition_target::layout_is_clean(app.host.root());
         }
         let snapshot = match app.host.frame(info) {
@@ -195,13 +198,13 @@ mod window {
             )),
         };
         let (width, height) = scene::WINDOW;
-        let live = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
+        let interactive = options.frames.is_none() && options.capture.is_none() && options.recolor_at.is_none();
         let config = HostConfig {
             title: "uno-rust hello".to_string(),
             width: width as u32,
             // The interactive run is 80 DIPs taller so the IME sample edit sits below the
             // pointer inspector (plan 05-16); deterministic runs keep the golden size.
-            height: if live { height as u32 + 80 } else { height as u32 },
+            height: if interactive { height as u32 + 80 } else { height as u32 },
             max_frames: options.frames,
             capture_path: options.capture.as_ref().map(PathBuf::from),
             capture_at: options
@@ -220,17 +223,18 @@ mod window {
         run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
-                let (root, shared) = scene::combined_scene();
-                if live {
-                    scene::add_animated_gif(&root);
-                    scene::add_pointer_inspector(&root);
-                    scene::add_ime_sample(&root);
+                let (root, shared, owners) = scene::combined_scene();
+                if interactive {
+                    live::add_animated_gif(&root);
+                    live::add_pointer_inspector(&root);
+                    live::add_ime_sample(&root);
                 }
                 host.set_content(root.clone())?;
                 Ok(App {
                     host,
                     root,
                     shared,
+                    owners,
                     frame: 0,
                     recolor_at,
                     failure: app_failure,

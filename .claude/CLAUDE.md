@@ -235,7 +235,7 @@ Use these entry points:
 Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
 
 How to stay in the workflow (learned the hard way):
-- `gsd_run` is at `C:\Users\steve\.claude-personal\gsd-core\bin\gsd_run` and is NOT on PATH; add that dir to PATH.
+- `gsd_run` is not on PATH. Define it in the shell: `gsd_run() { node "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/gsd-core/bin/gsd-tools.cjs" "$@"; }`.
 - Resume from state, not chat memory: start with `/gsd-progress --next` or `/gsd-resume-work`, and end a session by syncing ROADMAP/STATE (`gsd_run query roadmap.update-plan-progress ...`, `gsd_run query state.update ...`) and checking `gsd_run query progress`.
 - In `/gsd-execute-phase` the orchestrator never implements plan tasks inline. It dispatches one `gsd-executor` subagent per plan, which works in a worktree `X:\src\uno-rust-wt\NN-NN` on branch `phase1/NN-NN`, commits atomically, and writes `01-NN-SUMMARY.md`. The orchestrator merges, pushes when the plan calls for it, and commits the docs/ROADMAP update on `main`.
 - Work that is not in any PLAN (ad-hoc requests, re-measures, one-off fixes) is routed through `/gsd-quick` (or `/gsd-fast` if trivial) FIRST so it gets a plan, a SUMMARY and commits — not run inline as orchestrator work. If a user instruction mixes both (e.g. "do X then run plan Y"), capture X as a quick task, then run Y through `/gsd-execute-phase`.

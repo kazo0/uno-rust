@@ -96,7 +96,11 @@ cargo xtask core-purity                                 # no platform leakage in
 cargo xtask xaml-strict                                 # XAML port strictness
 cargo xtask port-status --check                         # upstream coverage ledger
 cargo test --workspace
+cargo xtask plan-gate --base origin/main --head HEAD    # the PR names its plan
 ```
+
+`plan-gate` reads commits, not the working tree, so commit first. Locally it takes
+the PR description from the `PLAN_GATE_PR_BODY` environment variable.
 
 If your change affects rendering: `cargo xtask image-diff --all` must pass with
 frozen thresholds. **Never change a golden reference or a threshold to make a
@@ -126,12 +130,92 @@ change, a dependency — open an issue describing the upstream source files firs
 - PRs: describe the upstream source being ported (files, revision) and the
   evidence that the behaviour matches. Evidence is not optional — "it renders"
   is not fidelity; the goldens and ported tests are.
+- A PR that changes code has a `Plan: <id>` line in its description. See
+  [Working with plans](#working-with-plans).
 
-## A note on `.planning/`
+## Working with plans
 
-The `.planning/` directory documents how the port is managed (phases, plans,
-verification). It is versioned here so the project's history is auditable, but
-framework contributions should not need to touch it.
+The port is managed through plans in `.planning/`. The directory is versioned and
+part of every code change: a PR that touches anything outside the exempt paths
+names its plan, and that plan is in the repository or in the PR itself. The
+`plan-gate` check enforces this.
+
+Exempt paths, which need no plan:
+
+- `.planning/**` and `docs/**`
+- `*.md` files in the repository root
+- `*.md` files directly in `.github/`
+- the root `LICENSE` and `NOTICE`
+
+Only the path counts. A `docs(...)` commit that touches `crates/` needs a plan.
+
+### With an AI agent
+
+Plans are written with [GSD Core](https://github.com/open-gsd/gsd-core), which
+needs Node.js 24 or newer:
+
+```sh
+npx @opengsd/gsd-core@latest --claude --global   # Claude Code
+npx @opengsd/gsd-core@latest                     # menu of the other agent runtimes
+```
+
+Then, in your agent:
+
+- `/gsd-quick "<what you want to do>"` for work that is not planned yet
+- `/gsd-execute-phase <N>` for work already planned in the roadmap
+
+`/gsd-fast` writes no plan, so it is not enough for a PR that changes code.
+
+If you installed GSD Core as a Claude Code plugin, the names have a prefix:
+`/gsd-core:gsd-quick`.
+
+### Without an AI agent
+
+Write the plan by hand:
+
+1. Pick an id: the date as YYMMDD, a dash, and three characters of `a-z0-9`, for
+   example `261222-epk`.
+2. Create `.planning/quick/<id>-<slug>/<id>-PLAN.md`, for example
+   `.planning/quick/261222-epk-slider-snap/261222-epk-PLAN.md`:
+
+   ```markdown
+   ---
+   quick: 261222-epk
+   type: execute
+   ---
+
+   # Snap Slider values to StepFrequency
+
+   What changes: `slider.rs` rounds a dragged value to the nearest step.
+
+   Upstream: WinUI `Slider_Partial.cpp`, with Uno's `Slider.cs` as the guide.
+
+   Verification: the ported Slider tests, and `cargo xtask image-diff --all`.
+   ```
+
+3. Commit it in the same PR as the code.
+
+A `SUMMARY.md` is optional for the gate. If you add one with `status: complete`, it
+needs a `## Self-Check: PASSED` heading that covers the whole plan.
+
+### Naming the plan in the PR
+
+Put the id on a line of its own in the PR description:
+
+```text
+Plan: 10-11
+Plan: 261222-epk
+```
+
+The first is a roadmap plan, the second a quick task. One line is enough, and
+several ids are separated by commas. It covers the whole PR, whatever your commit
+scopes are.
+
+Without that line, every commit that touches code must carry an id, either as its
+scope (`fix(261222-epk): …`) or as a `Plan: 261222-epk` line in the commit message.
+
+Editing the PR description runs the check again. Re-running the old job from the
+Actions page does not help, because it reuses the old description.
 
 ## License
 

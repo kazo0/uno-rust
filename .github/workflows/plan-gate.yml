@@ -1,0 +1,42 @@
+name: plan-gate
+
+# `edited` re-runs the check when the PR description changes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+# One run per PR, so an older description never reports last.
+concurrency:
+  group: plan-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The job name is a required-check name: do not change it.
+  plan-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      # PR text reaches the gate only through `env`, never through an expression in `run`.
+      # The base is the fetched branch, not the event's base SHA: that SHA can be older than a
+      # base commit already merged into the PR, and the gate would then judge the base branch's
+      # own commits.
+      - name: Plan gate (a PR that changes code names an existing plan)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_GATE_PR_BODY: ${{ github.event.pull_request.body }}
+        run: cargo xtask plan-gate --base "origin/$BASE_REF" --head "$HEAD_SHA"

@@ -4,10 +4,10 @@ current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
 stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
-last_updated: "2026-12-22T03:17:57.072Z"
-last_activity: 2026-12-20
+last_updated: "2026-12-22T16:46:56.173Z"
+last_activity: 2026-12-22
 last_activity_desc: Phase 10 execution resumed (wave continue)
-state_head: f35fe5508e5b251eb34dcf25cfed8bc7a21d8061
+state_head: 1ab2aca4fbbf3c91e62b14395fbe60ed40e60a82
 progress:
   total_phases: 10
   completed_phases: 9
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 10 (WebAssembly Host) — READY TO EXECUTE
 Plan: 2 of 8 (10-08 done; 10-01 next)
 Status: Ready to execute
-Last activity: 2026-12-20 — Phase 10 execution resumed (wave continue)
+Last activity: 2026-12-22 — Completed quick task 261222-fwy: fix the capi and size CI jobs
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
 
@@ -174,6 +174,8 @@ None yet.
 | 261220-s6r | Redact editor diagnostics and reject NumberBox intermediate overflow | 2026-12-20 | 61f1023c | [261220-s6r](./quick/261220-s6r-redact-editor-diagnostics-and-reject-num/) |
 | 261220-syz | Resolve prefixed Fluent state targets while preserving attached columns | 2026-12-20 | 991cb118 | [261220-syz](./quick/261220-syz-preserve-fluent-visual-states-for-attach/) |
 | 261220-svc | Keep RangeBase bounds and requests consistent across property clears | 2026-12-20 | 278d4553 | [261220-svc](./quick/261220-svc-keep-range-invariants-on-clearvalue-and-/) |
+| 261222-epk | Plan gate for pull requests: xtask plan-gate, PR workflow, CODEOWNERS, PR template, AGENTS.md, contributor docs | 2026-12-22 | c18be37d | [261222-epk-enforce-the-gsd-plan-workflow-on-pull-re](./quick/261222-epk-enforce-the-gsd-plan-workflow-on-pull-re/) |
+| 261222-fwy | Fix the capi and size CI jobs: clang on Windows, stale C cases, hello on Linux, Windows size limit at measured plus 5% | 2026-12-22 | 1ab2aca4 | [261222-fwy-fix-the-capi-and-size-ci-jobs](./quick/261222-fwy-fix-the-capi-and-size-ci-jobs/) |
 
 ## Deferred Items
 

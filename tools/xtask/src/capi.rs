@@ -3,8 +3,9 @@
 //! `capi-header-check` runs cbindgen over `crates/uno-capi` and byte-compares the result
 //! with `bindings/c/uno_generic.h` (exit 1 on drift, 3 if cbindgen is missing).
 //! `capi-harness` builds `uno-capi` as a static library, compiles `tests/c/header_smoke.c`
-//! (compile only) and `tests/c/capi_harness.c` with `cc` (or `clang` when `cc` is absent),
-//! links against the static library and runs the harness.
+//! (compile only) and `tests/c/capi_harness.c` with `$CC` (or, when it is unset, `clang` on
+//! Windows and `cc`, then `clang`, elsewhere), links against the static library and runs the
+//! harness.
 //! `capi-readiness-gate` builds and runs `tests/c/readiness_gate.c` the same way: the
 //! projection-readiness gate (ABI-02, ABI-04), the Phase 7 go/no-go.
 //!
@@ -132,9 +133,7 @@ fn build_and_run(
                 .to_owned()
         })?;
 
-    let compiler = find_compiler().ok_or_else(|| {
-        "no C compiler found (tried $CC, cc, clang)".to_owned()
-    })?;
+    let compiler = find_compiler()?;
 
     let out_dir = root.join("target/capi-harness");
     fs::create_dir_all(&out_dir).map_err(|e| format!("cannot create {}: {e}", out_dir.display()))?;
@@ -202,25 +201,50 @@ fn build_and_run(
     }
 }
 
-fn find_compiler() -> Option<String> {
+/// The C compilers to try, in order, when `$CC` is not set. A `cc` on Windows is MinGW gcc, which
+/// cannot link the MSVC-target static library, so it is never offered there.
+fn compiler_candidates(windows: bool, user_profile: Option<&str>) -> Vec<String> {
+    if !windows {
+        return vec!["cc".to_owned(), "clang".to_owned()];
+    }
+    let mut candidates = vec!["clang".to_owned()];
+    candidates.extend(user_profile.map(|profile| format!("{profile}\\LLVM\\LLVM\\bin\\clang.exe")));
+    candidates.push(r"C:\Program Files\LLVM\bin\clang.exe".to_owned());
+    candidates
+}
+
+fn find_compiler() -> Result<String, String> {
     if let Ok(cc) = std::env::var("CC")
         && !cc.trim().is_empty()
     {
-        return Some(cc);
+        return Ok(cc);
     }
-    let mut candidates = vec!["cc".to_owned(), "clang".to_owned()];
-    if cfg!(windows) {
-        if let Ok(profile) = std::env::var("USERPROFILE") {
-            candidates.push(format!("{profile}\\LLVM\\LLVM\\bin\\clang.exe"));
-        }
-        candidates.push(r"C:\Program Files\LLVM\bin\clang.exe".to_owned());
-    }
-    candidates.into_iter().find(|candidate| {
+    let candidates = compiler_candidates(cfg!(windows), std::env::var("USERPROFILE").ok().as_deref());
+    let runs = |candidate: &&String| {
         Command::new(candidate)
             .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .is_ok()
+    };
+    candidates.iter().find(runs).cloned().ok_or_else(|| {
+        format!("no C compiler found ($CC is not set; tried {})", candidates.join(", "))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compiler_candidates;
+
+    #[test]
+    fn compiler_candidates_per_os() {
+        let program_files = r"C:\Program Files\LLVM\bin\clang.exe";
+        assert_eq!(
+            compiler_candidates(true, Some(r"C:\Users\me")),
+            ["clang", r"C:\Users\me\LLVM\LLVM\bin\clang.exe", program_files]
+        );
+        assert_eq!(compiler_candidates(true, None), ["clang", program_files]);
+        assert_eq!(compiler_candidates(false, Some("/home/me")), ["cc", "clang"]);
+    }
 }
