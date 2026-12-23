@@ -91,7 +91,7 @@ Run 51216739001 is the first separate run with the Linux set. From its `wasm-bro
     ILSTRIP_LINUX not-reproduced
 
 - The log shows `AOT'ing 151 assemblies`, then `IL stripping assemblies`, and the publish succeeds without the override.
-- The strip had an effect: 110 of 151 assemblies differ by hash from an override build, against 58 between two override builds.
+- The output is consistent with a strip that took effect. 110 of 151 assemblies differ by hash from an override build, against 58 between two override builds. The whole publish is 337,975,120 bytes, against 338,762,691 and 338,765,904 with the override.
 - This is one Chefs publish in the short loop. Gallery was not probed. The acceptance criterion needs the line from the full run's wasm-upstream log.
 
 **Artifact round trip.** The two-path upload, followed by the unchanged fetch step, extracted exactly `catalog.json` and `raw/*.json`.
@@ -136,7 +136,19 @@ These are loop numbers and make no claim. Task 2 records the ones from the `main
 - The last commit, 1ec4049b, on Linux. Loop 2 ran the same query a few lines later in the function.
 - The upstream measurement on Windows since the dark scheme was fixed. Chrome already reports dark there, so I expect no change, but it was not run.
 - Why the strip fails on Windows and not on Linux.
+- `dark_scheme=true` in a log. The full run is the first that can print it.
+- The two new publisher controls in CI. No ci.yml job runs `measure --case provenance`; they ran on Linux only in the two loop runs.
+
+The CI report header reads "Revision null", because the job never sets `UNO_MEASURE_REVISION`. That is older than this plan and is not fixed here.
 
 ## Known Stubs
 
 None.
+
+## Self-Check (checkpoint): PASSED
+
+This covers the work so far, not the whole plan.
+
+- The nine code commits are ancestors of HEAD, and `origin/gc/phase10-ci` is 1ec4049b, the head of both full runs.
+- No `upstream-probe.yml` is tracked.
+- `cargo xtask plan-gate --base origin/main --head HEAD` with `Plan: 10-13` reports 0 findings.
