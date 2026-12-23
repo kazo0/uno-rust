@@ -1,0 +1,14 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; rootObject = P0; objects = {
+P0 = {isa = PBXProject; buildConfigurationList = CL0; mainGroup = G0; productRefGroup = G1; projectDirPath = ""; projectRoot = ""; targets = (T0); compatibilityVersion = "Xcode 16.0"; };
+G0 = {isa = PBXGroup; children = (S0, G1); sourceTree = "<group>"; };
+G1 = {isa = PBXGroup; name = Products; children = (F0); sourceTree = "<group>"; };
+S0 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+F0 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = Tap.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+T0 = {isa = PBXNativeTarget; name = Tap; productName = Tap; productType = "com.apple.product-type.bundle.ui-testing"; productReference = F0; buildConfigurationList = CL1; buildPhases = (B0); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (S0); };
+B0 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+CL0 = {isa = XCConfigurationList; buildConfigurations = (C0); defaultConfigurationName = Debug; };
+CL1 = {isa = XCConfigurationList; buildConfigurations = (C1); defaultConfigurationName = Debug; };
+C0 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_OBJC_ARC = YES; CLANG_ENABLE_MODULES = YES; ONLY_ACTIVE_ARCH = YES; }; };
+C1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_NAME = Tap; PRODUCT_BUNDLE_IDENTIFIER = dev.unorust.spike.uitest; GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1; CODE_SIGNING_ALLOWED = NO; }; };
+}; }

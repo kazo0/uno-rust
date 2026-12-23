@@ -1,0 +1,34 @@
+SPIKE    0.005 launch os=27.2 args=
+SPIKE    2.267 foreground page=none mem=14MB
+SPIKE    2.621 start result=0 backend=metal gpu=Apple iOS simulator GPU size=390x763@3 took=345ms pages=11 mem=112MB
+SPIKE    2.710 active page=Buttons
+SPIKE    2.803 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE    2.930 first frame drawn, page=Buttons mem=125MB
+SPIKE    6.500 touch down id=1 at=20,20 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    6.521 touch up id=1 at=20,20 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    7.814 last5s frames=54 page=Buttons offset=0 cpu_ms[n=54 mean=15.15 p50=9.08 p95=81.30 max=160.51] onscreen_ms[none] fps=0.0 over25ms=0 mem=139MB
+SPIKE    7.814 why signal=6 dispatcher=0 layout=3 animation=52 brush=1 anytimeline=51
+SPIKE    7.990 touch down id=2 at=80,160 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    8.062 touch up id=2 at=80,160 fingers=1 handled=1 page Buttons -> RangeProgress
+SPIKE    9.431 touch down id=3 at=20,20 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE    9.503 touch up id=3 at=20,20 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   10.824 touch down id=4 at=80,240 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   10.898 touch up id=4 at=80,240 fingers=1 handled=1 page RangeProgress -> Lists
+SPIKE   12.442 touch down id=5 at=200,603 fingers=1 handled=0 page Lists -> Lists
+SPIKE   12.824 last5s frames=257 page=Lists offset=0 cpu_ms[n=257 mean=12.10 p50=9.97 p95=13.01 max=271.70] onscreen_ms[none] fps=0.0 over25ms=0 mem=152MB
+SPIKE   12.824 why signal=24 dispatcher=0 layout=4 animation=256 brush=0 anytimeline=256
+SPIKE   13.226 touch up id=5 at=200,253 fingers=1 handled=1 page Lists -> Lists
+SPIKE   14.582 resize 390x763 -> 750x370 result=0 page=Lists
+SPIKE   17.243 touch down id=6 at=253,320 fingers=1 handled=0 page Lists -> Lists
+SPIKE   17.732 touch up id=6 at=253,120 fingers=1 handled=0 page Lists -> Lists
+SPIKE   17.826 last5s frames=253 page=Lists offset=187 cpu_ms[n=253 mean=15.86 p50=14.42 p95=15.37 max=147.83] onscreen_ms[none] fps=0.0 over25ms=0 mem=155MB
+SPIKE   17.826 why signal=31 dispatcher=0 layout=6 animation=252 brush=0 anytimeline=252
+SPIKE   19.551 resize 750x370 -> 390x763 result=0 page=Lists
+SPIKE   22.147 inactive
+SPIKE   22.877 background page=Lists mem=156MB
+SPIKE   25.363 foreground page=Lists mem=156MB
+SPIKE   25.463 last5s frames=283 page=Lists offset=0 cpu_ms[n=283 mean=15.83 p50=15.12 p95=16.21 max=184.77] onscreen_ms[none] fps=0.0 over25ms=0 mem=156MB
+SPIKE   25.463 why signal=4 dispatcher=0 layout=0 animation=282 brush=0 anytimeline=282
+SPIKE   25.628 active page=Lists
+SPIKE   27.699 touch down id=7 at=20,20 fingers=1 handled=1 page Lists -> Lists
+SPIKE   27.771 touch up id=7 at=20,20 fingers=1 handled=1 page Lists -> Lists

@@ -1,0 +1,21 @@
+SPIKE    0.005 launch os=26.6.1 args=-tour 1 -rotate 1
+SPIKE    0.032 foreground page=none mem=6MB
+SPIKE    0.371 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=337ms pages=11 mem=123MB
+SPIKE    0.373 active page=Buttons
+SPIKE    0.375 tour page=Buttons result=0 shown=Buttons mem=123MB
+SPIKE    0.731 first frame drawn, page=Buttons mem=146MB
+SPIKE    2.408 tour page=Toggles result=0 shown=Toggles mem=151MB
+SPIKE    3.875 asking for orientation 8
+SPIKE    3.935 resize 390x763 -> 750x370 result=0 page=Toggles
+SPIKE    4.400 tour page=RangeProgress result=0 shown=RangeProgress mem=195MB
+SPIKE    6.409 tour page=TextInput result=0 shown=TextInput mem=199MB
+SPIKE    7.885 asking for orientation 2
+SPIKE    7.953 resize 750x370 -> 390x763 result=0 page=TextInput
+SPIKE    8.409 tour page=Lists result=0 shown=Lists mem=240MB
+SPIKE   10.427 tour page=Dropdowns result=0 shown=Dropdowns mem=245MB
+SPIKE   12.427 tour page=FlyoutsDialogs result=0 shown=FlyoutsDialogs mem=278MB
+SPIKE   14.430 tour page=CommandsLayout result=0 shown=CommandsLayout mem=270MB
+SPIKE   16.427 tour page=NavigationView result=0 shown=NavigationView mem=280MB
+SPIKE   18.431 tour page=TabView result=0 shown=TabView mem=268MB
+SPIKE   20.448 tour page=Settings result=0 shown=Settings mem=272MB
+SPIKE   22.438 tour done

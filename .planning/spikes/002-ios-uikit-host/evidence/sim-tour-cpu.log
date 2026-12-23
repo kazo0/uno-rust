@@ -1,0 +1,17 @@
+SPIKE    0.010 launch os=27.2 args=-tour 1
+SPIKE    0.246 foreground page=none mem=10MB
+SPIKE    0.711 start result=0 backend=raster gpu=(null) size=390x763@3 took=434ms pages=11 mem=108MB
+SPIKE    0.873 active page=Buttons
+SPIKE    0.879 tour page=Buttons result=0 shown=Buttons mem=109MB
+SPIKE    1.052 first frame drawn, page=Buttons mem=150MB
+SPIKE    2.899 tour page=Toggles result=0 shown=Toggles mem=166MB
+SPIKE    4.905 tour page=RangeProgress result=0 shown=RangeProgress mem=175MB
+SPIKE    6.926 tour page=TextInput result=0 shown=TextInput mem=182MB
+SPIKE    8.955 tour page=Lists result=0 shown=Lists mem=242MB
+SPIKE   10.979 tour page=Dropdowns result=0 shown=Dropdowns mem=247MB
+SPIKE   13.002 tour page=FlyoutsDialogs result=0 shown=FlyoutsDialogs mem=248MB
+SPIKE   15.016 tour page=CommandsLayout result=0 shown=CommandsLayout mem=251MB
+SPIKE   17.013 tour page=NavigationView result=0 shown=NavigationView mem=261MB
+SPIKE   19.024 tour page=TabView result=0 shown=TabView mem=270MB
+SPIKE   21.047 tour page=Settings result=0 shown=Settings mem=275MB
+SPIKE   23.050 tour done

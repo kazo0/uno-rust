@@ -1,0 +1,132 @@
+diff -ruN a/crates/uno-gfx-skia/src/lib.rs b/crates/uno-gfx-skia/src/lib.rs
+--- a/crates/uno-gfx-skia/src/lib.rs	2026-12-22 19:20:07
++++ b/crates/uno-gfx-skia/src/lib.rs	2026-12-22 19:20:07
+@@ -21,6 +21,8 @@
+ mod skia_geometry_factory;
+ mod skia_gl_target;
+ mod skia_handles;
++#[cfg(target_vendor = "apple")]
++mod skia_metal_target;
+ mod skia_image;
+ mod skia_image_decoder;
+ mod skia_path_builder;
+@@ -32,6 +34,8 @@
+ pub use skia_font_provider::SkiaFontProvider;
+ pub use skia_gl_target::SkiaGlTarget;
+ pub use skia_image_decoder::SkiaImageDecoder;
++#[cfg(target_vendor = "apple")]
++pub use skia_metal_target::SkiaMetalTarget;
+ pub use uno_gfx::GfxError;
+ 
+ impl SkiaDrawingFactory {
+diff -ruN a/crates/uno-gfx-skia/src/skia_drawing_factory.rs b/crates/uno-gfx-skia/src/skia_drawing_factory.rs
+--- a/crates/uno-gfx-skia/src/skia_drawing_factory.rs	2026-12-22 19:20:07
++++ b/crates/uno-gfx-skia/src/skia_drawing_factory.rs	2026-12-22 19:20:07
+@@ -51,6 +51,20 @@
+     ) -> Result<crate::SkiaGlTarget, GfxError> {
+         crate::SkiaGlTarget::new(Arc::clone(&self.lib), get_proc, ctx)
+     }
++
++    /// Creates a Ganesh Metal target on the caller's device and queue.
++    ///
++    /// # Safety
++    /// `device` is a live `id<MTLDevice>` and `queue` a live `id<MTLCommandQueue>` of it.
++    #[cfg(target_vendor = "apple")]
++    pub unsafe fn create_metal_target(
++        &self,
++        device: *mut std::ffi::c_void,
++        queue: *mut std::ffi::c_void,
++    ) -> Result<crate::SkiaMetalTarget, GfxError> {
++        // SAFETY: the caller's contract.
++        unsafe { crate::SkiaMetalTarget::new(Arc::clone(&self.lib), device, queue) }
++    }
+ }
+ 
+ impl DrawingFactory for SkiaDrawingFactory {
+diff -ruN a/crates/uno-gfx-skia/src/skia_metal_target.rs b/crates/uno-gfx-skia/src/skia_metal_target.rs
+--- a/crates/uno-gfx-skia/src/skia_metal_target.rs	1969-12-31 19:00:00
++++ b/crates/uno-gfx-skia/src/skia_metal_target.rs	2026-12-22 19:20:07
+@@ -0,0 +1,83 @@
++//! `SkiaMetalTarget`: a Ganesh Metal direct context that draws into a caller's `MTLTexture`
++//! (a `CAMetalLayer` drawable on iOS and macOS). The Metal sibling of `SkiaGlTarget`.
++
++use std::ffi::c_void;
++use std::ptr::{null, null_mut};
++use std::sync::Arc;
++
++use uno_gfx::{DrawingSession, GfxError};
++use uno_skia_sys as sys;
++
++use crate::skia_drawing_session::SkiaDrawingSession;
++use crate::skia_handles::{SkSurface, SkiaLibrary, nn};
++
++/// GPU state for one Metal device and queue. `!Send`: stays on the thread that made it.
++pub struct SkiaMetalTarget {
++    lib: Arc<SkiaLibrary>,
++    context: *mut sys::gr_direct_context_t,
++    surface: Option<SkSurface>,
++    session: Option<SkiaDrawingSession>,
++}
++
++impl SkiaMetalTarget {
++    /// # Safety
++    /// `device` is a live `id<MTLDevice>` and `queue` a live `id<MTLCommandQueue>` of it.
++    pub(crate) unsafe fn new(lib: Arc<SkiaLibrary>, device: *mut c_void, queue: *mut c_void) -> Result<Self, GfxError> {
++        // SAFETY: the caller's contract; Skia retains both objects.
++        let context = nn(unsafe { lib.sk.gr_direct_context_make_metal(device, queue) }, "gr_direct_context_make_metal")?;
++        Ok(Self { lib, context, surface: None, session: None })
++    }
++
++    /// Wraps `texture` for one frame and returns the session that draws into it.
++    ///
++    /// # Safety
++    /// `texture` is a live BGRA8Unorm render-target `id<MTLTexture>` of `width` x `height`.
++    pub unsafe fn begin(&mut self, texture: *const c_void, width: u32, height: u32) -> Result<&mut dyn DrawingSession, GfxError> {
++        if width == 0 || height == 0 {
++            return Err(GfxError::InvalidTargetSize { width, height });
++        }
++        self.session = None;
++        self.surface = None;
++        let info = sys::gr_mtl_textureinfo_t { fTexture: texture };
++        // SAFETY: the caller's contract; the C API copies and retains the texture.
++        let backend = unsafe { self.lib.sk.gr_backendrendertarget_new_metal(width as i32, height as i32, &info) };
++        let backend = nn(backend, "gr_backendrendertarget_new_metal")?;
++        // SAFETY: context and backend are live; the surface copies the backend description.
++        let raw = unsafe {
++            self.lib.sk.sk_surface_new_backend_render_target(
++                self.context as *mut sys::gr_recording_context_t,
++                backend,
++                sys::gr_surfaceorigin_t_TOP_LEFT_GR_SURFACE_ORIGIN,
++                sys::sk_colortype_t_BGRA_8888_SK_COLORTYPE,
++                null_mut(),
++                null(),
++            )
++        };
++        // SAFETY: backend is ours and no longer needed after wrapping.
++        unsafe { self.lib.sk.gr_backendrendertarget_delete(backend) };
++        let surface = SkSurface::from_raw(&self.lib, raw)?;
++        let canvas = surface.canvas()?;
++        self.surface = Some(surface);
++        Ok(self.session.insert(SkiaDrawingSession::new(Arc::clone(&self.lib), canvas)))
++    }
++
++    /// Submits the frame's GPU work to the queue and lets go of the texture. `sync` waits for it.
++    pub fn flush(&mut self, sync: bool) {
++        // SAFETY: context is live.
++        unsafe { self.lib.sk.gr_direct_context_flush_and_submit(self.context, sync) };
++        self.session = None;
++        self.surface = None;
++    }
++}
++
++impl Drop for SkiaMetalTarget {
++    fn drop(&mut self) {
++        self.session = None;
++        self.surface = None;
++        // SAFETY: context is a live owned direct context; release its resources, then our ref.
++        unsafe {
++            self.lib.sk.gr_direct_context_release_resources_and_abandon_context(self.context);
++            self.lib.sk.gr_recording_context_unref(self.context as *mut sys::gr_recording_context_t);
++        }
++    }
++}

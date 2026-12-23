@@ -1,0 +1,17 @@
+SPIKE    0.004 launch os=26.6.1 args=-bench 1
+SPIKE    0.034 foreground page=none mem=5MB
+SPIKE    0.359 start result=0 backend=raster gpu=(null) size=390x763@3 took=323ms pages=11 mem=125MB
+SPIKE    0.360 active page=Buttons
+SPIKE    0.439 first frame drawn, page=Buttons mem=159MB
+SPIKE    3.795 bench drag page=Buttons cpu_ms[n=121 mean=13.57 p50=13.26 p95=13.91 max=36.61] onscreen_ms[none] fps=0.0 over25ms=0 mem=178MB
+SPIKE    7.715 bench drag page=Toggles cpu_ms[n=121 mean=17.89 p50=17.50 p95=18.10 max=43.42] onscreen_ms[none] fps=0.0 over25ms=0 mem=186MB
+SPIKE   11.218 bench drag page=RangeProgress cpu_ms[n=155 mean=14.61 p50=14.57 p95=14.98 max=15.41] onscreen_ms[none] fps=0.0 over25ms=0 mem=190MB
+SPIKE   16.067 bench drag page=TextInput cpu_ms[n=155 mean=22.58 p50=22.08 p95=23.02 max=33.75] onscreen_ms[none] fps=0.0 over25ms=0 mem=250MB
+SPIKE   21.138 bench drag page=Lists cpu_ms[n=155 mean=19.10 p50=19.09 p95=19.77 max=20.12] onscreen_ms[none] fps=0.0 over25ms=0 mem=255MB
+SPIKE   24.797 bench drag page=Dropdowns cpu_ms[n=155 mean=15.64 p50=15.64 p95=16.00 max=16.41] onscreen_ms[none] fps=0.0 over25ms=0 mem=247MB
+SPIKE   28.235 bench drag page=FlyoutsDialogs cpu_ms[n=155 mean=13.04 p50=13.02 p95=13.33 max=13.95] onscreen_ms[none] fps=0.0 over25ms=0 mem=249MB
+SPIKE   33.187 bench drag page=CommandsLayout cpu_ms[n=155 mean=22.48 p50=22.20 p95=23.10 max=34.81] onscreen_ms[none] fps=0.0 over25ms=0 mem=259MB
+SPIKE   38.888 bench drag page=NavigationView cpu_ms[n=155 mean=22.58 p50=22.71 p95=23.37 max=23.77] onscreen_ms[none] fps=0.0 over25ms=0 mem=269MB
+SPIKE   42.705 bench drag page=TabView cpu_ms[n=155 mean=16.46 p50=16.38 p95=17.24 max=17.56] onscreen_ms[none] fps=0.0 over25ms=0 mem=273MB
+SPIKE   46.417 bench drag page=Settings cpu_ms[n=155 mean=14.88 p50=14.87 p95=15.63 max=16.22] onscreen_ms[none] fps=0.0 over25ms=0 mem=277MB
+SPIKE   46.434 bench done
