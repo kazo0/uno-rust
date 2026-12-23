@@ -554,13 +554,25 @@ jobs:
       - name: Cold browser measurement (raster and WebGL2)
         run: node tools/wasm/test.mjs measure --case catalog --timeout-ms 900000 --package "$UNO_RELEASE_PACKAGE"
 
-      # Diagnostics and raw runs survive every outcome; missing samples fail the job above.
+      # Raw runs survive every outcome; missing samples fail the job above. Only the series goes in
+      # this artifact, because the wasm-upstream fetch refuses any other entry.
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/wasm/evidence/measure/
+          path: |
+            target/wasm/evidence/measure/catalog.json
+            target/wasm/evidence/measure/raw/
           if-no-files-found: error
+          retention-days: 7
+
+      # The whole directory, with the case report and the cold screenshots. No job fetches it.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-measure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/wasm/evidence/measure/
+          if-no-files-found: warn
           retention-days: 7
 
   # The pinned upstream publications: isolated jobs with no secrets (public clone transport only),
@@ -591,9 +603,11 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install wasm-tools at the pinned workload set
+      # The upstream apps target net10.0-browserwasm, which the 11.0 SDK builds only with
+      # wasm-tools-net10. Both come from the pinned set, as on the machine of the 10-06 numbers.
+      - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
         run: |
-          dotnet workload install wasm-tools --version 11.0.100
+          dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
           dotnet --version
           dotnet workload --version
           dotnet workload list
@@ -626,6 +640,25 @@ jobs:
       - name: Baseline report beside the Phase 1 evidence
         run: node tools/wasm/test.mjs measure --case report --timeout-ms 60000
 
+      # 10-13, informational: does the post-AOT IL strip failure behind the measurement override
+      # (tracking/deviations/10-06-upstream-wasm-il-strip.md) also happen on linux-x64? Publishes
+      # Chefs without the override into its own directory, which no measurement or report reads.
+      - name: Linux IL-strip probe (Chefs, no override)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = 'target/wasm/upstream/ilstrip-probe'
+          $code = 1
+          try {
+            ./tools/wasm/publish-baseline.ps1 -Apps chefs -MeasurementOverrides @() -OutRoot (Join-Path $PWD $out)
+            $code = $LASTEXITCODE ?? 0
+          } catch { Write-Host "probe: $_" }
+          $status = try { (Get-Content "$out/records/chefs.json" -Raw | ConvertFrom-Json).status } catch { 'missing' }
+          $signature = Select-String -Path "$out/logs/*.log" -SimpleMatch '_dll_compiled_methods.txt' -List -ErrorAction Ignore
+          $result = if ($status -eq 'ok') { 'not-reproduced' } elseif ($signature) { 'reproduced' } else { "other-failure exit=$code" }
+          Write-Host "ILSTRIP_LINUX $result"
+          exit 0
+
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -633,6 +666,8 @@ jobs:
           path: |
             target/wasm/upstream/logs/
             target/wasm/upstream/records/
+            target/wasm/upstream/ilstrip-probe/logs/
+            target/wasm/upstream/ilstrip-probe/records/
             target/wasm/evidence/measure/
           if-no-files-found: warn
           retention-days: 7
