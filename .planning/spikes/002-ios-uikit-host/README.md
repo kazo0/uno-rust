@@ -18,7 +18,7 @@ A thin host is enough: `app/main.m` (window, display link, touches, rotation, li
 | Approach | Core change | Result |
 |---|---|---|
 | CPU raster copied to a layer | none | works; 13-23 ms per frame on an iPhone 14 |
-| Metal through Ganesh | `uno-gfx-skia-metal.patch`, 116 added lines, one new file | works; 5-13 ms per frame. **Chosen** |
+| Metal through Ganesh | `uno-gfx-skia-metal.patch`, 101 added lines, one new file | works; 5-13 ms per frame. **Chosen** |
 | OpenGL ES | not tried | deprecated by Apple |
 
 ## How to Run
