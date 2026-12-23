@@ -254,14 +254,25 @@ fn rendered_border_thickness_now(element: &DependencyObject) -> (f64, f64, f64, 
 }
 
 /// The `BorderVisual.BorderThickness` the border paints with: the value captured by the
-/// property-change hook, or computed now when no change ran (the default is zero).
+/// property-change hook, or computed and captured now when no change ran (the default is zero).
 fn rendered_border_thickness(element: &DependencyObject) -> (f64, f64, f64, f64) {
-    if let Some(thickness) = UIElement::rendered_border_thickness(element) {
-        return thickness;
-    }
-    let thickness = rendered_border_thickness_now(element);
+    let thickness = peek_rendered_border_thickness(element);
     UIElement::set_rendered_border_thickness(element, thickness);
     thickness
+}
+
+/// [`rendered_border_thickness`] without capturing the value.
+fn peek_rendered_border_thickness(element: &DependencyObject) -> (f64, f64, f64, f64) {
+    UIElement::rendered_border_thickness(element)
+        .unwrap_or_else(|| rendered_border_thickness_now(element))
+}
+
+/// Captures a `Border`'s rendered thickness if nothing did yet (the visual sync does this before
+/// it computes the children clip).
+pub(crate) fn capture_rendered_border_thickness(element: &DependencyObject) {
+    if is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index()) {
+        rendered_border_thickness(element);
+    }
 }
 
 fn border_for_each_child(
@@ -582,6 +593,7 @@ fn is_close_real(a: f64, b: f64) -> bool {
 /// `BorderVisual._childClipCausedByCornerRadius` (`BorderVisual.skia.cs:344-354`): the inner
 /// rounded rect that clips the border's children when any corner radius is non-zero, even when
 /// the child draws outside the border bounds. The clip is in the border's local coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CornerClipSpec {
     pub(crate) left: f32,
     pub(crate) top: f32,
@@ -597,7 +609,7 @@ pub(crate) struct CornerClipSpec {
 /// (`FullCornerRadius.cs`: both outer and inner radii are zero).
 pub(crate) fn children_corner_clip(element: &DependencyObject) -> Option<CornerClipSpec> {
     let ((left, top, right, bottom), corner_radius) = if is_assignable_from(TypeIndex(TYPE_BORDER), element.type_index()) {
-        (rendered_border_thickness(element), element_corner_radius(element))
+        (peek_rendered_border_thickness(element), element_corner_radius(element))
     } else {
         let (_, thickness, corner) = crate::panel::panel_border_properties(element.type_index())?;
         panel_border_metrics(element, thickness, corner)

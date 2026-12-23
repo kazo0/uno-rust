@@ -4,10 +4,10 @@ current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
 stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
-last_updated: "2026-12-22T21:37:38.975Z"
-last_activity: 2026-12-22
-last_activity_desc: Phase 10 execution started
-state_head: 6537ae988c29a3c9eff805f4c1c5f66e32647f2e
+last_updated: "2026-12-23T11:08:49.453Z"
+last_activity: 2026-12-23
+last_activity_desc: Completed quick task 261222-stg
+state_head: a04f2328ccce248fc813525aea5ccd10f1258b53
 progress:
   total_phases: 10
   completed_phases: 9
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 10 (WebAssembly Host) — EXECUTING
 Plan: 12 of 13
 Status: Executing Phase 10
-Last activity: 2026-12-22 — Phase 10 execution started
+Last activity: 2026-12-23 — Completed quick task 261222-stg: cut the per-frame CPU cost
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
 
@@ -176,6 +176,7 @@ None yet.
 | 261220-svc | Keep RangeBase bounds and requests consistent across property clears | 2026-12-20 | 278d4553 | [261220-svc](./quick/261220-svc-keep-range-invariants-on-clearvalue-and-/) |
 | 261222-epk | Plan gate for pull requests: xtask plan-gate, PR workflow, CODEOWNERS, PR template, AGENTS.md, contributor docs | 2026-12-22 | c18be37d | [261222-epk-enforce-the-gsd-plan-workflow-on-pull-re](./quick/261222-epk-enforce-the-gsd-plan-workflow-on-pull-re/) |
 | 261222-fwy | Fix the capi and size CI jobs: clang on Windows, stale C cases, hello on Linux, Windows size limit at measured plus 5% | 2026-12-22 | 1ab2aca4 | [261222-fwy-fix-the-capi-and-size-ci-jobs](./quick/261222-fwy-fix-the-capi-and-size-ci-jobs/) |
+| 261222-stg | Cut the per-frame CPU cost: direct metadata lookups and change-driven visual sync | 2026-12-23 | a04f2328 | [261222-stg-cut-per-frame-cpu-cost-direct-metadata-l](./quick/261222-stg-cut-per-frame-cpu-cost-direct-metadata-l/) |
 
 ## Deferred Items
 

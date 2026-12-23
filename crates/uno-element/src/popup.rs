@@ -467,6 +467,10 @@ fn popup_child_changed(popup: &Strong<DependencyObject>, change: &PropertyChange
             live_tree::enter(new);
             let _ = crate::event_manager::request_raise_loaded_on_next_tick();
         }
+        // The popup root enumerates the open popups' children, and is not the child's parent.
+        if let Some(popup_root) = open_root_state(popup).and_then(|state| state.popup_root()) {
+            uno_props::visual_sync::mark_self(&popup_root);
+        }
         invalidate_popup_layout(popup);
     }
 }

@@ -6,7 +6,7 @@
 //!
 //! Runtime-registered types and properties take IDs at or above [`DYNAMIC_BASE`] and resolve
 //! through the same lookups as the generated tables. The registry is thread-local and created
-//! lazily on first registration, so static lookups never touch it.
+//! lazily on first registration, so static lookups by ID never touch it.
 
 use std::cell::RefCell;
 use std::fmt;
@@ -152,6 +152,12 @@ pub fn register_property(
     })
 }
 
+/// Position in a registry vector of the entry with this ID: IDs are allocated in order from
+/// [`DYNAMIC_BASE`]. The caller still compares the entry's own ID.
+fn slot(id: u32) -> Option<usize> {
+    id.checked_sub(DYNAMIC_BASE).map(|slot| slot as usize)
+}
+
 fn next_index(base: u32, offset: usize) -> Result<u32, MetaError> {
     let offset = u32::try_from(offset).map_err(|_| MetaError::Exhausted)?;
     base.checked_add(offset).ok_or(MetaError::Exhausted)
@@ -173,8 +179,8 @@ pub(crate) fn type_by_index(index: TypeIndex) -> Option<DynamicTypeRef> {
         registry
             .borrow()
             .types
-            .iter()
-            .find(|ty| ty.index == index)
+            .get(slot(index.0)?)
+            .filter(|ty| ty.index == index)
             .map(|ty| DynamicTypeRef {
                 index: ty.index,
                 name: ty.name.clone(),
@@ -184,13 +190,37 @@ pub(crate) fn type_by_index(index: TypeIndex) -> Option<DynamicTypeRef> {
     })
 }
 
-pub(crate) fn property_by_index(index: PropertyIndex) -> Option<DynamicPropRef> {
+/// The base of a dynamic type, without cloning its name; `None` when it is not registered.
+pub(crate) fn base_of(index: TypeIndex) -> Option<TypeIndex> {
+    REGISTRY.with(|registry| {
+        registry
+            .borrow()
+            .types
+            .get(slot(index.0)?)
+            .filter(|ty| ty.index == index)
+            .map(|ty| ty.base)
+    })
+}
+
+/// The runtime-registered property called `name` that `owner` itself declares.
+pub(crate) fn property_of(owner: TypeIndex, name: &str) -> Option<PropertyIndex> {
     REGISTRY.with(|registry| {
         registry
             .borrow()
             .properties
             .iter()
-            .find(|prop| prop.index == index)
+            .find(|prop| prop.owner == owner && &*prop.name == name)
+            .map(|prop| prop.index)
+    })
+}
+
+pub(crate) fn property_by_index(index: PropertyIndex) -> Option<DynamicPropRef> {
+    REGISTRY.with(|registry| {
+        registry
+            .borrow()
+            .properties
+            .get(slot(index.0)?)
+            .filter(|prop| prop.index == index)
             .map(|prop| DynamicPropRef {
                 index: prop.index,
                 name: prop.name.clone(),

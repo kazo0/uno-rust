@@ -925,6 +925,7 @@ impl DependencyObject {
             old_value,
             new_value,
         };
+        crate::visual_sync::on_property_changed(self, &change);
         if let Some(callback) = with_metadata(property, |m| m.changed).flatten() {
             callback(self, &change);
         }

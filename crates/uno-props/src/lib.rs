@@ -27,6 +27,8 @@ pub mod text_formatting;
 pub mod theming;
 pub mod value;
 mod value_buffer;
+#[doc(hidden)]
+pub mod visual_sync;
 
 pub use class_vtable::{
     BringIntoViewRequestedFn, ClassVTable, CollectionFn, ConnectionFn, GoToElementStateCoreFn, GoToStateCoreFn,

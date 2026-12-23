@@ -290,7 +290,7 @@ fn verify_scroll_data(element: &DependencyObject, viewport: SizeF, extent: SizeF
 fn update_clip(element: &DependencyObject) {
     let can_render_outside =
         bool_property(element, PROP_SCROLLCONTENTPRESENTER_CANCONTENTRENDEROUTSIDEBOUNDS);
-    let visual = UIElement::visual(element);
+    let visual = UIElement::element_visual(element);
     if can_render_outside {
         if visual.clip().is_some() {
             visual.set_clip(None);
@@ -437,7 +437,7 @@ fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: Rect
         let zoomed = zoom != 1.0;
         let centering_x = if zoomed && scaled_width < viewport.width { (viewport.width - scaled_width) / 2.0 } else { 0.0 };
         let centering_y = if zoomed && scaled_height < viewport.height { (viewport.height - scaled_height) / 2.0 } else { 0.0 };
-        let visual = UIElement::visual(&child);
+        let visual = UIElement::element_visual(&child);
         visual.set_scale(zoom, zoom, 1.0);
         UIElement::arrange(
             &child,

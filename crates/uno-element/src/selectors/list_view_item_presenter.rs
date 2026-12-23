@@ -125,13 +125,24 @@ fn is_selected(presenter: &DependencyObject) -> bool {
         .unwrap_or(false)
 }
 
+fn shows_selection_border(presenter: &DependencyObject) -> bool {
+    is_assignable_from(TypeIndex(TYPE_LISTVIEWITEMPRESENTER), presenter.type_index())
+        && for_grid_view(presenter)
+        && is_selected(presenter)
+}
+
+/// The selection border the presenter should show, without creating or sizing it:
+/// `Some(None)` when it should show one that does not exist yet.
+#[cfg(debug_assertions)]
+pub(crate) fn peek_selection_border(presenter: &DependencyObject) -> Option<Option<Visual>> {
+    shows_selection_border(presenter)
+        .then(|| content_presenter_extra::<Visual, _>(presenter, Clone::clone))
+}
+
 /// `EnsureOuterBorder` appends a non-hit-testable layer after the item's content. Keep the
 /// layer on the presenter so a clean frame reuses its recording, and detach it on deselection.
 pub(crate) fn selection_border_visual(presenter: &DependencyObject) -> Option<Visual> {
-    if !is_assignable_from(TypeIndex(TYPE_LISTVIEWITEMPRESENTER), presenter.type_index())
-        || !for_grid_view(presenter)
-        || !is_selected(presenter)
-    {
+    if !shows_selection_border(presenter) {
         return None;
     }
     let visual = content_presenter_extra::<Visual, _>(presenter, Clone::clone).unwrap_or_else(|| {

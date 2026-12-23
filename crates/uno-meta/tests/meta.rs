@@ -1,13 +1,15 @@
+use std::collections::HashMap;
+
 use uno_meta::dynamic_metadata::{
-    DYNAMIC_BASE, MetaError, register_property, register_type,
+    DYNAMIC_BASE, MetaError, register_property, register_type, with_compiler_registry,
 };
 use uno_meta::metadata_api::{
-    PropertyIndex, TypeIndex, bases, declaring_type, is_assignable_from, property_by_name,
+    PropRef, PropertyIndex, TypeIndex, TypeRef, bases, declaring_type, is_assignable_from, property_by_name,
     property_info, type_by_name, type_info,
 };
 use uno_meta::tables::{
     PROP_UIELEMENT_OPACITY, TYPE_CONTROL, TYPE_DEPENDENCYOBJECT, TYPE_FRAMEWORKELEMENT, TYPE_GRID,
-    TYPE_UIELEMENT, VALUE_KIND_F64, VALUE_KIND_I32,
+    TYPE_UIELEMENT, TYPES, TypeInfo, VALUE_KIND_F64, VALUE_KIND_I32,
 };
 
 #[test]
@@ -236,4 +238,156 @@ fn content_property_is_declared_per_type_and_collections_are_flagged() {
     let flags = |p| property_info(PropertyIndex(p)).unwrap().flags();
     assert_ne!(flags(PROP_PANEL_CHILDREN) & PROP_FLAG_COLLECTION, 0);
     assert_eq!(flags(PROP_CONTENTCONTROL_CONTENT) & PROP_FLAG_COLLECTION, 0);
+}
+
+/// The generated types by ID, built from `TYPES` alone: the reference the lookups are compared
+/// with must not use the tables the lookups use.
+fn reference_types() -> HashMap<u32, &'static TypeInfo> {
+    TYPES.iter().map(|t| (t.id, t)).collect()
+}
+
+fn reference_chain(types: &HashMap<u32, &'static TypeInfo>, id: u32) -> Vec<TypeIndex> {
+    let mut chain = Vec::new();
+    let mut current = types.get(&id).map_or(0, |t| t.base);
+    while let Some(t) = types.get(&current) {
+        chain.push(TypeIndex(current));
+        current = t.base;
+    }
+    chain
+}
+
+fn type_ids_with_misses() -> Vec<u32> {
+    let last = TYPES.iter().map(|t| t.id).max().unwrap();
+    let mut ids: Vec<u32> = TYPES.iter().map(|t| t.id).collect();
+    ids.extend([0, last + 1, DYNAMIC_BASE - 1, DYNAMIC_BASE, u32::MAX]);
+    ids
+}
+
+#[test]
+fn every_static_type_and_base_chain_equals_the_reference() {
+    let types = reference_types();
+    for id in type_ids_with_misses() {
+        match (type_info(TypeIndex(id)), types.get(&id)) {
+            (Some(TypeRef::Static(found)), Some(expected)) => {
+                assert!(std::ptr::eq(found, *expected), "type {id}");
+            }
+            (None, None) => {}
+            (found, _) => panic!("type {id} resolved to {found:?}"),
+        }
+        assert_eq!(
+            bases(TypeIndex(id)).collect::<Vec<_>>(),
+            reference_chain(&types, id),
+            "bases of {id}"
+        );
+    }
+}
+
+#[test]
+fn is_assignable_from_equals_the_reference_for_every_type_pair() {
+    let types = reference_types();
+    let ids = type_ids_with_misses();
+    for &derived in &ids {
+        let chain = reference_chain(&types, derived);
+        for &base in &ids {
+            let expected = types.contains_key(&base)
+                && types.contains_key(&derived)
+                && (base == derived || chain.contains(&TypeIndex(base)));
+            assert_eq!(
+                is_assignable_from(TypeIndex(base), TypeIndex(derived)),
+                expected,
+                "{derived} -> {base}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_static_property_equals_the_reference() {
+    let reference: HashMap<u32, _> = TYPES
+        .iter()
+        .flat_map(|t| t.properties.iter().map(move |p| (p.id, (t.id, p))))
+        .collect();
+    let highest = *reference.keys().max().unwrap();
+    // The range covers the event and method IDs between the property IDs.
+    for id in (0..=highest + 2).chain([DYNAMIC_BASE - 1, DYNAMIC_BASE, u32::MAX]) {
+        let expected = reference.get(&id);
+        assert_eq!(
+            declaring_type(PropertyIndex(id)),
+            expected.map(|(owner, _)| TypeIndex(*owner)),
+            "owner of {id}"
+        );
+        match (property_info(PropertyIndex(id)), expected) {
+            (Some(PropRef::Static(found)), Some((_, expected))) => {
+                assert!(std::ptr::eq(found, *expected), "property {id}");
+            }
+            (None, None) => {}
+            (found, _) => panic!("property {id} resolved to {found:?}"),
+        }
+    }
+    let members = TYPES.iter().flat_map(|t| {
+        let events = t.events.iter().map(|e| e.id);
+        events.chain(t.methods.iter().map(|m| m.id))
+    });
+    for id in members.filter(|id| !reference.contains_key(id)) {
+        assert!(property_info(PropertyIndex(id)).is_none(), "event or method {id}");
+    }
+}
+
+#[test]
+fn dynamic_types_are_assignable_along_static_and_dynamic_bases() {
+    let on_static = register_type("App.AssignStatic", TypeIndex(TYPE_CONTROL)).unwrap();
+    let on_dynamic = register_type("App.AssignDynamic", on_static).unwrap();
+    let root = register_type("App.AssignRoot", TypeIndex(0)).unwrap();
+    let control = TypeIndex(TYPE_CONTROL);
+    let dependency_object = TypeIndex(TYPE_DEPENDENCYOBJECT);
+
+    for ty in [on_static, on_dynamic, root] {
+        assert!(is_assignable_from(ty, ty));
+        assert!(!is_assignable_from(ty, control), "static is never a dynamic type");
+        assert!(!is_assignable_from(TypeIndex(DYNAMIC_BASE + 999), ty));
+        assert!(!is_assignable_from(ty, TypeIndex(DYNAMIC_BASE + 999)));
+        assert!(!is_assignable_from(TypeIndex(0), ty));
+    }
+    assert!(is_assignable_from(control, on_dynamic));
+    assert!(is_assignable_from(dependency_object, on_dynamic));
+    assert!(is_assignable_from(on_static, on_dynamic));
+    assert!(!is_assignable_from(on_dynamic, on_static));
+    assert!(!is_assignable_from(dependency_object, root));
+    assert!(!is_assignable_from(root, on_static));
+    assert_eq!(bases(root).next(), None);
+    assert_eq!(bases(on_dynamic).take(2).collect::<Vec<_>>(), [on_static, control]);
+}
+
+#[test]
+fn a_dynamic_property_on_a_static_type_resolves_everywhere() {
+    let owner = TypeIndex(TYPE_CONTROL);
+    let prop = register_property(owner, "StaticOwnerValue", VALUE_KIND_I32, 0, 0).unwrap();
+    let derived = type_by_name("Microsoft.UI.Xaml.Controls.Button").unwrap();
+    assert_eq!(property_by_name(owner, "StaticOwnerValue"), Some(prop));
+    assert_eq!(property_by_name(derived, "StaticOwnerValue"), Some(prop));
+    assert_eq!(
+        property_by_name(TypeIndex(TYPE_UIELEMENT), "StaticOwnerValue"),
+        None
+    );
+    assert_eq!(declaring_type(prop), Some(owner));
+    assert_eq!(property_info(prop).unwrap().name(), "StaticOwnerValue");
+    let listed = type_info(owner).unwrap().properties();
+    assert_eq!(listed.last().unwrap().id(), prop, "after the generated properties");
+}
+
+#[test]
+fn a_compiler_registry_hides_and_restores_outer_dynamic_ids() {
+    let ty = register_type("App.OuterType", TypeIndex(TYPE_CONTROL)).unwrap();
+    let prop = register_property(ty, "Outer", VALUE_KIND_I32, 0, 0).unwrap();
+    with_compiler_registry(|| {
+        assert!(type_info(ty).is_none());
+        assert!(property_info(prop).is_none());
+        assert_eq!(declaring_type(prop), None);
+        assert_eq!(bases(ty).next(), None);
+        assert!(!is_assignable_from(TypeIndex(TYPE_CONTROL), ty));
+        assert_eq!(property_by_name(ty, "Outer"), None);
+    });
+    assert_eq!(type_info(ty).unwrap().name(), "App.OuterType");
+    assert_eq!(property_info(prop).unwrap().id(), prop);
+    assert!(is_assignable_from(TypeIndex(TYPE_CONTROL), ty));
 }

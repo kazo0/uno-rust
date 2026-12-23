@@ -275,6 +275,8 @@ fn apply_theme_to_node(
         return None;
     }
     object.theme.borrow_mut().theme = theme;
+    // A default value may come from the theme without a property change.
+    crate::visual_sync::mark_self(object);
     // Property expressions (ThemeResource references) re-resolve on the new theme first
     // (`UpdateAllThemeReferences` before property/event notification, Theming.cpp:310); the
     // helper snapshots the map first so no borrow is held while they run.

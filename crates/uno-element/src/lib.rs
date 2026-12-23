@@ -128,6 +128,8 @@ pub mod simple_transitions;
 pub mod span;
 pub mod stack_panel;
 pub mod style_selector;
+#[cfg(debug_assertions)]
+mod sync_check;
 pub mod state_trigger;
 pub mod state_trigger_base;
 pub mod tabs;

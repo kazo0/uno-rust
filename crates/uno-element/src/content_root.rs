@@ -21,6 +21,7 @@ use uno_composition::ContainerVisual;
 use uno_props::DependencyObject;
 use uno_types::SizeF;
 
+use crate::composition_target::VisualSyncCounts;
 use crate::event_manager::{has_dispatcher, request_raise_loaded_on_next_tick};
 use crate::live_tree::{self, LiveTreeError};
 use crate::ui_element::{UIElement, is_ui_element};
@@ -43,6 +44,8 @@ pub(crate) struct ContentRootState {
     recorded_element_count: Cell<u64>,
     /// Visuals the compositor recorded by the last `composition_target::frame` pass.
     recorded_visual_count: Cell<u64>,
+    /// What the sync and record walks of the last frame visited.
+    visual_sync_counts: Cell<VisualSyncCounts>,
     /// The host window token this content root belongs to (the value the core passes back in
     /// `HostServices` calls, ABI-05).
     host_window: Cell<u64>,
@@ -183,6 +186,7 @@ impl ContentRoot {
                 composition_root: RefCell::new(None),
                 recorded_element_count: Cell::new(0),
                 recorded_visual_count: Cell::new(0),
+                visual_sync_counts: Cell::new(VisualSyncCounts::default()),
                 host_window: Cell::new(0),
                 input_state: RefCell::new(crate::input_manager::RootInputState::default()),
                 focus: RefCell::new(crate::focus_manager::FocusRootState::default()),
@@ -266,6 +270,15 @@ impl ContentRoot {
             return;
         }
         self.state.rasterization_scale.set(scale);
+        // Layout clips and rounded border widths depend on the scale without a layout change.
+        for root in self
+            .root_visual()
+            .into_iter()
+            .chain(self.state.popup_root())
+            .chain(crate::popup_root::open_popup_children(self))
+        {
+            uno_props::visual_sync::mark_force(&root);
+        }
         if let Some(root) = self.root_visual() {
             UIElement::invalidate_measure(&root);
         }
@@ -340,6 +353,17 @@ impl ContentRoot {
     /// Records the number of visuals the compositor recorded.
     pub(crate) fn set_recorded_visual_count(&self, count: u64) {
         self.state.recorded_visual_count.set(count);
+    }
+
+    /// How many elements the sync and record walks of the last frame visited (diagnostics: an
+    /// unchanged frame visits none).
+    #[doc(hidden)]
+    pub fn visual_sync_counts(&self) -> VisualSyncCounts {
+        self.state.visual_sync_counts.get()
+    }
+
+    pub(crate) fn set_visual_sync_counts(&self, counts: VisualSyncCounts) {
+        self.state.visual_sync_counts.set(counts);
     }
 
     /// The window size the last `update_layout` pass ran with, or `None` before the first pass.
