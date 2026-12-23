@@ -168,7 +168,9 @@ The webgl-vs-Windows bounded failures (class b) are expected to stay red until 1
 - FOUND: all 9 task commits on HEAD; `origin/gc/phase10-ci` = 17bf006e
 - Task 1 `<verify>`: `CATALOG_OK assertions=7`, `CATALOG_OK assertions=24`, the policy/golden diff exits 0, 2 REFERENCES_REPRODUCE lines
 
-## Self-Check (final, 2026-12-22): PASSED
+## Self-Check: PASSED
+
+Final check of the whole plan, 2026-12-22.
 
 - Task 1 `<verify>` at 1f3a8e20 exits 0: `CATALOG_OK assertions=7`, `CATALOG_OK assertions=24`, no policy or golden change since f35fe550, 2 REFERENCES_REPRODUCE lines
 - All 10 earlier fix commits plus 8efb1f57, a23cb2c0 and 1f3a8e20 are ancestors of HEAD; no `ff-probe` file is tracked
