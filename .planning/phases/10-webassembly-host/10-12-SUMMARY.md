@@ -1,7 +1,7 @@
 ---
 phase: 10-webassembly-host
 plan: 12
-status: checkpoint
+status: complete
 subsystem: wasm-ci
 tags: [wasm, ci, github-actions, gap-closure, browser-references, goldens]
 requires:
@@ -10,7 +10,7 @@ requires:
 provides:
   - "browser-refs.mjs platform map: win32 uses tests/golden-browser, linux uses tests/golden-browser-linux, anything else is refused"
   - "ci.yml dispatch input browser_references=regenerate, which measures the Linux set against the run's own Windows references and uploads it"
-  - "tests/golden-browser-linux: 65 raster and 65 WebGL references, committed locally, not pushed, waiting for the owner's review"
+  - "tests/golden-browser-linux: 65 raster and 65 WebGL references, approved by the owner on 2026-12-22"
 affects: [10-13]
 tech-stack:
   added: []
@@ -53,17 +53,17 @@ coverage:
     rationale: "The review path requires the owner to look at the set before it is pushed (Task 3)"
 actuals:
   tokens: 3200   # chars/4 over the code and workflow diff; the generated reference set is excluded
-  tasks: 2
-  commits: 3
+  tasks: 3
+  commits: 5     # measured before the closing docs commit
 plan_head_before: a3e41df5d5a2ea52b458743ef4a14ceed9041f2c
-plan_head_after: e5089849c42f6cef5e1eeab2b8e8b0a31dd58d6e
+plan_head_after: 618f2ee6debfd8262080c632a768b78d4b204562
 duration: 1h 30m
 completed: 2026-12-22
 ---
 
 # Phase 10 Plan 12: Linux browser reference set Summary
 
-**Ubuntu now has its own measured browser reference set, generated on CI by explicit dispatch and committed locally. It is not pushed. The owner's review (Task 3) is pending.**
+**Ubuntu now has its own measured browser reference set, generated on CI by explicit dispatch and approved by the owner. A `pairs` run against it on a separate run is still pending.**
 
 DECISION_APPLIED per-runner-linux
 
@@ -73,7 +73,7 @@ DECISION_APPLIED per-runner-linux
 |---|---|---|---|
 | `ebf7c6c3` | 1 RED | test(10-12): add failing controls for the platform-keyed browser references | yes, `gc/phase10-ci` |
 | `a21a6649` | 1 GREEN | feat(10-12): key browser references by runner platform and generate the Linux set on dispatch | yes, `gc/phase10-ci` |
-| `e5089849` | 2 | test(10-12): add the measured Linux browser reference set (run 51197808988) | **no** |
+| `e5089849` | 2 | test(10-12): add the measured Linux browser reference set (run 51197808988) | held for the review; goes out with the PR branch |
 
 The only push was a fast-forward of `gc/phase10-ci` from 1f3a8e20 to a21a6649.
 
@@ -175,9 +175,13 @@ In the textinput scenes the caret is 16 px tall at text scale 100 and at 150. In
 
 ## Owner review
 
-**Pending.** Nobody has approved this set. GSD auto mode was not applied to it.
+**Approved** by the owner on 2026-12-22, relayed by the coordinator. GSD auto mode was not applied.
 
-On approval, 10-13 Task 1 runs `pairs` against it on a separate run (review path step 3, pending). On rejection, revert `e5089849` and replan.
+- **Owner's words:** "images approved, open a pr".
+- **Shown before the verdict:** three side-by-side pairs (buttons light 100, textinput light 150, settings high contrast 100), the per-backend differences and the caret finding.
+- **TextBox caret:** the defect was disclosed before the approval. It is not part of this plan and stays in `deferred-items.md` as its own later task.
+
+**Review path step 3 is pending:** a fresh `pairs` run against this set, on a separate run. The orchestrator is opening a pull request, so the first separate run will be that PR's CI run. 10-13 records the result.
 
 The reference commit is `e5089849`, not HEAD, because this summary was committed after it. Use the hash wherever the plan's Task 3 says HEAD. `reference-update.json` has no before-and-after counts, because no Linux set existed before. The comparison above stands in for it.
 
@@ -203,6 +207,10 @@ None.
 
 ## Self-Check: PASSED
 
-- FOUND: ebf7c6c3, a21a6649 and e5089849 are ancestors of HEAD; `origin/gc/phase10-ci` is a21a6649.
-- FOUND: tests/golden-browser-linux/manifest.json, and 260 LFS files under tests/golden-browser-linux.
-- `e5089849` touches only tests/golden-browser-linux. STATE.md and ROADMAP.md are unchanged.
+Run again on 2026-12-22 after the approval, at 618f2ee6:
+
+- Task 1 `<verify>` exits 0: `CATALOG_OK assertions=30`, then 2 and 3 from the two greps. `catalog --case reports` prints `CATALOG_OK assertions=7`.
+- Task 2 `<verify>` exits 0: `65,65,true`. `git lfs ls-files` lists 260 files under tests/golden-browser-linux.
+- The three policy files, tests/golden and tests/golden-browser are unchanged since f35fe550.
+- ebf7c6c3, a21a6649 and e5089849 are ancestors of HEAD. `e5089849` touches only tests/golden-browser-linux, and the set has not changed since.
+- STATE.md and ROADMAP.md are unchanged by this plan.
