@@ -1,0 +1,191 @@
+# TEMPORARY (10-13): exercises only the upstream publish on Linux. Removed before the full run.
+name: upstream-probe
+on:
+  push:
+    branches: [gc/phase10-ci]
+    paths: ['.github/workflows/upstream-probe.yml', 'tools/wasm/**']
+permissions:
+  contents: read
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        lfs: true
+        persist-credentials: false
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      with:
+        global-json-file: global.json
+    - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
+      run: |
+        dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
+        dotnet --version
+        dotnet workload --version
+        dotnet workload list
+    - name: Toolchain facts
+      run: |
+        nproc; df -h / "$RUNNER_TEMP"; ls -d "$RUNNER_TEMP"/dotnet/packs/Microsoft.NET.Runtime.WebAssembly.Sdk*/* "$RUNNER_TEMP"/dotnet/packs/Microsoft.NET.Runtime.Emscripten*Sdk*/* "$RUNNER_TEMP"/dotnet/packs/Microsoft.NETCore.App.Runtime.AOT*/*; google-chrome --version
+    - name: Publisher controls
+      run: |
+        node tools/wasm/test.mjs measure --case provenance --timeout-ms 90000
+    - name: Publish and measure both pinned upstream apps
+      run: node tools/wasm/test.mjs measure --case upstream --timeout-ms 3600000
+    - name: Publish facts
+      if: always()
+      run: |
+        df -h /; cat target/wasm/evidence/measure/upstream/publish.log || true; for f in chefs gallery; do jq "{app,status,wall_s,sdk,workload_set,wasm_workload,failure,total_bytes}" target/wasm/upstream/records/$f.json || true; done
+    - name: Catalog series from run 51216739001 (loop only)
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh run download 51216739001 -R "$GITHUB_REPOSITORY" -n wasm-measure-catalog-51216739001-1 -D "$RUNNER_TEMP/old"
+        mkdir -p target/wasm/evidence/measure
+        cp -r "$RUNNER_TEMP/old/catalog.json" "$RUNNER_TEMP/old/raw" target/wasm/evidence/measure/
+    - name: Baseline report beside the Phase 1 evidence
+      run: node tools/wasm/test.mjs measure --case report --timeout-ms 60000
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: wasm-upstream-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          target/wasm/upstream/logs/
+          target/wasm/upstream/records/
+          target/wasm/upstream/ilstrip-probe/logs/
+          target/wasm/upstream/ilstrip-probe/records/
+          target/wasm/evidence/measure/
+        if-no-files-found: warn
+        retention-days: 7
+  ilstrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        lfs: true
+        persist-credentials: false
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      with:
+        global-json-file: global.json
+    - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
+      run: |
+        dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
+        dotnet --version
+        dotnet workload --version
+        dotnet workload list
+    - name: Linux IL-strip probe (Chefs, no override)
+      continue-on-error: true
+      shell: pwsh
+      run: |
+        $out = 'target/wasm/upstream/ilstrip-probe'
+        $code = 1
+        try {
+          ./tools/wasm/publish-baseline.ps1 -Apps chefs -MeasurementOverrides @() -OutRoot (Join-Path $PWD $out)
+          $code = $LASTEXITCODE ?? 0
+        } catch { Write-Host "probe: $_" }
+        $status = try { (Get-Content "$out/records/chefs.json" -Raw | ConvertFrom-Json).status } catch { 'missing' }
+        $signature = Select-String -Path "$out/logs/*.log" -SimpleMatch '_dll_compiled_methods.txt' -List -ErrorAction Ignore
+        $result = if ($status -eq 'ok') { 'not-reproduced' } elseif ($signature) { 'reproduced' } else { "other-failure exit=$code" }
+        Write-Host "ILSTRIP_LINUX $result"
+        exit 0
+    - name: Probe facts
+      if: always()
+      run: |
+        df -h /; jq "{app,status,wall_s,failure}" target/wasm/upstream/ilstrip-probe/records/chefs.json
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: ilstrip-probe-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          target/wasm/upstream/logs/
+          target/wasm/upstream/records/
+          target/wasm/upstream/ilstrip-probe/logs/
+          target/wasm/upstream/ilstrip-probe/records/
+          target/wasm/evidence/measure/
+        if-no-files-found: warn
+        retention-days: 7
+  roundtrip-upload:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 10
+    steps:
+    - name: Dummy evidence
+      run: |
+        mkdir -p target/wasm/evidence/measure/raw; cd target/wasm/evidence/measure; echo {} > catalog.json; echo {} > raw/catalog-raster-cold-1.json; echo {} > raw/catalog-webgl-warm-1.json; echo {} > report.json; echo x > catalog-raster-cold-1.png
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          target/wasm/evidence/measure/catalog.json
+          target/wasm/evidence/measure/raw/
+        if-no-files-found: error
+        retention-days: 7
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: wasm-measure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+        path: target/wasm/evidence/measure/
+        if-no-files-found: warn
+        retention-days: 7
+  roundtrip-fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 10
+    needs: roundtrip-upload
+    steps:
+    - name: Fetch the catalog measurement (same run)
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EXPECTED_NAME: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${EXPECTED_NAME}")
+        echo "$list" | jq -e '.total_count == 1 and .artifacts[0].expired == false' > /dev/null
+        id=$(echo "$list" | jq -r '.artifacts[0].id')
+        digest=$(echo "$list" | jq -r '.artifacts[0].digest // empty')
+        test -n "$digest"
+        zip="$RUNNER_TEMP/measure-catalog.zip"
+        gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$zip"
+        test "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" = "$digest"
+        unzip -Z1 "$zip" | while IFS= read -r entry; do
+          [[ "$entry" =~ ^(raw/[A-Za-z0-9._-]+\.json|catalog\.json)$ ]] || { echo "unsafe entry: $entry"; exit 1; }
+        done
+        mkdir -p target/wasm/evidence/measure
+        unzip -q -o "$zip" -d target/wasm/evidence/measure
+    - name: Extracted entries
+      run: |
+        cd target/wasm/evidence/measure; test "$(find . -type f | sort | xargs)" = "./catalog.json ./raw/catalog-raster-cold-1.json ./raw/catalog-webgl-warm-1.json"; find . -type f
