@@ -34,3 +34,39 @@ record whose override list is missing or different.
 Effect on the measurement. The managed assemblies keep their IL bodies after AOT, so the
 upstream transfer sizes are upper bounds compared with an IL-stripped publish of the same
 apps. The upstream rows are labelled with the override in the 10-06 report.
+
+## Linux (CI run 51347495688, linux-x64)
+
+Observed 2026-12-23 in the wasm-upstream job on `main` at 22b24bdb, by the informational step
+that publishes Chefs without the override after the measurement:
+
+    ILSTRIP_LINUX not-reproduced
+
+The publish log of that step (build 1cab3abf) has these lines, in this order, and
+`_dll_compiled_methods.txt` appears nowhere in it:
+
+    AOT'ing 151 assemblies
+    IL stripping assemblies
+    PUBLISH_RECORD app=chefs status=ok
+
+So the strip ran and the publish succeeded. The toolchain is the one described above: SDK
+11.0.101, workload set 11.0.100, `Microsoft.NET.Runtime.WebAssembly.Sdk` 10.0.15. The record has
+an empty `measurement_overrides`. The output is consistent with a strip that took effect: 110 of
+the 151 assemblies have a different hash than in the override publish of the same job (58 differ
+between two override publishes, runs 51233433667 and 51237279143), and the whole publish is
+337,968,488 bytes against 338,759,391.
+
+Two earlier runs gave the same line: 51233433667 and 51240943727.
+
+What it means for the override. The failure was seen on Windows and has not been seen on
+linux-x64, where Chefs at the pinned SHA publishes without the override. Gallery was not tried
+without it, so nothing is known about Gallery on Linux. Why the platforms differ was not
+investigated. The cause given above does not explain the difference, because the Sdk version is
+the same on both.
+
+The override stays on every platform. Publish records are validated against
+`MEASUREMENT_OVERRIDES`, and one setting keeps the Windows and Linux measurements alike.
+
+"Upper bound" above is not confirmed for Chefs on Linux. The whole publish is larger with the
+override, but its raw `.wasm` files are 8,207 bytes smaller (78,944,053 against 78,952,260).
+The transfer size without the override was not measured.
