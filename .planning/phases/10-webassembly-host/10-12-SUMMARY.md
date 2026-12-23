@@ -171,7 +171,7 @@ What I saw in the images:
 
 ## Finding outside this plan: the TextBox caret is too short
 
-In the textinput scenes the caret is 16 px tall at text scale 100 and at 150. In the Uno goldens it is 19 px and 26 px. The Desktop port's own captures also show 16 px, and so do both browser sets, so this is a defect in the port and not in the Linux set. Desktop `image-diff` does not catch it because the few missing pixels stay under the 0.01 % limit. Both browser reference sets record the short caret, so fixing it will need a reviewed regeneration of both. Not fixed here.
+In the textinput scenes the caret is 16 px tall at text scale 100 and at 150. In the Uno goldens it is 19 px and 26 px. The Desktop port's own captures also show 16 px, and so do both browser sets, so this is a defect in the port and not in the Linux set. Desktop `image-diff` does not catch it: the short caret is the only difference from the Uno golden in those two scenes, 4 px and 11 px, and the limit is 73 px (0.01 %). Both browser reference sets record the short caret, so fixing it will need a reviewed regeneration of both. Not fixed here; logged in `deferred-items.md`.
 
 ## Owner review
 
@@ -179,15 +179,23 @@ In the textinput scenes the caret is 16 px tall at text scale 100 and at 150. In
 
 On approval, 10-13 Task 1 runs `pairs` against it on a separate run (review path step 3, pending). On rejection, revert `e5089849` and replan.
 
+The reference commit is `e5089849`, not HEAD, because this summary was committed after it. Use the hash wherever the plan's Task 3 says HEAD. `reference-update.json` has no before-and-after counts, because no Linux set existed before. The comparison above stands in for it.
+
 ## Deviations from Plan
 
 None. The plan's `ci.yml` line numbers were out of date, so the steps were located by name.
 
+The tracer gate for Task 1 was its `<verify>`, run again after the GREEN commit and before the push. It passed.
+
+The push also carried the commits already in this worktree's base (1f3a8e20 to a3e41df5), which change only `.planning`.
+
 ## Not proven
 
+- **A full `pairs` run on either platform since the change.** The Browser matrix was skipped in the only run. That Windows still uses `tests/golden-browser` rests on the offline control and on reading every use of the resolved directory in `catalog.mjs`.
+
 - **A passing `pairs` run against this set.** That is 10-13, on a separate run.
-- **Push and pull-request behaviour after this change.** Neither event has run with it. The input is empty there, so by the expressions the Browser matrix runs and regeneration cannot. 10-13 should confirm it.
-- **`BROWSER_REFS_MISSING` in a real Ubuntu `pairs` run.** The offline control covers the function that `pairs` calls. Until the set is pushed, a normal run of `gc/phase10-ci` is expected to fail with this reason.
+- **Push and pull-request behaviour after this change.** Neither event has run with it. The input is empty there, so by the expressions the Browser matrix runs and regeneration cannot. I checked that by reading them. 10-13 should confirm it.
+- **`BROWSER_REFS_MISSING` in a real Ubuntu `pairs` run.** The offline control covers the function that `pairs` calls. Until the set is pushed, any normal Ubuntu run of this code, on push, pull request or dispatch, is expected to fail with this reason.
 
 ## Known Stubs
 
