@@ -117,6 +117,8 @@ pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyOb
 /// Enters `root` and its subtree into the live tree: `IN_LIVE_TREE` in pre-order, then each
 /// element's handlers are handed to the event manager after its children (post-order).
 pub(crate) fn enter(root: &Strong<DependencyObject>) {
+    // The subtree may have been out of the tree while an ancestor or the scale changed.
+    uno_props::visual_sync::mark_force(root);
     // (element, children done)
     let mut stack: Vec<(Strong<DependencyObject>, bool)> = vec![(root.clone(), false)];
     while let Some((element, children_done)) = stack.pop() {

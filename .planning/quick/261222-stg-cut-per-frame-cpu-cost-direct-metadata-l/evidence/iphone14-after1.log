@@ -1,0 +1,33 @@
+SPIKE    0.007 launch os=26.6.1 args=-bench 1 -land 1
+SPIKE    0.036 foreground page=none mem=6MB
+SPIKE    0.357 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=319ms pages=11 mem=125MB
+SPIKE    0.358 active page=Buttons
+SPIKE    0.399 first frame drawn, page=Buttons mem=148MB
+SPIKE    0.399 asking for orientation 8
+SPIKE    0.469 resize 390x763 -> 750x370 result=0 page=Buttons
+SPIKE    3.752 bench drag page=Buttons scrolled=0..0 cpu_ms[n=121 mean=2.36 p50=2.52 p95=2.76 max=3.43] onscreen_ms[n=120 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=172MB
+SPIKE    4.027 bench uncapped page=Buttons cpu_plus_gpu_ms[n=60 mean=4.57 p50=4.52 p95=4.80 max=9.15] split layout+snapshot=0.47 replay=1.20 flush+gpu=2.90
+SPIKE    7.504 bench drag page=Toggles scrolled=0..82 cpu_ms[n=139 mean=2.94 p50=3.00 p95=4.67 max=10.29] onscreen_ms[n=138 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=173MB
+SPIKE    7.789 bench uncapped page=Toggles cpu_plus_gpu_ms[n=60 mean=4.74 p50=4.86 p95=5.47 max=7.36] split layout+snapshot=0.50 replay=1.21 flush+gpu=3.01
+SPIKE   11.272 bench drag page=RangeProgress scrolled=0..126 cpu_ms[n=155 mean=2.26 p50=1.66 p95=4.31 max=10.65] onscreen_ms[n=154 mean=16.89 p50=16.67 p95=16.69 max=50.01] fps=59.2 over25ms=1 mem=179MB
+SPIKE   11.535 bench uncapped page=RangeProgress cpu_plus_gpu_ms[n=60 mean=4.37 p50=4.43 p95=4.63 max=4.65] split layout+snapshot=0.63 replay=0.91 flush+gpu=2.81
+SPIKE   15.107 bench drag page=TextInput scrolled=0..286 cpu_ms[n=155 mean=3.48 p50=3.71 p95=5.54 max=13.34] onscreen_ms[n=154 mean=16.89 p50=16.68 p95=16.69 max=50.03] fps=59.2 over25ms=1 mem=241MB
+SPIKE   15.387 bench uncapped page=TextInput cpu_plus_gpu_ms[n=60 mean=4.65 p50=4.73 p95=4.91 max=5.07] split layout+snapshot=0.67 replay=1.04 flush+gpu=2.92
+SPIKE   18.930 bench drag page=Lists scrolled=0..157 cpu_ms[n=155 mean=4.68 p50=5.25 p95=6.42 max=17.50] onscreen_ms[n=154 mean=16.90 p50=16.68 p95=16.69 max=33.36] fps=59.2 over25ms=2 mem=246MB
+SPIKE   19.180 bench uncapped page=Lists cpu_plus_gpu_ms[n=60 mean=4.15 p50=4.29 p95=4.48 max=6.62] split layout+snapshot=0.54 replay=0.88 flush+gpu=2.72
+SPIKE   22.678 bench drag page=Dropdowns scrolled=0..70 cpu_ms[n=155 mean=1.27 p50=1.05 p95=1.82 max=2.02] onscreen_ms[n=154 mean=16.67 p50=16.67 p95=16.69 max=16.70] fps=60.0 over25ms=0 mem=247MB
+SPIKE   22.931 bench uncapped page=Dropdowns cpu_plus_gpu_ms[n=60 mean=4.20 p50=4.28 p95=4.56 max=4.67] split layout+snapshot=0.50 replay=0.89 flush+gpu=2.80
+SPIKE   26.382 bench drag page=FlyoutsDialogs scrolled=0..0 cpu_ms[n=155 mean=0.99 p50=0.98 p95=1.07 max=1.14] onscreen_ms[n=154 mean=16.67 p50=16.67 p95=16.69 max=16.69] fps=60.0 over25ms=0 mem=249MB
+SPIKE   26.618 bench uncapped page=FlyoutsDialogs cpu_plus_gpu_ms[n=60 mean=3.93 p50=4.04 p95=4.25 max=5.18] split layout+snapshot=0.43 replay=0.77 flush+gpu=2.71
+SPIKE   30.247 bench drag page=CommandsLayout scrolled=0..286 cpu_ms[n=155 mean=3.33 p50=3.58 p95=6.66 max=8.63] onscreen_ms[n=154 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=260MB
+SPIKE   30.527 bench uncapped page=CommandsLayout cpu_plus_gpu_ms[n=60 mean=4.66 p50=4.66 p95=4.88 max=6.85] split layout+snapshot=0.67 replay=1.04 flush+gpu=2.93
+SPIKE   34.301 bench drag page=NavigationView scrolled=0..196 cpu_ms[n=155 mean=3.15 p50=2.38 p95=4.56 max=100.18] onscreen_ms[n=153 mean=17.33 p50=16.67 p95=16.68 max=116.62] fps=57.7 over25ms=1 mem=270MB
+SPIKE   34.578 bench uncapped page=NavigationView cpu_plus_gpu_ms[n=60 mean=4.61 p50=4.66 p95=4.98 max=5.45] split layout+snapshot=0.73 replay=0.83 flush+gpu=3.03
+SPIKE   38.169 bench drag page=TabView scrolled=0..0 cpu_ms[n=155 mean=1.45 p50=1.07 p95=2.43 max=2.51] onscreen_ms[n=153 mean=16.78 p50=16.67 p95=16.68 max=33.34] fps=59.6 over25ms=1 mem=288MB
+SPIKE   38.477 bench uncapped page=TabView cpu_plus_gpu_ms[n=60 mean=5.12 p50=5.14 p95=5.33 max=5.42] split layout+snapshot=0.52 replay=0.83 flush+gpu=3.75
+SPIKE   42.134 bench drag page=Settings scrolled=0..44 cpu_ms[n=155 mean=1.18 p50=0.99 p95=1.79 max=2.10] onscreen_ms[n=154 mean=16.67 p50=16.67 p95=16.68 max=16.68] fps=60.0 over25ms=0 mem=291MB
+SPIKE   42.373 bench uncapped page=Settings cpu_plus_gpu_ms[n=60 mean=3.98 p50=4.15 p95=4.39 max=4.46] split layout+snapshot=0.45 replay=0.77 flush+gpu=2.75
+SPIKE   42.383 bench done
+SPIKE   42.384 why signal=1520 dispatcher=0 layout=592 animation=1833 brush=30 anytimeline=1831
+SPIKE   47.386 last5s frames=300 page=Settings offset=44 cpu_ms[n=300 mean=1.31 p50=1.10 p95=2.47 max=2.62] onscreen_ms[n=298 mean=16.68 p50=16.67 p95=16.69 max=16.70] fps=60.0 over25ms=0 mem=291MB
+SPIKE   47.386 why signal=0 dispatcher=0 layout=0 animation=300 brush=0 anytimeline=300

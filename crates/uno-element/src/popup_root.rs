@@ -34,7 +34,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_POPUP_HORIZONTALOFFSET, PROP_POPUP_VERTICALOFFSET, TYPE_UIELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{ClassVTable, DependencyObject, Value, visual_sync};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::{ContentRoot, ContentRootState};
@@ -161,7 +161,10 @@ pub(crate) fn add_popup(state: &ContentRootState, popup: &Strong<DependencyObjec
         s.open_popups.retain(|open| !open.ptr_eq(popup));
         s.open_popups.push(popup.clone());
     });
+    visual_sync::mark_self(&root);
     if let Some(child) = popup::popup_child(popup) {
+        // It may already be live, and take its scale from another content root.
+        visual_sync::mark_force(&child);
         if !live_tree::is_live(&child) {
             live_tree::enter(&child);
             let _ = crate::event_manager::request_raise_loaded_on_next_tick();
@@ -178,6 +181,7 @@ pub(crate) fn remove_popup(state: &ContentRootState, popup: &Strong<DependencyOb
     root.class_data_mut::<PopupRootState, _>(|s| {
         s.open_popups.retain(|open| !open.ptr_eq(popup));
     });
+    visual_sync::mark_self(&root);
 }
 
 /// The most recently opened popup that is light-dismiss enabled (`CPopupRoot::GetTopmostPopup`
@@ -263,6 +267,7 @@ pub(crate) fn close_all_silently(root: &Strong<DependencyObject>) {
         popup::force_close_silent(popup);
     }
     root.class_data_mut::<PopupRootState, _>(|s| s.open_popups.clear());
+    visual_sync::mark_self(root);
 }
 
 /// Whether any open popup's child still needs layout.

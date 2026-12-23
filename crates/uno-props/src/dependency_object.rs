@@ -102,6 +102,9 @@ pub struct DependencyObject {
     /// One parent pointer per object (ARCHITECTURE §2): weak so a parent owns its children
     /// without a cycle. Framework-internal, not part of the projected API.
     parent: RefCell<Option<Weak<DependencyObject>>>,
+    /// What the visual sync and the record walk still have to look at; see
+    /// [`crate::visual_sync`].
+    pub(crate) visual_dirty: Cell<u8>,
 }
 
 impl DependencyObject {
@@ -121,6 +124,7 @@ impl DependencyObject {
             expressions: RefCell::new(BTreeMap::new()),
             theme: RefCell::new(crate::theming::ThemeState::default()),
             parent: RefCell::new(None),
+            visual_dirty: Cell::new(crate::visual_sync::ALL),
         });
         // Per-object construction hook (e.g. FrameworkElement registering its theme listener).
         if let Some(on_created) = class.find_on_created() {
@@ -168,6 +172,7 @@ impl DependencyObject {
             crate::inherited_properties::snapshot_parent_change(self, &candidates)
         });
         *self.parent.borrow_mut() = parent.map(Strong::downgrade);
+        crate::visual_sync::on_parent_changed(self, old_parent.as_ref(), parent);
         if let Some(snapshot) = snapshot {
             crate::inherited_properties::apply_parent_change(self, snapshot);
         }

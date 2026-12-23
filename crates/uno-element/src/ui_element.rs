@@ -46,9 +46,12 @@ use uno_meta::tables::{
     PROP_VARIABLESIZEDWRAPGRID_ROWSPAN, TYPE_FRAMEWORKELEMENT, TYPE_TEXTBLOCK,
     TYPE_UIELEMENT,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
+use uno_props::{
+    ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value, visual_sync,
+};
 use uno_types::{Matrix, PointF, RectF, SizeF};
 
+use crate::border::CornerClipSpec;
 use crate::content_root::rasterization_scale_for;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::event_manager::{add_handler_record, remove_handler_record};
@@ -196,7 +199,8 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)
         && let Some(visual) = UIElement::existing_visual(object)
     {
-        apply_element_clip(object, &visual);
+        let key = element_clip(object).map(|geometry| clip_key(&geometry));
+        apply_element_clip(object, &visual, key);
     }
     if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
         || change.property == PropertyIndex(PROP_CANVAS_TOP))
@@ -271,7 +275,9 @@ pub(crate) struct ElementRenderState {
     /// The element's `ContainerVisual`, created lazily on first access.
     pub(crate) visual: Option<Visual>,
     /// The element's render inputs changed and its content must be re-recorded on the next frame.
-    pub(crate) render_dirty: bool,
+    render_dirty: bool,
+    /// The visual was handed to code outside the framework, which may write to it.
+    exposed: bool,
     /// `BorderVisual.BorderThickness` (Uno `BorderHelper.UpdateBorderThickness`): the layout-rounded
     /// border thickness captured when `BorderThickness`/`UseLayoutRounding` changed.
     pub(crate) rendered_border_thickness: Option<(f64, f64, f64, f64)>,
@@ -282,10 +288,10 @@ pub(crate) struct ElementRenderState {
     /// Address of the `RenderTransform` this element registered as a weak owner of, so the
     /// visual sync registers it once (`sync_render_transform_owner`).
     pub(crate) registered_transform: Option<usize>,
-    /// The cached `UIElement.Clip` composition clip and the geometry inputs it was built from.
-    pub(crate) clip_state: Option<ElementClipState>,
-    /// The cached `Border` CornerRadius children clip and its key.
-    pub(crate) children_clip_state: Option<ChildrenClipState>,
+    /// The geometry inputs the visual's `UIElement.Clip` composition clip was built from.
+    clip_state: Option<ClipKey>,
+    /// The rounded rect the visual's CornerRadius children clip was built from.
+    children_clip_state: Option<CornerClipSpec>,
     /// `(brush property, brush address)` pairs the visual sync registered this element as an
     /// owner of (`brush_paint::sync_brush_owners`).
     pub(crate) registered_brushes: Vec<(u32, usize)>,
@@ -293,34 +299,13 @@ pub(crate) struct ElementRenderState {
 
 /// The geometry inputs a `UIElement.Clip` composition clip was built from, so the sync rebuilds
 /// the path only when the geometry, its rectangle/radii or its transform changed.
-#[derive(Clone, Copy, PartialEq)]
-struct ClipKey {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ClipKey {
     geometry: usize,
     matrix: [f32; 6],
     rect: [f32; 4],
     radius_x: f32,
     radius_y: f32,
-}
-
-pub(crate) struct ElementClipState {
-    key: ClipKey,
-}
-
-/// The cached children-only clip key of a rounded `Border` (the visual owns the clip object).
-pub(crate) struct ChildrenClipState {
-    key: ChildrenClipKey,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct ChildrenClipKey {
-    left: f32,
-    top: f32,
-    right: f32,
-    bottom: f32,
-    top_left: [f32; 2],
-    top_right: [f32; 2],
-    bottom_right: [f32; 2],
-    bottom_left: [f32; 2],
 }
 
 /// `CUIElement::IsCollapsed` (components/elements/UIElement.cpp:1662): `Visibility` is
@@ -586,6 +571,8 @@ impl UIElement {
                 if old_render_size != new_render_size {
                     crate::layout_manager::enqueue_for_size_changed(element, old_render_size);
                 }
+                // The offset, size, slot and clip the visual sync reads were just stored.
+                visual_sync::mark_self(element);
                 break;
             }
             if !dirty_path {
@@ -623,6 +610,8 @@ impl UIElement {
     /// marks the element measure-dirty and its ancestor path on the measure dirty path. A
     /// no-op when already dirty or while the element is measuring itself.
     pub fn invalidate_measure(element: &DependencyObject) {
+        // Before the early return: some child-list changes announce themselves only here.
+        visual_sync::mark_self(element);
         let (dirty, on_stack) = element.with_layout_storage::<LayoutStorage, _>(|state| {
             (state.measure_dirty, state.on_measure_stack)
         });
@@ -653,6 +642,8 @@ impl UIElement {
     /// marks the element arrange-dirty and its ancestor path on the arrange dirty path. A no-op
     /// when already dirty.
     pub fn invalidate_arrange(element: &DependencyObject) {
+        // Before the early return: some child-list changes announce themselves only here.
+        visual_sync::mark_self(element);
         let dirty =
             element.with_layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty);
         if dirty {
@@ -764,7 +755,22 @@ impl UIElement {
     /// `ElementCompositionPreview.GetElementVisual`). Created lazily as a `ContainerVisual` and
     /// owned by the element; its offset, size, opacity and visibility reflect the element's
     /// current layout state.
+    ///
+    /// The caller may write to the visual, and every frame overwrites what the sync owns, so an
+    /// element whose visual was handed out here is synchronised on every frame. Framework code
+    /// uses `element_visual`.
     pub fn visual(element: &DependencyObject) -> Visual {
+        let visual = visual_for(element);
+        let first = element
+            .with_render_state::<ElementRenderState, _>(|state| !std::mem::replace(&mut state.exposed, true));
+        if first {
+            visual_sync::mark_self(element);
+        }
+        visual
+    }
+
+    /// [`Self::visual`] for framework code, which writes nothing the visual sync owns.
+    pub(crate) fn element_visual(element: &DependencyObject) -> Visual {
         visual_for(element)
     }
 
@@ -774,6 +780,7 @@ impl UIElement {
         element.with_render_state::<ElementRenderState, _>(|state| {
             state.layout_transform = transform;
         });
+        visual_sync::mark_self(element);
     }
 
     /// The layout transform the layout pass stored on `element`, if any.
@@ -832,7 +839,8 @@ impl UIElement {
     /// Marks `element` render-dirty so the next frame re-records its content (Uno's
     /// `Compositor.InvalidateRender` path from an element's property-changed hooks).
     pub fn invalidate_render(element: &DependencyObject) {
-        element.render_state_mut::<ElementRenderState, _>(|state| state.render_dirty = true);
+        set_render_dirty(element);
+        visual_sync::mark_self(element);
     }
 
     /// Recomputes `element`'s visual transform matrix in place after its `RenderTransform`, its
@@ -840,29 +848,73 @@ impl UIElement {
     /// -> `UIElement::NWSetTransformDirty`). Touches only the visual transform: no layout pass and
     /// no content re-record.
     pub(crate) fn on_render_transform_changed(element: &DependencyObject) {
-        if let Some(visual) = Self::existing_visual(element) {
-            let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
-            visual.set_transform_matrix(&matrix);
+        let linear_changed = Self::existing_visual(element)
+            .is_some_and(|visual| set_element_matrix(&visual, &element_transform_matrix(element)));
+        if linear_changed {
+            visual_sync::mark_force(element);
+        } else {
+            visual_sync::mark_self(element);
         }
     }
 
     /// Synchronises `element`'s visual with its current layout state, marking it render-dirty
     /// when its render size changed (record bounds follow the size). Also registers the element
     /// as a weak owner of its `RenderTransform` so transform property changes update the visual
-    /// transform in place.
-    pub(crate) fn sync_visual(element: &Strong<DependencyObject>) {
+    /// transform in place. Returns whether the subtree must be synchronised too: a descendant
+    /// TextBlock's matrix depends on the linear part of this one.
+    pub(crate) fn sync_visual(element: &Strong<DependencyObject>) -> bool {
+        let is_new = Self::existing_visual(element).is_none();
         sync_render_transform_owner(element);
         crate::brush_paint::sync_brush_owners(element);
         let visual = visual_for(element);
-        let size_changed = apply_element_to_visual(element, &visual);
-        if size_changed {
-            element.with_render_state::<ElementRenderState, _>(|state| state.render_dirty = true);
+        let applied = apply_element_to_visual(element, &visual);
+        if applied.size_changed {
+            set_render_dirty(element);
         }
+        is_new || applied.linear_changed
+    }
+
+    /// Whether the visual sync must visit the element on every frame because something it reads
+    /// or writes changes without telling the element: a visual handed out to app code, or the
+    /// geometry a `Clip` holds.
+    pub(crate) fn is_sync_pinned(element: &DependencyObject) -> bool {
+        element
+            .render_state::<ElementRenderState, _>(|state| state.exposed)
+            .unwrap_or(false)
+            || element_clip(element).is_some()
     }
 
     /// The element's existing visual, without creating one.
     pub(crate) fn existing_visual(element: &DependencyObject) -> Option<Visual> {
         element.render_state::<ElementRenderState, _>(|state| state.visual.clone()).flatten()
+    }
+
+    /// The `RenderTransform` the element should be registered as an owner of and the one it is
+    /// registered with, by address, when they differ (`sync_render_transform_owner`).
+    #[cfg(debug_assertions)]
+    pub(crate) fn stale_transform_owner(
+        element: &DependencyObject,
+    ) -> Option<(usize, Option<usize>)> {
+        let Value::Object(transform) =
+            element.get_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM))
+        else {
+            return None;
+        };
+        if !Transform::is_transform(&transform) {
+            return None;
+        }
+        let registered = element
+            .render_state::<ElementRenderState, _>(|state| state.registered_transform)
+            .flatten();
+        (registered != Some(address(&transform))).then(|| (address(&transform), registered))
+    }
+
+    /// The element's render-dirty flag, unchanged.
+    #[cfg(debug_assertions)]
+    pub(crate) fn is_render_dirty(element: &DependencyObject) -> bool {
+        element
+            .render_state::<ElementRenderState, _>(|state| state.render_dirty)
+            .unwrap_or(false)
     }
 
     /// Clears and returns the element's render-dirty flag.
@@ -1195,81 +1247,131 @@ fn visual_for(element: &DependencyObject) -> Visual {
     }
     let visual = shared_compositor().create_container_visual().as_visual().clone();
     apply_element_to_visual(element, &visual);
-    element.with_render_state::<ElementRenderState, _>(|state| {
-        if let Some(existing) = &state.visual {
-            return existing.clone();
-        }
-        state.visual = Some(visual.clone());
-        // A fresh visual has never recorded its content.
-        state.render_dirty = true;
-        visual
-    })
+    element.with_render_state::<ElementRenderState, _>(|state| state.visual = Some(visual.clone()));
+    // A fresh visual has never recorded its content.
+    set_render_dirty(element);
+    visual
 }
 
-/// Uno `OnArrangeVisual`: the visual's arrange offset is the element's layout offset and its
-/// size is the render size; visibility and opacity follow `Visibility`/`Opacity`. Returns true
-/// when the size changed.
-fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> bool {
-    let offset = UIElement::layout_offset(element);
-    let size = UIElement::render_size(element);
-    let visible = !is_collapsed(element);
-    let opacity = element_opacity(element);
-    let size_changed = visual.size() != [size.width, size.height];
-    visual.set_arrange_offset(offset.x, offset.y, 0.0);
-    visual.set_size(size.width, size.height);
-    visual.set_is_visible(visible);
-    // Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
-    visual.set_opacity(if visible { opacity } else { 0.0 });
-    // RenderTransform (about RenderTransformOrigin) followed by the FlowDirection mirror and
-    // the layout transform (Viewbox's child scale) becomes the visual's transform matrix; the
-    // visual's own local matrix appends the arrange offset after it (`Visual.LocalMatrix`).
-    let matrix = mat4x4_from_3x2(&element_transform_matrix(element));
+/// The one writer of `ElementRenderState::render_dirty`, so the record walk always finds the
+/// element. An element without render state has no visual to record into yet.
+fn set_render_dirty(element: &DependencyObject) {
+    element.render_state_mut::<ElementRenderState, _>(|state| state.render_dirty = true);
+    visual_sync::mark_render(element);
+}
+
+/// Everything the visual sync writes on an element's visual, computed from the element without
+/// changing anything (a debug build compares it with the visual after every sync).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct VisualState {
+    /// Uno `OnArrangeVisual`: the visual's arrange offset is the element's layout offset and its
+    /// size is the render size.
+    pub(crate) offset: PointF,
+    pub(crate) size: SizeF,
+    pub(crate) visible: bool,
+    /// Uno `UpdateOpacity`: `Visual.Opacity = Visibility == Visible ? Opacity : 0`.
+    pub(crate) opacity: f32,
+    /// RenderTransform (about RenderTransformOrigin) followed by the FlowDirection mirror and
+    /// the layout transform (Viewbox's child scale); the visual's own local matrix appends the
+    /// arrange offset after it (`Visual.LocalMatrix`).
+    pub(crate) matrix: [f32; 6],
+    pub(crate) clip: Option<ClipKey>,
+    /// `CFrameworkElement::UpdateLayoutClip` -> `UIElement.OnArrangeVisual`: the element's
+    /// layout clip (the slot/max box clip, mirrored under FlowDirection, in parent coordinates
+    /// for Panels), `ContainerVisual.LayoutClip`.
+    pub(crate) layout_clip: Option<uno_composition::LayoutClip>,
+    pub(crate) children_clip: Option<CornerClipSpec>,
+}
+
+impl VisualState {
+    pub(crate) fn of(element: &DependencyObject) -> VisualState {
+        let visible = !is_collapsed(element);
+        VisualState {
+            offset: UIElement::layout_offset(element),
+            size: UIElement::render_size(element),
+            visible,
+            opacity: if visible { element_opacity(element) } else { 0.0 },
+            matrix: element_transform_matrix(element),
+            clip: element_clip(element).map(|geometry| clip_key(&geometry)),
+            layout_clip: crate::framework_element::layout_clip(element).map(|clip| {
+                uno_composition::LayoutClip {
+                    rect: clip.rect,
+                    is_ancestor_clip: clip.is_ancestor_clip,
+                }
+            }),
+            children_clip: crate::border::children_corner_clip(element),
+        }
+    }
+}
+
+/// What a sync of one element changed beyond its own visual.
+#[derive(Clone, Copy)]
+struct Applied {
+    size_changed: bool,
+    /// The linear part of the transform matrix changed: descendant TextBlocks cancel the
+    /// mirrors above them (`flow_direction_transform`), so they depend on it.
+    linear_changed: bool,
+}
+
+/// Writes the element's current [`VisualState`] to `visual`.
+fn apply_element_to_visual(element: &DependencyObject, visual: &Visual) -> Applied {
+    crate::border::capture_rendered_border_thickness(element);
+    let state = VisualState::of(element);
+    let size_changed = visual.size() != [state.size.width, state.size.height];
+    visual.set_arrange_offset(state.offset.x, state.offset.y, 0.0);
+    visual.set_size(state.size.width, state.size.height);
+    visual.set_is_visible(state.visible);
+    visual.set_opacity(state.opacity);
+    let linear_changed = set_element_matrix(visual, &state.matrix);
+    apply_element_clip(element, visual, state.clip);
+    visual.set_layout_clip(state.layout_clip);
+    apply_element_children_clip(element, visual, state.children_clip);
+    Applied {
+        size_changed,
+        linear_changed,
+    }
+}
+
+/// The one writer of an element visual's transform matrix. Returns whether the linear part
+/// (everything but the translation) changed.
+fn set_element_matrix(visual: &Visual, matrix: &[f32; 6]) -> bool {
+    let matrix = mat4x4_from_3x2(matrix);
+    let linear_changed = linear_part(&visual.transform_matrix()) != linear_part(&matrix);
     visual.set_transform_matrix(&matrix);
-    apply_element_clip(element, visual);
-    apply_element_layout_clip(element, visual);
-    apply_element_children_clip(element, visual);
-    size_changed
+    linear_changed
 }
 
-/// `CFrameworkElement::UpdateLayoutClip` -> `UIElement.OnArrangeVisual`: pushes the element's
-/// layout clip (the slot/max box clip, mirrored under FlowDirection, in parent coordinates for
-/// Panels) onto its composition visual (`ContainerVisual.LayoutClip`).
-fn apply_element_layout_clip(element: &DependencyObject, visual: &Visual) {
-    let clip = crate::framework_element::layout_clip(element).map(|clip| {
-        uno_composition::LayoutClip {
-            rect: clip.rect,
-            is_ancestor_clip: clip.is_ancestor_clip,
-        }
-    });
-    visual.set_layout_clip(clip);
+pub(crate) fn linear_part(matrix: &[f32; 16]) -> [f32; 4] {
+    [matrix[0], matrix[1], matrix[4], matrix[5]]
 }
 
 fn address(object: &DependencyObject) -> usize {
     object as *const DependencyObject as usize
 }
 
+/// The element's `UIElement.Clip` geometry, if it has one.
+pub(crate) fn element_clip(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    match element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) {
+        Value::Object(geometry) if crate::geometry::Geometry::is_geometry(&geometry) => {
+            Some(geometry)
+        }
+        _ => None,
+    }
+}
+
 /// `UIElement.Clip` (a `Geometry`) as a `CompositionGeometricClip` on the element's visual,
 /// built in element-local coordinates (the geometry's own `Transform` applied to its path).
 /// Cached by geometry/rect/radii/transform key so the path is rebuilt only on change.
-fn apply_element_clip(element: &DependencyObject, visual: &Visual) {
-    let Value::Object(geometry) = element.get_value(PropertyIndex(PROP_UIELEMENT_CLIP)) else {
-        clear_element_clip(element, visual);
+fn apply_element_clip(element: &DependencyObject, visual: &Visual, key: Option<ClipKey>) {
+    let cached = applied_clip(element);
+    let (Some(key), Some(geometry)) = (key, element_clip(element)) else {
+        if cached.is_some() {
+            visual.set_clip(None);
+            element.with_render_state::<ElementRenderState, _>(|state| state.clip_state = None);
+        }
         return;
     };
-    if !crate::geometry::Geometry::is_geometry(&geometry) {
-        clear_element_clip(element, visual);
-        return;
-    }
-    let key = clip_key(&geometry);
-    let cached_matches = element
-        .render_state::<ElementRenderState, _>(|state| {
-            state
-                .clip_state
-                .as_ref()
-                .is_some_and(|cached| cached.key == key)
-        })
-        .unwrap_or(false);
-    if cached_matches {
+    if cached == Some(key) {
         return;
     }
 
@@ -1284,19 +1386,14 @@ fn apply_element_clip(element: &DependencyObject, visual: &Visual) {
     geometric_clip.set_geometry(Some(&path_geometry.as_geometry()));
     let clip = geometric_clip.as_clip();
     visual.set_clip(Some(&clip));
-    element.with_render_state::<ElementRenderState, _>(|state| {
-        state.clip_state = Some(ElementClipState { key });
-    });
+    element.with_render_state::<ElementRenderState, _>(|state| state.clip_state = Some(key));
 }
 
-fn clear_element_clip(element: &DependencyObject, visual: &Visual) {
-    let had_clip = element
-        .render_state::<ElementRenderState, _>(|state| state.clip_state.is_some())
-        .unwrap_or(false);
-    if had_clip {
-        visual.set_clip(None);
-        element.with_render_state::<ElementRenderState, _>(|state| state.clip_state = None);
-    }
+/// The key of the clip [`apply_element_clip`] last put on the visual.
+pub(crate) fn applied_clip(element: &DependencyObject) -> Option<ClipKey> {
+    element
+        .render_state::<ElementRenderState, _>(|state| state.clip_state)
+        .flatten()
 }
 
 fn clip_key(geometry: &DependencyObject) -> ClipKey {
@@ -1329,58 +1426,37 @@ fn clip_key(geometry: &DependencyObject) -> ClipKey {
 }
 
 /// `BorderVisual._childClipCausedByCornerRadius`: a rounded Border or Panel clips its children to its
-/// inner rounded rect (`apply_element_children_clip` sets the visual's children-only clip).
-fn apply_element_children_clip(element: &DependencyObject, visual: &Visual) {
-    let Some(spec) = crate::border::children_corner_clip(element) else {
-        clear_children_clip(element, visual);
-        return;
-    };
-    let key = ChildrenClipKey {
-        left: spec.left,
-        top: spec.top,
-        right: spec.right,
-        bottom: spec.bottom,
-        top_left: spec.top_left,
-        top_right: spec.top_right,
-        bottom_right: spec.bottom_right,
-        bottom_left: spec.bottom_left,
-    };
-    let cached_matches = element
-        .render_state::<ElementRenderState, _>(|state| {
-            state
-                .children_clip_state
-                .as_ref()
-                .is_some_and(|cached| cached.key == key)
-        })
-        .unwrap_or(false);
-    if cached_matches {
+/// inner rounded rect (the visual's children-only clip).
+fn apply_element_children_clip(
+    element: &DependencyObject,
+    visual: &Visual,
+    spec: Option<CornerClipSpec>,
+) {
+    let cached = applied_children_clip(element);
+    if cached == spec {
         return;
     }
-    let clip = shared_compositor().create_rectangle_clip();
-    clip.set_left(spec.left);
-    clip.set_top(spec.top);
-    clip.set_right(spec.right);
-    clip.set_bottom(spec.bottom);
-    clip.set_top_left_radius(spec.top_left[0], spec.top_left[1]);
-    clip.set_top_right_radius(spec.top_right[0], spec.top_right[1]);
-    clip.set_bottom_right_radius(spec.bottom_right[0], spec.bottom_right[1]);
-    clip.set_bottom_left_radius(spec.bottom_left[0], spec.bottom_left[1]);
-    visual.set_children_clip(Some(&clip.as_clip()));
-    element.with_render_state::<ElementRenderState, _>(|state| {
-        state.children_clip_state = Some(ChildrenClipState { key });
+    let clip = spec.map(|spec| {
+        let clip = shared_compositor().create_rectangle_clip();
+        clip.set_left(spec.left);
+        clip.set_top(spec.top);
+        clip.set_right(spec.right);
+        clip.set_bottom(spec.bottom);
+        clip.set_top_left_radius(spec.top_left[0], spec.top_left[1]);
+        clip.set_top_right_radius(spec.top_right[0], spec.top_right[1]);
+        clip.set_bottom_right_radius(spec.bottom_right[0], spec.bottom_right[1]);
+        clip.set_bottom_left_radius(spec.bottom_left[0], spec.bottom_left[1]);
+        clip.as_clip()
     });
+    visual.set_children_clip(clip.as_ref());
+    element.with_render_state::<ElementRenderState, _>(|state| state.children_clip_state = spec);
 }
 
-fn clear_children_clip(element: &DependencyObject, visual: &Visual) {
-    let had_clip = element
-        .render_state::<ElementRenderState, _>(|state| state.children_clip_state.is_some())
-        .unwrap_or(false);
-    if had_clip {
-        visual.set_children_clip(None);
-        element.with_render_state::<ElementRenderState, _>(|state| {
-            state.children_clip_state = None;
-        });
-    }
+/// The corner clip [`apply_element_children_clip`] last put on the visual.
+pub(crate) fn applied_children_clip(element: &DependencyObject) -> Option<CornerClipSpec> {
+    element
+        .render_state::<ElementRenderState, _>(|state| state.children_clip_state)
+        .flatten()
 }
 
 /// The ancestor chain from `element` to its tree root, inclusive.
@@ -1576,7 +1652,7 @@ pub(crate) fn element_transform_matrix(element: &DependencyObject) -> [f32; 6] {
 
 /// Widens a row-vector `Matrix3x2` (`[m11, m12, m21, m22, m31, m32]`) into a `Matrix4x4`
 /// (`uno-composition`'s `mat4x4_from_3x2` layout; same row-vector convention).
-fn mat4x4_from_3x2(m: &[f32; 6]) -> [f32; 16] {
+pub(crate) fn mat4x4_from_3x2(m: &[f32; 6]) -> [f32; 16] {
     [
         m[0], m[1], 0.0, 0.0, //
         m[2], m[3], 0.0, 0.0, //

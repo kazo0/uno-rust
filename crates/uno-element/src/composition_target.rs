@@ -16,17 +16,26 @@
 //! content through the class `record` slot into their visual's `content` record; the
 //! `Compositor` then records only visuals whose content or transform changed and flattens the
 //! tree into a `Send` snapshot.
+//!
+//! The visual sync and the record walk visit only the elements marked since the last frame and
+//! their ancestors (`uno_props::visual_sync` owns the marks and says who sets them), so a frame
+//! that changes nothing visits no element. What cannot be marked is pinned instead: synchronised
+//! on every frame. A debug build compares every visual with its element after each sync
+//! (`sync_check`) and panics on one that was missed.
 
 use std::cell::{Cell, RefCell};
 
 use uno_base::Strong;
-use uno_composition::{Compositor, ContainerVisual, FrameSnapshot, Visual};
+use uno_composition::{CompositionObject, Compositor, ContainerVisual, FrameSnapshot, Visual};
 use uno_gfx::{DrawingFactory, RectF};
 use uno_props::DependencyObject;
+use uno_props::visual_sync::{
+    FORCE, RECORD, RENDER_PATH, SELF, SYNC, mark_render_path, mark_self, peek, take,
+};
 
 use crate::content_root::ContentRoot;
 use crate::layout_manager::{LayoutError, update_layout};
-use crate::live_tree::children_of;
+use crate::live_tree::{children_of, is_live};
 use crate::ui_element::{UIElement, container_children};
 
 /// A `CompositionTarget.Rendering` handler (event 3849): `(ctx, rendering_time_ns)`.
@@ -165,7 +174,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     let focus_overlay = crate::focus_rect::update_overlay(root);
     let container = root.composition_root();
     let popup_root = root.state().popup_root();
-    if let Some(content) = root.root_visual() {
+    let (counts, sync_remains) = if let Some(content) = root.root_visual() {
         // Leaving elements held by transition targets render on top of the live tree (WinUI's
         // TransitionRoot, D-07).
         let transition_targets = crate::transition_target::TransitionTarget::active_elements();
@@ -175,19 +184,20 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
             &transition_targets,
             popup_root.as_ref(),
             focus_overlay.as_ref(),
-        );
+        )
     } else if let Some(popup_root) = &popup_root {
-        let desired = vec![UIElement::visual(popup_root)];
-        reconcile_children(container.as_visual(), &desired);
-        sync_subtree(popup_root);
+        sync_visual_tree(popup_root, &container, &[], None, None)
     } else {
         container.children().remove_all();
-    }
+        Default::default()
+    };
+    root.set_visual_sync_counts(counts);
     // The end of the tick replays the previous pointer message when a scroll asked for it
     // (xcpcore.cpp:6567-6585); a throttled replay asks for another frame.
     let replay_pending = crate::input_manager::replay_previous_pointer_update_after_tick(root, now_ns);
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
     Ok(replay_pending
+        || sync_remains
         || brush_transitions_running
         || uno_anim::time_manager::has_active_timelines()
         || !layout_is_clean(root)
@@ -212,16 +222,15 @@ pub fn frame(
     let container = root.composition_root();
     if let Some(content) = root.root_visual() {
         let transition_targets = crate::transition_target::TransitionTarget::active_elements();
-        let mut elements = Vec::new();
-        collect_elements(&content, &mut elements);
-        for target in &transition_targets {
-            collect_elements(target, &mut elements);
-        }
-        for child in crate::popup_root::open_popup_children(root) {
-            collect_elements(&child, &mut elements);
-        }
-        let recorded = record_dirty_elements(&elements, factory);
+        let mut roots = vec![content];
+        roots.extend(transition_targets);
+        roots.extend(crate::popup_root::open_popup_children(root));
+        let (visited, recorded) = record_dirty_elements(&roots, factory);
         root.set_recorded_element_count(recorded);
+        root.set_visual_sync_counts(VisualSyncCounts {
+            record_visited: visited,
+            ..root.visual_sync_counts()
+        });
     }
     let size = root.size();
     let scale = root.rasterization_scale();
@@ -244,22 +253,6 @@ pub fn layout_is_clean(root: &ContentRoot) -> bool {
         && !crate::popup_root::popups_require_layout(root)
 }
 
-/// Collects the element tree in pre-order (iterative: a 10,000-deep tree must not overflow).
-/// A popup's child is collected through the popup root (`open_popup_children`), not through the
-/// popup element, so an open popup in the tree is not collected twice.
-fn collect_elements(root: &Strong<DependencyObject>, out: &mut Vec<Strong<DependencyObject>>) {
-    let mut stack = vec![root.clone()];
-    while let Some(element) = stack.pop() {
-        out.push(element.clone());
-        if crate::popup::is_popup(&element) {
-            continue;
-        }
-        for child in children_of(&element).into_iter().rev() {
-            stack.push(child);
-        }
-    }
-}
-
 /// Synchronises every element's visual with layout and makes each container visual's children
 /// mirror the live tree order. Transition-target elements (leaving elements mid-animation) are
 /// appended to the root container above the live tree.
@@ -269,65 +262,234 @@ fn sync_visual_tree(
     transition_targets: &[Strong<DependencyObject>],
     popup_root: Option<&Strong<DependencyObject>>,
     focus_overlay: Option<&ContainerVisual>,
-) {
-    let mut desired: Vec<Visual> = vec![UIElement::visual(root)];
-    desired.extend(
-        transition_targets
-            .iter()
-            .map(|target| UIElement::visual(target)),
-    );
+) -> (VisualSyncCounts, bool) {
     // The popup layer renders above the main content and its leaving transition targets, below
     // the focus-visual overlay (plan 05-19).
-    if let Some(popup_root) = popup_root {
-        desired.push(UIElement::visual(popup_root));
-    }
+    let mut roots = vec![root.clone()];
+    roots.extend(transition_targets.iter().cloned());
+    roots.extend(popup_root.cloned());
+    let mut desired: Vec<Visual> = roots.iter().map(|root| UIElement::element_visual(root)).collect();
     if let Some(overlay) = focus_overlay {
         desired.push(overlay.as_visual().clone());
     }
     reconcile_children(root_container.as_visual(), &desired);
-    sync_subtree(root);
-    for target in transition_targets {
-        sync_subtree(target);
+    sync_roots(&roots, true)
+}
+
+/// Whether an ancestor of `element` on its `parent()` chain forces its subtree: it is still
+/// marked so, or it is one of `forced`, the objects this sync pass already took the mark from.
+/// The sync carries force down the tree it walks; this is for an element the walk reaches from
+/// somewhere else than its parent (a popup's child, a leaving element).
+pub(crate) fn is_forced_by_an_ancestor(
+    element: &DependencyObject,
+    forced: &[Strong<DependencyObject>],
+) -> bool {
+    let mut current = element.parent();
+    while let Some(ancestor) = current {
+        if peek(&ancestor) & FORCE != 0 || forced.iter().any(|other| other.ptr_eq(&ancestor)) {
+            return true;
+        }
+        current = ancestor.parent();
     }
-    if let Some(popup_root) = popup_root {
-        sync_subtree(popup_root);
+    false
+}
+
+/// `CUIElement::GetChildrenInRenderOrder`: children paint bottom-to-top by `Canvas.ZIndex`
+/// (stable, so equal indices keep collection order), matching the hit-test walk.
+pub(crate) fn children_in_render_order(
+    element: &DependencyObject,
+) -> Vec<Strong<DependencyObject>> {
+    let mut children = children_of(element);
+    if children.len() > 1 {
+        children.sort_by_key(|child| crate::hit_test::canvas_z_index(child));
+    }
+    children
+}
+
+/// How many elements the last frame looked at and synchronised.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VisualSyncCounts {
+    /// Elements the sync walk visited, counting those it only passed through.
+    pub sync_visited: u64,
+    /// Elements whose visual the sync walk wrote.
+    pub synced: u64,
+    /// Elements the record walk visited, counting those it only passed through.
+    pub record_visited: u64,
+}
+
+/// One pass of the visual sync over the walk roots.
+#[derive(Default)]
+struct SyncPass {
+    counts: VisualSyncCounts,
+    /// Where this pass started to synchronise a whole subtree.
+    forced: Vec<Strong<DependencyObject>>,
+    /// Elements to visit on every frame (`UIElement::is_sync_pinned`).
+    pinned: Vec<Strong<DependencyObject>>,
+    /// `(element, child)` where the element enumerates a child whose `parent()` is another
+    /// object: the marks that climb from the child never reach the element.
+    foreign: Vec<(Strong<DependencyObject>, Strong<DependencyObject>)>,
+    /// Foreign children and secondary roots that were walked without force. An object above
+    /// them may still be forced later in the pass.
+    unforced: Vec<Strong<DependencyObject>>,
+}
+
+impl SyncPass {
+    /// Visits the marked elements below `root` in pre-order. With `force`, all of them.
+    ///
+    /// A popup's child is attached under the popup root's visual (`sync_visual_tree`), never
+    /// under the popup's own visual, so a popup element's children are not walked here.
+    fn walk(&mut self, root: &Strong<DependencyObject>, force: bool) {
+        if force {
+            self.forced.push(root.clone());
+        }
+        let mut stack = vec![(root.clone(), force)];
+        while let Some((element, inherited_force)) = stack.pop() {
+            // Taken first: a mark made while the element is processed is for the next pass.
+            let flags = take(&element, SYNC);
+            if flags == 0 && !inherited_force {
+                continue;
+            }
+            self.counts.sync_visited += 1;
+            if !inherited_force && flags & (SELF | FORCE) == 0 {
+                if !crate::popup::is_popup(&element) {
+                    let children = children_of(&element);
+                    stack.extend(children.into_iter().rev().map(|child| (child, false)));
+                }
+                continue;
+            }
+            self.counts.synced += 1;
+            let force = UIElement::sync_visual(&element) || inherited_force || flags & FORCE != 0;
+            if force && !inherited_force {
+                self.forced.push(element.clone());
+            }
+            if UIElement::is_sync_pinned(&element) {
+                self.pinned.push(element.clone());
+            }
+            if !crate::popup::is_popup(&element) {
+                self.sync_children(&element, force, &mut stack);
+            }
+        }
+    }
+
+    /// Makes the element's visual show its children and pushes them for the walk.
+    fn sync_children(
+        &mut self,
+        element: &Strong<DependencyObject>,
+        force: bool,
+        stack: &mut Vec<(Strong<DependencyObject>, bool)>,
+    ) {
+        let children = children_in_render_order(element);
+        let mut desired: Vec<Visual> =
+            children.iter().map(|child| UIElement::element_visual(child)).collect();
+        if let Some(border) = crate::selectors::list_view_item_presenter::selection_border_visual(element) {
+            desired.push(border);
+        }
+        // A child the element did not show before may have missed a change above it (it was
+        // not enumerated then), so its whole subtree is synchronised.
+        let shown_before = reconcile_children(&UIElement::element_visual(element), &desired);
+        let first = stack.len();
+        for (child, visual) in children.into_iter().zip(&desired) {
+            let appears = shown_before
+                .as_ref()
+                .is_some_and(|before| before.binary_search(&visual_address(visual)).is_err());
+            if appears && peek(&child) & RECORD != 0 {
+                mark_render_path(element);
+            }
+            let is_foreign = !child.parent().is_some_and(|parent| parent.ptr_eq(element));
+            if is_foreign {
+                self.foreign.push((element.clone(), child.clone()));
+            }
+            let starts = !force
+                && (appears || (is_foreign && is_forced_by_an_ancestor(&child, &self.forced)));
+            if starts {
+                self.forced.push(child.clone());
+            } else if is_foreign && !force {
+                self.unforced.push(child.clone());
+            }
+            stack.push((child, force || starts));
+        }
+        stack[first..].reverse();
+    }
+
+    fn run(roots: &[Strong<DependencyObject>]) -> SyncPass {
+        let mut pass = SyncPass::default();
+        for root in roots {
+            let force = is_forced_by_an_ancestor(root, &pass.forced);
+            if !force {
+                pass.unforced.push(root.clone());
+            }
+            pass.walk(root, force);
+        }
+        // Something above an element that was walked without force was forced afterwards. Each
+        // leaves the list when it is walked again, so this ends.
+        while let Some(index) = pass
+            .unforced
+            .iter()
+            .position(|element| is_forced_by_an_ancestor(element, &pass.forced))
+        {
+            let element = pass.unforced.swap_remove(index);
+            pass.walk(&element, true);
+        }
+        // A mark made behind the walk climbs from a foreign child to its parent, which is not
+        // the element that leads to it.
+        for (element, child) in &pass.foreign {
+            if peek(child) & SYNC != 0 {
+                mark_self(element);
+            }
+        }
+        pass
     }
 }
 
-/// Synchronises one element and its descendants' visuals with layout. A popup's child is
-/// attached under the popup root's visual (`sync_visual_tree`), never under the popup's own
-/// visual, so a popup element's children are not reconciled here.
-pub(crate) fn sync_subtree(root: &Strong<DependencyObject>) {
-    let mut stack = vec![root.clone()];
-    while let Some(element) = stack.pop() {
-        UIElement::sync_visual(&element);
-        if crate::popup::is_popup(&element) {
-            continue;
-        }
-        let visual = UIElement::visual(&element);
-        let mut children = children_of(&element);
-        // `CUIElement::GetChildrenInRenderOrder`: children paint bottom-to-top by `Canvas.ZIndex`
-        // (stable, so equal indices keep collection order), matching the hit-test walk.
-        if children.len() > 1 {
-            children.sort_by_key(|child| crate::hit_test::canvas_z_index(child));
-        }
-        let mut desired: Vec<Visual> = children.iter().map(|child| UIElement::visual(child)).collect();
-        if let Some(border) = crate::selectors::list_view_item_presenter::selection_border_visual(&element) {
-            desired.push(border);
-        }
-        reconcile_children(&visual, &desired);
-        for child in children.into_iter().rev() {
-            stack.push(child);
+/// Synchronises the marked elements below `roots` with layout. `whole_tree` says that `roots`
+/// are all the walk roots of a content root. Returns the counts and whether marks made during
+/// the sync are left for the next frame.
+fn sync_roots(roots: &[Strong<DependencyObject>], whole_tree: bool) -> (VisualSyncCounts, bool) {
+    let marked = || roots.iter().any(|root| peek(root) & SYNC != 0);
+    let mut pass = SyncPass::run(roots);
+    if whole_tree {
+        // No walk visits an object outside the live tree, such as the parentless Popup of a
+        // flyout. Its force has reached the child it applies to, so it is spent.
+        let foreign_children = pass.foreign.iter().map(|(_, child)| child);
+        for element in roots.iter().chain(foreign_children) {
+            let mut current = element.parent();
+            while let Some(ancestor) = current {
+                if !is_live(&ancestor) {
+                    take(&ancestor, FORCE);
+                }
+                current = ancestor.parent();
+            }
         }
     }
+    // Connecting a brush, for example, can invalidate an element the walk already left. One more
+    // pass picks that up in the same frame; whatever that one leaves waits for the next frame.
+    if marked() {
+        let first = std::mem::replace(&mut pass, SyncPass::run(roots));
+        pass.counts.sync_visited += first.counts.sync_visited;
+        pass.counts.synced += first.counts.synced;
+        pass.pinned.extend(first.pinned);
+        pass.foreign.extend(first.foreign);
+    }
+    let remains = marked();
+    #[cfg(debug_assertions)]
+    crate::sync_check::check_visuals(roots);
+    // Only now, so that the check does not take a pin for a mark that was missed.
+    for element in &pass.pinned {
+        mark_self(element);
+    }
+    for (element, _) in &pass.foreign {
+        mark_self(element);
+        mark_render_path(element);
+    }
+    (pass.counts, remains)
 }
 
 /// Makes `parent`'s visual children equal `desired`, in order (insertion order is render order,
-/// bottom to top, matching Uno's `Visual.Children`).
-pub(crate) fn reconcile_children(parent: &Visual, desired: &[Visual]) {
-    let Some(collection) = container_children(parent) else {
-        return;
-    };
+/// bottom to top, matching Uno's `Visual.Children`). When that changed the list, returns the
+/// sorted addresses of the visuals it held before.
+fn reconcile_children(parent: &Visual, desired: &[Visual]) -> Option<Vec<usize>> {
+    let collection = container_children(parent)?;
     let current = collection.to_vec();
     let same = current.len() == desired.len()
         && current
@@ -335,12 +497,19 @@ pub(crate) fn reconcile_children(parent: &Visual, desired: &[Visual]) {
             .zip(desired)
             .all(|(current, desired)| current.same_object(desired));
     if same {
-        return;
+        return None;
     }
     collection.remove_all();
     for child in desired {
         collection.insert_at_top(child);
     }
+    let mut before: Vec<usize> = current.iter().map(visual_address).collect();
+    before.sort_unstable();
+    Some(before)
+}
+
+fn visual_address(visual: &Visual) -> usize {
+    std::ptr::from_ref::<CompositionObject>(visual) as usize
 }
 
 /// Prepare only the requested subtree, without ticking the window or including popup roots.
@@ -349,47 +518,78 @@ pub(crate) fn snapshot_subtree(
     factory: &dyn DrawingFactory,
     size_px: (u32, u32),
 ) -> FrameSnapshot {
-    sync_subtree(root);
-    let mut elements = Vec::new();
-    collect_elements(root, &mut elements);
-    record_dirty_elements(&elements, factory);
-    shared_compositor().snapshot_subtree(&UIElement::visual(root), factory, size_px)
+    let roots = std::slice::from_ref(root);
+    sync_roots(roots, false);
+    record_dirty_elements(roots, factory);
+    shared_compositor().snapshot_subtree(&UIElement::element_visual(root), factory, size_px)
 }
 
-/// Re-records every render-dirty element whose class has a `record` hook and returns how many
-/// were recorded.
+/// Re-records every render-dirty element below `roots` whose class has a `record` hook. Returns
+/// how many elements the walk visited and how many it recorded.
+///
+/// Each root is walked in pre-order and an element's flags are read when the walk gets to it, so
+/// a record hook that invalidates a later element still has it recorded in the same frame. A
+/// popup's child is walked as a root of its own (`open_popup_children`), not through the popup
+/// element, so an open popup in the tree is not recorded twice.
 fn record_dirty_elements(
-    elements: &[Strong<DependencyObject>],
+    roots: &[Strong<DependencyObject>],
     factory: &dyn DrawingFactory,
-) -> u64 {
+) -> (u64, u64) {
+    #[cfg(debug_assertions)]
+    let mut check = crate::sync_check::RecordCheck::new(roots);
+    let mut visited = 0;
     let mut recorded = 0;
-    for element in elements {
-        if !UIElement::take_render_dirty(element) {
-            continue;
+    for root in roots {
+        let mut stack = vec![root.clone()];
+        while let Some(element) = stack.pop() {
+            let flags = take(&element, RECORD);
+            if flags == 0 {
+                continue;
+            }
+            visited += 1;
+            #[cfg(debug_assertions)]
+            check.visited(&element);
+            if record_element(&element, factory) {
+                recorded += 1;
+            }
+            // The hook may have invalidated a descendant.
+            let flags = flags | take(&element, RENDER_PATH);
+            if flags & RENDER_PATH != 0 && !crate::popup::is_popup(&element) {
+                stack.extend(children_of(&element).into_iter().rev());
+            }
         }
-        let Some(record) = element.class().find_record() else {
-            continue;
-        };
-        let Some(visual) = UIElement::existing_visual(element) else {
-            continue;
-        };
-        let size = UIElement::render_size(element);
-        let bounds = RectF {
-            x: 0.0,
-            y: 0.0,
-            width: size.width.max(0.0),
-            height: size.height.max(0.0),
-        };
-        if bounds.width <= 0.0 || bounds.height <= 0.0 {
-            visual.set_content(None);
-            continue;
-        }
-        let Ok(mut recorder) = factory.create_recording(&bounds) else {
-            continue;
-        };
-        record(element, recorder.as_mut(), factory);
-        visual.set_content(Some(recorder.finish()));
-        recorded += 1;
     }
-    recorded
+    #[cfg(debug_assertions)]
+    check.finish();
+    (visited, recorded)
+}
+
+/// Re-records the element's content if it is render-dirty; returns whether it was recorded.
+fn record_element(element: &Strong<DependencyObject>, factory: &dyn DrawingFactory) -> bool {
+    if !UIElement::take_render_dirty(element) {
+        return false;
+    }
+    let Some(record) = element.class().find_record() else {
+        return false;
+    };
+    let Some(visual) = UIElement::existing_visual(element) else {
+        return false;
+    };
+    let size = UIElement::render_size(element);
+    let bounds = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: size.width.max(0.0),
+        height: size.height.max(0.0),
+    };
+    if bounds.width <= 0.0 || bounds.height <= 0.0 {
+        visual.set_content(None);
+        return false;
+    }
+    let Ok(mut recorder) = factory.create_recording(&bounds) else {
+        return false;
+    };
+    record(element, recorder.as_mut(), factory);
+    visual.set_content(Some(recorder.finish()));
+    true
 }
