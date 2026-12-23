@@ -294,6 +294,11 @@ fn selector_item_property_changed(object: &DependencyObject, change: &PropertyCh
     };
     match change.property.0 {
         PROP_SELECTORITEM_ISSELECTED => {
+            // The selection border is a child of the item presenter's visual
+            // (`list_view_item_presenter::selection_border_visual`).
+            if is_assignable_from(TypeIndex(TYPE_GRIDVIEWITEM), item.type_index()) {
+                uno_props::visual_sync::mark_force(&item);
+            }
             change_visual_state(&item, false);
             if let Value::Bool(selected) = change.new_value {
                 selector::on_item_is_selected_changed(&item, selected);

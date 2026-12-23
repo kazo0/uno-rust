@@ -108,6 +108,8 @@ fn set_frozen(object: &DependencyObject, value: Option<Value>) {
             slots.push((key, Weak::from_ref(object), value));
         }
     });
+    // Descendants inherit the slot without a value of their own.
+    crate::visual_sync::mark_force(object);
 }
 
 /// The `Control.Foreground` family member every inherited-foreground snapshot is keyed on.

@@ -266,6 +266,15 @@ impl ContentRoot {
             return;
         }
         self.state.rasterization_scale.set(scale);
+        // Layout clips and rounded border widths depend on the scale without a layout change.
+        for root in self
+            .root_visual()
+            .into_iter()
+            .chain(self.state.popup_root())
+            .chain(crate::popup_root::open_popup_children(self))
+        {
+            uno_props::visual_sync::mark_force(&root);
+        }
         if let Some(root) = self.root_visual() {
             UIElement::invalidate_measure(&root);
         }

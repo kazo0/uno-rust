@@ -53,7 +53,7 @@ use crate::content_control::{
     CONTENT_CONTROL_VTABLE, content_control_for_each_child, content_control_validate_set,
 };
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
-use crate::element_composition_preview::ElementCompositionPreview;
+use crate::ui_element::UIElement;
 use crate::event_manager::{add_handler_record, remove_handler_record};
 use crate::framework_element::FrameworkElement;
 use crate::layout_controls::expander_automation_peer;
@@ -206,7 +206,7 @@ fn expander_on_apply_template(control: &Strong<DependencyObject>) {
     if let Some(clip_border) = Control::get_template_child(control, EXPANDER_CONTENT_CLIP) {
         // `ElementCompositionPreview.GetElementVisual(expanderContentClip).Clip =
         // Compositor.CreateInsetClip()` (:69-73).
-        let visual = ElementCompositionPreview::get_element_visual(&clip_border);
+        let visual = UIElement::element_visual(&clip_border);
         if visual.clip().is_none() {
             let clip = crate::composition_target::shared_compositor().create_inset_clip();
             visual.set_clip(Some(&clip));

@@ -411,6 +411,8 @@ pub(crate) fn release_owner(owner: &DependencyObject) {
         removed
     });
     owner.render_state_mut::<ElementRenderState, _>(|state| state.registered_brushes.clear());
+    // The next visual sync that reaches the element registers its brushes again.
+    uno_props::visual_sync::mark_self(owner);
     for link in removed {
         if let Some(brush) = link.brush.upgrade() {
             brush.unregister_property_changed_callback(ANY_PROPERTY, link.token);
@@ -456,6 +458,27 @@ pub(crate) fn sync_brush_owners(element: &Strong<DependencyObject>) {
             }
         });
     }
+}
+
+/// The first brush property whose registered owner link is not the current brush, with both
+/// addresses (the read-only counterpart of [`sync_brush_owners`]).
+#[cfg(debug_assertions)]
+pub(crate) fn stale_brush_owner(
+    element: &DependencyObject,
+) -> Option<(u32, Option<usize>, Option<usize>)> {
+    brush_properties(element).iter().find_map(|&property| {
+        let current = match element.get_value(PropertyIndex(property)) {
+            Value::Object(brush) if uno_props::Brush::is_brush(&brush) => Some(address(&brush)),
+            _ => None,
+        };
+        let registered = element
+            .render_state::<ElementRenderState, _>(|state| {
+                let link = state.registered_brushes.iter().find(|(p, _)| *p == property);
+                link.map(|(_, ptr)| *ptr)
+            })
+            .flatten();
+        (registered != current).then_some((property, current, registered))
+    })
 }
 
 /// A brush property of `object` changed: the old brush loses this owner (the new one is linked by
