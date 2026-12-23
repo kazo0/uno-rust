@@ -818,9 +818,9 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
   const shotColors = new Set();
   for (let i = 0; i < img.pixels.length && shotColors.size < 64; i += 400) shotColors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
   const sig = appSignature(app, img);
-  report.check(`upstream.${app}.cold.${run}.content_marker`, sig.ok && shotColors.size >= COLORS_MIN, `${sig.detail} colors=${shotColors.size} title="${marker}"`);
+  const dark = await browser.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
+  report.check(`upstream.${app}.cold.${run}.content_marker`, sig.ok && shotColors.size >= COLORS_MIN, `${sig.detail} colors=${shotColors.size} title="${marker}" dark_scheme=${dark}`);
   report.fact(`upstream.${app}.title`, marker);
-  report.fact(`upstream.${app}.dark_scheme`, await browser.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"));
   const perAsset = new Map();
   for (const r of served.requests) if (r.name) perAsset.set(r.name, (perAsset.get(r.name) ?? 0) + 1);
   const native = timings.resources.find((x) => /^dotnet\.native\.[a-z0-9]+\.wasm$/.test(x.name));
