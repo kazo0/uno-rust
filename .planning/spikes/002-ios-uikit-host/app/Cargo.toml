@@ -1,4 +1,4 @@
-# Spike only. Its own workspace, so the root Cargo.toml stays untouched; run.sh copies the root
+# Spike only. Its own workspace, so the root Cargo.toml stays untouched; build.sh copies the root
 # Cargo.lock next to it so the versions are the repo's pins.
 [workspace]
 
@@ -12,7 +12,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [features]
-# Needs ../uno-gfx-skia-metal.patch applied to the core (run.sh does it in a scratch copy).
+# Needs ../uno-gfx-skia-metal.patch applied to the core (build.sh does it in a scratch copy).
 metal = []
 
 [dependencies]

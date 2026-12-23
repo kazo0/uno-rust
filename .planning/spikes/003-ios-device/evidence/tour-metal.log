@@ -1,0 +1,24 @@
+SPIKE    0.004 launch os=26.6.1 args=-tour 1
+SPIKE    0.037 foreground page=none mem=6MB
+SPIKE    0.366 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=327ms pages=11 mem=125MB
+SPIKE    0.367 active page=Buttons
+SPIKE    0.368 tour page=Buttons result=0 shown=Buttons mem=125MB
+SPIKE    0.455 first frame drawn, page=Buttons mem=148MB
+SPIKE    2.413 tour page=Toggles result=0 shown=Toggles mem=175MB
+SPIKE    4.427 tour page=RangeProgress result=0 shown=RangeProgress mem=165MB
+SPIKE    5.383 last5s frames=63 page=RangeProgress offset=0 cpu_ms[n=63 mean=11.57 p50=5.84 p95=9.59 max=164.34] onscreen_ms[n=52 mean=16.69 p50=16.69 p95=16.70 max=16.70] fps=59.9 over25ms=0 mem=175MB
+SPIKE    6.410 tour page=TextInput result=0 shown=TextInput mem=175MB
+SPIKE    8.408 tour page=Lists result=0 shown=Lists mem=235MB
+SPIKE   10.388 last5s frames=271 page=Lists offset=0 cpu_ms[n=271 mean=11.26 p50=9.57 p95=11.63 max=275.36] onscreen_ms[n=264 mean=16.69 p50=16.69 p95=16.70 max=16.71] fps=59.9 over25ms=0 mem=240MB
+SPIKE   10.411 tour page=Dropdowns result=0 shown=Dropdowns mem=240MB
+SPIKE   12.412 tour page=FlyoutsDialogs result=0 shown=FlyoutsDialogs mem=242MB
+SPIKE   14.418 tour page=CommandsLayout result=0 shown=CommandsLayout mem=245MB
+SPIKE   15.393 last5s frames=272 page=CommandsLayout offset=0 cpu_ms[n=272 mean=8.35 p50=5.90 p95=11.68 max=279.46] onscreen_ms[n=268 mean=17.37 p50=16.69 p95=16.70 max=133.31] fps=57.6 over25ms=2 mem=255MB
+SPIKE   16.414 tour page=NavigationView result=0 shown=NavigationView mem=255MB
+SPIKE   18.418 tour page=TabView result=0 shown=TabView mem=265MB
+SPIKE   20.399 last5s frames=247 page=TabView offset=0 cpu_ms[n=247 mean=13.57 p50=11.63 p95=12.21 max=477.63] onscreen_ms[n=240 mean=16.69 p50=16.69 p95=16.70 max=16.71] fps=59.9 over25ms=0 mem=269MB
+SPIKE   20.427 tour page=Settings result=0 shown=Settings mem=269MB
+SPIKE   22.418 tour done
+SPIKE   25.406 last5s frames=285 page=Settings offset=0 cpu_ms[n=285 mean=6.59 p50=5.72 p95=5.96 max=253.60] onscreen_ms[n=281 mean=16.69 p50=16.69 p95=16.70 max=16.71] fps=59.9 over25ms=0 mem=274MB
+SPIKE   30.410 last5s frames=300 page=Settings offset=0 cpu_ms[n=300 mean=5.74 p50=5.73 p95=5.96 max=6.19] onscreen_ms[n=299 mean=16.68 p50=16.68 p95=16.69 max=16.70] fps=60.0 over25ms=0 mem=274MB
+SPIKE   35.413 last5s frames=300 page=Settings offset=0 cpu_ms[n=300 mean=5.70 p50=5.68 p95=5.92 max=6.22] onscreen_ms[n=299 mean=16.68 p50=16.68 p95=16.69 max=16.70] fps=60.0 over25ms=0 mem=274MB

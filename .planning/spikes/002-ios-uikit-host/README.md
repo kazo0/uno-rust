@@ -37,14 +37,13 @@ The app logs to stderr and `Documents/spike.log`: touches with the page before a
 2. Metal ran once `addPresentedHandler` was compiled out for the simulator, which lacks it.
 3. `idb` cannot send touches under Xcode 27 (it looks for `SimulatorKit` at an old path), so a small XCUITest does it.
 4. A drag on Lists did nothing in portrait because the page fits. In landscape it overflows and the drag scrolls.
-5. The app never went idle. First fix: use `next_tick_ns()` instead of `has_active_timelines()`. It was not enough, so the host now counts the reason for every frame. Still pages draw 0 frames; after visiting RangeProgress its progress animation keeps asking for frames on every later page.
+5. The app did not go idle after a tour. Swapping `has_active_timelines()` for `next_tick_ns()` changed nothing: the two agree in every run. Counting the reason for each frame showed the cause. Still pages draw 0 frames; after visiting RangeProgress its progress animation keeps asking for frames on every later page.
 
 ## Results
 In the simulator: menu, page changes, drag, both rotations, Home and return all work with real injected touches (`evidence/sim-touch-walk.log`).
 
-Problems in the shared core or its other hosts, not in the iOS host:
+Problems seen that do not come from the Metal or UIKit code. Only the title is known to happen on Windows; the rest were not compared with Windows or WinUI:
 - The page title is cut off on the left at phone width (already known).
 - The disabled back arrow is drawn over the menu button. It shows with CPU drawing and the untouched core too.
 - In landscape the closed menu shows cut-off labels next to the page.
-- Leaving RangeProgress leaves its animation running, so the app draws at full rate until restarted. Not compared with WinUI or Windows.
-- `uno-host-wasm` still uses `has_active_timelines()`, so the browser probably has the idle problem too. Not checked there.
+- Leaving RangeProgress leaves its animation running, so the app draws at full rate until restarted. Any host would keep drawing.

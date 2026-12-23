@@ -15,7 +15,7 @@ tags: [ios, skia, tls]
 The repo's `catalog` binary, unmodified, builds for iOS and renders all 11 pages inside an iOS 27.2 simulator process.
 
 ## Research
-- `SkiaSharp.NativeAssets.iOS` 4.159.0 (SHA-256 `e6c441c4…cbe5e1`) ships a **dynamic framework**, not a `.a`: arm64 for devices (6.3 MB), arm64 + x86_64 for the simulator, minimum iOS 15. So the core's default `dynamic` loading works on iOS. The stack notes in `.claude/CLAUDE.md` say iOS links statically; that is not needed.
+- `SkiaSharp.NativeAssets.iOS` 4.159.0 (SHA-256 `e6c441c44247dca671c889b14c7f1f83a87495d8e491f3030c622c51b1cbe5e1`) ships a **dynamic framework**, not a `.a`: arm64 for devices (6.3 MB), arm64 + x86_64 for the simulator, minimum iOS 15. So the core's default `dynamic` loading works on iOS. The stack notes in `.claude/CLAUDE.md` say iOS links statically; that is not needed.
 - All 151 `sk_*`/`gr_*` functions found in `uno-gfx-skia` are exported by it, and so are the Metal entry points.
 
 ## How to Run

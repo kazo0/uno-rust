@@ -165,8 +165,8 @@ pub extern "C" fn spike_tick(now_s: f64) -> i32 {
     with(0, |host| {
         host.now_ns = host.now_ns.max((now_s * 1e9) as u64);
         let pump = host.queue.pump(host.now_ns).map_err(|e| format!("{e:?}"))?;
-        // Not `has_active_timelines` (uno-host-wasm's check): a finished storyboard that holds its
-        // end value stays in the time manager, so that check alone never goes idle again.
+        // `has_active_timelines` is only counted: in every run it matched `next_tick_ns`, so it is
+        // not what keeps the app drawing (RangeProgress's leftover animation is).
         let why = [
             DIRTY.with(|d| d.replace(false)) || uno_host_wasm::take_signals() != 0,
             pump.needs_frame,
