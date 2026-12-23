@@ -11,12 +11,13 @@
 //! The walk repairs, creates and caches nothing. It does not compare what the sync does not own:
 //! a visual's scale, and a clip set by `ScrollContentPresenter` or `Expander`.
 
+use std::collections::HashSet;
 use std::fmt::Debug;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::type_info;
 use uno_props::DependencyObject;
-use uno_props::visual_sync::{FORCE, RENDER, RENDER_PATH, SELF, SYNC, peek};
+use uno_props::visual_sync::{FORCE, SELF, SYNC, peek};
 
 use crate::composition_target::{children_in_render_order, is_forced_by_an_ancestor};
 use crate::selectors::list_view_item_presenter::peek_selection_border;
@@ -45,14 +46,14 @@ fn differs<T: Debug + PartialEq>(field: &'static str, expected: T, actual: T) ->
     })
 }
 
-/// Panics when an element below one of `roots` has a stale visual that no mark leads to, so that
-/// no later sync would find it either. `phase` says when the check ran.
-pub(crate) fn check_visuals(roots: &[Strong<DependencyObject>], phase: &str) {
+/// Panics when an element below one of `roots` has a stale visual after a sync. The exception is
+/// an element marked again during the sync, which the next one finds.
+pub(crate) fn check_visuals(roots: &[Strong<DependencyObject>]) {
     struct Entry {
         element: Strong<DependencyObject>,
-        /// The whole subtree would be synchronised.
+        /// The next sync would synchronise the whole subtree.
         forced: bool,
-        /// The walk would get to this element and look at its flags.
+        /// The next sync would get to this element and look at its flags.
         reached: bool,
     }
     let mut stack: Vec<Entry> = roots
@@ -75,17 +76,15 @@ pub(crate) fn check_visuals(roots: &[Strong<DependencyObject>], phase: &str) {
             !child.parent().is_some_and(|parent| parent.ptr_eq(&element))
         };
         let flags = peek(&element);
-        let pinned =
-            UIElement::is_sync_pinned(&element) || children.iter().any(|child| is_foreign(child));
-        let synced = forced || (reached && (flags & (SELF | FORCE) != 0 || pinned));
+        let synced = forced || (reached && flags & (SELF | FORCE) != 0);
         if !synced
             && let Some(Stale { field, expected, actual }) =
                 stale_field(&element, (!is_popup).then_some(&children))
         {
             let name = type_name(&element);
             report(&format!(
-                "stale visual {phase}: {name}.{field} should be {expected} but is {actual}, and \
-                 nothing marked the element"
+                "stale visual: {name}.{field} should be {expected} but is {actual}, and nothing \
+                 marked the element"
             ));
         }
         let visual = UIElement::existing_visual(&element);
@@ -97,7 +96,7 @@ pub(crate) fn check_visuals(roots: &[Strong<DependencyObject>], phase: &str) {
                     let matrix = mat4x4_from_3x2(&VisualState::of(&element).matrix);
                     linear_part(&visual.transform_matrix()) != linear_part(&matrix)
                 }));
-        let enters_children = forced || (reached && (flags & SYNC != 0 || pinned));
+        let enters_children = forced || (reached && flags & SYNC != 0);
         let shown = visual
             .as_ref()
             .and_then(container_children)
@@ -187,23 +186,42 @@ fn stale_field(
     })
 }
 
-/// Panics when a render-dirty element below one of `roots` would not be visited by the record
-/// walk.
-pub(crate) fn check_render_marks(roots: &[Strong<DependencyObject>]) {
-    let mut stack: Vec<(Strong<DependencyObject>, bool)> =
-        roots.iter().rev().map(|root| (root.clone(), true)).collect();
-    while let Some((element, reached)) = stack.pop() {
-        let flags = peek(&element);
-        if UIElement::is_render_dirty(&element) && !(reached && flags & RENDER != 0) {
-            let name = type_name(&element);
-            report(&format!("{name} is render-dirty and the record walk would not visit it"));
+/// Checks that a record walk visits every element that is render-dirty when it starts. It says
+/// nothing about afterwards: a record hook may invalidate an element the walk already left.
+pub(crate) struct RecordCheck {
+    dirty: Vec<Strong<DependencyObject>>,
+    visited: HashSet<usize>,
+}
+
+impl RecordCheck {
+    pub(crate) fn new(roots: &[Strong<DependencyObject>]) -> RecordCheck {
+        let mut dirty = Vec::new();
+        let mut stack: Vec<Strong<DependencyObject>> = roots.to_vec();
+        while let Some(element) = stack.pop() {
+            if !crate::popup::is_popup(&element) {
+                stack.extend(crate::live_tree::children_of(&element));
+            }
+            if UIElement::is_render_dirty(&element) {
+                dirty.push(element);
+            }
         }
-        if crate::popup::is_popup(&element) {
-            continue;
+        RecordCheck {
+            dirty,
+            visited: HashSet::new(),
         }
-        let children = crate::live_tree::children_of(&element);
-        let enters_children = reached && flags & RENDER_PATH != 0;
-        stack.extend(children.into_iter().rev().map(|child| (child, enters_children)));
+    }
+
+    pub(crate) fn visited(&mut self, element: &DependencyObject) {
+        self.visited.insert(std::ptr::from_ref(element) as usize);
+    }
+
+    pub(crate) fn finish(self) {
+        for element in &self.dirty {
+            if !self.visited.contains(&(std::ptr::from_ref::<DependencyObject>(element) as usize)) {
+                let name = type_name(element);
+                report(&format!("{name} is render-dirty and the record walk did not visit it"));
+            }
+        }
     }
 }
 
@@ -218,4 +236,72 @@ fn type_name(element: &DependencyObject) -> String {
 fn report(message: &str) -> ! {
     eprintln!("VISUAL-SYNC {message}");
     panic!("{message}");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::c_void;
+
+    use uno_dispatch::DispatcherQueue;
+    use uno_host::HostCallbacks;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::PROP_UIELEMENT_OPACITY;
+    use uno_props::Value;
+    use uno_props::visual_sync::take;
+    use uno_types::SizeF;
+
+    use super::*;
+    use crate::composition_target::prepare_frame;
+    use crate::{Canvas, ContentRoot, Panel, UIElementCollection};
+
+    extern "C" fn noop(_: *mut c_void) {}
+
+    /// A canvas with two canvases in it, after two frames.
+    fn scene() -> (DispatcherQueue, ContentRoot, [Strong<DependencyObject>; 3]) {
+        let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let root = ContentRoot::new();
+        root.set_size(SizeF { width: 100.0, height: 100.0 });
+        let [panel, first, second] = [Canvas::create(), Canvas::create(), Canvas::create()];
+        let children = Panel::children(&panel).expect("children");
+        for child in [&first, &second] {
+            UIElementCollection::append(&children, Value::Object(child.clone())).expect("append");
+        }
+        root.set_root_visual(Some(panel.clone())).expect("root visual");
+        prepare_frame(&root, 1).expect("frame");
+        prepare_frame(&root, 2).expect("frame");
+        (queue, root, [panel, first, second])
+    }
+
+    #[test]
+    #[should_panic(expected = "Canvas.Opacity should be 0.5 but is 1.0")]
+    fn an_unmarked_change_panics_with_the_type_and_the_field() {
+        let (_queue, root, [panel, first, _]) = scene();
+        first
+            .set_value(PropertyIndex(PROP_UIELEMENT_OPACITY), Value::F64(0.5))
+            .expect("Opacity");
+        // As if nothing had marked the change.
+        for element in [&first, &panel] {
+            take(element, SYNC);
+        }
+        let _ = prepare_frame(&root, 3);
+    }
+
+    #[test]
+    fn a_move_inside_the_collection_reorders_the_visuals() {
+        let (_queue, root, [panel, first, second]) = scene();
+        let children = Panel::children(&panel).expect("children");
+        UIElementCollection::move_internal(&children, 0, 1);
+        prepare_frame(&root, 3).expect("frame");
+        let shown = UIElement::existing_visual(&panel)
+            .as_ref()
+            .and_then(container_children)
+            .expect("children")
+            .to_vec();
+        let expected = [second, first].map(|child| UIElement::existing_visual(&child).expect("visual"));
+        assert!(shown.len() == 2 && shown.iter().zip(&expected).all(|(a, b)| a.same_object(b)));
+    }
 }

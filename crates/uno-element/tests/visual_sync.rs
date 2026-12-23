@@ -1,23 +1,33 @@
 //! Visual sync, selective re-record and `ElementCompositionPreview.GetElementVisual` tests
 //! (APP-04, REND-01, D-13), including the ported Uno `When_CornerRadius_AntiAliasing`
-//! (`Given_Border.cs`).
+//! (`Given_Border.cs`), and the incremental sync: how many elements a frame visits, and that every
+//! input of a visual reaches it on the next frame.
+//!
+//! In a debug build each frame also runs `uno-element`'s `sync_check`, which panics on any visual
+//! the incremental sync missed; the assertions here also hold in a release build. Asking for an
+//! element's visual pins the element (it is synchronised on every frame from then on), so a test
+//! asks only after the frame it is about.
 
 mod support;
 
 use uno_base::Strong;
+use uno_element::repeater::items_repeater_scroll_host::ItemsRepeaterScrollHost;
+use uno_element::scrolling::scroll_viewer::ScrollViewer;
+use uno_element::selectors::list_view_item_presenter::ListViewItemPresenter;
 use uno_element::{
-    Border, Canvas, ElementCompositionPreview, UIElement, composition_target,
+    AddDeleteThemeTransition, Border, Canvas, CompositeTransform, ContentControl, Control,
+    ControlTemplate, ElementCompositionPreview, GradientBrush, GradientStop,
+    GradientStopCollection, Grid, LinearGradientBrush,
+    Panel, Popup, RectangleGeometry, RenderTargetBitmap, ScaleTransform,
+    StackPanel, TemplateContext, TemplateFactory, TextBlock, TransformCollection,
+    TransformGroup, TransitionCollection, TransitionTarget, TranslateTransform, UIElement,
+    UIElementCollection, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
-use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
-    PROP_BORDER_CORNERRADIUS, PROP_BORDER_PADDING, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_SOLIDCOLORBRUSH_COLOR,
-};
-use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::*;
+use uno_props::{BaseSource, ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, CornerRadius, RectF, SizeF, Thickness};
 
 fn thickness(all: f64) -> Thickness {
@@ -363,4 +373,586 @@ fn when_non_empty_null_border() {
         null_brush, zero_thickness,
         "a zero-thickness border renders differently"
     );
+}
+
+// ---- The incremental sync ----------------------------------------------------------------------
+
+struct Scene {
+    root: support::TestRoot,
+    factory: SkiaDrawingFactory,
+    now_ms: std::cell::Cell<u64>,
+}
+
+impl Scene {
+    fn new(content: &Strong<DependencyObject>) -> Scene {
+        let window = SizeF { width: 400.0, height: 400.0 };
+        let root = support::TestRoot::new(window, 1.0);
+        root.set_content(content);
+        let scene = Scene {
+            root,
+            factory: SkiaDrawingFactory::load_default().expect("load skia"),
+            now_ms: std::cell::Cell::new(0),
+        };
+        scene.frame();
+        scene.root.pump();
+        scene.frame();
+        scene
+    }
+
+    fn frame(&self) {
+        self.frame_after(16);
+    }
+
+    fn frame_after(&self, ms: u64) {
+        self.now_ms.set(self.now_ms.get() + ms);
+        composition_target::frame(&self.root.content_root(), &self.factory, self.now_ms.get() * 1_000_000)
+            .expect("frame");
+    }
+
+    /// The elements the last frame visited: `[sync, synchronised, record]`.
+    fn counts(&self) -> [u64; 3] {
+        let counts = self.root.content_root().visual_sync_counts();
+        [counts.sync_visited, counts.synced, counts.record_visited]
+    }
+}
+
+fn set(object: &DependencyObject, property: u32, value: Value) {
+    object.set_value(PropertyIndex(property), value).expect("set_value");
+}
+
+/// A `width` x 20 border, which paints.
+fn box_of(width: f64) -> Strong<DependencyObject> {
+    let border = Border::create();
+    set_background(&border, 0xFF33_6699);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    support::set_f64(&border, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    border
+}
+
+fn with_children(
+    panel: Strong<DependencyObject>,
+    children: &[&Strong<DependencyObject>],
+) -> Strong<DependencyObject> {
+    for child in children {
+        support::append_child(&panel, child);
+    }
+    panel
+}
+
+fn remove_child(panel: &Strong<DependencyObject>, index: u32) {
+    let children = Panel::children(panel).expect("children");
+    UIElementCollection::remove_at(&children, index).expect("remove");
+}
+
+/// The linear part of the visual's transform matrix and its translation.
+fn matrix(element: &DependencyObject) -> [f32; 6] {
+    let m = UIElement::visual(element).transform_matrix();
+    [m[0], m[1], m[4], m[5], m[12], m[13]]
+}
+
+const MIRRORED_40: [f32; 6] = [-1.0, 0.0, 0.0, 1.0, 40.0, 0.0];
+const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+fn shows(parent: &DependencyObject, children: &[&Strong<DependencyObject>]) -> bool {
+    let shown = uno_composition::ContainerVisual::try_from_object(
+        &UIElement::visual(parent).composition_object(),
+    )
+    .expect("container visual")
+    .children()
+    .to_vec();
+    shown.len() == children.len()
+        && shown.iter().zip(children).all(|(a, b)| a.same_object(&UIElement::visual(b)))
+}
+
+fn text(value: &str) -> Strong<DependencyObject> {
+    let block = TextBlock::create();
+    TextBlock::set_text(&block, Value::Str(value.into())).expect("Text");
+    block
+}
+
+fn templated(factory: fn(&mut TemplateContext) -> Strong<DependencyObject>) -> Strong<DependencyObject> {
+    let control = ContentControl::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_CONTENTCONTROL), TemplateFactory::new(factory));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    control
+}
+
+#[test]
+fn an_unchanged_frame_visits_no_element() {
+    support::install_committed_fonts();
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&box_of(30.0))).expect("Child");
+    let control = templated(|_| with_children(Grid::create(), &[&box_of(10.0), &text("part")]));
+    let inner = with_children(StackPanel::create(), &[&box_of(50.0), &text("hello"), &control]);
+    let content = with_children(Grid::create(), &[&inner, &with_children(Canvas::create(), &[&box_of(5.0)]), &popup]);
+    let scene = Scene::new(&content);
+    assert_eq!(scene.counts(), [0, 0, 0]);
+
+    // Opened and closed again: the popup layer now exists and stays empty.
+    Popup::set_is_open(&popup, true).expect("open");
+    scene.frame();
+    Popup::set_is_open(&popup, false).expect("close");
+    scene.frame();
+    scene.root.pump();
+    scene.frame();
+    scene.frame();
+    assert_eq!(scene.counts(), [0, 0, 0]);
+}
+
+#[test]
+fn a_moved_element_visits_only_its_path() {
+    let target = box_of(10.0);
+    let content = Grid::create();
+    for column in 0..10 {
+        let canvas = Canvas::create();
+        for _ in 0..25 {
+            support::append_child(&canvas, &box_of(8.0));
+        }
+        if column == 4 {
+            support::append_child(&canvas, &target);
+        }
+        support::append_child(&content, &canvas);
+    }
+    let scene = Scene::new(&content);
+    assert_eq!(scene.counts(), [0, 0, 0]);
+
+    set(&target, PROP_CANVAS_LEFT, Value::F64(33.0));
+    scene.frame();
+    let [visited, synced, recorded] = scene.counts();
+    assert!(visited <= 3, "the grid, one canvas and the box, not {visited}");
+    assert!(synced <= 2, "the canvas that arranged and the box, not {synced}");
+    assert_eq!(recorded, 0);
+    assert_eq!(UIElement::visual(&target).arrange_offset(), [33.0, 0.0, 0.0]);
+
+    set_background(&target, 0xFF00_0000);
+    scene.frame();
+    assert_eq!(scene.counts()[2], 3, "the record walk follows the same path");
+    assert_eq!(scene.root.content_root().recorded_element_count(), 1);
+}
+
+#[test]
+fn a_nested_transform_reaches_the_visual() {
+    let inner = TranslateTransform::create();
+    let group = |child: &Strong<DependencyObject>| {
+        let group = TransformGroup::create();
+        let children = TransformGroup::children(&group).expect("Children");
+        TransformCollection::append(&children, Value::Object(child.clone())).expect("append");
+        group
+    };
+    let target = box_of(10.0);
+    set(&target, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(group(&group(&inner))));
+    let scene = Scene::new(&with_children(Canvas::create(), &[&target]));
+    TranslateTransform::set_x(&inner, 12.0).expect("X");
+    scene.frame();
+    assert_eq!(matrix(&target), [1.0, 0.0, 0.0, 1.0, 12.0, 0.0]);
+}
+
+#[test]
+fn a_change_inside_a_clip_geometry_reaches_the_pixels() {
+    let geometry = RectangleGeometry::create();
+    let set_clip = |width: f64| {
+        let rect = uno_types::Rect { x: 0.0, y: 0.0, width, height: 20.0 };
+        RectangleGeometry::set_rect(&geometry, rect).expect("Rect");
+    };
+    set_clip(10.0);
+    let target = box_of(40.0);
+    set(&target, PROP_UIELEMENT_CLIP, Value::Object(geometry.clone()));
+    let content = with_children(Canvas::create(), &[&target]);
+    let scene = Scene::new(&content);
+    let is_painted = |x: usize| {
+        let mut bitmap = RenderTargetBitmap::new(&scene.factory);
+        let _ = bitmap.render_to_size_async(&target, 40, 20).expect("render");
+        scene.root.pump();
+        let pixels = bitmap.get_pixels_async().expect("pixels");
+        scene.root.pump();
+        pixels.get_results().expect("pixels")[(5 * 40 + x) * 4 + 3] != 0
+    };
+    assert_eq!([5, 15, 35].map(is_painted), [true, false, false]);
+
+    set_clip(20.0);
+    scene.frame();
+    assert_eq!([5, 15, 35].map(is_painted), [true, true, false], "Rect");
+
+    let transform = TranslateTransform::create();
+    set(&geometry, PROP_GEOMETRY_TRANSFORM, Value::Object(transform.clone()));
+    TranslateTransform::set_x(&transform, 10.0).expect("X");
+    scene.frame();
+    assert_eq!([5, 15, 25].map(is_painted), [false, true, true], "Transform");
+}
+
+#[test]
+fn a_gradient_stop_records_its_owner_only() {
+    let brush = LinearGradientBrush::create();
+    let stops = GradientBrush::gradient_stops(&brush).expect("stops");
+    let stop = GradientStop::with(0.0, Color { a: 255, r: 255, g: 0, b: 0 });
+    GradientStopCollection::append(&stops, Value::Object(stop.clone())).expect("append");
+    let target = box_of(40.0);
+    set(&target, PROP_BORDER_BACKGROUND, Value::Object(brush));
+    let scene = Scene::new(&with_children(Canvas::create(), &[&box_of(5.0), &target]));
+    GradientStop::set_color(&stop, Color { a: 255, r: 0, g: 0, b: 255 }).expect("Color");
+    scene.frame();
+    assert_eq!(scene.root.content_root().recorded_element_count(), 1);
+    assert_eq!(scene.counts(), [2, 1, 2]);
+}
+
+#[test]
+fn a_z_index_reorders_the_visuals() {
+    let (first, second) = (box_of(10.0), box_of(20.0));
+    let panel = with_children(Canvas::create(), &[&first, &second]);
+    let scene = Scene::new(&panel);
+    set(&first, PROP_CANVAS_ZINDEX, Value::I32(1));
+    scene.frame();
+    assert!(shows(&panel, &[&second, &first]));
+}
+
+#[test]
+fn opacity_from_every_source_reaches_the_visual() {
+    // One element per source: reading a visual pins its element.
+    let targets: Vec<_> = (0..3).map(|_| box_of(10.0)).collect();
+    let scene = Scene::new(&with_children(StackPanel::create(), &targets.iter().collect::<Vec<_>>()));
+    let opacity = |target: &Strong<DependencyObject>| UIElement::visual(target).opacity();
+    let property = PropertyIndex(PROP_UIELEMENT_OPACITY);
+
+    targets[0]
+        .set_value_with_source(property, Value::F64(0.25), BaseSource::Style)
+        .expect("style value");
+    let animation = uno_anim::DoubleAnimation::create();
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(0.5));
+    let storyboard = uno_anim::Storyboard::create();
+    uno_anim::Storyboard::add_child(&storyboard, &animation).expect("child");
+    uno_anim::Storyboard::set_target(&animation, &targets[1]).expect("target");
+    uno_anim::Storyboard::set_target_property(&animation, "Opacity").expect("property");
+    uno_anim::Storyboard::begin(&storyboard).expect("begin");
+    set(&targets[2], PROP_UIELEMENT_OPACITY, Value::F64(0.75));
+    scene.frame();
+    scene.frame_after(500);
+    scene.frame_after(1000);
+    assert_eq!(opacity(&targets[0]), 0.25);
+    assert_eq!(opacity(&targets[1]), 0.5);
+    targets[2].clear_value(property).expect("clear");
+    scene.frame();
+    assert_eq!(opacity(&targets[2]), 1.0);
+}
+
+#[test]
+fn a_flow_direction_flip_reaches_every_dependent_child() {
+    support::install_committed_fonts();
+    let inheriting = box_of(40.0);
+    let local = box_of(40.0);
+    support::set_enum(&local, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0);
+    let block = text("deep");
+    support::set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    let deep = with_children(Grid::create(), &[&with_children(Grid::create(), &[&block])]);
+    let flipped = with_children(StackPanel::create(), &[&inheriting, &local, &deep]);
+    let scene = Scene::new(&with_children(Grid::create(), &[&flipped]));
+
+    support::set_enum(&flipped, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    scene.frame();
+    assert_eq!(matrix(&flipped)[0], -1.0);
+    assert_eq!(matrix(&inheriting), IDENTITY, "the same direction as its parent");
+    assert_eq!(matrix(&local), MIRRORED_40, "its parent's direction changed under it");
+    assert_eq!(matrix(&block), MIRRORED_40, "text cancels the mirror above it");
+}
+
+#[test]
+fn a_layout_clip_follows_a_flow_direction_flip() {
+    // Wider than its slot, so it is clipped, on the side the direction says.
+    let clipped = box_of(60.0);
+    support::set_enum(&clipped, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0);
+    support::set_enum(&clipped, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    let slot = with_children(Grid::create(), &[&clipped]);
+    support::set_f64(&slot, PROP_FRAMEWORKELEMENT_WIDTH, 25.0);
+    let scene = Scene::new(&slot);
+    support::set_enum(&slot, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    scene.frame();
+    let clip = UIElement::visual(&clipped).layout_clip().expect("a layout clip");
+    assert_eq!(clip.rect.x, 35.0);
+    assert_eq!(clip.rect.width, 25.0);
+}
+
+#[test]
+fn an_ancestor_scale_flips_text_and_a_translation_does_not_visit_it() {
+    support::install_committed_fonts();
+    let block = text("deep");
+    support::set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    let ancestor = with_children(Grid::create(), &[&with_children(Grid::create(), &[&block])]);
+    let transform = CompositeTransform::create();
+    set(&ancestor, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(transform.clone()));
+    let scene = Scene::new(&with_children(Grid::create(), &[&ancestor]));
+
+    CompositeTransform::set_translate_x(&transform, 9.0).expect("TranslateX");
+    scene.frame();
+    assert_eq!(scene.counts(), [2, 1, 0], "the root and the transformed element");
+    CompositeTransform::set_scale_x(&transform, -1.0).expect("ScaleX");
+    scene.frame();
+    assert_eq!(matrix(&block), MIRRORED_40);
+    CompositeTransform::set_scale_x(&transform, 1.0).expect("ScaleX");
+    scene.frame();
+    assert_eq!(matrix(&block), IDENTITY);
+}
+
+#[test]
+fn a_reparented_element_moves_between_the_visuals() {
+    support::install_committed_fonts();
+    let block = text("up");
+    support::set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    let moved = with_children(StackPanel::create(), &[&block]);
+    let (from, to) = (with_children(Grid::create(), &[&moved]), Grid::create());
+    let scale = ScaleTransform::create();
+    ScaleTransform::set_scale_x(&scale, -1.0).expect("ScaleX");
+    set(&to, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(scale));
+    let scene = Scene::new(&with_children(StackPanel::create(), &[&from, &to]));
+
+    remove_child(&from, 0);
+    support::append_child(&to, &moved);
+    scene.frame();
+    assert!(shows(&from, &[]));
+    assert!(shows(&to, &[&moved]));
+    assert_eq!(matrix(&block), MIRRORED_40, "the new ancestor is flipped");
+}
+
+#[test]
+fn an_open_popup_follows_its_child_and_a_closed_one_catches_up() {
+    support::install_committed_fonts();
+    let part = box_of(10.0);
+    let block = text("in the popup");
+    let child = with_children(StackPanel::create(), &[&part, &block]);
+    let nested_child = box_of(12.0);
+    let nested = Popup::create();
+    Popup::set_child(&nested, Some(&nested_child)).expect("Child");
+    support::append_child(&child, &nested);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("Child");
+    let content = with_children(Grid::create(), &[&popup]);
+    let scene = Scene::new(&content);
+    let opacity = |element: &DependencyObject, value| set(element, PROP_UIELEMENT_OPACITY, Value::F64(value));
+    let recorded = || scene.root.content_root().recorded_element_count();
+
+    Popup::set_is_open(&popup, true).expect("open");
+    scene.frame();
+    assert_eq!(recorded(), 3, "the panel, the box and the text of the popup");
+    scene.frame();
+    assert_eq!(recorded(), 0);
+    set_background(&part, 0xFF11_1111);
+    scene.frame();
+    assert_eq!(recorded(), 1, "a change inside the open popup");
+
+    Popup::set_is_open(&nested, true).expect("open nested");
+    scene.frame();
+    assert_eq!(recorded(), 1, "the nested popup's box");
+    set_background(&nested_child, 0xFF22_2222);
+    scene.frame();
+    assert_eq!(recorded(), 1, "a change inside the nested popup");
+
+    Popup::set_is_open(&popup, false).expect("close");
+    scene.frame();
+    opacity(&part, 0.5);
+    support::set_enum(&content, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    scene.frame();
+    Popup::set_is_open(&popup, true).expect("reopen");
+    scene.frame();
+    assert_eq!(UIElement::visual(&part).opacity(), 0.5);
+    support::set_enum(&content, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0);
+    scene.frame();
+
+    // The child replaced while open.
+    let other = box_of(14.0);
+    Popup::set_child(&popup, Some(&other)).expect("Child");
+    scene.frame();
+    assert_eq!(UIElement::visual(&other).size(), [14.0, 20.0]);
+}
+
+#[test]
+fn a_leaving_element_animates_out_and_goes_away() {
+    let child = box_of(20.0);
+    let panel = StackPanel::create();
+    let transitions = TransitionCollection::create();
+    TransitionCollection::add(&transitions, &AddDeleteThemeTransition::create()).expect("add");
+    set(&panel, PROP_PANEL_CHILDRENTRANSITIONS, Value::Object(transitions));
+    support::append_child(&panel, &child);
+    let content = with_children(Grid::create(), &[&panel]);
+    let scene = Scene::new(&content);
+    for _ in 0..4 {
+        scene.frame_after(500);
+    }
+
+    remove_child(&panel, 0);
+    assert_eq!(TransitionTarget::active_count(), 1);
+    scene.frame();
+    scene.frame_after(50);
+    assert!(shows(&panel, &[]), "the leaving element is shown above the tree");
+    let fading = UIElement::visual(&child).opacity();
+    assert!(fading > 0.0 && fading < 1.0, "fading out, got {fading}");
+    scene.frame_after(2000);
+    scene.frame();
+    assert_eq!(TransitionTarget::active_count(), 0);
+
+    support::append_child(&panel, &child);
+    for _ in 0..4 {
+        scene.frame_after(500);
+    }
+    assert!(shows(&panel, &[&child]));
+    assert_eq!(UIElement::visual(&child).opacity(), 1.0);
+}
+
+#[test]
+fn a_sibling_that_layout_moves_reaches_the_visual() {
+    let (first, second) = (box_of(10.0), box_of(10.0));
+    let scene = Scene::new(&with_children(StackPanel::create(), &[&first, &second]));
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_HEIGHT, 35.0);
+    scene.frame();
+    assert_eq!(UIElement::visual(&second).arrange_offset()[1], 35.0);
+}
+
+#[test]
+fn a_grid_view_item_selection_adds_and_removes_the_border_visual() {
+    use uno_element::selectors::grid_view_item::GridViewItem;
+    use uno_element::selectors::selector_item::SelectorItem;
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_GRIDVIEWITEM),
+        TemplateFactory::new(|_| ListViewItemPresenter::create()),
+    );
+    // One item per step: reading a visual pins its element.
+    let items: Vec<_> = (0..3)
+        .map(|_| {
+            let item = GridViewItem::create();
+            Control::set_template(&item, Some(&template)).expect("Template");
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+            item
+        })
+        .collect();
+    let scene = Scene::new(&with_children(StackPanel::create(), &items.iter().collect::<Vec<_>>()));
+    let border_sizes = |item: &DependencyObject| {
+        let presenter = Control::template_root(item).expect("template root");
+        uno_composition::ContainerVisual::try_from_object(
+            &UIElement::visual(&presenter).composition_object(),
+        )
+        .expect("container visual")
+        .children()
+        .to_vec()
+        .iter()
+        .map(|visual| visual.size())
+        .collect::<Vec<_>>()
+    };
+
+    for item in &items {
+        SelectorItem::set_is_selected(item, true).expect("select");
+    }
+    scene.frame();
+    assert_eq!(border_sizes(&items[0]), [[40.0, 30.0]]);
+    support::set_f64(&items[1], PROP_FRAMEWORKELEMENT_WIDTH, 50.0);
+    SelectorItem::set_is_selected(&items[2], false).expect("deselect");
+    scene.frame();
+    assert_eq!(border_sizes(&items[1]), [[50.0, 30.0]]);
+    assert!(border_sizes(&items[2]).is_empty());
+}
+
+#[test]
+fn a_rasterization_scale_change_reaches_the_corner_clip() {
+    let panel = StackPanel::create();
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_WIDTH, 60.0);
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    let corner = CornerRadius { top_left: 6.0, top_right: 6.0, bottom_right: 6.0, bottom_left: 6.0 };
+    set(&panel, PROP_STACKPANEL_CORNERRADIUS, Value::Struct(StructValue::CornerRadius(corner)));
+    support::set_thickness(&panel, PROP_STACKPANEL_BORDERTHICKNESS, thickness(1.3));
+    let scene = Scene::new(&with_children(Canvas::create(), &[&panel]));
+    scene.root.content_root().set_rasterization_scale(2.0);
+    scene.frame();
+    let clip = UIElement::visual(&panel).children_clip().expect("corner clip");
+    let clip = uno_composition::RectangleClip::try_from_object(&clip.composition_object())
+        .expect("rectangle clip");
+    assert_eq!(clip.left(), 1.5, "1.3 rounds to 1.5 at scale 2");
+}
+
+#[test]
+fn an_exposed_visual_is_reset_by_the_next_frame() {
+    let target = box_of(10.0);
+    let scene = Scene::new(&with_children(Canvas::create(), &[&target]));
+    let visual = ElementCompositionPreview::get_element_visual(&target);
+    scene.frame();
+    for _ in 0..3 {
+        visual.set_opacity(0.125);
+        scene.frame();
+        assert_eq!(visual.opacity(), 1.0);
+    }
+}
+
+#[test]
+fn a_child_whose_parent_is_another_object_is_still_reached() {
+    let viewer = ScrollViewer::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), TemplateFactory::new(|_| box_of(10.0)));
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    let host = ItemsRepeaterScrollHost::create();
+    ItemsRepeaterScrollHost::set_scroll_viewer(&host, Some(&viewer)).expect("ScrollViewer");
+    let scene = Scene::new(&with_children(Grid::create(), &[&host]));
+    let part = Control::template_root(&viewer).expect("template root");
+    set_background(&part, 0xFF44_4444);
+    set(&part, PROP_UIELEMENT_OPACITY, Value::F64(0.5));
+    scene.frame();
+    assert_eq!(scene.root.content_root().recorded_element_count(), 1);
+    assert_eq!(UIElement::visual(&part).opacity(), 0.5);
+}
+
+#[test]
+fn a_sync_without_a_record_pass_leaves_the_content_for_the_next_frame() {
+    let target = box_of(10.0);
+    let scene = Scene::new(&with_children(Canvas::create(), &[&target]));
+    set_background(&target, 0xFF55_5555);
+    composition_target::prepare_frame(&scene.root.content_root(), 1_000_000_000).expect("prepare");
+    composition_target::prepare_frame(&scene.root.content_root(), 1_100_000_000).expect("prepare");
+    scene.frame_after(2000);
+    assert_eq!(scene.root.content_root().recorded_element_count(), 1);
+}
+
+#[test]
+fn a_snapshot_of_an_inner_element_does_not_spend_its_ancestors_marks() {
+    support::install_committed_fonts();
+    let block = text("in");
+    support::set_f64(&block, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    let sibling = text("by");
+    support::set_f64(&sibling, PROP_FRAMEWORKELEMENT_WIDTH, 40.0);
+    let inner = with_children(Grid::create(), &[&block]);
+    let ancestor = with_children(StackPanel::create(), &[&inner, &sibling]);
+    let scale = ScaleTransform::create();
+    set(&ancestor, PROP_UIELEMENT_RENDERTRANSFORM, Value::Object(scale.clone()));
+    let scene = Scene::new(&with_children(Grid::create(), &[&ancestor]));
+
+    ScaleTransform::set_scale_x(&scale, -1.0).expect("ScaleX");
+    let mut bitmap = RenderTargetBitmap::new(&scene.factory);
+    let _ = bitmap.render_to_size_async(&inner, 40, 20).expect("render");
+    assert_eq!(matrix(&block), MIRRORED_40, "the snapshot sees the flipped ancestor");
+    scene.frame();
+    assert_eq!(matrix(&sibling), MIRRORED_40, "and the frame still visits the rest");
+    assert_eq!(matrix(&block), MIRRORED_40);
+}
+
+#[test]
+fn an_element_invalidated_by_an_earlier_record_hook_is_recorded_in_the_same_frame() {
+    thread_local! {
+        static LATER: std::cell::RefCell<Option<Strong<DependencyObject>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    static RECORDER: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_BORDER),
+        base: Some(Border::class_vtable()),
+        record: Some(|_, _, _| {
+            if let Some(later) = LATER.with(|later| later.borrow_mut().take()) {
+                UIElement::invalidate_render(&later);
+            }
+        }),
+        ..ClassVTable::EMPTY
+    };
+    let first = DependencyObject::new(&RECORDER);
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_WIDTH, 10.0);
+    support::set_f64(&first, PROP_FRAMEWORKELEMENT_HEIGHT, 10.0);
+    let later = box_of(10.0);
+    let content = with_children(StackPanel::create(), &[&first, &with_children(Grid::create(), &[&later])]);
+    let scene = Scene::new(&content);
+    LATER.with(|slot| *slot.borrow_mut() = Some(later));
+    UIElement::invalidate_render(&first);
+    scene.frame();
+    assert_eq!(scene.root.content_root().recorded_element_count(), 2);
 }

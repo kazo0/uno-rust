@@ -1,10 +1,11 @@
 //! Dirty flags of the element -> visual synchronisation: which objects changed since the frame
 //! pipeline last looked at them, and where in the tree they are.
 //!
-//! Not a port of one file; the shape is WinUI's `CUIElement::m_fNWSubgraphDirty`. A change sets a flag on the object and a "something below
-//! you changed" flag on every ancestor, stopping at the first ancestor that has it, so the walk
-//! can skip clean subtrees. The sync and the record walk run separately (the C ABI's
-//! `uno_window_frame` syncs without recording), so each has its own ancestor flag.
+//! Not a port of one file; the shape is WinUI's `CUIElement::NWSetSubgraphDirty`. A change sets
+//! a flag on the object and a "something below you changed" flag on every ancestor, stopping at
+//! the first ancestor that has it, so the walk can skip clean subtrees. The sync and the record
+//! walk run separately (the C ABI's `uno_window_frame` syncs without recording), so each has its
+//! own ancestor flag.
 //!
 //! The invariant that makes the early stop safe: the `parent()` of a marked object has the
 //! matching path flag, until a walk visits that parent. A walk that clears a parent's flags also
