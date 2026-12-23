@@ -662,6 +662,22 @@ function caseProvenance(ctx, report) {
   report.check('provenance.splash_fails_markers', !appSignature('chefs', splash).ok && !appSignature('gallery', splash).ok,
     `chefs: ${appSignature('chefs', splash).detail}; gallery: ${appSignature('gallery', splash).detail}`);
   report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
+  // The real publisher, made to fail offline (git may not use https): it must never report OK for
+  // an app that did not publish, whether the failure was recorded or the record write itself threw.
+  const outRoot = join(ctx.evidence, 'publisher-control');
+  for (const kind of ['recorded', 'unexpected']) {
+    rmSync(outRoot, { recursive: true, force: true });
+    const recordPath = join(outRoot, 'records/chefs.json');
+    if (kind === 'unexpected') mkdirSync(recordPath, { recursive: true });
+    const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot], {
+      cwd: ctx.repo, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GIT_ALLOW_PROTOCOL: 'file' },
+    });
+    const reason = kind === 'recorded' ? readJson(recordPath).failure?.reason ?? '' : 'n/a';
+    report.check(`provenance.publisher_${kind}_failure_exits_1`, r.status === 1 && r.stdout.includes('PUBLISH_BASELINE_PARTIAL')
+      && !r.stdout.includes('PUBLISH_BASELINE_OK') && (kind === 'unexpected' || reason.startsWith('GIT_FAILED')),
+    `exit=${r.status} reason=${reason.split('\n')[0]} ${(r.stdout ?? '').trim().split('\n').at(-1)}`);
+  }
+  rmSync(outRoot, { recursive: true, force: true });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -781,6 +797,9 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
   const browser = await ctx.launchBrowser(res);
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') });
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: LOADER_PROBE });
+  // Both apps follow the browser's colour scheme, and the content markers describe their dark theme.
+  // Without this the theme is whatever the machine reports: dark for the 10-06 numbers, light in CI.
+  await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await browser.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
   const reqFrom = requests.length;
   const navWallStart = Date.now();
@@ -799,7 +818,8 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
   const shotColors = new Set();
   for (let i = 0; i < img.pixels.length && shotColors.size < 64; i += 400) shotColors.add(img.pixels[i] << 16 | img.pixels[i + 1] << 8 | img.pixels[i + 2]);
   const sig = appSignature(app, img);
-  report.check(`upstream.${app}.cold.${run}.content_marker`, sig.ok && shotColors.size >= COLORS_MIN, `${sig.detail} colors=${shotColors.size} title="${marker}"`);
+  const dark = await browser.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
+  report.check(`upstream.${app}.cold.${run}.content_marker`, sig.ok && shotColors.size >= COLORS_MIN, `${sig.detail} colors=${shotColors.size} title="${marker}" dark_scheme=${dark}`);
   report.fact(`upstream.${app}.title`, marker);
   const perAsset = new Map();
   for (const r of served.requests) if (r.name) perAsset.set(r.name, (perAsset.get(r.name) ?? 0) + 1);

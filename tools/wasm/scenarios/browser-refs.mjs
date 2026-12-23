@@ -2,18 +2,28 @@
 // under the existing strict policies, and a bounded browser-vs-Windows residual check whose margin
 // lives in image-diff-policy-browser.toml. Imported by catalog.mjs; Node built-ins only.
 //
-// Layout (committed; PNGs are git-lfs like every golden):
-//   tests/golden-browser/manifest.json              binding, generation record and every entry
-//   tests/golden-browser/<backend>/<stem>.png|.json reference and its sidecar (frozen exclusions)
-//   tests/golden-browser/<backend>-residual/<stem>.png
-//                                                   the pixels that differed from the Windows
-//                                                   capture when the set was measured (white = residual)
+// Each runner platform has its own measured set (10-12), because WebGL output depends on the
+// machine that renders it: tests/golden-browser for win32, tests/golden-browser-linux for linux.
+//
+// Layout of a set (committed; PNGs are git-lfs like every golden):
+//   manifest.json                     binding, generation record and every entry
+//   <backend>/<stem>.png|.json        reference and its sidecar (frozen exclusions)
+//   <backend>-residual/<stem>.png     the pixels that differed from the Windows capture when the
+//                                     set was measured (white = residual)
 // <backend> is `raster`, and `webgl` when its repeats were byte-identical.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const REF_DIR = 'tests/golden-browser';
+export const REF_DIRS = Object.freeze({ win32: 'tests/golden-browser', linux: 'tests/golden-browser-linux' });
+
+// The set for one runner platform. Resolved on use, not at import, so cases that need no
+// references still run on a platform without a set.
+export function refDir(platform = process.platform) {
+  if (!Object.hasOwn(REF_DIRS, platform)) throw new Error(`BROWSER_REFS_UNSUPPORTED_PLATFORM ${platform}`);
+  return REF_DIRS[platform];
+}
+
 export const BROWSER_POLICY = 'image-diff-policy-browser.toml';
 export const STRICT_POLICIES = { raster: 'image-diff-policy.toml', webgl: 'image-diff-policy-gl.toml' };
 const STEM = /^catalog-[a-z0-9]+(-[a-z0-9]+)+$/;

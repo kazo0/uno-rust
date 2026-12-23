@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      # 10-12: `regenerate` measures a new Linux browser reference set for review instead of
+      # checking the committed one. The input is empty on push and pull_request, so they always check.
+      browser_references:
+        description: Linux browser references (regenerate = measure a new set for owner review)
+        type: choice
+        options: [none, regenerate]
+        default: none
 
 permissions:
   contents: read
@@ -318,7 +326,7 @@ jobs:
 
   # 10-05 (TOOL-03, ADR 0002): the browser catalog on clean Ubuntu at the same revision as the
   # Windows references. Blocking. Consumes only this run's Windows artifact (authenticated artifact
-  # API, digest and entry names checked before extraction), never regenerates references, runs
+  # API, digest and entry names checked before extraction), never regenerates the Windows ones, runs
   # link/surface/pump/input-fonts/catalog on Chromium over Node/CDP and the Release catalog on
   # Firefox and WebKit through the CI-only Playwright pin; every engine must report.
   wasm-browser:
@@ -421,16 +429,6 @@ jobs:
             for (const [n,r] of Object.entries(want)) { const e=b.find((x)=>x.name===n); if(!e||e.revision!==r) throw new Error(n+' revision '+(e&&e.revision)); }"
           ls -d "$HOME/.cache/ms-playwright/firefox-1589" "$HOME/.cache/ms-playwright/webkit-2413"
 
-      # Owner approval 2026-12-22 (10-11): Firefox has no built-in software GL; without a native
-      # driver its WebGL fails with FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS. Mesa's EGL vendor and
-      # llvmpipe DRI driver give it one (headless Firefox uses EGL). This job only.
-      - name: Install Mesa software GL (Firefox WebGL)
-        run: |
-          set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
-          dpkg-query -W libegl1 libegl-mesa0 libgl1-mesa-dri
-
       - name: Browser report verifier controls (offline)
         run: node tools/wasm/test.mjs catalog --case reports --timeout-ms 30000
 
@@ -448,7 +446,35 @@ jobs:
         run: cargo test --locked -p catalog --test browser_metrics
 
       - name: Browser matrix (Chromium CDP, Firefox and WebKit Playwright)
+        if: inputs.browser_references != 'regenerate'
         run: node tools/wasm/test.mjs catalog --case ci --timeout-ms 5400000
+
+      # 10-12: the reviewed update path for tests/golden-browser-linux, on explicit dispatch only.
+      # Measured against this run's own Windows references. Nothing is committed here: the set is
+      # an artifact that the owner reviews, and a later run must pass against it.
+      - name: Regenerate the Linux browser references (dispatch only)
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_references == 'regenerate'
+        run: node tools/wasm/test.mjs catalog --case references --timeout-ms 3600000
+
+      # One fresh directory, so the artifact's entry names are exactly this layout.
+      - name: Stage the Linux browser references
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_references == 'regenerate'
+        run: |
+          set -euo pipefail
+          staged="$RUNNER_TEMP/browser-references-linux"
+          rm -rf "$staged"
+          mkdir "$staged"
+          cp -R tests/golden-browser-linux/. "$staged/"
+          cp target/wasm/evidence/catalog/reference-update.json "$staged/"
+
+      - name: Upload the Linux browser references
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_references == 'regenerate'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-references-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-references-linux
+          if-no-files-found: error
+          retention-days: 7
 
       # Diagnostics on every outcome: reports, logs, captures, diffs and the transfer as received.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -462,7 +488,9 @@ jobs:
           if-no-files-found: warn
 
       # 10-06 measures this exact package: the verified Release manifest and its files, separately.
+      # A regeneration run builds only the Diagnostic package, so it has nothing to upload here.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.browser_references != 'regenerate'
         with:
           name: wasm-release-package-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/wasm/release/
@@ -474,6 +502,7 @@ jobs:
   # artifact, digest and entry checks); no ranking, budget or comparative claim is published.
   wasm-measure:
     needs: wasm-browser
+    if: inputs.browser_references != 'regenerate'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -525,13 +554,25 @@ jobs:
       - name: Cold browser measurement (raster and WebGL2)
         run: node tools/wasm/test.mjs measure --case catalog --timeout-ms 900000 --package "$UNO_RELEASE_PACKAGE"
 
-      # Diagnostics and raw runs survive every outcome; missing samples fail the job above.
+      # Raw runs survive every outcome; missing samples fail the job above. Only the series goes in
+      # this artifact, because the wasm-upstream fetch refuses any other entry.
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/wasm/evidence/measure/
+          path: |
+            target/wasm/evidence/measure/catalog.json
+            target/wasm/evidence/measure/raw/
           if-no-files-found: error
+          retention-days: 7
+
+      # The whole directory, with the case report and the cold screenshots. No job fetches it.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-measure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/wasm/evidence/measure/
+          if-no-files-found: warn
           retention-days: 7
 
   # The pinned upstream publications: isolated jobs with no secrets (public clone transport only),
@@ -562,9 +603,11 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install wasm-tools at the pinned workload set
+      # The upstream apps target net10.0-browserwasm, which the 11.0 SDK builds only with
+      # wasm-tools-net10. Both come from the pinned set, as on the machine of the 10-06 numbers.
+      - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
         run: |
-          dotnet workload install wasm-tools --version 11.0.100
+          dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
           dotnet --version
           dotnet workload --version
           dotnet workload list
@@ -597,6 +640,25 @@ jobs:
       - name: Baseline report beside the Phase 1 evidence
         run: node tools/wasm/test.mjs measure --case report --timeout-ms 60000
 
+      # 10-13, informational: does the post-AOT IL strip failure behind the measurement override
+      # (tracking/deviations/10-06-upstream-wasm-il-strip.md) also happen on linux-x64? Publishes
+      # Chefs without the override into its own directory, which no measurement or report reads.
+      - name: Linux IL-strip probe (Chefs, no override)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $out = 'target/wasm/upstream/ilstrip-probe'
+          $code = 1
+          try {
+            ./tools/wasm/publish-baseline.ps1 -Apps chefs -MeasurementOverrides @() -OutRoot (Join-Path $PWD $out)
+            $code = $LASTEXITCODE ?? 0
+          } catch { Write-Host "probe: $_" }
+          $status = try { (Get-Content "$out/records/chefs.json" -Raw | ConvertFrom-Json).status } catch { 'missing' }
+          $signature = Select-String -Path "$out/logs/*.log" -SimpleMatch '_dll_compiled_methods.txt' -List -ErrorAction Ignore
+          $result = if ($status -eq 'ok') { 'not-reproduced' } elseif ($signature) { 'reproduced' } else { "other-failure exit=$code" }
+          Write-Host "ILSTRIP_LINUX $result"
+          exit 0
+
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -604,6 +666,8 @@ jobs:
           path: |
             target/wasm/upstream/logs/
             target/wasm/upstream/records/
+            target/wasm/upstream/ilstrip-probe/logs/
+            target/wasm/upstream/ilstrip-probe/records/
             target/wasm/evidence/measure/
           if-no-files-found: warn
           retention-days: 7

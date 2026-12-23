@@ -178,8 +178,8 @@ function Publish-One {
         $record['status'] = 'ok'
     }
     catch {
-        $record['failure'] = if ($record.Contains('failure')) { $record['failure'] } else { [ordered]@{ reason = $_.Message; stage = 'checkout' } }
-        $_.Message | Add-Content -LiteralPath $logPath
+        $record['failure'] = if ($record.Contains('failure')) { $record['failure'] } else { [ordered]@{ reason = $_.Exception.Message; stage = 'checkout' } }
+        $_.Exception.Message | Add-Content -LiteralPath $logPath
     }
     finally {
         $record['finished_utc'] = (Get-Date).ToUniversalTime().ToString('o')
@@ -189,7 +189,7 @@ function Publish-One {
             $partial = Join-Path $OutRoot $record['out_dir']
             if (Test-Path -LiteralPath $partial) {
                 try { Remove-Item -LiteralPath $partial -Recurse -Force }
-                catch { "cleanup failed: $($_.Message)" | Add-Content -LiteralPath $logPath }
+                catch { "cleanup failed: $($_.Exception.Message)" | Add-Content -LiteralPath $logPath }
             }
         }
         $record | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $RecordsDir "$App.json") -Encoding utf8NoBOM
@@ -202,15 +202,21 @@ function Publish-One {
     return $record
 }
 
-$all = @()
+$failed = @()
 foreach ($app in $Apps) {
     # One failure never stops the other app; the record is already on disk from the finally block.
-    try { $all += , (Publish-One $app) } catch { Write-Host "PUBLISH_ONE_UNEXPECTED ${app}: $_" }
+    # The last output is the record: the git calls before it also write to the pipeline.
+    try {
+        $rec = @(Publish-One $app)[-1]
+        if ($rec.status -ne 'ok') { $failed += "${app}: $($rec.failure.reason)" }
+    }
+    catch {
+        Write-Host "PUBLISH_ONE_UNEXPECTED ${app}: $_"
+        $failed += "${app}: unexpected: $_"
+    }
 }
-$all | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $RecordsDir 'publish-summary.json') -Encoding utf8NoBOM
-$failed = @($all | Where-Object { $_.status -ne 'ok' })
 if ($failed.Count -gt 0) {
-    Write-Host "PUBLISH_BASELINE_PARTIAL failed=$($failed.Count - 0): $($failed | ForEach-Object { "$($_.app): $($_.failure.reason)" })"
+    Write-Host "PUBLISH_BASELINE_PARTIAL failed=$($failed.Count): $($failed -join '; ')"
     exit 1
 }
 Write-Host "PUBLISH_BASELINE_OK apps=$($Apps -join ',')"

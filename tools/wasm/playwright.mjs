@@ -24,9 +24,16 @@ const BACKENDS = { raster: 1, webgl: 2 };
 const MIN_CHANGED = 1500;
 const MIN_SMALL = 100;
 const WAIT_MS = 15_000;
-// GPU-less CI runner: Firefox blocklists software WebGL and the host would fall back to raster;
-// force it on, like Chrome's SwiftShader opt-in (tools/wasm/test.mjs). WebKit needs nothing.
-const launchOptions = (engine) => (engine === 'firefox' ? { headless: true, firefoxUserPrefs: { 'webgl.force-enabled': true } } : { headless: true });
+// GPU-less CI runner: Firefox blocklists software WebGL, so force it on, like Chrome's SwiftShader
+// opt-in (tools/wasm/test.mjs). Headless Firefox on Linux then creates WebGL contexts through GLX,
+// which needs an X server the job does not run; MOZ_WEBGL_FORCE_EGL sends it to EGL instead, where
+// Mesa's llvmpipe works without a display. `env` replaces the whole environment, hence the spread.
+// WebKit needs nothing.
+const launchOptions = (engine) => (engine === 'firefox' ? {
+  headless: true,
+  firefoxUserPrefs: { 'webgl.force-enabled': true },
+  ...(process.platform === 'linux' ? { env: { ...process.env, MOZ_WEBGL_FORCE_EGL: '1' } } : {}),
+} : { headless: true });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.data': 'application/octet-stream' };
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
