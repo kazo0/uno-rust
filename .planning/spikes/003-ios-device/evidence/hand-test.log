@@ -1,0 +1,688 @@
+SPIKE    0.005 launch os=26.6.1 args=
+SPIKE    0.037 foreground page=none mem=6MB
+SPIKE    0.361 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=323ms pages=11 mem=125MB
+SPIKE    0.362 active page=Buttons
+SPIKE    0.364 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE    0.446 first frame drawn, page=Buttons mem=149MB
+SPIKE    5.373 last5s frames=7 page=Buttons offset=0 cpu_ms[n=7 mean=15.78 p50=4.86 p95=80.90 max=80.90] onscreen_ms[n=5 mean=16.69 p50=16.69 p95=16.70 max=16.70] fps=59.9 over25ms=0 mem=162MB
+SPIKE    5.373 why signal=2 dispatcher=0 layout=1 animation=6 brush=1 anytimeline=6
+SPIKE   10.385 last5s frames=0 page=Buttons
+SPIKE   10.385 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   15.388 last5s frames=0 page=Buttons
+SPIKE   15.388 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   20.400 last5s frames=0 page=Buttons
+SPIKE   20.400 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   25.403 last5s frames=0 page=Buttons
+SPIKE   25.404 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   30.407 last5s frames=0 page=Buttons
+SPIKE   30.407 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   35.410 last5s frames=0 page=Buttons
+SPIKE   35.410 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   40.414 last5s frames=0 page=Buttons
+SPIKE   40.414 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   45.417 last5s frames=0 page=Buttons
+SPIKE   45.417 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   50.420 last5s frames=0 page=Buttons
+SPIKE   50.421 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   55.424 last5s frames=0 page=Buttons
+SPIKE   55.424 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   60.427 last5s frames=0 page=Buttons
+SPIKE   60.427 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   65.431 last5s frames=0 page=Buttons
+SPIKE   65.431 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   70.436 last5s frames=0 page=Buttons
+SPIKE   70.436 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   75.437 last5s frames=0 page=Buttons
+SPIKE   75.437 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   80.437 last5s frames=0 page=Buttons
+SPIKE   80.437 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   85.438 last5s frames=0 page=Buttons
+SPIKE   85.438 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   90.438 last5s frames=0 page=Buttons
+SPIKE   90.438 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   95.439 last5s frames=0 page=Buttons
+SPIKE   95.439 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  100.439 last5s frames=0 page=Buttons
+SPIKE  100.440 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  105.440 last5s frames=0 page=Buttons
+SPIKE  105.440 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  110.440 last5s frames=0 page=Buttons
+SPIKE  110.441 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  115.441 last5s frames=0 page=Buttons
+SPIKE  115.441 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  120.441 last5s frames=0 page=Buttons
+SPIKE  120.442 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  125.442 last5s frames=0 page=Buttons
+SPIKE  125.442 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  130.455 last5s frames=0 page=Buttons
+SPIKE  130.455 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  135.455 last5s frames=0 page=Buttons
+SPIKE  135.455 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  140.455 last5s frames=0 page=Buttons
+SPIKE  140.455 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  145.455 last5s frames=0 page=Buttons
+SPIKE  145.455 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  150.455 last5s frames=0 page=Buttons
+SPIKE  150.455 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  155.455 last5s frames=0 page=Buttons
+SPIKE  155.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  160.455 last5s frames=0 page=Buttons
+SPIKE  160.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  165.456 last5s frames=0 page=Buttons
+SPIKE  165.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  170.456 last5s frames=0 page=Buttons
+SPIKE  170.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  175.456 last5s frames=0 page=Buttons
+SPIKE  175.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  180.456 last5s frames=0 page=Buttons
+SPIKE  180.456 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  185.456 last5s frames=0 page=Buttons
+SPIKE  185.457 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  190.473 last5s frames=0 page=Buttons
+SPIKE  190.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  195.473 last5s frames=0 page=Buttons
+SPIKE  195.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  200.473 last5s frames=0 page=Buttons
+SPIKE  200.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  205.473 last5s frames=0 page=Buttons
+SPIKE  205.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  210.473 last5s frames=0 page=Buttons
+SPIKE  210.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  215.473 last5s frames=0 page=Buttons
+SPIKE  215.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  220.473 last5s frames=0 page=Buttons
+SPIKE  220.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  225.473 last5s frames=0 page=Buttons
+SPIKE  225.474 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  230.473 last5s frames=0 page=Buttons
+SPIKE  230.474 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  235.474 last5s frames=0 page=Buttons
+SPIKE  235.474 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  240.474 last5s frames=0 page=Buttons
+SPIKE  240.474 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  245.474 last5s frames=0 page=Buttons
+SPIKE  245.474 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  250.474 last5s frames=0 page=Buttons
+SPIKE  250.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  255.475 last5s frames=0 page=Buttons
+SPIKE  255.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  260.475 last5s frames=0 page=Buttons
+SPIKE  260.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  265.475 last5s frames=0 page=Buttons
+SPIKE  265.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  270.475 last5s frames=0 page=Buttons
+SPIKE  270.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  275.475 last5s frames=0 page=Buttons
+SPIKE  275.475 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  280.475 last5s frames=0 page=Buttons
+SPIKE  280.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  285.476 last5s frames=0 page=Buttons
+SPIKE  285.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  290.476 last5s frames=0 page=Buttons
+SPIKE  290.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  295.476 last5s frames=0 page=Buttons
+SPIKE  295.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  300.476 last5s frames=0 page=Buttons
+SPIKE  300.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  305.476 last5s frames=0 page=Buttons
+SPIKE  305.476 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  310.491 last5s frames=0 page=Buttons
+SPIKE  310.491 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  315.507 last5s frames=0 page=Buttons
+SPIKE  315.507 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  320.524 last5s frames=0 page=Buttons
+SPIKE  320.524 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  325.541 last5s frames=0 page=Buttons
+SPIKE  325.541 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  330.557 last5s frames=0 page=Buttons
+SPIKE  330.557 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  335.574 last5s frames=0 page=Buttons
+SPIKE  335.574 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  340.590 last5s frames=0 page=Buttons
+SPIKE  340.591 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  345.607 last5s frames=0 page=Buttons
+SPIKE  345.607 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  350.624 last5s frames=0 page=Buttons
+SPIKE  350.624 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  355.640 last5s frames=0 page=Buttons
+SPIKE  355.641 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  360.657 last5s frames=0 page=Buttons
+SPIKE  360.657 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  365.674 last5s frames=0 page=Buttons
+SPIKE  365.674 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  370.678 last5s frames=0 page=Buttons
+SPIKE  370.678 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  375.678 last5s frames=0 page=Buttons
+SPIKE  375.678 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  380.678 last5s frames=0 page=Buttons
+SPIKE  380.679 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  385.679 last5s frames=0 page=Buttons
+SPIKE  385.679 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  390.679 last5s frames=0 page=Buttons
+SPIKE  390.679 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  395.679 last5s frames=0 page=Buttons
+SPIKE  395.680 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  400.680 last5s frames=0 page=Buttons
+SPIKE  400.680 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  405.680 last5s frames=0 page=Buttons
+SPIKE  405.680 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  410.680 last5s frames=0 page=Buttons
+SPIKE  410.681 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  415.681 last5s frames=0 page=Buttons
+SPIKE  415.681 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  420.681 last5s frames=0 page=Buttons
+SPIKE  420.681 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  425.681 last5s frames=0 page=Buttons
+SPIKE  425.681 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  430.685 last5s frames=0 page=Buttons
+SPIKE  430.686 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  435.701 last5s frames=0 page=Buttons
+SPIKE  435.702 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  440.717 last5s frames=0 page=Buttons
+SPIKE  440.718 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  445.733 last5s frames=0 page=Buttons
+SPIKE  445.734 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  450.749 last5s frames=0 page=Buttons
+SPIKE  450.750 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  455.765 last5s frames=0 page=Buttons
+SPIKE  455.765 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  460.781 last5s frames=0 page=Buttons
+SPIKE  460.782 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  465.797 last5s frames=0 page=Buttons
+SPIKE  465.797 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  470.813 last5s frames=0 page=Buttons
+SPIKE  470.813 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  475.829 last5s frames=0 page=Buttons
+SPIKE  475.829 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  480.845 last5s frames=0 page=Buttons
+SPIKE  480.845 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  485.861 last5s frames=0 page=Buttons
+SPIKE  485.861 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  490.871 last5s frames=0 page=Buttons
+SPIKE  490.872 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  495.872 last5s frames=0 page=Buttons
+SPIKE  495.872 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  500.872 last5s frames=0 page=Buttons
+SPIKE  500.872 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  505.872 last5s frames=0 page=Buttons
+SPIKE  505.872 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  510.872 last5s frames=0 page=Buttons
+SPIKE  510.872 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  515.872 last5s frames=0 page=Buttons
+SPIKE  515.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  520.872 last5s frames=0 page=Buttons
+SPIKE  520.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  525.873 last5s frames=0 page=Buttons
+SPIKE  525.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  530.873 last5s frames=0 page=Buttons
+SPIKE  530.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  535.873 last5s frames=0 page=Buttons
+SPIKE  535.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  540.873 last5s frames=0 page=Buttons
+SPIKE  540.873 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  545.873 last5s frames=0 page=Buttons
+SPIKE  545.874 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  550.874 last5s frames=0 page=Buttons
+SPIKE  550.874 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  555.890 last5s frames=0 page=Buttons
+SPIKE  555.890 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  560.893 last5s frames=0 page=Buttons
+SPIKE  560.893 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  565.896 last5s frames=0 page=Buttons
+SPIKE  565.896 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  570.900 last5s frames=0 page=Buttons
+SPIKE  570.900 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  575.908 last5s frames=0 page=Buttons
+SPIKE  575.908 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  580.913 last5s frames=0 page=Buttons
+SPIKE  580.914 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  585.918 last5s frames=0 page=Buttons
+SPIKE  585.919 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  590.923 last5s frames=0 page=Buttons
+SPIKE  590.924 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  595.928 last5s frames=0 page=Buttons
+SPIKE  595.929 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  600.933 last5s frames=0 page=Buttons
+SPIKE  600.934 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  605.938 last5s frames=0 page=Buttons
+SPIKE  605.939 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  610.944 last5s frames=0 page=Buttons
+SPIKE  610.944 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  615.944 last5s frames=0 page=Buttons
+SPIKE  615.945 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  620.945 last5s frames=0 page=Buttons
+SPIKE  620.945 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  625.946 last5s frames=0 page=Buttons
+SPIKE  625.946 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  630.947 last5s frames=0 page=Buttons
+SPIKE  630.947 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  635.947 last5s frames=0 page=Buttons
+SPIKE  635.948 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  640.948 last5s frames=0 page=Buttons
+SPIKE  640.948 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  645.949 last5s frames=0 page=Buttons
+SPIKE  645.949 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  650.950 last5s frames=0 page=Buttons
+SPIKE  650.950 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  655.950 last5s frames=0 page=Buttons
+SPIKE  655.951 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  660.951 last5s frames=0 page=Buttons
+SPIKE  660.951 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  665.952 last5s frames=0 page=Buttons
+SPIKE  665.952 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  670.955 last5s frames=0 page=Buttons
+SPIKE  670.955 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  675.971 last5s frames=0 page=Buttons
+SPIKE  675.971 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  680.987 last5s frames=0 page=Buttons
+SPIKE  680.987 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  686.003 last5s frames=0 page=Buttons
+SPIKE  686.004 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  691.020 last5s frames=0 page=Buttons
+SPIKE  691.020 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  696.036 last5s frames=0 page=Buttons
+SPIKE  696.036 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  701.052 last5s frames=0 page=Buttons
+SPIKE  701.053 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  706.069 last5s frames=0 page=Buttons
+SPIKE  706.069 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  711.085 last5s frames=0 page=Buttons
+SPIKE  711.085 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  716.101 last5s frames=0 page=Buttons
+SPIKE  716.101 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  721.117 last5s frames=0 page=Buttons
+SPIKE  721.118 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  726.134 last5s frames=0 page=Buttons
+SPIKE  726.134 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  731.138 last5s frames=0 page=Buttons
+SPIKE  731.138 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  736.154 last5s frames=0 page=Buttons
+SPIKE  736.155 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  741.171 last5s frames=0 page=Buttons
+SPIKE  741.171 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  746.188 last5s frames=0 page=Buttons
+SPIKE  746.188 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  751.204 last5s frames=0 page=Buttons
+SPIKE  751.204 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  756.221 last5s frames=0 page=Buttons
+SPIKE  756.221 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  761.237 last5s frames=0 page=Buttons
+SPIKE  761.238 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  766.254 last5s frames=0 page=Buttons
+SPIKE  766.254 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  771.271 last5s frames=0 page=Buttons
+SPIKE  771.271 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  776.287 last5s frames=0 page=Buttons
+SPIKE  776.288 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  781.304 last5s frames=0 page=Buttons
+SPIKE  781.304 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  786.304 last5s frames=0 page=Buttons
+SPIKE  786.304 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  791.310 last5s frames=0 page=Buttons
+SPIKE  791.310 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  796.310 last5s frames=0 page=Buttons
+SPIKE  796.310 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  801.310 last5s frames=0 page=Buttons
+SPIKE  801.311 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  806.311 last5s frames=0 page=Buttons
+SPIKE  806.311 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  811.311 last5s frames=0 page=Buttons
+SPIKE  811.311 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  816.311 last5s frames=0 page=Buttons
+SPIKE  816.312 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  818.629 touch down id=1 at=33,48 fingers=1 handled=0 page Buttons -> Buttons
+SPIKE  818.649 touch up id=1 at=33,48 fingers=1 handled=0 page Buttons -> Buttons
+SPIKE  819.100 touch down id=2 at=40,20 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  819.171 touch up id=2 at=40,20 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  820.575 touch down id=3 at=52,129 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  820.615 touch up id=3 at=52,129 fingers=1 handled=1 page Buttons -> RangeProgress
+SPIKE  821.320 last5s frames=86 page=RangeProgress offset=0 cpu_ms[n=86 mean=13.15 p50=8.43 p95=15.42 max=231.90] onscreen_ms[n=78 mean=19.04 p50=16.69 p95=16.71 max=116.87] fps=52.5 over25ms=2 mem=232MB
+SPIKE  821.320 why signal=9 dispatcher=0 layout=3 animation=82 brush=0 anytimeline=81
+SPIKE  821.892 touch down id=4 at=272,227 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  822.974 touch up id=4 at=146,271 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  823.476 touch down id=5 at=135,162 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  825.563 touch up id=5 at=243,202 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  826.326 last5s frames=300 page=RangeProgress offset=0 cpu_ms[n=300 mean=8.80 p50=8.81 p95=9.12 max=9.82] onscreen_ms[n=299 mean=16.69 p50=16.69 p95=16.70 max=16.71] fps=59.9 over25ms=0 mem=233MB
+SPIKE  826.326 why signal=176 dispatcher=0 layout=174 animation=300 brush=0 anytimeline=300
+SPIKE  827.823 touch down id=6 at=16,30 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  827.830 touch up id=6 at=16,30 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  829.002 touch down id=7 at=42,263 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE  829.059 touch up id=7 at=42,263 fingers=1 handled=1 page RangeProgress -> Dropdowns
+SPIKE  829.634 touch down id=8 at=80,164 fingers=1 handled=0 page Dropdowns -> Dropdowns
+SPIKE  829.721 touch up id=8 at=80,164 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  830.481 touch down id=9 at=59,210 fingers=1 handled=0 page Dropdowns -> Dropdowns
+SPIKE  830.550 touch up id=9 at=59,210 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  831.133 touch down id=10 at=57,247 fingers=1 handled=0 page Dropdowns -> Dropdowns
+SPIKE  831.230 touch up id=10 at=57,247 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  831.333 last5s frames=290 page=Dropdowns offset=0 cpu_ms[n=290 mean=9.34 p50=8.78 p95=10.12 max=102.16] onscreen_ms[n=289 mean=17.27 p50=16.69 p95=16.71 max=116.83] fps=57.9 over25ms=4 mem=250MB
+SPIKE  831.333 why signal=10 dispatcher=0 layout=5 animation=290 brush=0 anytimeline=290
+SPIKE  831.669 touch down id=11 at=48,320 fingers=1 handled=0 page Dropdowns -> Dropdowns
+SPIKE  831.756 touch up id=11 at=48,320 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  832.973 touch down id=12 at=205,403 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  833.023 touch up id=12 at=205,403 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  834.207 touch down id=13 at=30,29 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  834.229 touch up id=13 at=30,29 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  836.335 last5s frames=299 page=Dropdowns offset=0 cpu_ms[n=299 mean=9.11 p50=9.06 p95=9.91 max=17.31] onscreen_ms[n=298 mean=16.75 p50=16.69 p95=16.70 max=33.38] fps=59.7 over25ms=1 mem=250MB
+SPIKE  836.335 why signal=6 dispatcher=0 layout=6 animation=299 brush=0 anytimeline=299
+SPIKE  836.648 touch down id=14 at=50,61 fingers=1 handled=1 page Dropdowns -> Dropdowns
+SPIKE  836.694 touch up id=14 at=50,61 fingers=1 handled=1 page Dropdowns -> Buttons
+SPIKE  837.512 touch down id=15 at=159,155 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  837.545 touch up id=15 at=159,155 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  837.846 touch down id=16 at=70,150 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  837.912 touch up id=16 at=70,150 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.213 touch down id=17 at=59,153 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.296 touch up id=17 at=59,153 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.413 touch down id=18 at=47,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.496 touch up id=18 at=47,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.546 touch down id=19 at=49,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.613 touch up id=19 at=49,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.713 touch down id=20 at=50,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  838.913 touch up id=20 at=50,163 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.030 touch down id=21 at=51,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.132 touch up id=21 at=51,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.216 touch down id=22 at=57,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.299 touch up id=22 at=57,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.549 touch down id=23 at=134,165 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.714 touch up id=23 at=134,165 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.814 touch down id=24 at=136,161 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.933 touch up id=24 at=136,161 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  839.981 touch down id=25 at=136,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  840.083 touch up id=25 at=136,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  840.115 touch down id=26 at=135,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  840.217 touch up id=26 at=135,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  840.725 touch down id=27 at=20,41 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  840.788 touch up id=27 at=12,35 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  841.340 last5s frames=294 page=Buttons offset=0 cpu_ms[n=294 mean=8.06 p50=7.66 p95=9.14 max=71.27] onscreen_ms[n=293 mean=17.03 p50=16.69 p95=16.70 max=100.17] fps=58.7 over25ms=2 mem=252MB
+SPIKE  841.340 why signal=30 dispatcher=0 layout=2 animation=294 brush=50 anytimeline=294
+SPIKE  842.302 touch down id=28 at=40,429 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE  842.357 touch up id=28 at=40,429 fingers=1 handled=1 page Buttons -> TabView
+SPIKE  843.297 touch down id=29 at=183,161 fingers=1 handled=0 page TabView -> TabView
+SPIKE  843.343 touch up id=29 at=183,161 fingers=1 handled=1 page TabView -> TabView
+SPIKE  843.914 touch down id=30 at=292,153 fingers=1 handled=0 page TabView -> TabView
+SPIKE  843.963 touch up id=30 at=292,153 fingers=1 handled=1 page TabView -> TabView
+SPIKE  844.426 touch down id=31 at=42,156 fingers=1 handled=0 page TabView -> TabView
+SPIKE  844.542 touch up id=31 at=42,156 fingers=1 handled=1 page TabView -> TabView
+SPIKE  844.980 touch down id=32 at=191,160 fingers=1 handled=0 page TabView -> TabView
+SPIKE  845.059 touch up id=32 at=191,160 fingers=1 handled=1 page TabView -> TabView
+SPIKE  845.397 touch down id=33 at=63,151 fingers=1 handled=0 page TabView -> TabView
+SPIKE  846.350 last5s frames=274 page=TabView offset=0 cpu_ms[n=274 mean=10.56 p50=9.75 p95=10.21 max=199.50] onscreen_ms[n=270 mean=17.18 p50=16.69 p95=16.71 max=50.05] fps=58.2 over25ms=7 mem=256MB
+SPIKE  846.350 why signal=21 dispatcher=0 layout=8 animation=274 brush=0 anytimeline=274
+SPIKE  846.870 touch up id=33 at=212,209 fingers=1 handled=1 page TabView -> TabView
+SPIKE  847.870 touch down id=34 at=17,6 fingers=1 handled=1 page TabView -> TabView
+SPIKE  847.879 touch up id=34 at=17,6 fingers=1 handled=1 page TabView -> TabView
+SPIKE  848.830 touch down id=35 at=134,738 fingers=1 handled=1 page TabView -> TabView
+SPIKE  848.910 touch up id=35 at=134,738 fingers=1 handled=1 page TabView -> Settings
+SPIKE  849.734 touch down id=36 at=48,186 fingers=1 handled=1 page Settings -> Settings
+SPIKE  849.830 touch up id=36 at=48,186 fingers=1 handled=1 page Settings -> Settings
+SPIKE  850.569 touch down id=37 at=37,341 fingers=1 handled=1 page Settings -> Settings
+SPIKE  850.679 touch up id=37 at=37,341 fingers=1 handled=1 page Settings -> Settings
+SPIKE  851.361 last5s frames=283 page=Settings offset=0 cpu_ms[n=283 mean=9.47 p50=9.72 p95=10.06 max=127.21] onscreen_ms[n=282 mean=17.69 p50=16.69 p95=16.70 max=150.19] fps=56.5 over25ms=4 mem=262MB
+SPIKE  851.361 why signal=40 dispatcher=0 layout=6 animation=283 brush=0 anytimeline=283
+SPIKE  851.736 touch down id=38 at=36,327 fingers=1 handled=1 page Settings -> Settings
+SPIKE  851.845 touch up id=38 at=36,327 fingers=1 handled=1 page Settings -> Settings
+SPIKE  852.717 touch down id=39 at=39,152 fingers=1 handled=1 page Settings -> Settings
+SPIKE  852.844 touch up id=39 at=39,152 fingers=1 handled=1 page Settings -> Settings
+SPIKE  853.896 touch down id=40 at=23,24 fingers=1 handled=1 page Settings -> Settings
+SPIKE  853.907 touch up id=40 at=23,24 fingers=1 handled=1 page Settings -> Settings
+SPIKE  855.155 touch down id=41 at=33,28 fingers=1 handled=1 page Settings -> Settings
+SPIKE  855.240 touch up id=41 at=33,28 fingers=1 handled=1 page Settings -> Settings
+SPIKE  855.827 inactive
+SPIKE  856.367 last5s frames=286 page=Settings offset=0 cpu_ms[n=286 mean=8.26 p50=7.83 p95=8.31 max=66.61] onscreen_ms[n=254 mean=17.54 p50=16.69 p95=16.70 max=116.67] fps=57.0 over25ms=5 mem=274MB
+SPIKE  856.367 why signal=8 dispatcher=0 layout=7 animation=286 brush=0 anytimeline=286
+SPIKE  856.567 background page=Settings mem=274MB
+SPIKE  856.781 foreground page=Settings mem=274MB
+SPIKE  857.026 active page=Settings
+SPIKE  857.345 inactive
+SPIKE  860.162 background page=Settings mem=263MB
+SPIKE    0.006 launch os=26.6.1 args=
+SPIKE    0.039 foreground page=none mem=6MB
+SPIKE    0.461 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=421ms pages=11 mem=125MB
+SPIKE    0.463 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE    0.560 first frame drawn, page=Buttons mem=148MB
+SPIKE    0.562 active page=Buttons
+SPIKE    3.376 inactive
+SPIKE    4.589 active page=Buttons
+SPIKE    5.377 inactive
+SPIKE    5.471 last5s frames=9 page=Buttons offset=0 cpu_ms[n=9 mean=20.24 p50=6.66 p95=94.81 max=94.81] onscreen_ms[n=4 mean=16.69 p50=16.69 p95=16.69 max=16.69] fps=59.9 over25ms=0 mem=159MB
+SPIKE    5.471 why signal=5 dispatcher=0 layout=1 animation=5 brush=1 anytimeline=5
+SPIKE    7.113 background page=Buttons mem=154MB
+SPIKE    0.005 launch os=26.6.1 args=
+SPIKE    0.044 foreground page=none mem=6MB
+SPIKE    0.377 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=331ms pages=11 mem=126MB
+SPIKE    0.379 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE    0.469 first frame drawn, page=Buttons mem=149MB
+SPIKE    0.470 active page=Buttons
+SPIKE    1.555 touch down id=1 at=64,160 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    1.637 touch up id=1 at=64,160 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    2.237 touch down id=2 at=226,159 fingers=1 handled=0 page Buttons -> Buttons
+SPIKE    2.370 touch up id=2 at=226,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    2.609 touch down id=3 at=319,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    2.721 touch up id=3 at=319,159 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    2.844 touch down id=4 at=311,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    2.936 touch up id=4 at=311,162 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.026 touch down id=5 at=311,158 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.102 touch up id=5 at=311,158 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.116 touch down id=6 at=312,157 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.198 touch up id=6 at=312,157 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.902 touch down id=7 at=37,30 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.961 touch up id=7 at=37,30 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    5.170 touch down id=8 at=50,109 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    5.243 touch up id=8 at=50,109 fingers=1 handled=1 page Buttons -> Toggles
+SPIKE    5.425 last5s frames=93 page=Toggles offset=0 cpu_ms[n=93 mean=13.27 p50=7.89 p95=16.17 max=182.00] onscreen_ms[n=87 mean=28.39 p50=16.69 p95=116.83 max=233.67] fps=35.2 over25ms=9 mem=237MB
+SPIKE    5.425 why signal=20 dispatcher=0 layout=4 animation=68 brush=28 anytimeline=62
+SPIKE    6.167 touch down id=9 at=47,159 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    6.251 touch up id=9 at=47,159 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    6.756 touch down id=10 at=101,164 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    6.807 touch up id=10 at=101,164 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    7.517 touch down id=11 at=36,234 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    7.561 touch up id=11 at=36,234 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.165 touch down id=12 at=180,245 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.229 touch up id=12 at=180,245 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.784 touch down id=13 at=305,234 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.821 touch up id=13 at=305,234 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    9.636 touch down id=14 at=172,313 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    9.687 touch up id=14 at=172,313 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.302 touch down id=15 at=37,294 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.359 touch up id=15 at=37,294 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.433 last5s frames=70 page=Toggles offset=0 cpu_ms[n=70 mean=13.17 p50=11.29 p95=24.13 max=28.18] onscreen_ms[n=64 mean=18.26 p50=16.69 p95=33.37 max=50.04] fps=54.8 over25ms=5 mem=236MB
+SPIKE   10.433 why signal=15 dispatcher=0 layout=10 animation=65 brush=7 anytimeline=61
+SPIKE   10.746 touch down id=16 at=45,435 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   11.419 touch up id=16 at=83,453 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   11.645 touch down id=17 at=34,405 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   14.076 touch up id=17 at=114,476 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   15.275 touch down id=18 at=17,31 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   15.303 touch up id=18 at=17,31 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   15.438 last5s frames=141 page=Toggles offset=0 cpu_ms[n=141 mean=12.77 p50=11.29 p95=18.24 max=63.31] onscreen_ms[n=133 mean=21.83 p50=16.69 p95=33.38 max=233.43] fps=45.8 over25ms=12 mem=240MB
+SPIKE   15.438 why signal=127 dispatcher=0 layout=5 animation=25 brush=0 anytimeline=25
+SPIKE   17.849 touch down id=19 at=51,387 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   17.894 touch up id=19 at=51,387 fingers=1 handled=1 page Toggles -> NavigationView
+SPIKE   19.204 touch down id=20 at=52,243 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   19.252 touch up id=20 at=52,243 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   20.070 touch down id=21 at=49,201 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   20.118 touch up id=21 at=49,201 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   20.441 last5s frames=23 page=NavigationView offset=0 cpu_ms[n=23 mean=34.10 p50=11.64 p95=135.71 max=352.76] onscreen_ms[n=19 mean=25.47 p50=16.70 p95=150.23 max=150.23] fps=39.3 over25ms=3 mem=249MB
+SPIKE   20.442 why signal=8 dispatcher=0 layout=2 animation=17 brush=0 anytimeline=17
+SPIKE   20.583 touch down id=22 at=51,162 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   20.632 touch up id=22 at=51,162 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   21.336 touch down id=23 at=56,159 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   21.424 touch up id=23 at=56,159 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   22.348 touch down id=24 at=31,16 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   22.421 touch up id=24 at=31,16 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   23.693 touch down id=25 at=38,429 fingers=1 handled=1 page NavigationView -> NavigationView
+SPIKE   23.752 touch up id=25 at=38,429 fingers=1 handled=1 page NavigationView -> TabView
+SPIKE   24.890 touch down id=26 at=195,151 fingers=1 handled=0 page TabView -> TabView
+SPIKE   24.923 touch up id=26 at=195,151 fingers=1 handled=1 page TabView -> TabView
+SPIKE   25.393 touch down id=27 at=78,156 fingers=1 handled=0 page TabView -> TabView
+SPIKE   25.431 touch up id=27 at=78,156 fingers=1 handled=1 page TabView -> TabView
+SPIKE   25.442 last5s frames=124 page=TabView offset=0 cpu_ms[n=124 mean=18.71 p50=14.99 p95=25.20 max=213.81] onscreen_ms[n=116 mean=19.13 p50=16.69 p95=33.35 max=150.03] fps=52.3 over25ms=7 mem=282MB
+SPIKE   25.442 why signal=15 dispatcher=0 layout=9 animation=117 brush=0 anytimeline=117
+SPIKE   26.023 touch down id=28 at=294,162 fingers=1 handled=0 page TabView -> TabView
+SPIKE   26.058 touch up id=28 at=294,162 fingers=1 handled=1 page TabView -> TabView
+SPIKE   26.545 touch down id=29 at=178,151 fingers=1 handled=0 page TabView -> TabView
+SPIKE   26.597 touch up id=29 at=178,151 fingers=1 handled=1 page TabView -> TabView
+SPIKE   27.152 touch down id=30 at=17,22 fingers=1 handled=1 page TabView -> TabView
+SPIKE   27.181 touch up id=30 at=17,22 fingers=1 handled=1 page TabView -> TabView
+SPIKE   28.256 touch down id=31 at=65,735 fingers=1 handled=1 page TabView -> TabView
+SPIKE   28.369 touch up id=31 at=65,735 fingers=1 handled=1 page TabView -> Settings
+SPIKE   29.280 touch down id=32 at=42,192 fingers=1 handled=1 page Settings -> Settings
+SPIKE   29.408 touch up id=32 at=42,192 fingers=1 handled=1 page Settings -> Settings
+SPIKE   30.197 touch down id=33 at=31,342 fingers=1 handled=1 page Settings -> Settings
+SPIKE   30.291 touch up id=33 at=31,342 fingers=1 handled=1 page Settings -> Settings
+SPIKE   30.451 last5s frames=36 page=Settings offset=0 cpu_ms[n=36 mean=16.69 p50=10.24 p95=31.75 max=155.99] onscreen_ms[n=29 mean=23.59 p50=16.69 p95=99.97 max=100.05] fps=42.4 over25ms=4 mem=287MB
+SPIKE   30.451 why signal=12 dispatcher=0 layout=8 animation=31 brush=0 anytimeline=31
+SPIKE   31.148 touch down id=34 at=36,321 fingers=1 handled=1 page Settings -> Settings
+SPIKE   31.268 touch up id=34 at=36,321 fingers=1 handled=1 page Settings -> Settings
+SPIKE   31.897 touch down id=35 at=35,154 fingers=1 handled=1 page Settings -> Settings
+SPIKE   32.049 touch up id=35 at=35,154 fingers=1 handled=1 page Settings -> Settings
+SPIKE   33.039 inactive
+SPIKE   34.198 active page=Settings
+SPIKE   35.454 last5s frames=12 page=Settings offset=0 cpu_ms[n=12 mean=16.27 p50=12.74 p95=32.35 max=32.35] onscreen_ms[n=8 mean=35.43 p50=16.69 p95=100.04 max=100.04] fps=28.2 over25ms=2 mem=287MB
+SPIKE   35.454 why signal=6 dispatcher=0 layout=4 animation=10 brush=0 anytimeline=10
+SPIKE   40.470 last5s frames=0 page=Settings
+SPIKE   40.470 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   45.473 last5s frames=0 page=Settings
+SPIKE   45.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   50.473 last5s frames=0 page=Settings
+SPIKE   50.473 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   55.487 last5s frames=0 page=Settings
+SPIKE   55.487 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   60.488 last5s frames=0 page=Settings
+SPIKE   60.488 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   65.492 last5s frames=0 page=Settings
+SPIKE   65.492 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   70.496 last5s frames=0 page=Settings
+SPIKE   70.497 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   75.501 last5s frames=0 page=Settings
+SPIKE   75.501 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   80.505 last5s frames=0 page=Settings
+SPIKE   80.505 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   85.510 last5s frames=0 page=Settings
+SPIKE   85.510 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   90.514 last5s frames=0 page=Settings
+SPIKE   90.514 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE   95.518 last5s frames=0 page=Settings
+SPIKE   95.518 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  100.523 last5s frames=0 page=Settings
+SPIKE  100.523 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  105.527 last5s frames=0 page=Settings
+SPIKE  105.527 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  106.348 inactive
+SPIKE  107.061 background page=Settings mem=285MB
+SPIKE  854.316 foreground page=Settings mem=284MB
+SPIKE  854.327 last5s frames=1 page=Settings offset=0 cpu_ms[n=1 mean=26.66 p50=26.66 p95=26.66 max=26.66] onscreen_ms[none] fps=0.0 over25ms=0 mem=284MB
+SPIKE  854.327 why signal=1 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE  854.528 active page=Settings
+SPIKE  856.116 touch down id=36 at=17,22 fingers=1 handled=1 page Settings -> Settings
+SPIKE  856.185 touch up id=36 at=40,2 fingers=1 handled=1 page Settings -> Settings
+SPIKE  857.748 inactive
+SPIKE  859.338 last5s frames=27 page=Settings offset=0 cpu_ms[n=27 mean=11.75 p50=8.16 p95=31.63 max=56.51] onscreen_ms[n=22 mean=16.67 p50=16.67 p95=16.68 max=16.68] fps=60.0 over25ms=0 mem=285MB
+SPIKE  859.339 why signal=5 dispatcher=0 layout=1 animation=23 brush=0 anytimeline=23
+SPIKE  859.428 background page=Settings mem=285MB
+SPIKE    0.007 launch os=26.6.1 args=
+SPIKE    0.048 foreground page=none mem=6MB
+SPIKE    0.416 start result=0 backend=metal gpu=Apple A15 GPU size=390x763@3 took=366ms pages=11 mem=124MB
+SPIKE    0.417 why signal=0 dispatcher=0 layout=0 animation=0 brush=0 anytimeline=0
+SPIKE    0.507 first frame drawn, page=Buttons mem=148MB
+SPIKE    0.508 active page=Buttons
+SPIKE    3.263 touch down id=1 at=28,12 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    3.281 touch up id=1 at=28,12 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    5.433 last5s frames=56 page=Buttons offset=0 cpu_ms[n=56 mean=12.61 p50=7.85 p95=71.51 max=139.91] onscreen_ms[n=52 mean=17.63 p50=16.67 p95=33.33 max=33.35] fps=56.7 over25ms=3 mem=236MB
+SPIKE    5.434 why signal=5 dispatcher=0 layout=3 animation=55 brush=1 anytimeline=54
+SPIKE    6.173 touch down id=2 at=24,98 fingers=1 handled=1 page Buttons -> Buttons
+SPIKE    6.206 touch up id=2 at=24,98 fingers=1 handled=1 page Buttons -> Toggles
+SPIKE    7.056 touch down id=3 at=185,241 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    7.090 touch up id=3 at=185,241 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    7.611 touch down id=4 at=78,151 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    7.678 touch up id=4 at=78,151 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.076 touch down id=5 at=32,145 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.146 touch up id=5 at=32,145 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    8.919 touch down id=6 at=14,232 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE    8.928 touch up id=6 at=14,232 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    9.420 touch down id=7 at=18,221 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE    9.429 touch up id=7 at=18,221 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    9.921 touch down id=8 at=28,241 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE    9.940 touch up id=8 at=28,241 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.322 touch down id=9 at=26,226 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.339 touch up id=9 at=26,226 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   10.438 last5s frames=64 page=Toggles offset=0 cpu_ms[n=64 mean=15.87 p50=11.28 p95=27.82 max=185.45] onscreen_ms[n=55 mean=17.88 p50=16.67 p95=16.68 max=50.05] fps=55.9 over25ms=2 mem=236MB
+SPIKE   10.438 why signal=12 dispatcher=0 layout=5 animation=57 brush=7 anytimeline=54
+SPIKE   10.738 touch down id=10 at=19,304 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   10.747 touch up id=10 at=19,304 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   11.292 touch down id=11 at=187,311 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   11.334 touch up id=11 at=187,311 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   11.959 touch down id=12 at=293,291 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   11.997 touch up id=12 at=293,291 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   12.596 touch down id=13 at=299,293 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   12.633 touch up id=13 at=299,293 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   13.128 touch down id=14 at=31,393 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   13.216 touch up id=14 at=31,393 fingers=1 handled=0 page Toggles -> Toggles
+SPIKE   15.442 last5s frames=15 page=Toggles offset=0 cpu_ms[n=15 mean=29.09 p50=17.27 p95=168.90 max=168.90] onscreen_ms[n=10 mean=38.37 p50=16.68 p95=183.60 max=183.60] fps=26.1 over25ms=4 mem=239MB
+SPIKE   15.442 why signal=9 dispatcher=0 layout=4 animation=10 brush=0 anytimeline=10
+SPIKE   17.765 touch down id=15 at=26,16 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   17.793 touch up id=15 at=26,16 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   19.302 touch down id=16 at=34,142 fingers=1 handled=1 page Toggles -> Toggles
+SPIKE   19.392 touch up id=16 at=34,142 fingers=1 handled=1 page Toggles -> RangeProgress
+SPIKE   20.447 last5s frames=78 page=RangeProgress offset=0 cpu_ms[n=78 mean=11.52 p50=8.59 p95=14.11 max=130.86] onscreen_ms[n=71 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=244MB
+SPIKE   20.447 why signal=4 dispatcher=0 layout=2 animation=77 brush=0 anytimeline=77
+SPIKE   21.369 touch down id=17 at=127,153 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   22.784 touch up id=17 at=231,213 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   24.792 touch down id=18 at=16,31 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   24.799 touch up id=18 at=16,31 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   25.457 last5s frames=300 page=RangeProgress offset=0 cpu_ms[n=300 mean=8.78 p50=8.58 p95=9.19 max=17.10] onscreen_ms[n=299 mean=16.72 p50=16.66 p95=16.67 max=33.34] fps=59.8 over25ms=1 mem=245MB
+SPIKE   25.457 why signal=82 dispatcher=0 layout=79 animation=300 brush=0 anytimeline=300
+SPIKE   30.087 touch down id=19 at=150,735 fingers=1 handled=1 page RangeProgress -> RangeProgress
+SPIKE   30.184 touch up id=19 at=150,735 fingers=1 handled=1 page RangeProgress -> Settings
+SPIKE   30.464 last5s frames=292 page=Settings offset=0 cpu_ms[n=292 mean=9.19 p50=8.78 p95=8.86 max=126.13] onscreen_ms[n=291 mean=17.13 p50=16.67 p95=16.68 max=150.01] fps=58.4 over25ms=1 mem=249MB
+SPIKE   30.464 why signal=3 dispatcher=0 layout=1 animation=292 brush=0 anytimeline=292
+SPIKE   31.606 touch down id=20 at=34,185 fingers=1 handled=1 page Settings -> Settings
+SPIKE   31.735 touch up id=20 at=34,185 fingers=1 handled=1 page Settings -> Settings
+SPIKE   35.479 last5s frames=298 page=Settings offset=0 cpu_ms[n=298 mean=7.85 p50=7.81 p95=7.95 max=12.96] onscreen_ms[n=297 mean=16.83 p50=16.66 p95=16.67 max=66.72] fps=59.4 over25ms=1 mem=248MB
+SPIKE   35.479 why signal=2 dispatcher=0 layout=2 animation=298 brush=0 anytimeline=298
+SPIKE   37.460 touch down id=21 at=23,34 fingers=1 handled=1 page Settings -> Settings
+SPIKE   37.471 touch up id=21 at=23,34 fingers=1 handled=1 page Settings -> Settings
+SPIKE   38.435 touch down id=22 at=27,220 fingers=1 handled=1 page Settings -> Settings
+SPIKE   38.455 touch up id=22 at=27,220 fingers=1 handled=1 page Settings -> Lists
+SPIKE   40.495 last5s frames=279 page=Lists offset=0 cpu_ms[n=279 mean=10.64 p50=8.04 p95=12.23 max=324.30] onscreen_ms[n=275 mean=16.72 p50=16.66 p95=16.67 max=33.32] fps=59.8 over25ms=1 mem=253MB
+SPIKE   40.496 why signal=3 dispatcher=0 layout=3 animation=279 brush=0 anytimeline=279
+SPIKE   42.911 resize 390x763 -> 750x370 result=0 page=Lists
+SPIKE   45.511 last5s frames=291 page=Lists offset=0 cpu_ms[n=291 mean=13.60 p50=13.80 p95=13.97 max=169.37] onscreen_ms[n=288 mean=17.36 p50=16.66 p95=16.67 max=216.87] fps=57.6 over25ms=1 mem=285MB
+SPIKE   45.511 why signal=1 dispatcher=0 layout=0 animation=290 brush=0 anytimeline=290
+SPIKE   47.390 touch down id=23 at=678,290 fingers=1 handled=0 page Lists -> Lists
+SPIKE   48.148 touch up id=23 at=739,51 fingers=1 handled=0 page Lists -> Lists
+SPIKE   49.247 resize 750x370 -> 390x763 result=0 page=Lists
+SPIKE   50.511 last5s frames=251 page=Lists offset=0 cpu_ms[n=251 mean=17.59 p50=14.32 p95=31.34 max=176.66] onscreen_ms[n=248 mean=20.10 p50=16.67 p95=33.37 max=216.84] fps=49.8 over25ms=20 mem=256MB
+SPIKE   50.511 why signal=23 dispatcher=0 layout=11 animation=250 brush=0 anytimeline=250
+SPIKE   53.828 touch down id=24 at=24,14 fingers=1 handled=1 page Lists -> Lists
+SPIKE   53.837 touch up id=24 at=24,14 fingers=1 handled=1 page Lists -> Lists
+SPIKE   55.527 last5s frames=299 page=Lists offset=0 cpu_ms[n=299 mean=14.49 p50=14.37 p95=14.73 max=24.05] onscreen_ms[n=298 mean=16.78 p50=16.66 p95=16.68 max=49.97] fps=59.6 over25ms=1 mem=257MB
+SPIKE   55.527 why signal=1 dispatcher=0 layout=1 animation=299 brush=0 anytimeline=299
+SPIKE   58.275 touch down id=25 at=356,584 fingers=1 handled=0 page Lists -> Lists
+SPIKE   58.396 touch up id=25 at=356,584 fingers=1 handled=1 page Lists -> Lists
+SPIKE   59.513 inactive
+SPIKE   60.271 background page=Lists mem=267MB
+SPIKE   71.000 foreground page=Lists mem=251MB
+SPIKE   71.009 last5s frames=279 page=Lists offset=0 cpu_ms[n=279 mean=14.64 p50=14.60 p95=14.99 max=24.88] onscreen_ms[n=234 mean=16.95 p50=16.67 p95=16.68 max=50.05] fps=59.0 over25ms=3 mem=251MB
+SPIKE   71.010 why signal=3 dispatcher=0 layout=1 animation=279 brush=0 anytimeline=279
+SPIKE   71.234 active page=Lists
+SPIKE   76.011 last5s frames=290 page=Lists offset=0 cpu_ms[n=290 mean=14.56 p50=14.36 p95=14.89 max=46.98] onscreen_ms[n=278 mean=16.97 p50=16.67 p95=16.68 max=33.37] fps=58.9 over25ms=5 mem=254MB
+SPIKE   76.011 why signal=1 dispatcher=0 layout=0 animation=290 brush=0 anytimeline=290
+SPIKE   76.216 inactive
+SPIKE   76.216 background page=Lists mem=265MB
+SPIKE   80.364 foreground page=Lists mem=259MB
+SPIKE   81.012 last5s frames=45 page=Lists offset=0 cpu_ms[n=45 mean=15.59 p50=14.57 p95=22.30 max=39.47] onscreen_ms[n=9 mean=16.67 p50=16.67 p95=16.67 max=16.67] fps=60.0 over25ms=0 mem=257MB
+SPIKE   81.012 why signal=1 dispatcher=0 layout=0 animation=45 brush=0 anytimeline=45
+SPIKE   81.127 active page=Lists
+SPIKE   84.996 touch down id=26 at=19,58 fingers=1 handled=0 page Lists -> Lists
+SPIKE   84.998 touch up id=26 at=19,58 fingers=1 handled=0 page Lists -> Lists
+SPIKE   85.364 touch down id=27 at=18,23 fingers=1 handled=1 page Lists -> Lists
+SPIKE   85.373 touch up id=27 at=18,23 fingers=1 handled=1 page Lists -> Lists
+SPIKE   86.012 last5s frames=295 page=Lists offset=0 cpu_ms[n=295 mean=14.43 p50=14.33 p95=14.74 max=25.24] onscreen_ms[n=286 mean=16.84 p50=16.67 p95=16.68 max=50.00] fps=59.4 over25ms=2 mem=257MB
+SPIKE   86.012 why signal=3 dispatcher=0 layout=1 animation=295 brush=0 anytimeline=295
+SPIKE   86.089 touch down id=28 at=31,105 fingers=1 handled=1 page Lists -> Lists
+SPIKE   86.155 touch up id=28 at=31,105 fingers=1 handled=1 page Lists -> Toggles
+SPIKE   91.027 last5s frames=277 page=Toggles offset=0 cpu_ms[n=277 mean=13.26 p50=11.91 p95=12.14 max=358.31] onscreen_ms[n=273 mean=16.73 p50=16.67 p95=16.68 max=33.34] fps=59.8 over25ms=1 mem=262MB
+SPIKE   91.027 why signal=3 dispatcher=0 layout=1 animation=277 brush=1 anytimeline=277
+SPIKE   96.028 last5s frames=300 page=Toggles offset=0 cpu_ms[n=300 mean=11.90 p50=11.90 p95=11.96 max=12.20] onscreen_ms[n=299 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=262MB
+SPIKE   96.028 why signal=0 dispatcher=0 layout=0 animation=300 brush=0 anytimeline=300
+SPIKE  101.031 last5s frames=300 page=Toggles offset=0 cpu_ms[n=300 mean=11.93 p50=11.92 p95=11.98 max=12.75] onscreen_ms[n=299 mean=16.67 p50=16.67 p95=16.68 max=16.69] fps=60.0 over25ms=0 mem=262MB
+SPIKE  101.031 why signal=0 dispatcher=0 layout=0 animation=300 brush=0 anytimeline=300
