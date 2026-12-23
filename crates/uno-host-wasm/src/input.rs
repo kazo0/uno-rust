@@ -349,7 +349,7 @@ impl BrowserHost {
         // ponytail: one frame per routed event; ask only on render invalidation once the core
         // reports it to the host.
         let activation = matches!(event.kind, InputKind::Activated | InputKind::Deactivated);
-        if !activation || crate::needs_another_frame(&self.root) {
+        if !activation || crate::needs_another_frame(&self.root, now) {
             raise_signals(SIGNAL_FRAME);
         }
         if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {

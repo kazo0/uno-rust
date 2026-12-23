@@ -781,6 +781,9 @@ pub unsafe extern "C" fn uno_window_frame(
                 return Err(fail(UNO_ERR_NULL_POINTER, "null out_needs_frame"));
             }
             let root = handles::get_window(window)?;
+            // An animation that is running or waits for its BeginTime needs a frame: `uno_next_wake`
+            // reports only the dispatcher, so the host has no other way to learn that deadline. A
+            // paused storyboard needs none, nor does an endless one whose element is off the tree.
             let needs_frame = prepare_frame(&root, now_ns)
                 .map_err(|error| fail(UNO_ERR_INVALID_ARGUMENT, error.to_string()))?;
             // SAFETY: non-null checked above; the caller guarantees the pointer is valid for

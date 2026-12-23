@@ -6,18 +6,19 @@ evidence: `indeterminate_bar_that_leaves_the_tree_asks_for_no_frame_until_it_ret
 
 Owner approved 2026-12-23.
 
-What WinUI does (paths under `src/dxaml/xcp`):
+What WinUI does (paths under `src/dxaml/xcp` unless they start with `src/`):
 
 - Leaving the tree calls `SkipToFill` on state storyboards
   (`components/collection/VisualStateGroupCollection.cpp:190-202`,
   `components/vsm/CVisualStateManager2.cpp:417-432`,
   `components/vsm/VisualStateManagerActuator.cpp:428-487`), which does nothing for an endless
-  one (`core/animation/storyboard.cpp:789-793`).
+  one (`core/animation/storyboard.cpp:797-813`). Endless there means that the storyboard has no
+  expiration time, and the port uses the same test.
 - A tick never looks at the live tree (`core/animation/DoubleAnimation.cpp:104-290`,
-  `core/animation/animation.cpp:137-176`, `core/animation/ParallelTimeline.cpp:97-130`). The
+  `core/animation/animation.cpp:137-176`, `core/animation/ParallelTimeline.cpp:111-224`). The
   time manager drops a timeline only when it is inactive or nothing else references it
   (`core/animation/timemgr.cpp:350-357`).
-- `controls/dev/ProgressBar/ProgressBar.cpp` has no Loaded or Unloaded handling.
+- `src/controls/dev/ProgressBar/ProgressBar.cpp` has no Loaded or Unloaded handling.
 
 Consequences:
 
