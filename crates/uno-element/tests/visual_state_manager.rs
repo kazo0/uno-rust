@@ -1026,6 +1026,10 @@ fn when_go_to_state_current_state_without_transitions_completes_transition_into_
 /// Returns the bar width after the second GoToState settled.
 fn forever_storyboard(use_transitions: bool) -> f64 {
     let (control, bar) = load_states_control();
+    // Uno's `LoadStatesControl` loads the control. An endless storyboard needs a target on the
+    // live tree (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md).
+    let test_root = TestRoot::new(window(100.0, 100.0), 1.0);
+    test_root.set_content(&control);
     assert!(VisualStateManager::go_to_state(&control, "Forever", false));
     tick_ms(0);
     tick_ms(200);

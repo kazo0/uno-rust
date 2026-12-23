@@ -558,12 +558,12 @@ impl BrowserHost {
     }
 }
 
-/// Whether the content keeps changing without new input: layout is pending, or a storyboard or
-/// brush transition is still running (the parts of `prepare_frame`'s "needs another frame" a
+/// Whether the content keeps changing without new input: layout is pending, a storyboard needs a
+/// tick or a brush transition is still running (the parts of `prepare_frame`'s "needs another frame" a
 /// host can observe; Win32 redraws continuously instead).
 fn needs_another_frame(root: &ContentRoot) -> bool {
     !composition_target::layout_is_clean(root)
-        || uno_anim::time_manager::has_active_timelines()
+        || uno_anim::time_manager::next_tick_ns().is_some()
         || uno_element::simple_transitions::has_active_brush_transitions()
 }
 
@@ -971,6 +971,16 @@ pub mod browser {
 
 #[cfg(test)]
 mod tests {
+    use uno_anim::{DoubleAnimation, Storyboard};
+    use uno_element::{Border, Canvas, Panel, UIElementCollection};
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR,
+        PROP_UIELEMENT_OPACITY,
+    };
+    use uno_props::{StructValue, Value};
+    use uno_types::{Duration, RepeatBehavior};
+
     use super::*;
 
     #[test]
@@ -1130,6 +1140,139 @@ mod tests {
         host.frame(1.0).expect("first frame");
         // `SystemAccentColorDark1` of the default accent (0xFF0078D7): 0xFF005A9E.
         assert_eq!(&host.pixels()[..4], &[0x00, 0x5A, 0x9E, 0xFF], "the accent fill paints");
+    }
+
+    fn set(object: &DependencyObject, property: u32, value: Value) {
+        object.set_value(PropertyIndex(property), value).expect("property");
+    }
+
+    fn opacity(element: &DependencyObject) -> f64 {
+        match element.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) {
+            Value::F64(value) => value,
+            other => panic!("not a double: {other:?}"),
+        }
+    }
+
+    /// A storyboard with one Opacity animation of `duration_ms` on `target`, and that animation.
+    fn fade(target: &DependencyObject, from: f64, to: f64, duration_ms: i64) -> (Strong<DependencyObject>, Strong<DependencyObject>) {
+        let animation = DoubleAnimation::create();
+        set(&animation, PROP_DOUBLEANIMATION_FROM, Value::F64(from));
+        set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(to));
+        set(&animation, PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(Duration::TimeSpan(duration_ms * 10_000))));
+        Storyboard::set_target(&animation, target).expect("target");
+        Storyboard::set_target_property(&animation, "Opacity").expect("target property");
+        let storyboard = Storyboard::create();
+        Storyboard::add_child(&storyboard, &animation).expect("child");
+        (storyboard, animation)
+    }
+
+    fn repeat(timeline: &DependencyObject, behavior: RepeatBehavior) {
+        set(timeline, PROP_TIMELINE_REPEATBEHAVIOR, Value::Struct(StructValue::RepeatBehavior(behavior)));
+    }
+
+    /// A host that shows a panel with one Border, after its first frame at time 0.
+    fn host_with_border() -> (BrowserHost, Strong<DependencyObject>, Strong<DependencyObject>) {
+        let mut host = BrowserHost::new(32.0, 32.0, 1.0).expect("host");
+        let panel = Canvas::create();
+        let children = Panel::children(&panel).expect("children");
+        let border = Border::create();
+        UIElementCollection::append(&children, Value::Object(border.clone())).expect("append");
+        host.set_content(panel).expect("content");
+        host.frame(0.0).expect("frame");
+        take_signals();
+        (host, children, border)
+    }
+
+    /// Renders at `now_ms` and returns whether the host then asks for another frame.
+    fn frame_asks_again(host: &mut BrowserHost, now_ms: f64) -> bool {
+        take_signals();
+        host.frame(now_ms).expect("frame");
+        take_signals() & SIGNAL_FRAME != 0
+    }
+
+    #[test]
+    fn an_endless_storyboard_off_the_tree_leaves_the_host_idle_until_its_target_returns() {
+        let (mut host, children, border) = host_with_border();
+        let (storyboard, _) = fade(&border, 0.0, 1.0, 1000);
+        repeat(&storyboard, RepeatBehavior::Forever);
+        Storyboard::begin(&storyboard).expect("begin");
+        assert!(frame_asks_again(&mut host, 16.0));
+        assert!(frame_asks_again(&mut host, 116.0));
+        assert!((opacity(&border) - 0.1).abs() < 0.001);
+
+        UIElementCollection::clear(&children).expect("clear");
+        for now_ms in [132.0, 148.0, 164.0] {
+            host.frame(now_ms).expect("frame");
+        }
+        let parked = opacity(&border);
+        assert!(!frame_asks_again(&mut host, 180.0), "nothing on the page moves");
+        assert_eq!(host.drain(180.0).expect("drain").delay_ms, -1.0);
+        assert_eq!(opacity(&border), parked);
+
+        UIElementCollection::append(&children, Value::Object(border.clone())).expect("append");
+        take_signals();
+        host.drain(200.0).expect("drain");
+        assert_ne!(take_signals() & SIGNAL_FRAME, 0, "the returned target asks for a frame");
+        assert!(frame_asks_again(&mut host, 216.0));
+        assert!((opacity(&border) - 0.2).abs() < 0.001, "it continues in phase");
+        assert!(frame_asks_again(&mut host, 316.0));
+        assert!((opacity(&border) - 0.3).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_paused_storyboard_asks_for_no_frame() {
+        let (mut host, _, border) = host_with_border();
+        let (storyboard, _) = fade(&border, 0.0, 1.0, 1000);
+        Storyboard::begin(&storyboard).expect("begin");
+        assert!(frame_asks_again(&mut host, 16.0));
+        Storyboard::pause(&storyboard).expect("pause");
+        assert!(!frame_asks_again(&mut host, 116.0));
+        assert_eq!(host.drain(116.0).expect("drain").delay_ms, -1.0);
+    }
+
+    #[test]
+    fn a_running_storyboard_asks_for_every_frame_and_a_finished_one_holds_its_value_idle() {
+        let (mut host, _, border) = host_with_border();
+        let (storyboard, _) = fade(&border, 0.0, 0.5, 100);
+        Storyboard::begin(&storyboard).expect("begin");
+        for now_ms in [16.0, 32.0, 66.0, 110.0] {
+            assert!(frame_asks_again(&mut host, now_ms), "{now_ms}");
+        }
+        assert!(!frame_asks_again(&mut host, 116.0), "it ended");
+        assert_eq!(opacity(&border), 0.5);
+        assert!(!frame_asks_again(&mut host, 132.0));
+        assert_eq!(host.drain(132.0).expect("drain").delay_ms, -1.0);
+        assert_eq!(opacity(&border), 0.5, "the end value holds");
+    }
+
+    /// Only a storyboard that never ends is suspended off the tree: one that ends, by its length,
+    /// by a RepeatBehavior duration around an endless child, or because it is empty, completes.
+    #[test]
+    fn storyboards_that_end_complete_off_the_tree() {
+        thread_local! {
+            static COMPLETED: Cell<u32> = const { Cell::new(0) };
+        }
+        extern "C" fn count(_: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            COMPLETED.with(|completed| completed.set(completed.get() + 1));
+        }
+        let mut host = BrowserHost::new(32.0, 32.0, 1.0).expect("host");
+        let targets = [Border::create(), Border::create()];
+        let (finite, _) = fade(&targets[0], 0.0, 0.5, 100);
+        let (limited, endless_child) = fade(&targets[1], 0.0, 0.5, 10);
+        repeat(&endless_child, RepeatBehavior::Forever);
+        repeat(&limited, RepeatBehavior::Duration(100 * 10_000));
+        let empty = Storyboard::create();
+        repeat(&empty, RepeatBehavior::Forever);
+        for storyboard in [&finite, &limited, &empty] {
+            uno_anim::register_completed_callback(storyboard, count, std::ptr::null_mut(), None);
+            Storyboard::begin(storyboard).expect("begin");
+        }
+        for now_ms in [16.0, 66.0, 116.0, 132.0] {
+            host.frame(now_ms).expect("frame");
+        }
+        assert_eq!(COMPLETED.with(Cell::get), 3);
+        assert_eq!(opacity(&targets[0]), 0.5);
+        assert!(!frame_asks_again(&mut host, 148.0));
     }
 
     /// Zero, nonfinite and oversized resizes are rejected before allocation and leave the
