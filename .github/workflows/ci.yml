@@ -591,9 +591,11 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install wasm-tools at the pinned workload set
+      # The upstream apps target net10.0-browserwasm, which the 11.0 SDK builds only with
+      # wasm-tools-net10. Both come from the pinned set, as on the machine of the 10-06 numbers.
+      - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
         run: |
-          dotnet workload install wasm-tools --version 11.0.100
+          dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
           dotnet --version
           dotnet workload --version
           dotnet workload list
