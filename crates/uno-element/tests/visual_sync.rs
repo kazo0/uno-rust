@@ -409,6 +409,17 @@ impl Scene {
             .expect("frame");
     }
 
+    /// The pixels of the next frame, 400 wide.
+    fn pixels(&self) -> Vec<u8> {
+        self.now_ms.set(self.now_ms.get() + 16);
+        let now_ns = self.now_ms.get() * 1_000_000;
+        let snapshot = composition_target::frame(&self.root.content_root(), &self.factory, now_ns)
+            .expect("frame");
+        let mut target = self.factory.create_software_target(400, 400).expect("software target");
+        uno_composition::frame_snapshot::replay(&snapshot, target.session());
+        target.read_pixels()
+    }
+
     /// The elements the last frame visited: `[sync, synchronised, record]`.
     fn counts(&self) -> [u64; 3] {
         let counts = self.root.content_root().visual_sync_counts();
@@ -669,6 +680,127 @@ fn a_layout_clip_follows_a_flow_direction_flip() {
     let clip = UIElement::visual(&clipped).layout_clip().expect("a layout clip");
     assert_eq!(clip.rect.x, 35.0);
     assert_eq!(clip.rect.width, 25.0);
+}
+
+#[test]
+fn an_unvisited_descendant_follows_the_width_of_a_mirrored_ancestor() {
+    support::install_committed_fonts();
+    // Canvases, so a wider ancestor changes neither the size nor the offset of what is inside.
+    let part = box_of(40.0);
+    support::set_f64(&part, PROP_CANVAS_LEFT, 10.0);
+    let inner = with_children(Canvas::create(), &[&part, &text("deep")]);
+    let mirrored = with_children(Canvas::create(), &[&inner]);
+    support::set_f64(&mirrored, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&mirrored, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    support::set_enum(&mirrored, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    let scene = Scene::new(&with_children(Canvas::create(), &[&mirrored]));
+    // The painted columns of the box, on a row that crosses it.
+    let blue = |pixels: &[u8]| {
+        let row = &pixels[18 * 400 * 4..19 * 400 * 4];
+        let columns: Vec<usize> =
+            (0..400).filter(|x| row[x * 4..x * 4 + 4] == [0x33, 0x66, 0x99, 0xFF]).collect();
+        (columns.first().copied(), columns.last().copied())
+    };
+    assert_eq!(blue(&scene.pixels()), (Some(150), Some(189)));
+
+    support::set_f64(&mirrored, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    let pixels = scene.pixels();
+    assert_eq!(scene.counts()[1], 2, "the ancestor and the parent that arranges it, nothing inside");
+    assert_eq!(blue(&pixels), (Some(250), Some(289)));
+}
+
+/// Two nested direction layers over boxes and text; `None` inherits.
+#[derive(Clone, Copy)]
+struct Layers {
+    outer: Option<i64>,
+    outer_width: f64,
+    middle: Option<i64>,
+    middle_width: f64,
+}
+
+/// The outer and the middle layer of `layers`, below a root that has neither.
+fn layered(layers: Layers) -> (Scene, Strong<DependencyObject>, Strong<DependencyObject>) {
+    let directed = |element: Strong<DependencyObject>, direction: i64| {
+        support::set_enum(&element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, direction);
+        element
+    };
+    let at = |element: Strong<DependencyObject>, top: f64| {
+        support::set_f64(&element, PROP_CANVAS_LEFT, 7.0);
+        support::set_f64(&element, PROP_CANVAS_TOP, top);
+        element
+    };
+    // A mark at the left end, so a missed mirror shows.
+    let lopsided = |width: f64| {
+        let mark = Border::create();
+        set_background(&mark, 0xFFCC_3300);
+        support::set_f64(&mark, PROP_FRAMEWORKELEMENT_WIDTH, 5.0);
+        support::set_enum(&mark, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        let element = with_children(Grid::create(), &[&box_of(width), &mark]);
+        support::set_f64(&element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+        support::set_f64(&element, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+        element
+    };
+    // Wider than its slot, so it has a layout clip.
+    let clipped = with_children(Grid::create(), &[&directed(lopsided(60.0), 0)]);
+    support::set_f64(&clipped, PROP_FRAMEWORKELEMENT_WIDTH, 25.0);
+    // An inheriting layer between the directions, so none of these is a child of a layer that changes.
+    let inner = with_children(
+        Canvas::create(),
+        &[
+            &at(lopsided(40.0), 0.0),
+            &at(directed(lopsided(40.0), 0), 190.0),
+            &at(directed(lopsided(40.0), 1), 220.0),
+            &at(with_children(directed(StackPanel::create(), 0), &[&lopsided(20.0), &text("left")]), 30.0),
+            &at(with_children(directed(StackPanel::create(), 1), &[&lopsided(30.0), &text("right")]), 80.0),
+            &at(clipped, 130.0),
+            &at(text("deep"), 160.0),
+        ],
+    );
+    let middle = with_children(Canvas::create(), &[&with_children(Grid::create(), &[&inner])]);
+    support::set_f64(&middle, PROP_CANVAS_LEFT, 13.0);
+    let outer = with_children(Canvas::create(), &[&with_children(Canvas::create(), &[&middle])]);
+    // Before the first frame: a new tree owes nothing to change tracking.
+    apply(layers, &outer, &middle);
+    (Scene::new(&with_children(Canvas::create(), &[&outer])), outer, middle)
+}
+
+fn apply(layers: Layers, outer: &DependencyObject, middle: &DependencyObject) {
+    for (element, direction, width) in
+        [(outer, layers.outer, layers.outer_width), (middle, layers.middle, layers.middle_width)]
+    {
+        let property = PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION);
+        match direction {
+            Some(direction) => support::set_enum(element, property.0, direction),
+            None => element.clear_value(property).expect("clear"),
+        }
+        support::set_f64(element, PROP_FRAMEWORKELEMENT_WIDTH, width);
+    }
+}
+
+#[test]
+fn a_changed_right_to_left_tree_draws_like_a_new_one() {
+    support::install_committed_fonts();
+    let start = Layers { outer: None, outer_width: 300.0, middle: None, middle_width: 200.0 };
+    let steps = [
+        ("the outer layer turns right-to-left", Layers { outer: Some(1), ..start }),
+        ("the outer layer gets wider", Layers { outer: Some(1), outer_width: 380.0, ..start }),
+        ("the middle layer turns back", Layers { outer: Some(1), middle: Some(0), ..start }),
+        (
+            "the middle layer gets narrower",
+            Layers { outer: Some(1), middle: Some(0), middle_width: 150.0, ..start },
+        ),
+        ("only the middle layer is right-to-left", Layers { middle: Some(1), ..start }),
+        ("no layer is", start),
+    ];
+    let (scene, outer, middle) = layered(start);
+    let mut previous = scene.pixels();
+    for (step, layers) in steps {
+        apply(layers, &outer, &middle);
+        let changed = scene.pixels();
+        assert!(changed != previous, "{step}: the step changes the picture");
+        assert!(changed == layered(layers).0.pixels(), "{step}: drawn like a new tree");
+        previous = changed;
+    }
 }
 
 #[test]
