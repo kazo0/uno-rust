@@ -662,6 +662,22 @@ function caseProvenance(ctx, report) {
   report.check('provenance.splash_fails_markers', !appSignature('chefs', splash).ok && !appSignature('gallery', splash).ok,
     `chefs: ${appSignature('chefs', splash).detail}; gallery: ${appSignature('gallery', splash).detail}`);
   report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
+  // The real publisher, made to fail offline (git may not use https): it must never report OK for
+  // an app that did not publish, whether the failure was recorded or the record write itself threw.
+  const outRoot = join(ctx.evidence, 'publisher-control');
+  for (const kind of ['recorded', 'unexpected']) {
+    rmSync(outRoot, { recursive: true, force: true });
+    const recordPath = join(outRoot, 'records/chefs.json');
+    if (kind === 'unexpected') mkdirSync(recordPath, { recursive: true });
+    const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot], {
+      cwd: ctx.repo, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GIT_ALLOW_PROTOCOL: 'file' },
+    });
+    const reason = kind === 'recorded' ? readJson(recordPath).failure?.reason ?? '' : 'n/a';
+    report.check(`provenance.publisher_${kind}_failure_exits_1`, r.status === 1 && r.stdout.includes('PUBLISH_BASELINE_PARTIAL')
+      && !r.stdout.includes('PUBLISH_BASELINE_OK') && (kind === 'unexpected' || reason.startsWith('GIT_FAILED')),
+    `exit=${r.status} reason=${reason.split('\n')[0]} ${(r.stdout ?? '').trim().split('\n').at(-1)}`);
+  }
+  rmSync(outRoot, { recursive: true, force: true });
 }
 
 // ---------------------------------------------------------------------------------------------
