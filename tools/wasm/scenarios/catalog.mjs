@@ -43,9 +43,10 @@ import { cpus } from 'node:os';
 import { crc32, deflateSync } from 'node:zlib';
 
 import {
-  REF_DIR, STRICT_POLICIES, boundedCheck, browserPolicy, browserSidecar, maskToRgba, policyNumber, referenceBinding,
-  residual, rgbaToMask, validateBrowserRefs,
+  STRICT_POLICIES, boundedCheck, browserPolicy, browserSidecar, maskToRgba, policyNumber, referenceBinding,
+  refDir, residual, rgbaToMask, validateBrowserRefs,
 } from './browser-refs.mjs';
+import * as browserRefs from './browser-refs.mjs';
 
 const CASES = ['live', 'artifacts', 'pairs', 'reports', 'ci', 'references'];
 // Without --case: everything except the recursive CI aggregation and the reference regeneration;
@@ -572,6 +573,21 @@ function browserArtifacts(ctx, report, root, mini) {
   mutate('missing_raster', 'BROWSER_BACKEND_MISSING raster', (d) => editManifest(d, (m) => { delete m.backends.raster; }));
   mutate('unsafe_path', 'BROWSER_UNSAFE_PATH', (d) => editManifest(d, (m) => { m.backends.raster.entries[0].png = '../x.png'; }));
 
+  // The platform map (10-12): each supported runner has its own set, and nothing falls back to
+  // another runner's.
+  const dirOf = (platform) => { try { return browserRefs.refDir(platform); } catch (e) { return e.message; } };
+  report.check('artifacts.browser_refs_win32_dir', dirOf('win32') === 'tests/golden-browser', dirOf('win32'));
+  report.check('artifacts.browser_refs_linux_dir', dirOf('linux') === 'tests/golden-browser-linux', dirOf('linux'));
+  report.check('artifacts.browser_refs_unsupported_platform_rejected', dirOf('darwin').startsWith('BROWSER_REFS_UNSUPPORTED_PLATFORM darwin'), dirOf('darwin'));
+  const dirs = Object.keys(browserRefs.REF_DIRS ?? {}).map(dirOf);
+  report.check('artifacts.browser_refs_one_dir_per_platform', dirs.length >= 2 && new Set(dirs).size === dirs.length, dirs.join(','));
+  // The check `pairs` runs on the resolved directory: a set never generated is a named failure.
+  const strict = { check: (name, ok, detail) => { if (!ok) throw new Error(detail); } };
+  const absent = rejectReason(() => requireBrowserRefs(strict, join(root, 'never-generated')));
+  report.check('artifacts.browser_refs_missing_manifest_rejected', absent.startsWith('BROWSER_REFS_MISSING'), absent);
+  const present = rejectReason(() => requireBrowserRefs(strict, dir));
+  report.check('artifacts.browser_refs_present_accepted', present === 'ACCEPTED', present);
+
   // Bounded residual check: 2 measured residual pixels on a 16 x 8 image, dilation 1, growth 10 %.
   const img = (f) => { const px = Buffer.alloc(16 * 8 * 4, 200); f(px); return { width: 16, height: 8, pixels: px }; };
   const set = (px, x, y, v) => { const o = (y * 16 + x) * 4; px[o] = v; };
@@ -800,10 +816,12 @@ const STRICT_T = (repo, backend) => policyNumber(join(repo, STRICT_POLICIES[back
 // Regeneration (reviewed update path): `node tools/wasm/test.mjs catalog --case references
 // --timeout-ms 3600000`. Runs the Windows oracle, renders every case (raster once, WebGL three
 // times), requires byte-identical WebGL repeats for a WebGL set, measures each case's residual
-// against the same-run Windows capture and writes tests/golden-browser. The review report
-// (target/wasm/evidence/catalog/reference-update.json plus old-vs-new diff counts) and `git diff
-// --stat tests/golden-browser` go with the change; a fresh `--case pairs` run must then pass.
+// against the same-run Windows capture and writes this platform's set (browser-refs.mjs REF_DIRS).
+// The Linux set is generated only by the ci.yml dispatch input browser_references=regenerate. The
+// review report (target/wasm/evidence/catalog/reference-update.json plus old-vs-new diff counts)
+// and `git diff --stat` of the set go with the change; a fresh `--case pairs` run must then pass.
 async function caseReferences(ctx, report) {
+  const REF_DIR = refDir();
   const pkg = ctx.packages.Diagnostic;
   const win = await windowsReferences(ctx, report, pkg, 'references');
   report.check('references.oracle_ran', !ctx.oracleSkipped, ctx.oracleSkipped ? 'references are never generated without the Windows oracle' : '');
@@ -869,8 +887,15 @@ function copyDir2(from, to) {
   }
 }
 
+// Fails by name when this platform's set was never generated.
+function requireBrowserRefs(report, dir) {
+  const ok = existsSync(join(dir, 'manifest.json'));
+  report.check('pairs.browser_references_present', ok, ok ? dir : `BROWSER_REFS_MISSING ${dir} has no manifest.json; generate the set through the reviewed --case references path`);
+}
+
 // Controls on copies of the committed browser set: each must fail for its own reason.
 function browserRefControls(ctx, report, binding, frozen, controls) {
+  const REF_DIR = refDir();
   const base = join(controls, 'golden-browser');
   rmSync(base, { recursive: true, force: true });
   copyDir2(join(ctx.repo, REF_DIR), base);
@@ -912,11 +937,13 @@ function browserRefControls(ctx, report, binding, frozen, controls) {
 }
 
 async function casePairs(ctx, report) {
+  const REF_DIR = refDir();
   const pkg = ctx.packages.Diagnostic;
   const win = await windowsReferences(ctx, report, pkg, 'pairs');
   const { root, frozen, revision, runId, staged, binding, transfer } = win;
   const policy = browserPolicy(ctx.repo);
   const refBinding = referenceBinding(ctx.repo, pkg.manifest.skia.sha256, policy);
+  requireBrowserRefs(report, join(ctx.repo, REF_DIR));
   const refs = validateBrowserRefs(join(ctx.repo, REF_DIR), refBinding, frozen);
   report.check('pairs.browser_references_validated', Boolean(refs.backends.raster?.deterministic),
     `generated at ${refs.generated.revision} run ${refs.generated.windows_run_id}; webgl deterministic=${Boolean(refs.backends.webgl?.deterministic)}`);
