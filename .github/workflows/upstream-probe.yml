@@ -68,66 +68,7 @@ jobs:
           target/wasm/evidence/measure/
         if-no-files-found: warn
         retention-days: 7
-  ilstrip:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      actions: read
-      contents: read
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-    defaults:
-      run:
-        shell: bash
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        lfs: true
-        persist-credentials: false
-    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-      env:
-        DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-      with:
-        global-json-file: global.json
-    - name: Install wasm-tools and wasm-tools-net10 at the pinned workload set
-      run: |
-        dotnet workload install wasm-tools wasm-tools-net10 --version 11.0.100
-        dotnet --version
-        dotnet workload --version
-        dotnet workload list
-    - name: Linux IL-strip probe (Chefs, no override)
-      continue-on-error: true
-      shell: pwsh
-      run: |
-        $out = 'target/wasm/upstream/ilstrip-probe'
-        $code = 1
-        try {
-          ./tools/wasm/publish-baseline.ps1 -Apps chefs -MeasurementOverrides @() -OutRoot (Join-Path $PWD $out)
-          $code = $LASTEXITCODE ?? 0
-        } catch { Write-Host "probe: $_" }
-        $status = try { (Get-Content "$out/records/chefs.json" -Raw | ConvertFrom-Json).status } catch { 'missing' }
-        $signature = Select-String -Path "$out/logs/*.log" -SimpleMatch '_dll_compiled_methods.txt' -List -ErrorAction Ignore
-        $result = if ($status -eq 'ok') { 'not-reproduced' } elseif ($signature) { 'reproduced' } else { "other-failure exit=$code" }
-        Write-Host "ILSTRIP_LINUX $result"
-        exit 0
-    - name: Probe facts
-      if: always()
-      run: |
-        df -h /; jq "{app,status,wall_s,failure}" target/wasm/upstream/ilstrip-probe/records/chefs.json
-    - if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: ilstrip-probe-${{ github.run_id }}-${{ github.run_attempt }}
-        path: |
-          target/wasm/upstream/logs/
-          target/wasm/upstream/records/
-          target/wasm/upstream/ilstrip-probe/logs/
-          target/wasm/upstream/ilstrip-probe/records/
-          target/wasm/evidence/measure/
-        if-no-files-found: warn
-        retention-days: 7
-  roundtrip-upload:
+  scheme:
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -137,55 +78,17 @@ jobs:
         shell: bash
     timeout-minutes: 10
     steps:
-    - name: Dummy evidence
+    - name: Chrome colour scheme
       run: |
-        mkdir -p target/wasm/evidence/measure/raw; cd target/wasm/evidence/measure; echo {} > catalog.json; echo {} > raw/catalog-raster-cold-1.json; echo {} > raw/catalog-webgl-warm-1.json; echo {} > report.json; echo x > catalog-raster-cold-1.png
-    - if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
-        path: |
-          target/wasm/evidence/measure/catalog.json
-          target/wasm/evidence/measure/raw/
-        if-no-files-found: error
-        retention-days: 7
-    - if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: wasm-measure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-        path: target/wasm/evidence/measure/
-        if-no-files-found: warn
-        retention-days: 7
-  roundtrip-fetch:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    timeout-minutes: 10
-    needs: roundtrip-upload
-    steps:
-    - name: Fetch the catalog measurement (same run)
-      env:
-        GH_TOKEN: ${{ github.token }}
-        EXPECTED_NAME: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
-      run: |
-        set -euo pipefail
-        list=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${EXPECTED_NAME}")
-        echo "$list" | jq -e '.total_count == 1 and .artifacts[0].expired == false' > /dev/null
-        id=$(echo "$list" | jq -r '.artifacts[0].id')
-        digest=$(echo "$list" | jq -r '.artifacts[0].digest // empty')
-        test -n "$digest"
-        zip="$RUNNER_TEMP/measure-catalog.zip"
-        gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$zip"
-        test "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" = "$digest"
-        unzip -Z1 "$zip" | while IFS= read -r entry; do
-          [[ "$entry" =~ ^(raw/[A-Za-z0-9._-]+\.json|catalog\.json)$ ]] || { echo "unsafe entry: $entry"; exit 1; }
-        done
-        mkdir -p target/wasm/evidence/measure
-        unzip -q -o "$zip" -d target/wasm/evidence/measure
-    - name: Extracted entries
-      run: |
-        cd target/wasm/evidence/measure; test "$(find . -type f | sort | xargs)" = "./catalog.json ./raw/catalog-raster-cold-1.json ./raw/catalog-webgl-warm-1.json"; find . -type f
+        cat > scheme.mjs <<'EOF'
+        import { spawn } from 'node:child_process'; import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+        const c=spawn(process.argv[2],['--headless=new','--no-first-run','--remote-debugging-port=0','--user-data-dir='+mkdtempSync(join(tmpdir(),'sch-')),'about:blank'],{stdio:['ignore','ignore','pipe']});
+        let e='';const port=await new Promise(r=>c.stderr.on('data',b=>{e+=b;const m=e.match(/127\.0\.0\.1:(\d+)\//);if(m)r(m[1])}));
+        const t=(await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(x=>x.type==='page');
+        const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const p=new Map();ws.onmessage=m=>{const d=JSON.parse(m.data);p.get(d.id)?.(d)};
+        const send=(method,params={})=>new Promise(r=>{p.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
+        const q=async()=>(await send('Runtime.evaluate',{expression:"matchMedia('(prefers-color-scheme: dark)').matches"})).result.result.value;
+        console.log('default dark =',await q());await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});console.log('emulated light: dark =',await q());
+        await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});console.log('emulated dark: dark =',await q());c.kill();process.exit(0);
+        EOF
+        node scheme.mjs /usr/bin/google-chrome
