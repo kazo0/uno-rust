@@ -7,7 +7,8 @@
 //             raster and WebGL2. Real CDP clicks visit every registered page (ten families and
 //             Settings), change the theme (light, dark, high contrast) and text scale (100/150/200 %),
 //             edit a TextBox, select a page, hide the tab while the selection animates, force a
-//             WebGL context loss and restore, then edit and navigate again. The Release run proves
+//             WebGL context loss and restore, then edit and navigate again. RangeProgress must keep
+//             animating and Buttons, visited after every page, must not draw at all. The Release run proves
 //             visible changes only (no test hooks exist there); the Diagnostic run confirms page
 //             registry and shell::current_page identities, selection and focus after every
 //             transition. A blank or disconnected shell, or a public build exposing diagnostic
@@ -154,6 +155,15 @@ async function quiet(browser, presented) {
   }
 }
 
+// Frames presented and animation-frame callbacks run over two seconds without input.
+async function framesInTwoSeconds(browser) {
+  const read = () => browser.evaluate('({ presented: unoHost.presented, callbacks: unoHost.surface.callbacks })');
+  const start = await read();
+  await sleep(2000);
+  const end = await read();
+  return { presented: end.presented - start.presented, callbacks: end.callbacks - start.callbacks };
+}
+
 async function click(browser, at) {
   const p = { x: at.x, y: at.y, button: 'none' };
   await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p });
@@ -270,6 +280,14 @@ async function liveRun(ctx, report, pkg, backend, diag, points) {
     report.check(`${label}.${step.name}.visible`, changed >= (step.small ? MIN_SMALL : MIN_CHANGED), `changed=${changed}`);
     report.check(`${label}.${step.name}.nonblank`, colors(next) >= 8, `colors=${colors(next)}`);
     frames.push({ step: step.name, hash: next.hash, changed });
+    if (step.name === 'visit.RangeProgress') {
+      const n = await framesInTwoSeconds(browser);
+      report.check(`${label}.${step.name}.animates`, n.presented > 10, JSON.stringify(n));
+    } else if (step.name === 'visit.Buttons') {
+      // Every page was visited: nothing a page left behind may keep the host drawing.
+      const n = await framesInTwoSeconds(browser);
+      report.check(`${label}.${step.name}.idle`, n.presented === 0 && n.callbacks === 0, JSON.stringify(n));
+    }
     if (diag) {
       const s = await browser.evaluate(SHELL);
       const bad = Object.entries(step.expect).filter(([k, v]) => s[k] !== v);

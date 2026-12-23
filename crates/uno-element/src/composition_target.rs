@@ -140,7 +140,10 @@ pub(crate) fn shared_compositor() -> Compositor {
 /// Runs the tick, layout and composition-tree sync part of a frame on `root`:
 /// time manager tick -> `update_layout` -> visual sync.
 ///
-/// Returns whether another frame is needed: an active timeline or layout that is not clean.
+/// Returns whether another frame is needed: an animation that is running or waits for a later
+/// time (`next_tick_ns`; not one that is paused, holds its end value or is suspended off the live
+/// tree), a running brush transition, layout or visual sync left over, a key tip change, a
+/// throttled pointer replay, a Rendering subscriber or remaining phased work.
 /// `frame` calls this before recording render-dirty elements and committing; the C ABI's
 /// `uno_window_frame` calls it directly (ABI-05, tick/layout/sync only, no drawing).
 ///
@@ -199,7 +202,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     Ok(replay_pending
         || sync_remains
         || brush_transitions_running
-        || uno_anim::time_manager::has_active_timelines()
+        || uno_anim::time_manager::next_tick_ns().is_some()
         || !layout_is_clean(root)
         || key_tips_changed
         || has_rendering_handlers()

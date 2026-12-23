@@ -33,8 +33,8 @@ use uno_element::range::{ProgressBar, ProgressBarTemplateSettings, ProgressRing,
 use uno_element::scrolling::{RangeBase, Thumb};
 use uno_element::{
     ColumnDefinition, ColumnDefinitionCollection, Control, ControlTemplate, FocusState, FrameworkElement, Grid,
-    Rectangle, RoutedEventArgs, RowDefinition, RowDefinitionCollection, ScaleTransform, TemplateContext,
-    TemplateFactory, UIElement, VisualState, VisualStateGroup, VisualStateManager, window_input,
+    Panel, Popup, Rectangle, RoutedEventArgs, RowDefinition, RowDefinitionCollection, ScaleTransform, TemplateContext,
+    TemplateFactory, UIElement, UIElementCollection, VisualState, VisualStateGroup, VisualStateManager, prepare_frame, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
@@ -43,12 +43,12 @@ use uno_host::input_event::{
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BORDER_CHILD, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERTHICKNESS, PROP_CONTROL_ISENABLED,
-    PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
+    PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_GRID_COLUMN, PROP_GRID_ROW, PROP_PANEL_BACKGROUND, PROP_RANGEBASE_VALUE, PROP_ROWDEFINITION_HEIGHT,
     PROP_SLIDER_HEADER, PROP_SLIDER_ISDIRECTIONREVERSED, PROP_SLIDER_SNAPSTO, PROP_SLIDER_TICKFREQUENCY,
-    PROP_TEXTBLOCK_TEXT, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_RENDERTRANSFORM,
+    PROP_TEXTBLOCK_TEXT, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_RENDERTRANSFORM,
     PROP_UIELEMENT_VISIBILITY, TYPE_PROGRESSBAR, TYPE_PROGRESSRING, TYPE_SLIDER,
 };
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
@@ -125,6 +125,7 @@ fn progress_bar_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     add_states(&group, &["Normal", "Determinate", "Updating", "UpdatingError", "Error", "Paused"]);
     let indeterminate = VisualState::create_named("Indeterminate");
     let animation = DoubleAnimation::create();
+    animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_FROM), Value::F64(0.0)).expect("From");
     animation.set_value(PropertyIndex(PROP_DOUBLEANIMATION_TO), Value::F64(1.0)).expect("To");
     animation
         .set_value(PropertyIndex(PROP_TIMELINE_DURATION), Value::Struct(StructValue::Duration(Duration::TimeSpan(20_000_000))))
@@ -274,6 +275,79 @@ fn when_indeterminate_collapsed_then_determinate_state() {
     support::set_visibility(&bar, false);
     assert_eq!(current_state(&bar, "CommonStates").as_deref(), Some("Determinate"));
     assert_eq!(Storyboard::get_current_state(&storyboard), uno_anim::ClockState::Stopped);
+}
+
+/// Runs three 60 Hz frames from frame `*next` and returns whether the last one asked for another.
+fn three_frames(root: &support::TestRoot, next: &mut u64) -> bool {
+    let mut needs_frame = false;
+    for _ in 0..3 {
+        let now_ns = *next * 16_666_667;
+        root.pump_at(now_ns);
+        needs_frame = prepare_frame(&root.content_root(), now_ns).expect("frame");
+        *next += 1;
+    }
+    needs_frame
+}
+
+/// The indeterminate storyboard asks for frames only while the bar is on the live tree
+/// (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md).
+#[test]
+fn indeterminate_bar_that_leaves_the_tree_asks_for_no_frame_until_it_returns() {
+    let bar = progress_bar();
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    let panel = Grid::create();
+    support::append_child(&panel, &bar);
+    let root = load(&panel);
+    let opacity = || f64_of(&indicator(&bar, "IndeterminateProgressBarIndicator"), PROP_UIELEMENT_OPACITY);
+    let mut next = 1;
+
+    assert!(three_frames(&root, &mut next), "a bar on the tree keeps animating");
+    let before = opacity();
+    assert!(three_frames(&root, &mut next));
+    assert_ne!(opacity(), before, "the opacity follows the frames");
+
+    let children = Panel::children(&panel).expect("children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(bar.clone())));
+    assert!(!three_frames(&root, &mut next), "a bar off the tree asks for no frame");
+    assert_eq!(uno_anim::time_manager::next_tick_ns(), None);
+    let parked = opacity();
+    three_frames(&root, &mut next);
+    assert_eq!(opacity(), parked, "nothing is written off the tree");
+
+    support::append_child(&panel, &bar);
+    assert!(three_frames(&root, &mut next), "the returned bar animates again");
+    let returned = opacity();
+    assert!(three_frames(&root, &mut next));
+    assert_ne!(opacity(), returned);
+}
+
+/// The child of an open popup is on the live tree although the popup's own subtree is not walked.
+#[test]
+fn indeterminate_bar_in_a_popup_animates_only_while_the_popup_is_open() {
+    let bar = progress_bar();
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&bar)).expect("child");
+    let panel = Grid::create();
+    support::append_child(&panel, &popup);
+    let root = load(&panel);
+    let mut next = 1;
+
+    Popup::set_is_open(&popup, true).expect("open");
+    assert!(three_frames(&root, &mut next), "a bar in an open popup keeps animating");
+    let indicator = indicator(&bar, "IndeterminateProgressBarIndicator");
+    let before = f64_of(&indicator, PROP_UIELEMENT_OPACITY);
+    assert!(three_frames(&root, &mut next));
+    assert_ne!(f64_of(&indicator, PROP_UIELEMENT_OPACITY), before);
+
+    Popup::set_is_open(&popup, false).expect("close");
+    assert!(!three_frames(&root, &mut next), "a closed popup asks for no frame");
+
+    Popup::set_is_open(&popup, true).expect("open again");
+    assert!(three_frames(&root, &mut next));
+    let reopened = f64_of(&indicator, PROP_UIELEMENT_OPACITY);
+    assert!(three_frames(&root, &mut next));
+    assert_ne!(f64_of(&indicator, PROP_UIELEMENT_OPACITY), reopened);
 }
 
 /// Uno `When_AutomationPeer_SetValue_Then_Value_Updated`.

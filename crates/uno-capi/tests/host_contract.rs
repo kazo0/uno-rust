@@ -5,16 +5,24 @@
 //! The exports share one process-wide poster slot, so this binary serialises its tests on
 //! `TEST_LOCK`; each test thread still calls `uno_init` to become a UI thread.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
+use uno_base::{Strong, Weak};
 use uno_capi::*;
 use uno_dispatch::DispatcherQueueTimer;
+use uno_element::Storyboard;
+use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, TYPE_BORDER, TYPE_SOLIDCOLORBRUSH,
+    PROP_BORDER_BACKGROUND, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_TIMELINE_BEGINTIME,
+    PROP_TIMELINE_REPEATBEHAVIOR, TYPE_BORDER, TYPE_SOLIDCOLORBRUSH,
 };
+use uno_props::{DependencyObject, StructValue, Value};
+use uno_types::RepeatBehavior;
+use uno_xaml::uno_anim::DoubleAnimation;
 
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -102,9 +110,13 @@ fn send_handled(window: u64, event: &UnoInputEvent) -> (i32, i32) {
 }
 
 fn frame(window: u64) -> (i32, i32) {
+    frame_at(window, 0)
+}
+
+fn frame_at(window: u64, now_ms: u64) -> (i32, i32) {
     let mut needs_frame = 0i32;
     // SAFETY: `needs_frame` is a valid out pointer.
-    let status = unsafe { uno_window_frame(window, 0, &mut needs_frame) };
+    let status = unsafe { uno_window_frame(window, now_ms * 1_000_000, &mut needs_frame) };
     (status, needs_frame)
 }
 
@@ -670,7 +682,7 @@ fn window_create_validates_size_and_scale() {
 static LIVE_ENTER: AtomicUsize = AtomicUsize::new(0);
 static LIVE_LEAVE: AtomicUsize = AtomicUsize::new(0);
 
-fn record_live_tree(_element: &uno_props::DependencyObject, entering: bool) {
+fn record_live_tree(_element: &DependencyObject, entering: bool) {
     if entering {
         LIVE_ENTER.fetch_add(1, Ordering::SeqCst);
     } else {
@@ -816,6 +828,71 @@ fn window_frame_applies_resize_and_reports_settled() {
 
     assert_eq!(uno_window_destroy(window), UNO_OK);
     assert_eq!(uno_release(border), UNO_OK);
+}
+
+thread_local! {
+    static ENTERED: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn record_entered(element: &DependencyObject, entering: bool) {
+    if entering {
+        ENTERED.with(|e| e.borrow_mut().extend(Weak::from_ref(element).upgrade()));
+    }
+}
+
+/// No export begins or pauses a storyboard, so this test does that in Rust, on the element the
+/// live-tree observer sees when the border becomes the window's content.
+#[test]
+fn window_frame_needs_a_frame_for_a_running_or_delayed_storyboard_only() {
+    let _guard = lock();
+    init();
+    let window = create_window(100.0, 100.0);
+    uno_element::set_live_tree_observer(Some(record_entered));
+    let border = border_content(window);
+    uno_element::set_live_tree_observer(None);
+    let element = ENTERED.with(|e| e.take()).remove(0);
+    assert_eq!(frame_at(window, 0), (UNO_OK, 0));
+
+    let set = |timeline: &DependencyObject, property: u32, value: Value| {
+        timeline.set_value(PropertyIndex(property), value).expect("property");
+    };
+    let animation = DoubleAnimation::create();
+    set(&animation, PROP_DOUBLEANIMATION_TO, Value::F64(0.0));
+    Storyboard::set_target(&animation, &element).expect("target");
+    Storyboard::set_target_property(&animation, "Opacity").expect("target property");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    set(&storyboard, PROP_TIMELINE_REPEATBEHAVIOR, Value::Struct(StructValue::RepeatBehavior(RepeatBehavior::Forever)));
+
+    Storyboard::begin(&storyboard).expect("begin");
+    assert_eq!(frame_at(window, 16), (UNO_OK, 1));
+    assert_eq!(frame_at(window, 32), (UNO_OK, 1), "running");
+    Storyboard::pause(&storyboard).expect("pause");
+    assert_eq!(frame_at(window, 48), (UNO_OK, 0), "paused");
+    Storyboard::resume(&storyboard).expect("resume");
+    assert_eq!(frame_at(window, 64), (UNO_OK, 1), "resumed");
+
+    let other = create(TYPE_BORDER);
+    assert_eq!(uno_window_set_content(window, other), UNO_OK);
+    frame_at(window, 80);
+    assert_eq!(frame_at(window, 96), (UNO_OK, 0), "endless, off the live tree");
+    assert_eq!(uno_window_set_content(window, border), UNO_OK);
+    assert_eq!(frame_at(window, 112), (UNO_OK, 1), "back on it");
+    Storyboard::stop(&storyboard).expect("stop");
+    frame_at(window, 128);
+    assert_eq!(frame_at(window, 144), (UNO_OK, 0), "stopped");
+
+    // The host cannot learn the deadline from `uno_next_wake`, so a delay keeps frames coming.
+    set(&storyboard, PROP_TIMELINE_BEGINTIME, Value::Struct(StructValue::TimeSpan(500 * 10_000)));
+    Storyboard::begin(&storyboard).expect("begin");
+    assert_eq!(frame_at(window, 160), (UNO_OK, 1));
+    assert_eq!(frame_at(window, 176), (UNO_OK, 1), "delayed");
+    Storyboard::stop(&storyboard).expect("stop");
+
+    drop((element, storyboard));
+    assert_eq!(uno_window_destroy(window), UNO_OK);
+    assert_eq!(uno_release(border), UNO_OK);
+    assert_eq!(uno_release(other), UNO_OK);
 }
 
 extern "C" fn host_launch(_ctx: *mut c_void, ptr: *const u8, len: usize) -> u32 {

@@ -180,6 +180,9 @@ pub(crate) struct TimelineState {
     pub timing_parent: Option<Weak<DependencyObject>>,
     /// Whether the time manager holds this timeline (`m_fIsInTimeManager`).
     pub in_time_manager: bool,
+    /// Whether the last tick skipped this top-level timeline because it never ends and has no
+    /// target on the live tree. Written on every tick; read only while in the time manager.
+    pub suspended: bool,
     /// `Storyboard.SetTarget` (`m_manualTargetObjectWeakRef`).
     pub manual_target: Option<Weak<DependencyObject>>,
     /// Internal manual target property (`m_pManualTargetDependencyProperty`).
@@ -210,6 +213,7 @@ impl TimelineState {
             completed_fired: false,
             timing_parent: None,
             in_time_manager: false,
+            suspended: false,
             manual_target: None,
             manual_target_property: None,
             target: None,
@@ -469,6 +473,14 @@ pub(crate) fn compute_expiration_time(
 ) -> Option<f64> {
     compute_effective_duration(timeline, duration_type, duration_value, applied_speed_ratio)
         .map(|effective| begin_time + effective)
+}
+
+/// Whether `timeline` has no expiration time. `duration_with_properties` is not the same: it
+/// says Forever for an empty repeating group and for a RepeatBehavior duration around an endless
+/// child, and both of those end.
+pub(crate) fn never_ends(timeline: &Strong<DependencyObject>) -> bool {
+    let (duration_type, duration_value) = natural_duration(timeline);
+    compute_effective_duration(timeline, duration_type, duration_value, speed_ratio(timeline)).is_none()
 }
 
 /// `CTimeline::IsExpired`, with the seek tolerance.
