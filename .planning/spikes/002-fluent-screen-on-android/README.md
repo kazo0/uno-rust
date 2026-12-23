@@ -23,7 +23,7 @@ The real catalog shell, not a test rectangle, shows in an installed app, with to
 
 ## How to Run
 `pwsh -File run.ps1 -Install` (add `-Abi arm64-v8a` for a phone, `-Serial` to choose a device). The APK is
-`out/uno-spike.apk`. The GPU path needs `../003-gpu-gles-on-android/gles.patch`, then `-Gl`.
+`out/uno-spike.apk`. The GPU path needs `../003-gpu-gles-on-android/gles.patch`; `-Cpu` asks for CPU drawing. Real phone: see `../004-phone-performance`.
 
 ## What to Expect
 The Buttons page; the menu button opens the pane; tapping an item changes the page.

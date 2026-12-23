@@ -1,6 +1,7 @@
 //! A NativeActivity host in raw NDK FFI. Everything runs on the activity's main (UI) thread:
 //! lifecycle callbacks, the input queue (attached to the main looper) and Choreographer frames.
-//! `setprop debug.uno.gl 1` before launch asks for the EGL/GLES path (spike 003).
+//! Draws with EGL/GLES (spike 003, needs `gles.patch`); `setprop debug.uno.cpu 1` before launch
+//! asks for CPU drawing instead.
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int, c_long, c_void};
 use std::time::Instant;
@@ -206,7 +207,7 @@ pub extern "C" fn ANativeActivity_onCreate(activity: *mut Activity, _state: *mut
         let density = AConfiguration_getDensity(config);
         AConfiguration_delete(config);
         let mut value = [0 as c_char; 92];
-        (density, __system_property_get(c"debug.uno.gl".as_ptr(), value.as_mut_ptr()) > 0 && value[0] as u8 == b'1')
+        (density, __system_property_get(c"debug.uno.cpu".as_ptr(), value.as_mut_ptr()) <= 0 || value[0] as u8 != b'1')
     };
     log(&format!("created sdk={} density={density} gl={want_gl} setup={:?}", activity.sdk_version, start.elapsed()));
     APP.with(|slot| {
@@ -249,7 +250,12 @@ impl App {
         if self.want_gl && self.gl.is_none() {
             match gl::Surface::create(window, self.host.as_ref().unwrap().drawing_factory()) {
                 Ok(gl) => self.gl = Some(gl),
-                Err(error) => log(&format!("GL FAILED {error}")),
+                Err(error) => {
+                    log(&format!("GL FAILED {error}"));
+                    self.want_gl = false;
+                    // SAFETY: the window is live; CPU drawing needs this buffer format.
+                    unsafe { ANativeWindow_setBuffersGeometry(window, 0, 0, WINDOW_FORMAT_RGBA_8888) };
+                }
             }
         }
         self.schedule(0);
@@ -285,9 +291,13 @@ impl App {
         }
         let signals = take_signals();
         let delay = host.drain(now_ms).expect("drain").delay_ms;
-        // The GL path bypasses `BrowserHost::frame`, which is what raises the signal for running animations.
-        let animating = uno_anim::time_manager::has_active_timelines()
-            || uno_element::simple_transitions::has_active_brush_transitions();
+        // The GL path bypasses `BrowserHost::frame`, which is what asks for the next animation frame.
+        // `next_tick_ns` is `None` once an animation only holds its final value; the
+        // `has_active_timelines` check inside `BrowserHost::frame` stays true for those, so the
+        // CPU path never goes idle again after the first one.
+        let animating = self.gl.is_some()
+            && (uno_anim::time_manager::next_tick_ns().is_some()
+                || uno_element::simple_transitions::has_active_brush_transitions());
         if animating || signals & SIGNAL_FRAME != 0 || take_signals() & SIGNAL_FRAME != 0 {
             self.schedule(0);
         } else if delay >= 0.0 {

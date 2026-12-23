@@ -36,3 +36,27 @@ pub fn render_png(width: f64, height: f64, scale: f64, page: &str) -> Result<Vec
     replay(&snapshot, session);
     target.encode_png().map_err(|e| e.to_string())
 }
+
+/// Median time of `composition_target::frame` on a page in which nothing changes: tick, layout
+/// check, visual sync and snapshot, without replaying (rasterising) the snapshot. `via` is a page
+/// to visit for 30 frames first. Also what the time manager says once settled:
+/// (`has_active_timelines`, `next_tick_ns().is_some()`).
+pub fn bench_unchanged_frame(via: Option<&str>, page: &str) -> Result<(std::time::Duration, bool, bool), String> {
+    let mut host = BrowserHost::new(411.0, 918.0, 2.625).map_err(|e| e.to_string())?;
+    host.set_content(shell::startup()?).map_err(|e| e.to_string())?;
+    if let Some(via) = via {
+        shell::navigate(via)?;
+        host.case_frames(30).map_err(|e| e.to_string())?;
+    }
+    shell::navigate(page)?;
+    host.case_frames(300).map_err(|e| e.to_string())?;
+    let mut times = Vec::new();
+    for _ in 0..200 {
+        let start = std::time::Instant::now();
+        composition_target::frame(host.content_root(), host.drawing_factory(), host.clock_ns()).map_err(|e| e.to_string())?;
+        times.push(start.elapsed());
+    }
+    times.sort();
+    use uno_anim::time_manager::{has_active_timelines, next_tick_ns};
+    Ok((times[100], has_active_timelines(), next_tick_ns().is_some()))
+}

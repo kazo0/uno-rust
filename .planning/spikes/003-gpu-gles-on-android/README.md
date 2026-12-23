@@ -12,7 +12,7 @@ tags: [android, gles, egl, skia]
 # Spike 003: The GPU path (EGL + GLES 3)
 
 ## How to Run
-Apply `gles.patch` from the repository root, then `002-fluent-screen-on-android/run.ps1 -Install -Gl`. Code:
+Apply `gles.patch` from the repository root, then `002-fluent-screen-on-android/run.ps1 -Install`. Code:
 `002-fluent-screen-on-android/src/android/gl.rs`. Without the patch, logcat shows the probe and the app falls back to raster.
 
 ## Investigation Trail
@@ -34,6 +34,6 @@ Apply `gles.patch` from the repository root, then `002-fluent-screen-on-android/
 **VALIDATED on the emulator.** `evidence/gles.png`: launch, menu, page change, after HOME and return (the EGL
 surface and Skia context are rebuilt). `evidence/run.log` has no GL error or panic.
 
-The emulator's GLES is SwiftShader (software), so this proves correctness, not speed or real driver behaviour.
+The emulator's GLES is SwiftShader (software), so this proves correctness, not speed. On a real PowerVR GPU it also ran without GL errors (`../004-phone-performance`).
 Not checked: the patch on desktop GL (run the desktop GL image tests when applying it), and Vulkan
 (the library exports `gr_direct_context_make_vulkan`).

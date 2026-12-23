@@ -1,6 +1,6 @@
 # Builds the spike APK (no Gradle: cargo-ndk, aapt2, jar, zipalign, apksigner) and, with -Install, runs it
 # on the connected device or emulator. Build both ABIs with: -Abi x86_64,arm64-v8a
-param([string[]]$Abi = @('x86_64'), [switch]$Install, [switch]$Gl, [string]$Serial)
+param([string[]]$Abi = @('x86_64'), [switch]$Install, [switch]$Cpu, [string]$Serial)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $sdk = $env:ANDROID_HOME; $here = $PSScriptRoot; $repo = (Resolve-Path "$here/../../..").Path
@@ -42,7 +42,7 @@ Get-Item "$out\uno-spike.apk" | ForEach-Object { "APK $($_.FullName) $([math]::R
 if ($Install) {
     $adb = @(if ($Serial) { '-s', $Serial }); $exe = "$sdk\platform-tools\adb.exe"
     & $exe @adb install -r "$out\uno-spike.apk"
-    & $exe @adb shell setprop debug.uno.gl $(if ($Gl) { 1 } else { 0 })
+    & $exe @adb shell setprop debug.uno.cpu $(if ($Cpu) { 1 } else { 0 })
     & $exe @adb logcat -c
     & $exe @adb shell am start -S -W -n platform.uno.rustspike/android.app.NativeActivity
     Start-Sleep 4
