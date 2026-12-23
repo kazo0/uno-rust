@@ -124,6 +124,7 @@ No other missing input was found: the shadow check of Task 2 reported nothing in
 | Task 3 workspace | 4773 passed, the same 2 failed, 1 ignored |
 | uno-element in release, before the last test change below | 2955 passed, 1 baseline failure, 1 ignored |
 | Workspace, exact final commit `a04f2328`, run in three parts | 4774 passed, the same 2 failed, 1 ignored |
+| Workspace after merging origin/main `22b24bdb` and adding the two right-to-left tests, three parts | 4776 passed, the same 2 failed, 1 ignored |
 | 83 rendered catalog images against origin/main, both on this Mac | byte-identical |
 | `visual_sync` tests, final commit, debug and release | 27 passed |
 | Checker reports in any run | none |
@@ -155,6 +156,22 @@ Are the tests able to fail?
 - The random-mutation test ran 30,000 frames over 200 random trees (property, transform, clip,
   brush, popup, reparent, scale and snapshot changes) without a checker report. It is not
   committed.
+
+## Right-to-left, checked after the task (2026-12-23)
+
+An element's mirror depends on objects above it, which can change while the element does not:
+
+- **An ancestor's FlowDirection.** The change marks the ancestor's whole subtree, so an element with
+  its own direction and a TextBlock under it are synchronised too. Three marks overlap here (the
+  inherited-property change, the flipped matrix, and the sync that sees the flip).
+- **An ancestor's width.** The mirror is about the element's own width, so a descendant's matrix does
+  not change. The ancestor's matrix does, and the descendant moves with it without being visited.
+
+`tests/visual_sync.rs` covered direct children only. Two tests were added (`8d121337`): one widens
+a mirrored ancestor and checks that nothing inside it is visited and that it is drawn in the new
+place; the other changes the direction and width of two nested layers in six steps and compares
+each picture with a newly built tree. With all three marks switched off in a release build, the
+second one fails. No product code changed.
 
 ## Deviations from the plan
 
