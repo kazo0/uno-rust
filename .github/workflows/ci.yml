@@ -554,13 +554,25 @@ jobs:
       - name: Cold browser measurement (raster and WebGL2)
         run: node tools/wasm/test.mjs measure --case catalog --timeout-ms 900000 --package "$UNO_RELEASE_PACKAGE"
 
-      # Diagnostics and raw runs survive every outcome; missing samples fail the job above.
+      # Raw runs survive every outcome; missing samples fail the job above. Only the series goes in
+      # this artifact, because the wasm-upstream fetch refuses any other entry.
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-measure-catalog-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/wasm/evidence/measure/
+          path: |
+            target/wasm/evidence/measure/catalog.json
+            target/wasm/evidence/measure/raw/
           if-no-files-found: error
+          retention-days: 7
+
+      # The whole directory, with the case report and the cold screenshots. No job fetches it.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-measure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/wasm/evidence/measure/
+          if-no-files-found: warn
           retention-days: 7
 
   # The pinned upstream publications: isolated jobs with no secrets (public clone transport only),
