@@ -248,9 +248,10 @@ fn subscribe_ancestor_state(icon: &Strong<DependencyObject>, ancestor: &Strong<D
 }
 
 fn unsubscribe_ancestor_state(icon: &DependencyObject) {
-    let removed: Vec<AncestorStateLink> = ANCESTOR_LINKS.with(|links| {
+    let mut removed: Vec<AncestorStateLink> = Vec::new();
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = ANCESTOR_LINKS.try_with(|links| {
         let mut links = links.borrow_mut();
-        let mut removed = Vec::new();
         let mut index = 0;
         while index < links.len() {
             let matches = links[index]
@@ -263,7 +264,6 @@ fn unsubscribe_ancestor_state(icon: &DependencyObject) {
                 index += 1;
             }
         }
-        removed
     });
     for link in removed {
         if let Some(ancestor) = link.ancestor.upgrade() {

@@ -148,7 +148,8 @@ pub(crate) fn remove_handler_record(
 /// after the borrow ends (dropping one may free the element and re-enter).
 fn remove_from_loaded_list(element: &DependencyObject) {
     let mut removed = Vec::new();
-    PENDING.with(|p| {
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = PENDING.try_with(|p| {
         p.borrow_mut().loaded_list.retain_mut(|entry| {
             if entry.as_ref().is_some_and(|e| same(e, element)) {
                 removed.push(entry.take());
