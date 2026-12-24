@@ -1,19 +1,14 @@
 ---
-status: testing
+status: complete
 phase: 10-webassembly-host
 source: [10-VERIFICATION.md]
 started: 2026-12-24T20:39:49Z
-updated: 2026-12-24T20:39:49Z
+updated: 2026-12-24T20:43:03Z
 ---
 
 ## Current Test
 
-number: 2
-name: Physical IME and OS clipboard
-expected: |
-  One commit or cancel per composition. Blur closes the composition once. Denial preserves state.
-  Note where the candidate window appears.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -29,18 +24,20 @@ result: pass
 
 ### 2. Physical IME and OS clipboard: compose CJK text in the catalog TextBox at 100% and 200% (commit, cancel, blur), then allow and deny clipboard permission with dummy text
 expected: One commit or cancel per composition. Blur closes the composition once. Denial preserves state. Note where the candidate window appears.
-result: [pending]
+result: pass
+  note: Owner's words: "all checks pass". Where the candidate window opens was not reported.
 
 ### 3. F3 re-check: resize the browser window, move it across monitors with different DPR, and zoom
 expected: The catalog fills the viewport and re-rasterizes at the new DPR.
-result: [pending]
+result: pass
+  note: Owner's words: "all checks pass". Same machine and browser as test 1; whether a second monitor was used was not reported.
 
 ## Summary
 
 total: 3
-passed: 1
+passed: 3
 issues: 0
-pending: 2
+pending: 0
 skipped: 0
 blocked: 0
 
