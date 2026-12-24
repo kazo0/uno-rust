@@ -10,14 +10,19 @@
 //! host pump's time. Instead of a frame scheduler, the timelines' `RequestAdditionalFrame`
 //! calls fold into [`next_tick_ns`], which the host pump reads like `Dispatcher::next_wake` to
 //! decide when to run the next frame; nothing in the core loops or sleeps (T-04-08).
+//!
+//! Unlike WinUI, a timeline that never ends is suspended while none of its element targets is on
+//! the live tree (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md).
 
 use std::cell::{Cell, RefCell};
 
-use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::PropertyIndex;
+use uno_base::{ObjFlags, Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::TYPE_UIELEMENT;
 use uno_props::DependencyObject;
 
 use crate::timeline::{self, ComputeStateParams, TimelineKind, with_state};
+use crate::{animation, parallel_timeline};
 
 /// One (object, property) -> animation entry (`m_hashTable`): the target is weak, the
 /// animation strong, keyed by the target's address while the target lives.
@@ -55,6 +60,12 @@ pub fn tick(now_ns: u64) {
         if !with_state(&timeline, |s| s.in_time_manager) {
             continue;
         }
+        let suspended = timeline::never_ends(&timeline) && !has_target_on_live_tree(&timeline);
+        with_state(&timeline, |s| s.suspended = suspended);
+        if suspended {
+            // It stays in the list; its clock follows the host time again when it returns.
+            continue;
+        }
         timeline::compute_state(&timeline, &parent);
         let is_paused = with_state(&timeline, |s| {
             s.kind == TimelineKind::Storyboard && s.storyboard.is_paused
@@ -67,6 +78,35 @@ pub fn tick(now_ns: u64) {
     timeline::raise_pending_completed();
 }
 
+/// Whether an animation in `timeline`'s timing tree has a target on the live tree: the first
+/// UIElement on the target's `parent()` chain, starting with the target itself, is live. A chain
+/// without a UIElement (a resource brush, a plain object) cannot be placed and counts as on the
+/// tree; a target that died does not.
+fn has_target_on_live_tree(timeline: &DependencyObject) -> bool {
+    if timeline::kind(timeline) == TimelineKind::Storyboard {
+        return parallel_timeline::children(timeline).iter().any(|child| has_target_on_live_tree(child));
+    }
+    let Some((target, _)) = animation::target(timeline) else {
+        return false;
+    };
+    let mut current = Some(target);
+    while let Some(object) = current {
+        if is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index()) {
+            return object.header().flags().contains(ObjFlags::IN_LIVE_TREE);
+        }
+        current = object.parent();
+    }
+    true
+}
+
+/// Whether a target of a suspended timeline has returned to the live tree since the last tick.
+fn suspended_timeline_returned() -> bool {
+    let snapshot = TIMELINES.with(|t| t.borrow().clone());
+    snapshot
+        .iter()
+        .any(|timeline| with_state(timeline, |s| s.suspended) && has_target_on_live_tree(timeline))
+}
+
 /// Whether any timeline is in the time manager (`CTimeManager::HasActiveTimelines`).
 pub fn has_active_timelines() -> bool {
     TIMELINES.with(|t| !t.borrow().is_empty())
@@ -74,9 +114,10 @@ pub fn has_active_timelines() -> bool {
 
 /// The host time at which the next tick is needed: `Some(0)` for the next frame, an absolute
 /// time for a later deadline (a BeginTime, the next key time), or `None` when nothing is
-/// scheduled. A paused or filling storyboard requests nothing, so an idle tree stays idle.
+/// scheduled. A paused, filling or suspended storyboard requests nothing, so an idle tree stays
+/// idle; a suspended one asks for the next frame once a target is on the live tree again.
 pub fn next_tick_ns() -> Option<u64> {
-    if timeline::has_pending_completed() {
+    if timeline::has_pending_completed() || suspended_timeline_returned() {
         return Some(0);
     }
     NEXT_FRAME_NS.with(Cell::get)
