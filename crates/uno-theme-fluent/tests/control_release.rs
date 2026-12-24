@@ -5,14 +5,18 @@
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/VisualStateGroup.cpp
 //!   (`OnBeginTransitionToState`/`OnCompleteTransitionToState`: the event arguments live for one
 //!   raise only)
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:667-740 (a Self or
+//!   TemplatedParent source is held weakly, also by a binding on a keyframe or a Setter)
 
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::Rc;
 
+use uno_anim::time_manager::has_active_timelines;
 use uno_base::{Strong, Weak};
 use uno_dispatch::DispatcherQueue;
 use uno_element::activation::activate_type;
+use uno_element::range::ProgressBar;
 use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, UIElementCollection, prepare_frame, update_layout};
 use uno_host::HostCallbacks;
 use uno_meta::metadata_api::{PropertyIndex, type_by_name};
@@ -99,14 +103,25 @@ fn show_and_drop(window: &mut Window, frames: u32, create: &dyn Fn() -> Strong<D
     weak
 }
 
-/// Every type that has no visual states to enter, then every type that enters one.
-const RELEASED: [&str; 32] = [
+/// Every type that has no visual states to enter, then every type that enters one, then the types
+/// whose templates bind a keyframe or a Setter to the control.
+///
+/// ComboBox and AutoSuggestBox are missing because they are still kept: their template Popup's
+/// `PlacementTarget` holds the control.
+const RELEASED: [&str; 37] = [
     "Border", "Grid", "TextBlock", "Image", "ContentControl", "ItemsControl", "ItemsRepeater", "ScrollViewer",
     "ListBox", "ListView", "GridView", "FlipView", "ListViewItem", "Frame", "Page",
     "ProgressRing", "Slider", "Button", "Primitives.RepeatButton", "HyperlinkButton", "Primitives.ToggleButton",
     "CheckBox", "RadioButton", "ToggleSwitch", "PasswordBox", "NumberBox", "Primitives.ScrollBar", "TabView",
     "AppBarButton", "InfoBar", "ListBoxItem", "ComboBoxItem",
+    "ProgressBar", "TextBox", "NavigationView", "CommandBar", "Expander",
 ];
+
+fn indeterminate_progress_bar() -> Strong<DependencyObject> {
+    let bar = activate("ProgressBar");
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    bar
+}
 
 #[test]
 fn controls_are_released_after_they_leave_the_tree() {
@@ -118,8 +133,27 @@ fn controls_are_released_after_they_leave_the_tree() {
                 kept.push(format!("{name} after {frames} frames"));
             }
         }
+        if show_and_drop(&mut window, frames, &indeterminate_progress_bar).upgrade().is_some() {
+            kept.push(format!("indeterminate ProgressBar after {frames} frames"));
+        }
     }
     assert!(kept.is_empty(), "still alive: {kept:#?}");
+}
+
+/// The endless storyboard of an indeterminate bar leaves the time manager with the bar.
+#[test]
+fn an_indeterminate_bar_takes_its_storyboard_along() {
+    let mut window = Window::new();
+    let bar = indeterminate_progress_bar();
+    window.append(&bar);
+    window.layout();
+    window.frames(3);
+    assert!(has_active_timelines(), "the bar animates");
+    drop(bar);
+    UIElementCollection::clear(&window.children()).expect("clear");
+    window.layout();
+    window.frames(40);
+    assert!(!has_active_timelines(), "nothing animates once the bar is gone");
 }
 
 thread_local! {
@@ -133,7 +167,7 @@ fn a_thread_that_holds_controls_ends_normally() {
     std::thread::spawn(|| {
         HELD.with(|held| held.borrow_mut().clear());
         let mut window = Window::new();
-        let others = ["NavigationView", "TextBox", "ContentDialog", "AnimatedIcon"];
+        let others = ["ContentDialog", "AnimatedIcon"];
         for name in RELEASED.into_iter().chain(others) {
             let control = activate(name);
             if name == "ListView" {

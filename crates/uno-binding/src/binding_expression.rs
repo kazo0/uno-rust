@@ -63,6 +63,14 @@ enum BeState {
     SettingSource,
 }
 
+/// The effective source (`m_tpEffectiveSource`).
+enum EffectiveSource {
+    Value(Value),
+    /// The target itself or its templated parent. WinUI holds both through a `ValueWeakReference`:
+    /// "We do not want to have a ref-cycle" (BindingExpression_Partial.cpp:667-740).
+    Weak(Weak<DependencyObject>),
+}
+
 /// Where the effective source came from (`EffectiveSourceType`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EffectiveSourceType {
@@ -126,8 +134,8 @@ pub struct BindingExpression {
     attached: Cell<bool>,
     source_type: Cell<EffectiveSourceType>,
     listener: RefCell<Option<Rc<PropertyPathListener>>>,
-    /// The effective source value (`m_tpEffectiveSource`), `None` when there is none.
-    source: RefCell<Option<Value>>,
+    /// `None` when there is none.
+    source: RefCell<Option<EffectiveSource>>,
     /// An empty or `.` path binds to the source itself (`SourceAccessPathStep`): no listener.
     source_access: Cell<bool>,
     /// Observer token on the `DataContext` owner (0 when not listening).
@@ -169,9 +177,13 @@ impl BindingExpression {
         self.property
     }
 
-    /// `BindingExpression.DataItem`: the effective source, if any.
+    /// `BindingExpression.DataItem`: the effective source, if any
+    /// (BindingExpression_Partial.cpp:270-272 unwraps the weak reference).
     pub fn data_item(&self) -> Option<Value> {
-        self.source.borrow().clone()
+        match self.source.borrow().as_ref()? {
+            EffectiveSource::Value(value) => Some(value.clone()),
+            EffectiveSource::Weak(object) => object.upgrade().map(Value::Object),
+        }
     }
 
     /// `BindingExpression.UpdateSource`: pushes the target value to the source now (the
@@ -276,9 +288,7 @@ impl BindingExpression {
         if let Some(relative_source) = Binding::relative_source(&self.binding) {
             match RelativeSource::mode(&relative_source) {
                 RelativeSourceMode::Self_ => {
-                    // ponytail: the listener holds its target strongly (target -> expression ->
-                    // listener -> target); `on_leave` breaks the cycle for live elements. A Self
-                    // binding on an element that never enters the tree lives until detached.
+                    // `AttachToTarget` (BindingExpression_Partial.cpp:667-690).
                     self.source_type.set(EffectiveSourceType::Target);
                     self.set_source(Some(Value::Object(target.clone())));
                     return;
@@ -299,14 +309,31 @@ impl BindingExpression {
     }
 
     /// Sets the effective source and re-evaluates (`ConnectToEffectiveSource` +
-    /// `RefreshBindingValue`).
+    /// `RefreshBindingValue`). A Self or TemplatedParent source is held weakly.
     fn set_source(&self, source: Option<Value>) {
-        *self.source.borrow_mut() = source.clone();
+        let weak = match &source {
+            Some(Value::Object(object))
+                if matches!(
+                    self.source_type.get(),
+                    EffectiveSourceType::Target | EffectiveSourceType::TemplatedParent
+                ) =>
+            {
+                Some(object)
+            }
+            _ => None,
+        };
+        *self.source.borrow_mut() = match weak {
+            Some(object) => Some(EffectiveSource::Weak(object.downgrade())),
+            None => source.clone().map(EffectiveSource::Value),
+        };
         self.refreshing.set(true);
         if self.source_access.get() {
             self.source_changed(source);
         } else if let Some(listener) = self.listener() {
-            listener.set_source(source.as_ref().and_then(BindingSource::from_value));
+            match weak {
+                Some(object) => listener.set_source_weak(object),
+                None => listener.set_source(source.as_ref().and_then(BindingSource::from_value)),
+            }
         }
         self.refreshing.set(false);
     }
@@ -373,7 +400,7 @@ impl BindingExpression {
             return;
         };
         let new_source = self.data_context(&target);
-        if *self.source.borrow() != new_source {
+        if self.data_item() != new_source {
             self.set_source(new_source);
         }
     }
@@ -628,9 +655,9 @@ impl PropertyExpression for BindingExpression {
     }
 
     fn on_leave(&self) {
-        // Break the target -> expression -> listener -> target cycle of Self/TemplatedParent
-        // sources while the element is out of the tree; `on_enter` reconnects. The target keeps
-        // its last value.
+        // Disconnect Self/TemplatedParent sources while the element is out of the tree;
+        // `on_enter` resolves them again. The target keeps its last value. This is not what
+        // releases the source: it is held weakly, and a target that is no element never leaves.
         if matches!(
             self.source_type.get(),
             EffectiveSourceType::Target | EffectiveSourceType::TemplatedParent

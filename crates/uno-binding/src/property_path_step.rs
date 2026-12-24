@@ -24,7 +24,7 @@ use uno_meta::metadata_api::{PropertyIndex, property_by_name};
 use uno_props::{Value, VectorChangedFn};
 
 use crate::bindable_object::{
-    BindingSource, IndexKey, PropertyChangeFn, SourceError, subscribe_property_observer,
+    BindingSource, HeldSource, IndexKey, PropertyChangeFn, SourceError, subscribe_property_observer,
     unsubscribe_property_observer,
 };
 use crate::property_path_parser::PathStep;
@@ -32,7 +32,7 @@ use crate::property_path_parser::PathStep;
 /// One live subscription held by a listener, so it can unsubscribe before re-evaluating.
 pub(crate) enum Subscription {
     Property {
-        source: BindingSource,
+        source: HeldSource,
         name: Rc<str>,
         token: u64,
     },
@@ -40,7 +40,7 @@ pub(crate) enum Subscription {
         token: u64,
     },
     Collection {
-        source: BindingSource,
+        source: HeldSource,
         token: u64,
     },
 }
@@ -48,9 +48,18 @@ pub(crate) enum Subscription {
 impl Subscription {
     pub(crate) fn unsubscribe(&self) {
         match self {
-            Subscription::Property { source, name, token } => source.unsubscribe(name, *token),
+            Subscription::Property { source, name, token } => match source.get() {
+                Some(source) => source.unsubscribe(name, *token),
+                // Only a dependency object is held weakly: its token is an observer's, whose table
+                // entry outlives the object.
+                None => unsubscribe_property_observer(*token),
+            },
             Subscription::Attached { token, .. } => unsubscribe_property_observer(*token),
-            Subscription::Collection { source, token } => source.unsubscribe_collection(*token),
+            Subscription::Collection { source, token } => {
+                if let Some(source) = source.get() {
+                    source.unsubscribe_collection(*token);
+                }
+            }
         }
     }
 }
@@ -59,8 +68,10 @@ impl Subscription {
 /// `subscriptions`. Returns the leaf value, or `None` when the path is unset. `broken` is set
 /// when a step names a property its (non-null) source does not have: WinUI's path error
 /// (`PropertyAccessPathStep` trace), as opposed to a null intermediate, which is not an error.
+/// The path has no value once a weakly held `root` is gone. Subscriptions hold the root as `root`
+/// does and every later source strongly.
 pub(crate) fn evaluate_path(
-    root: &BindingSource,
+    root: &HeldSource,
     steps: &[PathStep],
     listener_ctx: *mut c_void,
     property_callback: PropertyChangeFn,
@@ -68,7 +79,8 @@ pub(crate) fn evaluate_path(
     subscriptions: &mut Vec<Subscription>,
     broken: &mut Option<String>,
 ) -> Option<Value> {
-    let mut source = root.clone();
+    let mut held = root.clone();
+    let mut source = root.get()?;
     let mut value: Option<Value> = None;
 
     for (index, step) in steps.iter().enumerate() {
@@ -88,7 +100,7 @@ pub(crate) fn evaluate_path(
                 let token = source.subscribe(name, property_callback, listener_ctx);
                 if token != 0 {
                     subscriptions.push(Subscription::Property {
-                        source: source.clone(),
+                        source: held.clone(),
                         name: name.clone(),
                         token,
                     });
@@ -122,6 +134,7 @@ pub(crate) fn evaluate_path(
             PathStep::IntIndexer(position) => {
                 let result = source.get_index(&IndexKey::Int(*position)).ok().flatten();
                 subscribe_collection_once(
+                    &held,
                     &source,
                     collection_callback,
                     listener_ctx,
@@ -135,6 +148,7 @@ pub(crate) fn evaluate_path(
                     .ok()
                     .flatten();
                 subscribe_collection_once(
+                    &held,
                     &source,
                     collection_callback,
                     listener_ctx,
@@ -149,7 +163,10 @@ pub(crate) fn evaluate_path(
             break;
         }
         match value.as_ref().and_then(BindingSource::from_value) {
-            Some(next) => source = next,
+            Some(next) => {
+                held = HeldSource::Strong(next.clone());
+                source = next;
+            }
             None => {
                 // Null or scalar intermediate: the path resolves to no value.
                 value = None;
@@ -162,13 +179,15 @@ pub(crate) fn evaluate_path(
 }
 
 fn subscribe_collection_once(
+    held: &HeldSource,
     source: &BindingSource,
     callback: VectorChangedFn,
     ctx: *mut c_void,
     subscriptions: &mut Vec<Subscription>,
 ) {
     let already = subscriptions.iter().any(|subscription| {
-        matches!(subscription, Subscription::Collection { source: existing, .. } if existing.same(source))
+        matches!(subscription, Subscription::Collection { source: existing, .. }
+            if existing.get().is_some_and(|existing| existing.same(source)))
     });
     if already {
         return;
@@ -176,7 +195,7 @@ fn subscribe_collection_once(
     let token = source.subscribe_collection(callback, ctx);
     if token != 0 {
         subscriptions.push(Subscription::Collection {
-            source: source.clone(),
+            source: held.clone(),
             token,
         });
     }
