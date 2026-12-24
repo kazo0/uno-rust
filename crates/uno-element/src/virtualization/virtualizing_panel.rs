@@ -159,7 +159,8 @@ pub(crate) fn drain_virtualizing_panel_class_data(
     out: &mut Vec<Strong<DependencyObject>>,
 ) {
     if let Some(link) = panel_link(object) {
-        PANEL_LINKS.with(|links| links.borrow_mut().retain(|(id, _)| *id != link));
+        // At thread exit the table may already be destroyed: nothing is left to remove then.
+        let _ = PANEL_LINKS.try_with(|links| links.borrow_mut().retain(|(id, _)| *id != link));
     }
     drain_panel_class_data(object, out);
 }

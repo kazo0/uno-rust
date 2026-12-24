@@ -13,7 +13,7 @@ use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     Border, ContentControl, ContentPresenter, Control, ControlTemplate, DataTemplate, Grid,
     ItemCollection, ItemsControl, ItemsPanelTemplate, ItemsStackPanel, ModernCollectionBasePanel,
-    ScrollContentPresenter, TemplateContext, TemplateFactory, TextBlock, UIElement,
+    ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -1281,4 +1281,41 @@ fn grouped_extent_includes_headers() {
         90.0,
         "non-grouped: three rows of cells only"
     );
+}
+
+/// A list that was visible and is then scrolled out by an outer scroller keeps the containers its
+/// own ScrollViewer shows (`CalculateVisibleWindowFromScrollData`,
+/// ModernCollectionBasePanel_WindowManagement_Partial.cpp:90-132: no outer scroller takes part).
+#[test]
+fn a_list_scrolled_out_by_an_outer_scroller_keeps_its_containers() {
+    // Its window is gone before the next one exists: a thread has one `DispatcherQueue`.
+    let expected = {
+        let (_root, _sv, control, panel) = stack_panel_in_scroll_viewer(1000, 0.0);
+        realized_indices(&control, &panel)
+    };
+    assert_eq!(expected.first(), Some(&0));
+
+    let panel = ItemsStackPanel::create();
+    set_f64(&panel, PROP_ITEMSSTACKPANEL_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel);
+    let list = scroll_viewer(200.0, 300.0, &control);
+    let spacer = Border::create();
+    set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+    let page = StackPanel::create();
+    support::append_child(&page, &list);
+    support::append_child(&page, &spacer);
+    let outer = scroll_viewer(200.0, 300.0, &page);
+    let root = load(&outer);
+    assert_eq!(realized_indices(&control, &panel), expected, "in view");
+
+    // Partly out, wholly out, and back.
+    for offset in [150.0, 450.0, 150.0, 0.0] {
+        ScrollViewer::change_view_with_animation(&outer, None, Some(offset), None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(ScrollViewer::vertical_offset(&outer), offset);
+        assert_eq!(realized_indices(&control, &panel), expected, "page at {offset}");
+        for index in &expected {
+            assert_eq!(slot_of(&control, *index as u32).1, (f64::from(*index) * ITEM_HEIGHT) as f32, "page at {offset}");
+        }
+    }
 }

@@ -4,10 +4,10 @@ current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
 stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
-last_updated: "2026-12-23T21:33:07.978Z"
+last_updated: "2026-12-24T16:10:58.284Z"
 last_activity: 2026-12-23
-last_activity_desc: Completed quick task 261223-iv2
-state_head: 50b6b85bb10082adb93624e76ffd87b8385fea6b
+last_activity_desc: Completed quick task 261223-l6c
+state_head: cf99e366314b8bdaa8ed9e86f1116fd6603c4749
 progress:
   total_phases: 10
   completed_phases: 9
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 10 (WebAssembly Host) — EXECUTING
 Plan: 12 of 13
 Status: Executing Phase 10
-Last activity: 2026-12-23 — Completed quick task 261223-iv2: stop the browser redrawing when nothing moves
+Last activity: 2026-12-24 — Completed quick task 261223-l6c: fix the Lists page overflow and the control leak
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
 
@@ -178,6 +178,7 @@ None yet.
 | 261222-fwy | Fix the capi and size CI jobs: clang on Windows, stale C cases, hello on Linux, Windows size limit at measured plus 5% | 2026-12-22 | 1ab2aca4 | [261222-fwy-fix-the-capi-and-size-ci-jobs](./quick/261222-fwy-fix-the-capi-and-size-ci-jobs/) |
 | 261222-stg | Cut the per-frame CPU cost: direct metadata lookups and change-driven visual sync | 2026-12-23 | a04f2328 | [261222-stg-cut-per-frame-cpu-cost-direct-metadata-l](./quick/261222-stg-cut-per-frame-cpu-cost-direct-metadata-l/) |
 | 261223-iv2 | Stop the WebAssembly host redrawing when nothing moves (endless storyboards pause off the tree; delayed animations wait on a timer) | 2026-12-23 | 50b6b85b | [261223-iv2-stop-the-webassembly-host-redrawing-when](./quick/261223-iv2-stop-the-webassembly-host-redrawing-when/) |
+| 261223-l6c | Fix the Lists page overflow and release controls that changed visual state (ComboBox and AutoSuggestBox still kept) | 2026-12-24 | cf99e366 | [261223-l6c-fix-the-lists-page-overflow-and-the-prog](./quick/261223-l6c-fix-the-lists-page-overflow-and-the-prog/) |
 
 ## Deferred Items
 

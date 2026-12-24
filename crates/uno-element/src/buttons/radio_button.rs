@@ -130,7 +130,9 @@ fn unregister(group: &Option<String>, radio: &DependencyObject) {
 
 /// `UnregisterSafe` (RadioButton_Partial.cpp:250-290): the button leaves whichever group holds it.
 fn radio_button_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<DependencyObject>>) {
-    let keys: Vec<Option<String>> = GROUPS.with(|groups| groups.borrow().keys().cloned().collect());
+    // At thread exit the table may already be destroyed: no group is left then.
+    let keys: Vec<Option<String>> =
+        GROUPS.try_with(|groups| groups.borrow().keys().cloned().collect()).unwrap_or_default();
     for key in &keys {
         unregister(key, object);
     }

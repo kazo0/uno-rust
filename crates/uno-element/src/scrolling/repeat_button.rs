@@ -135,7 +135,8 @@ fn repeat_button_drain_class_data(object: &DependencyObject, out: &mut Vec<Stron
     button_base_drain_class_data(object, out);
     if let Some((Some(timer), key)) = with_data(object, |data| (data.timer.take(), data.timer_key)) {
         let _ = timer.stop();
-        TIMER_OWNERS.with(|owners| owners.borrow_mut().remove(&key));
+        // At thread exit the table may already be destroyed: nothing is left to remove then.
+        let _ = TIMER_OWNERS.try_with(|owners| owners.borrow_mut().remove(&key));
     }
 }
 

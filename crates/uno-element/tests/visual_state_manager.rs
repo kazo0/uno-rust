@@ -1407,3 +1407,113 @@ fn when_using_state_trigger_and_storyboard() {
     tick_ms(80);
     assert_eq!((completed_count(1), completed_count(2)), (1, 1));
 }
+
+// ---- Release (261223-l6c) -----------------------------------------------------------------
+
+/// The event arguments hold the control, and live for one raise only (`CVisualStateGroup::
+/// OnBeginTransitionToState`/`OnCompleteTransitionToState`, VisualStateGroup.cpp:129-175): a
+/// control that changed state is freed like one that did not.
+#[test]
+fn a_control_is_released_after_a_state_change() {
+    for states in [&[][..], &["Normal"], &["Normal", "PointerOver", "Normal"]] {
+        let control = templated_control(common_states_root);
+        for state in states {
+            assert!(VisualStateManager::go_to_state(&control, state, false));
+        }
+        let weak = control.downgrade();
+        drop(control);
+        assert!(weak.upgrade().is_none(), "kept after {states:?}");
+    }
+}
+
+extern "C" fn go_to_pressed_from_pointer_over(_ctx: *mut c_void, group: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let change = VisualStateGroup::last_change(group).expect("args");
+    if state_name(change.new_state.as_ref()) == "PointerOver"
+        && let Some(control) = CONTROL.with(|c| c.borrow().clone())
+    {
+        assert!(VisualStateManager::go_to_state(&control, "Pressed", false));
+    }
+}
+
+/// A handler that changes the state raises a nested event; the handlers after it still read the
+/// arguments of their own event. After the raise there are none.
+#[test]
+fn nested_state_changes_keep_each_events_own_arguments() {
+    let control = templated_control(|cx| {
+        let root = common_states_root(cx);
+        let group = VisualStateManager::visual_state_groups(&root).remove(0);
+        VisualStateGroup::add_state(&group, &VisualState::create_named("Pressed")).expect("Pressed");
+        root
+    });
+    let group = first_group(&control);
+    assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+    CONTROL.with(|c| *c.borrow_mut() = Some(control.clone()));
+    VisualStateGroup::add_current_state_changed(&group, go_to_pressed_from_pointer_over, std::ptr::null_mut(), None);
+    VisualStateGroup::add_current_state_changed(&group, on_changed, std::ptr::null_mut(), None);
+    take_events();
+
+    assert!(VisualStateManager::go_to_state(&control, "PointerOver", false));
+    CONTROL.with(|c| *c.borrow_mut() = None);
+    assert_eq!(take_events(), vec!["Changed PointerOver->Pressed", "Changed Normal->PointerOver"]);
+    assert!(VisualStateGroup::last_change(&group).is_none(), "no event is being raised");
+}
+
+/// `<VisualState x:Name="Spinning"/>` with an opacity animation on the root that never ends.
+fn spinning_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("RootBorder", &root).expect("register RootBorder");
+    let storyboard = opacity_animation("RootBorder", 0.0, 1.0, 1000);
+    storyboard
+        .set_value(
+            PropertyIndex(PROP_TIMELINE_REPEATBEHAVIOR),
+            Value::Struct(StructValue::RepeatBehavior(RepeatBehavior::Forever)),
+        )
+        .expect("RepeatBehavior");
+    let state = VisualState::create_named("Spinning");
+    VisualState::set_storyboard(&state, Some(&storyboard)).expect("Storyboard");
+    let group = VisualStateGroup::create();
+    VisualStateGroup::add_state(&group, &state).expect("state");
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+    root
+}
+
+/// An endless state storyboard is suspended while its control is off the tree
+/// (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md), and leaves the time manager
+/// once the control is released (timemgr.cpp:350-357 drops a timeline nothing else references).
+#[test]
+fn an_endless_state_storyboard_leaves_with_its_control() {
+    use uno_element::{Grid, Panel, UIElementCollection};
+
+    let control = templated_control(spinning_root);
+    let panel = Grid::create();
+    support::append_child(&panel, &control);
+    let test_root = TestRoot::new(window(100.0, 100.0), 1.0);
+    test_root.set_content(&panel);
+    test_root.layout().expect("layout");
+    assert!(VisualStateManager::go_to_state(&control, "Spinning", false));
+    let opacity = |control: &DependencyObject| f64_of(&root_of(control), PROP_UIELEMENT_OPACITY);
+    tick_ms(0);
+    tick_ms(250);
+    assert!((opacity(&control) - 0.25).abs() < 1e-3, "it animates on the tree");
+
+    // Removed but held: it stays in the time manager and follows the host time on its return.
+    let children = Panel::children(&panel).expect("Children");
+    let remove = || assert!(UIElementCollection::remove(&children, &Value::Object(control.clone())));
+    remove();
+    tick_ms(500);
+    tick_ms(600);
+    assert!(uno_anim::time_manager::has_active_timelines(), "the app still holds the control");
+    support::append_child(&panel, &control);
+    test_root.layout().expect("layout");
+    tick_ms(750);
+    assert!((opacity(&control) - 0.75).abs() < 1e-3, "it animates again");
+
+    remove();
+    let weak = control.downgrade();
+    drop(control);
+    test_root.layout().expect("layout");
+    test_root.pump();
+    assert!(weak.upgrade().is_none(), "released");
+    tick_ms(800);
+    assert!(!uno_anim::time_manager::has_active_timelines(), "its storyboard is gone");
+}

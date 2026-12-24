@@ -573,7 +573,9 @@ impl WrappingLayoutStrategyImpl {
         let virtualizing_line_distance = (distance_from_start / cell_v) as i32;
 
         // Calculate the index and clamp to the valid range.
-        let mut target_index = virtualizing_line_distance * max_stacking_lines;
+        // A finite offset can overflow the product: 50,000 cells per line (an unconstrained cross
+        // size) once a `MaximumRowsOrColumns` of 1 is removed while scrolled 50,000 lines down.
+        let mut target_index = virtualizing_line_distance.saturating_mul(max_stacking_lines);
         target_index = target_index.max(0);
         target_index = target_index.min(total_items - 1);
 

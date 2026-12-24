@@ -82,7 +82,8 @@ pub(crate) struct GroupData {
     pub(crate) active_storyboards: Vec<Strong<DependencyObject>>,
     pub(crate) active_setters: Vec<ResolvedSetter>,
     pub(crate) pending: Option<PendingTransition>,
-    /// Arguments of the `CurrentStateChanging`/`CurrentStateChanged` being raised.
+    /// Arguments of the `CurrentStateChanging`/`CurrentStateChanged` being raised; `None`
+    /// outside a raise ([`raise`]), because they hold the control.
     pub(crate) last_change: Option<VisualStateChangedEventArgs>,
     /// The state the trigger engine selected last (`VariantMap::m_selectedItem`); `None` before
     /// the first evaluation.
@@ -144,9 +145,13 @@ pub(crate) fn with_data<R>(group: &DependencyObject, f: impl FnOnce(&mut GroupDa
 
 /// `OnBeginTransitionToState` / `OnCompleteTransitionToState`: raises one of the group events.
 /// No group borrow is held while handlers run.
+///
+/// The arguments live for this raise only (VisualStateGroup.cpp:129-175): they hold the control,
+/// which owns the group through its template. A raise nested in a handler puts the outer event's
+/// arguments back when it ends.
 pub(crate) fn raise(group: &DependencyObject, changed: bool, change: VisualStateChangedEventArgs) {
     let new_state = change.new_state.clone();
-    with_data(group, |data| data.last_change = Some(change));
+    let outer = with_data(group, |data| data.last_change.replace(change)).flatten();
     let event = if changed {
         EVENT_VISUALSTATEGROUP_CURRENTSTATECHANGED
     } else {
@@ -155,6 +160,9 @@ pub(crate) fn raise(group: &DependencyObject, changed: bool, change: VisualState
     let mut args = RoutedEventArgs::new();
     args.set_original_source(new_state);
     events::raise_direct_event(group, EventIndex(event), &mut args);
+    let raised = with_data(group, |data| std::mem::replace(&mut data.last_change, outer));
+    // Outside the group borrow: this can free the control.
+    drop(raised);
 }
 
 /// Writes the read-only `CurrentState` (`CVisualStateGroup::SetCurrentVisualState`).
@@ -251,8 +259,8 @@ impl VisualStateGroup {
         with_data(group, |data| data.applied_transition.clone()).flatten()
     }
 
-    /// The arguments of the group event being raised (or the last one raised):
-    /// `VisualStateChangedEventArgs.OldState/NewState/Control`.
+    /// The arguments of the group event being raised, for its handlers to read:
+    /// `VisualStateChangedEventArgs.OldState/NewState/Control`. `None` once the raise is over.
     pub fn last_change(group: &DependencyObject) -> Option<VisualStateChangedEventArgs> {
         with_data(group, |data| data.last_change.clone()).flatten()
     }

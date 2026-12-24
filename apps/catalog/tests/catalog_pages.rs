@@ -25,7 +25,11 @@ use settings::CatalogSettings;
 
 /// A headless host showing the catalog shell on page `name`, run until idle.
 fn show(name: &str) -> HeadlessHost {
-    let (width, height) = shell::WINDOW;
+    show_at(name, shell::WINDOW)
+}
+
+/// [`show`] in a window of `width` x `height`.
+fn show_at(name: &str, (width, height): (f32, f32)) -> HeadlessHost {
     let mut host = HeadlessHost::new(width, height, 1.0).expect("host");
     host.set_content(shell::startup().expect("shell")).expect("content");
     shell::navigate(name).unwrap_or_else(|e| panic!("navigate to {name}: {e}"));
@@ -308,6 +312,83 @@ fn text_input_page() {
 #[test]
 fn lists_page() {
     check_page("Lists", &["ListBox", "ListView", "GridView", "FlipView"]);
+}
+
+/// Scrolls the Lists page from its start to its end and back, calling `check` with the settled
+/// page offset at every step.
+fn scroll_lists_page(host: &mut HeadlessHost, mut check: impl FnMut(f64)) {
+    use uno_element::scrolling::ScrollViewer;
+    let mut scroller = named("SampleListBox");
+    while short_name(&scroller) != "ScrollViewer" {
+        scroller = VisualTreeHelper::get_parent(&scroller).expect("the page's ScrollViewer");
+    }
+    let end = ScrollViewer::scrollable_height(&scroller);
+    assert!(end > 0.0, "the page scrolls");
+    for step in [0.0, 0.25, 0.5, 0.75, 1.0, 0.75, 0.5, 0.25, 0.0] {
+        let offset = end * step;
+        ScrollViewer::change_view_with_animation(&scroller, None, Some(offset), None, true).expect("ChangeView");
+        host.run_until_idle().expect("settles after a scroll");
+        assert_eq!(ScrollViewer::vertical_offset(&scroller), offset);
+        check(offset);
+    }
+}
+
+/// A short window hides the page's lists behind the page's own ScrollViewer. Every list keeps
+/// all its items at their normal places, wherever the page is scrolled.
+fn check_hidden_lists_keep_their_items(window: (f32, f32)) {
+    use uno_element::{ContentControl, ItemsControl, UIElement};
+    let mut host = show_at("Lists", window);
+    let lists: [(&str, bool, &[&str]); 2] = [
+        ("SampleGridView", true, &["One", "Two", "Three", "Four"]),
+        ("SampleListView", false, &["Inbox", "Drafts", "Sent"]),
+    ];
+    scroll_lists_page(&mut host, |offset| {
+        for (list, in_a_row, items) in lists {
+            let list_view = named(list);
+            for (index, item) in items.iter().enumerate() {
+                let context = format!("{window:?}, page at {offset}: {list} item {index}");
+                let container = ItemsControl::container_from_index(&list_view, index as u32)
+                    .unwrap_or_else(|| panic!("{context} has no container"));
+                assert_eq!(ContentControl::content(&container), Value::Str((*item).into()), "{context}");
+                let slot = UIElement::layout_slot(&container).unwrap_or_else(|| panic!("{context} is not arranged"));
+                assert!(slot.width > 0.0 && slot.height > 0.0, "{context}: {slot:?}");
+                let expected = if in_a_row {
+                    (index as f32 * slot.width, 0.0)
+                } else {
+                    (0.0, index as f32 * slot.height)
+                };
+                assert_eq!((slot.x, slot.y), expected, "{context}");
+            }
+        }
+    });
+}
+
+#[test]
+fn lists_page_keeps_hidden_items_at_800x500() {
+    check_hidden_lists_keep_their_items((800.0, 500.0));
+}
+
+#[test]
+fn lists_page_keeps_hidden_items_at_800x300() {
+    check_hidden_lists_keep_their_items((800.0, 300.0));
+}
+
+/// Sticky headers follow the list's own scroller: scrolling the page moves the whole list, its
+/// first header included.
+#[test]
+fn page_scroll_leaves_the_first_group_header_in_place() {
+    use uno_element::{ItemsControl, ModernCollectionBasePanel, UIElement};
+    let mut host = show_at("Lists", (800.0, 500.0));
+    let mut first = None;
+    scroll_lists_page(&mut host, |offset| {
+        let list = named("GroupedListView");
+        let panel = ItemsControl::items_panel_root(&list).expect("the grouped list's panel");
+        let header = ModernCollectionBasePanel::header_from_index(&panel, 0)
+            .unwrap_or_else(|| panic!("page at {offset}: no first header"));
+        let matrix = UIElement::transform_to_visual(&header, Some(&list));
+        let position = (matrix.offset_x, matrix.offset_y);
+        assert_eq!(position, *first.get_or_insert(position), "page at {offset}");
+    });
 }
 
 #[test]

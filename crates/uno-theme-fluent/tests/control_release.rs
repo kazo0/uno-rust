@@ -1,0 +1,187 @@
+//! Controls under the real Fluent styles are released once they leave the tree and the app drops
+//! them (CTRL-02), and a thread that ends while it still holds controls ends without an abort.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/core/elements/VisualStateGroup.cpp
+//!   (`OnBeginTransitionToState`/`OnCompleteTransitionToState`: the event arguments live for one
+//!   raise only)
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:667-740 (a Self or
+//!   TemplatedParent source is held weakly, also by a binding on a keyframe or a Setter)
+
+use std::cell::RefCell;
+use std::ffi::c_void;
+use std::rc::Rc;
+
+use uno_anim::time_manager::has_active_timelines;
+use uno_base::{Strong, Weak};
+use uno_dispatch::DispatcherQueue;
+use uno_element::activation::activate_type;
+use uno_element::range::ProgressBar;
+use uno_element::{ContentRoot, Grid, ItemCollection, ItemsControl, Panel, UIElementCollection, prepare_frame, update_layout};
+use uno_host::HostCallbacks;
+use uno_meta::metadata_api::{PropertyIndex, type_by_name};
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH;
+use uno_props::{DependencyObject, Value};
+use uno_styling::{Application, ResourceDictionary};
+use uno_types::SizeF;
+
+extern "C" fn noop(_: *mut c_void) {}
+
+/// A live headless window with the Fluent theme merged into the application resources and an
+/// empty Grid as its content.
+struct Window {
+    queue: DispatcherQueue,
+    root: Rc<ContentRoot>,
+    grid: Strong<DependencyObject>,
+    frame: u64,
+}
+
+impl Window {
+    fn new() -> Window {
+        let dictionary = uno_theme_fluent::install().expect("Fluent theme install");
+        let resources = Application::resources();
+        if !ResourceDictionary::merged_dictionaries(&resources).iter().any(|merged| merged.ptr_eq(&dictionary)) {
+            ResourceDictionary::merge(&resources, &dictionary).expect("merge XamlControlsResources");
+        }
+        let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let root = Rc::new(ContentRoot::new());
+        root.set_size(SizeF { width: 800.0, height: 600.0 });
+        root.set_rasterization_scale(1.0);
+        let grid = Grid::create();
+        root.set_root_visual(Some(grid.clone())).expect("root visual");
+        Window { queue, root, grid, frame: 0 }
+    }
+
+    fn children(&self) -> Strong<DependencyObject> {
+        Panel::children(&self.grid).expect("Children")
+    }
+
+    fn append(&self, element: &Strong<DependencyObject>) {
+        UIElementCollection::append(&self.children(), Value::Object(element.clone())).expect("append");
+    }
+
+    fn layout(&self) {
+        update_layout(&self.root).expect("layout");
+    }
+
+    /// Runs `count` 60 Hz frames.
+    fn frames(&mut self, count: u32) {
+        for _ in 0..count {
+            self.frame += 1;
+            let now_ns = self.frame * 16_666_667;
+            self.queue.pump(now_ns).expect("pump");
+            prepare_frame(&self.root, now_ns).expect("frame");
+        }
+    }
+}
+
+/// Activates `name`, which is relative to `Microsoft.UI.Xaml.Controls`, 200 px wide.
+fn activate(name: &str) -> Strong<DependencyObject> {
+    let full_name = format!("Microsoft.UI.Xaml.Controls.{name}");
+    let ty = type_by_name(&full_name).unwrap_or_else(|| panic!("no type {full_name}"));
+    let control = activate_type(ty).unwrap_or_else(|error| panic!("activate {name}: {error:?}"));
+    control.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(200.0)).expect("Width");
+    control
+}
+
+/// Puts a new control in the window's Grid, runs one layout or `frames` frames, takes it out and
+/// drops it; the weak reference is what is left after the window settled.
+fn show_and_drop(window: &mut Window, frames: u32, create: &dyn Fn() -> Strong<DependencyObject>) -> Weak<DependencyObject> {
+    let control = create();
+    window.append(&control);
+    window.layout();
+    window.frames(frames);
+    assert!(UIElementCollection::remove(&window.children(), &Value::Object(control.clone())), "removed");
+    let weak = control.downgrade();
+    drop(control);
+    window.layout();
+    window.frames(40);
+    weak
+}
+
+/// Every type that has no visual states to enter, then every type that enters one, then the types
+/// whose templates bind a keyframe or a Setter to the control.
+///
+/// ComboBox and AutoSuggestBox are missing because they are still kept: their template Popup's
+/// `PlacementTarget` holds the control.
+const RELEASED: [&str; 37] = [
+    "Border", "Grid", "TextBlock", "Image", "ContentControl", "ItemsControl", "ItemsRepeater", "ScrollViewer",
+    "ListBox", "ListView", "GridView", "FlipView", "ListViewItem", "Frame", "Page",
+    "ProgressRing", "Slider", "Button", "Primitives.RepeatButton", "HyperlinkButton", "Primitives.ToggleButton",
+    "CheckBox", "RadioButton", "ToggleSwitch", "PasswordBox", "NumberBox", "Primitives.ScrollBar", "TabView",
+    "AppBarButton", "InfoBar", "ListBoxItem", "ComboBoxItem",
+    "ProgressBar", "TextBox", "NavigationView", "CommandBar", "Expander",
+];
+
+fn indeterminate_progress_bar() -> Strong<DependencyObject> {
+    let bar = activate("ProgressBar");
+    ProgressBar::set_is_indeterminate(&bar, true).expect("IsIndeterminate");
+    bar
+}
+
+#[test]
+fn controls_are_released_after_they_leave_the_tree() {
+    let mut window = Window::new();
+    let mut kept = Vec::new();
+    for frames in [0, 40] {
+        for name in RELEASED {
+            if show_and_drop(&mut window, frames, &|| activate(name)).upgrade().is_some() {
+                kept.push(format!("{name} after {frames} frames"));
+            }
+        }
+        if show_and_drop(&mut window, frames, &indeterminate_progress_bar).upgrade().is_some() {
+            kept.push(format!("indeterminate ProgressBar after {frames} frames"));
+        }
+    }
+    assert!(kept.is_empty(), "still alive: {kept:#?}");
+}
+
+/// The endless storyboard of an indeterminate bar leaves the time manager with the bar.
+#[test]
+fn an_indeterminate_bar_takes_its_storyboard_along() {
+    let mut window = Window::new();
+    let bar = indeterminate_progress_bar();
+    window.append(&bar);
+    window.layout();
+    window.frames(3);
+    assert!(has_active_timelines(), "the bar animates");
+    drop(bar);
+    UIElementCollection::clear(&window.children()).expect("clear");
+    window.layout();
+    window.frames(40);
+    assert!(!has_active_timelines(), "nothing animates once the bar is gone");
+}
+
+thread_local! {
+    static HELD: RefCell<Vec<Strong<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A thread-local that is touched first is destroyed last: the controls it holds are freed when
+/// every table their cleanup uses is already gone. A failure aborts this whole test binary.
+#[test]
+fn a_thread_that_holds_controls_ends_normally() {
+    std::thread::spawn(|| {
+        HELD.with(|held| held.borrow_mut().clear());
+        let mut window = Window::new();
+        let others = ["ContentDialog", "AnimatedIcon"];
+        for name in RELEASED.into_iter().chain(others) {
+            let control = activate(name);
+            if name == "ListView" {
+                let items = ItemsControl::items(&control);
+                for item in ["one", "two"] {
+                    ItemCollection::append(&items, Value::Str(item.into()));
+                }
+            }
+            window.append(&control);
+            HELD.with(|held| held.borrow_mut().push(control));
+        }
+        window.layout();
+        window.frames(3);
+    })
+    .join()
+    .expect("the thread ends without a panic");
+}

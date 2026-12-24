@@ -1077,7 +1077,8 @@ fn drain_generator_class_data(
     }) else {
         return;
     };
-    LINKS.with(|links| links.borrow_mut().retain(|(id, _)| *id != data.link));
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = LINKS.try_with(|links| links.borrow_mut().retain(|(id, _)| *id != data.link));
     if let Some((items, token)) = data.items {
         ItemCollection::remove_vector_changed(&items, token);
     }
