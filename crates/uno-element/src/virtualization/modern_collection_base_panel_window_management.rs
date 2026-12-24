@@ -5,14 +5,16 @@
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_WindowManagement_Partial.cpp
 //!
-//! The visible window's scroll state comes from `EffectiveViewportChanged` instead of the
-//! parent ScrollViewer's `ViewChanging`/`ViewChanged`/`SizeChanged` events: the effective
-//! viewport is exactly `CalculateVisibleWindowFromScrollData`'s window (the scroller's viewport
-//! projected onto the panel, `m_originFromItemsPresenter` included), so
-//! [`on_effective_viewport_changed`] runs `OnScrollViewChanged`'s body (`:442-503`) and
-//! `AttachPanelComponents` (`:638-703`) subscribes to it. Zoom is 1 (the managed ScrollViewer
-//! does not zoom). The BuildTree service (`BuildTreeImpl` `:2999-3052`) is a `DispatcherQueue`
-//! work item, the same substitute `ItemsRepeater`'s cache build uses.
+//! `EffectiveViewportChanged` replaces the parent ScrollViewer's
+//! `ViewChanging`/`ViewChanged`/`SizeChanged` events as the trigger: `AttachPanelComponents`
+//! (`:638-703`) subscribes to it and [`on_effective_viewport_changed`] runs
+//! `OnScrollViewChanged`'s body (`:442-503`). The window itself is
+//! `CalculateVisibleWindowFromScrollData`'s (`:90-132`): the viewport of the panel's own scroller
+//! projected onto the panel, `m_originFromItemsPresenter` included. The event's effective viewport
+//! is not that window: outer scrollers and the root clip it, and it is infinite while they hide the
+//! panel. Zoom is 1 (the managed ScrollViewer does not zoom). The BuildTree service
+//! (`BuildTreeImpl` `:2999-3052`) is a `DispatcherQueue` work item, the same substitute
+//! `ItemsRepeater`'s cache build uses.
 //!
 //! Ported in 07-26: `GetReferenceDirectionFromWindow` (`:30-56`),
 //! `CalculateVisibleWindowFromScrollData` (`:90-132`), `SetRealizationWindowFromVisibleWindow`
@@ -124,9 +126,10 @@ pub(crate) struct WindowState {
     pub(crate) cache_potential_reached: bool,
     pub(crate) allow_window_shift_on_estimation_error_correction: bool,
     pub(crate) command: Option<WindowCommand>,
-    /// The latest effective viewport (the scroll state this port reads instead of the
-    /// ScrollViewer's offsets).
-    pub(crate) last_effective_viewport: Option<RectF>,
+    /// The viewport of the panel's own scroller at the latest `EffectiveViewportChanged`, in
+    /// panel coordinates: the offsets and viewport size `CalculateVisibleWindowFromScrollData`
+    /// (`:90-132`) reads. Outer scrollers and the root do not clip it.
+    pub(crate) last_scroller_viewport: Option<RectF>,
     /// Set while the pending measure was requested by a scroll (WinUI: a high-priority frame
     /// following input); `CanIncreaseCacheLength` declines then, so the cache only grows in
     /// the idle BuildTree passes. Cleared when the measure completes.
@@ -155,7 +158,7 @@ impl WindowState {
             cache_potential_reached: false,
             allow_window_shift_on_estimation_error_correction: false,
             command: None,
-            last_effective_viewport: None,
+            last_scroller_viewport: None,
             scroll_requested_measure: false,
             estimation_correction_pending: false,
             coerced_window_retried: false,
@@ -237,9 +240,9 @@ pub(crate) fn get_reference_direction_from_window(
     reference_direction_from_window(direction(panel), reference_rect, window)
 }
 
-/// `CalculateVisibleWindowFromScrollData` (`:90-132`) from the effective viewport: the
-/// viewport in the virtualizing direction, the last available size in the other.
-fn calculate_visible_window_from_effective_viewport(panel: &DependencyObject, viewport: RectF) -> RectF {
+/// `CalculateVisibleWindowFromScrollData` (`:90-132`): the scroller's viewport in the
+/// virtualizing direction, the last available size in the other.
+fn calculate_visible_window_from_scroller_viewport(panel: &DependencyObject, viewport: RectF) -> RectF {
     let orientation = direction(panel);
     let available = with_state(panel, |state| state.window_state.last_available_size).unwrap_or_default();
     let mut window = RectF {
@@ -316,8 +319,8 @@ pub(crate) fn set_realization_window_from_visible_window(panel: &Strong<Dependen
     }
 }
 
-/// `AttachPanelComponents` (`:635-703`): subscribes to the effective viewport (the scroll
-/// state source), then primes a window.
+/// `AttachPanelComponents` (`:635-703`): subscribes to `EffectiveViewportChanged` (the
+/// scroll state's trigger), then primes a window.
 pub(crate) fn attach_panel_components(panel: &Strong<DependencyObject>) {
     let token = UIElement::add_handler(
         panel,
@@ -342,10 +345,10 @@ pub(crate) fn is_attached(panel: &DependencyObject) -> bool {
 /// 0 in the virtualizing direction (and an invalid calculation) before there is one; with
 /// `allow_tracking_on_viewport_size_change`, a viewport size change starts tracking.
 pub(crate) fn prime_visible_window(panel: &Strong<DependencyObject>, allow_tracking_on_viewport_size_change: bool) {
-    let viewport = with_state(panel, |state| state.window_state.last_effective_viewport).flatten();
+    let viewport = with_state(panel, |state| state.window_state.last_scroller_viewport).flatten();
     let window = match viewport {
         Some(viewport) => {
-            let window = calculate_visible_window_from_effective_viewport(panel, viewport);
+            let window = calculate_visible_window_from_scroller_viewport(panel, viewport);
             with_state(panel, |state| state.window_state.valid_window_calculation = true);
             window
         }
@@ -384,25 +387,36 @@ extern "C" fn on_effective_viewport_changed(
     let Some(payload) = args.payload::<EffectiveViewportChangedEventArgs>().copied() else {
         return;
     };
-    let viewport = RectF {
-        x: payload.effective_viewport.x as f32,
-        y: payload.effective_viewport.y as f32,
-        width: payload.effective_viewport.width as f32,
-        height: payload.effective_viewport.height as f32,
-    };
-    // The first effective viewport replaces the 0-length window primed before there was one:
+    // The arguments also hold the maximum viewport and the bring-into-view distances, which change
+    // with every scroller above, so the event comes while the panel is hidden too.
+    let viewport = crate::ui_element::nearest_scroller_viewport(&panel).unwrap_or_else(|| {
+        // No scroller above: what the root shows of the panel. Hidden, it is the 0-length window
+        // `PrimeVisibleWindow` uses without a ScrollViewer (`:705-769`).
+        let shown = payload.effective_viewport;
+        if [shown.x, shown.y, shown.width, shown.height].iter().all(|value| value.is_finite()) {
+            RectF {
+                x: shown.x as f32,
+                y: shown.y as f32,
+                width: shown.width as f32,
+                height: shown.height as f32,
+            }
+        } else {
+            RectF::default()
+        }
+    });
+    // The first viewport replaces the 0-length window primed before there was one:
     // not a viewport size change.
-    let had_viewport = with_state(&panel, |state| state.window_state.last_effective_viewport.is_some()).unwrap_or(false);
+    let had_viewport = with_state(&panel, |state| state.window_state.last_scroller_viewport.is_some()).unwrap_or(false);
     with_state(&panel, |state| {
-        state.window_state.last_effective_viewport = Some(viewport);
+        state.window_state.last_scroller_viewport = Some(viewport);
         // `CalculateVisibleWindowFromScrollPoint` (`:59-88`) marks the calculation valid.
         state.window_state.valid_window_calculation = true;
     });
-    let visible_window = calculate_visible_window_from_effective_viewport(&panel, viewport);
+    let visible_window = calculate_visible_window_from_scroller_viewport(&panel, viewport);
     let orientation = direction(&panel);
     let previous_window = with_state(&panel, |state| state.window_state.get_visible_window()).unwrap_or_default();
     // `OnScrollViewChanging`'s `UpdateViewportOffsetDelta` and `OnScrollViewChanged`'s
-    // `BeginTrackingOnViewportSizeChange`: both run off the same effective viewport here.
+    // `BeginTrackingOnViewportSizeChange`: both run off the same event here.
     if had_viewport {
         viewport_management::update_viewport_offset_delta(&panel, previous_window, visible_window);
         viewport_management::begin_tracking_on_viewport_size_change(&panel, previous_window, visible_window);
@@ -698,7 +712,7 @@ pub(crate) fn correct_for_estimation_errors(panel: &Strong<DependencyObject>, ad
 
 /// `SetScrollViewerOffsetsTo` (`:1827-1885`) without animation: scrolls the nearest ScrollViewer
 /// ancestor (`m_wrScrollViewer`) so the visible window becomes `target_rect` in the
-/// virtualizing direction. The visible window from the scroll state is the effective viewport,
+/// virtualizing direction. The visible window from the scroll state is the scroller's viewport,
 /// so the new offset is the current one moved by the difference (`m_originFromItemsPresenter`
 /// cancels out; zoom is 1). Returns whether the request is done: the ScrollViewer landed on the
 /// target, or there is no ScrollViewer, or the target is outside the panel's extent.

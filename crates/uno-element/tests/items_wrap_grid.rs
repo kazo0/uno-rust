@@ -12,7 +12,7 @@ use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     Border, ContentControl, ContentPresenter, Control, ControlTemplate, DataTemplate, Grid, ItemCollection,
     ItemsControl, ItemsPanelTemplate, ItemsWrapGrid, ModernCollectionBasePanel,
-    ScrollContentPresenter, TemplateContext, TemplateFactory, TextBlock, UIElement,
+    ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
@@ -678,4 +678,99 @@ fn defaults_snap_points_and_items_per_page() {
         "no horizontal snap points for a vertical virtualizing axis"
     );
     assert_eq!(ModernCollectionBasePanel::get_irregular_snap_points(&panel, 0, 0), None);
+}
+
+// --- Inside another scroller (261223-l6c) ----------------------------------------------------
+
+/// [`wrap_grid`]'s 400x300 list with `CacheLength` 0, 500 px down a 400x300 outer ScrollViewer:
+/// the page is 800 px tall and the list starts out of view.
+fn wrap_grid_below_the_fold() -> (support::TestRoot, Strong<DependencyObject>, [Strong<DependencyObject>; 3]) {
+    let panel = ItemsWrapGrid::create();
+    set(&panel, PROP_ITEMSWRAPGRID_ORIENTATION, Value::Enum(1));
+    set_f64(&panel, PROP_ITEMSWRAPGRID_CACHELENGTH, 0.0);
+    let control = items_control(1000, &panel, cell_template);
+    let list = scroll_viewer(400.0, 300.0, &control);
+    let spacer = Border::create();
+    set_f64(&spacer, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+    let page = StackPanel::create();
+    support::append_child(&page, &spacer);
+    support::append_child(&page, &list);
+    let outer = scroll_viewer(400.0, 300.0, &page);
+    let root = load(&outer);
+    (root, outer, [list, control, panel])
+}
+
+/// What the same list realizes without an outer scroller after its own scroller visited
+/// `offsets`. Its window is gone on return: a thread has one `DispatcherQueue`.
+fn realized_alone(offsets: &[f64]) -> Vec<i32> {
+    let (root, sv, control, panel) = wrap_grid(1000, 1, 0.0);
+    for offset in offsets {
+        ScrollViewer::change_view_with_animation(&sv, None, Some(*offset), None, true).expect("ChangeView");
+        settle(&root);
+    }
+    realized_indices(&control, &panel)
+}
+
+/// `CalculateVisibleWindowFromScrollData` (ModernCollectionBasePanel_WindowManagement_Partial.cpp
+/// :90-132) reads the panel's own ScrollViewer: a list an outer scroller hides realizes what it
+/// realizes on its own.
+#[test]
+fn a_list_hidden_by_an_outer_scroller_realises_its_own_viewport() {
+    let expected = realized_alone(&[]);
+    assert_eq!(expected, (0..12).collect::<Vec<_>>());
+
+    let (_root, outer, [_list, control, panel]) = wrap_grid_below_the_fold();
+    assert_eq!(ScrollViewer::scrollable_height(&outer), 500.0, "the list starts 200 px below the fold");
+    assert_eq!(realized_indices(&control, &panel), expected);
+    assert_realized_consistent(&control, &panel, "hidden");
+}
+
+/// The effective viewport stays "nothing visible" while the hidden list's own scroller moves;
+/// the realized range still follows it, and bringing the list into view changes nothing.
+#[test]
+fn a_hidden_list_follows_its_own_scroller() {
+    let offsets = [600.0, 3000.0, 1200.0];
+    let alone = [1, 2, 3].map(|visited| realized_alone(&offsets[..visited]));
+    let (root, outer, [list, control, panel]) = wrap_grid_below_the_fold();
+    for (offset, expected) in offsets.into_iter().zip(alone) {
+        ScrollViewer::change_view_with_animation(&list, None, Some(offset), None, true).expect("ChangeView");
+        settle(&root);
+        assert!(expected.contains(&((offset / 100.0) as i32 * 4)), "the reference list scrolled to {offset}");
+        assert_eq!(realized_indices(&control, &panel), expected, "hidden at {offset}");
+        assert_realized_consistent(&control, &panel, "hidden and scrolled");
+    }
+
+    let hidden = realized_indices(&control, &panel);
+    for page_offset in [250.0, 500.0] {
+        ScrollViewer::change_view_with_animation(&outer, None, Some(page_offset), None, true).expect("ChangeView");
+        settle(&root);
+        assert_eq!(realized_indices(&control, &panel), hidden, "page at {page_offset}");
+    }
+    assert_realized_consistent(&control, &panel, "in view");
+}
+
+/// 50,000 cells per line (an unconstrained cross size without `MaximumRowsOrColumns`) times
+/// line 50,000 does not fit an `i32`: the estimate is the last item.
+#[test]
+fn an_estimate_far_down_an_unbounded_line_is_the_last_item() {
+    use uno_element::virtualization::layout_strategy_base::{EstimationReference, LayoutDataInfo};
+    use uno_element::virtualization::wrapping_layout_strategy_impl::WrappingLayoutStrategyImpl;
+
+    let mut strategy = WrappingLayoutStrategyImpl::new();
+    strategy.base.set_virtualization_direction(Orientation::Vertical);
+    strategy.data_info = LayoutDataInfo {
+        total_item_count: 100_000,
+        ..LayoutDataInfo::default()
+    };
+    strategy.set_item_width(CELL);
+    strategy.set_item_height(CELL);
+    strategy.register_special_container_size(0, SizeF { width: 100.0, height: 100.0 });
+    let window = RectF {
+        x: 0.0,
+        y: 5_000_000.0,
+        width: f32::INFINITY,
+        height: 300.0,
+    };
+    let none = EstimationReference::default();
+    assert_eq!(strategy.estimate_element_index(none, none, window).0, 99_999);
 }

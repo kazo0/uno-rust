@@ -1996,6 +1996,16 @@ pub(crate) fn scroller_viewport(element: &DependencyObject) -> Option<RectF> {
     hook(element).map(|viewport| viewport.visible)
 }
 
+/// The viewport of the nearest scroller above `element`, in `element`'s coordinates, not clipped
+/// by the scrollers above that one or by the window; `None` when no ancestor is a scroller.
+pub(crate) fn nearest_scroller_viewport(element: &Strong<DependencyObject>) -> Option<RectF> {
+    let chain = ancestor_chain(element);
+    let (index, visible) = (1..chain.len()).find_map(|index| Some((index, scroller_viewport(&chain[index])?)))?;
+    // The scroller's own matrix places it in its parent; its viewport is already in its space.
+    let from_scroller = invert_or_identity(&product_up_to(&chain[..index]));
+    Some(transform_rect_bounds(&from_scroller, visible))
+}
+
 /// `ComputeEffectiveViewportChangedEventArgsAndNotifyLayoutManager` (uielement.cpp:4673-4745)
 /// for one element.
 fn compute_effective_viewport(element: &Strong<DependencyObject>, arrange_rect: RectF) {
