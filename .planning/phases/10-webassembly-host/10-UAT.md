@@ -44,11 +44,12 @@ blocked: 0
 ## Gaps
 
 - truth: "The first load shows content soon after the module has started"
-  status: failed
+  status: resolved
   reason: "User reported: on first load, its white and blank for a while before content appears"
   severity: minor
   test: 1
   root_cause: "uno_host_wasm::assets::verify hashes about 45 MB of fonts before the first frame. The Release build inlines the whole SHA-256 loop into one function, which runs in V8's baseline code for a full call: 1.6-1.7 s of a 1.9-2.0 s first load (five cold loads, Chrome 159 headless, development PC). A reload spends about 0.15 s there."
   artifacts: [crates/uno-host-wasm/src/assets.rs]
-  missing: ["Hash in many short calls, so the browser can switch to optimised code early; keep the check"]
+  missing: []
   debug_session: ""
+  note: "Fixed by quick task 261224-ltw (2e20af75): median first frame of five cold loads 1888 ms before, 465 ms after. Not re-checked on the owner's Mac."
