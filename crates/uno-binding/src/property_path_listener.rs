@@ -25,10 +25,11 @@ use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 
 use smallvec::SmallVec;
+use uno_base::Strong;
 use uno_meta::metadata_api::PropertyIndex;
-use uno_props::{CollectionChange, Value, VectorChangedFn};
+use uno_props::{CollectionChange, DependencyObject, Value, VectorChangedFn};
 
-use crate::bindable_object::{BindingSource, PropertyChangeFn, SourceError};
+use crate::bindable_object::{BindingSource, HeldSource, PropertyChangeFn, SourceError};
 use crate::property_path_parser::{PathParseError, PathStep, parse};
 use crate::property_path_step::{Subscription, evaluate_path, leaf_property, set_leaf};
 
@@ -38,7 +39,7 @@ use crate::property_path_step::{Subscription, evaluate_path, leaf_property, set_
 pub type ListenerCallbackFn = fn(ctx: *mut c_void, value: Option<&Value>);
 
 struct ListenerState {
-    root: Option<BindingSource>,
+    root: Option<HeldSource>,
     subscriptions: Vec<Subscription>,
     value: Option<Value>,
     broken: Option<String>,
@@ -142,7 +143,7 @@ impl PropertyPathListener {
 
     /// The current root source.
     pub fn source(&self) -> Option<BindingSource> {
-        self.state.borrow().root.clone()
+        self.state.borrow().root.as_ref().and_then(HeldSource::get)
     }
 
     /// Writes `value` to the path's leaf on the current source (`PropertyPathListener::SetValue`).
@@ -161,7 +162,17 @@ impl PropertyPathListener {
 
     /// Sets (or clears) the root source, re-subscribes and delivers the current value.
     pub fn set_source(self: &Rc<Self>, source: Option<BindingSource>) {
-        self.state.borrow_mut().root = source;
+        self.set_root(source.map(HeldSource::Strong));
+    }
+
+    /// [`PropertyPathListener::set_source`] for a source that must not be kept alive by the
+    /// listener (`RelativeSource` Self and TemplatedParent).
+    pub(crate) fn set_source_weak(self: &Rc<Self>, source: &Strong<DependencyObject>) {
+        self.set_root(Some(HeldSource::weak(source)));
+    }
+
+    fn set_root(self: &Rc<Self>, root: Option<HeldSource>) {
+        self.state.borrow_mut().root = root;
         self.source_changed();
     }
 

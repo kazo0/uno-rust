@@ -17,7 +17,8 @@ What WinUI does (paths under `src/dxaml/xcp` unless they start with `src/`):
 - A tick never looks at the live tree (`core/animation/DoubleAnimation.cpp:104-290`,
   `core/animation/animation.cpp:137-176`, `core/animation/ParallelTimeline.cpp:111-224`). The
   time manager drops a timeline only when it is inactive or nothing else references it
-  (`core/animation/timemgr.cpp:350-357`).
+  (`core/animation/timemgr.cpp:350-357`). The port drops a suspended storyboard once all its
+  targets are gone, also if the app still holds the storyboard.
 - `src/controls/dev/ProgressBar/ProgressBar.cpp` has no Loaded or Unloaded handling.
 
 Consequences:

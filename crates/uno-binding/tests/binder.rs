@@ -27,17 +27,22 @@ use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_TAG};
-use uno_props::{DependencyObject, PropertyChange, Value};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_TAG, TYPE_DEPENDENCYOBJECT};
+use uno_props::events::{add_handler_record, remove_handler_record};
+use uno_props::{
+    ClassVTable, CollectionSource, DependencyObject, PropertyChange, RoutedEventArgs, Value, VectorChangedFn, namescope,
+};
+use uno_styling::{Application, DebugSettings};
 
 use uno_binding::{
     BindableObject, Binding, BindingMode, BindingOperations, IndexKey, PropertyChangeFn,
-    PropertyPathListener, SourceError, ValueConverter, set_binding,
+    PropertyPathListener, RelativeSource, RelativeSourceMode, SourceError, ValueConverter, binding_failed_message,
+    set_binding,
 };
 
 use common::{
     ViewModel, dependency_object_type, double_property, framework_element, instance,
-    int_property, string_property, text,
+    int_property, object_property, string_property, text,
 };
 
 fn data_context() -> PropertyIndex {
@@ -768,4 +773,180 @@ fn when_set_value_then_target_updated() {
 
     sut.set_value(text("42")).unwrap();
     assert_eq!(target.get_value(value), text("42"));
+}
+
+// --- Self and TemplatedParent sources are held weakly (261223-l6c) ----------------------------
+// `BindingExpression::AttachToTarget`/`AttachToTemplatedParent` (BindingExpression_Partial.cpp:
+// 667-740): "We do not want to have a ref-cycle".
+
+fn relative_binding(mode: RelativeSourceMode, path: &str) -> Strong<DependencyObject> {
+    let binding = Binding::with_path(path);
+    Binding::set_relative_source(&binding, &RelativeSource::create(mode)).unwrap();
+    binding
+}
+
+/// An observable one-item list on a dependency object.
+#[derive(Default)]
+struct OneItem {
+    observers: RefCell<Vec<u64>>,
+}
+
+impl CollectionSource for OneItem {
+    fn size(&self) -> u32 {
+        1
+    }
+    fn get_at(&self, index: u32) -> Option<Value> {
+        (index == 0).then(|| text("item"))
+    }
+    fn set_at(&self, _index: u32, _value: Value) -> bool {
+        false
+    }
+    fn add_vector_changed(&self, _callback: VectorChangedFn, _ctx: *mut c_void) -> u64 {
+        self.observers.borrow_mut().push(7);
+        7
+    }
+    fn remove_vector_changed(&self, token: u64) {
+        self.observers.borrow_mut().retain(|observer| *observer != token);
+    }
+}
+
+fn one_item_hook(object: &DependencyObject) -> Option<Rc<dyn CollectionSource>> {
+    object.class_data::<Rc<OneItem>, _>(|item| Rc::clone(item) as Rc<dyn CollectionSource>)
+}
+
+static ONE_ITEM_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DEPENDENCYOBJECT),
+    collection: Some(one_item_hook),
+    ..ClassVTable::EMPTY
+};
+
+#[test]
+fn a_self_binding_does_not_keep_its_target_alive() {
+    let dp = my_dp("Uno.Binder.Tests.Weak.SelfTarget");
+    let mirror = string_property(dp.ty, "Mirror");
+    let object = instance(dp.ty);
+    object.set_value(dp.my_string, text("first")).unwrap();
+    set_binding(&object, mirror, &relative_binding(RelativeSourceMode::Self_, "MyString"));
+    object.set_value(dp.my_string, text("second")).unwrap();
+    assert_eq!(object.get_value(mirror), text("second"));
+    let weak = object.downgrade();
+    drop(object);
+    assert!(weak.upgrade().is_none(), "a property step");
+
+    // An indexer step on the source itself subscribes to its `VectorChanged`.
+    let list = DependencyObject::with_type(dp.ty, &ONE_ITEM_VTABLE);
+    let item = Rc::new(OneItem::default());
+    list.set_class_data(item.clone());
+    set_binding(&list, mirror, &relative_binding(RelativeSourceMode::Self_, "[0]"));
+    assert_eq!(list.get_value(mirror), text("item"));
+    assert_eq!(item.observers.borrow().len(), 1);
+    let weak = list.downgrade();
+    drop(list);
+    assert!(weak.upgrade().is_none(), "an indexer step");
+}
+
+/// The binding sits on a keyframe-like object that never enters a tree: it keeps following the
+/// control, through an intermediate object too, and neither keeps the control alive nor breaks
+/// when the control is gone first.
+#[test]
+fn a_templated_parent_binding_on_a_non_element_follows_and_releases_the_control() {
+    let control_ty = dependency_object_type("Uno.Binder.Tests.Weak.Control");
+    let width = int_property(control_ty, "Width");
+    let settings = object_property(control_ty, "Settings");
+    let settings_ty = dependency_object_type("Uno.Binder.Tests.Weak.Settings");
+    let offset = int_property(settings_ty, "Offset");
+    let frame = my_dp("Uno.Binder.Tests.Weak.KeyFrame");
+    let other = int_property(frame.ty, "Other");
+    let settings_with = |value: i32| {
+        let object = instance(settings_ty);
+        object.set_value(offset, Value::I32(value)).unwrap();
+        object
+    };
+
+    let control = instance(control_ty);
+    control.set_value(width, Value::I32(1)).unwrap();
+    let first = settings_with(10);
+    control.set_value(settings, Value::Object(first.clone())).unwrap();
+    let key_frame = instance(frame.ty);
+    namescope::set_templated_parent(&key_frame, &control);
+    set_binding(&key_frame, frame.my_int, &relative_binding(RelativeSourceMode::TemplatedParent, "Width"));
+    set_binding(&key_frame, other, &relative_binding(RelativeSourceMode::TemplatedParent, "Settings.Offset"));
+    let read = || (key_frame.get_value(frame.my_int), key_frame.get_value(other));
+    assert_eq!(read(), (Value::I32(1), Value::I32(10)));
+
+    control.set_value(width, Value::I32(2)).unwrap();
+    first.set_value(offset, Value::I32(20)).unwrap();
+    assert_eq!(read(), (Value::I32(2), Value::I32(20)));
+    let second = settings_with(30);
+    control.set_value(settings, Value::Object(second.clone())).unwrap();
+    assert_eq!(read(), (Value::I32(2), Value::I32(30)));
+
+    let weak = control.downgrade();
+    drop(control);
+    assert!(weak.upgrade().is_none(), "the binding does not hold the control");
+    // The intermediate object outlives the control: the path no longer resolves.
+    second.set_value(offset, Value::I32(40)).unwrap();
+    assert_eq!(read(), (Value::I32(2), Value::I32(0)));
+}
+
+thread_local! {
+    static FAILURES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_binding_failed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let message = binding_failed_message().map(|message| message.to_string()).unwrap_or_default();
+    FAILURES.with(|failures| failures.borrow_mut().push(message));
+}
+
+/// `get_DataItem` unwraps the weak reference (BindingExpression_Partial.cpp:270-272).
+#[test]
+fn data_item_is_the_element_of_a_relative_source() {
+    let dp = my_dp("Uno.Binder.Tests.Weak.DataItem");
+    let any = object_property(dp.ty, "Any");
+    let control = instance(dp.ty);
+    let part = instance(dp.ty);
+    namescope::set_templated_parent(&part, &control);
+    for (mode, source) in [(RelativeSourceMode::Self_, &part), (RelativeSourceMode::TemplatedParent, &control)] {
+        for path in ["MyString", ""] {
+            // An empty path on Self would store the target in itself, which is the app's cycle.
+            let property = if path.is_empty() { dp.my_int } else { any };
+            let expression = set_binding(&part, property, &relative_binding(mode, path));
+            assert_eq!(expression.data_item(), Some(Value::Object(source.clone())), "{mode:?} '{path}'");
+        }
+    }
+
+    let _app = Application::current();
+    let settings = Application::debug_settings();
+    let token =
+        add_handler_record(&settings, DebugSettings::BINDING_FAILED, record_binding_failed, ptr::null_mut(), None, false);
+    set_binding(&part, any, &relative_binding(RelativeSourceMode::Self_, "Missing"));
+    remove_handler_record(&settings, token);
+    let failures = FAILURES.with(RefCell::take);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("DataItem='Uno.Binder.Tests.Weak.DataItem'"), "{}", failures[0]);
+}
+
+/// Every other source stays alive as long as the binding.
+#[test]
+fn a_data_context_or_source_only_the_binding_holds_stays_alive() {
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("vm"));
+    let dp = my_dp("Uno.Binder.Tests.Weak.Source");
+    let object = instance(dp.ty);
+    object.set_value(dp.my_string, text("dp")).unwrap();
+    let (element, ty) = framework_element("Uno.Binder.Tests.Weak.Element");
+    let (from_context, from_source) = (string_property(ty, "FromContext"), string_property(ty, "FromSource"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    set_binding(&element, from_context, &Binding::with_path("Name"));
+    set_binding(&element, from_source, &source_binding(&object, "MyString", BindingMode::OneWay));
+    let (vm, object) = (Rc::downgrade(&vm), {
+        let weak = object.downgrade();
+        drop(object);
+        weak
+    });
+
+    vm.upgrade().expect("the DataContext stays").set_field("Name", text("vm 2"));
+    object.upgrade().expect("the Source stays").set_value(dp.my_string, text("dp 2")).unwrap();
+    assert_eq!(element.get_value(from_context), text("vm 2"));
+    assert_eq!(element.get_value(from_source), text("dp 2"));
 }

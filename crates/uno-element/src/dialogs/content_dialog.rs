@@ -598,7 +598,8 @@ fn content_dialog_drain_class_data(
             .class_data_mut::<ControlData, _>(|data| data.extra.take())
             .flatten();
         if let Some(Ok(data)) = extra.map(|extra| extra.downcast::<ContentDialogData>()) {
-            DIALOGS.with(|dialogs| dialogs.borrow_mut().remove(&data.key));
+            // At thread exit the table may already be destroyed: nothing is left to remove then.
+            let _ = DIALOGS.try_with(|dialogs| dialogs.borrow_mut().remove(&data.key));
             let parts = data.parts;
             out.extend(
                 [

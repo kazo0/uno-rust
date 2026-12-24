@@ -412,7 +412,8 @@ fn password_box_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong
         }
     }
     unregister_client(object);
-    PASSWORD_BOXES.with(|boxes| {
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = PASSWORD_BOXES.try_with(|boxes| {
         boxes.borrow_mut().remove(&address(object));
     });
     control_drain_class_data(object, out);

@@ -524,7 +524,8 @@ fn navigation_view_drain_class_data(object: &DependencyObject, out: &mut Vec<Str
         .flatten();
     if let Some(Ok(data)) = old.map(|extra| extra.downcast::<NavigationViewData>()) {
         let data = *data;
-        LINKS.with(|links| links.borrow_mut().retain(|(id, _)| *id != data.link));
+        // At thread exit the table may already be destroyed: nothing is left to remove then.
+        let _ = LINKS.try_with(|links| links.borrow_mut().retain(|(id, _)| *id != data.link));
         for (element, token) in data.part_handlers {
             if let Some(element) = element.upgrade() {
                 UIElement::remove_handler(&element, token);

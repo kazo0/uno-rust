@@ -502,14 +502,19 @@ fn root_state_for(element: &DependencyObject) -> Option<Rc<ContentRootState>> {
         root_ptr = address(&current);
         parent = current.parent();
     }
-    ROOT_REGISTRY.with(|roots| {
-        let mut roots = roots.borrow_mut();
-        roots.retain(|(_, weak)| weak.strong_count() > 0);
-        roots
-            .iter()
-            .find(|(ptr, _)| *ptr == root_ptr)
-            .and_then(|(_, weak)| weak.upgrade())
-    })
+    // A freed text control asks for its root. At thread exit the registry may already be
+    // destroyed: there is no root then.
+    ROOT_REGISTRY
+        .try_with(|roots| {
+            let mut roots = roots.borrow_mut();
+            roots.retain(|(_, weak)| weak.strong_count() > 0);
+            roots
+                .iter()
+                .find(|(ptr, _)| *ptr == root_ptr)
+                .and_then(|(_, weak)| weak.upgrade())
+        })
+        .ok()
+        .flatten()
 }
 
 /// The content root state that owns the tree containing `element`, for crate-internal input

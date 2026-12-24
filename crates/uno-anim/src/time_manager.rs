@@ -63,7 +63,12 @@ pub fn tick(now_ns: u64) {
         let suspended = timeline::never_ends(&timeline) && !has_target_on_live_tree(&timeline);
         with_state(&timeline, |s| s.suspended = suspended);
         if suspended {
-            // It stays in the list; its clock follows the host time again when it returns.
+            // It stays in the list while a target is alive: its clock follows the host time again
+            // when that target returns. Once every target died nothing can bring it back, as when
+            // WinUI drops a timeline nothing else references (timemgr.cpp:350-357).
+            if !any_target(&timeline, |_| true) {
+                remove_timeline(&timeline);
+            }
             continue;
         }
         timeline::compute_state(&timeline, &parent);
@@ -78,17 +83,23 @@ pub fn tick(now_ns: u64) {
     timeline::raise_pending_completed();
 }
 
-/// Whether an animation in `timeline`'s timing tree has a target on the live tree: the first
-/// UIElement on the target's `parent()` chain, starting with the target itself, is live. A chain
-/// without a UIElement (a resource brush, a plain object) cannot be placed and counts as on the
-/// tree; a target that died does not.
-fn has_target_on_live_tree(timeline: &DependencyObject) -> bool {
+/// Whether an animation in `timeline`'s timing tree has a target that is alive and passes `test`.
+fn any_target(timeline: &DependencyObject, test: fn(Strong<DependencyObject>) -> bool) -> bool {
     if timeline::kind(timeline) == TimelineKind::Storyboard {
-        return parallel_timeline::children(timeline).iter().any(|child| has_target_on_live_tree(child));
+        return parallel_timeline::children(timeline).iter().any(|child| any_target(child, test));
     }
-    let Some((target, _)) = animation::target(timeline) else {
-        return false;
-    };
+    animation::target(timeline).is_some_and(|(target, _)| test(target))
+}
+
+/// Whether an animation in `timeline`'s timing tree has a target on the live tree.
+fn has_target_on_live_tree(timeline: &DependencyObject) -> bool {
+    any_target(timeline, is_on_live_tree)
+}
+
+/// Whether the first UIElement on `target`'s `parent()` chain, starting with `target` itself, is
+/// live. A chain without a UIElement (a resource brush, a plain object) cannot be placed and
+/// counts as on the tree.
+fn is_on_live_tree(target: Strong<DependencyObject>) -> bool {
     let mut current = Some(target);
     while let Some(object) = current {
         if is_assignable_from(TypeIndex(TYPE_UIELEMENT), object.type_index()) {

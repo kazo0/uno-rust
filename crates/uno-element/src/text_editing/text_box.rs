@@ -649,7 +649,8 @@ fn text_box_drain_class_data(object: &DependencyObject, out: &mut Vec<Strong<Dep
         }
     }
     unregister_client(object);
-    TEXT_BOXES.with(|boxes| {
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = TEXT_BOXES.try_with(|boxes| {
         boxes.borrow_mut().remove(&address(object));
     });
     control_drain_class_data(object, out);

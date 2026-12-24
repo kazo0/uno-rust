@@ -111,7 +111,8 @@ fn is_password_scope(scope: u32) -> bool {
 /// Releases entries whose element has been freed (the table holds only weak element references).
 fn prune_stale() {
     let mut stale = Vec::new();
-    CLIENTS.with(|clients| {
+    // At thread exit the table may already be destroyed: nothing is left to remove then.
+    let _ = CLIENTS.try_with(|clients| {
         let mut clients = clients.borrow_mut();
         let mut index = 0;
         while index < clients.len() {
@@ -155,13 +156,16 @@ pub fn register_client(element: &Strong<DependencyObject>, client: TextInputClie
 pub fn unregister_client(element: &DependencyObject) {
     prune_stale();
     let key = address(element);
-    let removed = CLIENTS.with(|clients| {
-        let mut clients = clients.borrow_mut();
-        let index = clients
-            .iter()
-            .position(|entry| entry.element.upgrade().is_some_and(|live| address(&live) == key))?;
-        Some(clients.remove(index).client)
-    });
+    let removed = CLIENTS
+        .try_with(|clients| {
+            let mut clients = clients.borrow_mut();
+            let index = clients
+                .iter()
+                .position(|entry| entry.element.upgrade().is_some_and(|live| address(&live) == key))?;
+            Some(clients.remove(index).client)
+        })
+        .ok()
+        .flatten();
     if let Some(client) = removed {
         release_client(client);
     }

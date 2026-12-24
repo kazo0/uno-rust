@@ -268,6 +268,34 @@ impl BindableObject for DependencyObject {
     }
 }
 
+/// How a listener holds a source. WinUI wraps a Self or TemplatedParent source in a
+/// `ValueWeakReference` ("We do not want to have a ref-cycle", BindingExpression_Partial.cpp:
+/// 667-740) and the path steps unwrap it (PropertyAccessPathStep.cpp:205).
+#[derive(Clone)]
+pub(crate) enum HeldSource {
+    Strong(BindingSource),
+    /// A dependency object that is not an `ExternalObjectReference`.
+    Weak(Weak<DependencyObject>),
+}
+
+impl HeldSource {
+    /// Holds `object` weakly; a view-model behind an `ExternalObjectReference` stays strong.
+    pub(crate) fn weak(object: &Strong<DependencyObject>) -> Self {
+        match BindingSource::from_object(object) {
+            BindingSource::Object(object) => HeldSource::Weak(object.downgrade()),
+            bindable @ BindingSource::Bindable(_) => HeldSource::Strong(bindable),
+        }
+    }
+
+    /// The source, or `None` once a weakly held object is gone.
+    pub(crate) fn get(&self) -> Option<BindingSource> {
+        match self {
+            HeldSource::Strong(source) => Some(source.clone()),
+            HeldSource::Weak(object) => object.upgrade().map(BindingSource::Object),
+        }
+    }
+}
+
 /// A held reference to a path's current source: either a dependency object (which uses the
 /// blanket impl) or a view-model behind an `ExternalObjectReference`.
 #[derive(Clone)]
