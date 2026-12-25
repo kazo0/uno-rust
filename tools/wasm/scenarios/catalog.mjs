@@ -618,31 +618,29 @@ const PAIR_S = 120;
 const GL_REPEATS = 3;
 const POLICIES = { software: 'image-diff-policy.toml', gl: 'image-diff-policy-gl.toml' };
 
-function runLogged(ctx, cmd, args, log, seconds, env = {}) {
-  const started = Date.now();
-  const r = spawnSync(cmd, args, { cwd: ctx.repo, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env, ...env } });
-  const status = r.error ? `error ${r.error.message}` : r.status;
-  writeFileSync(log, `$ ${cmd} ${args.join(' ')}\nexit=${status} elapsed_ms=${Date.now() - started}\n--- stdout\n${r.stdout ?? ''}\n--- stderr\n${r.stderr ?? ''}`);
-  return { status: r.error ? -1 : r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', ms: Date.now() - started };
+async function runLogged(ctx, cmd, args, log, seconds) {
+  const r = await ctx.runBounded(cmd, args, { seconds });
+  writeFileSync(log, `$ ${cmd} ${args.join(' ')}\nexit=${r.error ? `error ${r.error}` : r.status} elapsed_ms=${r.ms}\n--- stdout\n${r.stdout}\n--- stderr\n${r.stderr}`);
+  return r;
 }
 
 // The 10-VALIDATION Windows sequence, in order, stopping at the first failure.
-function windowsOracle(ctx, report, dir) {
+async function windowsOracle(ctx, report, dir) {
   mkdirSync(dir, { recursive: true });
   const deadline = Date.now() + ORACLE_S * 1000;
   const steps = [];
-  ORACLE.forEach(([cmd, args], i) => {
+  for (const [i, [cmd, args]] of ORACLE.entries()) {
     const left = Math.max(1, Math.floor((deadline - Date.now()) / 1000));
-    const r = runLogged(ctx, cmd, args, join(dir, `oracle-${i + 1}.log`), left);
+    const r = await runLogged(ctx, cmd, args, join(dir, `oracle-${i + 1}.log`), left);
     steps.push({ command: `${cmd} ${args.join(' ')}`, exit: r.status, elapsed_ms: r.ms });
     report.check(`oracle.${i + 1}`, r.status === 0, `${cmd} ${args.join(' ')} exit=${r.status} (${Math.round(r.ms / 1000)} s)`);
-  });
+  }
   return steps;
 }
 
 // image-diff in pair mode: the child exit first, then the measured line for this pair.
-function imageDiff(ctx, candidate, reference, policy, out, log) {
-  const r = runLogged(ctx, 'cargo', ['xtask', 'image-diff', candidate, reference, '--policy', policy, '--out', out], log, PAIR_S);
+async function imageDiff(ctx, candidate, reference, policy, out, log) {
+  const r = await runLogged(ctx, 'cargo', ['xtask', 'image-diff', candidate, reference, '--policy', policy, '--out', out], log, PAIR_S);
   const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('IMAGE-DIFF ')) ?? '';
   const m = line.match(/differing=(\d+)\/(\d+) .*RESULT=(PASS|FAIL)/);
   return { exit: r.status, line, differing: m ? Number(m[1]) : null, compared: m ? Number(m[2]) : null, result: m ? m[3] : null };
@@ -650,7 +648,7 @@ function imageDiff(ctx, candidate, reference, policy, out, log) {
 
 // Pixel control: XOR every unmasked RGB channel of a verified reference with 0x80 (|delta| 128),
 // keeping alpha, masked pixels, the original and its sidecar. Must fail on every compared pixel.
-function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir, label = `pairs.control.xor_${policyName}`) {
+async function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir, label = `pairs.control.xor_${policyName}`) {
   mkdirSync(outDir, { recursive: true });
   const ref = ctx.decodePng(readFileSync(join(refDir, `${stem}.png`)));
   const px = Buffer.from(ref.pixels);
@@ -662,7 +660,7 @@ function xorControl(ctx, report, refDir, stem, exclude, policyName, outDir, labe
   const tag = label.replace(/[^a-z0-9]+/gi, '-');
   const candidate = join(outDir, `${tag}-${stem}.png`);
   writeFileSync(candidate, encodePng(ref.width, ref.height, px));
-  const r = imageDiff(ctx, candidate, join(refDir, `${stem}.png`), POLICIES[policyName], join(outDir, `${tag}-diff.png`), join(outDir, `${tag}.log`));
+  const r = await imageDiff(ctx, candidate, join(refDir, `${stem}.png`), POLICIES[policyName], join(outDir, `${tag}-diff.png`), join(outDir, `${tag}.log`));
   report.check(label, r.exit === 1 && r.result === 'FAIL' && r.compared > 0 && r.differing === r.compared,
     `exit=${r.exit} ${r.line}`);
   return r;
@@ -778,7 +776,7 @@ async function windowsReferences(ctx, report, pkg, label) {
       started = 0;
       ctx.oracleSkipped = true;
       report.fact('oracle', 'SKIPPED (UNO_PAIRS_REUSE_CANDIDATES=1)');
-    } else report.fact('oracle', windowsOracle(ctx, report, join(ctx.evidence, 'oracle')));
+    } else report.fact('oracle', await windowsOracle(ctx, report, join(ctx.evidence, 'oracle')));
     staged = join(root, 'desktop');
     stageWindows(staged, expectedBinding(ctx.repo, runId, revision, pkg.manifest.source_digest), frozen, join(ctx.repo, 'target/golden-candidates'),
       join(ctx.repo, 'tests/golden'), started);
@@ -954,12 +952,12 @@ async function casePairs(ctx, report) {
   browserRefControls(ctx, report, refBinding, frozen, controls);
   const masked = transfer.entries.find((e) => (e.exclude ?? []).length > 0) ?? transfer.entries[0];
   const xor = {
-    software: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'software', controls),
-    gl: xorControl(ctx, report, staged, masked.stem, masked.exclude, 'gl', controls),
-    browser_raster: xorControl(ctx, report, join(ctx.repo, REF_DIR, 'raster'), masked.stem, masked.exclude, 'software', controls, 'pairs.control.xor_browser_raster'),
+    software: await xorControl(ctx, report, staged, masked.stem, masked.exclude, 'software', controls),
+    gl: await xorControl(ctx, report, staged, masked.stem, masked.exclude, 'gl', controls),
+    browser_raster: await xorControl(ctx, report, join(ctx.repo, REF_DIR, 'raster'), masked.stem, masked.exclude, 'software', controls, 'pairs.control.xor_browser_raster'),
   };
   if (refs.backends.webgl?.deterministic) {
-    xor.browser_webgl = xorControl(ctx, report, join(ctx.repo, REF_DIR, 'webgl'), masked.stem, masked.exclude, 'gl', controls, 'pairs.control.xor_browser_webgl');
+    xor.browser_webgl = await xorControl(ctx, report, join(ctx.repo, REF_DIR, 'webgl'), masked.stem, masked.exclude, 'gl', controls, 'pairs.control.xor_browser_webgl');
   }
 
   const stems = [...frozen.keys()];
@@ -1005,7 +1003,7 @@ async function casePairs(ctx, report) {
     for (const stem of stems) {
       const e = set?.deterministic ? set.entries.find((x) => x.stem === stem) : null;
       if (e) {
-        const res = imageDiff(ctx, join(r.dir, `${stem}.png`), join(ctx.repo, REF_DIR, r.backend, `${stem}.png`), POLICIES[r.policy],
+        const res = await imageDiff(ctx, join(r.dir, `${stem}.png`), join(ctx.repo, REF_DIR, r.backend, `${stem}.png`), POLICIES[r.policy],
           join(diffs, `${stem}.png`), join(diffs, `${stem}.log`));
         pairs.push({ backend: r.backend, repeat: r.repeat, stem, ...res });
       }
@@ -1022,7 +1020,7 @@ async function casePairs(ctx, report) {
   for (const backend of Object.keys(BACKENDS)) {
     const b = bounded.find((x) => x.backend === backend);
     const r = runs.find((x) => x.backend === backend && x.repeat === 1);
-    const res = imageDiff(ctx, join(r.dir, `${b.stem}.png`), join(staged, `${b.stem}.png`), POLICIES[r.policy], join(controls, `xcheck-${backend}.png`), join(controls, `xcheck-${backend}.log`));
+    const res = await imageDiff(ctx, join(r.dir, `${b.stem}.png`), join(staged, `${b.stem}.png`), POLICIES[r.policy], join(controls, `xcheck-${backend}.png`), join(controls, `xcheck-${backend}.log`));
     report.check(`pairs.${backend}.residual_rule_matches_image_diff`, res.differing === b.count && res.compared === b.compared, `image-diff ${res.differing}/${res.compared} js ${b.count}/${b.compared}`);
   }
   writeFileSync(join(ctx.evidence, 'pairs.json'), JSON.stringify({ revision, run_id: runId, references: refs.generated, policy, xor, pairs, windows_bounded: bounded }, null, 2));
@@ -1135,7 +1133,7 @@ async function caseCi(ctx, report) {
   const results = {};
   for (const args of scenarios) {
     const name = args.join('-').replace(/--case-/, '');
-    const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/test.mjs'), ...args, '--timeout-ms', args[0] === 'catalog' ? '3600000' : '300000'],
+    const r = await runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/test.mjs'), ...args, '--timeout-ms', args[0] === 'catalog' ? '3600000' : '300000'],
       join(reports, `cdp-${name}.log`), 5400);
     results[name] = r.status;
     const childReport = join(ctx.repo, 'target/wasm/evidence', args[0], 'report.json');
@@ -1152,7 +1150,7 @@ async function caseCi(ctx, report) {
   mkdirSync(engineDir, { recursive: true });
   writeFileSync(join(engineDir, 'chromium.json'), JSON.stringify(chromium, null, 2));
   for (const engine of ['firefox', 'webkit']) {
-    const r = runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
+    const r = await runLogged(ctx, node, [join(ctx.repo, 'tools/wasm/playwright.mjs'), '--engine', engine, '--package', join(ctx.repo, 'target/wasm/release'),
       '--points', join(ctx.repo, 'target/wasm/evidence/catalog/live-points.json'), '--out', join(engineDir, `${engine}.json`),
       '--revision', revision, '--windows-run', runId], join(reports, `${engine}.log`), 1800);
     record(`ci.${engine}`, r.status === 0, `exit=${r.status}`);

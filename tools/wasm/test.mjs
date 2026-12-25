@@ -94,17 +94,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Package: build identity and allow-list
 // ---------------------------------------------------------------------------------------------
 
-function pwsh(args, seconds, env = {}) {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', join(REPO, 'tools/wasm/build.ps1'), ...args], {
-    cwd: REPO, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env },
-  });
-  if (r.error) throw new Error(`build.ps1 ${args.join(' ')}: ${r.error.message}`);
-  if (r.status !== 0) throw new Error(`build.ps1 ${args.join(' ')} exited ${r.status}\n${(r.stdout ?? '').slice(-2000)}\n${(r.stderr ?? '').slice(-2000)}`);
+async function pwsh(args, seconds, env = {}) {
+  const r = await runBounded('pwsh', ['-NoProfile', '-File', join(REPO, 'tools/wasm/build.ps1'), ...args], { seconds, env });
+  if (r.status !== 0) throw new Error(`build.ps1 ${args.join(' ')} ${r.error ?? `exited ${r.status}`}\n${r.stdout.slice(-2000)}\n${r.stderr.slice(-2000)}`);
   return r.stdout;
 }
 
-function currentDigest() {
-  const out = pwsh(['-Mode', 'Digest'], 120).trim().split(/\r?\n/).pop();
+async function currentDigest() {
+  const out = (await pwsh(['-Mode', 'Digest'], 120)).trim().split(/\r?\n/).pop();
   if (!/^[0-9a-f]{64}$/.test(out)) throw new Error(`bad source digest output: ${out}`);
   return out;
 }
@@ -140,7 +137,7 @@ function validatePackage(dir, kind) {
 // other is built first. `--package DIR` stands in for the kind DIR's own manifest declares, and is
 // used or refused, never rebuilt. The digest is taken once, so both kinds come from one tree.
 async function packageFor(ctx, kind) {
-  const digest = ctx.digest ??= currentDigest();
+  const digest = ctx.digest ??= await currentDigest();
   const { packageDir, rebuild } = ctx.opts;
   const supplied = Boolean(packageDir) && readManifest(packageDir).kind === kind;
   ctx.packageUsed ||= supplied;
@@ -157,7 +154,7 @@ async function packageFor(ctx, kind) {
   }
   if (!manifest) {
     console.log(`building ${kind} from the current tree`);
-    pwsh(['-Mode', kind, '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
+    await pwsh(['-Mode', kind, '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
     manifest = validatePackage(dir, kind);
   }
   ctx.report.check('package.same_build', manifest.source_digest === digest, `kind=${kind} digest=${digest.slice(0, 16)} build=${manifest.build_id} dir=${dir}`);
@@ -247,10 +244,47 @@ function chromePath() {
   return found;
 }
 
+// Kills a process with everything it started. Elsewhere than Windows the process table is read once and
+// the process dies first, so it cannot start more; a detached group would escape an outer kill.
 function killTree(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGKILL');
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  const table = (spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '').trim().split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = [child.pid];
+  for (const parent of tree) tree.push(...table.filter(([, ppid]) => ppid === parent).map(([pid]) => pid));
+  for (const pid of tree) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+}
+
+// Children still running; `main` kills them when a scenario ends early.
+const running = new Set();
+function track(child) {
+  running.add(child);
+  child.on('exit', () => running.delete(child));
+  return child;
+}
+
+// Runs one process with a wall-clock limit and collects its output. On timeout the whole tree is
+// killed and the result resolves even if a pipe stays open. `error` is set when it did not finish.
+function runBounded(cmd, args, { seconds, env = {} }) {
+  const started = Date.now();
+  return new Promise((done) => {
+    const child = track(spawn(cmd, args, { cwd: REPO, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }));
+    const out = []; const err = [];
+    child.stdout.on('data', (b) => out.push(b));
+    child.stderr.on('data', (b) => err.push(b));
+    let timer;
+    const finish = (status, error) => {
+      clearTimeout(timer);
+      done({ status, error, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), ms: Date.now() - started });
+    };
+    timer = setTimeout(() => { killTree(child); finish(-1, `TIMEOUT after ${seconds} s`); }, seconds * 1000);
+    child.on('error', (e) => finish(-1, e.message));
+    child.on('close', (code, signal) => finish(code ?? -1, signal ? `killed by ${signal}` : null));
+  });
 }
 
 async function withTimeout(promise, ms, what) {
@@ -267,7 +301,7 @@ async function withTimeout(promise, ms, what) {
 async function launchBrowser(resources) {
   const profile = mkdtempSync(join(tmpdir(), 'uno-cdp-'));
   resources.push(() => { for (let i = 0; i < 5; i++) { try { rmSync(profile, { recursive: true, force: true }); return; } catch { /* locked; retry */ } } });
-  const chrome = spawn(chromePath(), [
+  const chrome = track(spawn(chromePath(), [
     '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--window-size=1100,800',
@@ -275,7 +309,7 @@ async function launchBrowser(resources) {
     // and the host then falls back to raster. Windows keeps its default (WARP) unchanged.
     ...(process.platform === 'linux' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ], { stdio: ['ignore', 'ignore', 'pipe'] }));
   resources.unshift(() => killTree(chrome));
   let stderr = '';
   const cdpPort = await withTimeout(new Promise((resolvePort, reject) => {
@@ -553,12 +587,13 @@ async function linkMissingWasm(ctx, report) {
 }
 
 // Control: a git call that fails while the digest is taken is an error, never a clean tree.
-function linkDigestGitFailure(ctx, report) {
+async function linkDigestGitFailure(ctx, report) {
   let reason = '';
   try {
-    pwsh(['-Mode', 'Digest'], 120, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.algorithm', GIT_CONFIG_VALUE_0: 'bogus' });
+    await pwsh(['-Mode', 'Digest'], 120, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.algorithm', GIT_CONFIG_VALUE_0: 'bogus' });
   } catch (e) { reason = e.message; }
-  report.check('control.digest_git_failure', reason.includes('SOURCE_DIGEST_GIT_FAILED'), reason.match(/SOURCE_DIGEST_GIT_FAILED.*/)?.[0] ?? 'digest succeeded');
+  const code = reason.match(/SOURCE_DIGEST_GIT_FAILED: git diff [\w -]*/)?.[0];
+  report.check('control.digest_git_failure', code, code ?? 'digest succeeded');
 }
 
 // Control: a damaged copy of the package (one byte of catalog.js changed) fails validation with
@@ -577,6 +612,21 @@ function linkDamagedPackage(ctx, report) {
   report.check('control.damaged_package_rejected', reason.startsWith('PACKAGE_HASH_MISMATCH catalog.js'), reason);
 }
 
+// Control: a timeout ends the whole tree. The child starts a long-lived grandchild that shares its
+// stdout, so a kill of the child alone leaves both the grandchild and an open pipe.
+async function linkTimeoutKillsTree(ctx, report) {
+  const idle = 'setInterval(() => {}, 1000)';
+  const child = `console.log(require('node:child_process').spawn(process.execPath, ['-e', '${idle}'], { stdio: ['ignore', 'inherit', 'ignore'] }).pid); ${idle}`;
+  const r = await runBounded(process.execPath, ['-e', child], { seconds: 2 });
+  const pid = Number(r.stdout);
+  report.check('control.timeout_reported', r.error?.startsWith('TIMEOUT') && pid > 0, `${r.error} after ${r.ms} ms, grandchild ${pid}`);
+  const alive = () => { try { return process.kill(pid, 0); } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await sleep(100);
+  const survived = alive();
+  if (survived) process.kill(pid, 'SIGKILL');
+  report.check('control.timeout_kills_tree', !survived, `grandchild ${pid} ${survived ? 'survived' : 'gone'}`);
+}
+
 async function prepareLink(ctx) {
   if (ctx.case && !LINK_CASES.includes(ctx.case)) throw new Error(`unknown link case ${ctx.case}; expected ${LINK_CASES.join(', ')}`);
   ctx.pkg = await ctx.packageFor('Release');
@@ -590,7 +640,8 @@ async function runLink(ctx) {
   report.fact('files', ctx.pkg.manifest.files);
   if (cases.includes('package')) {
     linkDamagedPackage(ctx, report);
-    linkDigestGitFailure(ctx, report);
+    await linkDigestGitFailure(ctx, report);
+    await linkTimeoutKillsTree(ctx, report);
   }
   if (cases.includes('missing-wasm')) await linkMissingWasm(ctx, report);
   if (cases.includes('boot')) await linkBoot(ctx, report);
@@ -611,7 +662,7 @@ async function main() {
   const evidence = join(REPO, 'target/wasm/evidence', opts.scenario);
   mkdirSync(evidence, { recursive: true });
   const report = new Report(opts.scenario);
-  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, packageFor: (kind) => packageFor(ctx, kind), serve, launchBrowser, decodePng };
+  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, packageFor: (kind) => packageFor(ctx, kind), runBounded, serve, launchBrowser, decodePng };
   const started = Date.now();
   let failure = null;
   try {
@@ -629,6 +680,7 @@ async function main() {
   } catch (e) {
     failure = e.message;
   } finally {
+    for (const child of running) killTree(child);
     for (const dispose of ctx.resources) { try { dispose(); } catch { /* best effort */ } }
   }
   const result = {

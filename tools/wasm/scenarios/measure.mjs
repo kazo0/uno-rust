@@ -31,7 +31,6 @@
 //
 // No performance claim is published: the report records measurements against the Phase 1 baseline
 // and states no ranking, budget or comparison (SC4).
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -635,7 +634,7 @@ function publishFixture(app, over = {}) {
   };
 }
 
-function caseProvenance(ctx, report) {
+async function caseProvenance(ctx, report) {
   const pins = expectedPins(ctx.repo);
   report.check('provenance.pins_from_baseline', pins.chefs.app_sha === 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211'
     && pins.gallery.app_sha === 'e724bfda8d59ac72398d6bfb7865d0e298e21354', JSON.stringify(pins));
@@ -669,13 +668,12 @@ function caseProvenance(ctx, report) {
     rmSync(outRoot, { recursive: true, force: true });
     const recordPath = join(outRoot, 'records/chefs.json');
     if (kind === 'unexpected') mkdirSync(recordPath, { recursive: true });
-    const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot], {
-      cwd: ctx.repo, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GIT_ALLOW_PROTOCOL: 'file' },
-    });
+    const r = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot],
+      { seconds: 60, env: { GIT_ALLOW_PROTOCOL: 'file' } });
     const reason = kind === 'recorded' ? readJson(recordPath).failure?.reason ?? '' : 'n/a';
     report.check(`provenance.publisher_${kind}_failure_exits_1`, r.status === 1 && r.stdout.includes('PUBLISH_BASELINE_PARTIAL')
       && !r.stdout.includes('PUBLISH_BASELINE_OK') && (kind === 'unexpected' || reason.startsWith('GIT_FAILED')),
-    `exit=${r.status} reason=${reason.split('\n')[0]} ${(r.stdout ?? '').trim().split('\n').at(-1)}`);
+    `exit=${r.status} reason=${reason.split('\n')[0]} ${r.stdout.trim().split('\n').at(-1)}`);
   }
   rmSync(outRoot, { recursive: true, force: true });
 }
@@ -875,17 +873,15 @@ async function caseUpstream(ctx, report) {
   // republishing. Such a run records it and always fails upstream.fresh_publish, so it can never
   // pass the gate (the same pattern as 10-05's UNO_PAIRS_REUSE_CANDIDATES).
   const reuse = process.env.UNO_UPSTREAM_REUSE_PUBLISH === '1';
-  let r = { status: 0, stdout: 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)', stderr: '' };
+  let r = { status: 0, error: null, stdout: 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)', stderr: '' };
   if (!reuse) {
     rmSync(outRoot, { recursive: true, force: true });
     // Both publishes are attempted even if the first fails; the collector keeps both outcomes.
-    r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], {
-      cwd: ctx.repo, encoding: 'utf8', timeout: 2700 * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env },
-    });
+    r = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], { seconds: 2700 });
   } else report.fact('upstream_publish', 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)');
   mkdirSync(join(ctx.evidence, 'upstream'), { recursive: true });
-  writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
-  report.check('upstream.script_ran', r.status !== null, `exit=${r.status}`);
+  writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.error ?? r.status}\n${r.stdout}\n${r.stderr}`);
+  report.check('upstream.script_ran', !r.error, `exit=${r.error ?? r.status}`);
   const recordsDir = join(outRoot, 'records');
   // The per-app records exist even when the summary write or the other app's loop died.
   const records = existsSync(recordsDir)
@@ -1205,12 +1201,6 @@ function caseReport(ctx, report) {
   report.fact('report', { out: 'target/wasm/evidence/measure/report', cells: r.cells.map((c) => c.key) });
 }
 
-function execGitLocal(ctx) {
-  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ctx.repo, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error('git rev-parse failed');
-  return r.stdout.trim();
-}
-
 // ---------------------------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------------------------
@@ -1228,7 +1218,7 @@ export async function run(ctx) {
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
     if (c === 'samples') caseSamples(ctx, report);
-    else if (c === 'provenance') caseProvenance(ctx, report);
+    else if (c === 'provenance') await caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
     else if (c === 'upstream') await caseUpstream(ctx, report);
     else if (c === 'completeness') caseCompleteness(ctx, report);

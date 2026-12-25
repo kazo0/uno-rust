@@ -9,7 +9,8 @@
 #                package (target/wasm/release or target/wasm/diagnostic) with manifest and notices.
 #   -Mode Digest  Print the source digest (HEAD plus working edits) a package manifest records.
 #
-# Every external process is bounded by -TimeoutSec and its exit code is checked before logging.
+# -TimeoutSec is one deadline for the whole script: every external process gets the time that is left,
+# and its exit code is checked before logging.
 param(
     [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic', 'Digest')][string]$Mode,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1200
@@ -19,6 +20,10 @@ Set-StrictMode -Version Latest
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $WasmOut = Join-Path $Repo 'target/wasm'
+# So this script's own tree kill fires before a caller's limit on the script does. check-dotnet.ps1
+# defines the same two names for the functions it loads from here.
+$Deadline = (Get-Date).AddSeconds($TimeoutSec)
+function Get-Remaining { [math]::Max(1, [int](($Deadline - (Get-Date)).TotalSeconds)) }
 
 # The pins (10-VALIDATION "Build and runner contract" item 1; TOOLCHAIN.md).
 $Pin = [ordered]@{
@@ -35,7 +40,7 @@ function Write-Log { process { Write-Host $_ } }
 
 # Runs one process with a wall-clock limit; kills the whole tree on timeout. Returns stdout lines.
 function Invoke-Bounded {
-    param([string]$File, [string[]]$Arguments, [int]$Seconds = $TimeoutSec, [string]$WorkDir = $Repo,
+    param([string]$File, [string[]]$Arguments, [int]$Seconds = (Get-Remaining), [string]$WorkDir = $Repo,
           [hashtable]$Environment = @{}, [string]$LogPath)
     $psi = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
@@ -234,7 +239,7 @@ function Get-SkiaArchive([string]$LogPath) {
     if (-not (Test-Path -LiteralPath $nupkg)) {
         $partial = "$nupkg.partial"
         Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$($Skia.Id)/$($Skia.Version)/$name" `
-            -OutFile $partial -TimeoutSec $TimeoutSec
+            -OutFile $partial -TimeoutSec (Get-Remaining)
         Move-Item -LiteralPath $partial -Destination $nupkg -Force
     }
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
@@ -402,7 +407,7 @@ function Get-InstructionCounts([string]$Objdump, [string[]]$Files, [string]$Dir)
         $errTask = $p.StandardError.ReadToEndAsync()
         $out = [IO.File]::Create($text)
         try { $copy = $p.StandardOutput.BaseStream.CopyToAsync($out)
-              if (-not $p.WaitForExit($TimeoutSec * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
+              if (-not $p.WaitForExit((Get-Remaining) * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
               $copy.Wait() } finally { $out.Dispose() }
         $p.WaitForExit()
         if ((Get-Item -LiteralPath $text).Length -eq 0) { $failed += (Split-Path -Leaf $file); continue }
