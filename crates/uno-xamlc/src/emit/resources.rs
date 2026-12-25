@@ -466,11 +466,26 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     Ok(code)
 }
 
-fn entry_key(node: &ObjectNode, schema: &SchemaContext) -> Result<String, CompileError> {
-    if let Some(key) = node
+fn key_text(entry: &ObjectNode) -> Option<&str> {
+    entry
         .directive(DirectiveKind::Key)
-        .or_else(|| node.directive(DirectiveKind::Name))
-    {
+        .or_else(|| entry.directive(DirectiveKind::Name))
+}
+
+/// Whether the dictionary content in `member` can have an entry `key`. A Source can hold any.
+fn may_define(member: &MemberNode, key: &str) -> bool {
+    member.values.iter().any(|value| match value {
+        ValueNode::Object(child) if is_dictionary(child) => {
+            child.attribute("Source").is_some()
+                || child.members.iter().any(|member| may_define(member, key))
+        }
+        ValueNode::Object(child) => key_text(child) == Some(key),
+        _ => false,
+    })
+}
+
+fn entry_key(node: &ObjectNode, schema: &SchemaContext) -> Result<String, CompileError> {
+    if let Some(key) = key_text(node) {
         return Ok(format!("uno_styling::ResourceKey::string({key:?})"));
     }
     let implicit = match node.ty.map(|ty| ty.0) {
@@ -612,6 +627,8 @@ impl Graph<'_> {
         args: &str,
     ) -> Result<(), CompileError> {
         let dict = self.variable();
+        // A lookup from here on finds the nearer key.
+        self.unbuilt.retain(|key| !may_define(member, key));
         if let [ValueNode::Object(child)] = member.values.as_slice()
             && is_dictionary(child)
         {
@@ -804,6 +821,8 @@ impl Graph<'_> {
         if !named.is_empty() {
             let scope = format!("&helpers::resources::nested(&{dict}, {})", self.scope_expr());
             let outer = self.scope.replace(scope);
+            let unbuilt = self.unbuilt.clone();
+            self.unbuilt.extend(named.iter().filter_map(|entry| key_text(entry)).map(str::to_owned));
             for entry in named {
                 let key = entry_key(entry, schema)?;
                 if !keys.insert(key.clone()) {
@@ -811,8 +830,12 @@ impl Graph<'_> {
                 }
                 let value = self.child(entry, schema)?.expression();
                 self.line(format!("uno_styling::ResourceDictionary::insert(&{dict}, {key}, {value})"));
+                if let Some(key) = key_text(entry) {
+                    self.unbuilt.remove(key);
+                }
             }
             self.scope = outer;
+            self.unbuilt = unbuilt;
         }
         Ok(())
     }

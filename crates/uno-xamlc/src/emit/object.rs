@@ -142,6 +142,8 @@ pub struct Graph<'a> {
     pub(super) fallible: bool,
     pub(super) context: Context,
     pub(super) target: Option<TypeIndex>,
+    /// Named resources that the page has not built yet. A lookup made now cannot find them.
+    pub(super) unbuilt: BTreeSet<String>,
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
@@ -347,6 +349,7 @@ impl<'a> Graph<'a> {
         let inherited_scope = self.scope.clone();
         self.root.get_or_insert_with(|| var.to_owned());
         let inherited_target = self.target;
+        let unbuilt = self.unbuilt.clone();
         if ty.0 == TYPE_STYLE {
             self.target = None;
         }
@@ -708,6 +711,7 @@ impl<'a> Graph<'a> {
         }
         self.scope = inherited_scope;
         self.target = inherited_target;
+        self.unbuilt = unbuilt;
         Ok(())
     }
 }

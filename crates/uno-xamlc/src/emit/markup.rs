@@ -70,11 +70,14 @@ impl Graph<'_> {
                 self.line(format!("ctx.template_bind({args}, {source})"));
             }
             Some(Builtin::ThemeResource) => {
-                let key = resource_key(e)?;
                 let scope = self.scope_expr();
                 if setter {
+                    let key = resource_key(e)?;
                     self.setter_value(var, &format!("uno_styling::theme_resource_value({key:?})"));
-                } else if self.unit {
+                    return Ok(());
+                }
+                let key = self.built_key(e)?;
+                if self.unit {
                     self.line(format!("helpers::theme_resource({args}, {key:?}, uno_props::BaseSource::Local, Some({scope}))"));
                 } else {
                     let call = self.call("theme_resource", &format!("{args}, {key:?}, {scope}"));
@@ -82,7 +85,7 @@ impl Graph<'_> {
                 }
             }
             Some(Builtin::StaticResource) => {
-                let args = format!("{args}, {:?}, {}", resource_key(e)?, self.scope_expr());
+                let args = format!("{args}, {:?}, {}", self.built_key(e)?, self.scope_expr());
                 let call = self.call("static_resource", &args);
                 self.line(call);
             }
@@ -98,6 +101,15 @@ impl Graph<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The key of a lookup that is made while the page is built.
+    fn built_key(&self, e: &Ext) -> Result<String, Error> {
+        let key = resource_key(e)?;
+        if self.unbuilt.contains(&key) {
+            return Err(invalid(format!("the resource '{key}' must be declared before this reference")));
+        }
+        Ok(key)
     }
 
     /// An expression that is only valid in [`Graph::attempt`]: a failure leaves the closure.
@@ -133,7 +145,7 @@ impl Graph<'_> {
     fn provided(&mut self, e: &Ext, schema: &SchemaContext, var: &str) -> Result<String, Error> {
         Ok(match kind(e, schema) {
             Some(Builtin::StaticResource | Builtin::ThemeResource) => {
-                let args = format!("&{var}, {:?}, {}", resource_key(e)?, self.scope_expr());
+                let args = format!("&{var}, {:?}, {}", self.built_key(e)?, self.scope_expr());
                 self.required("resolve", &args)
             }
             Some(Builtin::Binding) => format!(
@@ -213,13 +225,16 @@ impl Graph<'_> {
                         .ok_or_else(|| invalid(format!("Binding.{key}: unknown value '{name}'")))?;
                     (setter, format!("uno_binding::{ty}::{variant}"))
                 }
-                "FallbackValue" | "TargetNullValue" if live_theme_argument(arg).is_some() => {
+                "FallbackValue" | "TargetNullValue"
+                    if let Arg::Extension(live) = arg
+                        && live_theme_argument(arg).is_some() =>
+                {
                     let p = if key == "FallbackValue" {
                         PROP_BINDING_FALLBACKVALUE
                     } else {
                         PROP_BINDING_TARGETNULLVALUE
                     };
-                    let resource = live_theme_argument(arg).expect("checked");
+                    let resource = self.built_key(live)?;
                     let args = format!("&{b}, PropertyIndex({p}), {resource:?}, {}", self.scope_expr());
                     let call = self.required("theme_resource", &args);
                     self.line(call);

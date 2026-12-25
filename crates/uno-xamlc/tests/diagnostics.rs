@@ -328,9 +328,9 @@ fn a_named_resource_cannot_use_a_later_named_one() {
     let user = r#"<SolidColorBrush x:Name="A" Color="{StaticResource C}"/>"#;
     let refused = |entries: &str| {
         let body = resources(entries);
-        let reference = ["{Binding", "{StaticResource", "{ThemeResource", "<StaticResource"];
+        let reference = ["Color=", "Text=", "<StaticResource"];
         let at = reference.iter().find_map(|text| body.find(text)).expect("reference");
-        assert_error(&body, at as u32 + 3, "'C' is declared after this reference");
+        assert_error(&body, at as u32 + 3, "'C' must be declared before this reference");
     };
     refused(&format!("{user}{color}"));
     compile_body(&resources(&format!("{color}{user}"))).expect("declared first");
