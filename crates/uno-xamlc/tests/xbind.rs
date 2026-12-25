@@ -627,6 +627,23 @@ fn bound_load_replaces_the_same_slot_and_releases_old_names_and_handlers() {
     assert_eq!(generated::helpers::events::live_slots(), 0);
 }
 
+/// The old element is held across the reload, so its name must be free again.
+#[test]
+fn bound_load_releases_a_plain_name_while_the_old_element_is_held() {
+    use uno_props::namescope::find_name;
+    let (root, owner) = control();
+    let baseline = generated::helpers::events::live_slots();
+    owner.set_is_loaded(true);
+    let old = find_name(&root, "PlainInner").unwrap();
+    owner.set_is_loaded(false);
+    let unloaded = find_name(&root, "PlainInner");
+    owner.set_is_loaded(true);
+    let new = find_name(&root, "PlainInner").unwrap();
+    assert!(!new.ptr_eq(&old));
+    assert!(unloaded.is_none());
+    assert_eq!(generated::helpers::events::live_slots(), baseline + 1);
+}
+
 #[test]
 fn event_and_load_diagnostics_point_to_offending_steps() {
     let source = include_str!("fixtures/xbind/ActionControl.xaml");

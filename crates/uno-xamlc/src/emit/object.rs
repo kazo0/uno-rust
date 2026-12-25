@@ -315,12 +315,10 @@ impl<'a> Graph<'a> {
             && let Some(name) = explicit.or(plain)
         {
             self.reserve_name(node, schema, name)?;
+            self.replay_names.push(name.into());
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
-                if self.replay && self.context == Context::Entry {
-                    self.replay_names.push(name.into());
-                }
                 self.recipe_name(name, var);
             }
         } else if let Some(name) = explicit.or(plain) {
@@ -459,6 +457,21 @@ impl<'a> Graph<'a> {
                         self.extension(&ext, schema, var, prop, &args)?;
                         continue;
                     }
+                    // The element form of `{Binding}` attaches like the attribute form.
+                    // Only Setter.Value holds the Binding object itself.
+                    ValueNode::Object(child)
+                        if child.ty == Some(TypeIndex(TYPE_BINDING))
+                            && prop.0 != PROP_SETTER_VALUE =>
+                    {
+                        let binding = self
+                            .child(child, schema)?
+                            .into_object()
+                            .ok_or_else(|| schema.error(child.pos, "expected a Binding"))?;
+                        self.line(format!(
+                            "uno_binding::BindingOperations::set_binding({args}, &{binding})"
+                        ));
+                        continue;
+                    }
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
@@ -542,12 +555,24 @@ impl<'a> Graph<'a> {
                         } else {
                             text
                         };
-                        if target == TYPE_INLINECOLLECTION {
-                            Literal::object(format!("helpers::run({text:?})"))
-                        } else if matches!(
+                        let navigate_uri = matches!(
                             prop.0,
                             PROP_HYPERLINK_NAVIGATEURI | PROP_HYPERLINKBUTTON_NAVIGATEURI
-                        ) {
+                        );
+                        let bitmap_uri = matches!(
+                            prop.0,
+                            PROP_BITMAPIMAGE_URISOURCE
+                                | PROP_BITMAPICON_URISOURCE
+                                | PROP_BITMAPICONSOURCE_URISOURCE
+                        );
+                        // As in the loader, only attributes and the bitmap URIs can name a string.
+                        let ms_resource = !navigate_uri
+                            && (bitmap_uri || matches!(v, ValueNode::Attribute(..)))
+                            && uno_xaml::front_end::is_ms_resource(text)
+                                .map_err(|m| schema.error(*pos, m))?;
+                        if target == TYPE_INLINECOLLECTION {
+                            Literal::object(format!("helpers::run({text:?})"))
+                        } else if navigate_uri {
                             let uri = type_registry::convert_uri(text)
                                 .map_err(|m| schema.error(*pos, format!("{}: {m}", member.name)))?
                                 .to_string();
@@ -558,22 +583,36 @@ impl<'a> Graph<'a> {
                             };
                             self.line(format!("uno_element::{owner}::set_navigate_uri(&{var}, Some(uno_types::Uri::parse({uri:?}).expect(\"compiled URI\")))"));
                             continue;
-                        } else if matches!(
-                            prop.0,
-                            PROP_BITMAPIMAGE_URISOURCE
-                                | PROP_BITMAPICON_URISOURCE
-                                | PROP_BITMAPICONSOURCE_URISOURCE
-                        ) {
+                        } else if bitmap_uri {
                             let owner = match prop.0 {
                                 PROP_BITMAPIMAGE_URISOURCE => "uno_imaging::BitmapImage",
                                 PROP_BITMAPICON_URISOURCE => "uno_element::BitmapIcon",
                                 _ => "uno_element::BitmapIconSource",
                             };
+                            let uri = if ms_resource {
+                                format!("&uno_xaml::front_end::ms_resource_text(&{var}, {text:?}).expect(\"ms-resource value\")")
+                            } else {
+                                format!("{text:?}")
+                            };
                             self.line(format!(
-                                "{owner}::set_uri_source_from_string(&{var}, Some({text:?}))"
+                                "{owner}::set_uri_source_from_string(&{var}, Some({uri}))"
                             ));
                             continue;
+                        } else if ms_resource {
+                            let value = format!(
+                                "uno_xaml::front_end::ms_resource_value({args}, {text:?}).expect(\"ms-resource value\")"
+                            );
+                            if prop.0 == PROP_SETTER_VALUE {
+                                self.assign(var, prop, &args, &value);
+                            } else {
+                                self.line(format!(
+                                    "{var}.set_value({p}, {value}).expect(\"compiled property\")"
+                                ));
+                            }
+                            continue;
                         } else {
+                            uno_xaml::front_end::check_font_uri(prop, text)
+                                .map_err(|m| schema.error(*pos, m))?;
                             let conversion = if prop.0 == PROP_SETTER_VALUE {
                                 setter_property.unwrap_or(prop)
                             } else {

@@ -798,3 +798,16 @@ fn when_xaml_by_type_ref_equality() {
     assert_brush(second.clone(), "WhiteSmoke");
     assert!(!object(first).ptr_eq(&object(second)));
 }
+
+// uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_StaticResource.cs:393-403,
+// When_Implicit_Conversion: a string resource on an object property (KeySpline).
+#[test]
+fn when_implicit_conversion() {
+    setup();
+    let (obj, _c) = create::<TestPage>(generated::test_page::register);
+    let frame = object(lookup(&resources(&obj), "FineSpline"));
+    let spline = object(get(&frame, "KeySpline"));
+    let point = |x, y| Value::Struct(StructValue::Point(uno_types::Point { x, y }));
+    assert_eq!(get(&spline, "ControlPoint1"), point(0.6, 0.));
+    assert_eq!(get(&spline, "ControlPoint2"), point(0., 0.7));
+}

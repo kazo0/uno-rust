@@ -27,6 +27,7 @@
 //! extension runs: the tree is plain owned data and every object call goes through the
 //! object's own API (ADR 0003).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -619,7 +620,7 @@ fn apply_member(
             // `UriSource` holds a `Windows.Foundation.Uri`; the string form goes through
             // `ImageSource.TryCreateUriFromString` (relative paths are `ms-appx:///`).
             let text = single_text(member, env)?;
-            let text = crate::xuid::resolve_ms_resource(object, &text, member.pos, env)?.unwrap_or(text);
+            let text = attribute_text(object, &text).map_err(|m| env.doc.error(member.pos, m))?;
             BitmapImage::set_uri_source_from_string(object, Some(&text));
             return Ok(());
         }
@@ -633,7 +634,7 @@ fn apply_member(
             // `BitmapIcon.UriSource` holds a `Windows.Foundation.Uri`; the string form is an
             // image URI (`ImageSource.TryCreateUriFromString`, relative paths are `ms-appx:///`).
             let text = single_text(member, env)?;
-            let text = crate::xuid::resolve_ms_resource(object, &text, member.pos, env)?.unwrap_or(text);
+            let text = attribute_text(object, &text).map_err(|m| env.doc.error(member.pos, m))?;
             uno_element::BitmapIcon::set_uri_source_from_string(object, Some(&text));
             return Ok(());
         }
@@ -645,7 +646,7 @@ fn apply_member(
                 && !member.values.iter().any(|v| matches!(v, ValueNode::Object(_))) =>
         {
             let text = single_text(member, env)?;
-            let text = crate::xuid::resolve_ms_resource(object, &text, member.pos, env)?.unwrap_or(text);
+            let text = attribute_text(object, &text).map_err(|m| env.doc.error(member.pos, m))?;
             uno_element::BitmapIconSource::set_uri_source_from_string(object, Some(&text));
             return Ok(());
         }
@@ -930,10 +931,8 @@ fn member_value_at(
                 Ok(None) => {
                     // `{}{0}` is the literal `{0}`.
                     let literal = text.strip_prefix("{}").unwrap_or(text);
-                    match crate::xuid::resolve_ms_resource(object, literal, *pos, env)? {
-                        Some(resolved) => text_value(object, prop, &resolved, *pos, env).map(Some),
-                        None => text_value(object, prop, literal, *pos, env).map(Some),
-                    }
+                    let text = attribute_text(object, literal).map_err(|m| env.doc.error(*pos, m))?;
+                    text_value(object, prop, &text, *pos, env).map(Some)
                 }
                 Err(error) => Err(XamlError::Parse(with_file(error, &env.doc.file))),
             }
@@ -999,12 +998,20 @@ fn text_value(
                 .map_err(|e| env.doc.error(pos, format!("Run.Text: {e:?}")))?;
             Ok(Value::Object(run))
         }
-        Some(p) => {
-            crate::xuid::check_font_uri(object, p, text, pos, env)?;
-            convert_text(object, p, text).map_err(|m| env.doc.error(pos, m))
-        }
+        Some(p) => literal_value(object, p, text).map_err(|m| env.doc.error(pos, m)),
         None => Ok(Value::Str(text.into())),
     }
+}
+
+/// Attribute text with an `ms-resource:` URI replaced by what it names.
+pub(crate) fn attribute_text<'a>(object: &DependencyObject, text: &'a str) -> Result<Cow<'a, str>, String> {
+    Ok(crate::xuid::resolve_ms_resource(object, text)?.map_or(Cow::Borrowed(text), Cow::Owned))
+}
+
+/// The value `prop` of `object` takes from literal text.
+pub(crate) fn literal_value(object: &DependencyObject, prop: PropertyIndex, text: &str) -> Result<Value, String> {
+    crate::xuid::check_font_uri(Some(object), prop, text)?;
+    convert_text(object, prop, text)
 }
 
 fn is_inline_collection_property(prop: PropertyIndex) -> bool {
