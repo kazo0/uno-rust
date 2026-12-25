@@ -55,9 +55,10 @@ use uno_props::events::{
 pub use uno_props::events::{has_handler, raise_direct_event};
 
 use crate::framework_element::FrameworkElement;
-use crate::live_tree::{LiveTreeError, is_live};
+use crate::live_tree::{LiveTreeError, is_live, is_live_object};
 
 const LOADED: EventIndex = FrameworkElement::LOADED;
+const LOADING: EventIndex = FrameworkElement::LOADING;
 const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
 
 /// Pending Loaded/Unloaded state for this thread's UI.
@@ -174,6 +175,20 @@ pub(crate) fn add_requests_in_order(element: &Strong<DependencyObject>) {
     if has_loaded {
         PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
     }
+}
+
+/// `CFrameworkElement::RaiseLoadingEventIfNeeded` (framework.cpp:1702-1724): raises Loading
+/// synchronously on `element`'s own handlers, with no args. No borrow is held while they run
+/// (ADR 0003): a handler may change the tree, the handler list or measure the element.
+pub(crate) fn raise_loading_if_needed(element: &DependencyObject) {
+    // `ShouldRaiseEvent` (uielement.cpp:1207-1211): without an event list there is nothing to do.
+    if element.event_list::<EventList, _>(|_| ()).is_none() || !is_live_object(element) {
+        return;
+    }
+    let snapshot = element
+        .event_list::<EventList, _>(|list| list.take_unfired(LOADING))
+        .unwrap_or_default();
+    invoke_snapshot(element, snapshot, &mut RoutedEventArgs::new());
 }
 
 /// Leave step (`RemoveAllEventListeners`): the element's requests go, so it leaves the Loaded

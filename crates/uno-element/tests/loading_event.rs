@@ -21,15 +21,13 @@ use std::ffi::c_void;
 use support::{TestRoot, append_child};
 use uno_base::Strong;
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, EventIndex, FrameworkElement, Grid,
+    Border, ContentControl, Control, ControlTemplate, FrameworkElement, Grid,
     RoutedEventArgs, TemplateContext, TemplateFactory, UIElement,
 };
 use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::{EVENT_FRAMEWORKELEMENT_LOADING, TYPE_CONTENTCONTROL};
+use uno_meta::tables::TYPE_CONTENTCONTROL;
 use uno_props::DependencyObject;
 use uno_types::SizeF;
-
-const LOADING: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_LOADING);
 
 const WINDOW: SizeF = SizeF { width: 200.0, height: 100.0 };
 
@@ -62,7 +60,7 @@ extern "C" fn on_loaded(_: *mut c_void, sender: &DependencyObject, _: &mut Route
 }
 
 fn loading(element: &Strong<DependencyObject>) {
-    UIElement::add_handler(element, LOADING, on_loading, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(element, FrameworkElement::LOADING, on_loading, std::ptr::null_mut(), None, false);
 }
 
 fn loaded(element: &Strong<DependencyObject>) {
@@ -121,7 +119,7 @@ fn loading_arrives_before_the_template_is_applied() {
     Control::set_template(&control, Some(&template)).expect("Template");
     UIElement::add_handler(
         &control,
-        LOADING,
+        FrameworkElement::LOADING,
         on_loading_check_template,
         std::ptr::null_mut(),
         None,
