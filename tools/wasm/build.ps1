@@ -715,6 +715,9 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $log = Join-Path $evidence "$name.log"
     "== $Kind $(Get-Date -Format o) ==" | Set-Content -LiteralPath $log
     $started = Get-Date
+    # Taken before anything is read or compiled; compared again before the manifest is written.
+    $sourceDigest = Get-SourceDigest
+    $revision = git -C $Repo rev-parse HEAD
 
     $tc = Get-PinnedToolchain $log
     Test-MutatedArchiveControl $tc.Archive (Join-Path $work 'control') $log
@@ -774,9 +777,11 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
 
     $files = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
         [ordered]@{ path = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } }
+    # What was compiled is known only if the tree did not move since the digest was taken.
+    if ((Get-SourceDigest) -ne $sourceDigest) { throw 'SOURCE_CHANGED_DURING_BUILD: the tree changed while it was being built; rebuild from a settled tree' }
     $manifest = [ordered]@{
         schema = 1; kind = $Kind; build_id = $buildId
-        revision = (git -C $Repo rev-parse HEAD); source_digest = Get-SourceDigest
+        revision = $revision; source_digest = $sourceDigest
         abi = 1; exports = $exports; optional_scripts = $staged; data_files = @('catalog.data')
         package_files = @($packageFiles | ForEach-Object { [ordered]@{ path = $_.path; source = $_.source; bytes = $_.bytes; sha256 = $_.sha256; font = $_.font } })
         rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; nightly = $Pin.Nightly
