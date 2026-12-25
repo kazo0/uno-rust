@@ -323,6 +323,10 @@
     listen(sink, 'paste', onPaste);
     rest();
     start();
+    // The keyboard works before the first click: the textarea takes the keys, and a page that
+    // already has focus gets no window focus event, so the core is activated here.
+    sink.focus({ preventScroll: true });
+    if (document.hasFocus()) after(Module._uno_input_window(K.ACTIVATED, performance.now()));
   };
 
   var teardown = host.teardown;
