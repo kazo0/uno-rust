@@ -1,9 +1,9 @@
 ---
 phase: "9"
 slug: "xaml-compiler-and-theme-trimming"
-status: verified
+status: open_threats
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 0
+threats_open: 1
 asvs_level: 1
 created: "2026-12-25"
 ---
@@ -14,7 +14,7 @@ created: "2026-12-25"
 
 Line numbers are those of `a0c8a0db`. The register covers the 16 phase plans: 37 threats, T-9-01 to T-9-37 without T-9-32 (never assigned), plus T-9-SC.
 
-34 threats are closed, 1 is accepted and 2 are open below the blocking severity (T-9-08 medium, T-9-34 low).
+33 threats are closed, 1 is accepted, 1 is open and blocks the phase (T-9-16 high, reopened by the owner's decision on F-9-2), and 2 are open below the blocking severity (T-9-08 medium, T-9-34 low).
 
 How it was checked: by reading code, tests, `ci.yml` and git history. The audit ran no cargo command. [CI run 51727200568](https://github.com/kazo0/uno-rust/actions/runs/51727200568) on `8827d295` passed on Windows and Ubuntu. That commit contains Phase 9, and `a0c8a0db` differs from it in code only under `tools/wasm`. Its `Tests` step runs the whole workspace with `pipefail` (`ci.yml` 86-87), so the tests named below ran and passed there, apart from the exception under T-9-23.
 
@@ -57,7 +57,7 @@ Paths: `xamlc` is `crates/uno-xamlc`, `xaml` is `crates/uno-xaml`, `fluent` is `
 | T-9-13 | T | fixture copies (09-09) | low | mitigate | All 25 files in `fixtures/ported_resources` name their pinned path and match `uno@2644c82a6f` apart from comments and whitespace; `tracking/deviations/09-09-compiled-resource-tests.md` | closed |
 | T-9-14 | R | re-dispositioned rows (09-09) | medium | mitigate | The plan's diff moves 32 rows from awaiting to ported and adds no exception; `port_status.rs` 281-304; `ci.yml` 94 | closed |
 | T-9-15 | E | event trampolines | high | mitigate | `emit/events.rs` 170-182, 205-246 (integer slot, `Weak`, release clears); no `unsafe` in any generated directory; `xamlc/tests/events.rs` 18, 51 (`live_slots` returns to 0) | closed |
-| T-9-16 | T | silent loader fallback | high | mitigate | `coverage.rs` 15-60; `emit/mod.rs` 135, 180; `build_modes.rs` 51 `tracer_opt_out_recorded_and_required`, 157, 173; the only recorded opt-out is the test page. Closed for page build mode; see F-9-2 for dictionary `Source` | closed |
+| T-9-16 | T | silent loader fallback | high | mitigate | `coverage.rs` 15-60; `emit/mod.rs` 135, 180; `build_modes.rs` 51 `tracer_opt_out_recorded_and_required`, 157, 173; the only recorded opt-out is the test page. Closed for page build mode; see F-9-2 for dictionary `Source` | **open** |
 | T-9-17 | S | dictionary URI registry | low | mitigate | `styling/src/resource_resolver.rs` 50-62 cites Uno's `ResourceResolver`, 66-75; the only production callers are the generated tables (`emit/mod.rs` 166-176); one test registers by hand (`ported_uris.rs` 226) | closed |
 | T-9-18 | D | code-behind scanner | medium | mitigate | `code_behind.rs` 48-356; 378-380 scans every truncated prefix without a panic; `events.rs` 161 `malformed_impl_names_the_rust_file` | closed |
 | T-9-19 | T | `bind/parser.rs` to generated code | high | mitigate | Typed steps `bind/parser.rs` 30-53; `bind/validate.rs` 292-327, 415-449, 483 (`{:?}`); `xbind_parser.rs` 363 rejects `A.B;panic!()` | closed |
@@ -144,6 +144,6 @@ The flags in 09-11-SUMMARY map to T-9-16 and T-9-31. The other summaries have no
 - [x] Accepted risks documented in Accepted Risks Log
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
-- [ ] Owner decision on F-9-2 (scope of T-9-16)
+- [x] Owner decision on F-9-2 (2026-12-25): the opt-out rule covers dictionaries, so T-9-16 is OPEN until an uncompiled `Source` fails the build (09-CONTEXT D-20)
 
-**Approval:** audit complete 2026-12-25; the owner's decision on F-9-2 is pending
+**Approval:** audit complete 2026-12-25; the owner decided F-9-2 the same day, which reopened T-9-16
