@@ -30,7 +30,8 @@ use uno_composition::{CompositionObject, Compositor, ContainerVisual, FrameSnaps
 use uno_gfx::{DrawingFactory, RectF};
 use uno_props::DependencyObject;
 use uno_props::visual_sync::{
-    FORCE, RECORD, RENDER_PATH, SELF, SYNC, mark_render_path, mark_self, peek, take,
+    FORCE, RECORD, RENDER_PATH, SELF, SYNC, clear_frame_request, frame_requested, mark_render_path,
+    mark_self, peek, request_frame, take,
 };
 
 use crate::content_root::ContentRoot;
@@ -143,7 +144,8 @@ pub(crate) fn shared_compositor() -> Compositor {
 /// Returns whether another frame is needed: an animation that is running or waits for a later
 /// time (`next_tick_ns`; not one that is paused, holds its end value or is suspended off the live
 /// tree), a running brush transition, layout or visual sync left over, a key tip change, a
-/// throttled pointer replay, a Rendering subscriber or remaining phased work.
+/// throttled pointer replay or a visual it changed, a Rendering subscriber or remaining phased
+/// work.
 /// `frame` calls this before recording render-dirty elements and committing; the C ABI's
 /// `uno_window_frame` calls it directly (ABI-05, tick/layout/sync only, no drawing).
 ///
@@ -195,18 +197,20 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
         Default::default()
     };
     root.set_visual_sync_counts(counts);
+    // This frame shows every mark made so far, by the tick, layout or the sync itself.
+    clear_frame_request();
     // The end of the tick replays the previous pointer message when a scroll asked for it
     // (xcpcore.cpp:6567-6585); a throttled replay asks for another frame.
     let replay_pending = crate::input_manager::replay_previous_pointer_update_after_tick(root, now_ns);
+    if replay_pending || sync_remains || key_tips_changed || phased_work_remains {
+        request_frame();
+    }
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
-    Ok(replay_pending
-        || sync_remains
+    Ok(frame_requested()
         || brush_transitions_running
         || uno_anim::time_manager::next_tick_ns().is_some()
         || !layout_is_clean(root)
-        || key_tips_changed
-        || has_rendering_handlers()
-        || phased_work_remains)
+        || has_rendering_handlers())
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:

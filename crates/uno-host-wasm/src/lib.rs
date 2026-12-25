@@ -369,11 +369,13 @@ impl BrowserHost {
     /// Resizes the canvas. The next frame allocates a target of the new backing size.
     pub fn resize(&mut self, width_dip: f64, height_dip: f64, scale: f64) -> Result<(), HostError> {
         let size_px = backing_size(width_dip, height_dip, scale)?;
-        self.root.set_size(SizeF {
-            width: width_dip as f32,
-            height: height_dip as f32,
-        });
-        self.root.set_rasterization_scale(scale as f32);
+        // Through the input boundary, as Win32 does: a new size closes light-dismiss popups.
+        for event in [
+            InputEvent::new(InputKind::ScaleChanged, self.now_ns).with_scale(scale),
+            InputEvent::new(InputKind::Resize, self.now_ns).with_size(width_dip, height_dip),
+        ] {
+            window_input(&self.root, &event).map_err(|e| HostError::Input(e.to_string()))?;
+        }
         uno_imaging::set_display_scale(scale);
         if size_px != self.size_px {
             self.size_px = size_px;
@@ -562,12 +564,14 @@ impl BrowserHost {
     }
 }
 
-/// Whether the content needs a frame at `now_ns` without new input: layout is pending, a
-/// storyboard tick is due or a brush transition is still running (the parts of `prepare_frame`'s
-/// "needs another frame" a host can observe; Win32 redraws continuously instead). A tick that is
-/// due later is a deadline [`BrowserHost::drain`] returns to the page.
+/// Whether the content needs a frame at `now_ns` without new input: a visual changed or the last
+/// frame left work over (`frame_requested`), a Rendering handler exists, layout is pending, a
+/// storyboard tick is due or a brush transition is still running. Win32 redraws continuously
+/// instead. A tick that is due later is a deadline [`BrowserHost::drain`] returns to the page.
 fn needs_another_frame(root: &ContentRoot, now_ns: u64) -> bool {
-    !composition_target::layout_is_clean(root)
+    uno_props::visual_sync::frame_requested()
+        || composition_target::has_rendering_handlers()
+        || !composition_target::layout_is_clean(root)
         || uno_anim::time_manager::next_tick_ns().is_some_and(|deadline| deadline <= now_ns)
         || uno_element::simple_transitions::has_active_brush_transitions()
 }
@@ -977,12 +981,12 @@ pub mod browser {
 #[cfg(test)]
 mod tests {
     use uno_anim::{DoubleAnimation, Storyboard};
-    use uno_element::{Border, Canvas, Panel, UIElementCollection};
+    use uno_element::{Border, Canvas, Panel, Popup, RectangleGeometry, UIElement, UIElementCollection};
     use uno_meta::metadata_api::PropertyIndex;
     use uno_meta::tables::{
         PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDTRANSITION, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
-        PROP_SOLIDCOLORBRUSH_COLOR, PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION, PROP_TIMELINE_REPEATBEHAVIOR,
-        PROP_UIELEMENT_OPACITY,
+        PROP_IMAGE_SOURCE, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TIMELINE_BEGINTIME, PROP_TIMELINE_DURATION,
+        PROP_TIMELINE_REPEATBEHAVIOR, PROP_UIELEMENT_CLIP, PROP_UIELEMENT_OPACITY,
     };
     use uno_props::{SolidColorBrush, StructValue, Value};
     use uno_types::{Color, Duration, RepeatBehavior};
@@ -1341,6 +1345,141 @@ mod tests {
         assert_eq!(host.drain(164.0).expect("drain").delay_ms, -1.0);
     }
 
+    /// Runs frames until everything `host` shows is at rest, then returns the time.
+    fn settle(host: &mut BrowserHost) -> f64 {
+        for frame in 1..=5 {
+            host.frame(f64::from(frame) * 16.0).expect("frame");
+        }
+        80.0
+    }
+
+    /// Shows `child` in an open popup of the panel that owns `children`.
+    fn open_popup(children: &DependencyObject, child: &Strong<DependencyObject>, light_dismiss: bool) -> Strong<DependencyObject> {
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(child)).expect("popup child");
+        Popup::set_is_light_dismiss_enabled(&popup, light_dismiss).expect("light dismiss");
+        UIElementCollection::append(children, Value::Object(popup.clone())).expect("append");
+        Popup::set_is_open(&popup, true).expect("open");
+        popup
+    }
+
+    /// Has one timer tick apply `change` to `object` and nothing else. The tick must ask for
+    /// exactly one frame, and the host must be idle again after it.
+    fn assert_a_timer_change_draws_one_frame(host: &mut BrowserHost, object: &Strong<DependencyObject>, change: fn(&DependencyObject)) {
+        type Change = (uno_dispatch::DispatcherQueueTimer, Strong<DependencyObject>, fn(&DependencyObject));
+        thread_local! {
+            static CHANGE: std::cell::RefCell<Option<Change>> = const { std::cell::RefCell::new(None) };
+        }
+        extern "C" fn tick(_: *mut c_void) {
+            let (timer, object, change) = CHANGE.with(|slot| slot.borrow_mut().take()).expect("one tick");
+            timer.stop().expect("stop");
+            change(&object);
+        }
+        let now_ms = settle(host);
+        let timer = uno_dispatch::DispatcherQueueTimer::new();
+        timer.set_interval(100 * 10_000).expect("interval");
+        timer.add_tick(tick, std::ptr::null_mut());
+        timer.start().expect("start");
+        CHANGE.with(|slot| *slot.borrow_mut() = Some((timer, object.clone(), change)));
+        assert_eq!(drain_asks(host, now_ms), (false, 100.0), "only the timer is waiting");
+        assert_eq!(drain_asks(host, now_ms + 100.0), (true, -1.0), "the tick changed what is on screen");
+        assert!(!frame_asks_again(host, now_ms + 116.0), "one frame shows the change");
+        assert_eq!(drain_asks(host, now_ms + 132.0), (false, -1.0), "idle again");
+    }
+
+    #[test]
+    fn a_timer_that_changes_only_opacity_draws_one_frame() {
+        let (mut host, _, border) = host_with_border();
+        assert_a_timer_change_draws_one_frame(&mut host, &border, |border| set(border, PROP_UIELEMENT_OPACITY, Value::F64(0.5)));
+    }
+
+    #[test]
+    fn a_timer_that_changes_a_brush_in_use_draws_one_frame() {
+        let (mut host, _, border) = host_with_border();
+        let brush = SolidColorBrush::create();
+        set(&border, PROP_BORDER_BACKGROUND, Value::Object(brush.clone()));
+        assert_a_timer_change_draws_one_frame(&mut host, &brush, |brush| {
+            set(brush, PROP_SOLIDCOLORBRUSH_COLOR, Value::Struct(StructValue::Color(Color { a: 255, r: 1, g: 2, b: 3 })));
+        });
+    }
+
+    /// All an `ImageBrush` calls when its image arrives after the frame.
+    #[test]
+    fn a_timer_that_only_invalidates_rendering_draws_one_frame() {
+        let (mut host, _, border) = host_with_border();
+        assert_a_timer_change_draws_one_frame(&mut host, &border, UIElement::invalidate_render);
+    }
+
+    /// A clipped element is marked again after every sync, so it is never clean between frames.
+    #[test]
+    fn a_timer_that_changes_a_clipped_element_draws_one_frame() {
+        let (mut host, children, border) = host_with_border();
+        set(&border, PROP_UIELEMENT_CLIP, Value::Object(RectangleGeometry::create()));
+        open_popup(&children, &Border::create(), false);
+        assert_a_timer_change_draws_one_frame(&mut host, &border, |border| set(border, PROP_UIELEMENT_OPACITY, Value::F64(0.5)));
+    }
+
+    #[test]
+    fn a_timer_that_changes_an_element_in_an_open_popup_draws_one_frame() {
+        let (mut host, children, _) = host_with_border();
+        let inside = Border::create();
+        open_popup(&children, &inside, false);
+        assert_a_timer_change_draws_one_frame(&mut host, &inside, |inside| set(inside, PROP_UIELEMENT_OPACITY, Value::F64(0.5)));
+    }
+
+    #[test]
+    fn a_settled_tree_with_a_clip_and_an_open_popup_asks_for_no_frame() {
+        let (mut host, children, border) = host_with_border();
+        set(&border, PROP_UIELEMENT_CLIP, Value::Object(RectangleGeometry::create()));
+        open_popup(&children, &Border::create(), false);
+        let mut now_ms = settle(&mut host);
+        for _ in 0..5 {
+            now_ms += 16.0;
+            assert_eq!(drain_asks(&mut host, now_ms), (false, -1.0), "{now_ms}");
+            assert!(!frame_asks_again(&mut host, now_ms), "{now_ms}");
+        }
+    }
+
+    #[test]
+    fn a_rendering_handler_keeps_frames_coming_until_it_is_removed() {
+        let (mut host, _, _) = host_with_border();
+        let now_ms = settle(&mut host);
+        let token = composition_target::add_rendering_handler(|_, _| {}, 0);
+        assert!(drain_asks(&mut host, now_ms).0, "the first frame that raises Rendering");
+        assert!(frame_asks_again(&mut host, now_ms + 16.0));
+        assert!(frame_asks_again(&mut host, now_ms + 32.0));
+        composition_target::remove_rendering_handler(token);
+        assert!(!frame_asks_again(&mut host, now_ms + 48.0));
+        assert_eq!(drain_asks(&mut host, now_ms + 64.0), (false, -1.0));
+    }
+
+    /// An animated GIF (`Image`): its frame timer changes only what is rendered.
+    #[test]
+    fn an_animated_gif_draws_its_next_frame_when_the_first_ends() {
+        use uno_element::Image;
+        let (mut host, children, _) = host_with_border();
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/assets/package/Assets/Formats/animated.gif");
+        let gif: &'static [u8] = Box::leak(std::fs::read(file).expect("animated.gif").into_boxed_slice());
+        assets::install_package(vec![("Assets/Formats/animated.gif", gif)]);
+        let source = uno_imaging::BitmapImage::create();
+        uno_imaging::BitmapImage::set_uri_source_from_string(&source, Some("ms-appx:///Assets/Formats/animated.gif"));
+        let image = Image::create();
+        set(&image, PROP_IMAGE_SOURCE, Value::Object(source));
+        UIElementCollection::append(&children, Value::Object(image.clone())).expect("append");
+        // The load probes one scale candidate per pump. The clock stands still, so the first GIF
+        // frame starts at 16 ms.
+        for _ in 0..64 {
+            host.frame(16.0).expect("frame");
+        }
+        let frames = Image::frames(&image).expect("animated frames");
+        let first_ms = uno_imaging::AnimatedFrames::from_image_frames(&frames).durations_ns()[0] as f64 / 1_000_000.0;
+        assert!(!frame_asks_again(&mut host, 16.0), "settled");
+        assert_eq!(drain_asks(&mut host, 16.0), (false, first_ms), "waiting for the frame's end");
+        assert!(drain_asks(&mut host, 16.0 + first_ms).0, "the next GIF frame is due");
+        assert_eq!(Image::frame_index(&image), 1);
+        assert!(!frame_asks_again(&mut host, 16.0 + first_ms), "one frame shows it");
+    }
+
     /// Only a storyboard that never ends is suspended off the tree: one that ends, by its length,
     /// by a RepeatBehavior duration around an endless child, or because it is empty, completes.
     #[test]
@@ -1385,5 +1524,19 @@ mod tests {
         host.resize(64.0, 16.0, 1.0).expect("growth");
         host.frame(3.0).expect("frame");
         assert_eq!((host.frame_size(), host.pixels().len()), ((64, 16), 64 * 16 * 4));
+    }
+
+    /// `Popup::OnXamlRootChanged`: a new window size closes open light-dismiss popups.
+    #[test]
+    fn a_new_size_closes_only_light_dismiss_popups() {
+        let (mut host, children, _) = host_with_border();
+        let plain = open_popup(&children, &Border::create(), false);
+        let light_dismiss = open_popup(&children, &Border::create(), true);
+        settle(&mut host);
+        host.resize(32.0, 32.0, 1.0).expect("same size");
+        assert!(Popup::is_open(&light_dismiss), "nothing changed");
+        host.resize(48.0, 32.0, 1.0).expect("new size");
+        assert!(!Popup::is_open(&light_dismiss));
+        assert!(Popup::is_open(&plain));
     }
 }
