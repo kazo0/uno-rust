@@ -1277,6 +1277,8 @@ enum EntryKind {
 /// The context object of a XAML-built lazy entry.
 struct EntryRecipe {
     doc: Rc<DocumentInfo>,
+    /// The entry's element, where a failure of an alias is reported.
+    pos: SourcePos,
     kind: EntryKind,
     /// The dictionaries around the owning dictionary at load time, nearest last. Weak: an entry
     /// must not keep its own enclosing dictionaries alive (they own the entry).
@@ -1370,6 +1372,7 @@ fn add_entry(
         || node.directive(DirectiveKind::Shared).is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
     let recipe: Rc<dyn std::any::Any> = Rc::new(EntryRecipe {
         doc: env.doc.clone(),
+        pos: node.pos,
         kind,
         outer,
     });
@@ -1465,7 +1468,7 @@ fn materialize_entry(ctx: &LazyContext) -> Value {
         }
         reentered
     });
-    let failure = |message: String| XamlError::at(&recipe.doc.file, SourcePos::default(), message);
+    let failure = |message: String| XamlError::at(&recipe.doc.file, recipe.pos, message);
     if reentered {
         record_deferred_error(failure(format!("resource {:?} refers to itself", ctx.key())));
         return Value::Null;

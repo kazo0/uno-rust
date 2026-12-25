@@ -501,8 +501,8 @@ fn an_opted_out_dictionary_without_a_file_records_a_positioned_error() {
 const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
 
 /// What identifies each failure of the fixture, in the order in which the compiled page meets
-/// them. The last four are met when the resource is first read.
-const FAILURES: [&str; 13] = [
+/// them. The last five are met when the resource is first read.
+const FAILURES: [&str; 14] = [
     "NoStatic",
     "NoElement",
     "NoTheme",
@@ -516,6 +516,7 @@ const FAILURES: [&str; 13] = [
     "NoSetterValue",
     "NoTemplateStatic",
     "NoTemplateTheme",
+    "{TemplateBinding Unknown}",
 ];
 
 fn supply_strings() {
@@ -580,6 +581,7 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
     let page = uno_element::activate_type(generated::missing_keys::register()).expect("page");
     let root = read_resources(&page).expect("template root");
     let errors = uno_xaml::take_deferred_errors();
+    let records = diagnostics::take_records();
     let found: Vec<_> = errors
         .iter()
         .map(|e| {
@@ -595,7 +597,7 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
     }
 
     // Strict mode has one record for each missing key, at the same place.
-    let records: Vec<_> = diagnostics::take_records()
+    let records: Vec<_> = records
         .into_iter()
         .filter(|r| r.key_or_path.starts_with("No"))
         .map(|r| {
@@ -674,7 +676,7 @@ fn a_style_with_an_unresolved_setter_still_applies_the_others() {
     )
     .expect("style");
     let size = |id| format!("{:?}", last.get_value(PropertyIndex(id)));
-    assert_eq!(size(PROP_FRAMEWORKELEMENT_HEIGHT), "F64(7.0)");
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_HEIGHT), "F64(7)");
     assert_eq!(size(PROP_FRAMEWORKELEMENT_WIDTH), "F64(NaN)");
 }
 

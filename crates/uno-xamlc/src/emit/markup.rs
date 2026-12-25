@@ -37,7 +37,9 @@ impl Graph<'_> {
         prop: PropertyIndex,
         args: &str,
     ) -> Result<(), CompileError> {
-        let result = self.apply_extension(e, schema, var, prop, args);
+        // The loader reports a failure in a nested extension at the outermost one.
+        self.pos = e.pos;
+        let result = self.attempt(|graph| graph.apply_extension(e, schema, var, prop, args));
         result.map_err(|error| CompileError::MarkupExtension {
             at: e.error(self.file, &error),
             error,
@@ -69,46 +71,46 @@ impl Graph<'_> {
             }
             Some(Builtin::ThemeResource) => {
                 let key = resource_key(e)?;
+                let scope = self.scope_expr();
                 if setter {
-                    self.assign(
-                        var,
-                        prop,
-                        args,
-                        &format!("uno_styling::theme_resource_value({key:?})"),
-                    );
-                } else if self.context == Context::Template && self.scope.is_none() {
-                    self.template_theme(args, &key);
+                    self.setter_value(var, &format!("uno_styling::theme_resource_value({key:?})"));
+                } else if self.unit {
+                    self.line(format!("helpers::theme_resource({args}, {key:?}, uno_props::BaseSource::Local, Some({scope}))"));
                 } else {
-                    let scope = self.scope_expr();
-                    self.line(format!("assert!(uno_styling::set_theme_resource_with_scope({args}, {key:?}, uno_props::BaseSource::Local, Some({scope})), \"theme resource\")"));
+                    let call = self.call("theme_resource", &format!("{args}, {key:?}, {scope}"));
+                    self.line(call);
                 }
             }
+            Some(Builtin::StaticResource) => {
+                let args = format!("{args}, {:?}, {}", resource_key(e)?, self.scope_expr());
+                let call = self.call("static_resource", &args);
+                self.line(call);
+            }
             Some(Builtin::CustomResource) | None => {
-                let call = self.provide_value(e, schema, var, Some(prop))?;
-                let assign = if setter {
-                    format!(
-                        "uno_styling::Setter::set_value(&{var}, value).expect(\"setter value\")"
-                    )
-                } else {
-                    format!("helpers::resources::assign({args}, value)")
-                };
-                self.line(format!("if let Some(value) = {call} {{ {assign}; }}"));
+                let value = self.provide_value(e, schema, var, Some(prop))?;
+                let assign = self.call("assign", &format!("{args}, value"));
+                self.line(format!("if let Some(value) = {value} {{ {assign}; }}"));
             }
             _ => {
                 let value = self.provided(e, schema, var)?;
-                self.assign(var, prop, args, &value);
+                let call = self.call("assign", &format!("{args}, {value}"));
+                self.line(call);
             }
         }
         Ok(())
     }
 
-    fn template_property(&self, e: &Ext, schema: &SchemaContext) -> Result<String, Error> {
+    /// An expression that is only valid in [`Graph::attempt`]: a failure leaves the closure.
+    fn required(&mut self, name: &str, args: &str) -> String {
+        self.fallible = true;
+        self.call(name, args) + "?"
+    }
+
+    fn template_property(&mut self, e: &Ext, schema: &SchemaContext) -> Result<String, Error> {
         let name = text_argument(e, "Property", 0)?
             .ok_or_else(|| invalid("TemplateBinding needs a property"))?;
         if self.context == Context::Template && self.target.is_none() && !name.contains('.') {
-            return Ok(format!(
-                "uno_meta::metadata_api::property_by_name(ctx.templated_parent().expect(\"templated parent\").type_index(), {name:?}).expect(\"template source\")"
-            ));
+            return Ok(self.required("template_source", &format!("ctx, {name:?}")));
         }
         if let Some((owner, _)) = name.rsplit_once('.')
             && schema.resolve_type_name(owner).is_none()
@@ -131,18 +133,8 @@ impl Graph<'_> {
     fn provided(&mut self, e: &Ext, schema: &SchemaContext, var: &str) -> Result<String, Error> {
         Ok(match kind(e, schema) {
             Some(Builtin::StaticResource | Builtin::ThemeResource) => {
-                let key = resource_key(e)?;
-                let lookup = if self.context == Context::Template && self.scope.is_none() {
-                    format!(
-                        "ctx.lookup_resource(&{var}, &uno_styling::ResourceKey::string({key:?}))"
-                    )
-                } else {
-                    format!(
-                        "helpers::resources::lookup(&{var}, {key:?}, {})",
-                        self.scope_expr()
-                    )
-                };
-                format!("{lookup}.expect(\"static resource\")")
+                let args = format!("&{var}, {:?}, {}", resource_key(e)?, self.scope_expr());
+                self.required("resolve", &args)
             }
             Some(Builtin::Binding) => format!(
                 "uno_props::Value::Object({})",
@@ -180,10 +172,7 @@ impl Graph<'_> {
                     "uno_props::Value::Object(uno_binding::RelativeSource::create(uno_binding::RelativeSourceMode::{mode}))"
                 )
             }
-            Some(Builtin::CustomResource) | None => format!(
-                "{}.expect(\"nested extension value\")",
-                self.provide_value(e, schema, var, None)?
-            ),
+            Some(Builtin::CustomResource) | None => self.provide_value(e, schema, var, None)?,
         })
     }
 
@@ -224,18 +213,6 @@ impl Graph<'_> {
                         .ok_or_else(|| invalid(format!("Binding.{key}: unknown value '{name}'")))?;
                     (setter, format!("uno_binding::{ty}::{variant}"))
                 }
-                "Converter" | "RelativeSource" => {
-                    let p = if key == "Converter" {
-                        PROP_BINDING_CONVERTER
-                    } else {
-                        PROP_BINDING_RELATIVESOURCE
-                    };
-                    let value = self.argument(arg, schema, var)?;
-                    self.line(format!(
-                        "{b}.set_value(PropertyIndex({p}), {value}).expect(\"binding argument\")"
-                    ));
-                    continue;
-                }
                 "FallbackValue" | "TargetNullValue" if live_theme_argument(arg).is_some() => {
                     let p = if key == "FallbackValue" {
                         PROP_BINDING_FALLBACKVALUE
@@ -243,15 +220,25 @@ impl Graph<'_> {
                         PROP_BINDING_TARGETNULLVALUE
                     };
                     let resource = live_theme_argument(arg).expect("checked");
-                    self.line(format!("assert!(uno_styling::set_theme_resource_with_scope(&{b}, PropertyIndex({p}), {resource:?}, uno_props::BaseSource::Local, Some({})), \"binding theme resource\")", self.scope_expr()));
+                    let args = format!("&{b}, PropertyIndex({p}), {resource:?}, {}", self.scope_expr());
+                    let call = self.required("theme_resource", &args);
+                    self.line(call);
                     continue;
                 }
-                "Source" => ("set_source", self.argument(arg, schema, var)?),
-                "ConverterParameter" => {
-                    ("set_converter_parameter", self.argument(arg, schema, var)?)
+                "Converter" | "RelativeSource" | "Source" | "ConverterParameter"
+                | "FallbackValue" | "TargetNullValue" => {
+                    let p = match key {
+                        "Converter" => PROP_BINDING_CONVERTER,
+                        "RelativeSource" => PROP_BINDING_RELATIVESOURCE,
+                        "Source" => PROP_BINDING_SOURCE,
+                        "ConverterParameter" => PROP_BINDING_CONVERTERPARAMETER,
+                        "FallbackValue" => PROP_BINDING_FALLBACKVALUE,
+                        _ => PROP_BINDING_TARGETNULLVALUE,
+                    };
+                    let value = self.argument(arg, schema, var)?;
+                    self.set_argument(&b, &format!("PropertyIndex({p})"), &value, &format!("Binding.{key}"));
+                    continue;
                 }
-                "FallbackValue" => ("set_fallback_value", self.argument(arg, schema, var)?),
-                "TargetNullValue" => ("set_target_null_value", self.argument(arg, schema, var)?),
                 _ => return Err(invalid(format!("Binding has no argument '{key}'"))),
             };
             self.line(format!(
@@ -261,6 +248,19 @@ impl Graph<'_> {
         Ok(b)
     }
 
+    /// Sets a property of a Binding or of a custom extension. Only a value found at run time
+    /// can be refused.
+    fn set_argument(&mut self, object: &str, prop: &str, value: &str, name: &str) {
+        let line = if value.ends_with('?') {
+            self.required("argument", &format!("&{object}, {prop}, {value}, {name:?}"))
+        } else {
+            format!("{object}.set_value({prop}, {value}).expect(\"literal argument\")")
+        };
+        self.line(line);
+    }
+
+    /// The value of a custom extension: an `Option` for a member, and the value itself for an
+    /// argument (no `prop`), which cannot do without one.
     pub(super) fn provide_value(
         &mut self,
         e: &Ext,
@@ -273,10 +273,14 @@ impl Graph<'_> {
             .map_or("None".into(), |p| format!("Some({p})"));
         match kind(e, schema) {
             Some(Builtin::CustomResource) => {
-                return Ok(format!(
+                let value = format!(
                     "uno_styling::resource_resolver::custom_resource({:?}, &{var}, {p})",
                     resource_key(e)?
-                ));
+                );
+                return Ok(match prop {
+                    Some(_) => value,
+                    None => self.required("required", &format!("Ok({value}), {:?}", e.name)),
+                });
             }
             Some(_) => return Ok(format!("Some({})", self.provided(e, schema, var)?)),
             None => {}
@@ -302,10 +306,8 @@ impl Graph<'_> {
                 }
                 _ => self.argument(arg, schema, var)?,
             };
-            self.line(format!(
-                "{obj}.set_value({}, {val}).expect(\"extension property\")",
-                property(member).expect("resolved member")
-            ));
+            let member = property(member).expect("resolved member");
+            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"));
         }
         let values = e
             .positional
@@ -314,9 +316,11 @@ impl Graph<'_> {
             .collect::<Result<Vec<_>, _>>()?
             .join(", ");
         let root = self.root.as_deref().unwrap_or(var);
-        Ok(format!(
-            "helpers::provide_value(&{obj}, &{var}, {p}, &{root}, &[{values}])"
-        ))
+        let value = format!("helpers::provide_value(&{obj}, &{var}, {p}, &{root}, &[{values}])");
+        Ok(match prop {
+            Some(_) => self.call("provided", &value),
+            None => self.required("required", &format!("{value}, {name:?}")),
+        })
     }
 }
 
@@ -339,8 +343,8 @@ impl uno_props::MarkupServiceProvider for Services<'_> {
     fn positional_arguments(&self) -> &[Value] { self.arguments }
 }
 
-pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Option<Value> {
+pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Result<Option<Value>, uno_props::MarkupExtensionError> {
     let slot = extension.class().find_provide_value().expect("registered markup extension");
-    slot(extension, &mut Services { target, property, root, arguments }).expect("ProvideValue")
+    slot(extension, &mut Services { target, property, root, arguments })
 }
 "#;

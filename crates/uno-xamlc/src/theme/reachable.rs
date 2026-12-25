@@ -21,7 +21,7 @@ use uno_styling::framework_theming::is_system_key;
 use uno_xaml::{
     DirectiveKind, SchemaContext, SourcePos,
     namespace::XamlNamespace,
-    object_writer::{ObjectNode, ValueNode},
+    object_writer::{MemberNode, ObjectNode, ValueNode},
     type_registry,
 };
 
@@ -32,6 +32,19 @@ pub(crate) struct Selection {
     app_file: String,
     dictionaries: BTreeMap<String, Scope>,
     references: Vec<Reference>,
+    /// The `THEMES` in which the resources being visited can be read.
+    read_in: [bool; 3],
+}
+
+/// The high contrast profile uses Dark as its base theme.
+const THEMES: [&str; 3] = ["Light", "Dark", "HighContrast"];
+
+/// The theme dictionary that a lookup reads under `theme`.
+fn active<'a, T>(variants: &'a BTreeMap<String, T>, theme: &str) -> Option<(&'a String, &'a T)> {
+    let base = if theme == "HighContrast" { "Dark" } else { theme };
+    [theme, base, "Default"]
+        .into_iter()
+        .find_map(|name| variants.get_key_value(name))
 }
 
 impl Selection {
@@ -47,6 +60,7 @@ impl Selection {
             app_file: String::new(),
             dictionaries: BTreeMap::new(),
             references: Vec::new(),
+            read_in: [true; 3],
         };
         if let Some(path) = &job.rust_types_file {
             let bytes = std::fs::read(path).map_err(|e| crate::error(path, e))?;
@@ -157,12 +171,30 @@ impl Selection {
                     pos,
                     scope: Rc::clone(scope_of_keys),
                     own_name,
+                    read_in: self.read_in,
                 });
             }
         })?;
         for member in &node.members {
+            let mut variants = BTreeMap::new();
+            if is_theme_dictionaries(node, member) {
+                for value in &member.values {
+                    if let ValueNode::Object(child) = value
+                        && let Some(name) = child.directive(DirectiveKind::Key)
+                    {
+                        variants.insert(name.to_owned(), ());
+                    }
+                }
+            }
             for value in &member.values {
                 if let ValueNode::Object(child) = value {
+                    let read_in = self.read_in;
+                    if !variants.is_empty() {
+                        let name = child.directive(DirectiveKind::Key);
+                        for (theme, read) in THEMES.iter().zip(&mut self.read_in) {
+                            *read &= active(&variants, theme).map(|(k, _)| k.as_str()) == name;
+                        }
+                    }
                     let mut local = Rc::clone(scope);
                     if is_dictionary(child) || child.members.iter().any(is_resources) {
                         Rc::make_mut(&mut local).extend(file, child, None);
@@ -176,6 +208,7 @@ impl Selection {
                         Rc::make_mut(&mut before).extend(file, node, Some(child));
                     }
                     self.visit(file, text, child, schema, &local, &before)?;
+                    self.read_in = read_in;
                 }
             }
         }
@@ -211,15 +244,7 @@ impl Selection {
                 }
             }
             for variants in &current.themes {
-                // The high contrast profile uses Dark as its base theme.
-                let active = variants
-                    .get(theme)
-                    .or_else(|| match theme {
-                        "HighContrast" => variants.get("Dark"),
-                        _ => None,
-                    })
-                    .or_else(|| variants.get("Default"));
-                pending.extend(active);
+                pending.extend(active(variants, theme).map(|(_, scope)| scope));
             }
         }
         result
@@ -232,14 +257,23 @@ impl Selection {
             let key = &reference.key;
             // A Light-only override must not trim the Dark fallback. Track
             // the effective theme dictionary separately for each lookup.
-            let local =
-                ["Light", "Dark", "HighContrast"].map(|theme| self.defines(reference, theme));
-            if local.iter().all(|v| *v == Some(true)) {
+            let local: Vec<_> = THEMES
+                .into_iter()
+                .zip(reference.read_in)
+                .filter(|(_, read)| *read)
+                .map(|(theme, _)| (theme, self.defines(reference, theme)))
+                .collect();
+            if !local.is_empty() && local.iter().all(|(_, v)| *v == Some(true)) {
                 continue;
             }
+            let missing: Vec<_> = local
+                .iter()
+                .filter(|(_, v)| *v == Some(false))
+                .map(|(theme, _)| *theme)
+                .collect();
             if let Some(variants) = self.graph.keys.get(key) {
                 self.pending.extend(variants.values());
-            } else if local.iter().all(|v| *v == Some(false))
+            } else if !missing.is_empty()
                 && !is_system_key(key)
                 && !matches!(
                     key.as_str(),
@@ -250,7 +284,10 @@ impl Selection {
                 return Err(CompileError::at(
                     &reference.file,
                     reference.pos,
-                    format!("no local resource or Fluent unit defines '{key}'"),
+                    format!(
+                        "no local resource or Fluent unit defines '{key}' for {}",
+                        missing.join(", ")
+                    ),
                 ));
             }
         }
@@ -302,6 +339,7 @@ struct Reference {
     key: String,
     scope: Rc<Scope>,
     own_name: bool,
+    read_in: [bool; 3],
 }
 
 fn is_own_name_alias(node: &ObjectNode) -> bool {
@@ -311,6 +349,13 @@ fn is_own_name_alias(node: &ObjectNode) -> bool {
     ) && node
         .directive(DirectiveKind::Key)
         .is_some_and(|key| Some(key) == node.attribute("ResourceKey"))
+}
+
+fn is_theme_dictionaries(node: &ObjectNode, member: &MemberNode) -> bool {
+    is_dictionary(node)
+        && member
+            .prop
+            .is_some_and(|p| p.0 == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES)
 }
 
 // Only dictionary entries contribute names. A sibling element's resources,
@@ -334,11 +379,7 @@ impl Scope {
         }
         for member in &node.members {
             let resources = is_resources(member);
-            if dictionary
-                && member
-                    .prop
-                    .is_some_and(|p| p.0 == PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES)
-            {
+            if is_theme_dictionaries(node, member) {
                 let mut variants = BTreeMap::new();
                 for value in &member.values {
                     if let ValueNode::Object(child) = value
@@ -390,6 +431,7 @@ fn every_created_control_has_a_unit_or_needs_none() {
         app_file: String::new(),
         dictionaries: BTreeMap::new(),
         references: Vec::new(),
+        read_in: [true; 3],
     };
     for (file, ty, _) in super::created::ROWS.iter().flat_map(|row| row.sites) {
         assert_eq!(selection.select_type(TypeIndex(*ty)), Ok(()), "{file}");

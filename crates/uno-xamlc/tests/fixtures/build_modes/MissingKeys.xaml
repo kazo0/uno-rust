@@ -15,6 +15,7 @@
             <Border Tag="built"
                     Background="{StaticResource NoTemplateStatic}"
                     BorderBrush="{ThemeResource NoTemplateTheme}"
+                    Padding="{TemplateBinding Unknown}"
                     />
         </DataTemplate>
     </Page.Resources>

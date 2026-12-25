@@ -196,6 +196,9 @@ pub fn modules(
             }
         };
         let mut source = header(file);
+        if code.contains(", FILE, ") {
+            source.push_str(&format!("const FILE: &str = {file:?};\n"));
+        }
         if let Some(theme) = &mut theme {
             theme.page(file, text, root, &schema)?;
         }
