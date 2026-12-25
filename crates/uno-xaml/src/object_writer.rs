@@ -47,12 +47,12 @@ use uno_meta::tables::{
 };
 use uno_props::diagnostics::{self, XamlPosition};
 use uno_props::namescope;
-use uno_props::{BaseSource, DependencyObject, Value};
+use uno_props::{BaseSource, DependencyObject, EventIndex, Value};
 use uno_styling::{
     LazyContext, ResourceDictionary, ResourceKey, ResourceScope, Setter, SetterBaseCollection, Style,
 };
 
-use crate::loader::XamlError;
+use crate::loader::{EventConnector, XamlError};
 use crate::markup_extensions::{MarkupContext, parse_markup_extension, resolve_markup_extension};
 use crate::namespace::{self, XamlNamespace};
 use crate::error::XamlParseError;
@@ -213,10 +213,22 @@ pub(crate) struct DocumentInfo {
     pub(crate) base_uri: Option<Rc<str>>,
     /// `ParseOptions::drop_unresolved_entries`.
     pub(crate) drop_unresolved_entries: bool,
+    /// Connects event attributes of the component being loaded. Weak: templates and lazy
+    /// entries keep the document alive after the component is gone (T-9-45).
+    events: Option<(EventConnector, Weak<DependencyObject>)>,
 }
 
 impl DocumentInfo {
     pub(crate) fn new(doc: &XamlDocument, base_uri: Option<&str>, drop_unresolved_entries: bool) -> Rc<DocumentInfo> {
+        Self::with_events(doc, base_uri, drop_unresolved_entries, None)
+    }
+
+    fn with_events(
+        doc: &XamlDocument,
+        base_uri: Option<&str>,
+        drop_unresolved_entries: bool,
+        events: Option<(EventConnector, Weak<DependencyObject>)>,
+    ) -> Rc<DocumentInfo> {
         let namespaces: Vec<(String, String)> = doc
             .namespaces
             .iter()
@@ -227,6 +239,7 @@ impl DocumentInfo {
             namespaces: namespaces.into(),
             base_uri: base_uri.map(Rc::from),
             drop_unresolved_entries,
+            events,
         })
     }
 
@@ -299,20 +312,13 @@ impl Env<'_> {
 
 /// Builds the single root object of a document from the front end's output
 /// ([`crate::front_end::parse_and_fold`]): the roots are never folded a second time.
+/// `connector` receives the event attributes when loading into a component.
 pub(crate) fn write_document(
     folded: FoldedDocument,
     base_uri: Option<&str>,
     into: Option<&Strong<DependencyObject>>,
-) -> Result<Strong<DependencyObject>, XamlError> {
-    write_document_with(folded, base_uri, into, false)
-}
-
-/// [`write_document`] with `ParseOptions::drop_unresolved_entries`.
-pub(crate) fn write_document_with(
-    folded: FoldedDocument,
-    base_uri: Option<&str>,
-    into: Option<&Strong<DependencyObject>>,
     drop_unresolved_entries: bool,
+    connector: Option<EventConnector>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
     let FoldedDocument { doc, mut roots } = folded;
     let doc = &doc;
@@ -321,7 +327,8 @@ pub(crate) fn write_document_with(
         0 => return Err(XamlError::at(&doc.file, SourcePos::default(), "the document has no root element")),
         _ => return Err(XamlError::at(&doc.file, roots[1].pos, "the document has more than one root element")),
     };
-    let mut env = Env::new(DocumentInfo::new(doc, base_uri, drop_unresolved_entries));
+    let events = connector.zip(into.map(Strong::downgrade));
+    let mut env = Env::new(DocumentInfo::with_events(doc, base_uri, drop_unresolved_entries, events));
     if let Some(component) = into {
         let Some(ty) = root.ty else {
             return Err(env.doc.error(root.pos, format!("unknown type '{}'", root.name)));
@@ -492,9 +499,13 @@ pub(crate) fn register_name(
 }
 
 /// Members that must apply before the others: `Style.TargetType` and `Setter.Property` /
-/// `Setter.Target` give later values their type.
-fn member_rank(member: &MemberNode) -> u8 {
+/// `Setter.Target` give later values their type. Events connect before properties, so a value
+/// set in markup raises them: WinUI's scanner emits directives (`x:ConnectionId`) and events
+/// ahead of properties (winui@14364e6c src/dxaml/xcp/core/Parser/XamlScanner.cpp:408-416, in the
+/// order of core/inc/XamlSortedAttributes.h:19-39).
+fn member_rank(node: &ObjectNode, member: &MemberNode) -> u8 {
     match member.prop {
+        None if member_event(node, member).is_some() => 0,
         Some(p) if is_resources_property(p) => 0,
         Some(PropertyIndex(PROP_STYLE_TARGETTYPE | PROP_SETTER_PROPERTY | PROP_SETTER_TARGET)) => 0,
         _ => 1,
@@ -512,7 +523,7 @@ fn apply_members(
     env: &mut Env<'_>,
 ) -> Result<(), XamlError> {
     let mut members: Vec<&MemberNode> = node.members.iter().collect();
-    members.sort_by_key(|m| member_rank(m));
+    members.sort_by_key(|m| member_rank(node, m));
     for member in members {
         let doc = env.doc.clone();
         match at_position(&doc, member.pos, || apply_member(object, node, member, env)) {
@@ -572,6 +583,9 @@ fn apply_member(
             if skipped_unknown {
                 return Ok(());
             }
+        }
+        if let Some(event) = member_event(node, member) {
+            return connect_event(object, event, node, member, &env.doc);
         }
         return Err(if member.implicit {
             env.doc.error(member.pos, format!("'{}' does not take content", node.name))
@@ -700,6 +714,86 @@ fn apply_member(
             }
             add_item(object, prop, item)
                 .map_err(|m| env.doc.error(value_pos(value), format!("{}: {m}", member.name)))?;
+        }
+    }
+    Ok(())
+}
+
+/// The event a member without a property names, on the element's type or one of its bases.
+fn member_event(node: &ObjectNode, member: &MemberNode) -> Option<EventIndex> {
+    if member.prop.is_some() || member.implicit {
+        return None;
+    }
+    type_registry::resolve_event(node.ty?, &member.name).map(|event| EventIndex(event.id))
+}
+
+/// An event attribute's handler name and what connects it, or the positioned error.
+type EventHandler<'a> = (&'a str, &'a (EventConnector, Weak<DependencyObject>));
+
+/// What can be checked about an event attribute before its element exists.
+fn event_handler<'a>(
+    node: &ObjectNode,
+    member: &'a MemberNode,
+    doc: &'a DocumentInfo,
+) -> Result<EventHandler<'a>, XamlError> {
+    let error = |message: &str| doc.error(member.pos, format!("event '{}' on '{}' {message}", member.name, node.name));
+    let [ValueNode::Attribute(handler, _)] = member.values.as_slice() else {
+        return Err(error("takes a handler name"));
+    };
+    if handler.trim_start().starts_with('{') {
+        return Err(error(&format!("takes a handler name, not '{handler}': x:Bind needs the XAML compiler")));
+    }
+    // AG_E_PARSER2_NO_EVENT_ROOT (winui@14364e6c src/dxaml/xcp/win/agcore.debug/CommonErrors.rc:52):
+    // "XamlReader.Load() does not accept event handlers."
+    let events = doc.events.as_ref().ok_or_else(|| {
+        error(&format!("needs code-behind: this load does not accept event handlers ('{handler}')"))
+    })?;
+    Ok((handler, events))
+}
+
+/// Hands an event attribute to the app's connector (WinUI `IComponentConnector.Connect`,
+/// winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/CodeGenerators/CSharpPagePass2.tt:98-145).
+/// Uno looks the method up on the root and ignores a missing one (uno@2644c82a6f
+/// XamlObjectBuilder.cs:623-645); here it is an error.
+fn connect_event(
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    node: &ObjectNode,
+    member: &MemberNode,
+    doc: &DocumentInfo,
+) -> Result<(), XamlError> {
+    let (handler, (connector, component)) = event_handler(node, member, doc)?;
+    // A template or resource that outlived its page has nothing to run the handler (T-9-45).
+    let Some(component) = component.upgrade() else {
+        return Ok(());
+    };
+    if connector(&component, target, event, handler) {
+        Ok(())
+    } else {
+        Err(doc.error(
+            member.pos,
+            format!("event '{}' on '{}': the component has no handler '{handler}'", member.name, node.name),
+        ))
+    }
+}
+
+/// The load-time check of the event attributes in a deferred subtree, whose members apply only
+/// after the load. Separate from [`validate`], which the compiler shares: it connects events
+/// itself.
+pub(crate) fn validate_events(root: &ObjectNode, doc: &DocumentInfo) -> Result<(), XamlError> {
+    if doc.drop_unresolved_entries {
+        return Ok(());
+    }
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        for member in &node.members {
+            if member_event(node, member).is_some() {
+                event_handler(node, member, doc)?;
+            }
+            stack.extend(member.values.iter().filter_map(|value| match value {
+                ValueNode::Object(child) => Some(child),
+                _ => None,
+            }));
         }
     }
     Ok(())
@@ -1259,6 +1353,7 @@ fn add_entry(
         EntryKind::ThemeAlias(alias(env)?)
     } else {
         validate(node, &env.doc, env.doc.drop_unresolved_entries)?;
+        validate_events(node, &env.doc)?;
         EntryKind::Element(node.clone())
     };
     // The owning dictionary is the last scope entry; the factory reaches it through
@@ -1427,6 +1522,7 @@ fn build_template(node: &ObjectNode, ty: TypeIndex, env: &mut Env<'_>) -> Result
     let content = template_content(node, env)?;
     if let Some(content) = content {
         validate(content, &env.doc, env.doc.drop_unresolved_entries)?;
+        validate_events(content, &env.doc)?;
     }
     let factory = content.map(|content| {
         let recipe: Rc<dyn std::any::Any> = Rc::new(TemplateRecipe {
