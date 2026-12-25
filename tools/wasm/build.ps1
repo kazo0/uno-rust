@@ -612,9 +612,9 @@ function Invoke-Adapter {
 # Release / Diagnostic: the catalog browser package (10-01-3)
 # ---------------------------------------------------------------------------------------------
 
-# Optional web scripts, staged in this order before the generated glue when present:
+# The web scripts, staged in this order before the generated glue:
 # surface.js (10-02 presentation), pump.js (10-03 scheduling), input.js (10-04 DOM input).
-$OptionalScripts = @('surface.js', 'pump.js', 'input.js')
+$WebScripts = @('surface.js', 'pump.js', 'input.js')
 $ScriptsMarker = '<!-- uno:optional-scripts -->'
 $GlueTag = '<script src="catalog.js"></script>'
 
@@ -634,6 +634,7 @@ function Get-PackageFiles {
         $files.Add([ordered]@{ path = $m.Groups[1].Value; source = $m.Groups[2].Value; pinned = $null; font = $false })
     }
     if (@($files | Where-Object { $_.font }).Count -ne 8) { throw "PACKAGE_FONTS: expected 8 committed faces in assets.rs, found $(@($files | Where-Object { $_.font }).Count)" }
+    if (@($files | Where-Object { -not $_.font }).Count -eq 0) { throw 'PACKAGE_IMAGES: no image entry in assets.rs matched' }
     foreach ($f in $files) {
         $full = [IO.Path]::GetFullPath((Join-Path $Repo $f.source))
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "PACKAGE_SOURCE_MISSING: $($f.source)" }
@@ -726,6 +727,8 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $linkDir = Join-Path $work 'link'
     $map = Join-Path $linkDir 'link.map'
     $packageFiles = Get-PackageFiles
+    $web = Join-Path $Repo 'apps/catalog/web'
+    foreach ($s in $WebScripts) { if (-not (Test-Path -LiteralPath (Join-Path $web $s) -PathType Leaf)) { throw "PACKAGE_SCRIPT_MISSING: $s" } }
     $preload = @($packageFiles | ForEach-Object { '--preload-file'; "$($_.full -replace '\\', '/')@/package/$($_.path)" })
     $flags = $HostLinkFlags + @('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0', '-sMODULARIZE=0',
         "-sEXPORTED_FUNCTIONS=$($exports -join ',')", '-sEXPORTED_RUNTIME_METHODS=HEAPU8') + $preload + @(
@@ -746,20 +749,13 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     # Stage a fresh package from an explicit allow-list (never by copying an output tree).
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    $web = Join-Path $Repo 'apps/catalog/web'
     $html = Get-Content -LiteralPath (Join-Path $web 'index.html') -Raw
     if (([regex]::Matches($html, [regex]::Escape($ScriptsMarker))).Count -ne 1) { throw "INDEX_HTML: expected one $ScriptsMarker" }
     if (([regex]::Matches($html, [regex]::Escape($GlueTag))).Count -ne 1 -or $html.IndexOf($GlueTag) -lt $html.IndexOf($ScriptsMarker)) {
         throw "INDEX_HTML: expected one $GlueTag after $ScriptsMarker"
     }
-    $staged = @()
-    foreach ($s in $OptionalScripts) {
-        if (Test-Path -LiteralPath (Join-Path $web $s)) {
-            Copy-Item -LiteralPath (Join-Path $web $s) -Destination (Join-Path $out $s)
-            $staged += $s
-        }
-    }
-    $tags = ($staged | ForEach-Object { "<script src=`"$_`"></script>" }) -join "`n"
+    foreach ($s in $WebScripts) { Copy-Item -LiteralPath (Join-Path $web $s) -Destination (Join-Path $out $s) }
+    $tags = ($WebScripts | ForEach-Object { "<script src=`"$_`"></script>" }) -join "`n"
     Set-Content -LiteralPath (Join-Path $out 'index.html') -Value $html.Replace($ScriptsMarker, $tags) -NoNewline -Encoding utf8NoBOM
     Copy-Item -LiteralPath $art.Js -Destination (Join-Path $out 'catalog.js')
     Copy-Item -LiteralPath $art.Wasm -Destination (Join-Path $out 'catalog.wasm')
@@ -782,7 +778,7 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $manifest = [ordered]@{
         schema = 1; kind = $Kind; build_id = $buildId
         revision = $revision; source_digest = $sourceDigest
-        abi = 1; exports = $exports; optional_scripts = $staged; data_files = @('catalog.data')
+        abi = 1; exports = $exports; optional_scripts = $WebScripts; data_files = @('catalog.data')
         package_files = @($packageFiles | ForEach-Object { [ordered]@{ path = $_.path; source = $_.source; bytes = $_.bytes; sha256 = $_.sha256; font = $_.font } })
         rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; nightly = $Pin.Nightly
         link_flags = @($flags | ForEach-Object { if ($_ -eq $tc.Archive) { 'libSkiaSharp.a' } elseif ($_ -like '-Wl,-Map=*') { '-Wl,-Map=<evidence>' } else { $_ } })
