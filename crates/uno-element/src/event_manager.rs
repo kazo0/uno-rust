@@ -230,8 +230,8 @@ pub(crate) fn remove_requests(element: &DependencyObject) {
     remove_from_loaded_list(element);
 }
 
-/// Captures `element`'s Unloaded handlers to be raised on the next pump or frame. Scheduling failure is
-/// ignored here: callers check `has_dispatcher` before changing a live tree.
+/// Captures `element`'s Unloaded handlers to be raised on the next pump or frame. Scheduling
+/// failure is ignored here: callers check `has_dispatcher` before changing a live tree.
 pub(crate) fn queue_unloaded(element: &Strong<DependencyObject>) {
     let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(UNLOADED)) else {
         return;
