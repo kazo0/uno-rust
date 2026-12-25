@@ -3,7 +3,7 @@ status: complete
 phase: 10-webassembly-host
 source: [10-VERIFICATION.md]
 started: 2026-12-24T20:39:49Z
-updated: 2026-12-24T20:43:03Z
+updated: 2026-12-25T18:07:31Z
 ---
 
 ## Current Test
@@ -32,10 +32,18 @@ expected: The catalog fills the viewport and re-rasterizes at the new DPR.
 result: pass
   note: Owner's words: "all checks pass". Same machine and browser as test 1; whether a second monitor was used was not reported.
 
+### 4. Native IME repeat on the current build (its code changed in 261224-q85, after test 2)
+expected: Committing, cancelling with Escape, pressing Backspace and Enter after a commit, and leaving the box each act once. No text is lost or doubled. Note where the candidate window opens.
+result: pass
+  note: |
+    Requested on the Release package of revision dcb05cf0 (build 62e4cc14). On 2026-12-25 the owner
+    wrote "tests pass" and, asked whether that included this check, chose "Yes, I did it and it passed".
+    The machine, the browser and where the candidate window opened were not reported.
+
 ## Summary
 
-total: 3
-passed: 3
+total: 4
+passed: 4
 issues: 0
 pending: 0
 skipped: 0

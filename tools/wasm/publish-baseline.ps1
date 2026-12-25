@@ -13,7 +13,12 @@
   with its logs and the other app still runs; this script exits 1 when any app failed, after
   both attempts and both records exist.
 
+  Runs only in GitHub Actions. The apps' MSBuild targets and NuGet packages are third-party code
+  that runs with the caller's whole environment, and a developer machine holds secrets there.
+  Anywhere else the script stops with CI_ONLY before it creates a folder or starts a process.
+
 .EXAMPLE
+  # Only in CI (the wasm-upstream job):
   pwsh -NoProfile -File tools/wasm/publish-baseline.ps1
 #>
 param(
@@ -31,6 +36,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    Write-Host 'CI_ONLY: publish-baseline.ps1 runs only in GitHub Actions: it builds third-party apps, whose build code could read the secrets in this environment.'
+    exit 1
+}
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (-not $OutRoot) { $OutRoot = Join-Path $Repo 'target/wasm/upstream' }
