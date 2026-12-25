@@ -115,12 +115,15 @@ Each row below is a median, with the min..max range in brackets.
 | Chefs cold | 5 | 80,631,982 → **26,203,706** (run max 89.7 MB → 32.7 MB) | **2,214 ms** (2,085..4,985) | 80 ms (76..92) |
 | Gallery cold | 5 | 111,119,764 → **34,465,063** | **2,207 ms** (2,198..5,501) | 63 ms (61..127) |
 
+Note (10-REVIEW WR-T4, fixed in quick 261224-q86): run 1 of each cold series also includes the test server's own gzip compression, so the upper end of the first-content ranges, and of the catalog's streaming instantiate ranges, is not app time.
+
 **Catalog**
 - Per asset: `catalog.data` 45,187,959 B raw → 20,337,655 B gzip; `catalog.wasm` 19,901,472 → 6,855,993.
 - Essentially the whole package arrives before first content.
 - "Streaming" instantiate spans `instantiateStreaming`, including the compile that overlaps the fetch.
 - "Isolated" is `WebAssembly.instantiate` of the precompiled module with the real imports; the two series are kept separate.
 - The first cold run of each series is the slow outlier (max ≈ 4.7–4.9 s), consistent with a cold disk and process.
+  - Superseded: the server compressed the files during that run (see the note under the table).
 
 **Upstream (Chefs, Gallery)**
 - Instantiate is the .NET runtime's `dotnet.native` module, entered through `compileStreaming` + `instantiate`. Native module size: Chefs 46,655,665 B, Gallery 61,184,671 B.

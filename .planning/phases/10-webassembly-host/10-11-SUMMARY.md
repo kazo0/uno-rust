@@ -113,6 +113,8 @@ Per-engine outcome, latest run 51178016883:
 | ci.missing_engine_rejected | PASS: `REPORT_ENGINE_MISSING webkit` |
 | ci.engine_matrix_complete | PASS: ACCEPTED |
 
+Note (10-REVIEW WR-T8, fixed in quick 261224-q86): hide and return is not covered on Firefox and WebKit. The page never became hidden there, so the `tab.same_page` pass in each backend tested nothing.
+
 Browser versions (engine reports): Chromium `Chrome/159.0.8154.58` (the references were measured on 159.0.8154.108 on Windows), Firefox `firefox 162.0.1` (Playwright 1.66.1, revision 1589), WebKit `webkit 27.2` (revision 2413).
 
 ## Reference reproduction (pairs report `wasm/evidence/catalog/reports/cdp-catalog-pairs.report.json`)
