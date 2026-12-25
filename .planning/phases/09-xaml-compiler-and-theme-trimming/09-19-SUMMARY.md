@@ -12,11 +12,11 @@ provides:
   - image-diff failure when no pixel was compared
 affects: ["09-23", "10"]
 actuals:
-  tokens: 7956
+  tokens: 8060
   tasks: 2
-  commits: 4
+  commits: 6
   plan_head_before: adeb4861f3356c701e6b2b76fb7af0ec459d0320
-  plan_head_after: e880690f0253e854d2ff941b9d03202b3995417d
+  plan_head_after: 4f6a256a0802f422a9418d79705b0eb923bd2fc1
 tech-stack:
   added: []
   patterns: [plain function pointer seam, weak component in shared document information]
@@ -74,6 +74,9 @@ The runtime loader connects event attributes through a function the app supplies
 2. Task 1, GREEN: `83defff3` connects events.
 3. Task 2, RED: `7230af31` adds the zero-comparison test.
 4. Task 2, GREEN: `e880690f` fixes `image-diff`.
+5. Follow-up: `4f6a256a` covers event lookup on a type registered at run time and cites the scanner loop. It changes no behaviour.
+
+`39e493ae` is the first commit of this summary, so the measured count is six.
 
 ## API for 09-23
 
@@ -95,11 +98,12 @@ The connector and a weak reference to the component live in the document informa
 ## RED evidence
 
 - `cargo test -p uno-xaml --test loader_events` exited 101 with 1 passed and 11 failed. The tracer failed with `ms-appx:///Pages/Events.xaml:1:169: unknown member 'Checked' on 'RadioButton'`, the reason the plan gives. The passing test covers a misspelt member, which must not change.
+- No evidence record was written, and `gsd_run check tdd-red-evidence` was not run, because it does not read cargo's output format.
 - `cargo test -p xtask image_diff` exited 101 with 13 passed and 1 failed. The new test got `compared: 0, pass: true` and expected `pass: false`.
 
 ## Decisions
 
-**Order.** WinUI's scanner emits directives, which include `x:ConnectionId`, and events ahead of properties (winui@14364e6c `src/dxaml/xcp/core/inc/XamlSortedAttributes.h:19-39`, `src/dxaml/xcp/core/Parser/ObjectWriter.cpp:1611-1622`). So `<CheckBox IsChecked="True" Checked="H"/>` runs H during the load. The loader does the same, and a test covers it.
+**Order.** WinUI's scanner emits directives, which include `x:ConnectionId`, and events ahead of properties (winui@14364e6c `src/dxaml/xcp/core/Parser/XamlScanner.cpp:408-416` walks the buckets of `src/dxaml/xcp/core/inc/XamlSortedAttributes.h:19-39` in order, and `ObjectWriter.cpp:1611-1622` connects at the directive). So `<CheckBox IsChecked="True" Checked="H"/>` runs H during the load. The loader does the same, and a test covers it.
 
 **No connector.** WinUI reports `AG_E_PARSER2_NO_EVENT_ROOT`, "XamlReader.Load() does not accept event handlers" (winui@14364e6c `src/dxaml/xcp/win/agcore.debug/CommonErrors.rc:52`). The port's message also says that the event needs code-behind.
 
@@ -111,7 +115,8 @@ The connector and a weak reference to the component live in the document informa
 |-------|--------|
 | `cargo test -p uno-xaml --test loader_events --test loader --test templates` | exit 0: 12, 23 and 8 passed |
 | `cargo test -p uno-xaml`, `-p uno-xamlc --test ir_equivalence`, `-p uno-theme-fluent` | exit 0 |
-| `cargo test -p uno-xaml -p uno-theme-fluent -p xtask` on the final code | exit 0: 518 passed |
+| `cargo test -p uno-xaml -p uno-theme-fluent -p xtask` at `e880690f` | exit 0: 518 passed |
+| `cargo test -p uno-xaml` and clippy again, after `4f6a256a` | exit 0: 228 passed |
 | `cargo test -p uno-xamlc` and `-p catalog --test catalog_pages` (extra) | exit 0: 242 passed |
 | `cargo test -p xtask image_diff` | exit 0: 14 passed |
 | Candidates: uno-host-headless golden, hello combined, catalog goldens_catalog | exit 0: 9, 2 and 13 passed |
@@ -153,4 +158,4 @@ None.
 
 ## Self-Check: PASSED
 
-All listed files and the four commits exist on this branch.
+All listed files and commits exist on this branch.
