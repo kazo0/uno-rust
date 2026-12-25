@@ -315,12 +315,10 @@ impl<'a> Graph<'a> {
             && let Some(name) = explicit.or(plain)
         {
             self.reserve_name(node, schema, name)?;
+            self.replay_names.push(name.into());
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
-                if self.replay && self.context == Context::Entry {
-                    self.replay_names.push(name.into());
-                }
                 self.recipe_name(name, var);
             }
         } else if let Some(name) = explicit.or(plain) {

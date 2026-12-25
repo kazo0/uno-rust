@@ -198,7 +198,7 @@ impl ActionControl {
             if !uno_element::element_stub::ElementStub::load(target) {
                 uno_element::element_stub::ElementStub::dematerialize(target);
                 if !uno_element::element_stub::ElementStub::is_materialized(target) {
-                    for name in ["Conditional", "Nested"] { uno_props::namescope::unregister_name(&page, name); }
+                    for name in ["Conditional", "Nested", "PlainInner"] { uno_props::namescope::unregister_name(&page, name); }
                     helpers::register_name(&page, "Conditional", target);
                 }
             }
