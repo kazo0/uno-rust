@@ -488,3 +488,72 @@ fn reached_references_have_every_loader_variant() {
         assert!(missing.is_empty(), "{}", missing.join("\n"));
     }
 }
+
+const TOOL_TIP: &str = "ToolTip_themeresources.xaml";
+const FLYOUT_PRESENTER: &str = "FlyoutPresenter_themeresources.xaml";
+
+#[test]
+fn controls_created_by_the_framework_link_their_units() {
+    assert!(!module("<TextBlock/>").contains(TOOL_TIP));
+    for (body, files) in [
+        ("<Slider/>", &[TOOL_TIP][..]),
+        (
+            "<TextBox/>",
+            &[
+                FLYOUT_PRESENTER,
+                "/CommandBar_themeresources.xaml",
+                "AppBarButton_themeresources.xaml",
+            ],
+        ),
+        // Created by a control that only a theme template names.
+        ("<NumberBox/>", &[FLYOUT_PRESENTER]),
+        (
+            "<Border><FlyoutBase.AttachedFlyout><Flyout/></FlyoutBase.AttachedFlyout></Border>",
+            &[FLYOUT_PRESENTER],
+        ),
+    ] {
+        let module = module(body);
+        for file in files {
+            assert!(module.contains(file), "{body}: {file}");
+        }
+    }
+}
+
+#[test]
+fn properties_that_create_controls_link_their_units() {
+    let style = |setter: &str| {
+        format!(
+            r#"<Page.Resources><Style x:Key="S" TargetType="TextBlock">{setter}</Style></Page.Resources>"#
+        )
+    };
+    for body in [
+        r#"<TextBlock ToolTipService.ToolTip="Tip"/>"#.to_owned(),
+        r#"<TextBlock ToolTipService.ToolTip="False"/>"#.into(),
+        "<TextBlock><ToolTipService.ToolTip>Tip</ToolTipService.ToolTip></TextBlock>".into(),
+        style(r#"<Setter Property="ToolTipService.ToolTip" Value="Tip"/>"#),
+        style(r#"<Setter Property="(ToolTipService.ToolTip)" Value="Tip"/>"#),
+        r#"<Page.Resources><VisualState x:Key="S"><VisualState.Setters><Setter Target="Block.(ToolTipService.ToolTip)" Value="Tip"/></VisualState.Setters></VisualState></Page.Resources>"#.into(),
+    ] {
+        assert!(module(&body).contains(TOOL_TIP), "{body}");
+    }
+    for body in [
+        r#"<TextBlock IsTextSelectionEnabled="True"/>"#.to_owned(),
+        r#"<TextBlock IsTextSelectionEnabled="{Binding CanSelect}"/>"#.into(),
+        "<TextBlock><TextBlock.IsTextSelectionEnabled>True</TextBlock.IsTextSelectionEnabled></TextBlock>".into(),
+        style(r#"<Setter Property="IsTextSelectionEnabled" Value="True"/>"#),
+        style(r#"<Setter Property="TextBlock.IsTextSelectionEnabled" Value="True"/>"#),
+        style(r#"<Setter Property="IsTextSelectionEnabled"><Setter.Value>True</Setter.Value></Setter>"#),
+    ] {
+        assert!(module(&body).contains(FLYOUT_PRESENTER), "{body}");
+    }
+    let plain = module("<TextBlock/>");
+    assert!(!plain.contains(FLYOUT_PRESENTER));
+    for body in [
+        r#"<TextBlock IsTextSelectionEnabled="False"/>"#.to_owned(),
+        r#"<TextBlock IsTextSelectionEnabled="false"/>"#.into(),
+        "<TextBlock><TextBlock.IsTextSelectionEnabled>False</TextBlock.IsTextSelectionEnabled></TextBlock>".into(),
+        style(r#"<Setter Property="IsTextSelectionEnabled" Value="False"/>"#),
+    ] {
+        assert_eq!(module(&body), plain, "{body}");
+    }
+}
