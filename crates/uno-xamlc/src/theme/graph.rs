@@ -1,6 +1,10 @@
 //! The ordered dictionary merge projected onto builder indices. Keep every
 //! theme variant, since the active theme can change after installation.
-use super::{Unit, walk};
+use super::{
+    Unit,
+    created::{By, created, created_by_properties},
+    walk,
+};
 use crate::{CompileError, Job, front_end};
 use std::collections::{BTreeMap, BTreeSet};
 use uno_meta::{
@@ -117,8 +121,10 @@ impl Graph {
         for (i, outgoing) in refs.into_iter().enumerate() {
             let mut edges = BTreeSet::new();
             for ty in outgoing.types {
-                if let Some(styles) = graph.style(ty) {
-                    edges.extend(styles.values());
+                for ty in std::iter::once(ty).chain(created(By::Type(ty.0))) {
+                    if let Some(styles) = graph.style(ty) {
+                        edges.extend(styles.values());
+                    }
                 }
             }
             for key in outgoing.keys {
@@ -151,6 +157,7 @@ impl References {
         if let Some(ty) = node.ty {
             self.types.insert(ty);
         }
+        self.types.extend(created_by_properties(node, schema));
         visit_keys(node, schema, "", &mut |key, _| {
             self.keys.insert(key);
         })?;
@@ -183,10 +190,23 @@ pub(super) fn visit_keys(
                     )
                 {
                     visit(text.clone(), crate::bind::position(source, *pos, text, 0));
-                } else if text.starts_with('{')
-                    && let Some(ext) =
-                        parse_markup_extension(text, crate::bind::position(source, *pos, text, 0))
-                            .map_err(|e| schema.error(*pos, e.message))?
+                    continue;
+                }
+                // x:Bind has its own grammar. Only its Converter names a resource.
+                let binding = if crate::bind::is_binding(text) {
+                    crate::bind::parse_binding(text)
+                        .map_err(|e| crate::bind::syntax_error(source, schema, *pos, text, e))?
+                        .options
+                        .remove("Converter")
+                } else {
+                    Some(text.clone())
+                };
+                if let Some(extension) = binding.filter(|text| text.starts_with('{'))
+                    && let Some(ext) = parse_markup_extension(
+                        &extension,
+                        crate::bind::position(source, *pos, text, 0),
+                    )
+                    .map_err(|e| schema.error(*pos, e.message))?
                 {
                     extension_keys(&ext, schema, visit)?;
                 }

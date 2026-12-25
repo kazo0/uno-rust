@@ -195,6 +195,19 @@ pub(crate) fn position(source: &str, mut pos: SourcePos, text: &str, offset: usi
     pos
 }
 
+pub(crate) fn syntax_error(
+    source: &str,
+    schema: &SchemaContext,
+    pos: SourcePos,
+    text: &str,
+    e: BindPathError,
+) -> CompileError {
+    schema.error(
+        position(source, pos, text, e.offset),
+        format!("x:Bind {} near '{}'", e.kind, &text[e.offset..]),
+    )
+}
+
 pub(crate) fn emit(
     source: &str,
     schema: &SchemaContext,
@@ -207,12 +220,7 @@ pub(crate) fn emit(
     let mut output = String::new();
     let mut updates = String::new();
     for (id, item) in std::mem::take(&mut graph.bindings).into_iter().enumerate() {
-        let error = |e: BindPathError| {
-            schema.error(
-                position(source, item.pos, &item.text, e.offset),
-                format!("x:Bind {} near '{}'", e.kind, &item.text[e.offset..]),
-            )
-        };
+        let error = |e| syntax_error(source, schema, item.pos, &item.text, e);
         let binding = parse_binding(&item.text).map_err(&error)?;
         let tracked = binding.mode != Mode::OneTime;
         let mut scope = validate::Scope {
