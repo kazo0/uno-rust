@@ -19,7 +19,7 @@
 //             every shipped font byte with its committed SHA-256, and at raster/WebGL2 x DPR 1/2 the
 //             browser's shared corpus export (shaping, layout, baselines, Skia metrics, symbols,
 //             fallback) equals `target/wasm/evidence/input-fonts/desktop-metrics.json` (written by
-//             `cargo test -p catalog --test browser_metrics` at the same revision) exactly, three
+//             `cargo test -p catalog --test browser_metrics` from the same source digest) exactly, three
 //             repeats each. A package copy with one corrupt font byte must not start.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
@@ -449,7 +449,7 @@ async function runFonts(ctx, report) {
   const raw = text.slice(text.indexOf('"metrics":') + '"metrics":'.length, -1);
   const sha = (b) => createHash('sha256').update(b).digest('hex');
   report.check('fonts.desktop_export_tagged', sha(raw) === tagged.metrics_sha256, tagged.metrics_sha256);
-  report.check('fonts.desktop_same_revision', tagged.revision === ctx.pkg.manifest.revision, `desktop ${tagged.revision} package ${ctx.pkg.manifest.revision}`);
+  report.check('fonts.desktop_same_source', tagged.source_digest === ctx.pkg.manifest.source_digest, `desktop ${tagged.source_digest || 'no digest'} package ${ctx.pkg.manifest.source_digest}`);
   report.fact('fonts.desktop_metrics_sha256', tagged.metrics_sha256);
 
   // The manifest accounts for every shipped font byte, with the committed hashes.
