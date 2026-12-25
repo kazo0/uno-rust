@@ -15,6 +15,7 @@ pub struct MissingKeysPage {
     pub nested: Strong<DependencyObject>,
     pub fallback: Strong<DependencyObject>,
     pub wrong_source: Strong<DependencyObject>,
+    pub text_source: Strong<DependencyObject>,
     pub any_converter: Strong<DependencyObject>,
     pub wrong_type: Strong<DependencyObject>,
     pub wrong_text: Strong<DependencyObject>,
@@ -124,38 +125,49 @@ impl MissingKeysPage {
             Some(())
         });
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj15));
-        let obj17 = self.any_converter.clone();
-        helpers::register_name(&page, "AnyConverter", &obj17);
+        let obj17 = self.text_source.clone();
+        helpers::register_name(&page, "TextSource", &obj17);
         helpers::set_str(&obj17, PropertyIndex(130), "built");
         helpers::resources::attempt(|| {
             let obj18 = uno_binding::Binding::create();
             uno_binding::Binding::set_path(&obj18, "Tag").expect("binding argument");
-            uno_binding::Binding::set_element_name(&obj18, "Static").expect("binding argument");
-            helpers::resources::argument(&obj18, PropertyIndex(2754), helpers::resources::resolve(&obj17, "Paint", &_obj1_scope, FILE, 43, 54)?, "Binding.Converter", FILE, 43, 54)?;
+            helpers::resources::argument(&obj18, PropertyIndex(2761), uno_props::Value::Str("Self".into()), "Binding.RelativeSource", FILE, 44, 17)?;
             uno_binding::BindingOperations::set_binding(&obj17, PropertyIndex(98), &obj18);
             Some(())
         });
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj17));
-        let obj19 = self.wrong_type.clone();
-        helpers::register_name(&page, "WrongType", &obj19);
+        let obj19 = self.any_converter.clone();
+        helpers::register_name(&page, "AnyConverter", &obj19);
         helpers::set_str(&obj19, PropertyIndex(130), "built");
-        helpers::resources::static_resource(&obj19, PropertyIndex(132), "Paint", &_obj1_scope, FILE, 45, 17);
+        helpers::resources::attempt(|| {
+            let obj20 = uno_binding::Binding::create();
+            uno_binding::Binding::set_path(&obj20, "Tag").expect("binding argument");
+            uno_binding::Binding::set_element_name(&obj20, "Static").expect("binding argument");
+            helpers::resources::argument(&obj20, PropertyIndex(2754), helpers::resources::resolve(&obj19, "Paint", &_obj1_scope, FILE, 46, 54)?, "Binding.Converter", FILE, 46, 54)?;
+            uno_binding::BindingOperations::set_binding(&obj19, PropertyIndex(98), &obj20);
+            Some(())
+        });
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj19));
-        let obj20 = self.wrong_text.clone();
-        helpers::register_name(&page, "WrongText", &obj20);
-        helpers::set_str(&obj20, PropertyIndex(130), "built");
-        helpers::resources::static_resource(&obj20, PropertyIndex(132), "Words", &_obj1_scope, FILE, 48, 17);
-        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj20));
-        let obj21 = self.wrong_string.clone();
-        helpers::register_name(&page, "WrongString", &obj21);
+        let obj21 = self.wrong_type.clone();
+        helpers::register_name(&page, "WrongType", &obj21);
         helpers::set_str(&obj21, PropertyIndex(130), "built");
-        if let Some(value) = helpers::resources::checked(uno_xaml::front_end::ms_resource_value(&obj21, PropertyIndex(132), "ms-resource:Words"), FILE, 51, 17) { helpers::resources::store(&obj21, PropertyIndex(132), value, FILE, 51, 17); };
+        helpers::resources::static_resource(&obj21, PropertyIndex(132), "Paint", &_obj1_scope, FILE, 48, 17);
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj21));
-        let obj22 = self.last.clone();
-        helpers::register_name(&page, "Last", &obj22);
+        let obj22 = self.wrong_text.clone();
+        helpers::register_name(&page, "WrongText", &obj22);
         helpers::set_str(&obj22, PropertyIndex(130), "built");
-        helpers::resources::static_resource(&obj22, PropertyIndex(2), "Paint", &_obj1_scope, FILE, 53, 43);
+        helpers::resources::static_resource(&obj22, PropertyIndex(132), "Words", &_obj1_scope, FILE, 51, 17);
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj22));
+        let obj23 = self.wrong_string.clone();
+        helpers::register_name(&page, "WrongString", &obj23);
+        helpers::set_str(&obj23, PropertyIndex(130), "built");
+        if let Some(value) = helpers::resources::checked(uno_xaml::front_end::ms_resource_value(&obj23, PropertyIndex(132), "ms-resource:Words"), FILE, 54, 17) { helpers::resources::store(&obj23, PropertyIndex(132), value, FILE, 54, 17); };
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj23));
+        let obj24 = self.last.clone();
+        helpers::register_name(&page, "Last", &obj24);
+        helpers::set_str(&obj24, PropertyIndex(130), "built");
+        helpers::resources::static_resource(&obj24, PropertyIndex(2), "Paint", &_obj1_scope, FILE, 56, 43);
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj24));
         helpers::set_object(&page, PropertyIndex(107), obj7);
     }
 }
@@ -169,6 +181,7 @@ fn init(page: &Strong<DependencyObject>) {
         nested: helpers::activate(TypeIndex(13)),
         fallback: helpers::activate(TypeIndex(13)),
         wrong_source: helpers::activate(TypeIndex(13)),
+        text_source: helpers::activate(TypeIndex(13)),
         any_converter: helpers::activate(TypeIndex(13)),
         wrong_type: helpers::activate(TypeIndex(2)),
         wrong_text: helpers::activate(TypeIndex(2)),

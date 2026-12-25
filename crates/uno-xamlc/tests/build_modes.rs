@@ -502,13 +502,14 @@ const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
 
 /// What identifies each failure of the fixture, in the order in which the compiled page meets
 /// them. The last five are met when the resource is first read.
-const FAILURES: [&str; 14] = [
+const FAILURES: [&str; 15] = [
     "NoStatic",
     "NoElement",
     "NoTheme",
     "NoConverter",
     "NoFallback",
     "RelativeSource={StaticResource Paint}",
+    "RelativeSource=Self",
     "Width=\"{StaticResource Paint}",
     "{StaticResource Words}",
     "ms-resource:Words",
@@ -626,6 +627,7 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
         ("Nested", "Text"),
         ("Fallback", "Text"),
         ("WrongSource", "Text"),
+        ("TextSource", "Text"),
         ("WrongType", "Width"),
         ("WrongText", "Width"),
         ("WrongString", "Width"),

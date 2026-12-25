@@ -42,9 +42,12 @@ impl Failing {
         });
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
         let obj10 = helpers::activate(TypeIndex(13));
-        let obj11 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
-        obj11.set_value(helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Null).expect("literal argument");
-        if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj11, &obj10, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("nothing".into())]), FILE, 9, 20) { helpers::resources::assign(&obj10, PropertyIndex(98), value, FILE, 9, 20); };
+        helpers::resources::attempt(|| {
+            let obj11 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
+            helpers::resources::argument(&obj11, helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Null, "local:Join.Suffix", FILE, 9, 20)?;
+            if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj11, &obj10, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("nothing".into())]), FILE, 9, 20) { helpers::resources::assign(&obj10, PropertyIndex(98), value, FILE, 9, 20); };
+            Some(())
+        });
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj10));
         let obj12 = helpers::activate(TypeIndex(13));
         helpers::resources::attempt(|| {

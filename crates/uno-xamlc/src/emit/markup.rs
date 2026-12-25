@@ -251,7 +251,15 @@ impl Graph<'_> {
                         _ => PROP_BINDING_TARGETNULLVALUE,
                     };
                     let value = self.argument(arg, schema, var)?;
-                    self.set_argument(&b, &format!("PropertyIndex({p})"), &value, &format!("Binding.{key}"));
+                    // RelativeSource is the only one of these properties with a type of its own.
+                    let accepted = match arg {
+                        Arg::Text(_) => key != "RelativeSource",
+                        Arg::Extension(e) => {
+                            key == "RelativeSource"
+                                && kind(e, schema) == Some(Builtin::RelativeSource)
+                        }
+                    };
+                    self.set_argument(&b, &format!("PropertyIndex({p})"), &value, &format!("Binding.{key}"), accepted);
                     continue;
                 }
                 _ => return Err(invalid(format!("Binding has no argument '{key}'"))),
@@ -263,13 +271,13 @@ impl Graph<'_> {
         Ok(b)
     }
 
-    /// Sets a property of a Binding or of a custom extension. Only a value found at run time
-    /// can be refused.
-    fn set_argument(&mut self, object: &str, prop: &str, value: &str, name: &str) {
-        let line = if value.ends_with('?') {
-            self.required("argument", &format!("&{object}, {prop}, {value}, {name:?}"))
-        } else {
+    /// Sets a property of a Binding or of a custom extension. `accepted`: the property is known
+    /// to take the value.
+    fn set_argument(&mut self, object: &str, prop: &str, value: &str, name: &str, accepted: bool) {
+        let line = if accepted {
             format!("{object}.set_value({prop}, {value}).expect(\"literal argument\")")
+        } else {
+            self.required("argument", &format!("&{object}, {prop}, {value}, {name:?}"))
         };
         self.line(line);
     }
@@ -313,16 +321,16 @@ impl Graph<'_> {
         for (key, arg) in &e.named {
             let member = type_registry::resolve_property(ty, key)
                 .ok_or_else(|| invalid(format!("{name} has no property '{key}'")))?;
-            let val = match arg {
+            let (val, converted) = match arg {
                 Arg::Text(text) if type_registry::converter_for(member).is_some() => {
-                    value::attribute(member, text)
-                        .map_err(|m| invalid(format!("{key}: {m}")))?
-                        .expression()
+                    let value = value::attribute(member, text)
+                        .map_err(|m| invalid(format!("{key}: {m}")))?;
+                    (value.expression(), true)
                 }
-                _ => self.argument(arg, schema, var)?,
+                _ => (self.argument(arg, schema, var)?, false),
             };
             let member = property(member).expect("resolved member");
-            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"));
+            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"), converted);
         }
         let values = e
             .positional

@@ -40,6 +40,9 @@
         <TextBlock x:Name="WrongSource" Tag="built"
                 Text="{Binding Tag, RelativeSource={StaticResource Paint}}"
                 />
+        <TextBlock x:Name="TextSource" Tag="built"
+                Text="{Binding Tag, RelativeSource=Self}"
+                />
         <TextBlock x:Name="AnyConverter" Tag="built" Text="{Binding Tag, ElementName=Static, Converter={StaticResource Paint}}"/>
         <Border x:Name="WrongType" Tag="built"
                 Width="{StaticResource Paint}"
