@@ -97,10 +97,16 @@
     },
   };
   // MODULARIZE=0: the generated glue reads this global. `main` builds the retained host and
-  // returns; the runtime stays alive (EXIT_RUNTIME=0) and postRun starts the slots.
+  // returns; the runtime stays alive (EXIT_RUNTIME=0) and postRun starts the slots. It also runs
+  // after a failed start, when there is no host and so no renderer; the reason is in the console.
   var Module = {
     arguments: ['--scale', String(window.devicePixelRatio || 1)],
-    postRun: [function () { unoHost.start(); }],
+    postRun: [function () {
+      if (Module._uno_surface_backend() !== 0) { unoHost.start(); return; }
+      var region = document.getElementById('uno-host');
+      region.setAttribute('role', 'alert');
+      region.textContent = 'The app could not start.';
+    }],
   };
 </script>
 <!-- uno:optional-scripts -->
