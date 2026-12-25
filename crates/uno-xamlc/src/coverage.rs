@@ -69,11 +69,15 @@ fn sourced<'a>(node: &'a ObjectNode, found: &mut Vec<(&'a ObjectNode, &'a str, S
 }
 
 #[derive(Default)]
-pub(crate) struct Coverage(Vec<Value>);
+pub(crate) struct Coverage {
+    /// The package path of every dictionary in the compile set, in lower case.
+    pub dictionaries: BTreeSet<String>,
+    pages: Vec<Value>,
+}
 
 impl Coverage {
-    /// Validates the opt-outs of one file and records them. `compiled` holds the package path
-    /// of every dictionary in the compile set. Returns whether the loader reads the whole file.
+    /// Validates the opt-outs of one file and records them. Returns whether the loader reads the
+    /// whole file.
     // Sources are visited in package-path order. Validate even on the opt-out path.
     pub fn record(
         &mut self,
@@ -83,7 +87,6 @@ impl Coverage {
         doc: &XamlDocument,
         root: &ObjectNode,
         schema: &SchemaContext,
-        compiled: &BTreeSet<String>,
     ) -> Result<bool, CompileError> {
         let mut dictionaries = Vec::new();
         sourced(root, &mut dictionaries);
@@ -126,7 +129,7 @@ impl Coverage {
                 .is_some();
             // The emitter rejects a Source beside inline entries with an error of its own.
             let alone = node.members.len() == 1;
-            if !opt_out && alone && !computed && !compiled.contains(&path) {
+            if !opt_out && alone && !computed && !self.dictionaries.contains(&path) {
                 return Err(schema.error(
                     pos,
                     format!(
@@ -150,12 +153,12 @@ impl Coverage {
         if !recorded.is_empty() {
             row["dictionaries"] = recorded.into();
         }
-        self.0.push(row);
+        self.pages.push(row);
         Ok(opt_out)
     }
 
     pub fn finish(self) -> String {
-        serde_json::to_string_pretty(&self.0).expect("JSON values") + "\n"
+        serde_json::to_string_pretty(&self.pages).expect("JSON values") + "\n"
     }
 }
 

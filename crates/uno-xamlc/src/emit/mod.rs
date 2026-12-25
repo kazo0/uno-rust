@@ -56,7 +56,7 @@ pub fn modules(
     let mut pages = BTreeMap::new();
     let mut declarations = Vec::new();
     let mut setters = object::Setters::new();
-    let mut dictionaries = BTreeSet::new();
+    let mut coverage = crate::coverage::Coverage::default();
     // The shared parser retains unresolved children. Read only root declarations here,
     // then resolve members with the entire compile set in the schema.
     for (file, text) in sources {
@@ -66,7 +66,7 @@ pub fn modules(
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
         if resources::is_dictionary(root) {
-            dictionaries.insert(file.to_ascii_lowercase());
+            coverage.dictionaries.insert(file.to_ascii_lowercase());
         }
         let stem = file[..file.len() - 5].rsplit('/').next().expect("filename");
         let module = ident::snake(stem)
@@ -126,7 +126,6 @@ pub fn modules(
     let mut pending = BTreeMap::new();
     let mut uris = String::new();
     let mut needs_uid = false;
-    let mut coverage = crate::coverage::Coverage::default();
     let mut theme = crate::theme::reachable::Selection::new(job)?;
     for (file, text, module, name, class, code) in declarations {
         let folded = front_end::load_ir(text, file, &options)?;
@@ -141,7 +140,6 @@ pub fn modules(
             &folded.doc,
             root,
             &schema,
-            &dictionaries,
         )?;
         if !opt_out {
             uno_xaml::front_end::validate(root, &schema)?;
