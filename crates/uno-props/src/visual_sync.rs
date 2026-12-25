@@ -12,7 +12,12 @@
 //! visits the children it enumerates; a child it does not enumerate keeps its own flags and is
 //! found when its parent enumerates it again.
 //!
+//! Every mark also requests a frame ([`frame_requested`]), for a host that draws only when asked.
+//! The flags themselves cannot say that: some elements are marked again after every sync.
+//!
 //! Framework-internal: nothing here is part of the projected API.
+
+use std::cell::Cell;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
@@ -42,6 +47,27 @@ pub const RECORD: u8 = RENDER | RENDER_PATH;
 /// A new object is dirty for both walks.
 pub(crate) const ALL: u8 = SYNC | RECORD;
 
+thread_local! {
+    // ponytail: one flag per thread, not per window; move it to the content root if one thread
+    // ever hosts two windows.
+    static FRAME_REQUESTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Asks for a frame.
+pub fn request_frame() {
+    FRAME_REQUESTED.set(true);
+}
+
+/// Whether anything was marked, or a frame was asked for, since [`clear_frame_request`].
+pub fn frame_requested() -> bool {
+    FRAME_REQUESTED.get()
+}
+
+/// Forgets the request. The frame pipeline calls it once the frame it prepares has every mark.
+pub fn clear_frame_request() {
+    FRAME_REQUESTED.set(false);
+}
+
 /// The object's flags, unchanged.
 pub fn peek(object: &DependencyObject) -> u8 {
     object.visual_dirty.get()
@@ -56,6 +82,7 @@ pub fn take(object: &DependencyObject, mask: u8) -> u8 {
 
 fn set(object: &DependencyObject, flags: u8) {
     object.visual_dirty.set(object.visual_dirty.get() | flags);
+    request_frame();
 }
 
 /// Sets `path` on the ancestors of `object`, up to the first that has all of it. The object's own
