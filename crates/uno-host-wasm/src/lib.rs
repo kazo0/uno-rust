@@ -369,11 +369,13 @@ impl BrowserHost {
     /// Resizes the canvas. The next frame allocates a target of the new backing size.
     pub fn resize(&mut self, width_dip: f64, height_dip: f64, scale: f64) -> Result<(), HostError> {
         let size_px = backing_size(width_dip, height_dip, scale)?;
-        self.root.set_size(SizeF {
-            width: width_dip as f32,
-            height: height_dip as f32,
-        });
-        self.root.set_rasterization_scale(scale as f32);
+        // Through the input boundary, as Win32 does: a new size closes light-dismiss popups.
+        for event in [
+            InputEvent::new(InputKind::ScaleChanged, self.now_ns).with_scale(scale),
+            InputEvent::new(InputKind::Resize, self.now_ns).with_size(width_dip, height_dip),
+        ] {
+            window_input(&self.root, &event).map_err(|e| HostError::Input(e.to_string()))?;
+        }
         uno_imaging::set_display_scale(scale);
         if size_px != self.size_px {
             self.size_px = size_px;
@@ -1522,5 +1524,19 @@ mod tests {
         host.resize(64.0, 16.0, 1.0).expect("growth");
         host.frame(3.0).expect("frame");
         assert_eq!((host.frame_size(), host.pixels().len()), ((64, 16), 64 * 16 * 4));
+    }
+
+    /// `Popup::OnXamlRootChanged`: a new window size closes open light-dismiss popups.
+    #[test]
+    fn a_new_size_closes_only_light_dismiss_popups() {
+        let (mut host, children, _) = host_with_border();
+        let plain = open_popup(&children, &Border::create(), false);
+        let light_dismiss = open_popup(&children, &Border::create(), true);
+        settle(&mut host);
+        host.resize(32.0, 32.0, 1.0).expect("same size");
+        assert!(Popup::is_open(&light_dismiss), "nothing changed");
+        host.resize(48.0, 32.0, 1.0).expect("new size");
+        assert!(!Popup::is_open(&light_dismiss));
+        assert!(Popup::is_open(&plain));
     }
 }
