@@ -29,7 +29,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 6: XAML Loader, Fluent Theme and Readiness Gate** - Runtime XAML loader, real Fluent XAML, application lifecycle, `Windows.*` subset and the C ABI readiness gate (completed 2026-12-19)
 - [x] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree (completed 2026-12-19)
 - [x] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
-- [x] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
+- [ ] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
 - [x] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads (completed 2026-12-25)
 
 ## Phase Details
@@ -618,7 +618,7 @@ GW13:
   2. Style, ControlTemplate, VisualStateManager, ThemeResource and part names behave identically in compiled output: the template-contract suite passes on both backends and a theme flip updates compiled templates.
   3. `x:Bind` works with OneTime as the default, OneWay and TwoWay, function binding, event binding and `x:Phase`, and a bad path fails the build with file, line and column.
   4. The loader and the compiler consume one IR from one front end (a test feeds the same files to both and compares the IR), and the size report shows the by-use theme build smaller than the whole-theme build.
-**Plans**: 16 plans in 15 waves (the ROADMAP's seven, with 09-03 split into 09-03/09-16, 09-04 into 09-04/09-10/09-11, 09-05 into 09-05/09-12/09-13, 09-06 into 09-06/09-15 and 09-02's ported rows moved to 09-14, plus 09-08 and 09-09 for the `awaiting:phase9` tracker rows; every emitter plan regenerates the checked-in output, so emitter plans run in sequence, and every plan that compiles upstream or corpus XAML runs after the plans that emit the constructs that XAML uses)
+**Plans**: 23 plans: 7 for gap closure in 5 waves, listed last, and 16 in 15 waves (the ROADMAP's seven, with 09-03 split into 09-03/09-16, 09-04 into 09-04/09-10/09-11, 09-05 into 09-05/09-12/09-13, 09-06 into 09-06/09-15 and 09-02's ported rows moved to 09-14, plus 09-08 and 09-09 for the `awaiting:phase9` tracker rows; every emitter plan regenerates the checked-in output, so emitter plans run in sequence, and every plan that compiles upstream or corpus XAML runs after the plans that emit the constructs that XAML uses)
 
 Plans:
 **Wave 1**
@@ -667,6 +667,16 @@ Plans:
 **Wave 15**
 - [x] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
 
+Gap closure (09-VERIFICATION, 7 plans in 5 waves; 09-17, 09-18 and 09-19 run in parallel, then 09-20 to 09-23 in order because each regenerates compiled output):
+
+- [ ] 09-17-PLAN.md — Theme units for the controls uno-element creates, with a guard test and popup parity in CI; system keys, x:Bind calls and self-named aliases in theme jobs (XAML-05, BIND-03)
+- [ ] 09-18-PLAN.md — `FrameworkElement.Loading`, raised as WinUI raises it (BIND-03)
+- [ ] 09-19-PLAN.md — Event connector for the runtime loader; `image-diff` fails when it compared nothing (XAML-05, XAML-06)
+- [ ] 09-20-PLAN.md — Compiled values match the loader: Binding elements, string resources, `ms-resource:` values, plain `Name` in x:Load (XAML-05, BIND-03)
+- [ ] 09-21-PLAN.md — Uncompiled dictionary `Source` is a build error with a recorded opt-out (D-20); positioned resource errors instead of panics (XAML-05)
+- [ ] 09-22-PLAN.md — `x:Bind` initialises on Loading (D-22), `update_bindings` and `stop_tracking`, converter diagnostics, stale tracker rows (BIND-03)
+- [ ] 09-23-PLAN.md — Event attribute on the catalog Settings page in both builds (D-21); final sizes, goldens, full suite and phase records (XAML-05, XAML-06, BIND-03)
+
 ### Phase 10: WebAssembly Host
 **Goal**: The same core and the same catalog run in a browser from a Rust-owned wasm module with one Skia, a requestAnimationFrame frame source and no threads required.
 **Depends on**: Phase 8
@@ -712,5 +722,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
-| 9. XAML Compiler and Theme Trimming | 16/16 | Complete | 2026-12-20 |
+| 9. XAML Compiler and Theme Trimming | 16/23 | Gap closure |  |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
