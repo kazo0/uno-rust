@@ -650,12 +650,19 @@ function Get-PackageFiles {
     , $files
 }
 
+# HEAD plus working edits. PowerShell does not stop on a failing native command, and an empty diff
+# from a failed git call would read as a clean tree, so every call is checked.
 function Get-SourceDigest {
+    function Read-Git([string[]]$GitArgs) {
+        $lines = git -C $Repo @GitArgs
+        if ($LASTEXITCODE -ne 0) { throw "SOURCE_DIGEST_GIT_FAILED: git $($GitArgs -join ' ') exited $LASTEXITCODE" }
+        $lines
+    }
     $sha = [Security.Cryptography.SHA256]::Create()
     $parts = [Collections.Generic.List[byte[]]]::new()
-    $parts.Add([Text.Encoding]::UTF8.GetBytes((git -C $Repo rev-parse HEAD)))
-    $parts.Add([Text.Encoding]::UTF8.GetBytes(((git -C $Repo diff HEAD --binary) -join "`n")))
-    foreach ($f in @(git -C $Repo ls-files --others --exclude-standard | Sort-Object)) {
+    $parts.Add([Text.Encoding]::UTF8.GetBytes((Read-Git 'rev-parse', 'HEAD')))
+    $parts.Add([Text.Encoding]::UTF8.GetBytes(((Read-Git 'diff', 'HEAD', '--binary') -join "`n")))
+    foreach ($f in @(Read-Git 'ls-files', '--others', '--exclude-standard' | Sort-Object)) {
         $parts.Add([Text.Encoding]::UTF8.GetBytes($f))
         $parts.Add([IO.File]::ReadAllBytes((Join-Path $Repo $f)))
     }

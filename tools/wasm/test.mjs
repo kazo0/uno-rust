@@ -91,9 +91,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Package: build identity and allow-list
 // ---------------------------------------------------------------------------------------------
 
-function pwsh(args, seconds) {
+function pwsh(args, seconds, env = {}) {
   const r = spawnSync('pwsh', ['-NoProfile', '-File', join(REPO, 'tools/wasm/build.ps1'), ...args], {
-    cwd: REPO, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 * 1024,
+    cwd: REPO, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env },
   });
   if (r.error) throw new Error(`build.ps1 ${args.join(' ')}: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`build.ps1 ${args.join(' ')} exited ${r.status}\n${(r.stdout ?? '').slice(-2000)}\n${(r.stderr ?? '').slice(-2000)}`);
@@ -541,6 +541,15 @@ async function linkMissingWasm(ctx, report) {
   report.check('control.missing_wasm_no_frame', presented === 0, `presented=${presented}`);
 }
 
+// Control: a git call that fails while the digest is taken is an error, never a clean tree.
+function linkDigestGitFailure(ctx, report) {
+  let reason = '';
+  try {
+    pwsh(['-Mode', 'Digest'], 120, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.algorithm', GIT_CONFIG_VALUE_0: 'bogus' });
+  } catch (e) { reason = e.message; }
+  report.check('control.digest_git_failure', reason.includes('SOURCE_DIGEST_GIT_FAILED'), reason.match(/SOURCE_DIGEST_GIT_FAILED.*/)?.[0] ?? 'digest succeeded');
+}
+
 // Control: a damaged copy of the package (one byte of catalog.js changed) fails validation with
 // the hash mismatch before anything is served.
 function linkDamagedPackage(ctx, report) {
@@ -564,7 +573,10 @@ async function runLink(ctx, report) {
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
   report.fact('files', ctx.pkg.manifest.files);
-  if (cases.includes('package')) linkDamagedPackage(ctx, report);
+  if (cases.includes('package')) {
+    linkDamagedPackage(ctx, report);
+    linkDigestGitFailure(ctx, report);
+  }
   if (cases.includes('missing-wasm')) await linkMissingWasm(ctx, report);
   if (cases.includes('boot')) await linkBoot(ctx, report);
 }
