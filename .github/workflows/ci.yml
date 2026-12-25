@@ -31,6 +31,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 150 # longest of the last 40 runs (2026-12-24): 110
     defaults:
       run:
         shell: bash
@@ -155,6 +156,7 @@ jobs:
   # under Miri on every push, using the STATE.md nightly pin.
   miri:
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest of the last 40 runs (2026-12-24): under 1
     defaults:
       run:
         shell: bash
@@ -180,6 +182,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20 # longest of the last 40 runs (2026-12-24): 4
     defaults:
       run:
         shell: bash
