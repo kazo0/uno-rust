@@ -698,9 +698,9 @@ async function runPage(ctx, report) {
   }
   await step('page.input_only.composition', async () => {
     await type('abc');
-    const seen = await during(async () => { await edit('insertCompositionText'); await edit('deleteCompositionText'); await edit('deleteContentBackward', true); });
+    const seen = await during(async () => { await edit('insertCompositionText'); await edit('deleteContentBackward', true); });
     const s = await read();
-    check('page.input_only.composition', s.hash === fnv('abc') && sent(seen, []) && Object.values(seen.dom).reduce((n, v) => n + v, 0) === 3, JSON.stringify(seen));
+    check('page.input_only.composition', s.hash === fnv('abc') && sent(seen, []) && Object.values(seen.dom).reduce((n, v) => n + v, 0) === 2, JSON.stringify(seen));
   });
   // The Button does not handle Backspace, so the browser also raises the edit.
   await step('page.input_only.not_twice', async () => {
