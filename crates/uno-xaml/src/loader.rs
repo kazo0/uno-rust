@@ -20,7 +20,7 @@ use std::cell::RefCell;
 use std::fmt;
 
 use uno_base::Strong;
-use uno_props::{DependencyObject, MarkupExtensionError};
+use uno_props::{DependencyObject, EventIndex, MarkupExtensionError};
 use uno_styling::ResourceDictionary;
 use uno_styling::resource_dictionary::{XamlLoadError, install_xaml_loader};
 
@@ -97,6 +97,19 @@ impl std::error::Error for XamlError {}
 /// The file name errors report for a document with no URI.
 const STRING_DOCUMENT: &str = "<string>";
 
+/// Connects one event attribute of the document being loaded into `component`: adds the app's
+/// handler named `handler` for `event` to `target`, or returns `false` when it has none. The
+/// loader never resolves a handler name itself, so markup reaches only what this function
+/// matches; `false` is a positioned load error (WinUI's `IComponentConnector.Connect`).
+///
+/// A handler context must not hold a strong reference to `target` or `component`.
+pub type EventConnector = fn(
+    component: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: &str,
+) -> bool;
+
 /// Entry points for `Microsoft.UI.Xaml.Markup.XamlReader`.
 pub struct XamlReader;
 
@@ -130,6 +143,18 @@ impl XamlReader {
         object_writer::write_document_with(folded, base_uri, into, options.drop_unresolved_entries)
     }
 
+    /// As `load_into_with_options` for an existing `component`, connecting the document's event
+    /// attributes through `connector`.
+    pub fn load_into_with_events(
+        text: &str,
+        base_uri: Option<&str>,
+        options: &ParseOptions,
+        component: &Strong<DependencyObject>,
+        _connector: EventConnector,
+    ) -> Result<(), XamlError> {
+        Self::load_into_with_options(text, base_uri, options, Some(component)).map(drop)
+    }
+
     /// The IR [`XamlReader::load_with_options`] builds from: exactly its call into the shared
     /// front end ([`parse_and_fold`]), with the same file name. `uno-xamlc`'s IR equivalence
     /// test compares this against the compiler's entry (XAML-06).
@@ -146,6 +171,17 @@ impl XamlReader {
         install_styling_loader();
         load_uri_into(uri, None)
     }
+}
+
+/// `Application.LoadComponent(component, uri)` for a page with event attributes: each one is
+/// connected through `connector`, now and in every later template instance and lazy resource.
+pub fn load_component_with_events(
+    component: &Strong<DependencyObject>,
+    uri: &str,
+    _connector: EventConnector,
+) -> Result<(), XamlError> {
+    install_styling_loader();
+    load_uri_into(uri, Some(component)).map(drop)
 }
 
 /// `ResourceDictionary` from XAML text: the root element must be a `ResourceDictionary`.
