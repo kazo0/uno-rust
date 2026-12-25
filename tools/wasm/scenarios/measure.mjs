@@ -34,8 +34,10 @@
 // and states no ranking, budget or comparison (SC4).
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { dirname, join } from 'node:path';
 import { cpus } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 
 const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
@@ -227,8 +229,13 @@ async function caseSamples(ctx, report) {
   rmSync(dir, { recursive: true, force: true });
   const got = [];
   for (const path of ['/', '/sub/a.txt', '/sub/b.txt', '/sub/%2e%2e%2f%2e%2e%2freport.json']) {
-    const r = await fetch(`http://127.0.0.1:${port}${path}`);
-    got.push(`${r.status}:${await r.text()}`);
+    // Not fetch: process.exit soon after one aborts Node 24.8.0 on Windows (libuv async.c assertion).
+    got.push(await new Promise((done, failed) => {
+      get({ host: '127.0.0.1', port, path, headers: { 'accept-encoding': 'gzip' } }, async (res) => {
+        const body = Buffer.concat(await res.toArray());
+        done(`${res.statusCode}:${res.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body}`);
+      }).on('error', failed);
+    }));
   }
   report.check('samples.server_compressed_before_listening', got.join(' ') === '200:root 200:nested 404: 404:', got.join(' '));
 }
