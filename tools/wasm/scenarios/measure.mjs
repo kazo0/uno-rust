@@ -441,6 +441,12 @@ function assembleRecord({ pkg, backend, mode, run, browser, trace, timings, serv
   };
 }
 
+// Starts a raw series fresh: a file of an earlier run must never pass as a current sample.
+function clearRaw(rawDir, ...prefixes) {
+  mkdirSync(rawDir, { recursive: true });
+  for (const n of readdirSync(rawDir)) if (prefixes.some((p) => n.startsWith(p))) rmSync(join(rawDir, n));
+}
+
 async function caseCatalog(ctx, report) {
   const { pkg } = ctx;
   report.fact('build', { revision: pkg.manifest.revision, build_id: pkg.manifest.build_id,
@@ -452,7 +458,7 @@ async function caseCatalog(ctx, report) {
     manifest_sha256: sha(readFileSync(join(pkg.dir, 'manifest.json'))),
   };
   const rawDir = join(ctx.evidence, 'raw');
-  mkdirSync(rawDir, { recursive: true });
+  clearRaw(rawDir, 'catalog-');
   const summary = {};
   for (const backend of BACKENDS) {
     const { server, port, requests } = await ctx.serve(pkg.dir, files, {}, { gzip: true });
@@ -847,6 +853,8 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
 async function caseUpstream(ctx, report) {
   const pins = expectedPins(ctx.repo);
   const outRoot = join(ctx.repo, 'target/wasm/upstream');
+  // Only this case's own files: in CI the catalog series comes from another job.
+  clearRaw(join(ctx.evidence, 'raw'), 'upstream-', 'blocked-');
   // Development only: UNO_UPSTREAM_REUSE_PUBLISH=1 measures the existing publications without
   // republishing. Such a run records it and always fails upstream.fresh_publish, so it can never
   // pass the gate (the same pattern as 10-05's UNO_PAIRS_REUSE_CANDIDATES).
@@ -870,10 +878,7 @@ async function caseUpstream(ctx, report) {
   report.check('upstream.both_attempted', records.length === 2, records.map((x) => `${x.app}:${x.status}`).join(','));
   report.check('upstream.pins_verified', collected.measured.every((a) => pins[a].app_sha) && records.every((x) => x.app_sha === pins[x.app].app_sha));
   report.fact('upstream', collected);
-  // The raw run count is asserted before any measurement, so a blocked cell can never be
-  // papered over by leftover files from an earlier attempt.
-  mkdirSync(join(ctx.evidence, 'raw'), { recursive: true });
-  let blocked = [...collected.blocked];
+  const { blocked } = collected;
   for (const rec of records) {
     if (rec.status !== 'ok') continue;
     const root = join(outRoot, rec.out_dir, dirname(rec.entry));
@@ -911,16 +916,15 @@ function keyFromName(name) {
 }
 
 // The report generator: validates every raw record, groups by series, requires every series of
-// REQUIRED_SERIES (a blocked cell needs an explicit reason and still fails), recomputes totals,
-// medians and min/max per metric, and returns the report object.
+// REQUIRED_SERIES from one catalog build, recomputes totals, medians and min/max per metric, and
+// returns the report object. A blocked app fails it, even beside samples.
 export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) {
   const names = existsSync(rawDir) ? readdirSync(rawDir).filter((n) => n.endsWith('.json')) : [];
   if (names.length === 0) throw new Error('REPORT_NO_RESULTS');
-  const blocked = new Map();
   const records = [];
   for (const n of names) {
     const rec = readJson(join(rawDir, n));
-    if (rec.blocked) { blocked.set(rec.app, rec); continue; }
+    if (rec.blocked) throw new Error(`REPORT_SERIES_BLOCKED ${rec.app} ${rec.reason ?? 'blocked'}`);
     if (rec.series !== 'catalog' && rec.series !== 'upstream') throw new Error(`REPORT_UNKNOWN_RECORD ${n}`);
     // Shape and completeness first: a record missing a required metric fails here, with its name.
     try {
@@ -947,10 +951,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
   for (const req of REQUIRED_SERIES) {
     const key = `${req.series}:${req.app}:${req.backend ?? '-'}:${req.mode}`;
     const runs = groups.get(key) ?? [];
-    if (runs.length === 0) {
-      const b = blocked.get(req.app);
-      throw new Error(b ? `REPORT_SERIES_BLOCKED ${key} ${b.reason ?? 'blocked'}` : `REPORT_SERIES_MISSING ${key}`);
-    }
+    if (runs.length === 0) throw new Error(`REPORT_SERIES_MISSING ${key}`);
     if (runs.length !== req.count) throw new Error(`REPORT_SAMPLE_COUNT ${key} ${runs.length} != ${req.count}`);
     const expect = {
       revision: req.series === 'upstream' ? runs[0].revision : (expectedRevision ?? runs[0].revision),
@@ -995,14 +996,18 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
       measurement_overrides: runs[0].publish?.measurement_overrides ?? null,
     });
   }
+  // Each series was checked against itself; the backends and modes must also share one build.
+  const catalog = records.filter((r) => r.series === 'catalog');
+  const builds = new Set(catalog.map((r) => `${r.revision}/${r.module_sha256}`));
+  if (builds.size !== 1) throw new Error(`REPORT_CATALOG_MIXED ${[...builds].join(' | ')}`);
   // The Phase 1 evidence ships unchanged beside the report; it is never rewritten here.
   const resultsBytes = readFileSync(join(baselineDir, 'results.json'));
   const baselineBytes = readFileSync(join(baselineDir, 'BASELINE.md'));
   const phase1 = JSON.parse(resultsBytes.toString('utf8').replace(/^\uFEFF/, ''));
   return {
     schema: 1, generated_at: new Date().toISOString(),
-    catalog_manifest: { revision: expectedRevision, pins: (groups.get('catalog:catalog:raster:cold') ?? [])[0]?.pins ?? null },
-    cells, blocked: [...blocked.values()],
+    catalog_manifest: { revision: catalog[0].revision, pins: catalog[0].pins ?? null },
+    cells,
     phase1: {
       source: 'baseline/results.json (byte-identical copy beside this report)',
       cells: Object.entries(phase1).filter(([k]) => k !== '_meta').map(([k, v]) => ({
@@ -1113,6 +1118,7 @@ function caseCompleteness(ctx, report) {
     report.check(`completeness.${name}_rejected`, got.startsWith(reason), got);
     rmSync(dir, { recursive: true, force: true });
   };
+  const block = (dir) => writeFileSync(join(dir, 'blocked-gallery.json'), JSON.stringify({ blocked: true, app: 'gallery', reason: 'publish timeout', log: 'logs/gallery.log' }));
   const fileOf = (dir, stem) => join(dir, names.find((n) => n.includes(stem)));
   control('removed_run', 'REPORT_SAMPLE_COUNT', (dir) => rmSync(fileOf(dir, 'catalog-raster-cold-5')));
   control('duplicate_run', 'REPORT_DUPLICATE_RUN', (dir) => {
@@ -1135,8 +1141,21 @@ function caseCompleteness(ctx, report) {
     // Remove the gallery upstream series and leave only a blocked record: the reason must be
     // reported, not silently dropped.
     for (const n of names.filter((n) => n.includes('upstream-gallery'))) rmSync(join(dir, n));
-    writeFileSync(join(dir, 'blocked-gallery.json'), JSON.stringify({ blocked: true, app: 'gallery', reason: 'publish timeout', log: 'logs/gallery.log' }));
+    block(dir);
   });
+  control('blocked_with_samples', 'REPORT_SERIES_BLOCKED gallery', block);
+  // Consistent in itself: only the comparison across series can see it.
+  control('mixed_catalog_builds', 'REPORT_CATALOG_MIXED', (dir) => {
+    for (const n of names.filter((n) => n.startsWith('catalog-webgl'))) {
+      const x = readJson(join(dir, n)); x.module_sha256 = 'f'.repeat(64);
+      if (x.isolated) x.isolated.module_sha256 = x.module_sha256;
+      writeFileSync(join(dir, n), JSON.stringify(x));
+    }
+  });
+  block(root);
+  clearRaw(root, 'catalog-', 'blocked-');
+  const left = readdirSync(root).filter((n) => n.endsWith('.json')).sort();
+  report.check('completeness.clear_keeps_other_series', left.join() === names.filter((n) => n.startsWith('upstream-')).sort().join(), left.join(','));
   rmSync(root, { recursive: true, force: true });
 }
 
@@ -1145,8 +1164,8 @@ function caseReport(ctx, report) {
   const outDir = join(ctx.evidence, 'report');
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  // Blocked upstream cells are part of the evidence: their reason must reach the report, so a
-  // missing upstream series surfaces as blocked-with-reason, never as a bare absence.
+  clearRaw(rawDir, 'blocked-');
+  // A blocked upstream app fails the report with its reason, whatever samples exist.
   const upstreamRecords = join(ctx.repo, 'target/wasm/upstream/records');
   if (existsSync(upstreamRecords)) {
     for (const n of readdirSync(upstreamRecords).filter((n) => /^chefs\.json$|^gallery\.json$/.test(n))) {
