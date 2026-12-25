@@ -670,8 +670,8 @@ Plans:
 Gap closure (09-VERIFICATION, 7 plans in 5 waves; 09-17, 09-18 and 09-19 run in parallel, then 09-20 to 09-23 in order because each regenerates compiled output):
 
 - [ ] 09-17-PLAN.md — Theme units for the controls uno-element creates, with a guard test and popup parity in CI; system keys, x:Bind calls and self-named aliases in theme jobs (XAML-05, BIND-03)
-- [ ] 09-18-PLAN.md — `FrameworkElement.Loading`, raised as WinUI raises it (BIND-03)
-- [ ] 09-19-PLAN.md — Event connector for the runtime loader; `image-diff` fails when it compared nothing (XAML-05, XAML-06)
+- [x] 09-18-PLAN.md — `FrameworkElement.Loading`, raised as WinUI raises it (BIND-03)
+- [x] 09-19-PLAN.md — Event connector for the runtime loader; `image-diff` fails when it compared nothing (XAML-05, XAML-06)
 - [ ] 09-20-PLAN.md — Compiled values match the loader: Binding elements, string resources, `ms-resource:` values, plain `Name` in x:Load (XAML-05, BIND-03)
 - [ ] 09-21-PLAN.md — Uncompiled dictionary `Source` is a build error with a recorded opt-out (D-20); positioned resource errors instead of panics (XAML-05)
 - [ ] 09-22-PLAN.md — `x:Bind` initialises on Loading (D-22), `update_bindings` and `stop_tracking`, converter diagnostics, stale tracker rows (BIND-03)
@@ -722,5 +722,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
-| 9. XAML Compiler and Theme Trimming | 16/23 | Gap closure |  |
+| 9. XAML Compiler and Theme Trimming | 18/23 | Gap closure |  |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
