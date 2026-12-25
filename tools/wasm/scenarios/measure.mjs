@@ -21,7 +21,8 @@
 //                callbacks and script/task time) — the F2 finding from 10-05.
 //   provenance   Offline: the publish-record validator against both pinned upstream identities
 //                (10-06-2).
-//   upstream     Publishes both pinned upstream apps (Chefs, Uno.Gallery) for net10.0-browserwasm
+//   upstream     Runs only in CI (GitHub Actions).
+//                Publishes both pinned upstream apps (Chefs, Uno.Gallery) for net10.0-browserwasm
 //                in disposable isolated checkouts and measures five cold runs each with per-app
 //                content markers verified against visible captures (10-06-2).
 //   completeness Offline: the report generator against a known five-sample fixture per required
@@ -694,13 +695,19 @@ async function caseProvenance(ctx, report) {
     const recordPath = join(outRoot, 'records/chefs.json');
     if (kind === 'unexpected') mkdirSync(recordPath, { recursive: true });
     const r = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot],
-      { seconds: 60, env: { GIT_ALLOW_PROTOCOL: 'file' } });
+      { seconds: 60, env: { GIT_ALLOW_PROTOCOL: 'file', GITHUB_ACTIONS: 'true' } });
     const reason = kind === 'recorded' ? readJson(recordPath).failure?.reason ?? '' : 'n/a';
     report.check(`provenance.publisher_${kind}_failure_exits_1`, r.status === 1 && r.stdout.includes('PUBLISH_BASELINE_PARTIAL')
       && !r.stdout.includes('PUBLISH_BASELINE_OK') && (kind === 'unexpected' || reason.startsWith('GIT_FAILED')),
     `exit=${r.status} reason=${reason.split('\n')[0]} ${r.stdout.trim().split('\n').at(-1)}`);
   }
   rmSync(outRoot, { recursive: true, force: true });
+  // Outside GitHub Actions it must refuse before it creates a folder. Without that check the script
+  // still exits 1 here (GIT_FAILED), so the reason and the missing folder are what count.
+  const refused = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot],
+    { seconds: 60, env: { GIT_ALLOW_PROTOCOL: 'file', GITHUB_ACTIONS: '' } });
+  report.check('provenance.publisher_outside_ci_refused', refused.status === 1 && refused.stdout.includes('CI_ONLY') && !existsSync(outRoot),
+    `exit=${refused.status} ${refused.stdout.trim().split('\n').at(-1)}`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -856,6 +863,8 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root, exp
 }
 
 async function caseUpstream(ctx, report) {
+  // Before the first delete; publish-baseline.ps1 has the same check and the reason for it.
+  if (process.env.GITHUB_ACTIONS !== 'true' && process.env.UNO_UPSTREAM_REUSE_PUBLISH !== '1') throw new Error('CI_ONLY: tools/wasm/publish-baseline.ps1 builds third-party apps and runs only in GitHub Actions');
   const pins = expectedPins(ctx.repo);
   const outRoot = join(ctx.repo, 'target/wasm/upstream');
   // Only this case's own files: in CI the catalog series comes from another job.
