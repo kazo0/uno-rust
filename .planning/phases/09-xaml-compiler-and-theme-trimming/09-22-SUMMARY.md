@@ -18,9 +18,9 @@ affects: ["09-23"]
 actuals:
   tokens: 55418
   tasks: 3
-  commits: 5
+  commits: 7
   plan_head_before: 07eb263f152b474ce8f03df3c57b921adcd21a23
-  plan_head_after: e54dd2f7458d4b7c2dd0b8335b8f508e3c639545
+  plan_head_after: e3c4d5f2fe0942c1b0c4fd76d4457d521fc8285d
 tech-stack:
   added: []
   patterns: [one generated update_bindings function shared by Loading and by the app]
@@ -178,6 +178,8 @@ The copied null view model page has one change. Its path casts the view model, b
 3. `e31619a4` test: broken converters and x:Bind in deferred subtrees
 4. `163b26b4` feat: stop_tracking and converter diagnostics (Task 2)
 5. `e54dd2f7` test: Given_TextBox ports, tracker rows and the timing record (Task 3)
+6. `020ed5b2` docs: the first version of this summary
+7. `e3c4d5f2` test: the set counter outlives its page
 
 ## Deviations from Plan
 
@@ -187,7 +189,7 @@ The copied null view model page has one change. Its path casts the view model, b
 4. **A OneTime target that the app removed before Loading is skipped.** The old code panicked there.
 5. **Two emitter fixes for clippy.** Bound x:Load names are unregistered one by one, and a page whose fields are all typed gets a lint exemption for its `match`.
 6. **`validate.rs` and `events.rs` also changed**, outside the plan's file list. `phase.rs` and `tests/events.rs` needed no change.
-7. **The last commit was amended once** before this summary. Its first version did not compile in `xbind_templates.rs` and failed clippy.
+7. **Commit 5 was amended once**, before this summary. Its first version did not compile in `xbind_templates.rs` and failed clippy.
 
 ## Behaviour to know about
 
@@ -203,11 +205,14 @@ A page that is never laid out has no bound values. Code that reads them earlier 
 | `cargo test -p xtask --no-fail-fast` | exit 0: 111 passed |
 | `cargo xtask xaml-check`, `stub-gate`, `core-purity` | exit 0 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+| `cargo test -p uno-xamlc --test ported_xbind`, again after commit 7 | exit 0: 5 passed |
 | Stale Phase 9 reasons in `tracking/upstream-tests` | 0 |
 | `git diff --stat` on `apps/catalog/src/generated` | empty |
 | `git diff --stat` on `Cargo.lock`, goldens, image policies, size budget | empty |
 
-**Not run here:** the full workspace suite, the browser goldens, and `cargo xtask port-status --check`, which needs a full test log (09-23).
+`cargo xtask port-status --check` was run with the log of the first check only. It exits 1, because that log covers three crates. It reports nothing for the rows of this plan. Every violation is "not passing", and those in uno-element, uno-xaml and uno-xamlc name tests that live in crates outside the log.
+
+**Not run here:** the full workspace suite, `port-status --check` with a full log (09-23), and the browser goldens.
 
 `actuals.tokens` includes the regenerated test pages. Without them the diff is about 20,700 tokens.
 
