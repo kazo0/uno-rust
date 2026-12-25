@@ -1161,7 +1161,7 @@ async function caseCi(ctx, report) {
   record('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
   rmSync(injected, { recursive: true, force: true });
   const engines = Object.fromEntries(ENGINES.map((e) => [e, existsSync(join(engineDir, `${e}.json`)) ? readJson(join(engineDir, `${e}.json`)) : null]));
-  report.fact('ci', Object.fromEntries(Object.entries(engines).map(([k, v]) => [k, v && { browser: v.browser_version, backends: v.backends }])));
+  report.fact('ci', Object.fromEntries(Object.entries(engines).map(([k, v]) => [k, v && { browser: v.browser_version, backends: v.backends, notes: v.notes ?? [] }])));
   const complete = rejectReason(() => validateReports(engineDir, { revision, windows_run_id: runId }));
   record('ci.engine_matrix_complete', complete === 'ACCEPTED', complete);
   if (failures.length) throw new Error(`${failures.length} failed: ${failures.join(' | ')}`);
