@@ -188,6 +188,8 @@
     // cancelled (onSinkBlur).
     if (e.data) { input.stats.commits++; sendText(TEXT.COMMIT, e.data, 0, e.timeStamp); }
     else { input.stats.cancels++; sendText(TEXT.CANCEL, '', 0, e.timeStamp); }
+    // The composed text (a password, perhaps) leaves the textarea once the browser is done with it.
+    setTimeout(function () { if (!input.composing) rest(); }, 0);
   }
   function onInput() { if (!input.composing) rest(); }
   function onSinkBlur(e) {
