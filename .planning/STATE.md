@@ -4,10 +4,10 @@ current_phase: 10
 current_phase_name: WebAssembly Host
 status: executing
 stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
-last_updated: "2026-12-25T02:02:43.810Z"
-last_activity: 2026-12-24
-last_activity_desc: Completed quick task 261224-q85
-state_head: ffb42bde0ded8e32e7e92cfd4b52d57b35034efe
+last_updated: "2026-12-25T15:34:06.409Z"
+last_activity: 2026-12-25
+last_activity_desc: Completed quick task 261225-eeu
+state_head: 871696133a52c8a083e564c828ebfa4e7492e167
 progress:
   total_phases: 10
   completed_phases: 9
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-19)
 Phase: 10 (WebAssembly Host) — EXECUTING
 Plan: 12 of 13
 Status: Executing Phase 10
-Last activity: 2026-12-24 — Completed quick task 261224-q85: fix the browser host findings of the Phase 10 review
+Last activity: 2026-12-25 — Completed quick task 261225-eeu: build the upstream apps only in CI
 
 Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
 
@@ -182,6 +182,7 @@ None yet.
 | 261224-ltw | Hash the bundled fonts in short calls so the first browser load is not blank (first frame 1888 ms to 465 ms) | 2026-12-24 | 4830cbb4 | [261224-ltw-hash-the-bundled-fonts-in-short-calls-so](./quick/261224-ltw-hash-the-bundled-fonts-in-short-calls-so/) |
 | 261224-q86 | Fix the tooling findings of the Phase 10 review | 2026-12-24 | 838616e0 | [261224-q86-fix-the-wasm-tooling-review-findings](./quick/261224-q86-fix-the-wasm-tooling-review-findings/) |
 | 261224-q85 | Fix the browser host findings of the Phase 10 review | 2026-12-24 | ffb42bde | [261224-q85-fix-the-browser-host-review-findings](./quick/261224-q85-fix-the-browser-host-review-findings/) |
+| 261225-eeu | Build the upstream apps only in CI | 2026-12-25 | 87169613 | [261225-eeu-build-the-upstream-apps-only-in-ci](./quick/261225-eeu-build-the-upstream-apps-only-in-ci/) |
 
 ## Deferred Items
 
