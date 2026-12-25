@@ -23,13 +23,13 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_styling::resource_resolver::stamp_source(&obj1, "App/App.xaml#L12:4");
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj2, "App/App.xaml", "Xaml/Test_Dictionary.xaml");
+        helpers::resources::source(&obj2, "Xaml/Test_Dictionary.xaml", "App/App.xaml", 14, 33);
         uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
         let obj3 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj3, "App/App.xaml", "Xaml/Test_styles.xaml");
+        helpers::resources::source(&obj3, "Xaml/Test_styles.xaml", "App/App.xaml", 15, 33);
         uno_styling::ResourceDictionary::merge(&obj1, &obj3).expect("merged dictionary");
         let obj4 = uno_styling::ResourceDictionary::create();
-        if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("ThisKeyJustReturnsNull", &obj4, Some(PropertyIndex(4151))) { helpers::resources::source(&obj4, "App/App.xaml", &uri); };
+        if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("ThisKeyJustReturnsNull", &obj4, Some(PropertyIndex(4151))) { helpers::resources::source(&obj4, &uri, "App/App.xaml", 18, 25); };
         uno_styling::ResourceDictionary::merge(&obj1, &obj4).expect("merged dictionary");
         let obj5 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj5, "App/App.xaml#L19:6");

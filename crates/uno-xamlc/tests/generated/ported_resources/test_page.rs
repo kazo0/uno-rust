@@ -101,7 +101,7 @@ impl TestPage {
         let obj14 = self.test_border.clone();
         helpers::register_name(&page, "testBorder", &obj14);
         let obj15 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj15, "App/Xaml/Test_Page.xaml", "ms-appx:///App/Xaml/Test_Dictionary_Isolated.xaml");
+        helpers::resources::source(&obj15, "ms-appx:///App/Xaml/Test_Dictionary_Isolated.xaml", "App/Xaml/Test_Page.xaml", 53, 25);
         helpers::set_object(&obj14, PropertyIndex(3130), obj15.clone());
         let _obj15_scope = helpers::resources::nested(&obj15, &_obj1_scope);
         let obj16 = uno_binding::Binding::create();
@@ -144,7 +144,7 @@ impl TestPage {
         uno_styling::resource_resolver::stamp_source(&obj23, "App/Xaml/Test_Page.xaml#L74:6");
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
         let obj24 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj24, "App/Xaml/Test_Page.xaml", "Test_Dictionary_Isolated.xaml");
+        helpers::resources::source(&obj24, "Test_Dictionary_Isolated.xaml", "App/Xaml/Test_Page.xaml", 76, 27);
         uno_styling::ResourceDictionary::merge(&obj23, &obj24).expect("merged dictionary");
         helpers::set_object(&obj22, PropertyIndex(3130), obj23.clone());
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
@@ -170,14 +170,14 @@ impl TestPage {
         let obj31 = self.test_stack_panel.clone();
         helpers::register_name(&page, "testStackPanel", &obj31);
         let obj32 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj32, "App/Xaml/Test_Page.xaml", "Test_Dictionary_Isolated.xaml");
+        helpers::resources::source(&obj32, "Test_Dictionary_Isolated.xaml", "App/Xaml/Test_Page.xaml", 90, 25);
         helpers::set_object(&obj31, PropertyIndex(3130), obj32.clone());
         let _obj32_scope = helpers::resources::nested(&obj32, &_obj1_scope);
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj31));
         let obj33 = self.test_relative_panel.clone();
         helpers::register_name(&page, "testRelativePanel", &obj33);
         let obj34 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj34, "App/Xaml/Test_Page.xaml", "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml");
+        helpers::resources::source(&obj34, "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Abs.xaml", "App/Xaml/Test_Page.xaml", 96, 25);
         helpers::set_object(&obj33, PropertyIndex(3130), obj34.clone());
         let _obj34_scope = helpers::resources::nested(&obj34, &_obj1_scope);
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj33));

@@ -1,16 +1,79 @@
 //! Build mode is selected from the source directive, never from an emission error.
 use crate::{CompileError, Job};
+use crate::emit::resources::is_dictionary;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use uno_meta::tables::{TYPE_PAGE, TYPE_USERCONTROL};
 use uno_xaml::{
-    DirectiveKind, SchemaContext, XamlDocument, XamlNode, namespace::PlatformProfile,
-    object_writer::ObjectNode,
+    DirectiveKind, SchemaContext, SourcePos, XamlDocument, XamlNode,
+    markup_extensions::parse_markup_extension,
+    namespace::PlatformProfile,
+    object_writer::{ObjectNode, ValueNode},
 };
+
+/// `xamlc:Compile="False"` on this element. Its value is checked by [`Coverage::record`].
+pub(crate) fn opted_out(node: &ObjectNode) -> bool {
+    node.directive(DirectiveKind::Compile)
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+}
+
+/// A `Source` given by a markup extension, which is known only when the page runs.
+pub(crate) fn is_computed(source: &str) -> bool {
+    source.starts_with('{') && !source.starts_with("{}")
+}
+
+/// The lower-case package path that `source` in `file` names. This is the one rule for whether
+/// a Source names a file of the compile set: the build check and theme reachability both use it.
+pub(crate) fn package_path(file: &str, source: &str) -> String {
+    let source = source.to_ascii_lowercase();
+    if let Some(path) = source
+        .strip_prefix("ms-appx:///")
+        .or_else(|| source.strip_prefix("ms-resource:///files/"))
+    {
+        return path.into();
+    }
+    let mut parts: Vec<_> = file.split('/').collect();
+    parts.pop();
+    if source.starts_with('/') {
+        parts.clear();
+    }
+    for segment in source.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|part| *part != "..") => {
+                parts.pop();
+            }
+            // A path that leaves the package keeps its "..", so it never matches a file.
+            _ => parts.push(segment),
+        }
+    }
+    parts.join("/").to_ascii_lowercase()
+}
+
+/// Every ResourceDictionary with a Source in `node`, and the position of that Source.
+fn sourced<'a>(node: &'a ObjectNode, found: &mut Vec<(&'a ObjectNode, &'a str, SourcePos)>) {
+    for member in &node.members {
+        if !member.implicit
+            && member.name == "Source"
+            && is_dictionary(node)
+            && let [ValueNode::Attribute(source, _)] = member.values.as_slice()
+        {
+            found.push((node, source, member.pos));
+        }
+        for value in &member.values {
+            if let ValueNode::Object(child) = value {
+                sourced(child, found);
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Coverage(Vec<Value>);
 
 impl Coverage {
+    /// Validates the opt-outs of one file and records them. `compiled` holds the package path
+    /// of every dictionary in the compile set. Returns whether the loader reads the whole file.
     // Sources are visited in package-path order. Validate even on the opt-out path.
     pub fn record(
         &mut self,
@@ -20,8 +83,15 @@ impl Coverage {
         doc: &XamlDocument,
         root: &ObjectNode,
         schema: &SchemaContext,
+        compiled: &BTreeSet<String>,
     ) -> Result<bool, CompileError> {
-        let mut opt_out = false;
+        let mut dictionaries = Vec::new();
+        sourced(root, &mut dictionaries);
+        let marked = |node: &ObjectNode, pos: &SourcePos| {
+            node.directives
+                .iter()
+                .any(|(kind, _, at)| *kind == DirectiveKind::Compile && at == pos)
+        };
         for node in &doc.nodes {
             if let XamlNode::Directive {
                 kind: DirectiveKind::Compile,
@@ -29,23 +99,43 @@ impl Coverage {
                 pos,
             } = node
             {
-                if !root
-                    .directives
-                    .iter()
-                    .any(|(kind, _, at)| *kind == DirectiveKind::Compile && at == pos)
-                    || !matches!(root.ty.map(|t| t.0), Some(TYPE_PAGE | TYPE_USERCONTROL))
-                {
-                    return Err(
-                        schema.error(*pos, "xamlc:Compile requires a Page or UserControl root")
-                    );
+                let page = marked(root, pos)
+                    && matches!(root.ty.map(|t| t.0), Some(TYPE_PAGE | TYPE_USERCONTROL));
+                if !page && !dictionaries.iter().any(|(node, ..)| marked(node, pos)) {
+                    return Err(schema.error(
+                        *pos,
+                        "xamlc:Compile requires a Page or UserControl root, or a ResourceDictionary with a Source",
+                    ));
                 }
-                opt_out = value.trim().eq_ignore_ascii_case("false");
-                if !opt_out && !value.trim().eq_ignore_ascii_case("true") {
+                if !["true", "false"].contains(&value.trim().to_ascii_lowercase().as_str()) {
                     return Err(schema.error(*pos, "expected True or False for xamlc:Compile"));
                 }
             }
         }
-        self.0.push(json!({
+        // The loader reads an opted-out page as a whole, with every dictionary it names.
+        let opt_out = opted_out(root) && !is_dictionary(root);
+        let mut recorded = Vec::new();
+        for (node, source, pos) in dictionaries {
+            if opted_out(node) {
+                recorded.push(json!({"line": pos.line, "column": pos.column, "source": source}));
+                continue;
+            }
+            let path = package_path(file, source);
+            let computed = parse_markup_extension(source, pos)
+                .map_err(|e| schema.error(pos, e.message))?
+                .is_some();
+            // The emitter rejects a Source beside inline entries with an error of its own.
+            let alone = node.members.len() == 1;
+            if !opt_out && alone && !computed && !compiled.contains(&path) {
+                return Err(schema.error(
+                    pos,
+                    format!(
+                        "Source '{source}' names '{path}', which is not a ResourceDictionary in the compile set. Add the file, or set xamlc:Compile=\"False\" on this ResourceDictionary to load it at run time"
+                    ),
+                ));
+            }
+        }
+        let mut row = json!({
             "file": file, "class": class,
             "mode": if opt_out { "loader-opt-out" } else { "compiled" },
             "profile": match profile {
@@ -56,7 +146,11 @@ impl Coverage {
             "conditional": doc.conditional.iter().map(|(pos, prefix, taken)| json!({
                 "line": pos.line, "column": pos.column, "prefix": prefix, "taken": taken,
             })).collect::<Vec<_>>(),
-        }));
+        });
+        if !recorded.is_empty() {
+            row["dictionaries"] = recorded.into();
+        }
+        self.0.push(row);
         Ok(opt_out)
     }
 

@@ -180,10 +180,10 @@ impl TestControl {
         uno_styling::resource_resolver::stamp_source(&obj21, "App/Xaml/Test_Control.xaml#L82:6");
         let _obj21_scope = helpers::resources::nested(&obj21, &_obj1_scope);
         let obj22 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj22, "App/Xaml/Test_Control.xaml", "../Linked/Test_Dictionary_Linked.xaml");
+        helpers::resources::source(&obj22, "../Linked/Test_Dictionary_Linked.xaml", "App/Xaml/Test_Control.xaml", 84, 27);
         uno_styling::ResourceDictionary::merge(&obj21, &obj22).expect("merged dictionary");
         let obj23 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj23, "App/Xaml/Test_Control.xaml", "Test_Dictionary_Isolated_2.xaml");
+        helpers::resources::source(&obj23, "Test_Dictionary_Isolated_2.xaml", "App/Xaml/Test_Control.xaml", 85, 27);
         uno_styling::ResourceDictionary::merge(&obj21, &obj23).expect("merged dictionary");
         fn obj24_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));

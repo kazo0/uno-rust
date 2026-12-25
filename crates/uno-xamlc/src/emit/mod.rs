@@ -4,7 +4,7 @@
 //! Tests: uno@2644c82a6f src/SourceGenerators/Uno.UI.SourceGenerators.Tests/XamlCodeGeneratorTests/Given_Parser.Errors.cs
 //!
 //! Class, Name, FieldModifier, Key, Uid, dictionary entry Shared, literal Load and
-//! DeferLoadStrategy, and root xamlc:Compile are supported. Type and Null are markup
+//! DeferLoadStrategy, and xamlc:Compile on a root or a dictionary with a Source are supported. Type and Null are markup
 //! extensions. Bound Load uses the page binding pass. Phase is scoped to DataTemplate content.
 //! See tracking/deviations/09-11-compiler-constructs.md for the construct matrix.
 mod deferred;
@@ -56,6 +56,7 @@ pub fn modules(
     let mut pages = BTreeMap::new();
     let mut declarations = Vec::new();
     let mut setters = object::Setters::new();
+    let mut dictionaries = BTreeSet::new();
     // The shared parser retains unresolved children. Read only root declarations here,
     // then resolve members with the entire compile set in the schema.
     for (file, text) in sources {
@@ -64,6 +65,9 @@ pub fn modules(
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
+        if resources::is_dictionary(root) {
+            dictionaries.insert(file.to_ascii_lowercase());
+        }
         let stem = file[..file.len() - 5].rsplit('/').next().expect("filename");
         let module = ident::snake(stem)
             .filter(|m| m != "helpers")
@@ -90,9 +94,7 @@ pub fn modules(
         if matches!(
             base.0,
             uno_meta::tables::TYPE_PAGE | uno_meta::tables::TYPE_USERCONTROL
-        ) && !root
-            .directive(DirectiveKind::Compile)
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+        ) && !crate::coverage::opted_out(root)
         {
             code = crate::code_behind::read(job.code_behind_dir.as_deref(), file, &class)?;
             if base.0 == uno_meta::tables::TYPE_USERCONTROL
@@ -132,7 +134,15 @@ pub fn modules(
         let [root] = folded.roots.as_slice() else {
             return Err(crate::error(file.as_ref(), "expected one root element"));
         };
-        let opt_out = coverage.record(file, &name, job.profile, &folded.doc, root, &schema)?;
+        let opt_out = coverage.record(
+            file,
+            &name,
+            job.profile,
+            &folded.doc,
+            root,
+            &schema,
+            &dictionaries,
+        )?;
         if !opt_out {
             uno_xaml::front_end::validate(root, &schema)?;
             if deferred::is_deferred(root, &schema)? {

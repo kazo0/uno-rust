@@ -646,3 +646,22 @@ fn an_alias_of_its_own_name_in_an_app_or_a_dictionary_file_links_the_unit() {
         assert!(theme.contains("Slider_themeresources.xaml"));
     }
 }
+
+#[test]
+fn an_opted_out_dictionary_may_define_any_key() {
+    let resources = |compile: &str| {
+        format!(
+            r#"<Page.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Skins/Runtime.xaml" xmlns:xamlc="urn:uno-rust:xamlc" {compile}/></ResourceDictionary.MergedDictionaries></ResourceDictionary></Page.Resources><Border Background="{{StaticResource RuntimeBrush}}" Width="{{StaticResource SliderVerticalWidth}}"/>"#
+        )
+    };
+    // It still selects the Fluent unit of a key that Fluent defines.
+    let module = module(&resources(r#"xamlc:Compile="False""#));
+    assert!(module.contains("Slider_themeresources.xaml"));
+    assert!(failure(&resources("")).to_string().contains("runtime.xaml"));
+    // Outside that scope the key is still unknown.
+    let error = failure(&format!(
+        r#"<StackPanel><Border>{}</Border><Border Background="{{StaticResource RuntimeBrush}}"/></StackPanel>"#,
+        r#"<Border.Resources><ResourceDictionary Source="Skins/Runtime.xaml" xmlns:xamlc="urn:uno-rust:xamlc" xamlc:Compile="False"/></Border.Resources>"#
+    ));
+    assert!(error.to_string().contains("'RuntimeBrush'"), "{error}");
+}

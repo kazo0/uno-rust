@@ -276,3 +276,210 @@ fn invalid_or_bound_deferral_fails_at_the_directive() {
         );
     }
 }
+
+const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc""#;
+
+/// Compiles in-memory files. `Themes/Known.xaml` is always in the compile set.
+fn compile_files(
+    files: &[(&str, String)],
+) -> Result<std::collections::BTreeMap<String, String>, uno_xamlc::CompileError> {
+    let known = ("Themes/Known.xaml", dictionary_file(""));
+    let sources = files
+        .iter()
+        .chain([&known])
+        .map(|(name, text)| ((*name).to_owned(), text.clone()))
+        .collect();
+    compile(&job(PlatformProfile::SkiaDesktop), &sources)
+}
+
+fn page_file(body: &str) -> String {
+    format!("<Page {XMLNS}>\n{body}\n</Page>")
+}
+
+fn dictionary_file(body: &str) -> String {
+    format!("<ResourceDictionary {XMLNS}>\n{body}\n</ResourceDictionary>")
+}
+
+fn merged(attributes: &str) -> String {
+    format!(
+        "<Page.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>\n<ResourceDictionary {attributes}/>\n</ResourceDictionary.MergedDictionaries></ResourceDictionary></Page.Resources>"
+    )
+}
+
+#[test]
+fn a_source_outside_the_compile_set_fails_the_build() {
+    let entries = r#"<ResourceDictionary Source="Missing.xaml"/>"#;
+    let app = format!(
+        "<Application {XMLNS} x:Class=\"fixtures.App\"><Application.Resources>\n{entries}\n</Application.Resources></Application>"
+    );
+    for (file, text, path) in [
+        (
+            "Views/Main.xaml",
+            page_file(&merged(r#"Source="Missing.xaml""#)),
+            "views/missing.xaml",
+        ),
+        (
+            "Views/Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Skins/Missing.xaml""#)),
+            "skins/missing.xaml",
+        ),
+        // A page is in the compile set, but no dictionary can be loaded from it.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="Main.xaml""#)),
+            "main.xaml",
+        ),
+        // A path cannot leave the package.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&format!(
+                "<Page.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>\n{}\n</ResourceDictionary.ThemeDictionaries></ResourceDictionary></Page.Resources>",
+                entries.replace("Source", r#"x:Key="Light" Source"#)
+            )),
+            "missing.xaml",
+        ),
+        ("App.xaml", app, "missing.xaml"),
+        (
+            "Colors.xaml",
+            dictionary_file(&format!(
+                "<ResourceDictionary.MergedDictionaries>{entries}</ResourceDictionary.MergedDictionaries>"
+            )),
+            "missing.xaml",
+        ),
+    ] {
+        let line = text.lines().position(|line| line.contains(" Source=")).unwrap();
+        let column = text.lines().nth(line).unwrap().find("Source=").unwrap();
+        let error = compile_files(&[(file, text)]).expect_err("not in the compile set");
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("{file}:{}:{}: ", line + 1, column + 1))
+                && error.message().contains(&format!("'{path}'"))
+                && error.message().contains(r#"xamlc:Compile="False""#),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_source_in_the_compile_set_matches_in_every_spelling() {
+    for source in [
+        "../Themes/Known.xaml",
+        "../THEMES/./known.XAML",
+        "/Themes/Known.xaml",
+        "ms-appx:///themes/Known.xaml",
+        "MS-APPX:///Themes/Known.xaml",
+        "ms-resource:///Files/Themes/Known.xaml",
+    ] {
+        let text = page_file(&merged(&format!(r#"Source="{source}""#)));
+        compile_files(&[("Views/Main.xaml", text)]).unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
+#[test]
+fn the_dictionary_opt_out_is_accepted_in_one_place_only() {
+    for body in [
+        merged(r#"Source="Missing.xaml" xamlc:Compile="Maybe""#),
+        merged(r#"Source="Missing.xaml" xamlc:Compile="True""#),
+        merged(r#"xamlc:Compile="False""#),
+        r#"<Border xamlc:Compile="False"/>"#.into(),
+        r#"<Page.Resources><Style x:Key="S" TargetType="Border" xamlc:Compile="False"/></Page.Resources>"#.into(),
+    ] {
+        let error = compile_files(&[("Main.xaml", page_file(&body))]).expect_err(&body);
+        assert!(error.position().line > 1, "{error}");
+    }
+    let files = compile_files(&[(
+        "Main.xaml",
+        page_file(&merged(r#"Source="Missing.xaml" xamlc:Compile="False""#)),
+    )])
+    .expect("opted out");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&files["xamlc-coverage.json"]).unwrap();
+    assert_eq!(rows[0]["mode"], "compiled");
+    assert_eq!(
+        rows[0]["dictionaries"],
+        serde_json::json!([{"line": 3, "column": 21, "source": "Missing.xaml"}])
+    );
+    assert!(rows[1].get("dictionaries").is_none());
+}
+
+/// Supplies files that are not in the compile set, with the runtime loader ready to read them.
+fn supply_uncompiled_files() {
+    uno_xaml::install_styling_loader();
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        path.as_str().eq_ignore_ascii_case("Skins/Runtime.xaml").then_some(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><SolidColorBrush x:Key="RuntimeBrush" Color="Lime"/></ResourceDictionary>"#,
+        )
+    });
+}
+
+fn card_color(page: &Strong<DependencyObject>) -> uno_types::Color {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_BORDER_BACKGROUND};
+    let card = FrameworkElement::find_name(page, "Card").expect("card");
+    let Value::Object(brush) = card.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) else {
+        panic!("no background")
+    };
+    uno_props::SolidColorBrush::color(&brush).expect("brush")
+}
+
+#[test]
+fn an_opted_out_dictionary_loads_at_run_time_and_is_recorded() {
+    supply_uncompiled_files();
+    generated::register_all();
+    let page = uno_element::activate_type(generated::dictionary_opt_out::register()).expect("page");
+    assert_eq!(card_color(&page).g, 255);
+    assert_eq!(uno_xaml::take_deferred_errors(), []);
+    let rows: Vec<serde_json::Value> = serde_json::from_str(REPORT).expect("coverage");
+    let recorded: Vec<_> = rows
+        .iter()
+        .filter(|row| row.get("dictionaries").is_some())
+        .map(|row| (&row["file"], &row["dictionaries"]))
+        .collect();
+    assert_eq!(
+        recorded,
+        [(
+            &serde_json::json!("DictionaryOptOut.xaml"),
+            &serde_json::json!([{"line": 9, "column": 37, "source": "Skins/Runtime.xaml"}])
+        )]
+    );
+}
+
+#[test]
+fn a_computed_source_never_reaches_the_loader() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_FRAMEWORKELEMENT_RESOURCES};
+    use uno_styling::ResourceDictionary;
+    supply_uncompiled_files();
+    // The file is there and the loader can read it, so only the compiled page's rule stops it.
+    let direct = ResourceDictionary::create();
+    ResourceDictionary::set_source(&direct, "ms-appx:///Skins/Runtime.xaml").expect("uri");
+    ResourceDictionary::load_source(&direct).expect("loader");
+    uno_styling::resource_resolver::set_custom_resource_loader(Some(|key, _, _| {
+        Some(Value::Str(
+            match key {
+                "Compiled" => "PALETTE.xaml",
+                _ => "Skins/Runtime.xaml",
+            }
+            .into(),
+        ))
+    }));
+    generated::register_all();
+    let page = uno_element::activate_type(generated::computed_source::register()).expect("page");
+    assert_eq!(card_color(&page).b, 255);
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let uncompiled = ResourceDictionary::merged_at(&resources, 1).expect("second");
+    assert!(ResourceDictionary::lookup_own(&uncompiled, &"RuntimeBrush".into()).is_none());
+    let errors = uno_xaml::take_deferred_errors();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let text = errors[0].to_string();
+    assert!(
+        text.starts_with("ComputedSource.xaml:7:37: ") && text.contains("Skins/Runtime.xaml"),
+        "{text}"
+    );
+}

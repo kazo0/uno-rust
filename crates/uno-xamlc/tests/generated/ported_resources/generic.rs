@@ -17,10 +17,10 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::resource_resolver::stamp_source(&dictionary, "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml#L1:2");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
-    helpers::resources::source(&obj1, "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml", "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/MyExtControl.xaml");
+    helpers::resources::source(&obj1, "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/MyExtControl.xaml", "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml", 5, 23);
     uno_styling::ResourceDictionary::merge(&dictionary, &obj1).expect("merged dictionary");
     let obj2 = uno_styling::ResourceDictionary::create();
-    helpers::resources::source(&obj2, "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml", "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Merged.xaml");
+    helpers::resources::source(&obj2, "ms-appx:///Uno.UI.Tests.ViewLibrary/Themes/More/Test_Dictionary_Merged.xaml", "Uno.UI.Tests.ViewLibrary/Themes/Generic.xaml", 6, 23);
     uno_styling::ResourceDictionary::merge(&dictionary, &obj2).expect("merged dictionary");
     fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));

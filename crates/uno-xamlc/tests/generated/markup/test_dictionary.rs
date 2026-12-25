@@ -17,7 +17,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::resource_resolver::stamp_source(&dictionary, "App/Xaml/Test_Dictionary.xaml#L1:2");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
-    helpers::resources::source(&obj1, "App/Xaml/Test_Dictionary.xaml", "Test_Dictionary_Inner.xaml");
+    helpers::resources::source(&obj1, "Test_Dictionary_Inner.xaml", "App/Xaml/Test_Dictionary.xaml", 5, 23);
     uno_styling::ResourceDictionary::merge(&dictionary, &obj1).expect("merged dictionary");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj2 = uno_styling::ResourceDictionary::create();
@@ -50,7 +50,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj2, uno_styling::ResourceKey::string("LexicallyForwardColor"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj7_entry));
     uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj2).expect("theme dictionary");
     let obj8 = uno_styling::ResourceDictionary::create();
-    helpers::resources::source(&obj8, "App/Xaml/Test_Dictionary.xaml", "Test_Dictionary_Theme.xaml");
+    helpers::resources::source(&obj8, "Test_Dictionary_Theme.xaml", "App/Xaml/Test_Dictionary.xaml", 19, 8);
     uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", obj8).expect("theme dictionary");
     fn obj9_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         uno_props::Value::Str("11.22, 33".into())

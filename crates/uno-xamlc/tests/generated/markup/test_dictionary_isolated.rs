@@ -17,7 +17,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::resource_resolver::stamp_source(&dictionary, "App/Xaml/Test_Dictionary_Isolated.xaml#L1:2");
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
-    helpers::resources::source(&obj1, "App/Xaml/Test_Dictionary_Isolated.xaml", "Test_Dictionary_Isolated_2.xaml");
+    helpers::resources::source(&obj1, "Test_Dictionary_Isolated_2.xaml", "App/Xaml/Test_Dictionary_Isolated.xaml", 5, 23);
     uno_styling::ResourceDictionary::merge(&dictionary, &obj1).expect("merged dictionary");
     fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));

@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     CompileError, Job,
+    coverage::{is_computed, opted_out, package_path},
     emit::resources::{is_dictionary, is_resources},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -181,7 +182,9 @@ impl Selection {
         Ok(())
     }
 
-    fn defines(&self, reference: &Reference, theme: &str) -> bool {
+    /// Whether the reference finds its key under `theme`. `None` when only a dictionary that
+    /// the loader reads at run time can say.
+    fn defines(&self, reference: &Reference, theme: &str) -> Option<bool> {
         let key = &reference.key;
         let mut pending = vec![&*reference.scope];
         let mut visited = BTreeSet::new();
@@ -193,15 +196,18 @@ impl Selection {
         if !reference.own_name || reference.file != self.app_file {
             pending.push(&self.app);
         }
+        let mut result = Some(false);
         while let Some(current) = pending.pop() {
             if current.keys.contains(key) {
-                return true;
+                return Some(true);
             }
             for source in &current.sources {
-                if visited.insert(source)
-                    && let Some(root) = self.dictionaries.get(source)
-                {
-                    pending.push(root);
+                if visited.insert(source) {
+                    match self.dictionaries.get(source) {
+                        Some(root) => pending.push(root),
+                        // The build check lets only an opted-out Source name such a file.
+                        None => result = None,
+                    }
                 }
             }
             for variants in &current.themes {
@@ -216,7 +222,7 @@ impl Selection {
                 pending.extend(active);
             }
         }
-        false
+        result
     }
 
     // Resolve after all pages have been emitted. App.xaml and dictionaries
@@ -228,12 +234,12 @@ impl Selection {
             // the effective theme dictionary separately for each lookup.
             let local =
                 ["Light", "Dark", "HighContrast"].map(|theme| self.defines(reference, theme));
-            if local.iter().all(|v| *v) {
+            if local.iter().all(|v| *v == Some(true)) {
                 continue;
             }
             if let Some(variants) = self.graph.keys.get(key) {
                 self.pending.extend(variants.values());
-            } else if !local.contains(&true)
+            } else if local.iter().all(|v| *v == Some(false))
                 && !is_system_key(key)
                 && !matches!(
                     key.as_str(),
@@ -320,7 +326,10 @@ impl Scope {
     /// Adds the entries of `node`, except those of the nested dictionary `skip`.
     fn extend(&mut self, file: &str, node: &ObjectNode, skip: Option<&ObjectNode>) {
         let dictionary = is_dictionary(node);
-        if dictionary && let Some(source) = node.attribute("Source") {
+        if dictionary
+            && let Some(source) = node.attribute("Source")
+            && (opted_out(node) || !is_computed(source))
+        {
             self.sources.push(package_path(file, source));
         }
         for member in &node.members {
@@ -369,32 +378,6 @@ impl Scope {
             }
         }
     }
-}
-
-// Match helpers::resources::source and the case-insensitive package registry.
-fn package_path(file: &str, source: &str) -> String {
-    let source = source.to_ascii_lowercase();
-    let mut parts: Vec<_> = file.split('/').collect();
-    parts.pop();
-    if let Some(path) = source
-        .strip_prefix("ms-appx:///")
-        .or_else(|| source.strip_prefix("ms-resource:///files/"))
-    {
-        return path.into();
-    }
-    if source.starts_with('/') {
-        parts.clear();
-    }
-    for segment in source.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            _ => parts.push(segment),
-        }
-    }
-    parts.join("/").to_ascii_lowercase()
 }
 
 // Theme graph edges leave out a type without a unit, so check the whole table here.

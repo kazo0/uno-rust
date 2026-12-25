@@ -49,7 +49,7 @@ impl TestPageOther {
         let obj8 = self.custom_resource_resources_grid.clone();
         helpers::register_name(&page, "customResourceResourcesGrid", &obj8);
         let obj9 = uno_styling::ResourceDictionary::create();
-        if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("OverlyConvolutedDictionaryLookup", &obj9, Some(PropertyIndex(4151))) { helpers::resources::source(&obj9, "App/Xaml/Test_Page_Other.xaml", &uri); };
+        if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("OverlyConvolutedDictionaryLookup", &obj9, Some(PropertyIndex(4151))) { helpers::resources::source(&obj9, &uri, "App/Xaml/Test_Page_Other.xaml", 33, 25); };
         helpers::set_object(&obj8, PropertyIndex(3130), obj9.clone());
         let _obj9_scope = helpers::resources::nested(&obj9, &uno_styling::ResourceScope::empty());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj8));
@@ -63,7 +63,7 @@ impl TestPageOther {
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj11));
         let obj12 = helpers::activate(TypeIndex(6));
         let obj13 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj13, "App/Xaml/Test_Page_Other.xaml", "ms-appx:///UnO.uI.TESTs.ViEWLiBrAry/THEmeS/moRE/TEsT_dIcTionaRy_AbS.xAml");
+        helpers::resources::source(&obj13, "ms-appx:///UnO.uI.TESTs.ViEWLiBrAry/THEmeS/moRE/TEsT_dIcTionaRy_AbS.xAml", "App/Xaml/Test_Page_Other.xaml", 42, 25);
         helpers::set_object(&obj12, PropertyIndex(3130), obj13.clone());
         let _obj13_scope = helpers::resources::nested(&obj13, &uno_styling::ResourceScope::empty());
         let obj14 = self.case_insensitive_source_text_block.clone();

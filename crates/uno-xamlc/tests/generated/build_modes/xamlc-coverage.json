@@ -1,5 +1,12 @@
 [
   {
+    "class": "ComputedSourcePage",
+    "conditional": [],
+    "file": "ComputedSource.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "ConditionalPage",
     "conditional": [
       {
@@ -45,10 +52,31 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "DictionaryOptOutPage",
+    "conditional": [],
+    "dictionaries": [
+      {
+        "column": 37,
+        "line": 9,
+        "source": "Skins/Runtime.xaml"
+      }
+    ],
+    "file": "DictionaryOptOut.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.OptOutPage",
     "conditional": [],
     "file": "OptOut.xaml",
     "mode": "loader-opt-out",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "PalettePage",
+    "conditional": [],
+    "file": "Palette.xaml",
+    "mode": "compiled",
     "profile": "skia-desktop"
   }
 ]

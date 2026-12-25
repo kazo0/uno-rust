@@ -683,6 +683,13 @@ impl Graph<'_> {
                     let source = node
                         .attribute("Source")
                         .ok_or_else(|| schema.error(member.pos, "expected Source URI"))?;
+                    // D-20: only an opted-out dictionary can reach the runtime loader.
+                    let load = if crate::coverage::opted_out(node) {
+                        "load_source"
+                    } else {
+                        "source"
+                    };
+                    let at = format!("{:?}, {}, {}", self.file, member.pos.line, member.pos.column);
                     let source = if let Some(ext) = parse_markup_extension(source, member.pos)
                         .map_err(|e| schema.error(member.pos, e.message))?
                     {
@@ -690,14 +697,10 @@ impl Graph<'_> {
                             .provide_value(&ext, schema, dict, member.prop)
                             .map_err(|e| schema.error(member.pos, e.to_string()))?;
                         format!(
-                            "if let Some(uno_props::Value::Str(uri)) = {call} {{ helpers::resources::source(&{dict}, {:?}, &uri); }}",
-                            self.file
+                            "if let Some(uno_props::Value::Str(uri)) = {call} {{ helpers::resources::{load}(&{dict}, &uri, {at}); }}"
                         )
                     } else {
-                        format!(
-                            "helpers::resources::source(&{dict}, {:?}, {source:?})",
-                            self.file
-                        )
+                        format!("helpers::resources::{load}(&{dict}, {source:?}, {at})")
                     };
                     self.line(source);
                 }
@@ -895,18 +898,34 @@ pub(super) const HELPERS: &str = r#"
 pub mod resources {
     use super::*;
     use uno_base::Weak;
-    use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+    use uno_styling::{LazyContext, ResourceDictionary, ResourceKey, ResourceScope, framework_theming};
 
-    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
-        use uno_styling::ResourceDictionary;
-        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
-        let uri = if source.starts_with('/') {
-            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
-        } else {
-            base.combine(source).expect("dictionary URI").to_string()
+    type Loaded = Result<Value, uno_styling::ResourceDictionaryError>;
+
+    /// Loads a dictionary of the compile set. A Source from a markup extension is not checked at
+    /// build time, so a file that was not compiled is reported here and never parsed.
+    pub fn source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        load(dict, "ms-resource:///Files/", source, ResourceDictionary::load_compiled_source, file, line, column);
+    }
+
+    /// Loads a dictionary marked xamlc:Compile="False", through the runtime loader if need be.
+    pub fn load_source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        uno_xaml::install_styling_loader();
+        load(dict, "ms-appx:///", source, ResourceDictionary::load_source, file, line, column);
+    }
+
+    fn load(dict: &Strong<DependencyObject>, package: &str, source: &str, read: fn(&DependencyObject) -> Loaded,
+        file: &str, line: u32, column: u32) {
+        let base = uno_types::Uri::parse(&format!("{package}{file}")).expect("compiled path");
+        let uri = match source.strip_prefix('/') {
+            Some(path) => Ok(format!("{package}{}", path.trim_start_matches('/'))),
+            None => base.combine(source).map(|uri| uri.to_string()).map_err(|e| e.to_string()),
         };
-        ResourceDictionary::set_source(dict, &uri).expect("package URI");
-        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+        let loaded = uri.and_then(|uri| ResourceDictionary::set_source(dict, &uri)
+            .and_then(|_| read(dict)).map_err(|e| e.to_string()));
+        if let Err(error) = loaded {
+            uno_xaml::report_deferred_error(file, line, column, format!("Source '{source}': {error}"));
+        }
     }
 
     // Resources and extensions can supply strings to typed properties (for example
@@ -932,7 +951,6 @@ pub mod resources {
     }
 
     pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
-        use uno_styling::ResourceDictionary;
         let key = ResourceKey::string(name);
         let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
         framework_theming::system_resource(name)

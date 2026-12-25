@@ -1408,9 +1408,16 @@ pub(crate) fn record_deferred_error(error: XamlError) {
     });
 }
 
+/// Records a failure found while a compiled page runs, at its position in the XAML source. The
+/// code that `uno-xamlc` generates calls this and leaves the property unset, because the
+/// activation of a compiled page cannot return an error. [`take_deferred_errors`] reads it.
+pub fn report_deferred_error(file: &str, line: u32, column: u32, message: impl Into<String>) {
+    record_deferred_error(XamlError::at(file, SourcePos { file: 0, line, column }, message));
+}
+
 /// Takes the errors raised by deferred work on this thread: a lazy dictionary entry that
-/// failed to build on first lookup (it materializes as `Null`), or a template member that
-/// failed while an instance was replayed. At most
+/// failed to build on first lookup (it materializes as `Null`), a template member that
+/// failed while an instance was replayed, or a failure in a compiled page. At most
 /// [`uno_props::diagnostics::MAX_DIAGNOSTIC_RECORDS`] are kept between takes.
 pub fn take_deferred_errors() -> Vec<XamlError> {
     DEFERRED_ERRORS.with(|errors| std::mem::take(&mut *errors.borrow_mut()))

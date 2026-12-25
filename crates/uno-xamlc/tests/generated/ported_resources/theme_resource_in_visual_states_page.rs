@@ -16,7 +16,7 @@ impl ThemeResourceInVisualStatesPage {
         let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj1, "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml", "ThemeResource_In_Visual_States.xaml");
+        helpers::resources::source(&obj1, "ThemeResource_In_Visual_States.xaml", "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml", 11, 23);
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         assert!(uno_styling::set_theme_resource_with_scope(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", uno_props::BaseSource::Local, Some(&_obj1_scope)), "theme resource");

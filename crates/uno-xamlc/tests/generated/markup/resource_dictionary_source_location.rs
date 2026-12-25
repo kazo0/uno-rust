@@ -25,7 +25,7 @@ impl ResourceDictionarySourceLocation {
         uno_styling::resource_resolver::stamp_source(&obj3, "App/Xaml/ResourceDictionarySourceLocation.xaml#L9:6");
         uno_styling::ResourceDictionary::merge(&obj1, &obj3).expect("merged dictionary");
         let obj4 = uno_styling::ResourceDictionary::create();
-        helpers::resources::source(&obj4, "App/Xaml/ResourceDictionarySourceLocation.xaml", "Test_Dictionary.xaml");
+        helpers::resources::source(&obj4, "Test_Dictionary.xaml", "App/Xaml/ResourceDictionarySourceLocation.xaml", 10, 25);
         uno_styling::ResourceDictionary::merge(&obj1, &obj4).expect("merged dictionary");
         fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("page".into())

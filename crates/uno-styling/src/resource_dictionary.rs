@@ -615,6 +615,29 @@ impl ResourceDictionary {
     /// Returns the dictionary. A load failure, or a document whose root is not a
     /// `ResourceDictionary`, is [`ResourceDictionaryError::InvalidSource`].
     pub fn load_source(dictionary: &DependencyObject) -> Result<Value, ResourceDictionaryError> {
+        Self::load_source_with(dictionary, load_xaml_uri)
+    }
+
+    /// [`ResourceDictionary::load_source`] for compiled pages: only a dictionary registered with
+    /// [`crate::resource_resolver::register_compiled_dictionary`] can be loaded. The XAML loader
+    /// is never called, so a page cannot fall back to it unnoticed (Phase 9 D-20).
+    pub fn load_compiled_source(dictionary: &DependencyObject) -> Result<Value, ResourceDictionaryError> {
+        Self::load_source_with(dictionary, |uri, into| {
+            crate::resource_resolver::load_compiled(uri, into).unwrap_or_else(|| {
+                Err(XamlLoadError {
+                    file: uri.to_owned(),
+                    line: 0,
+                    column: 0,
+                    message: "no compiled dictionary is registered for this file".to_owned(),
+                })
+            })
+        })
+    }
+
+    fn load_source_with(
+        dictionary: &DependencyObject,
+        load: XamlUriLoader,
+    ) -> Result<Value, ResourceDictionaryError> {
         if !Self::is_resource_dictionary(dictionary) {
             return Err(ResourceDictionaryError::NotAResourceDictionary);
         }
@@ -626,7 +649,7 @@ impl ResourceDictionary {
         let target = uno_base::Weak::from_ref(dictionary)
             .upgrade()
             .ok_or(ResourceDictionaryError::NotAResourceDictionary)?;
-        let loaded = load_xaml_uri(&source.to_string(), Some(&target))
+        let loaded = load(&source.to_string(), Some(&target))
             .map_err(|error| ResourceDictionaryError::InvalidSource(error.to_string()))?;
         if !Self::is_resource_dictionary(&loaded) {
             return Err(ResourceDictionaryError::InvalidSource(format!(
