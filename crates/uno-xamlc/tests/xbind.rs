@@ -720,3 +720,44 @@ fn source_change_during_target_callback_reapplies_latest_value() {
     assert_eq!(TextBox::text(&owner.editor), "after");
     assert_eq!(text(&owner.copy), "after");
 }
+
+fn queue() -> DispatcherQueue {
+    extern "C" fn noop(_: *mut std::ffi::c_void) {}
+    DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    })
+}
+
+/// Puts `root` in a live tree and lays it out, which raises Loading. Needs a [`queue`].
+fn show(root: &Strong<DependencyObject>) -> uno_element::ContentRoot {
+    let window = uno_element::ContentRoot::new();
+    window.set_size(uno_types::SizeF {
+        width: 400.0,
+        height: 300.0,
+    });
+    window.set_root_visual(Some(root.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    window
+}
+
+/// CSharpPagePass2.tt:300 and 990: `Loading += bindings.Loading`, which calls `Initialize()`.
+#[test]
+fn tracer_state_set_after_navigation_reaches_a_one_time_target() {
+    let _queue = queue();
+    generated::register_all();
+    let frame = Frame::create();
+    assert!(Frame::navigate(&frame, generated::bind_page::register(), None).unwrap());
+    let Value::Object(page) = Frame::content(&frame) else {
+        panic!("page")
+    };
+    let component = Page::component(&page)
+        .unwrap()
+        .downcast::<BindPage>()
+        .unwrap();
+    component.set_title("late".into());
+    let _window = show(&frame);
+    assert_eq!(text(&component.headline), "late");
+    Page::set_frame(&page, None).unwrap();
+}
