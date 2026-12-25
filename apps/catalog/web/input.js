@@ -15,8 +15,8 @@
 // cancels an open composition. Text crosses as UTF-16 through one owned staging buffer, at
 // most 1 MiB, and is scrubbed after the call.
 //
-// Clipboard (10-04-2): Ctrl+C/X/V keydowns are not sent to the core; the trusted copy, cut and
-// paste events that follow run the command inside a one-event clipboard scope
+// Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert and Shift+Insert are not sent to the core; the
+// trusted copy, cut and paste events that follow run the command inside a one-event clipboard scope
 // (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
 // event's clipboardData. A paste without text/plain is refused before the core could fall back
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
@@ -190,10 +190,12 @@
     rest();
   }
 
-  // Ctrl+C/X/V: let the browser raise the trusted clipboard event instead of sending the key.
+  // Ctrl+C/X/V, Ctrl+Insert (copy) and Shift+Insert (paste): let the browser raise the trusted
+  // clipboard event instead of sending the key. The core would paste its own older clipboard.
   input.clipboardKey = function (kind, e) {
-    var c = e.code;
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || (c !== 'KeyC' && c !== 'KeyX' && c !== 'KeyV')) return false;
+    var c = e.code || e.key, ctrl = e.ctrlKey || e.metaKey;
+    if (e.altKey) return false;
+    if (!(ctrl && (c === 'KeyC' || c === 'KeyX' || c === 'KeyV')) && !(c === 'Insert' && ctrl !== e.shiftKey)) return false;
     if (kind === K.KEY_DOWN) input.stats.clipboardKeys++;
     return true;
   };
