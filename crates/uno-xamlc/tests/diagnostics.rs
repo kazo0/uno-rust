@@ -300,7 +300,7 @@ fn a_refused_font_uri_fails_the_build() {
         assert_error(
             &format!(r#"<TextBlock FontFamily="{uri}"/>"#),
             14,
-            "FontFamily 'ms-appx",
+            "contains a '..' path segment",
         );
     }
     for body in [
@@ -309,5 +309,12 @@ fn a_refused_font_uri_fails_the_build() {
         r#"<Page.Resources><Style x:Key="S" TargetType="TextBlock"><Setter Property="FontFamily" Value="ms-appx:///../x.ttf"/></Style></Page.Resources>"#,
     ] {
         compile_body(body).unwrap();
+    }
+}
+
+#[test]
+fn a_refused_ms_resource_uri_fails_the_build() {
+    for uri in ["ms-resource:///Files/../x.png", "ms-resource:"] {
+        assert_error(&format!(r#"<Image Source="{uri}"/>"#), 10, uri);
     }
 }

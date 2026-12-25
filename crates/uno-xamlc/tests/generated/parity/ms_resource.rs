@@ -14,6 +14,8 @@ pub struct MsResource {
     pub node: Strong<DependencyObject>,
     pub inline_node: Strong<DependencyObject>,
     pub link: Strong<DependencyObject>,
+    pub typed: Strong<DependencyObject>,
+    pub styled: Strong<DependencyObject>,
     pub image: Strong<DependencyObject>,
     pub icon: Strong<DependencyObject>,
 }
@@ -25,69 +27,87 @@ impl MsResource {
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(791));
-            uno_imaging::BitmapImage::set_uri_source_from_string(&obj1, Some("ms-resource:Logo"));
+            uno_imaging::BitmapImage::set_uri_source_from_string(&obj1, Some(&uno_xaml::front_end::ms_resource_text(&obj1, "ms-resource:Logo").expect("ms-resource value")));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Bitmap"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj2_entry));
         fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(791));
-            uno_imaging::BitmapImage::set_uri_source_from_string(&obj1, Some("ms-resource:Logo"));
+            uno_imaging::BitmapImage::set_uri_source_from_string(&obj1, Some(&uno_xaml::front_end::ms_resource_text(&obj1, "ms-resource:Logo").expect("ms-resource value")));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("BitmapNode"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj3_entry));
         fn obj4_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(216));
-            uno_element::BitmapIconSource::set_uri_source_from_string(&obj1, Some("ms-resource:Logo"));
+            uno_element::BitmapIconSource::set_uri_source_from_string(&obj1, Some(&uno_xaml::front_end::ms_resource_text(&obj1, "ms-resource:Logo").expect("ms-resource value")));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("IconSource"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj4_entry));
         fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
+            let obj1 = helpers::activate(TypeIndex(21));
+            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(2))).expect("style target");
+            let obj2 = helpers::activate(TypeIndex(17));
+            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(132))).expect("setter property");
+            uno_styling::Setter::set_value(&obj2, uno_xaml::front_end::ms_resource_value(&obj2, PropertyIndex(147), "ms-resource:Width").expect("ms-resource value")).expect("setter value");
+            helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
+            uno_props::Value::Object(obj1)
+        }
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Localized"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj5_entry));
+        fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             fn obj1_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(13));
-                helpers::set_str(&obj1, PropertyIndex(98), "ms-resource:Greeting");
+                obj1.set_value(PropertyIndex(98), uno_xaml::front_end::ms_resource_value(&obj1, PropertyIndex(98), "ms-resource:Greeting").expect("ms-resource value")).expect("compiled property");
                 obj1
             }
             let obj1 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj1_template), uno_styling::ResourceScope::clone(_scope));
-            uno_element::FrameworkTemplate::set_origin(&obj1, Some(uno_props::diagnostics::XamlPosition { file: "MsResource.xaml".into(), line: 8, column: 9 }));
+            uno_element::FrameworkTemplate::set_origin(&obj1, Some(uno_props::diagnostics::XamlPosition { file: "MsResource.xaml".into(), line: 11, column: 9 }));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Template"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj5_entry));
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Template"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj6_entry));
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
-        let obj6 = helpers::activate(TypeIndex(12));
-        let obj7 = self.text.clone();
-        helpers::register_name(&page, "Text", &obj7);
-        helpers::set_str(&obj7, PropertyIndex(98), "ms-resource:Greeting");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj7));
-        let obj8 = self.spaced.clone();
-        helpers::register_name(&page, "Spaced", &obj8);
-        helpers::set_str(&obj8, PropertyIndex(98), " MS-RESOURCE:///Resources/Greeting ");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj8));
-        let obj9 = self.missing.clone();
-        helpers::register_name(&page, "Missing", &obj9);
-        helpers::set_str(&obj9, PropertyIndex(98), "ms-resource:Nope");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj9));
-        let obj10 = self.node.clone();
-        helpers::register_name(&page, "Node", &obj10);
-        helpers::set_str(&obj10, PropertyIndex(98), "ms-resource:Greeting");
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj10));
-        let obj11 = self.inline_node.clone();
-        helpers::register_name(&page, "InlineNode", &obj11);
-        helpers::add_item(&obj11, PropertyIndex(2596), uno_props::Value::Object(helpers::run("ms-resource:Greeting")));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj11));
-        let obj12 = self.link.clone();
-        helpers::register_name(&page, "Link", &obj12);
-        uno_element::buttons::HyperlinkButton::set_navigate_uri(&obj12, Some(uno_types::Uri::parse("ms-resource:Greeting").expect("compiled URI")));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj12));
-        let obj13 = self.image.clone();
-        helpers::register_name(&page, "Image", &obj13);
-        helpers::set_object(&obj13, PropertyIndex(52), { let image = uno_imaging::BitmapImage::create(); uno_imaging::BitmapImage::set_uri_source_from_string(&image, Some("ms-resource:///Files/Assets/logo.png")); image });
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj13));
-        let obj14 = self.icon.clone();
-        helpers::register_name(&page, "Icon", &obj14);
-        uno_element::BitmapIcon::set_uri_source_from_string(&obj14, Some("ms-resource:Logo"));
-        helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj14));
-        helpers::set_object(&page, PropertyIndex(107), obj6);
+        let obj7 = helpers::activate(TypeIndex(12));
+        let obj8 = self.text.clone();
+        helpers::register_name(&page, "Text", &obj8);
+        obj8.set_value(PropertyIndex(98), uno_xaml::front_end::ms_resource_value(&obj8, PropertyIndex(98), "ms-resource:Greeting").expect("ms-resource value")).expect("compiled property");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj9 = self.spaced.clone();
+        helpers::register_name(&page, "Spaced", &obj9);
+        obj9.set_value(PropertyIndex(98), uno_xaml::front_end::ms_resource_value(&obj9, PropertyIndex(98), " MS-RESOURCE:///Resources/Greeting ").expect("ms-resource value")).expect("compiled property");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj9));
+        let obj10 = self.missing.clone();
+        helpers::register_name(&page, "Missing", &obj10);
+        obj10.set_value(PropertyIndex(98), uno_xaml::front_end::ms_resource_value(&obj10, PropertyIndex(98), "ms-resource:Nope").expect("ms-resource value")).expect("compiled property");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj10));
+        let obj11 = self.node.clone();
+        helpers::register_name(&page, "Node", &obj11);
+        helpers::set_str(&obj11, PropertyIndex(98), "ms-resource:Greeting");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj11));
+        let obj12 = self.inline_node.clone();
+        helpers::register_name(&page, "InlineNode", &obj12);
+        helpers::add_item(&obj12, PropertyIndex(2596), uno_props::Value::Object(helpers::run("ms-resource:Greeting")));
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj12));
+        let obj13 = self.link.clone();
+        helpers::register_name(&page, "Link", &obj13);
+        uno_element::buttons::HyperlinkButton::set_navigate_uri(&obj13, Some(uno_types::Uri::parse("ms-resource:Greeting").expect("compiled URI")));
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj13));
+        let obj14 = self.typed.clone();
+        helpers::register_name(&page, "Typed", &obj14);
+        obj14.set_value(PropertyIndex(132), uno_xaml::front_end::ms_resource_value(&obj14, PropertyIndex(132), "ms-resource:Width").expect("ms-resource value")).expect("compiled property");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj14));
+        let obj15 = self.styled.clone();
+        helpers::register_name(&page, "Styled", &obj15);
+        helpers::resources::assign(&obj15, PropertyIndex(129), helpers::resources::lookup(&obj15, "Localized", &_obj1_scope).expect("static resource"));
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj15));
+        let obj16 = self.image.clone();
+        helpers::register_name(&page, "Image", &obj16);
+        obj16.set_value(PropertyIndex(52), uno_xaml::front_end::ms_resource_value(&obj16, PropertyIndex(52), "ms-resource:///Files/Assets/logo.png").expect("ms-resource value")).expect("compiled property");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj16));
+        let obj17 = self.icon.clone();
+        helpers::register_name(&page, "Icon", &obj17);
+        uno_element::BitmapIcon::set_uri_source_from_string(&obj17, Some(&uno_xaml::front_end::ms_resource_text(&obj17, "ms-resource:Logo").expect("ms-resource value")));
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj17));
+        helpers::set_object(&page, PropertyIndex(107), obj7);
     }
 }
 
@@ -100,6 +120,8 @@ fn init(page: &Strong<DependencyObject>) {
         node: helpers::activate(TypeIndex(13)),
         inline_node: helpers::activate(TypeIndex(13)),
         link: helpers::activate(TypeIndex(293)),
+        typed: helpers::activate(TypeIndex(2)),
+        styled: helpers::activate(TypeIndex(2)),
         image: helpers::activate(TypeIndex(7)),
         icon: helpers::activate(TypeIndex(215)),
     };

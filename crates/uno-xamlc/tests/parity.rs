@@ -332,6 +332,12 @@ fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
             let mut shown: Vec<_> = ["Text", "Spaced", "Missing", "Node", "InlineNode"]
                 .map(|name| show(&named(page, name), "Text"))
                 .into();
+            for name in ["Typed", "Styled"] {
+                shown.push(show(&named(page, name), "Width"));
+            }
+            let setters = Style::setters(&resource(page, "Localized"));
+            let setter = SetterBaseCollection::get_at(&setters, 0).unwrap();
+            shown.push(format!("{:?}", Setter::value(&setter)));
             let Value::Object(image) =
                 named(page, "Image").get_value(PropertyIndex(PROP_IMAGE_SOURCE))
             else {
@@ -366,6 +372,9 @@ fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
             "Str(\"\")",
             "Str(\"ms-resource:Greeting\")",
             "Str(\"ms-resource:Greeting\")",
+            "F64(120)",
+            "F64(120)",
+            "F64(120)",
             "ms-resource:Greeting",
             logo,
             logo,

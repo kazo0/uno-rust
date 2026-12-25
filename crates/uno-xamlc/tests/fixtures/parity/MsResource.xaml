@@ -5,6 +5,9 @@
             <BitmapImage.UriSource>ms-resource:Logo</BitmapImage.UriSource>
         </BitmapImage>
         <BitmapIconSource x:Key="IconSource" UriSource="ms-resource:Logo"/>
+        <Style x:Key="Localized" TargetType="Border">
+            <Setter Property="Width" Value="ms-resource:Width"/>
+        </Style>
         <DataTemplate x:Key="Template">
             <TextBlock Text="ms-resource:Greeting"/>
         </DataTemplate>
@@ -18,6 +21,8 @@
         </TextBlock>
         <TextBlock x:Name="InlineNode">ms-resource:Greeting</TextBlock>
         <HyperlinkButton x:Name="Link" NavigateUri="ms-resource:Greeting"/>
+        <Border x:Name="Typed" Width="ms-resource:Width"/>
+        <Border x:Name="Styled" Style="{StaticResource Localized}"/>
         <Image x:Name="Image" Source="ms-resource:///Files/Assets/logo.png"/>
         <BitmapIcon x:Name="Icon" UriSource="ms-resource:Logo"/>
     </StackPanel>
