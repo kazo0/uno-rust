@@ -123,6 +123,17 @@ fn check_page(name: &'static str, theme: &str) {
     }
     assert!(checked > 0);
     assert!(missing.is_empty(), "{name} {theme}: {missing:?}");
+    // A compiled lookup reports a missing key and goes on, so a gap in the unit selection shows
+    // up here. Only entries that the whole theme lacks as well may be missing.
+    let unresolved: Vec<_> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .filter(|error| {
+            let dropped = uno_theme_fluent::compiled::DROPPED;
+            !dropped.iter().any(|(_, key)| error.contains(&format!("'{key}'")))
+        })
+        .collect();
+    assert!(unresolved.is_empty(), "{name} {theme}: {unresolved:?}");
 }
 
 #[test]

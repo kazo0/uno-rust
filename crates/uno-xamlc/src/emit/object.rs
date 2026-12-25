@@ -14,6 +14,7 @@ use uno_meta::{
 use uno_xaml::{
     DirectiveKind, SchemaContext,
     markup_extensions::parse_markup_extension,
+    SourcePos,
     object_writer::{ObjectNode, ValueNode},
     type_registry,
 };
@@ -133,8 +134,16 @@ pub(super) type Setters = std::collections::BTreeMap<(String, String), String>;
 #[derive(Default)]
 pub struct Graph<'a> {
     pub(crate) file: &'a str,
+    /// A Fluent theme unit. Its helpers know the file, and no position is passed.
+    pub(super) unit: bool,
+    /// Where the loader reports a failure of the member that is being emitted.
+    pub(super) pos: SourcePos,
+    /// Set when a statement can leave the closure of [`Graph::attempt`].
+    pub(super) fallible: bool,
     pub(super) context: Context,
     pub(super) target: Option<TypeIndex>,
+    /// Named resources that the page has not built yet. A lookup made now cannot find them.
+    pub(super) unbuilt: BTreeSet<String>,
     pub(super) root: Option<String>,
     // The current generated ResourceScope, including any captured definition scope.
     pub(super) scope: Option<String>,
@@ -177,6 +186,43 @@ impl<'a> Graph<'a> {
             file,
             ..Self::default()
         }
+    }
+
+    /// A graph for a function nested in this one.
+    pub(super) fn nested(&self) -> Self {
+        Self {
+            unit: self.unit,
+            ..Self::new(self.file)
+        }
+    }
+
+    /// A call of a helper that reports a failure at the current position.
+    pub(super) fn call(&self, name: &str, args: &str) -> String {
+        if self.unit {
+            return format!("{name}({args})");
+        }
+        let SourcePos { line, column, .. } = self.pos;
+        format!("helpers::resources::{name}({args}, FILE, {line}, {column})")
+    }
+
+    /// Puts the statements of `emit` in a closure when one of them can stop half-way, so that a
+    /// failure skips the member as a whole and is reported once, as in the loader.
+    pub(super) fn attempt<E>(
+        &mut self,
+        emit: impl FnOnce(&mut Self) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let start = self.body.len();
+        let outer = std::mem::replace(&mut self.fallible, false);
+        emit(self)?;
+        if std::mem::replace(&mut self.fallible, outer) {
+            let inner = self.body.split_off(start);
+            self.body.push_str("        helpers::resources::attempt(|| {\n");
+            for line in inner.lines() {
+                self.body.push_str(&format!("    {line}\n"));
+            }
+            self.body.push_str("            Some(())\n        });\n");
+        }
+        Ok(())
     }
 
     pub(super) fn line(&mut self, code: String) {
@@ -303,6 +349,7 @@ impl<'a> Graph<'a> {
         let inherited_scope = self.scope.clone();
         self.root.get_or_insert_with(|| var.to_owned());
         let inherited_target = self.target;
+        let unbuilt = self.unbuilt.clone();
         if ty.0 == TYPE_STYLE {
             self.target = None;
         }
@@ -570,6 +617,7 @@ impl<'a> Graph<'a> {
                             && (bitmap_uri || matches!(v, ValueNode::Attribute(..)))
                             && uno_xaml::front_end::is_ms_resource(text)
                                 .map_err(|m| schema.error(*pos, m))?;
+                        self.pos = *pos;
                         if target == TYPE_INLINECOLLECTION {
                             Literal::object(format!("helpers::run({text:?})"))
                         } else if navigate_uri {
@@ -589,26 +637,27 @@ impl<'a> Graph<'a> {
                                 PROP_BITMAPICON_URISOURCE => "uno_element::BitmapIcon",
                                 _ => "uno_element::BitmapIconSource",
                             };
-                            let uri = if ms_resource {
-                                format!("&uno_xaml::front_end::ms_resource_text(&{var}, {text:?}).expect(\"ms-resource value\")")
-                            } else {
-                                format!("{text:?}")
-                            };
-                            self.line(format!(
-                                "{owner}::set_uri_source_from_string(&{var}, Some({uri}))"
-                            ));
-                            continue;
-                        } else if ms_resource {
-                            let value = format!(
-                                "uno_xaml::front_end::ms_resource_value({args}, {text:?}).expect(\"ms-resource value\")"
-                            );
-                            if prop.0 == PROP_SETTER_VALUE {
-                                self.assign(var, prop, &args, &value);
+                            if ms_resource {
+                                let uri = self.call(
+                                    "checked",
+                                    &format!("uno_xaml::front_end::ms_resource_text(&{var}, {text:?})"),
+                                );
+                                self.line(format!(
+                                    "if let Some(uri) = {uri} {{ {owner}::set_uri_source_from_string(&{var}, Some(&uri)); }}"
+                                ));
                             } else {
                                 self.line(format!(
-                                    "{var}.set_value({p}, {value}).expect(\"compiled property\")"
+                                    "{owner}::set_uri_source_from_string(&{var}, Some({text:?}))"
                                 ));
                             }
+                            continue;
+                        } else if ms_resource {
+                            let value = self.call(
+                                "checked",
+                                &format!("uno_xaml::front_end::ms_resource_value({args}, {text:?})"),
+                            );
+                            let store = self.call("store", &format!("{args}, value"));
+                            self.line(format!("if let Some(value) = {value} {{ {store}; }}"));
                             continue;
                         } else {
                             uno_xaml::front_end::check_font_uri(prop, text)
@@ -623,7 +672,7 @@ impl<'a> Graph<'a> {
                     }
                 };
                 if prop.0 == PROP_SETTER_VALUE {
-                    self.assign(var, prop, &args, &lit.expression());
+                    self.setter_value(var, &lit.expression());
                 } else if prop.0 == PROP_STORYBOARD_CHILDREN {
                     let child = lit
                         .into_object()
@@ -662,6 +711,7 @@ impl<'a> Graph<'a> {
         }
         self.scope = inherited_scope;
         self.target = inherited_target;
+        self.unbuilt = unbuilt;
         Ok(())
     }
 }

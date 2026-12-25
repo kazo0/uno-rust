@@ -63,7 +63,7 @@ impl Graph<'_> {
     ) -> Result<Literal, CompileError> {
         let var = self.variable();
         let function = format!("{var}_deferred");
-        let mut recipe = Graph::new(self.file);
+        let mut recipe = self.nested();
         recipe.replay = true;
         recipe.component = self.component;
         recipe.setters = self.setters;

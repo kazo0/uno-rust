@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("Priority02/RichEditBox_themeresources.xaml");
 super::helpers::unit_data! {
     "RichEditBoxTopHeaderMargin",
     "DefaultRichEditBoxStyle",
@@ -67,7 +68,7 @@ pub fn build(root: &Strong<DependencyObject>) {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(416))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(1), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(158), data(1), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, None, uno_styling::ResourceKey::type_key(TypeIndex(416)), obj1_entry, true);
@@ -138,11 +139,11 @@ pub fn build(root: &Strong<DependencyObject>) {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj16));
             let obj17 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj17, Some(PropertyIndex(4226))).expect("setter property");
-            uno_styling::Setter::set_value(&obj17, helpers::resources::lookup(&obj17, data(11), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj17, PropertyIndex(147), data(11), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj17));
             let obj18 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj18, Some(PropertyIndex(2143))).expect("setter property");
-            uno_styling::Setter::set_value(&obj18, helpers::resources::lookup(&obj18, data(12), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj18, PropertyIndex(147), data(12), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj18));
             let obj19 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj19, Some(PropertyIndex(19))).expect("setter property");

@@ -646,3 +646,70 @@ fn an_alias_of_its_own_name_in_an_app_or_a_dictionary_file_links_the_unit() {
         assert!(theme.contains("Slider_themeresources.xaml"));
     }
 }
+
+#[test]
+fn an_opted_out_dictionary_may_define_any_key() {
+    let resources = |compile: &str| {
+        format!(
+            r#"<Page.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Skins/Runtime.xaml" xmlns:xamlc="urn:uno-rust:xamlc" {compile}/></ResourceDictionary.MergedDictionaries></ResourceDictionary></Page.Resources><Border Background="{{StaticResource RuntimeBrush}}" Width="{{StaticResource SliderVerticalWidth}}"/>"#
+        )
+    };
+    // It still selects the Fluent unit of a key that Fluent defines.
+    let module = module(&resources(r#"xamlc:Compile="False""#));
+    assert!(module.contains("Slider_themeresources.xaml"));
+    assert!(failure(&resources("")).to_string().contains("runtime.xaml"));
+    // Outside that scope the key is still unknown.
+    let error = failure(&format!(
+        r#"<StackPanel><Border>{}</Border><Border Background="{{StaticResource RuntimeBrush}}"/></StackPanel>"#,
+        r#"<Border.Resources><ResourceDictionary Source="Skins/Runtime.xaml" xmlns:xamlc="urn:uno-rust:xamlc" xamlc:Compile="False"/></Border.Resources>"#
+    ));
+    assert!(error.to_string().contains("'RuntimeBrush'"), "{error}");
+}
+
+#[test]
+fn a_key_that_fluent_lacks_must_be_defined_for_every_theme() {
+    let variants = |names: &[&str], key: &str| {
+        let entries: String = names
+            .iter()
+            .map(|name| format!(r#"<ResourceDictionary x:Key="{name}"><x:Double x:Key="{key}">4</x:Double><StaticResource x:Key="Alias{name}" ResourceKey="{key}"/></ResourceDictionary>"#))
+            .collect();
+        format!(
+            r#"<Page.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>{entries}</ResourceDictionary.ThemeDictionaries></ResourceDictionary></Page.Resources><Border Width="{{StaticResource {key}}}"/>"#
+        )
+    };
+    let error = failure(&variants(&["Light"], "OnlyHere"));
+    let column = page(&variants(&["Light"], "OnlyHere"))
+        .lines()
+        .nth(1)
+        .unwrap()
+        .find("{StaticResource OnlyHere")
+        .unwrap();
+    assert_eq!((error.position().line, error.position().column), (2, column as u32 + 1));
+    let text = error.to_string();
+    assert!(text.contains("'OnlyHere'") && text.contains("Dark, HighContrast"), "{text}");
+    assert!(!text.contains("Light"), "{text}");
+    let text = failure(&variants(&["Light", "HighContrast"], "OnlyHere")).to_string();
+    assert!(text.contains("Dark") && !text.contains("HighContrast"), "{text}");
+    // High contrast uses Dark as its base, and every theme falls back to Default.
+    for names in [&["Light", "Dark"][..], &["Default"], &["Light", "Default"]] {
+        module(&variants(names, "OnlyHere"));
+    }
+    assert!(
+        module(&variants(&["Light"], "SliderVerticalWidth"))
+            .contains("Slider_themeresources.xaml")
+    );
+    // An entry of the Light dictionary is only read in Light, so Light is all it needs.
+    let app = format!(
+        r#"<Application xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="fixtures.App"><Application.Resources>{}</Application.Resources></Application>"#,
+        r#"<ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="Light"><x:Double x:Key="AppLight">4</x:Double></ResourceDictionary></ResourceDictionary.ThemeDictionaries></ResourceDictionary>"#
+    );
+    let user = |name: &str| {
+        let body = format!(
+            r#"<Page.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="{name}"><StaticResource x:Key="Mine" ResourceKey="AppLight"/></ResourceDictionary><ResourceDictionary x:Key="Default"/></ResourceDictionary.ThemeDictionaries></ResourceDictionary></Page.Resources>"#
+        );
+        let sources = [("App.xaml".into(), app.clone()), ("A.xaml".into(), page(&body))];
+        compile(&job(), &sources.into())
+    };
+    user("Light").expect("Light only");
+    assert!(user("Dark").unwrap_err().to_string().contains("'AppLight'"));
+}

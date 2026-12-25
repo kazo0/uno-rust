@@ -40,7 +40,24 @@ macro_rules! unit_data {
 }
 pub(super) use unit_data;
 
-pub use resources::assign;
+// The corpus is fixed and its keys are tested, so a report names the key and the file only.
+macro_rules! unit_reports {
+    ($path:literal) => {
+        #[allow(dead_code)]
+        fn assign(obj: &DependencyObject, prop: uno_meta::metadata_api::PropertyIndex, value: uno_props::Value) {
+            helpers::resources::assign(obj, prop, value, $path, 0, 0);
+        }
+        #[allow(dead_code)]
+        fn static_resource(obj: &DependencyObject, prop: uno_meta::metadata_api::PropertyIndex, key: &str, scope: &uno_styling::ResourceScope) {
+            helpers::resources::static_resource(obj, prop, key, scope, $path, 0, 0);
+        }
+        #[allow(dead_code)]
+        fn alias(ctx: &uno_styling::LazyContext, scope: &uno_styling::ResourceScope, key: &str) -> uno_props::Value {
+            helpers::resources::alias(ctx, scope, key, $path, 0, 0)
+        }
+    };
+}
+pub(super) use unit_reports;
 
 pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     // Some projected theme animations have no timing state yet. The writer
@@ -136,6 +153,7 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
             return Ok(false);
         };
         let mut graph = Graph::new(file);
+        graph.unit = true;
         let mut bindings = Vec::new();
         lower_bindings(&mut node, file, schema, false, &mut bindings)?;
         graph.entry(
@@ -168,22 +186,6 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
             {
                 self.body
                     .push_str(&format!("{indent}helpers::timeline({args});"));
-            } else if let Some(args) = code
-                .strip_prefix("assert!(uno_styling::set_theme_resource_with_scope(")
-                .and_then(|s| s.strip_suffix("), \"theme resource\");"))
-            {
-                self.body
-                    .push_str(&format!("{indent}helpers::theme_resource({args});"));
-            } else if let Some(args) = code
-                .strip_prefix("assert!(ctx.set_theme_resource(")
-                .and_then(|s| s.strip_suffix("), \"template resource\");"))
-            {
-                self.body.push_str(&format!(
-                    "{indent}helpers::theme_resource({args}, Some(ctx.resource_scope()));"
-                ));
-            } else if let Some(args) = code.strip_prefix("helpers::resources::assign(") {
-                self.body
-                    .push_str(&format!("{indent}helpers::assign({args}"));
             } else {
                 self.body.push_str(line);
             }
@@ -464,11 +466,26 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     Ok(code)
 }
 
-fn entry_key(node: &ObjectNode, schema: &SchemaContext) -> Result<String, CompileError> {
-    if let Some(key) = node
+fn key_text(entry: &ObjectNode) -> Option<&str> {
+    entry
         .directive(DirectiveKind::Key)
-        .or_else(|| node.directive(DirectiveKind::Name))
-    {
+        .or_else(|| entry.directive(DirectiveKind::Name))
+}
+
+/// Whether the dictionary content in `member` can have an entry `key`. A Source can hold any.
+fn may_define(member: &MemberNode, key: &str) -> bool {
+    member.values.iter().any(|value| match value {
+        ValueNode::Object(child) if is_dictionary(child) => {
+            child.attribute("Source").is_some()
+                || child.members.iter().any(|member| may_define(member, key))
+        }
+        ValueNode::Object(child) => key_text(child) == Some(key),
+        _ => false,
+    })
+}
+
+fn entry_key(node: &ObjectNode, schema: &SchemaContext) -> Result<String, CompileError> {
+    if let Some(key) = key_text(node) {
         return Ok(format!("uno_styling::ResourceKey::string({key:?})"));
     }
     let implicit = match node.ty.map(|ty| ty.0) {
@@ -588,14 +605,11 @@ impl Graph<'_> {
         Ok(None)
     }
 
-    pub(super) fn assign(&mut self, var: &str, prop: PropertyIndex, args: &str, value: &str) {
-        if prop.0 == PROP_SETTER_VALUE {
-            self.line(format!(
-                "uno_styling::Setter::set_value(&{var}, {value}).expect(\"setter value\")"
-            ));
-        } else {
-            self.line(format!("helpers::resources::assign({args}, {value})"));
-        }
+    /// A new setter takes any value, so a literal cannot be refused.
+    pub(super) fn setter_value(&mut self, var: &str, value: &str) {
+        self.line(format!(
+            "uno_styling::Setter::set_value(&{var}, {value}).expect(\"setter value\")"
+        ));
     }
 
     pub(super) fn scope_expr(&self) -> String {
@@ -613,6 +627,8 @@ impl Graph<'_> {
         args: &str,
     ) -> Result<(), CompileError> {
         let dict = self.variable();
+        // A lookup from here on finds the nearer key.
+        self.unbuilt.retain(|key| !may_define(member, key));
         if let [ValueNode::Object(child)] = member.values.as_slice()
             && is_dictionary(child)
         {
@@ -683,23 +699,29 @@ impl Graph<'_> {
                     let source = node
                         .attribute("Source")
                         .ok_or_else(|| schema.error(member.pos, "expected Source URI"))?;
-                    let source = if let Some(ext) = parse_markup_extension(source, member.pos)
+                    // D-20: only an opted-out dictionary can reach the runtime loader.
+                    let load = if crate::coverage::opted_out(node) {
+                        "load_source"
+                    } else {
+                        "source"
+                    };
+                    self.pos = member.pos;
+                    if let Some(ext) = parse_markup_extension(source, member.pos)
                         .map_err(|e| schema.error(member.pos, e.message))?
                     {
-                        let call = self
-                            .provide_value(&ext, schema, dict, member.prop)
-                            .map_err(|e| schema.error(member.pos, e.to_string()))?;
-                        format!(
-                            "if let Some(uno_props::Value::Str(uri)) = {call} {{ helpers::resources::source(&{dict}, {:?}, &uri); }}",
-                            self.file
-                        )
+                        self.attempt(|graph| {
+                            let value = graph.provide_value(&ext, schema, dict, member.prop)?;
+                            let load = graph.call(load, &format!("&{dict}, &uri"));
+                            graph.line(format!(
+                                "if let Some(uno_props::Value::Str(uri)) = {value} {{ {load}; }}"
+                            ));
+                            Ok::<_, uno_props::MarkupExtensionError>(())
+                        })
+                        .map_err(|e| schema.error(member.pos, e.to_string()))?;
                     } else {
-                        format!(
-                            "helpers::resources::source(&{dict}, {:?}, {source:?})",
-                            self.file
-                        )
-                    };
-                    self.line(source);
+                        let load = self.call(load, &format!("&{dict}, {source:?}"));
+                        self.line(load);
+                    }
                 }
                 Some(
                     kind @ (PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES
@@ -722,7 +744,7 @@ impl Graph<'_> {
                             let key = child.directive(DirectiveKind::Key).ok_or_else(|| {
                                 schema.error(child.pos, "a theme dictionary needs an x:Key")
                             })?;
-                            let mut lazy = Graph::new(self.file);
+                            let mut lazy = self.nested();
                             lazy.dictionary(child, schema, &nested)?;
                             self.function(
                                 &format!("{nested}_theme"),
@@ -799,6 +821,8 @@ impl Graph<'_> {
         if !named.is_empty() {
             let scope = format!("&helpers::resources::nested(&{dict}, {})", self.scope_expr());
             let outer = self.scope.replace(scope);
+            let unbuilt = self.unbuilt.clone();
+            self.unbuilt.extend(named.iter().filter_map(|entry| key_text(entry)).map(str::to_owned));
             for entry in named {
                 let key = entry_key(entry, schema)?;
                 if !keys.insert(key.clone()) {
@@ -806,8 +830,12 @@ impl Graph<'_> {
                 }
                 let value = self.child(entry, schema)?.expression();
                 self.line(format!("uno_styling::ResourceDictionary::insert(&{dict}, {key}, {value})"));
+                if let Some(key) = key_text(entry) {
+                    self.unbuilt.remove(key);
+                }
             }
             self.scope = outer;
+            self.unbuilt = unbuilt;
         }
         Ok(())
     }
@@ -823,7 +851,7 @@ impl Graph<'_> {
         if !keys.insert(key.clone()) {
             return Err(schema.error(node.pos, format!("duplicate resource key '{key}'")));
         }
-        let mut entry = Graph::new(self.file);
+        let mut entry = self.nested();
         entry.component = self.component;
         entry.setters = self.setters;
         entry.context = Context::Entry;
@@ -845,7 +873,8 @@ impl Graph<'_> {
                 .ok_or_else(|| {
                     schema.error(node.pos, format!("{} needs a ResourceKey", node.name))
                 })?;
-            format!("helpers::resources::alias(_ctx, _scope, {name:?})")
+            entry.pos = node.pos;
+            entry.call("alias", &format!("_ctx, _scope, {name:?}"))
         } else {
             entry.child(node, schema)?.expression()
         };
@@ -895,28 +924,152 @@ pub(super) const HELPERS: &str = r#"
 pub mod resources {
     use super::*;
     use uno_base::Weak;
-    use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+    use uno_props::MarkupExtensionError;
+    use uno_props::diagnostics::{self, DiagnosticKind, XamlPosition};
+    use uno_styling::{LazyContext, ResourceDictionary, ResourceKey, ResourceScope, framework_theming};
 
-    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
-        use uno_styling::ResourceDictionary;
-        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
-        let uri = if source.starts_with('/') {
-            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
-        } else {
-            base.combine(source).expect("dictionary URI").to_string()
+    type Loaded = Result<Value, uno_styling::ResourceDictionaryError>;
+
+    /// Loads a dictionary of the compile set. A Source from a markup extension is not checked at
+    /// build time, so a file that was not compiled is reported here and never parsed.
+    pub fn source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        load(dict, "ms-resource:///Files/", source, ResourceDictionary::load_compiled_source, file, line, column);
+    }
+
+    /// Loads a dictionary marked xamlc:Compile="False", through the runtime loader if need be.
+    pub fn load_source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        uno_xaml::install_styling_loader();
+        load(dict, "ms-appx:///", source, ResourceDictionary::load_source, file, line, column);
+    }
+
+    fn load(dict: &Strong<DependencyObject>, package: &str, source: &str, read: fn(&DependencyObject) -> Loaded,
+        file: &str, line: u32, column: u32) {
+        let base = uno_types::Uri::parse(&format!("{package}{file}")).expect("compiled path");
+        let uri = match source.strip_prefix('/') {
+            Some(path) => Ok(format!("{package}{}", path.trim_start_matches('/'))),
+            None => base.combine(source).map(|uri| uri.to_string()).map_err(|e| e.to_string()),
         };
-        ResourceDictionary::set_source(dict, &uri).expect("package URI");
-        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+        let loaded = uri.and_then(|uri| ResourceDictionary::set_source(dict, &uri)
+            .and_then(|_| read(dict)).map_err(|e| e.to_string()));
+        if let Err(error) = loaded {
+            uno_xaml::report_deferred_error(file, line, column, format!("Source '{source}': {error}"));
+        }
+    }
+
+    // The activation of a compiled page cannot return an error. The functions below record a
+    // failure at its place in the XAML and leave the property as it was.
+
+    /// Runs the statements of a member that a failure must skip as a whole.
+    pub fn attempt(member: impl FnOnce() -> Option<()>) {
+        let _ = member();
+    }
+
+    pub fn checked<T>(result: Result<T, String>, file: &str, line: u32, column: u32) -> Option<T> {
+        result.map_err(|error| uno_xaml::report_deferred_error(file, line, column, error)).ok()
+    }
+
+    fn invalid(message: String) -> String {
+        MarkupExtensionError::InvalidArgument(message).to_string()
+    }
+
+    fn missing(obj: &DependencyObject, prop: Option<PropertyIndex>, key: &str, file: &str, line: u32, column: u32) {
+        let error = MarkupExtensionError::UnresolvedResource(key.into()).to_string();
+        diagnostics::record_positioned(DiagnosticKind::ResourceUnresolved, obj, prop, key, &error, position(file, line, column));
+        uno_xaml::report_deferred_error(file, line, column, error);
+    }
+
+    // Only strict mode reads the position.
+    fn position(file: &str, line: u32, column: u32) -> Option<XamlPosition> {
+        diagnostics::strict().then(|| XamlPosition { file: file.into(), line, column })
     }
 
     // Resources and extensions can supply strings to typed properties (for example
     // KeySpline and KeyTime). Apply the same conversion as member_value_at.
-    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-        let value = match value {
-            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
-            value => value,
+    fn convert(prop: PropertyIndex, value: Value) -> Result<Value, String> {
+        match value {
+            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None),
+            value => Ok(value),
+        }
+    }
+
+    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        if let Some(value) = checked(convert(prop, value), file, line, column) {
+            store(obj, prop, value, file, line, column);
+        }
+    }
+
+    pub fn store(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        let result = if prop.0 == uno_meta::tables::PROP_SETTER_VALUE {
+            uno_styling::Setter::set_value(obj, value).map_err(|e| format!("{e:?}"))
+        } else {
+            obj.set_value(prop, value).map_err(|e| format!("{e:?}"))
         };
-        super::set(obj, prop, value);
+        checked(result.map_err(|error| {
+            let name = uno_meta::metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+            format!("{name}: {error}")
+        }), file, line, column);
+    }
+
+    pub fn static_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) {
+        match lookup(obj, key, scope) {
+            Some(value) => assign(obj, prop, value, file, line, column),
+            None => missing(obj, Some(prop), key, file, line, column),
+        }
+    }
+
+    pub fn resolve(obj: &DependencyObject, key: &str, scope: &ResourceScope, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = lookup(obj, key, scope);
+        if value.is_none() {
+            missing(obj, None, key, file, line, column);
+        }
+        value
+    }
+
+    pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        // The strict record comes from the lookup itself.
+        let found = diagnostics::with_position(position(file, line, column), || {
+            uno_styling::set_theme_resource_with_scope(obj, prop, key, uno_props::BaseSource::Local, Some(scope))
+        });
+        if !found {
+            uno_styling::clear_theme_resource(obj, prop);
+            let error = MarkupExtensionError::UnresolvedResource(key.into());
+            uno_xaml::report_deferred_error(file, line, column, error.to_string());
+        }
+        found.then_some(())
+    }
+
+    /// Sets a property of a Binding or a markup extension.
+    pub fn argument(obj: &DependencyObject, prop: PropertyIndex, value: Value, name: &str,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        let result = convert(prop, value)
+            .and_then(|value| obj.set_value(prop, value).map_err(|e| format!("{e:?}")))
+            .map_err(|error| invalid(format!("{name}: {error}")));
+        checked(result, file, line, column)
+    }
+
+    type Provided = Result<Option<Value>, MarkupExtensionError>;
+
+    pub fn provided(value: Provided, file: &str, line: u32, column: u32) -> Option<Value> {
+        checked(value.map_err(|error| error.to_string()), file, line, column)?
+    }
+
+    /// The value of a nested extension. An argument cannot do without one.
+    pub fn required(value: Provided, name: &str, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = value.map_err(|error| error.to_string())
+            .and_then(|value| value.ok_or_else(|| invalid(format!("{name} provides no value"))));
+        checked(value, file, line, column)
+    }
+
+    /// The source of a TemplateBinding in a template without a TargetType.
+    pub fn template_source(ctx: &uno_element::TemplateContext, name: &str, file: &str, line: u32, column: u32) -> Option<PropertyIndex> {
+        let source = match ctx.templated_parent() {
+            Some(parent) => uno_xaml::type_registry::resolve_property(parent.type_index(), name)
+                .ok_or_else(|| invalid(format!("TemplateBinding: unknown property '{name}'"))),
+            None => Err(MarkupExtensionError::NotInTemplate.to_string()),
+        };
+        checked(source, file, line, column)
     }
 
     pub fn lookup(obj: &DependencyObject, key: &str, scope: &ResourceScope) -> Option<Value> {
@@ -931,15 +1084,17 @@ pub mod resources {
         ResourceScope::from_dictionaries(std::iter::once(dict.clone()).chain(outer.dictionaries().iter().cloned()).collect())
     }
 
-    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
-        use uno_styling::ResourceDictionary;
+    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str, file: &str, line: u32, column: u32) -> Value {
         let key = ResourceKey::string(name);
         let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
         framework_theming::system_resource(name)
             .or_else(|| scope.dictionaries().iter().skip(usize::from(&key == ctx.key())).find_map(lookup))
             .or_else(|| uno_styling::application_resources().as_ref().and_then(lookup))
             .or_else(|| framework_theming::built_in_system_resource(name, ctx.theme(), ctx.high_contrast()))
-            .unwrap_or(Value::Null)
+            .unwrap_or_else(|| {
+                missing(ctx.dictionary(), None, name, file, line, column);
+                Value::Null
+            })
     }
 
     type Create = fn(&LazyContext, &ResourceScope) -> Value;

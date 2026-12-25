@@ -131,36 +131,160 @@ impl uno_props::MarkupServiceProvider for Services<'_> {
     fn positional_arguments(&self) -> &[Value] { self.arguments }
 }
 
-pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Option<Value> {
+pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Result<Option<Value>, uno_props::MarkupExtensionError> {
     let slot = extension.class().find_provide_value().expect("registered markup extension");
-    slot(extension, &mut Services { target, property, root, arguments }).expect("ProvideValue")
+    slot(extension, &mut Services { target, property, root, arguments })
 }
 
 pub mod resources {
     use super::*;
     use uno_base::Weak;
-    use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+    use uno_props::MarkupExtensionError;
+    use uno_props::diagnostics::{self, DiagnosticKind, XamlPosition};
+    use uno_styling::{LazyContext, ResourceDictionary, ResourceKey, ResourceScope, framework_theming};
 
-    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
-        use uno_styling::ResourceDictionary;
-        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
-        let uri = if source.starts_with('/') {
-            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
-        } else {
-            base.combine(source).expect("dictionary URI").to_string()
+    type Loaded = Result<Value, uno_styling::ResourceDictionaryError>;
+
+    /// Loads a dictionary of the compile set. A Source from a markup extension is not checked at
+    /// build time, so a file that was not compiled is reported here and never parsed.
+    pub fn source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        load(dict, "ms-resource:///Files/", source, ResourceDictionary::load_compiled_source, file, line, column);
+    }
+
+    /// Loads a dictionary marked xamlc:Compile="False", through the runtime loader if need be.
+    pub fn load_source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        uno_xaml::install_styling_loader();
+        load(dict, "ms-appx:///", source, ResourceDictionary::load_source, file, line, column);
+    }
+
+    fn load(dict: &Strong<DependencyObject>, package: &str, source: &str, read: fn(&DependencyObject) -> Loaded,
+        file: &str, line: u32, column: u32) {
+        let base = uno_types::Uri::parse(&format!("{package}{file}")).expect("compiled path");
+        let uri = match source.strip_prefix('/') {
+            Some(path) => Ok(format!("{package}{}", path.trim_start_matches('/'))),
+            None => base.combine(source).map(|uri| uri.to_string()).map_err(|e| e.to_string()),
         };
-        ResourceDictionary::set_source(dict, &uri).expect("package URI");
-        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+        let loaded = uri.and_then(|uri| ResourceDictionary::set_source(dict, &uri)
+            .and_then(|_| read(dict)).map_err(|e| e.to_string()));
+        if let Err(error) = loaded {
+            uno_xaml::report_deferred_error(file, line, column, format!("Source '{source}': {error}"));
+        }
+    }
+
+    // The activation of a compiled page cannot return an error. The functions below record a
+    // failure at its place in the XAML and leave the property as it was.
+
+    /// Runs the statements of a member that a failure must skip as a whole.
+    pub fn attempt(member: impl FnOnce() -> Option<()>) {
+        let _ = member();
+    }
+
+    pub fn checked<T>(result: Result<T, String>, file: &str, line: u32, column: u32) -> Option<T> {
+        result.map_err(|error| uno_xaml::report_deferred_error(file, line, column, error)).ok()
+    }
+
+    fn invalid(message: String) -> String {
+        MarkupExtensionError::InvalidArgument(message).to_string()
+    }
+
+    fn missing(obj: &DependencyObject, prop: Option<PropertyIndex>, key: &str, file: &str, line: u32, column: u32) {
+        let error = MarkupExtensionError::UnresolvedResource(key.into()).to_string();
+        diagnostics::record_positioned(DiagnosticKind::ResourceUnresolved, obj, prop, key, &error, position(file, line, column));
+        uno_xaml::report_deferred_error(file, line, column, error);
+    }
+
+    // Only strict mode reads the position.
+    fn position(file: &str, line: u32, column: u32) -> Option<XamlPosition> {
+        diagnostics::strict().then(|| XamlPosition { file: file.into(), line, column })
     }
 
     // Resources and extensions can supply strings to typed properties (for example
     // KeySpline and KeyTime). Apply the same conversion as member_value_at.
-    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-        let value = match value {
-            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
-            value => value,
+    fn convert(prop: PropertyIndex, value: Value) -> Result<Value, String> {
+        match value {
+            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None),
+            value => Ok(value),
+        }
+    }
+
+    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        if let Some(value) = checked(convert(prop, value), file, line, column) {
+            store(obj, prop, value, file, line, column);
+        }
+    }
+
+    pub fn store(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        let result = if prop.0 == uno_meta::tables::PROP_SETTER_VALUE {
+            uno_styling::Setter::set_value(obj, value).map_err(|e| format!("{e:?}"))
+        } else {
+            obj.set_value(prop, value).map_err(|e| format!("{e:?}"))
         };
-        super::set(obj, prop, value);
+        checked(result.map_err(|error| {
+            let name = uno_meta::metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+            format!("{name}: {error}")
+        }), file, line, column);
+    }
+
+    pub fn static_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) {
+        match lookup(obj, key, scope) {
+            Some(value) => assign(obj, prop, value, file, line, column),
+            None => missing(obj, Some(prop), key, file, line, column),
+        }
+    }
+
+    pub fn resolve(obj: &DependencyObject, key: &str, scope: &ResourceScope, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = lookup(obj, key, scope);
+        if value.is_none() {
+            missing(obj, None, key, file, line, column);
+        }
+        value
+    }
+
+    pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        // The strict record comes from the lookup itself.
+        let found = diagnostics::with_position(position(file, line, column), || {
+            uno_styling::set_theme_resource_with_scope(obj, prop, key, uno_props::BaseSource::Local, Some(scope))
+        });
+        if !found {
+            uno_styling::clear_theme_resource(obj, prop);
+            let error = MarkupExtensionError::UnresolvedResource(key.into());
+            uno_xaml::report_deferred_error(file, line, column, error.to_string());
+        }
+        found.then_some(())
+    }
+
+    /// Sets a property of a Binding or a markup extension.
+    pub fn argument(obj: &DependencyObject, prop: PropertyIndex, value: Value, name: &str,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        let result = convert(prop, value)
+            .and_then(|value| obj.set_value(prop, value).map_err(|e| format!("{e:?}")))
+            .map_err(|error| invalid(format!("{name}: {error}")));
+        checked(result, file, line, column)
+    }
+
+    type Provided = Result<Option<Value>, MarkupExtensionError>;
+
+    pub fn provided(value: Provided, file: &str, line: u32, column: u32) -> Option<Value> {
+        checked(value.map_err(|error| error.to_string()), file, line, column)?
+    }
+
+    /// The value of a nested extension. An argument cannot do without one.
+    pub fn required(value: Provided, name: &str, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = value.map_err(|error| error.to_string())
+            .and_then(|value| value.ok_or_else(|| invalid(format!("{name} provides no value"))));
+        checked(value, file, line, column)
+    }
+
+    /// The source of a TemplateBinding in a template without a TargetType.
+    pub fn template_source(ctx: &uno_element::TemplateContext, name: &str, file: &str, line: u32, column: u32) -> Option<PropertyIndex> {
+        let source = match ctx.templated_parent() {
+            Some(parent) => uno_xaml::type_registry::resolve_property(parent.type_index(), name)
+                .ok_or_else(|| invalid(format!("TemplateBinding: unknown property '{name}'"))),
+            None => Err(MarkupExtensionError::NotInTemplate.to_string()),
+        };
+        checked(source, file, line, column)
     }
 
     pub fn lookup(obj: &DependencyObject, key: &str, scope: &ResourceScope) -> Option<Value> {
@@ -175,15 +299,17 @@ pub mod resources {
         ResourceScope::from_dictionaries(std::iter::once(dict.clone()).chain(outer.dictionaries().iter().cloned()).collect())
     }
 
-    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
-        use uno_styling::ResourceDictionary;
+    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str, file: &str, line: u32, column: u32) -> Value {
         let key = ResourceKey::string(name);
         let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
         framework_theming::system_resource(name)
             .or_else(|| scope.dictionaries().iter().skip(usize::from(&key == ctx.key())).find_map(lookup))
             .or_else(|| uno_styling::application_resources().as_ref().and_then(lookup))
             .or_else(|| framework_theming::built_in_system_resource(name, ctx.theme(), ctx.high_contrast()))
-            .unwrap_or(Value::Null)
+            .unwrap_or_else(|| {
+                missing(ctx.dictionary(), None, name, file, line, column);
+                Value::Null
+            })
     }
 
     type Create = fn(&LazyContext, &ResourceScope) -> Value;

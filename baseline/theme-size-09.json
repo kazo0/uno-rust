@@ -1,23 +1,23 @@
 {
   "app": "catalog",
   "by_use": {
-    "binary_bytes": 10733568,
+    "binary_bytes": 10621952,
     "corpus_xaml_present": false,
-    "unattributed_rodata_bytes": 4598272,
+    "unattributed_rodata_bytes": 4571776,
     "units": [
       {
         "by_use": true,
         "name": "p01_common_themeresources",
         "path": "Priority01/Common_themeresources.xaml",
         "rodata_bytes": 944,
-        "text_bytes": 4192
+        "text_bytes": 4107
       },
       {
         "by_use": true,
         "name": "p01_common_themeresources_any",
         "path": "Priority01/Common_themeresources_any.xaml",
         "rodata_bytes": 7920,
-        "text_bytes": 67095
+        "text_bytes": 51254
       },
       {
         "by_use": true,
@@ -31,273 +31,273 @@
         "name": "p01_deprecated_themeresources",
         "path": "Priority01/Deprecated_themeresources.xaml",
         "rodata_bytes": 4856,
-        "text_bytes": 28762
+        "text_bytes": 28773
       },
       {
         "by_use": true,
         "name": "p01_deprecated_themeresources_any",
         "path": "Priority01/Deprecated_themeresources_any.xaml",
         "rodata_bytes": 3760,
-        "text_bytes": 24598
+        "text_bytes": 22771
       },
       {
         "by_use": true,
         "name": "p01_textblock_themeresources",
         "path": "Priority01/TextBlock_themeresources.xaml",
         "rodata_bytes": 560,
-        "text_bytes": 7006
+        "text_bytes": 6068
       },
       {
         "by_use": true,
         "name": "p02_acrylicbrush_themeresources",
         "path": "Priority02/AcrylicBrush_themeresources.xaml",
         "rodata_bytes": 3008,
-        "text_bytes": 25460
+        "text_bytes": 14243
       },
       {
         "by_use": true,
         "name": "p02_menuflyout_themeresources",
         "path": "Priority02/MenuFlyout_themeresources.xaml",
         "rodata_bytes": 7736,
-        "text_bytes": 102279
+        "text_bytes": 99955
       },
       {
         "by_use": true,
         "name": "p02_passwordbox_themeresources",
         "path": "Priority02/PasswordBox_themeresources.xaml",
         "rodata_bytes": 2376,
-        "text_bytes": 19515
+        "text_bytes": 19319
       },
       {
         "by_use": true,
         "name": "p02_revealbrush_themeresources",
         "path": "Priority02/RevealBrush_themeresources.xaml",
         "rodata_bytes": 23024,
-        "text_bytes": 306770
+        "text_bytes": 296450
       },
       {
         "by_use": true,
         "name": "p02_textbox_themeresources",
         "path": "Priority02/TextBox_themeresources.xaml",
         "rodata_bytes": 4448,
-        "text_bytes": 35121
+        "text_bytes": 33488
       },
       {
         "by_use": true,
         "name": "pdefault_appbarbutton_themeresources",
         "path": "PriorityDefault/AppBarButton_themeresources.xaml",
         "rodata_bytes": 5448,
-        "text_bytes": 44558
+        "text_bytes": 43836
       },
       {
         "by_use": true,
         "name": "pdefault_appbarseparator_themeresources",
         "path": "PriorityDefault/AppBarSeparator_themeresources.xaml",
         "rodata_bytes": 840,
-        "text_bytes": 4994
+        "text_bytes": 4578
       },
       {
         "by_use": true,
         "name": "pdefault_appbartogglebutton_themeresources",
         "path": "PriorityDefault/AppBarToggleButton_themeresources.xaml",
         "rodata_bytes": 8056,
-        "text_bytes": 55977
+        "text_bytes": 55456
       },
       {
         "by_use": true,
         "name": "pdefault_autosuggestbox_themeresources",
         "path": "PriorityDefault/AutoSuggestBox_themeresources.xaml",
         "rodata_bytes": 3336,
-        "text_bytes": 29369
+        "text_bytes": 29123
       },
       {
         "by_use": true,
         "name": "pdefault_button_themeresources",
         "path": "PriorityDefault/Button_themeresources.xaml",
         "rodata_bytes": 3856,
-        "text_bytes": 34514
+        "text_bytes": 34296
       },
       {
         "by_use": true,
         "name": "pdefault_checkbox_themeresources",
         "path": "PriorityDefault/CheckBox_themeresources.xaml",
         "rodata_bytes": 6664,
-        "text_bytes": 53892
+        "text_bytes": 52163
       },
       {
         "by_use": true,
         "name": "pdefault_combobox_themeresources",
         "path": "PriorityDefault/ComboBox_themeresources.xaml",
         "rodata_bytes": 10808,
-        "text_bytes": 88657
+        "text_bytes": 87450
       },
       {
         "by_use": true,
         "name": "pdefault_commandbar_themeresources",
         "path": "PriorityDefault/CommandBar_themeresources.xaml",
         "rodata_bytes": 5688,
-        "text_bytes": 143028
+        "text_bytes": 134456
       },
       {
         "by_use": true,
         "name": "pdefault_contentdialog_themeresources",
         "path": "PriorityDefault/ContentDialog_themeresources.xaml",
         "rodata_bytes": 3128,
-        "text_bytes": 28405
+        "text_bytes": 27247
       },
       {
         "by_use": true,
         "name": "pdefault_datepicker_themeresources",
         "path": "PriorityDefault/DatePicker_themeresources.xaml",
         "rodata_bytes": 3800,
-        "text_bytes": 25298
+        "text_bytes": 25153
       },
       {
         "by_use": true,
         "name": "pdefault_datetimepickerflyout_themeresources",
         "path": "PriorityDefault/DateTimePickerFlyout_themeresources.xaml",
         "rodata_bytes": 2208,
-        "text_bytes": 14599
+        "text_bytes": 14608
       },
       {
         "by_use": true,
         "name": "pdefault_expander",
         "path": "PriorityDefault/Expander.xaml",
         "rodata_bytes": 1688,
-        "text_bytes": 17124
+        "text_bytes": 15857
       },
       {
         "by_use": true,
         "name": "pdefault_expander_themeresources",
         "path": "PriorityDefault/Expander_themeresources.xaml",
         "rodata_bytes": 2664,
-        "text_bytes": 42528
+        "text_bytes": 41987
       },
       {
         "by_use": true,
         "name": "pdefault_flipviewitem_themeresources",
         "path": "PriorityDefault/FlipViewItem_themeresources.xaml",
         "rodata_bytes": 280,
-        "text_bytes": 2224
+        "text_bytes": 2194
       },
       {
         "by_use": true,
         "name": "pdefault_flipview_themeresources",
         "path": "PriorityDefault/FlipView_themeresources.xaml",
         "rodata_bytes": 2432,
-        "text_bytes": 30623
+        "text_bytes": 30423
       },
       {
         "by_use": true,
         "name": "pdefault_flyoutpresenter_themeresources",
         "path": "PriorityDefault/FlyoutPresenter_themeresources.xaml",
         "rodata_bytes": 600,
-        "text_bytes": 5079
+        "text_bytes": 5034
       },
       {
         "by_use": true,
         "name": "pdefault_gridviewitem_themeresources",
         "path": "PriorityDefault/GridViewItem_themeresources.xaml",
         "rodata_bytes": 3552,
-        "text_bytes": 16641
+        "text_bytes": 16617
       },
       {
         "by_use": true,
         "name": "pdefault_hyperlinkbutton_themeresources",
         "path": "PriorityDefault/HyperlinkButton_themeresources.xaml",
         "rodata_bytes": 1544,
-        "text_bytes": 10711
+        "text_bytes": 10730
       },
       {
         "by_use": true,
         "name": "pdefault_hyperlink_themeresources",
         "path": "PriorityDefault/Hyperlink_themeresources.xaml",
         "rodata_bytes": 440,
-        "text_bytes": 1259
+        "text_bytes": 1305
       },
       {
         "by_use": true,
         "name": "pdefault_infobar",
         "path": "PriorityDefault/InfoBar.xaml",
         "rodata_bytes": 3888,
-        "text_bytes": 22115
+        "text_bytes": 20090
       },
       {
         "by_use": true,
         "name": "pdefault_infobar_themeresources",
         "path": "PriorityDefault/InfoBar_themeresources.xaml",
         "rodata_bytes": 2496,
-        "text_bytes": 8056
+        "text_bytes": 7957
       },
       {
         "by_use": true,
         "name": "pdefault_listbox_themeresources",
         "path": "PriorityDefault/ListBox_themeresources.xaml",
         "rodata_bytes": 2600,
-        "text_bytes": 22216
+        "text_bytes": 21859
       },
       {
         "by_use": true,
         "name": "pdefault_listviewitem_themeresources",
         "path": "PriorityDefault/ListViewItem_themeresources.xaml",
         "rodata_bytes": 7248,
-        "text_bytes": 67921
+        "text_bytes": 67837
       },
       {
         "by_use": true,
         "name": "pdefault_navigationbackbutton",
         "path": "PriorityDefault/NavigationBackButton.xaml",
         "rodata_bytes": 928,
-        "text_bytes": 8225
+        "text_bytes": 8033
       },
       {
         "by_use": true,
         "name": "pdefault_navigationbackbutton_themeresources",
         "path": "PriorityDefault/NavigationBackButton_themeresources.xaml",
         "rodata_bytes": 248,
-        "text_bytes": 592
+        "text_bytes": 638
       },
       {
         "by_use": true,
         "name": "pdefault_navigationview",
         "path": "PriorityDefault/NavigationView.xaml",
         "rodata_bytes": 9328,
-        "text_bytes": 72636
+        "text_bytes": 70687
       },
       {
         "by_use": true,
         "name": "pdefault_navigationview_themeresources",
         "path": "PriorityDefault/NavigationView_themeresources.xaml",
         "rodata_bytes": 11040,
-        "text_bytes": 118102
+        "text_bytes": 116685
       },
       {
         "by_use": true,
         "name": "pdefault_numberbox",
         "path": "PriorityDefault/NumberBox.xaml",
         "rodata_bytes": 4520,
-        "text_bytes": 40695
+        "text_bytes": 40041
       },
       {
         "by_use": true,
         "name": "pdefault_numberbox_themeresources",
         "path": "PriorityDefault/NumberBox_themeresources.xaml",
         "rodata_bytes": 856,
-        "text_bytes": 2577
+        "text_bytes": 2623
       },
       {
         "by_use": true,
         "name": "pdefault_progressbar",
         "path": "PriorityDefault/ProgressBar.xaml",
         "rodata_bytes": 1872,
-        "text_bytes": 32487
+        "text_bytes": 31885
       },
       {
         "by_use": true,
         "name": "pdefault_progressbar_themeresources",
         "path": "PriorityDefault/ProgressBar_themeresources.xaml",
         "rodata_bytes": 696,
-        "text_bytes": 2358
+        "text_bytes": 2404
       },
       {
         "by_use": true,
@@ -311,112 +311,112 @@
         "name": "pdefault_progressring_themeresources",
         "path": "PriorityDefault/ProgressRing_themeresources.xaml",
         "rodata_bytes": 336,
-        "text_bytes": 891
+        "text_bytes": 937
       },
       {
         "by_use": true,
         "name": "pdefault_radiobutton_themeresources",
         "path": "PriorityDefault/RadioButton_themeresources.xaml",
         "rodata_bytes": 4464,
-        "text_bytes": 35362
+        "text_bytes": 34198
       },
       {
         "by_use": true,
         "name": "pdefault_radiomenuflyoutitem_themeresources",
         "path": "PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml",
         "rodata_bytes": 2680,
-        "text_bytes": 25017
+        "text_bytes": 24553
       },
       {
         "by_use": true,
         "name": "pdefault_repeatbutton_themeresources",
         "path": "PriorityDefault/RepeatButton_themeresources.xaml",
         "rodata_bytes": 2304,
-        "text_bytes": 13631
+        "text_bytes": 13544
       },
       {
         "by_use": true,
         "name": "pdefault_scrollbar_themeresources",
         "path": "PriorityDefault/ScrollBar_themeresources.xaml",
         "rodata_bytes": 6872,
-        "text_bytes": 87384
+        "text_bytes": 80738
       },
       {
         "by_use": true,
         "name": "pdefault_scrollviewer_themeresources",
         "path": "PriorityDefault/ScrollViewer_themeresources.xaml",
         "rodata_bytes": 1208,
-        "text_bytes": 13465
+        "text_bytes": 13422
       },
       {
         "by_use": true,
         "name": "pdefault_slider_themeresources",
         "path": "PriorityDefault/Slider_themeresources.xaml",
         "rodata_bytes": 5000,
-        "text_bytes": 46593
+        "text_bytes": 45244
       },
       {
         "by_use": true,
         "name": "pdefault_splitbutton_themeresources",
         "path": "PriorityDefault/SplitButton_themeresources.xaml",
         "rodata_bytes": 2504,
-        "text_bytes": 8980
+        "text_bytes": 9026
       },
       {
         "by_use": true,
         "name": "pdefault_splitview_themeresources",
         "path": "PriorityDefault/SplitView_themeresources.xaml",
         "rodata_bytes": 2368,
-        "text_bytes": 100322
+        "text_bytes": 96767
       },
       {
         "by_use": true,
         "name": "pdefault_tabview",
         "path": "PriorityDefault/TabView.xaml",
         "rodata_bytes": 8160,
-        "text_bytes": 75334
+        "text_bytes": 74721
       },
       {
         "by_use": true,
         "name": "pdefault_tabview_themeresources",
         "path": "PriorityDefault/TabView_themeresources.xaml",
         "rodata_bytes": 5072,
-        "text_bytes": 19375
+        "text_bytes": 19421
       },
       {
         "by_use": true,
         "name": "pdefault_timepicker_themeresources",
         "path": "PriorityDefault/TimePicker_themeresources.xaml",
         "rodata_bytes": 3648,
-        "text_bytes": 24612
+        "text_bytes": 24479
       },
       {
         "by_use": true,
         "name": "pdefault_togglebutton_themeresources",
         "path": "PriorityDefault/ToggleButton_themeresources.xaml",
         "rodata_bytes": 4760,
-        "text_bytes": 30984
+        "text_bytes": 30897
       },
       {
         "by_use": true,
         "name": "pdefault_toggleswitch_themeresources",
         "path": "PriorityDefault/ToggleSwitch_themeresources.xaml",
         "rodata_bytes": 5576,
-        "text_bytes": 55293
+        "text_bytes": 50832
       },
       {
         "by_use": true,
         "name": "pdefault_tooltip_themeresources",
         "path": "PriorityDefault/ToolTip_themeresources.xaml",
         "rodata_bytes": 976,
-        "text_bytes": 6806
+        "text_bytes": 6726
       },
       {
         "by_use": true,
         "name": "poverlay_unofluentoverlay",
         "path": "PriorityOverlay/UnoFluentOverlay.xaml",
         "rodata_bytes": 304,
-        "text_bytes": 1339
+        "text_bytes": 1367
       }
     ]
   },
@@ -428,23 +428,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "whole_theme": {
-    "binary_bytes": 11220992,
+    "binary_bytes": 11095552,
     "corpus_xaml_present": false,
-    "unattributed_rodata_bytes": 4643416,
+    "unattributed_rodata_bytes": 4613464,
     "units": [
       {
         "by_use": true,
         "name": "p01_common_themeresources",
         "path": "Priority01/Common_themeresources.xaml",
         "rodata_bytes": 944,
-        "text_bytes": 4192
+        "text_bytes": 4107
       },
       {
         "by_use": true,
         "name": "p01_common_themeresources_any",
         "path": "Priority01/Common_themeresources_any.xaml",
         "rodata_bytes": 7920,
-        "text_bytes": 67095
+        "text_bytes": 51254
       },
       {
         "by_use": true,
@@ -458,91 +458,91 @@
         "name": "p01_deprecated_themeresources",
         "path": "Priority01/Deprecated_themeresources.xaml",
         "rodata_bytes": 4856,
-        "text_bytes": 28762
+        "text_bytes": 28773
       },
       {
         "by_use": true,
         "name": "p01_deprecated_themeresources_any",
         "path": "Priority01/Deprecated_themeresources_any.xaml",
         "rodata_bytes": 3760,
-        "text_bytes": 24598
+        "text_bytes": 22771
       },
       {
         "by_use": true,
         "name": "p01_textblock_themeresources",
         "path": "Priority01/TextBlock_themeresources.xaml",
         "rodata_bytes": 560,
-        "text_bytes": 7006
+        "text_bytes": 6068
       },
       {
         "by_use": true,
         "name": "p02_acrylicbrush_themeresources",
         "path": "Priority02/AcrylicBrush_themeresources.xaml",
         "rodata_bytes": 3008,
-        "text_bytes": 25460
+        "text_bytes": 14243
       },
       {
         "by_use": true,
         "name": "p02_menuflyout_themeresources",
         "path": "Priority02/MenuFlyout_themeresources.xaml",
         "rodata_bytes": 7736,
-        "text_bytes": 102279
+        "text_bytes": 99955
       },
       {
         "by_use": true,
         "name": "p02_passwordbox_themeresources",
         "path": "Priority02/PasswordBox_themeresources.xaml",
         "rodata_bytes": 2376,
-        "text_bytes": 19515
+        "text_bytes": 19319
       },
       {
         "by_use": true,
         "name": "p02_revealbrush_themeresources",
         "path": "Priority02/RevealBrush_themeresources.xaml",
         "rodata_bytes": 23024,
-        "text_bytes": 306736
+        "text_bytes": 296416
       },
       {
         "by_use": false,
         "name": "p02_richeditbox_themeresources",
         "path": "Priority02/RichEditBox_themeresources.xaml",
         "rodata_bytes": 1632,
-        "text_bytes": 11596
+        "text_bytes": 11441
       },
       {
         "by_use": true,
         "name": "p02_textbox_themeresources",
         "path": "Priority02/TextBox_themeresources.xaml",
         "rodata_bytes": 4448,
-        "text_bytes": 35121
+        "text_bytes": 33488
       },
       {
         "by_use": true,
         "name": "pdefault_appbarbutton_themeresources",
         "path": "PriorityDefault/AppBarButton_themeresources.xaml",
         "rodata_bytes": 5448,
-        "text_bytes": 44546
+        "text_bytes": 43824
       },
       {
         "by_use": true,
         "name": "pdefault_appbarseparator_themeresources",
         "path": "PriorityDefault/AppBarSeparator_themeresources.xaml",
         "rodata_bytes": 840,
-        "text_bytes": 4994
+        "text_bytes": 4578
       },
       {
         "by_use": true,
         "name": "pdefault_appbartogglebutton_themeresources",
         "path": "PriorityDefault/AppBarToggleButton_themeresources.xaml",
         "rodata_bytes": 8056,
-        "text_bytes": 55977
+        "text_bytes": 55456
       },
       {
         "by_use": true,
         "name": "pdefault_autosuggestbox_themeresources",
         "path": "PriorityDefault/AutoSuggestBox_themeresources.xaml",
         "rodata_bytes": 3336,
-        "text_bytes": 29369
+        "text_bytes": 29123
       },
       {
         "by_use": false,
@@ -556,35 +556,35 @@
         "name": "pdefault_breadcrumbbar_themeresources",
         "path": "PriorityDefault/BreadcrumbBar_themeresources.xaml",
         "rodata_bytes": 2040,
-        "text_bytes": 7652
+        "text_bytes": 7698
       },
       {
         "by_use": true,
         "name": "pdefault_button_themeresources",
         "path": "PriorityDefault/Button_themeresources.xaml",
         "rodata_bytes": 3856,
-        "text_bytes": 34514
+        "text_bytes": 34296
       },
       {
         "by_use": false,
         "name": "pdefault_calendardatepicker_themeresources",
         "path": "PriorityDefault/CalendarDatePicker_themeresources.xaml",
         "rodata_bytes": 2880,
-        "text_bytes": 21826
+        "text_bytes": 21527
       },
       {
         "by_use": false,
         "name": "pdefault_calendarview_themeresources",
         "path": "PriorityDefault/CalendarView_themeresources.xaml",
         "rodata_bytes": 4496,
-        "text_bytes": 64870
+        "text_bytes": 61886
       },
       {
         "by_use": true,
         "name": "pdefault_checkbox_themeresources",
         "path": "PriorityDefault/CheckBox_themeresources.xaml",
         "rodata_bytes": 6664,
-        "text_bytes": 53892
+        "text_bytes": 52163
       },
       {
         "by_use": false,
@@ -598,7 +598,7 @@
         "name": "pdefault_colorpicker_themeresources",
         "path": "PriorityDefault/ColorPicker_themeresources.xaml",
         "rodata_bytes": 1208,
-        "text_bytes": 3493
+        "text_bytes": 3539
       },
       {
         "by_use": false,
@@ -612,7 +612,7 @@
         "name": "pdefault_combobox_themeresources",
         "path": "PriorityDefault/ComboBox_themeresources.xaml",
         "rodata_bytes": 10808,
-        "text_bytes": 88611
+        "text_bytes": 87404
       },
       {
         "by_use": false,
@@ -626,35 +626,35 @@
         "name": "pdefault_commandbarflyout_themeresources",
         "path": "PriorityDefault/CommandBarFlyout_themeresources.xaml",
         "rodata_bytes": 6664,
-        "text_bytes": 75719
+        "text_bytes": 75187
       },
       {
         "by_use": true,
         "name": "pdefault_commandbar_themeresources",
         "path": "PriorityDefault/CommandBar_themeresources.xaml",
         "rodata_bytes": 5688,
-        "text_bytes": 143028
+        "text_bytes": 134456
       },
       {
         "by_use": true,
         "name": "pdefault_contentdialog_themeresources",
         "path": "PriorityDefault/ContentDialog_themeresources.xaml",
         "rodata_bytes": 3128,
-        "text_bytes": 28380
+        "text_bytes": 27222
       },
       {
         "by_use": true,
         "name": "pdefault_datepicker_themeresources",
         "path": "PriorityDefault/DatePicker_themeresources.xaml",
         "rodata_bytes": 3800,
-        "text_bytes": 25298
+        "text_bytes": 25153
       },
       {
         "by_use": true,
         "name": "pdefault_datetimepickerflyout_themeresources",
         "path": "PriorityDefault/DateTimePickerFlyout_themeresources.xaml",
         "rodata_bytes": 2208,
-        "text_bytes": 14599
+        "text_bytes": 14608
       },
       {
         "by_use": false,
@@ -668,63 +668,63 @@
         "name": "pdefault_dropdownbutton_themeresources",
         "path": "PriorityDefault/DropDownButton_themeresources.xaml",
         "rodata_bytes": 344,
-        "text_bytes": 1047
+        "text_bytes": 1093
       },
       {
         "by_use": true,
         "name": "pdefault_expander",
         "path": "PriorityDefault/Expander.xaml",
         "rodata_bytes": 1688,
-        "text_bytes": 17124
+        "text_bytes": 15857
       },
       {
         "by_use": true,
         "name": "pdefault_expander_themeresources",
         "path": "PriorityDefault/Expander_themeresources.xaml",
         "rodata_bytes": 2664,
-        "text_bytes": 42528
+        "text_bytes": 41987
       },
       {
         "by_use": true,
         "name": "pdefault_flipviewitem_themeresources",
         "path": "PriorityDefault/FlipViewItem_themeresources.xaml",
         "rodata_bytes": 280,
-        "text_bytes": 2224
+        "text_bytes": 2194
       },
       {
         "by_use": true,
         "name": "pdefault_flipview_themeresources",
         "path": "PriorityDefault/FlipView_themeresources.xaml",
         "rodata_bytes": 2432,
-        "text_bytes": 30347
+        "text_bytes": 30147
       },
       {
         "by_use": true,
         "name": "pdefault_flyoutpresenter_themeresources",
         "path": "PriorityDefault/FlyoutPresenter_themeresources.xaml",
         "rodata_bytes": 600,
-        "text_bytes": 5079
+        "text_bytes": 5034
       },
       {
         "by_use": true,
         "name": "pdefault_gridviewitem_themeresources",
         "path": "PriorityDefault/GridViewItem_themeresources.xaml",
         "rodata_bytes": 3552,
-        "text_bytes": 16641
+        "text_bytes": 16617
       },
       {
         "by_use": true,
         "name": "pdefault_hyperlinkbutton_themeresources",
         "path": "PriorityDefault/HyperlinkButton_themeresources.xaml",
         "rodata_bytes": 1544,
-        "text_bytes": 10711
+        "text_bytes": 10730
       },
       {
         "by_use": true,
         "name": "pdefault_hyperlink_themeresources",
         "path": "PriorityDefault/Hyperlink_themeresources.xaml",
         "rodata_bytes": 440,
-        "text_bytes": 1259
+        "text_bytes": 1305
       },
       {
         "by_use": false,
@@ -738,21 +738,21 @@
         "name": "pdefault_infobadge_themeresources",
         "path": "PriorityDefault/InfoBadge_themeresources.xaml",
         "rodata_bytes": 1112,
-        "text_bytes": 5956
+        "text_bytes": 4470
       },
       {
         "by_use": true,
         "name": "pdefault_infobar",
         "path": "PriorityDefault/InfoBar.xaml",
         "rodata_bytes": 3888,
-        "text_bytes": 22115
+        "text_bytes": 20090
       },
       {
         "by_use": true,
         "name": "pdefault_infobar_themeresources",
         "path": "PriorityDefault/InfoBar_themeresources.xaml",
         "rodata_bytes": 2496,
-        "text_bytes": 8056
+        "text_bytes": 7957
       },
       {
         "by_use": false,
@@ -766,7 +766,7 @@
         "name": "pdefault_itemcontainer_themeresources",
         "path": "PriorityDefault/ItemContainer_themeresources.xaml",
         "rodata_bytes": 2488,
-        "text_bytes": 11011
+        "text_bytes": 10943
       },
       {
         "by_use": false,
@@ -787,21 +787,21 @@
         "name": "pdefault_listbox_themeresources",
         "path": "PriorityDefault/ListBox_themeresources.xaml",
         "rodata_bytes": 2600,
-        "text_bytes": 22216
+        "text_bytes": 21859
       },
       {
         "by_use": true,
         "name": "pdefault_listviewitem_themeresources",
         "path": "PriorityDefault/ListViewItem_themeresources.xaml",
         "rodata_bytes": 7248,
-        "text_bytes": 67846
+        "text_bytes": 67762
       },
       {
         "by_use": false,
         "name": "pdefault_mediatransportcontrols_themeresources",
         "path": "PriorityDefault/MediaTransportControls_themeresources.xaml",
         "rodata_bytes": 5000,
-        "text_bytes": 40799
+        "text_bytes": 39413
       },
       {
         "by_use": false,
@@ -822,49 +822,49 @@
         "name": "pdefault_menubar_themeresources",
         "path": "PriorityDefault/MenuBar_themeresources.xaml",
         "rodata_bytes": 1040,
-        "text_bytes": 3679
+        "text_bytes": 3725
       },
       {
         "by_use": true,
         "name": "pdefault_navigationbackbutton",
         "path": "PriorityDefault/NavigationBackButton.xaml",
         "rodata_bytes": 928,
-        "text_bytes": 8225
+        "text_bytes": 8033
       },
       {
         "by_use": true,
         "name": "pdefault_navigationbackbutton_themeresources",
         "path": "PriorityDefault/NavigationBackButton_themeresources.xaml",
         "rodata_bytes": 248,
-        "text_bytes": 592
+        "text_bytes": 638
       },
       {
         "by_use": true,
         "name": "pdefault_navigationview",
         "path": "PriorityDefault/NavigationView.xaml",
         "rodata_bytes": 9328,
-        "text_bytes": 72636
+        "text_bytes": 70687
       },
       {
         "by_use": true,
         "name": "pdefault_navigationview_themeresources",
         "path": "PriorityDefault/NavigationView_themeresources.xaml",
         "rodata_bytes": 11040,
-        "text_bytes": 118067
+        "text_bytes": 116650
       },
       {
         "by_use": true,
         "name": "pdefault_numberbox",
         "path": "PriorityDefault/NumberBox.xaml",
         "rodata_bytes": 4520,
-        "text_bytes": 40695
+        "text_bytes": 40041
       },
       {
         "by_use": true,
         "name": "pdefault_numberbox_themeresources",
         "path": "PriorityDefault/NumberBox_themeresources.xaml",
         "rodata_bytes": 856,
-        "text_bytes": 2544
+        "text_bytes": 2590
       },
       {
         "by_use": false,
@@ -878,7 +878,7 @@
         "name": "pdefault_pagercontrol_themeresources",
         "path": "PriorityDefault/PagerControl_themeresources.xaml",
         "rodata_bytes": 1376,
-        "text_bytes": 11860
+        "text_bytes": 11714
       },
       {
         "by_use": false,
@@ -892,7 +892,7 @@
         "name": "pdefault_personpicture_themeresources",
         "path": "PriorityDefault/PersonPicture_themeresources.xaml",
         "rodata_bytes": 944,
-        "text_bytes": 3267
+        "text_bytes": 3313
       },
       {
         "by_use": false,
@@ -906,28 +906,28 @@
         "name": "pdefault_pipspager_themeresources",
         "path": "PriorityDefault/PipsPager_themeresources.xaml",
         "rodata_bytes": 3288,
-        "text_bytes": 27102
+        "text_bytes": 25558
       },
       {
         "by_use": false,
         "name": "pdefault_pivot_themeresources",
         "path": "PriorityDefault/Pivot_themeresources.xaml",
         "rodata_bytes": 3736,
-        "text_bytes": 17129
+        "text_bytes": 17103
       },
       {
         "by_use": true,
         "name": "pdefault_progressbar",
         "path": "PriorityDefault/ProgressBar.xaml",
         "rodata_bytes": 1872,
-        "text_bytes": 32487
+        "text_bytes": 31885
       },
       {
         "by_use": true,
         "name": "pdefault_progressbar_themeresources",
         "path": "PriorityDefault/ProgressBar_themeresources.xaml",
         "rodata_bytes": 696,
-        "text_bytes": 2358
+        "text_bytes": 2404
       },
       {
         "by_use": true,
@@ -941,21 +941,21 @@
         "name": "pdefault_progressring_themeresources",
         "path": "PriorityDefault/ProgressRing_themeresources.xaml",
         "rodata_bytes": 336,
-        "text_bytes": 891
+        "text_bytes": 937
       },
       {
         "by_use": false,
         "name": "pdefault_radiobutton",
         "path": "PriorityDefault/RadioButton.xaml",
         "rodata_bytes": 40,
-        "text_bytes": 260
+        "text_bytes": 233
       },
       {
         "by_use": true,
         "name": "pdefault_radiobutton_themeresources",
         "path": "PriorityDefault/RadioButton_themeresources.xaml",
         "rodata_bytes": 4464,
-        "text_bytes": 35341
+        "text_bytes": 34177
       },
       {
         "by_use": false,
@@ -969,14 +969,14 @@
         "name": "pdefault_radiobuttons_themeresources",
         "path": "PriorityDefault/RadioButtons_themeresources.xaml",
         "rodata_bytes": 392,
-        "text_bytes": 1029
+        "text_bytes": 1075
       },
       {
         "by_use": true,
         "name": "pdefault_radiomenuflyoutitem_themeresources",
         "path": "PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml",
         "rodata_bytes": 2680,
-        "text_bytes": 25017
+        "text_bytes": 24553
       },
       {
         "by_use": false,
@@ -990,7 +990,7 @@
         "name": "pdefault_ratingcontrol_themeresources",
         "path": "PriorityDefault/RatingControl_themeresources.xaml",
         "rodata_bytes": 1176,
-        "text_bytes": 4160
+        "text_bytes": 4085
       },
       {
         "by_use": false,
@@ -1025,14 +1025,14 @@
         "name": "pdefault_repeatbutton_themeresources",
         "path": "PriorityDefault/RepeatButton_themeresources.xaml",
         "rodata_bytes": 2304,
-        "text_bytes": 13631
+        "text_bytes": 13544
       },
       {
         "by_use": true,
         "name": "pdefault_scrollbar_themeresources",
         "path": "PriorityDefault/ScrollBar_themeresources.xaml",
         "rodata_bytes": 6872,
-        "text_bytes": 87384
+        "text_bytes": 80738
       },
       {
         "by_use": false,
@@ -1046,14 +1046,14 @@
         "name": "pdefault_scrollview_themeresources",
         "path": "PriorityDefault/ScrollView_themeresources.xaml",
         "rodata_bytes": 824,
-        "text_bytes": 1294
+        "text_bytes": 1340
       },
       {
         "by_use": true,
         "name": "pdefault_scrollviewer_themeresources",
         "path": "PriorityDefault/ScrollViewer_themeresources.xaml",
         "rodata_bytes": 1208,
-        "text_bytes": 13465
+        "text_bytes": 13422
       },
       {
         "by_use": false,
@@ -1067,14 +1067,14 @@
         "name": "pdefault_selectorbar_themeresources",
         "path": "PriorityDefault/SelectorBar_themeresources.xaml",
         "rodata_bytes": 1624,
-        "text_bytes": 7693
+        "text_bytes": 7718
       },
       {
         "by_use": true,
         "name": "pdefault_slider_themeresources",
         "path": "PriorityDefault/Slider_themeresources.xaml",
         "rodata_bytes": 5000,
-        "text_bytes": 46593
+        "text_bytes": 45244
       },
       {
         "by_use": false,
@@ -1088,14 +1088,14 @@
         "name": "pdefault_splitbutton_themeresources",
         "path": "PriorityDefault/SplitButton_themeresources.xaml",
         "rodata_bytes": 2504,
-        "text_bytes": 8980
+        "text_bytes": 9026
       },
       {
         "by_use": true,
         "name": "pdefault_splitview_themeresources",
         "path": "PriorityDefault/SplitView_themeresources.xaml",
         "rodata_bytes": 2368,
-        "text_bytes": 100322
+        "text_bytes": 96767
       },
       {
         "by_use": false,
@@ -1109,21 +1109,21 @@
         "name": "pdefault_swipecontrol_themeresources",
         "path": "PriorityDefault/SwipeControl_themeresources.xaml",
         "rodata_bytes": 1136,
-        "text_bytes": 6818
+        "text_bytes": 6864
       },
       {
         "by_use": true,
         "name": "pdefault_tabview",
         "path": "PriorityDefault/TabView.xaml",
         "rodata_bytes": 8160,
-        "text_bytes": 75334
+        "text_bytes": 74721
       },
       {
         "by_use": true,
         "name": "pdefault_tabview_themeresources",
         "path": "PriorityDefault/TabView_themeresources.xaml",
         "rodata_bytes": 5072,
-        "text_bytes": 19375
+        "text_bytes": 19421
       },
       {
         "by_use": false,
@@ -1137,14 +1137,14 @@
         "name": "pdefault_teachingtip_themeresources",
         "path": "PriorityDefault/TeachingTip_themeresources.xaml",
         "rodata_bytes": 3216,
-        "text_bytes": 14689
+        "text_bytes": 14735
       },
       {
         "by_use": true,
         "name": "pdefault_timepicker_themeresources",
         "path": "PriorityDefault/TimePicker_themeresources.xaml",
         "rodata_bytes": 3648,
-        "text_bytes": 24612
+        "text_bytes": 24479
       },
       {
         "by_use": false,
@@ -1158,49 +1158,49 @@
         "name": "pdefault_titlebar_themeresources",
         "path": "PriorityDefault/TitleBar_themeresources.xaml",
         "rodata_bytes": 2872,
-        "text_bytes": 22684
+        "text_bytes": 22274
       },
       {
         "by_use": true,
         "name": "pdefault_togglebutton_themeresources",
         "path": "PriorityDefault/ToggleButton_themeresources.xaml",
         "rodata_bytes": 4760,
-        "text_bytes": 30984
+        "text_bytes": 30897
       },
       {
         "by_use": true,
         "name": "pdefault_toggleswitch_themeresources",
         "path": "PriorityDefault/ToggleSwitch_themeresources.xaml",
         "rodata_bytes": 5576,
-        "text_bytes": 55293
+        "text_bytes": 50832
       },
       {
         "by_use": true,
         "name": "pdefault_tooltip_themeresources",
         "path": "PriorityDefault/ToolTip_themeresources.xaml",
         "rodata_bytes": 976,
-        "text_bytes": 6806
+        "text_bytes": 6726
       },
       {
         "by_use": false,
         "name": "pdefault_treeview",
         "path": "PriorityDefault/TreeView.xaml",
         "rodata_bytes": 168,
-        "text_bytes": 804
+        "text_bytes": 788
       },
       {
         "by_use": false,
         "name": "pdefault_treeviewitem",
         "path": "PriorityDefault/TreeViewItem.xaml",
         "rodata_bytes": 72,
-        "text_bytes": 273
+        "text_bytes": 242
       },
       {
         "by_use": false,
         "name": "pdefault_treeview_themeresources",
         "path": "PriorityDefault/TreeView_themeresources.xaml",
         "rodata_bytes": 2224,
-        "text_bytes": 9447
+        "text_bytes": 9493
       },
       {
         "by_use": false,
@@ -1214,7 +1214,7 @@
         "name": "poverlay_unofluentoverlay",
         "path": "PriorityOverlay/UnoFluentOverlay.xaml",
         "rodata_bytes": 304,
-        "text_bytes": 1339
+        "text_bytes": 1367
       }
     ]
   }
