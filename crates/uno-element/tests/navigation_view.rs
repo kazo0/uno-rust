@@ -42,7 +42,7 @@ use uno_element::{
     VisualStateManager, activate, window_input,
 };
 use uno_element::repeater::{ItemsRepeater, StackLayout};
-use uno_element::layout_controls::SplitView;
+use uno_element::layout_controls::{SplitView, SplitViewDisplayMode};
 use uno_element::automation::uia_pattern_provider::{
     self, PATTERN_EXPAND_COLLAPSE, PATTERN_INVOKE, PATTERN_SELECTION, PATTERN_SELECTION_ITEM,
 };
@@ -59,7 +59,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH,
     PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH, PROP_NAVIGATIONVIEW_EXPANDEDMODETHRESHOLDWIDTH,
-    PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_PANEL_BACKGROUND,
+    PROP_NAVIGATIONVIEW_ISPANEVISIBLE, PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_PANEL_BACKGROUND,
     TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEM,
     TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEMPRESENTER,
 };
@@ -1003,6 +1003,57 @@ fn auto_pane_display_mode_follows_width_thresholds() {
     relayout(&root);
     assert_eq!(NavigationView::display_mode(&nav), DISPLAY_MODE_MINIMAL);
     assert!(!NavigationView::is_pane_open(&nav), "Minimal closes the pane");
+}
+
+fn split_view_mode(nav: &DependencyObject) -> SplitViewDisplayMode {
+    SplitView::display_mode(&part(nav, "RootSplitView").expect("RootSplitView"))
+}
+
+/// A live 1200x500 root with `nav` as its content, pumped as the hosts do before a frame.
+fn pumped_root(nav: &Strong<DependencyObject>) -> support::TestRoot {
+    let root = support::TestRoot::new(SizeF { width: 1200.0, height: 500.0 }, 1.0);
+    root.set_content(nav);
+    root.pump();
+    root
+}
+
+fn frame(root: &support::TestRoot) {
+    uno_element::prepare_frame(&root.content_root(), 0).expect("frame");
+}
+
+/// Every update that comes from `OnApplyTemplate` is deferred to `OnLoaded`
+/// (NavigationView.cpp:2672-2682, 4234-4239), which runs after the template is applied.
+#[test]
+fn split_view_display_mode_is_set_by_the_first_frame() {
+    // Auto at 1200 is Expanded (:1433-1437), so CompactInline (:2649-2652).
+    let nav = make_nav(PANE_DISPLAY_MODE_AUTO);
+    let root = pumped_root(&nav);
+    frame(&root);
+    assert_eq!(split_view_mode(&nav), SplitViewDisplayMode::CompactInline);
+
+    // A hidden pane is CompactOverlay (:2655-2659). `UpdateAdaptiveLayout` returns at once in top
+    // mode (:1414-1418), so SizeChanged sets nothing and only `OnLoaded` does.
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_ISPANEVISIBLE), Value::Bool(false)).expect("IsPaneVisible");
+    let root = pumped_root(&nav);
+    frame(&root);
+    assert_eq!(split_view_mode(&nav), SplitViewDisplayMode::CompactOverlay);
+}
+
+/// `OnLoaded` runs while the control has no template. When it is shown, its first arrange raises
+/// SizeChanged, and `OnSizeChanged` -> `UpdateAdaptiveLayout` -> `SetDisplayMode` updates the
+/// group even when the mode is unchanged (NavigationView.cpp:1385-1389, 2564-2569).
+#[test]
+fn split_view_display_mode_is_set_when_a_collapsed_navigation_view_is_shown() {
+    let nav = make_nav(PANE_DISPLAY_MODE_AUTO);
+    support::set_visibility(&nav, false);
+    let root = pumped_root(&nav);
+    frame(&root);
+    assert!(part(&nav, "RootSplitView").is_none(), "no template while collapsed");
+
+    support::set_visibility(&nav, true);
+    frame(&root);
+    assert_eq!(split_view_mode(&nav), SplitViewDisplayMode::CompactInline);
 }
 
 #[test]
