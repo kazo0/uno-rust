@@ -410,6 +410,7 @@ function Get-InstructionCounts([string]$Objdump, [string[]]$Files, [string]$Dir)
               if (-not $p.WaitForExit((Get-Remaining) * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
               $copy.Wait() } finally { $out.Dispose() }
         $p.WaitForExit()
+        if ($p.ExitCode -ne 0) { throw "OBJDUMP_FAILED: $file exit $($p.ExitCode): $($errTask.Result)" }
         if ((Get-Item -LiteralPath $text).Length -eq 0) { $failed += (Split-Path -Leaf $file); continue }
         $scanned++
         $reader = [IO.StreamReader]::new($text)
@@ -492,6 +493,12 @@ function Test-FinalLink($Tools, [string]$LinkDir, [string]$Archive, [string]$Was
     if ($memories.Count -ne 1 -or $memories[0].shared -or $memories[0].memory64) {
         throw "WASM_MEMORY: expected one nonshared 32-bit memory, found $($memories | ConvertTo-Json -Compress)"
     }
+    # Control: a file the disassembler cannot read stops the scan instead of counting as scanned.
+    $garbage = Join-Path $EvidenceDir 'objdump-control.bin'
+    Set-Content -LiteralPath $garbage -Value 'not an object file'
+    $refusal = try { [void](Get-InstructionCounts $Tools.Objdump @($garbage) $EvidenceDir); 'accepted' } catch { $_.Exception.Message }
+    Remove-Item -LiteralPath $garbage
+    if ($refusal -notlike 'OBJDUMP_FAILED*') { throw "OBJDUMP_CONTROL: $refusal" }
     $rust = Get-InstructionCounts $Tools.Objdump $RustLibs $EvidenceDir
     $final = Get-InstructionCounts $Tools.Objdump @($Wasm) $EvidenceDir
     $rustEh = 0; foreach ($k in $rust.counts.Keys) { if ($k -ne 'call') { $rustEh += $rust.counts[$k] } }
@@ -501,6 +508,8 @@ function Test-FinalLink($Tools, [string]$LinkDir, [string]$Archive, [string]$Was
             "FINAL_LEGACY_EH=$legacy FINAL_EXNREF=$exnref (try_table=$($final.counts.try_table) throw_ref=$($final.counts.throw_ref) throw=$($final.counts.throw) control call=$($final.counts.call)) " +
             "MEMORY=nonshared min_pages=$($memories[0].min) MAP_ARCHIVE=$($mapArchives[0])"
     $line | Tee-Object -FilePath $LogPath -Append | Write-Log
+    $empty = @($rust.failed) + @($final.failed)
+    if ($empty.Count) { throw "EH_SCANNER_EMPTY: no disassembly for $($empty -join ', ')" }
     if ($rust.counts.call -eq 0 -or $final.counts.call -eq 0) { throw 'EH_SCANNER_MISS: no call instructions matched; refusing a 0 count' }
     if ($rust.scanned -eq 0) { throw 'EH_SCANNER_MISS: no Rust library disassembled' }
     if ($rustEh -ne 0) { throw "RUST_EH: $rustEh EH instructions in Rust objects" }
