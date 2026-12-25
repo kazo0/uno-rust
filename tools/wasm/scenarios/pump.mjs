@@ -539,6 +539,13 @@ async function caseDeadline(ctx, report) {
 async function caseVisibility(ctx, report) {
   const b = await openPage(ctx, report, 'visibility');
   const REPEATER = 7;
+  // Activate the page before hiding it. A headless page has no focus, so its first activation would
+  // otherwise happen on return, about 25 ms after the resumed frame was requested, and draw the
+  // focus change as a second frame.
+  await b.evaluate("(window.dispatchEvent(new Event('focus')), true)");
+  await b.waitFor(IDLE, 'page activated');
+  await sleep(250);
+  await b.waitFor(IDLE, 'page activated');
   report.check('visibility.repeater_started', await b.evaluate(`(unoHost.drain(), Module._uno_probe_timer(${REPEATER}, 100, 1) === 0 && (unoHost.dispatchSignals(), unoHost.timerMs > 0))`));
   await sleep(350);
   // A second real tab takes the foreground: the page receives a real visibilitychange.
