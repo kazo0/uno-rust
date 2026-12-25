@@ -1,0 +1,24 @@
+<Page x:Class="fixtures.MsResource" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <BitmapImage x:Key="Bitmap" UriSource="ms-resource:Logo"/>
+        <BitmapImage x:Key="BitmapNode">
+            <BitmapImage.UriSource>ms-resource:Logo</BitmapImage.UriSource>
+        </BitmapImage>
+        <BitmapIconSource x:Key="IconSource" UriSource="ms-resource:Logo"/>
+        <DataTemplate x:Key="Template">
+            <TextBlock Text="ms-resource:Greeting"/>
+        </DataTemplate>
+    </Page.Resources>
+    <StackPanel>
+        <TextBlock x:Name="Text" Text="ms-resource:Greeting"/>
+        <TextBlock x:Name="Spaced" Text=" MS-RESOURCE:///Resources/Greeting "/>
+        <TextBlock x:Name="Missing" Text="ms-resource:Nope"/>
+        <TextBlock x:Name="Node">
+            <TextBlock.Text>ms-resource:Greeting</TextBlock.Text>
+        </TextBlock>
+        <TextBlock x:Name="InlineNode">ms-resource:Greeting</TextBlock>
+        <HyperlinkButton x:Name="Link" NavigateUri="ms-resource:Greeting"/>
+        <Image x:Name="Image" Source="ms-resource:///Files/Assets/logo.png"/>
+        <BitmapIcon x:Name="Icon" UriSource="ms-resource:Logo"/>
+    </StackPanel>
+</Page>

@@ -292,3 +292,22 @@ fn deferred_descendant_names_are_reserved_before_realization() {
         "{error}"
     );
 }
+
+/// The loader refuses these, and does not check a FontFamily given by a Setter.
+#[test]
+fn a_refused_font_uri_fails_the_build() {
+    for uri in ["ms-appx:///../Fonts/x.ttf#X", "Arial, MS-APPX:///Fonts/%2e%2e/%2e%2e/x.ttf"] {
+        assert_error(
+            &format!(r#"<TextBlock FontFamily="{uri}"/>"#),
+            14,
+            "FontFamily 'ms-appx",
+        );
+    }
+    for body in [
+        r#"<TextBlock FontFamily="ms-appx:///Fonts/Missing.ttf#X"/>"#,
+        r#"<TextBlock FontFamily="Arial"/>"#,
+        r#"<Page.Resources><Style x:Key="S" TargetType="TextBlock"><Setter Property="FontFamily" Value="ms-appx:///../x.ttf"/></Style></Page.Resources>"#,
+    ] {
+        compile_body(body).unwrap();
+    }
+}

@@ -9,12 +9,19 @@ mod generated;
 use std::{rc::Rc, sync::Arc};
 use uno_base::Strong;
 use uno_binding::{ValueConverter, ValueConverterObject};
-use uno_element::{DataTemplate, FrameworkElement, Panel, UIElementCollection, activate_type};
+use uno_element::{
+    BitmapIcon, BitmapIconSource, DataTemplate, FrameworkElement, Panel, UIElementCollection,
+    activate_type, buttons::HyperlinkButton,
+};
+use uno_imaging::BitmapImage;
 use uno_meta::{
     metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info},
     tables::*,
 };
-use uno_props::{DependencyObject, SolidColorBrush, Theme, Value};
+use uno_props::{
+    DependencyObject, SolidColorBrush, Theme, Value,
+    diagnostics::{self, DiagnosticKind},
+};
 use uno_styling::{
     Application, ResourceDictionary, Setter, SetterBaseCollection, Style,
     framework_theming::{FixedSystemSettings, install_system_settings},
@@ -24,6 +31,12 @@ use uno_types::Color;
 use uno_xaml::{ParseOptions, XamlReader};
 
 type Element = Strong<DependencyObject>;
+
+const STRINGS: &str = r#"<root>
+  <data name="Greeting"><value>Hi</value></data>
+  <data name="Width"><value>120</value></data>
+  <data name="Logo"><value>Assets/logo.png</value></data>
+</root>"#;
 
 struct Upper;
 
@@ -62,6 +75,10 @@ fn both<T: PartialEq + std::fmt::Debug + Send + 'static>(
     let run = move |compiled: bool| {
         std::thread::spawn(move || {
             install_system_settings(Arc::new(FixedSystemSettings::light()));
+            uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+                (path.as_str() == "Strings/Resources.resw").then_some(STRINGS)
+            });
+            diagnostics::set_strict(true);
             set_custom_resource_loader(Some(|key, _, _| {
                 Some(match key {
                     "Upper" => Value::Object(ValueConverterObject::wrap(Rc::new(Upper))),
@@ -303,4 +320,60 @@ fn x_bind_calls_compile_with_theme_selection_on() {
         };
         assert_eq!(&*text, expected, "{name}");
     }
+}
+
+/// Only attribute values resolve, plus the text of the three bitmap URI properties.
+#[test]
+fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
+    let shown = both(
+        "MsResource.xaml",
+        || activate_type(generated::ms_resource::register()).unwrap(),
+        |page| {
+            let mut shown: Vec<_> = ["Text", "Spaced", "Missing", "Node", "InlineNode"]
+                .map(|name| show(&named(page, name), "Text"))
+                .into();
+            let Value::Object(image) =
+                named(page, "Image").get_value(PropertyIndex(PROP_IMAGE_SOURCE))
+            else {
+                panic!("no Image.Source")
+            };
+            for uri in [
+                HyperlinkButton::navigate_uri(&named(page, "Link")),
+                BitmapImage::uri_source(&image),
+                BitmapImage::uri_source(&resource(page, "Bitmap")),
+                BitmapImage::uri_source(&resource(page, "BitmapNode")),
+                BitmapIcon::uri_source(&named(page, "Icon")),
+                BitmapIconSource::uri_source(&resource(page, "IconSource")),
+            ] {
+                shown.push(uri.unwrap().to_string());
+            }
+            let root = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            shown.push(show(&root, "Text"));
+            for record in diagnostics::take_records() {
+                if record.kind == DiagnosticKind::ResourceUnresolved {
+                    shown.push(format!("unresolved {}", record.key_or_path));
+                }
+            }
+            shown
+        },
+    );
+    let logo = "ms-appx:///Assets/logo.png";
+    assert_eq!(
+        shown,
+        [
+            "Str(\"Hi\")",
+            "Str(\"Hi\")",
+            "Str(\"\")",
+            "Str(\"ms-resource:Greeting\")",
+            "Str(\"ms-resource:Greeting\")",
+            "ms-resource:Greeting",
+            logo,
+            logo,
+            logo,
+            logo,
+            logo,
+            "Str(\"Hi\")",
+            "unresolved ms-resource:Nope",
+        ]
+    );
 }
