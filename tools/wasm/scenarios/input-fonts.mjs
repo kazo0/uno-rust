@@ -585,6 +585,11 @@ const RECORD = `(() => {
 async function runPage(ctx, report) {
   const browser = await boot(ctx, report, { backend: 'raster', dpr: 1, label: 'page' });
   const { check, step, finish } = collector(report);
+  // A headless page has no focus of its own. A user's page has it, so start again with it.
+  await browser.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await browser.evaluate('window.__before = true');
+  await browser.send('Page.reload');
+  await browser.waitFor('!window.__before && typeof unoHost !== "undefined" && unoHost.started && unoHost.presented >= 1', 'page start with focus', 60_000);
   await browser.evaluate(RECORD);
   report.fact('page.has_focus', await browser.evaluate('document.hasFocus()'));
   const read = () => browser.evaluate(TEXT_STATE);
