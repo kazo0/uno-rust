@@ -101,12 +101,13 @@ fn when_two_way_and_convert_back_normal_x_bind() {
         "Currency".into(),
         Value::Object(ValueConverterObject::wrap(conv.clone()))
     ));
-    // Activating the page connects the generated link (ApplyXBind).
     let page = activate_type(register()).unwrap();
     let component = Page::component(&page)
         .unwrap()
         .downcast::<TwoWayConverter>()
         .unwrap();
+    // ApplyXBind.
+    component.update_bindings();
     let (dp1, dp2) = (&component.dp1, &component.dp2);
     let my_string = property_by_name(dp2.type_index(), "MyString").unwrap();
     let my_double = property_by_name(dp1.type_index(), "MyDouble").unwrap();

@@ -216,8 +216,13 @@ pub(crate) fn emit(
     graph: &mut crate::emit::object::Graph<'_>,
     methods: &mut String,
     root: uno_meta::metadata_api::TypeIndex,
-) -> Result<String, CompileError> {
-    let mut output = String::new();
+) -> Result<(), CompileError> {
+    if graph.bindings.is_empty() {
+        return Ok(());
+    }
+    reserve(schema, code, graph, &["update_bindings", "__initialized"])?;
+    // One statement or block for each binding, in the order of the XAML.
+    let mut evaluate = String::new();
     let mut updates = String::new();
     for (id, item) in std::mem::take(&mut graph.bindings).into_iter().enumerate() {
         let error = |e| syntax_error(source, schema, item.pos, &item.text, e);
@@ -263,15 +268,14 @@ pub(crate) fn emit(
         }
         let target = &item.target;
         if !tracked {
-            let target = if item.weak {
-                format!("&{target}.expect(\"compiled target\")")
-            } else if target == "page" {
-                target.clone()
+            // The app may have removed an unnamed target before this runs.
+            let open = if item.weak {
+                format!("if let Some(ref target) = {target} {{")
             } else {
-                format!("&{target}")
+                format!("{{\n            let target = &{target};")
             };
-            output.push_str(&format!(
-                "    {{\n        let target = {target};\n        {assign}\n    }}\n"
+            evaluate.push_str(&format!(
+                "        {open}\n            {assign}\n        }}\n"
             ));
             continue;
         }
@@ -308,6 +312,7 @@ pub(crate) fn emit(
             methods.push_str(&format!(
                 r#"
     fn __write_{id}(&self) {{
+        if !self.__initialized.get() {{ return; }}
         let component = self;
         let Some(page) = component.page.upgrade() else {{ return }};
         let _ = &page;
@@ -332,16 +337,12 @@ pub(crate) fn emit(
         this.{link}.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, {refresh}, {reverse});
 "#));
         for field in roots {
-            graph.connect.push_str(&format!(
-                "        this.{link}.observe(this.as_ref(), {field:?});\n"
-            ));
+            evaluate.push_str(&format!("        self.{link}.observe(self, {field:?});\n"));
         }
         if binding.mode == Mode::TwoWay && trigger != Some("Explicit") {
             graph.connect.push_str(&format!("        if let Some(target) = this.__target_{id}() {{ this.{link}.watch_target(&target, {prop}, {focus}); }}\n"));
         }
-        graph
-            .connect
-            .push_str(&format!("        this.__refresh_{id}();\n"));
+        evaluate.push_str(&format!("        self.__refresh_{id}();\n"));
         methods.push_str(&format!(
             r#"
     fn __target_{id}(&self) -> Option<Strong<DependencyObject>> {{
@@ -369,7 +370,51 @@ pub(crate) fn emit(
     }}
 "#));
     }
-    Ok(output)
+    graph
+        .fields
+        .push_str("    __initialized: std::cell::Cell<bool>,\n");
+    graph
+        .init
+        .push_str("        __initialized: std::cell::Cell::new(false),\n");
+    // CSharpPagePass2.tt:879-886. The flag is set last, so a target that changes while the
+    // bindings are evaluated does not write back.
+    methods.push_str(&format!(
+        r#"
+    /// Evaluates every binding of the page, OneTime included.
+    pub fn update_bindings(&self) {{
+        let component = self;
+        let Some(page) = component.page.upgrade() else {{ return }};
+        let _ = &page;
+{evaluate}        self.__initialized.set(true);
+    }}
+"#
+    ));
+    Ok(())
+}
+
+/// Fails when the page or its code-behind declares a name that the generated code adds.
+fn reserve(
+    schema: &SchemaContext,
+    code: &CodeBehind,
+    graph: &crate::emit::object::Graph<'_>,
+    names: &[&str],
+) -> Result<(), CompileError> {
+    for name in names {
+        let message = format!("'{name}' is reserved for x:Bind");
+        if let Some(method) = code.methods.get(*name) {
+            return Err(CompileError::at(
+                &format!("{}.rs", graph.file),
+                method.pos,
+                message,
+            ));
+        }
+        for (element, (.., pos)) in &graph.elements {
+            if crate::emit::ident::snake(element).as_deref() == Some(name) {
+                return Err(schema.error(*pos, format!("x:Name '{element}': {message}")));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn lost_focus(binding: &Binding, item: &Assignment) -> Result<bool, BindPathError> {

@@ -11,6 +11,7 @@ pub struct TwoWayConverter {
     pub dp1: Strong<DependencyObject>,
     pub dp2: Strong<DependencyObject>,
     __binding_0: helpers::Link,
+    __initialized: std::cell::Cell<bool>,
 }
 
 impl TwoWayConverter {
@@ -29,6 +30,7 @@ impl TwoWayConverter {
     }
 
     fn __write_0(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -64,10 +66,27 @@ impl TwoWayConverter {
         false
     }
 
+    /// Evaluates every binding of the page, OneTime included.
+    pub fn update_bindings(&self) {
+        let component = self;
+        let Some(page) = component.page.upgrade() else { return };
+        let _ = &page;
+        self.__refresh_0();
+        self.__initialized.set(true);
+    }
+
     fn connect(this: &std::rc::Rc<Self>) {
         this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__write_0()));
         if let Some(target) = this.__target_0() { this.__binding_0.watch_target(&target, helpers::property("fixtures.MyDP", "MyString"), false); }
-        this.__refresh_0();
+
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<TwoWayConverter>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        if let Some(page) = this.page.upgrade() {
+            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        }
     }
 }
 
@@ -77,6 +96,7 @@ fn init(page: &Strong<DependencyObject>) {
         dp1: helpers::activate(helpers::type_named("fixtures.MyDP")),
         dp2: helpers::activate(helpers::type_named("fixtures.MyDP")),
         __binding_0: helpers::Link::default(),
+        __initialized: std::cell::Cell::new(false),
     };
     component.initialize_component();
     let component = std::rc::Rc::new(component);

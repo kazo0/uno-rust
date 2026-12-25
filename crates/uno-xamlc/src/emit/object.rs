@@ -151,8 +151,10 @@ pub struct Graph<'a> {
     pub(super) setters: Option<&'a Setters>,
     pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
-    pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String)>,
+    pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String, SourcePos)>,
     pub(crate) connect: String,
+    /// Handlers set with x:Bind. WinUI adds them after its own Loading handler.
+    pub(super) connect_bound: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
     // Only names registered against the outer page by a deferred builder.
@@ -381,7 +383,7 @@ impl<'a> Graph<'a> {
                 } else {
                     format!("component.{field}.clone()")
                 };
-                self.elements.insert(name.into(), (ty, source));
+                self.elements.insert(name.into(), (ty, source, node.pos));
                 // A root named by the document must not create a strong self-cycle.
                 if var == "page" {
                     if field == "page" {

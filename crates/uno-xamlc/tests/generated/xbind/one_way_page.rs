@@ -29,6 +29,7 @@ pub struct OneWayPage {
     __binding_6: helpers::Link,
     __binding_7: helpers::Link,
     __binding_8: helpers::Link,
+    __initialized: std::cell::Cell<bool>,
 }
 
 impl OneWayPage {
@@ -146,6 +147,7 @@ impl OneWayPage {
     }
 
     fn __write_1(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -174,6 +176,7 @@ impl OneWayPage {
     }
 
     fn __write_2(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -202,6 +205,7 @@ impl OneWayPage {
     }
 
     fn __write_3(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -230,6 +234,7 @@ impl OneWayPage {
     }
 
     fn __write_4(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -275,6 +280,7 @@ impl OneWayPage {
     }
 
     fn __write_6(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -360,45 +366,62 @@ impl OneWayPage {
         false
     }
 
+    /// Evaluates every binding of the page, OneTime included.
+    pub fn update_bindings(&self) {
+        let component = self;
+        let Some(page) = component.page.upgrade() else { return };
+        let _ = &page;
+        self.__binding_0.observe(self, "title");
+        self.__refresh_0();
+        self.__binding_1.observe(self, "title");
+        self.__refresh_1();
+        self.__binding_2.observe(self, "title");
+        self.__refresh_2();
+        self.__binding_3.observe(self, "title");
+        self.__refresh_3();
+        self.__binding_4.observe(self, "title");
+        self.__refresh_4();
+        self.__refresh_5();
+        self.__binding_6.observe(self, "count");
+        self.__refresh_6();
+        self.__binding_7.observe(self, "current");
+        self.__refresh_7();
+        self.__binding_8.observe(self, "current");
+        self.__refresh_8();
+        self.__initialized.set(true);
+    }
+
     fn connect(this: &std::rc::Rc<Self>) {
         this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_0(), None);
-        this.__binding_0.observe(this.as_ref(), "title");
-        this.__refresh_0();
 
         this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_1()));
-        this.__binding_1.observe(this.as_ref(), "title");
         if let Some(target) = this.__target_1() { this.__binding_1.watch_target(&target, PropertyIndex(2639), false); }
-        this.__refresh_1();
 
         this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_2(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_2()));
-        this.__binding_2.observe(this.as_ref(), "title");
-        this.__refresh_2();
 
         this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_3()));
-        this.__binding_3.observe(this.as_ref(), "title");
         if let Some(target) = this.__target_3() { this.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
-        this.__refresh_3();
 
         this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_4()));
-        this.__binding_4.observe(this.as_ref(), "title");
         if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
-        this.__refresh_4();
 
         this.__binding_5.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_5(), None);
-        this.__refresh_5();
 
         this.__binding_6.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_6(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_6()));
-        this.__binding_6.observe(this.as_ref(), "count");
         if let Some(target) = this.__target_6() { this.__binding_6.watch_target(&target, PropertyIndex(2639), false); }
-        this.__refresh_6();
 
         this.__binding_7.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_7(), None);
-        this.__binding_7.observe(this.as_ref(), "current");
-        this.__refresh_7();
 
         this.__binding_8.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_8(), None);
-        this.__binding_8.observe(this.as_ref(), "current");
-        this.__refresh_8();
+
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<OneWayPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        if let Some(page) = this.page.upgrade() {
+            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        }
     }
 }
 
@@ -454,6 +477,7 @@ fn init(page: &Strong<DependencyObject>) {
         __binding_6: helpers::Link::default(),
         __binding_7: helpers::Link::default(),
         __binding_8: helpers::Link::default(),
+        __initialized: std::cell::Cell::new(false),
     };
     component.initialize_component();
     let component = std::rc::Rc::new(component);

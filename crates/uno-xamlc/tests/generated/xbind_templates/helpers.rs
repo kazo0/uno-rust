@@ -673,6 +673,7 @@ impl Drop for Watch {
 pub struct Link {
     ctx: Cell<*mut c_void>,
     dispatch: OnceCell<Rc<Dispatch>>,
+    fields: RefCell<Vec<(&'static str, u64)>>,
     sources: RefCell<Vec<Watch>>,
     target: OnceCell<Watch>,
     focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
@@ -687,9 +688,12 @@ impl Link {
         self.ctx.set(events::insert(Rc::downgrade(dispatch) as Weak<dyn Any>));
     }
 
-    pub fn observe(&self, owner: &dyn uno_binding::BindableObject, field: &str) {
-        // The component owns both the list and the link. They expire together.
-        owner.subscribe(field, changed, self.ctx.get());
+    /// Subscribes once to a field of the component, which also owns this link.
+    pub fn observe(&self, owner: &dyn uno_binding::BindableObject, field: &'static str) {
+        if self.fields.borrow().iter().all(|(name, _)| *name != field) {
+            let token = owner.subscribe(field, changed, self.ctx.get());
+            self.fields.borrow_mut().push((field, token));
+        }
     }
 
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
