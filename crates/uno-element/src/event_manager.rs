@@ -32,6 +32,10 @@
 //! nulling each entry before raising, and clears it at the end; each request fires once per
 //! live session (`m_bFired`, `bRefire == FALSE`).
 //!
+//! **Loading.** `CFrameworkElement::MeasureCore` raises it synchronously (framework.cpp:1493,
+//! 1702-1724) through `Raise` with a sender, so only the element's own handlers run. One flag
+//! per element (`EventList::loading_fired`) limits it to once per live session.
+//!
 //! **Unloaded.** `CFrameworkElement::LeaveImpl` raises it through `Raise` with `fRaiseSync`
 //! false (`eventmgr.h:83-91`): the element's Unloaded handlers are captured at Leave and run
 //! later. A handler removed before the run is skipped (its context may be released).
@@ -55,9 +59,10 @@ use uno_props::events::{
 pub use uno_props::events::{has_handler, raise_direct_event};
 
 use crate::framework_element::FrameworkElement;
-use crate::live_tree::{LiveTreeError, is_live};
+use crate::live_tree::{LiveTreeError, is_live, is_live_object};
 
 const LOADED: EventIndex = FrameworkElement::LOADED;
+const LOADING: EventIndex = FrameworkElement::LOADING;
 const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
 
 /// Pending Loaded/Unloaded state for this thread's UI.
@@ -174,6 +179,33 @@ pub(crate) fn add_requests_in_order(element: &Strong<DependencyObject>) {
     if has_loaded {
         PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
     }
+}
+
+/// `CFrameworkElement::RaiseLoadingEventIfNeeded` (framework.cpp:1702-1724): raises Loading
+/// synchronously on `element`'s own handlers, with no args. No borrow is held while they run
+/// (ADR 0003): a handler may change the tree, the handler list or measure the element.
+pub(crate) fn raise_loading_if_needed(element: &DependencyObject) {
+    // `ShouldRaiseEvent` (uielement.cpp:1207-1211) is false without an event list and true for a
+    // handler of any event, so the flag is set even when no Loading handler exists.
+    if element.event_list::<EventList, _>(|list| list.loading_fired).unwrap_or(true)
+        || !is_live_object(element)
+    {
+        return;
+    }
+    // Set before the handlers run, as `REQUEST::m_bFired` is (eventmgr.cpp:1027-1044): a handler
+    // that measures this element does not raise again.
+    let snapshot = element
+        .event_list::<EventList, _>(|list| {
+            list.loading_fired = true;
+            list.snapshot(LOADING)
+        })
+        .unwrap_or_default();
+    if snapshot.is_empty() {
+        return;
+    }
+    invoke_snapshot(element, snapshot, &mut RoutedEventArgs::new());
+    // Set again after the raise (framework.cpp:1722), over an Enter from one of the handlers.
+    element.event_list::<EventList, _>(|list| list.loading_fired = true);
 }
 
 /// Leave step (`RemoveAllEventListeners`): the element's requests go, so it leaves the Loaded

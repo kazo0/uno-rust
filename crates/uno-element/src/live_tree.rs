@@ -31,6 +31,7 @@ use uno_meta::tables::TYPE_FRAMEWORKELEMENT;
 use uno_props::DependencyObject;
 
 use crate::event_manager;
+use crate::ui_element::UIElement;
 
 /// Error returned when a live-tree change cannot be scheduled or is invalid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +125,11 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
     while let Some((element, children_done)) = stack.pop() {
         if children_done {
             event_manager::add_requests_in_order(&element);
+            // `CUIElement::EnterImpl` (uielement.cpp:1421-1473): an entering element is measure
+            // and arrange dirty, and its ancestors are on the dirty path. So one that was laid
+            // out before runs MeasureCore again, and raises Loading, in its new stay.
+            UIElement::invalidate_measure(&element);
+            UIElement::invalidate_arrange(&element);
             // `CUIElement::EnterImpl` (uielement.cpp:1485-1490): an entering element joins the
             // access-key scope while display mode is on.
             crate::access_keys::on_element_entering(&element);
