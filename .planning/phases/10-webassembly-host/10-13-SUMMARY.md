@@ -103,6 +103,8 @@ No performance claim is made. Median, with the range in brackets. Chrome 159.0.8
 | Chefs, cold | 5 | 80,811,262 (max 89,820,590) | 26,215,146 (max 32,635,291) | 3,814 ms (3,718..8,748) | 268 ms (264..277) |
 | Gallery, cold | 5 | 111,281,603 | 34,488,924 | 3,727 ms (3,657..8,016) | 202 ms (189..236) |
 
+Note (10-REVIEW WR-T4, fixed in quick 261224-q86): run 1 of each cold series also includes the test server's own gzip compression, so the upper end of the first-content ranges, and of the catalog's streaming instantiate ranges, is not app time.
+
 - **Do not compare the catalog rows with the upstream rows.** The two jobs ran on different CPUs: AMD EPYC 9V45 for the catalog, 9V74 for Chefs and Gallery.
 - **Overrides:** both upstream rows carry `["-p:WasmStripILAfterAOT=false"]`. The catalog rows have none. No cell is blocked.
 - **Marker lines:** all ten show `dark_scheme=true`.
@@ -126,6 +128,8 @@ The three measurement artifacts expire on 2026-12-30. The numbers above and the 
 | SC4 | Green wasm-dotnet production and s02 at the phase revision | 51347495682 | `CHECK_DOTNET_OK case=All` and `SPIKE_OK`, both at 22b24bdb |
 | SC4 | Green wasm-measure and wasm-upstream with retained artifacts | 51347495688 | `wasm-measure-catalog`, `wasm-measure-diagnostics` and `wasm-upstream-evidence`, each `-51347495688-1` |
 | SC4 | Linux IL-strip behaviour | 51347495688 | Not reproduced for Chefs; Gallery not tried. See the 10-06 deviation |
+
+Note on the green wasm-browser row (10-REVIEW WR-T8, fixed in quick 261224-q86): hide and return is not covered on Firefox and WebKit. The page never became hidden there, so the `tab.same_page` pass in each backend tested nothing.
 
 ## Requirements
 
@@ -187,6 +191,8 @@ Run 51216739001 was the first separate run with the Linux set, and the evidence 
 |---|---|---|
 | Chefs | 26,215,287 | 3,560 ms (3,466..7,439) |
 | Gallery | 34,489,153 | 3,582 ms (3,503..7,927) |
+
+Note (10-REVIEW WR-T4, fixed in quick 261224-q86): run 1 of each cold series also includes the test server's own gzip compression, so the upper end of the first-content ranges is not app time.
 
 These are loop numbers, kept only to document the loop. The loop's report used the catalog series of run 51216739001, not one from its own run.
 
