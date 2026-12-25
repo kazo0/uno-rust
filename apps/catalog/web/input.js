@@ -308,6 +308,8 @@
     listen(parent, 'pointerleave', onLeave);
     listen(parent, 'lostpointercapture', onLost);
     listen(parent, 'wheel', onWheel, { passive: false });
+    // The app shows its own flyout (Uno WebAssemblyWindowWrapper.ts prevents it on `window`).
+    listen(parent, 'contextmenu', function (e) { e.preventDefault(); });
     listen(parent, 'keydown', onKeyDown);
     listen(parent, 'keyup', onKeyUp);
     listen(window, 'focus', onFocus);
