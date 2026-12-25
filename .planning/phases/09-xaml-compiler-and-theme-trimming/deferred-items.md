@@ -21,3 +21,7 @@ The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. O
 ## 09-20 — a string resource behind `{ThemeResource}` does not convert
 
 With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource PanelWidth}"` gives 100, but `Width="{ThemeResource PanelWidth}"` leaves `Width` at NaN. The loader and the compiled page do the same, because both use the theme expression in `uno-styling`. What WinUI does here was not checked.
+
+## 09-21 — a `<StaticResource/>` element in a collection member replaces the collection
+
+The compiler treats `<StaticResource ResourceKey="K"/>` among the items of a collection property as a value for the property itself (`emit/object.rs`, the `TYPE_STATICRESOURCE` branch of the member loop). The loader adds the resource to the collection. Reading the code suggests that compiled pages did this before 09-21. No checked-in page uses the form, and it was not run. Since 09-21 the refused assignment is reported with its position instead of a panic.
