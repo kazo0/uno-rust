@@ -10,6 +10,7 @@
 //! `channel_threshold` (T); the comparison fails when differing / compared pixels exceeds
 //! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12), or from `--policy file.toml`
 //! in pair mode; a GPU-backend capture is compared with `--policy image-diff-policy-gl.toml` (G-03-4).
+//! A comparison whose exclusions leave no pixel to compare also fails.
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
@@ -17,7 +18,7 @@
 //! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
-//! Exit codes: 0 pass, 1 fail (differences, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
+//! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -249,6 +250,13 @@ fn diff_pair(
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     encode(out, r.width, r.height, &diff)?;
+    if outcome.compared == 0 {
+        println!(
+            "IMAGE-DIFF {names} every pixel is excluded, nothing was compared RESULT=FAIL diff={}",
+            out.display()
+        );
+        return Ok(false);
+    }
     println!(
         "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} RESULT={} diff={}",
         outcome.differing,
@@ -297,7 +305,7 @@ pub fn compare(
             diff.extend_from_slice(&[grey, grey, grey, 255]);
         }
     }
-    let pass = compared == 0 || (differing as f64 / compared as f64) <= policy.max_diff_fraction;
+    let pass = compared > 0 && (differing as f64 / compared as f64) <= policy.max_diff_fraction;
     Some((
         Outcome {
             differing,
