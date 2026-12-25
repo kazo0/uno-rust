@@ -20,7 +20,12 @@
 //             browser's shared corpus export (shaping, layout, baselines, Skia metrics, symbols,
 //             fallback) equals `target/wasm/evidence/input-fonts/desktop-metrics.json` (written by
 //             `cargo test -p catalog --test browser_metrics` at the same revision) exactly, three
-//             repeats each. A package copy with one corrupt font byte must not start.
+//             repeats each. A package copy with one corrupt font byte must not start; its page
+//             shows a message and calls nothing in the module again.
+//   page      raster at DPR 1: the page takes the keyboard before any click, the browser's context
+//             menu stays closed, Shift+Insert pastes once from the system clipboard, keys without a
+//             code and edits that arrive only as input reach the core once, committed IME text
+//             leaves the hidden textarea, and the DPR media query is well formed.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
 // is trusted CDP input (Input.dispatchMouseEvent/TouchEvent/KeyEvent), so the page sees the same
@@ -29,7 +34,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
-const CASES = ['routing', 'editing', 'fonts'];
+const CASES = ['routing', 'editing', 'fonts', 'page'];
 const BACKENDS = { raster: 1, webgl: 2 };
 const WAIT_MS = 15_000;
 // Diagnostic controls, window DIPs (apps/catalog/src/main.rs `controls`).
@@ -534,7 +539,204 @@ async function runFonts(ctx, report) {
   const state = await browser.evaluate('({ presented: typeof unoHost === "undefined" ? -1 : unoHost.presented, frame: typeof Module._uno_frame_width === "function" ? Module._uno_frame_width() : -1 })');
   report.check('fonts.control.corrupt_face_rejected', rejected.length === 1, rejected[0] ?? browser.errors().slice(0, 3).join(' | '));
   report.check('fonts.control.no_layout_or_frame', state.presented === 0 && state.frame === 0, JSON.stringify(state));
+  const shown = await browser.evaluate(`(() => { const h = document.getElementById('uno-host');
+    return { started: unoHost.started, role: h.getAttribute('role'), text: h.innerText.trim() }; })()`);
+  const repeats = browser.consoleLines().concat(browser.errors()).filter((l) => /drain failed/.test(l ?? ''));
+  const all = collector(report);
+  all.check('fonts.control.page_not_started', shown.started === false, `started=${shown.started}`);
+  all.check('fonts.control.message_shown', shown.role === 'alert' && /could not start/.test(shown.text), JSON.stringify(shown));
+  all.check('fonts.control.no_core_call_repeats', repeats.length === 0, `${repeats.length} lines: ${repeats[0] ?? ''}`);
+  all.finish();
   rmSync(copy, { recursive: true, force: true });
+}
+
+// `report.check` stops at the first failure. This runs every check of a group and then reports all
+// of them, failures last, so one build shows each failing check.
+function collector(report) {
+  const results = [];
+  const check = (name, ok, detail = '') => results.push([name, Boolean(ok), detail]);
+  return {
+    check,
+    // A step that throws fails its own check only.
+    async step(name, run) { try { await run(); } catch (e) { check(name, false, e.message); } },
+    finish() {
+      let failure = null;
+      for (const r of results.filter(([, ok]) => ok).concat(results.filter(([, ok]) => !ok))) {
+        try { report.check(...r); } catch (e) { failure ??= e; }
+      }
+      if (failure) throw failure;
+    },
+  };
+}
+
+// Records the DOM events the page saw and every key the page sent to the module, so a check that
+// expects nothing can prove its event arrived. `menus` holds `defaultPrevented` as `window` saw it.
+const RECORD = `(() => {
+  const seen = window.__seen = { keys: [], dom: {}, menus: [], queries: [] };
+  for (const type of ['keydown', 'keyup', 'beforeinput', 'paste', 'copy'])
+    window.addEventListener(type, (e) => { const k = type === 'beforeinput' ? e.inputType : type; seen.dom[k] = (seen.dom[k] ?? 0) + 1; }, true);
+  window.addEventListener('contextmenu', (e) => seen.menus.push(e.defaultPrevented));
+  const send = Module._uno_input_key;
+  Module._uno_input_key = (kind, vk, ...rest) => { seen.keys.push(kind === 10 ? vk : -vk); return send(kind, vk, ...rest); };
+  const media = window.matchMedia;
+  window.matchMedia = (query) => { seen.queries.push(query); return media.call(window, query); };
+})(), true`;
+
+async function runPage(ctx, report) {
+  const browser = await boot(ctx, report, { backend: 'raster', dpr: 1, label: 'page' });
+  const { check, step, finish } = collector(report);
+  await browser.evaluate(RECORD);
+  report.fact('page.has_focus', await browser.evaluate('document.hasFocus()'));
+  const read = () => browser.evaluate(TEXT_STATE);
+  // Runs `act` and returns the DOM events seen and the keys sent (up as negative) because of it.
+  const during = async (act) => {
+    await browser.evaluate('__seen.keys = [], __seen.dom = {}, __seen.menus = [], __seen.queries = [], true');
+    await act();
+    await sleep(100);
+    return browser.evaluate('__seen');
+  };
+  const down = (code, keyName, vk, modifiers = 0, commands = []) =>
+    browser.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key: keyName, windowsVirtualKeyCode: vk, modifiers, commands });
+  const up = (code, keyName, vk, modifiers = 0) =>
+    browser.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: keyName, windowsVirtualKeyCode: vk, modifiers });
+  const press = async (...args) => { await down(...args); await up(...args.slice(0, 4)); };
+  const edit = (inputType, isComposing = false) => browser.evaluate(`document.getElementById('uno-input').dispatchEvent(
+    new InputEvent('beforeinput', { inputType: '${inputType}', isComposing: ${isComposing}, bubbles: true, cancelable: true })), true`);
+  const sent = (seen, keys) => JSON.stringify(seen.keys) === JSON.stringify(keys);
+  // Focus the TextBox with the caret at the end of exactly `text`.
+  const type = async (text) => {
+    await tap(browser, TEXT, 'mouse');
+    await press('KeyA', 'a', 65, 2);
+    await browser.send('Input.insertText', { text });
+    await browser.waitFor(`(Module._uno_diag_text_hash() >>> 0) === ${fnv(text)} && Module._uno_diag_focus() === 2`, `the TextBox holds ${text.length} characters`);
+  };
+
+  // WR-03: nothing has clicked or touched the page yet.
+  await step('page.focus.at_start', async () => {
+    const s = await read();
+    check('page.focus.at_start', s.active === 'uno-input' && s.focus === 1, `active=${s.active} focus=${FOCUS[s.focus]}`);
+  });
+  await step('page.focus.tab_without_a_click', async () => {
+    const seen = await during(() => press('Tab', 'Tab', 9));
+    const s = await read();
+    check('page.focus.tab_without_a_click', seen.dom.keydown === 1 && FOCUS[s.focus] === 'DiagText', `focus=${FOCUS[s.focus]} ${JSON.stringify(seen)}`);
+  });
+
+  // WR-04.
+  await step('page.context_menu.prevented', async () => {
+    await type('ab');
+    const seen = await during(async () => {
+      await mouse(browser, 'mousePressed', TEXT, { button: 'right', buttons: 2, clickCount: 1 });
+      await mouse(browser, 'mouseReleased', TEXT, { button: 'right', buttons: 0, clickCount: 1 });
+    });
+    await press('Escape', 'Escape', 27); // closes the app's flyout
+    await sleep(300);
+    check('page.context_menu.prevented', JSON.stringify(seen.menus) === '[true]', JSON.stringify(seen.menus));
+  });
+
+  // CR-01.
+  await step('page.shift_insert.pastes_once', async () => {
+    await type('ab');
+    await press('KeyA', 'a', 65, 2);
+    await press('KeyC', 'c', 67, 2, ['copy']);
+    await press('End', 'End', 35);
+    const before = await read();
+    const seen = await during(() => press('Insert', 'Insert', 45, 8, ['paste']));
+    const s = await read();
+    check('page.shift_insert.pastes_once', before.stats.copies > 0 && s.len === 4 && s.hash === fnv('abab')
+      && s.stats.pastes - before.stats.pastes === 1 && seen.dom.paste === 1, `len=${s.len} pastes=${s.stats.pastes - before.stats.pastes} ${JSON.stringify(seen)}`);
+  });
+  await step('page.ctrl_insert.copies_once', async () => {
+    await type('ab');
+    await press('KeyA', 'a', 65, 2);
+    const before = await read();
+    const seen = await during(() => press('Insert', 'Insert', 45, 2, ['copy']));
+    const s = await read();
+    check('page.ctrl_insert.copies_once', s.len === 2 && s.stats.copies - before.stats.copies === 1 && seen.dom.copy === 1,
+      `len=${s.len} copies=${s.stats.copies - before.stats.copies} ${JSON.stringify(seen)}`);
+  });
+
+  // WR-05, keys without a code: the rows of Uno's When_OnNativeKeyboardEvent_Has_No_Code_Maps_The_Key.
+  for (const [name, vk, mapped] of [['Backspace', 8, true], ['Delete', 46, true], ['ArrowLeft', 37, true], ['Enter', 13, true],
+    ['-', 189, false], ['.', 190, false]]) {
+    const label = `page.no_code.${{ '-': 'minus', '.': 'period' }[name] ?? name}`;
+    await step(label, async () => {
+      await type('abc');
+      const seen = await during(() => press('', name, vk));
+      check(label, seen.dom.keydown === 1 && seen.dom.keyup === 1 && sent(seen, mapped ? [vk, -vk] : []), JSON.stringify(seen));
+    });
+  }
+  // A held modifier is released even though another key came in between.
+  await step('page.no_code.held_shift', async () => {
+    await type('abc');
+    const seen = await during(async () => {
+      await down('', 'Shift', 16, 8);
+      await press('', 'ArrowLeft', 37, 8);
+      await up('', 'Shift', 16);
+    });
+    check('page.no_code.held_shift', sent(seen, [16, 37, -37, -16]), JSON.stringify(seen));
+  });
+  await step('page.no_code.ime_key_up', async () => {
+    await type('abc');
+    const seen = await during(async () => { await down('', 'Unidentified', 229); await up('', 'Enter', 13); });
+    check('page.no_code.ime_key_up', seen.dom.keydown === 1 && seen.dom.keyup === 1 && sent(seen, []), JSON.stringify(seen));
+  });
+
+  // WR-05, edits that arrive only as input.
+  await step('page.input_only.delete', async () => {
+    await type('abc');
+    const seen = await during(() => edit('deleteContentBackward'));
+    const s = await read();
+    check('page.input_only.delete', s.hash === fnv('ab') && sent(seen, [8, -8]), `len=${s.len} ${JSON.stringify(seen)}`);
+  });
+  for (const inputType of ['insertLineBreak', 'insertParagraph']) {
+    await step(`page.input_only.${inputType}`, async () => {
+      await type('abc');
+      const seen = await during(() => edit(inputType));
+      check(`page.input_only.${inputType}`, sent(seen, [13, -13]), JSON.stringify(seen));
+    });
+  }
+  await step('page.input_only.composition', async () => {
+    await type('abc');
+    const seen = await during(async () => { await edit('insertCompositionText'); await edit('deleteCompositionText'); await edit('deleteContentBackward', true); });
+    const s = await read();
+    check('page.input_only.composition', s.hash === fnv('abc') && sent(seen, []) && Object.values(seen.dom).reduce((n, v) => n + v, 0) === 3, JSON.stringify(seen));
+  });
+  // The Button does not handle Backspace, so the browser also raises the edit.
+  await step('page.input_only.not_twice', async () => {
+    await tap(browser, BUTTON, 'mouse');
+    const focus = (await read()).focus;
+    const seen = await during(() => press('Backspace', 'Backspace', 8));
+    check('page.input_only.not_twice', FOCUS[focus] === 'DiagButton' && seen.dom.deleteContentBackward === 1 && sent(seen, [8, -8]), `focus=${FOCUS[focus]} ${JSON.stringify(seen)}`);
+  });
+
+  // IN-03.
+  await step('page.ime.textarea_cleared', async () => {
+    await type('ab');
+    await browser.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 });
+    await browser.send('Input.insertText', { text: 'x' });
+    await sleep(100);
+    const s = await read();
+    const rest = await browser.evaluate(`(() => { const t = document.getElementById('uno-input'); return [t.value.length, t.value === ' ', t.selectionStart, t.selectionEnd]; })()`);
+    check('page.ime.textarea_cleared', s.hash === fnv('abx') && JSON.stringify(rest) === '[1,true,0,1]', `len=${s.len} textarea=${JSON.stringify(rest)}`);
+  });
+
+  // IN-01. The number is not checked: the page builds the query from the ratio it had before.
+  await step('page.dpr_query.well_formed', async () => {
+    const seen = await during(async () => {
+      for (const deviceScaleFactor of [2, 1]) {
+        await browser.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 720, deviceScaleFactor, mobile: false });
+        await browser.waitFor(`Module._uno_frame_width() === ${1024 * deviceScaleFactor}`, `a frame at DPR ${deviceScaleFactor}`);
+      }
+    });
+    check('page.dpr_query.well_formed', seen.queries.length > 0 && seen.queries.every((q) => /^\(resolution: [\d.]+dppx\)$/.test(q)), JSON.stringify(seen.queries));
+  });
+
+  const errors = browser.errors();
+  check('page.no_console_errors', errors.length === 0, errors.join(' | '));
+  await browser.evaluate('unoHost.teardown(), true');
+  while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+  finish();
 }
 
 export async function run(ctx) {
@@ -546,6 +748,6 @@ export async function run(ctx) {
   report.check('package.input_script', ctx.pkg.manifest.optional_scripts.includes('input.js'), ctx.pkg.manifest.optional_scripts.join(','));
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
-  const runners = { routing: runRouting, editing: runEditing, fonts: runFonts };
+  const runners = { routing: runRouting, editing: runEditing, fonts: runFonts, page: runPage };
   for (const c of cases) await runners[c](ctx, report);
 }
