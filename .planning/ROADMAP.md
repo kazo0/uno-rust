@@ -665,7 +665,7 @@ Plans:
 - [x] 09-15-PLAN.md — Catalog `compiled`/`whole-theme` builds, size report with measured per-unit rodata against the Phase 1 baseline (XAML-05)
 
 **Wave 15**
-- [ ] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
+- [x] 09-07-PLAN.md — Golden equality between compiled and loader catalogs, theme flip on compiled templates, Phase 9 CI gates and tracker closure (XAML-05, XAML-06)
 
 ### Phase 10: WebAssembly Host
 **Goal**: The same core and the same catalog run in a browser from a Rust-owned wasm module with one Skia, a requestAnimationFrame frame source and no threads required.
