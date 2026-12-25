@@ -674,7 +674,7 @@ Gap closure (09-VERIFICATION, 9 plans in 5 waves; 09-17, 09-18 and 09-19 run in 
 - [x] 09-19-PLAN.md — Event connector for the runtime loader; `image-diff` fails when it compared nothing (XAML-05, XAML-06)
 - [x] 09-20-PLAN.md — Compiled values match the loader: Binding elements, string resources, `ms-resource:` values, plain `Name` in x:Load (XAML-05, BIND-03)
 - [x] 09-24-PLAN.md — Loaded is raised after layout, as in WinUI's tick, so Loading comes first on every host's first frame (BIND-03)
-- [ ] 09-21-PLAN.md — Uncompiled dictionary `Source` is a build error with a recorded opt-out (D-20); positioned resource errors instead of panics (XAML-05)
+- [x] 09-21-PLAN.md — Uncompiled dictionary `Source` is a build error with a recorded opt-out (D-20); positioned resource errors instead of panics (XAML-05)
 - [ ] 09-25-PLAN.md — An animation that starts during the frame shows its first value in that frame, as in WinUI's second tick (BIND-03)
 - [ ] 09-22-PLAN.md — `x:Bind` initialises on Loading (D-22), `update_bindings` and `stop_tracking`, converter diagnostics, stale tracker rows (BIND-03)
 - [ ] 09-23-PLAN.md — Event attribute on the catalog Settings page in both builds (D-21); final sizes, goldens, full suite and phase records (XAML-05, XAML-06, BIND-03)
@@ -724,5 +724,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 6. XAML Loader, Fluent Theme and Readiness Gate | 14/14 | Complete    | 2026-12-19 |
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
-| 9. XAML Compiler and Theme Trimming | 21/25 | Gap closure |  |
+| 9. XAML Compiler and Theme Trimming | 22/25 | Gap closure |  |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
