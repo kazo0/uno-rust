@@ -888,6 +888,29 @@ mod tests {
     }
 
     #[test]
+    fn image_diff_fails_when_every_pixel_is_excluded() {
+        let image = img(10, 10);
+        let whole = |bottom| {
+            [Rect {
+                left: 0,
+                top: 0,
+                right: 10,
+                bottom,
+            }]
+        };
+        let outcome = |bottom| compare(&image, &image, &whole(bottom), P).unwrap().0;
+        assert_eq!(
+            outcome(10),
+            Outcome {
+                differing: 0,
+                compared: 0,
+                pass: false
+            }
+        );
+        assert!(outcome(9).pass, "one compared row is a comparison");
+    }
+
+    #[test]
     fn image_diff_png_round_trip_and_measure() {
         let dir = std::env::temp_dir().join(format!("xtask-png-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
