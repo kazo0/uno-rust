@@ -7,6 +7,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.ConverterTemplate",
+    "conditional": [],
+    "file": "ConverterTemplate.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.ListHosts",
     "conditional": [],
     "file": "ListHosts.xaml",

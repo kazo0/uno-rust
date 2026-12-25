@@ -361,3 +361,85 @@ fn unknown_item_property() {
         "unknown member",
     );
 }
+
+struct Strict;
+impl uno_binding::ValueConverter for Strict {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        parameter: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        if *parameter == Value::Str("refuse".into()) {
+            return Err("refused".into());
+        }
+        Ok(Some(value.clone()))
+    }
+    fn convert_back(
+        &self,
+        _: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        panic!("no two-way binding uses this converter")
+    }
+}
+
+/// WR-08 in a DataTemplate.
+#[test]
+fn a_broken_converter_is_recorded_with_its_key_and_position() {
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    let _q = queue();
+    diagnostics::set_strict(true);
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Strict".into(),
+        Value::Object(uno_binding::ValueConverterObject::wrap(std::rc::Rc::new(
+            Strict,
+        ))),
+    );
+    let page = activate_type(generated::converter_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Item")).unwrap();
+    // The lookup starts at the target, so the page's resources need the live tree.
+    page.set_value(
+        PropertyIndex(PROP_USERCONTROL_CONTENT),
+        Value::Object(root.clone()),
+    )
+    .unwrap();
+    let _window = load(&page);
+    assert_eq!(diagnostics::take_records().len(), 0);
+    root.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Object(item("text")),
+    )
+    .unwrap();
+    let source = include_str!("fixtures/xbind_templates/ConverterTemplate.xaml");
+    let records: Vec<_> = diagnostics::take_records()
+        .iter()
+        .map(|r| {
+            assert_eq!(r.kind, DiagnosticKind::BindingConvertFailed, "{r}");
+            let at = r.position.as_ref().expect("position");
+            (r.key_or_path.clone(), at.file.clone(), at.line, at.column)
+        })
+        .collect();
+    // The second, third and fourth TextBlock.
+    let expected: Vec<_> = source
+        .lines()
+        .zip(1..)
+        .filter(|(line, _)| line.contains("Converter="))
+        .zip(["", "NoSuch", "Brush", "Strict"])
+        .skip(1)
+        .map(|((line, number), key)| {
+            let column = line.find("Converter=").unwrap() as u32 + 1;
+            let file = "ConverterTemplate.xaml".to_owned();
+            (key.to_owned(), file, number, column)
+        })
+        .collect();
+    assert_eq!(records, expected);
+    assert_eq!(text(&root, 0), Value::Str("text".into()));
+    assert_eq!(text(&root, 1), Value::Str("fallback".into()));
+    assert_eq!(text(&root, 2), Value::Null);
+    assert_eq!(text(&root, 3), Value::Str("fallback".into()));
+}

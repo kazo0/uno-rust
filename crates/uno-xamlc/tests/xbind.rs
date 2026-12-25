@@ -1000,3 +1000,86 @@ fn names_that_the_bindings_add_are_reserved() {
         "{message}"
     );
 }
+
+#[path = "fixtures/xbind/ConverterPage.xaml.rs"]
+mod converter_page;
+pub use converter_page::ConverterPageCode;
+use uno_props::diagnostics::{self, DiagnosticKind};
+
+/// Fails for the text "refuse".
+struct Strict;
+impl uno_binding::ValueConverter for Strict {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        if *value == Value::Str("refuse".into()) {
+            return Err("refused".into());
+        }
+        Ok(Some(value.clone()))
+    }
+    fn convert_back(
+        &self,
+        _: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        panic!("no two-way binding uses this converter")
+    }
+}
+
+/// WR-08. Each failed converter gives one record, and the target takes its fallback or default.
+#[test]
+fn a_broken_converter_is_recorded_with_its_key_and_position() {
+    use generated::converter_page::{ConverterPage, register};
+    generated::register_all();
+    diagnostics::set_strict(true);
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Strict".into(),
+        Value::Object(uno_binding::ValueConverterObject::wrap(Rc::new(Strict))),
+    );
+    // The lookup starts at the target, so the page's own resources need its live tree.
+    let _queue = queue();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c: Rc<ConverterPage> = Page::component(&page).unwrap().downcast().unwrap();
+    let _window = show(&page);
+    let source = include_str!("fixtures/xbind/ConverterPage.xaml");
+    let position = |name: &str| {
+        let element = source.find(&format!("x:Name=\"{name}\"")).unwrap();
+        let offset = element + source[element..].find("Converter=").unwrap();
+        let line = source[..offset].matches('\n').count() + 1;
+        let column = source[..offset].rsplit('\n').next().unwrap().len() + 1;
+        format!("ConverterPage.xaml:{line}:{column}")
+    };
+    let records = || -> Vec<_> {
+        diagnostics::take_records()
+            .iter()
+            .map(|r| {
+                assert_eq!(r.kind, DiagnosticKind::BindingConvertFailed, "{r}");
+                let at = r.position.as_ref().map(ToString::to_string);
+                (r.key_or_path.clone(), at.unwrap_or_default())
+            })
+            .collect()
+    };
+    let expected = [
+        ("NoSuch", "Missing"),
+        ("Brush", "WrongType"),
+        ("Strict", "Failing"),
+        ("AlsoMissing", "Editor"),
+    ]
+    .map(|(key, name)| (key.to_owned(), position(name)));
+    assert_eq!(records(), expected);
+    assert_eq!(text(&c.good), "text");
+    assert_eq!(text(&c.missing), "fallback");
+    assert_eq!(TextBlock::text(&c.wrong_type), Value::Null);
+    assert_eq!(text(&c.failing), "fallback");
+    // A write-back is one evaluation, although it also converts TargetNullValue.
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "text");
+    assert_eq!(records(), [("AlsoMissing".to_owned(), position("Editor"))]);
+}

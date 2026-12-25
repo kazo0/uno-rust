@@ -430,3 +430,40 @@ fn generate_removes_stale_output_only() {
     assert_eq!(std::fs::read_to_string(out.join("one.rs")).unwrap(), generated);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn x_bind_in_a_deferred_subtree_is_refused_with_the_reason() {
+    let reason = "x:Bind is not supported inside a deferred subtree";
+    assert_error(
+        r#"<Border x:Name="B" x:Load="False"><TextBlock Text="{x:Bind Box.Text}"/></Border>"#,
+        48,
+        reason,
+    );
+    assert_error(
+        r#"<Border x:Name="B" x:Load="False"><Border x:Name="C" x:Load="{x:Bind Shown}"/></Border>"#,
+        56,
+        reason,
+    );
+    assert_error(
+        r#"<Page.Resources><DataTemplate x:Key="T" x:DataType="TextBlock"><Grid><Border x:Name="B" x:Load="False"><TextBlock Text="{x:Bind Text}"/></Border></Grid></DataTemplate></Page.Resources>"#,
+        117,
+        reason,
+    );
+}
+
+/// WinUI's `x:DefaultBindMode` changes the mode of every x:Bind below it. Ignoring it would
+/// silently keep OneTime.
+#[test]
+fn default_bind_mode_is_refused() {
+    let error = page(r#"x:DefaultBindMode="OneWay">"#).unwrap_err();
+    assert!(
+        error.to_string().starts_with("ClickPage.xaml:5:")
+            && error.message().contains("DefaultBindMode"),
+        "{error}"
+    );
+    assert_error(
+        r#"<Border x:DefaultBindMode="OneWay"/>"#,
+        11,
+        "DefaultBindMode",
+    );
+}
