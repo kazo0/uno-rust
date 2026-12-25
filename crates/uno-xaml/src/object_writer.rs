@@ -501,7 +501,8 @@ pub(crate) fn register_name(
 /// Members that must apply before the others: `Style.TargetType` and `Setter.Property` /
 /// `Setter.Target` give later values their type. Events connect before properties, so a value
 /// set in markup raises them: WinUI's scanner emits directives (`x:ConnectionId`) and events
-/// ahead of properties (winui@14364e6c src/dxaml/xcp/core/inc/XamlSortedAttributes.h:19-39).
+/// ahead of properties (winui@14364e6c src/dxaml/xcp/core/Parser/XamlScanner.cpp:408-416, in the
+/// order of core/inc/XamlSortedAttributes.h:19-39).
 fn member_rank(node: &ObjectNode, member: &MemberNode) -> u8 {
     match member.prop {
         None if member_event(node, member).is_some() => 0,

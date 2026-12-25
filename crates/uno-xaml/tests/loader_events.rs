@@ -8,6 +8,7 @@ use uno_base::Strong;
 use uno_element::buttons::ToggleButton;
 use uno_element::{DataTemplate, FrameworkElement, Page, UIElement};
 use uno_imaging::{PackagePath, install_package_provider};
+use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_TOGGLEBUTTON_CHECKED, PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_BUTTON,
@@ -111,6 +112,10 @@ fn event_of_a_base_type_resolves() {
     let button = TypeIndex(TYPE_BUTTON);
     let event = |name| type_registry::resolve_event(button, name).map(|event| event.id);
     assert_eq!((event("Click"), event("Clack")), (Some(EVENT_BUTTONBASE_CLICK), None));
+    // A type the app registers at run time has no events of its own; its bases do.
+    let custom = register_type("LoaderEvents.CustomButton", button).expect("registers");
+    let click = type_registry::resolve_event(custom, "Click").map(|event| event.id);
+    assert_eq!(click, Some(EVENT_BUTTONBASE_CLICK));
 
     let page = Page::create();
     load_into(&page, r#"<Button Click="OnChoice"/>"#).expect("loads");
@@ -118,7 +123,7 @@ fn event_of_a_base_type_resolves() {
 }
 
 /// WinUI connects an element (`x:ConnectionId`, a directive) before it sets the element's
-/// properties (winui@14364e6c core/inc/XamlSortedAttributes.h:19-39), so a value in markup
+/// properties (winui@14364e6c core/Parser/XamlScanner.cpp:408-416), so a value in markup
 /// raises the event whichever attribute is written first.
 #[test]
 fn events_connect_before_the_elements_properties() {
