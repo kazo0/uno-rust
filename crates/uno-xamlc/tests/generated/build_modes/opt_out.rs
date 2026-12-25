@@ -38,6 +38,7 @@ pub fn register() -> TypeIndex {
         static TYPE: std::cell::OnceCell<TypeIndex> = const { std::cell::OnceCell::new() };
     }
     TYPE.with(|slot| *slot.get_or_init(|| {
+        super::register_app_types();
         let base = uno_element::Page::class_vtable();
         let ty = uno_meta::dynamic_metadata::register_type("fixtures.OptOutPage", base.type_index).expect("component type");
         uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {

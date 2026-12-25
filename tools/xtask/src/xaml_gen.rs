@@ -73,7 +73,7 @@ fn jobs(root: &Path) -> [Job; 15] {
             out_dir: tests.join("generated/build_modes"),
             profile: PlatformProfile::SkiaDesktop,
             code_behind_dir: None,
-            types_file: None,
+            types_file: Some(tests.join("fixtures/build_modes/xamlc-types.json")),
             theme: None,
             class_less_name: None,
             rust_types_file: None,

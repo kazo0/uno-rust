@@ -483,3 +483,241 @@ fn a_computed_source_never_reaches_the_loader() {
         "{text}"
     );
 }
+#[test]
+fn an_opted_out_dictionary_without_a_file_records_a_positioned_error() {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::dictionary_opt_out::register()).expect("page");
+    assert!(FrameworkElement::find_name(&page, "Card").is_some());
+    let errors = uno_xaml::take_deferred_errors();
+    assert!(
+        errors[0]
+            .to_string()
+            .starts_with("DictionaryOptOut.xaml:9:37: "),
+        "{errors:?}"
+    );
+}
+
+
+const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
+
+/// What identifies each failure of the fixture, in the order in which the compiled page meets
+/// them. The last four are met when the resource is first read.
+const FAILURES: [&str; 13] = [
+    "NoStatic",
+    "NoElement",
+    "NoTheme",
+    "NoConverter",
+    "NoFallback",
+    "RelativeSource={StaticResource Paint}",
+    "Width=\"{StaticResource Paint}",
+    "{StaticResource Words}",
+    "ms-resource:Words",
+    "NoAlias",
+    "NoSetterValue",
+    "NoTemplateStatic",
+    "NoTemplateTheme",
+];
+
+fn supply_strings() {
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        (path.as_str() == "Strings/Resources.resw")
+            .then_some(r#"<root><data name="Words"><value>not a number</value></data></root>"#)
+    });
+}
+
+/// Reads the resources of the page that are only built when they are first read.
+fn read_resources(page: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_FRAMEWORKELEMENT_RESOURCES};
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let read = |key: &str| {
+        uno_styling::ResourceDictionary::lookup(
+            &resources,
+            &key.into(),
+            uno_props::Theme::Light,
+            false,
+        )
+    };
+    read("Alias");
+    read("Style");
+    let Some(Value::Object(template)) = read("Template") else {
+        panic!("no template")
+    };
+    uno_element::DataTemplate::load_content(&template)
+}
+
+/// Where the loader finds the one failure that is left when the others are taken out.
+fn loader_failure(failure: &str) -> String {
+    let text: Vec<_> = MISSING
+        .lines()
+        .map(|line| {
+            let other = FAILURES.iter().any(|f| line.contains(f)) && !line.contains(failure);
+            if other { "" } else { line }
+        })
+        .collect();
+    let error = match XamlReader::load(&text.join("\n"), None) {
+        Err(error) => error,
+        Ok(page) => {
+            read_resources(&page);
+            let mut errors = uno_xaml::take_deferred_errors();
+            assert_eq!(errors.len(), 1, "{failure}: {errors:?}");
+            errors.remove(0)
+        }
+    };
+    let at = error.position();
+    format!("{}:{}", at.line, at.column)
+}
+
+#[test]
+fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
+    use uno_meta::{metadata_api::property_by_name, tables::*};
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    supply_strings();
+    diagnostics::set_strict(true);
+    generated::register_all();
+    let page = uno_element::activate_type(generated::missing_keys::register()).expect("page");
+    let root = read_resources(&page).expect("template root");
+    let errors = uno_xaml::take_deferred_errors();
+    let found: Vec<_> = errors
+        .iter()
+        .map(|e| {
+            assert_eq!(e.position().file, "MissingKeys.xaml");
+            format!("{}:{}", e.position().line, e.position().column)
+        })
+        .collect();
+    assert_eq!(found, FAILURES.map(loader_failure), "{errors:#?}");
+    for (error, failure) in errors.iter().zip(FAILURES) {
+        if failure.starts_with("No") {
+            assert!(error.message().contains(&format!("'{failure}'")), "{error}");
+        }
+    }
+
+    // Strict mode has one record for each missing key, at the same place.
+    let records: Vec<_> = diagnostics::take_records()
+        .into_iter()
+        .filter(|r| r.key_or_path.starts_with("No"))
+        .map(|r| {
+            let theme = r.kind == DiagnosticKind::ThemeResourceUnresolved;
+            assert!(theme || r.kind == DiagnosticKind::ResourceUnresolved, "{r}");
+            let at = r.position.expect("position");
+            (r.key_or_path, theme, at.file, format!("{}:{}", at.line, at.column))
+        })
+        .collect();
+    let expected: Vec<_> = FAILURES
+        .iter()
+        .zip(&found)
+        .filter(|(failure, _)| failure.starts_with("No"))
+        .map(|(failure, at)| {
+            let theme = ["NoTheme", "NoFallback", "NoTemplateTheme"].contains(failure);
+            ((*failure).to_owned(), theme, "MissingKeys.xaml".to_owned(), at.clone())
+        })
+        .collect();
+    assert_eq!(records, expected);
+
+    // Every other property is set, and the failed ones keep their default.
+    for (name, property) in [
+        ("Static", "Background"),
+        ("Element", "Background"),
+        ("Theme", "Background"),
+        ("Nested", "Text"),
+        ("Fallback", "Text"),
+        ("WrongSource", "Text"),
+        ("WrongType", "Width"),
+        ("WrongText", "Width"),
+        ("WrongString", "Width"),
+    ] {
+        let element = FrameworkElement::find_name(&page, name).expect(name);
+        assert!(matches!(
+            element.get_value(uno_meta::metadata_api::PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+            Value::Str(text) if &*text == "built"
+        ));
+        let property = property_by_name(element.type_index(), property).expect("property");
+        let unset = uno_element::activate_type(element.type_index()).expect("element");
+        assert_eq!(
+            format!("{:?}", element.get_value(property)),
+            format!("{:?}", unset.get_value(property)),
+            "{name}"
+        );
+        assert!(element.expression(property).is_none(), "{name}");
+    }
+    let background = uno_meta::metadata_api::PropertyIndex(PROP_BORDER_BACKGROUND);
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    assert!(matches!(last.get_value(background), Value::Object(_)));
+    assert!(matches!(root.get_value(background), Value::Null));
+    // A Binding takes any object as its Converter, in both builds.
+    let any = FrameworkElement::find_name(&page, "AnyConverter").expect("any converter");
+    let text = property_by_name(any.type_index(), "Text").expect("text");
+    assert!(any.expression(text).is_some());
+}
+
+#[test]
+fn a_style_with_an_unresolved_setter_still_applies_the_others() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::*};
+    supply_strings();
+    generated::register_all();
+    let page = uno_element::activate_type(generated::missing_keys::register()).expect("page");
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let Some(Value::Object(style)) =
+        uno_styling::ResourceDictionary::lookup_own(&resources, &"Style".into())
+    else {
+        panic!("no style")
+    };
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    last.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE),
+        Value::Object(style),
+    )
+    .expect("style");
+    let size = |id| format!("{:?}", last.get_value(PropertyIndex(id)));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_HEIGHT), "F64(7.0)");
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_WIDTH), "F64(NaN)");
+}
+
+/// A failing extension is reported where the loader reports it, and the rest is built.
+#[test]
+fn failing_extensions_are_reported_like_the_loader() {
+    use uno_meta::metadata_api::type_by_name;
+    const FAILING: &str = include_str!("fixtures/build_modes/Failing.xaml");
+    generated::register_all();
+    let ty = type_by_name("fixtures.JoinExtension").expect("extension");
+    uno_element::register_foreign_vtable(Box::leak(Box::new(uno_props::ClassVTable {
+        type_index: ty,
+        provide_value: Some(|_, services| match services.positional_arguments() {
+            [Value::Str(text)] if &**text == "nothing" => Ok(None),
+            [Value::Str(text)] if &**text == "fail" => Err(
+                uno_props::MarkupExtensionError::ProvideValueFailed("no join".into()),
+            ),
+            values => Ok(values.first().cloned()),
+        }),
+        ..uno_props::ClassVTable::EMPTY
+    })));
+    uno_styling::resource_resolver::set_custom_resource_loader(Some(|_, _, _| None));
+    let page = uno_element::activate_type(generated::failing::register()).expect("compiled");
+    let compiled: Vec<_> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let lines: Vec<_> = FAILING.lines().collect();
+    let loader: Vec<_> = (0..lines.len())
+        .filter(|i| lines[*i].contains("<TextBlock"))
+        .filter_map(|bad| {
+            let text: Vec<_> = lines
+                .iter()
+                .enumerate()
+                .map(|(i, line)| if i == bad || !line.contains("<TextBlock") { *line } else { "" })
+                .collect();
+            let error = XamlReader::load(&text.join("\n"), None).err()?;
+            let at = error.position();
+            Some(format!("Failing.xaml:{}:{}: {}", at.line, at.column, at.message))
+        })
+        .collect();
+    assert_eq!(compiled, loader);
+    assert_eq!(loader.len(), 6);
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    assert_eq!(uno_element::TextBlock::text(&last), Value::Str("done".into()));
+}

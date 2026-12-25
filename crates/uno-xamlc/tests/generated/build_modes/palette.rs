@@ -13,6 +13,7 @@ pub fn build() -> Strong<DependencyObject> {
 
 pub(super) fn populate(target: &Strong<DependencyObject>) {
     let dictionary = target.clone();
+    super::register_app_types();
     uno_styling::resource_resolver::stamp_source(&dictionary, "Palette.xaml#L1:2");
     fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));

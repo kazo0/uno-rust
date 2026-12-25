@@ -66,6 +66,20 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.Failing",
+    "conditional": [],
+    "file": "Failing.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "MissingKeysPage",
+    "conditional": [],
+    "file": "MissingKeys.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.OptOutPage",
     "conditional": [],
     "file": "OptOut.xaml",
