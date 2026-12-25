@@ -639,10 +639,11 @@ function linkDamagedPackage(ctx, report) {
 }
 
 // Control: a timeout ends the whole tree. The child starts a long-lived grandchild that shares its
-// stdout, so a kill of the child alone leaves both the grandchild and an open pipe.
+// stdout, so a kill of the child alone leaves both the grandchild and an open pipe. The grandchild is
+// detached because on Windows Node's other children end with it, whoever kills it.
 async function linkTimeoutKillsTree(ctx, report) {
   const idle = 'setInterval(() => {}, 1000)';
-  const child = `console.log(require('node:child_process').spawn(process.execPath, ['-e', '${idle}'], { stdio: ['ignore', 'inherit', 'ignore'] }).pid); ${idle}`;
+  const child = `console.log(require('node:child_process').spawn(process.execPath, ['-e', '${idle}'], { detached: true, stdio: ['ignore', 'inherit', 'ignore'] }).pid); ${idle}`;
   const r = await runBounded(process.execPath, ['-e', child], { seconds: 2 });
   const pid = Number(r.stdout);
   report.check('control.timeout_reported', r.error?.startsWith('TIMEOUT') && pid > 0, `${r.error} after ${r.ms} ms, grandchild ${pid}`);
@@ -654,9 +655,10 @@ async function linkTimeoutKillsTree(ctx, report) {
 }
 
 // Control: a folder in use (another process's working directory) is removed once it is released.
-function linkLockedFolder(ctx, report) {
+async function linkLockedFolder(ctx, report) {
   const dir = mkdtempSync(join(tmpdir(), 'uno-locked-'));
-  track(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 700)'], { cwd: dir, stdio: 'ignore' }));
+  const holder = track(spawn(process.execPath, ['-e', 'console.log(1); setTimeout(() => {}, 700)'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }));
+  await new Promise((ready) => holder.stdout.once('data', ready)); // it takes the folder only once it runs
   removeFolder(dir);
   report.check('control.locked_folder_removed', !existsSync(dir), dir);
 }
@@ -676,7 +678,7 @@ async function runLink(ctx) {
     linkDamagedPackage(ctx, report);
     await linkDigestGitFailure(ctx, report);
     await linkTimeoutKillsTree(ctx, report);
-    linkLockedFolder(ctx, report);
+    await linkLockedFolder(ctx, report);
   }
   if (cases.includes('missing-wasm')) await linkMissingWasm(ctx, report);
   if (cases.includes('boot')) await linkBoot(ctx, report);
