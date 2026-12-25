@@ -761,7 +761,8 @@ pub unsafe extern "C" fn uno_window_input(
 }
 
 /// Runs one frame for the window: ticks animations, runs layout and syncs the composition
-/// tree, writing whether another frame is needed to `out_needs_frame` (`0` or `1`).
+/// tree, writing whether another frame is needed to `out_needs_frame` (`0` or `1`). It raises
+/// Loaded after layout, so a host that only pumps gets no Loaded.
 ///
 /// UI thread only. Draws nothing (ABI-05 names no render export). A zero, stale or non-window
 /// handle is `UNO_ERR_STALE_HANDLE` / `UNO_ERR_TYPE_MISMATCH`.

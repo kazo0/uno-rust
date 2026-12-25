@@ -12,26 +12,32 @@
 //!
 //! The scenarios of Uno's `Given_FrameworkElement` (uno@2644c82a6f
 //! src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement.cs) are named where used.
+//!
+//! The last part covers its order against Loaded and Unloaded in a frame: `prepare_frame` lays
+//! out, raises the Loaded list of its root and lays out again, as `NWDrawTree` does
+//! (src/dxaml/xcp/core/dll/xcpcore.cpp:6121, 6166-6177).
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use support::{TestRoot, append_child};
 use uno_base::Strong;
+use uno_element::composition_target::{add_rendering_handler, remove_rendering_handler};
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, FrameworkElement, Grid, Panel,
-    RoutedEventArgs, TemplateContext, TemplateFactory, UIElement, UIElementCollection,
+    Border, ContentControl, ContentRoot, Control, ControlTemplate, FrameworkElement, Grid, Panel,
+    Popup, RoutedEventArgs, TemplateContext, TemplateFactory, UIElement, UIElementCollection,
+    prepare_frame,
 };
 use uno_meta::metadata_api::TypeIndex;
-use uno_meta::tables::TYPE_CONTENTCONTROL;
-use uno_props::{DependencyObject, Value};
+use uno_meta::tables::{TYPE_CONTENTCONTROL, TYPE_FRAMEWORKELEMENT};
+use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::SizeF;
 
 const WINDOW: SizeF = SizeF { width: 200.0, height: 100.0 };
 
-/// (what, element address): 'i' Loading, 'L' Loaded.
+/// (what, element address): 'i' Loading, 'L' Loaded, 'U' Unloaded.
 type Entry = (char, usize);
 
 thread_local! {
@@ -157,12 +163,21 @@ fn the_parent_raises_loading_before_its_children() {
 type Action = Box<dyn FnOnce(&DependencyObject)>;
 
 thread_local! {
-    /// What the next `on_loading_act` call does after it logs.
+    /// What the next `on_loading_act` or `on_loaded_act` call does after it logs.
     static ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
 }
 
 extern "C" fn on_loading_act(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
     push('i', sender);
+    run_action(sender);
+}
+
+extern "C" fn on_loaded_act(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    push('L', sender);
+    run_action(sender);
+}
+
+fn run_action(sender: &DependencyObject) {
     if let Some(action) = ACTION.with(|cell| cell.borrow_mut().take()) {
         action(sender);
     }
@@ -389,4 +404,246 @@ fn a_handler_that_re_adds_its_own_element_is_not_called_again() {
     assert!(uno_element::is_live(&sut));
     measure_again(&root, &sut);
     assert_eq!(take_log(), vec![('i', addr(&sut))]);
+}
+
+// --- Loading, Loaded and Unloaded in a frame ---
+
+fn frame(root: &TestRoot) -> bool {
+    prepare_frame(&root.content_root(), 0).expect("frame")
+}
+
+fn loaded_then(element: &Strong<DependencyObject>, action: impl FnOnce(&DependencyObject) + 'static) {
+    ACTION.with(|cell| *cell.borrow_mut() = Some(Box::new(action)));
+    UIElement::add_handler(element, FrameworkElement::LOADED, on_loaded_act, std::ptr::null_mut(), None, false);
+}
+
+extern "C" fn on_unloaded(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    push('U', sender);
+}
+
+/// A border that logs Loading and Loaded.
+fn logged_border() -> Strong<DependencyObject> {
+    let border = Border::create();
+    loading(&border);
+    loaded(&border);
+    border
+}
+
+/// WinUI has one list for all roots and lays them all out in one tick. Here each root has its own
+/// frame, so its entries wait for it.
+#[test]
+fn a_frame_raises_loaded_only_in_its_own_content_root() {
+    let (first, first_grid) = live_grid();
+    let second = ContentRoot::new();
+    second.set_size(WINDOW);
+    let second_grid = Grid::create();
+    second.set_root_visual(Some(second_grid.clone())).expect("root visual");
+    prepare_frame(&second, 0).expect("frame");
+    first.pump();
+    take_log();
+
+    // The second root's element is first in the list.
+    let (a, b, removed) = (logged_border(), logged_border(), logged_border());
+    append_child(&second_grid, &b);
+    append_child(&second_grid, &removed);
+    append_child(&first_grid, &a);
+    frame(&first);
+    assert_eq!(take_log(), vec![('i', addr(&a)), ('L', addr(&a))]);
+    first.pump();
+    assert!(take_log().is_empty(), "the second root is not laid out yet");
+
+    remove_child(&second_grid, &removed);
+    prepare_frame(&second, 0).expect("frame");
+    assert_eq!(take_log(), vec![('i', addr(&b)), ('L', addr(&b))]);
+    first.pump();
+    frame(&first);
+    prepare_frame(&second, 0).expect("frame");
+    assert!(take_log().is_empty(), "each once, and nothing for the removed element");
+}
+
+#[test]
+fn an_element_in_a_popup_gets_loading_then_loaded() {
+    let (root, grid) = live_grid();
+    let sut = logged_border();
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&sut)).expect("Child");
+    append_child(&grid, &popup);
+    frame(&root);
+    assert!(take_log().is_empty(), "a closed popup's child is not live");
+
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    root.pump();
+    assert!(take_log().is_empty(), "not laid out yet");
+    frame(&root);
+    assert_eq!(take_log(), vec![('i', addr(&sut)), ('L', addr(&sut))]);
+    Popup::set_is_open(&popup, false).expect("IsOpen");
+}
+
+/// WinUI's `Tick` runs the event queue, which holds Unloaded, before `NWDrawTree`.
+#[test]
+fn a_moved_element_gets_unloaded_then_loaded_in_a_frame_without_a_pump() {
+    let (root, grid) = live_grid();
+    let (from, to) = (Grid::create(), Grid::create());
+    append_child(&grid, &from);
+    append_child(&grid, &to);
+    let sut = Border::create();
+    loaded(&sut);
+    UIElement::add_handler(&sut, FrameworkElement::UNLOADED, on_unloaded, std::ptr::null_mut(), None, false);
+    append_child(&from, &sut);
+    frame(&root);
+    assert_eq!(take_log(), vec![('L', addr(&sut))]);
+
+    remove_child(&from, &sut);
+    append_child(&to, &sut);
+    frame(&root);
+    assert_eq!(take_log(), vec![('U', addr(&sut)), ('L', addr(&sut))]);
+    root.pump();
+    assert!(take_log().is_empty());
+}
+
+/// Two siblings, the first with a Loading handler that pumps the dispatcher queue.
+fn pump_from_loading(grid: &Strong<DependencyObject>) -> Vec<Entry> {
+    let (first, second) = (Border::create(), logged_border());
+    loaded(&first);
+    loading_then(&first, |_| support::drain_posted_work());
+    append_child(grid, &first);
+    append_child(grid, &second);
+    vec![('i', addr(&first)), ('i', addr(&second)), ('L', addr(&first)), ('L', addr(&second))]
+}
+
+/// `measure` clears the dirty flags before the override runs, so the nested pump finds a root that
+/// looks clean while the sibling is not measured yet.
+#[test]
+fn a_pump_from_a_loading_handler_raises_no_loaded_during_the_layout_pass() {
+    let (root, grid) = live_grid();
+    let expected = pump_from_loading(&grid);
+    frame(&root);
+    assert_eq!(take_log(), expected);
+}
+
+/// The same outside a frame: the nested pump used up the work item, so `update_layout` enqueues
+/// it again.
+#[test]
+fn loaded_that_waits_for_an_update_layout_call_is_raised_by_the_next_pump() {
+    let (root, grid) = live_grid();
+    let expected = pump_from_loading(&grid);
+    root.layout().expect("layout");
+    assert!(root.has_posted_work());
+    root.pump();
+    assert_eq!(take_log(), expected);
+    assert!(!root.has_posted_work(), "the work item does not enqueue itself");
+}
+
+/// T-9-58: the nested pump raises the rest of the list; the outer pass finds nothing left.
+#[test]
+fn a_pump_from_a_loaded_handler_loses_and_repeats_nothing() {
+    let (root, grid) = live_grid();
+    let (before, sut, after) = (logged_border(), Border::create(), logged_border());
+    loaded_then(&sut, |_| support::drain_posted_work());
+    for element in [&before, &sut, &after] {
+        append_child(&grid, element);
+    }
+    frame(&root);
+    let expected = vec![
+        ('i', addr(&before)),
+        ('i', addr(&after)),
+        ('L', addr(&before)),
+        ('L', addr(&sut)),
+        ('L', addr(&after)),
+    ];
+    assert_eq!(take_log(), expected);
+    root.pump();
+    frame(&root);
+    assert!(take_log().is_empty(), "nothing twice");
+}
+
+/// T-9-58, with a handler that dirties layout before it pumps: the root now waits for its frame,
+/// which is the one that runs, so the outer pass goes on.
+#[test]
+fn a_loaded_handler_may_change_the_tree_and_pump() {
+    let (root, grid) = live_grid();
+    let (sut, removed, after, added) = (Border::create(), logged_border(), logged_border(), logged_border());
+    let (panel, gone, child) = (grid.clone(), removed.clone(), added.clone());
+    loaded_then(&sut, move |_| {
+        remove_child(&panel, &gone);
+        append_child(&panel, &child);
+        support::drain_posted_work();
+    });
+    for element in [&sut, &removed, &after] {
+        append_child(&grid, element);
+    }
+    frame(&root);
+    let expected = vec![
+        ('i', addr(&removed)),
+        ('i', addr(&after)),
+        ('L', addr(&sut)),
+        ('L', addr(&after)),
+        // eventmgr.cpp:797-811: raised in the same pass, before its first measure.
+        ('L', addr(&added)),
+        ('i', addr(&added)),
+    ];
+    assert_eq!(take_log(), expected);
+}
+
+thread_local! {
+    static LATE: RefCell<Option<(Strong<DependencyObject>, Strong<DependencyObject>)>> =
+        const { RefCell::new(None) };
+}
+
+fn add_late_child(_: usize, _: u64) {
+    if let Some((panel, child)) = LATE.with(|cell| cell.borrow_mut().take()) {
+        append_child(&panel, &child);
+    }
+}
+
+/// tracking/deviations/09-18-loaded-before-first-layout.md: WinUI raises this one in the next
+/// tick; the port does it from the next pump. Both follow the element's layout.
+#[test]
+fn an_element_that_enters_after_the_frames_raise_gets_loaded_from_the_next_pump() {
+    let (root, grid) = live_grid();
+    let sut = logged_border();
+    LATE.with(|cell| *cell.borrow_mut() = Some((grid.clone(), sut.clone())));
+    let token = add_rendering_handler(add_late_child, 0);
+    frame(&root);
+    remove_rendering_handler(token);
+    assert_eq!(take_log(), vec![('i', addr(&sut))], "laid out after Rendering");
+    assert!(root.has_posted_work(), "the host is awake");
+    root.pump();
+    assert_eq!(take_log(), vec![('L', addr(&sut))]);
+}
+
+static COUNTING_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_FRAMEWORKELEMENT),
+    base: Some(FrameworkElement::class_vtable()),
+    measure_override: Some(count_measure),
+    ..ClassVTable::EMPTY
+};
+
+thread_local! {
+    static MEASURES: Cell<u32> = const { Cell::new(0) };
+}
+
+fn count_measure(_: &DependencyObject, _: SizeF) -> SizeF {
+    MEASURES.with(|count| count.set(count.get() + 1));
+    SizeF { width: 10.0, height: 10.0 }
+}
+
+/// T-9-59: the second layout pass costs nothing when no handler changed layout.
+#[test]
+fn a_frame_measures_each_new_element_once_and_an_idle_frame_measures_nothing() {
+    let (root, grid) = live_grid();
+    for _ in 0..3 {
+        let element = DependencyObject::with_type(TypeIndex(TYPE_FRAMEWORKELEMENT), &COUNTING_VTABLE);
+        loaded(&element);
+        append_child(&grid, &element);
+    }
+    assert!(!frame(&root), "no further frame");
+    assert_eq!(take_log().len(), 3);
+    assert_eq!(MEASURES.with(Cell::get), 3);
+
+    root.pump();
+    assert!(!root.has_posted_work());
+    assert!(!frame(&root), "idle");
+    assert!(!root.has_posted_work());
+    assert_eq!(MEASURES.with(Cell::get), 3);
 }

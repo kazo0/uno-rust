@@ -377,7 +377,7 @@ impl ContentRoot {
     }
 
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new
-    /// tree enters synchronously, and Loaded is raised on the next `DispatcherQueue::pump`.
+    /// tree enters synchronously, and Loaded is raised by the frame that first lays it out.
     ///
     /// Fails without changing anything when there is no dispatcher queue on this thread, when
     /// `root` is not a `UIElement`, when it already has a parent, or when it is already in a
