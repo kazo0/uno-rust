@@ -1,4 +1,5 @@
 //! Per-file Fluent units. Only this job uses the embedded corpus's permissive schema.
+pub mod created;
 mod graph;
 pub(crate) mod reachable;
 use crate::{CompileError, Job, front_end};

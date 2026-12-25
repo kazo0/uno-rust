@@ -2,6 +2,7 @@
 //! selected builder names appear in the default linkage path.
 use super::{
     HEADER,
+    created::{By, created},
     graph::{Graph, visit_keys},
     unit_name,
 };
@@ -12,7 +13,7 @@ use crate::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use uno_meta::{
-    metadata_api::{TypeIndex, is_assignable_from},
+    metadata_api::{TypeIndex, is_assignable_from, type_info},
     tables::*,
 };
 use uno_xaml::{
@@ -53,18 +54,33 @@ impl Selection {
                     .ok_or_else(|| {
                         crate::error(path, format!("entry [{index}]: unknown type '{name}'"))
                     })?;
-                if !selection.select_type(ty) {
-                    return Err(crate::error(
-                        path,
-                        format!("entry [{index}]: no Fluent style unit for '{name}'"),
-                    ));
-                }
+                selection
+                    .select_type(ty)
+                    .map_err(|e| crate::error(path, format!("entry [{index}]: {e}")))?;
             }
         }
         Ok(Some(selection))
     }
 
-    fn select_type(&mut self, ty: TypeIndex) -> bool {
+    /// Selects the units of `ty` and of every control that uno-element creates for it.
+    fn select_type(&mut self, ty: TypeIndex) -> Result<(), String> {
+        let name = |ty| type_info(ty).map_or_else(String::new, |t| short_name(t.name()).into());
+        if !self.select_one(ty) {
+            return Err(format!("no Fluent style unit for {}", name(ty)));
+        }
+        for created in created(By::Type(ty.0)) {
+            if !self.select_one(created) {
+                return Err(format!(
+                    "no Fluent style unit for {}, which uno-element creates for {}",
+                    name(created),
+                    name(ty)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn select_one(&mut self, ty: TypeIndex) -> bool {
         if let Some(styles) = self.graph.style(ty) {
             self.pending.extend(styles.values());
             return true;
@@ -113,10 +129,9 @@ impl Selection {
         schema: &SchemaContext,
         scope: &Rc<Scope>,
     ) -> Result<(), CompileError> {
-        if let Some(ty) = node.ty
-            && !self.select_type(ty)
-        {
-            return Err(schema.error(node.pos, format!("no Fluent style unit for {}", node.name)));
+        if let Some(ty) = node.ty {
+            self.select_type(ty)
+                .map_err(|e| schema.error(node.pos, e))?;
         }
         visit_keys(node, schema, text, &mut |key, pos| {
             if !scope.keys.contains(&key) {
@@ -235,6 +250,10 @@ pub fn install() -> Strong<DependencyObject> {{
 "#
         ))
     }
+}
+
+fn short_name(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
 }
 
 struct Reference {

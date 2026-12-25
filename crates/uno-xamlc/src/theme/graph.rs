@@ -1,6 +1,10 @@
 //! The ordered dictionary merge projected onto builder indices. Keep every
 //! theme variant, since the active theme can change after installation.
-use super::{Unit, walk};
+use super::{
+    Unit,
+    created::{By, created},
+    walk,
+};
 use crate::{CompileError, Job, front_end};
 use std::collections::{BTreeMap, BTreeSet};
 use uno_meta::{
@@ -117,8 +121,10 @@ impl Graph {
         for (i, outgoing) in refs.into_iter().enumerate() {
             let mut edges = BTreeSet::new();
             for ty in outgoing.types {
-                if let Some(styles) = graph.style(ty) {
-                    edges.extend(styles.values());
+                for ty in std::iter::once(ty).chain(created(By::Type(ty.0))) {
+                    if let Some(styles) = graph.style(ty) {
+                        edges.extend(styles.values());
+                    }
                 }
             }
             for key in outgoing.keys {
