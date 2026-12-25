@@ -359,7 +359,9 @@ fn a_handler_may_measure_its_own_element() {
     append_child(&grid, &sut);
     let element = sut.clone();
     loading_then(&sut, move |_| {
-        // Added during the raise: this stay's Loading is already under way.
+        // Added during the raise, so not called in it: `add_Loading` registers one core request
+        // per element and its event source copies the handlers before it invokes them
+        // (JoltClasses.h:285-317, 404-420).
         loading(&element);
         UIElement::measure(&element, SizeF { width: 11.0, height: 12.0 });
     });
