@@ -15,9 +15,9 @@ affects: ["09-22"]
 actuals:
   tokens: 5831
   tasks: 2
-  commits: 4
+  commits: 6
   plan_head_before: adeb4861f3356c701e6b2b76fb7af0ec459d0320
-  plan_head_after: fb5a99e6a424ce663b26261b6565c70070a9c5be
+  plan_head_after: 51c9e6d740d6b0b663dbf961b523263686233739
 tech-stack:
   added: []
   patterns: [per-element fired flag kept in the event list]
@@ -106,6 +106,8 @@ For 09-22 this means an app's Loaded handler can run before x:Bind has initialis
 2. `a5f757d2` feat: raise Loading from the first live measure (Task 1)
 3. `6af00a84` test: failing lifecycle tests
 4. `fb5a99e6` feat: raise Loading once per stay in the tree (Task 2)
+5. `d62d7e91` docs: this summary
+6. `51c9e6d7` test: citation for a handler added during the raise
 
 ## Deviations from Plan
 
@@ -121,7 +123,8 @@ For 09-22 this means an app's Loaded handler can run before x:Bind has initialis
 ## Not done
 
 - `EnterImpl` also calls `ResetLayoutInformation` (uielement.cpp:1494), which zeroes the desired size, render size and offset. The port does not. One likely effect, not tested, is that `SizeChanged` does not fire again when an element re-enters at its old size. Loading does not need it.
-- BIND-03 is not marked complete. 09-22 still has to move x:Bind to this event.
+- BIND-03 is left out of `requirements-completed` on purpose. 09-22 still has to move x:Bind to this event.
+- The Loaded order is not in `.planning/WINDOWS.md`, because parallel plans share that file.
 
 ## Verification
 
@@ -135,7 +138,7 @@ For 09-22 this means an app's Loaded handler can run before x:Bind has initialis
 | `git diff --stat -- Cargo.lock tests/golden` | empty |
 | Extra: `cargo test -p catalog -p uno-host-headless` (default features) | exit 0, all goldens pass |
 
-`cargo xtask port-status --check` has no full result. Without `--test-log` it starts the whole workspace suite, so it was stopped. The compiled catalog build was not run.
+`cargo xtask port-status --check` has no usable result. Without `--test-log` it started the whole workspace suite, so it was stopped. With a log of only uno-element and uno-props it reported ported tests from other crates as not passing. The five of those in `uno-xamlc`'s `ported_events` were then run and pass. The compiled catalog build was not run.
 
 No threat surface beyond the plan's model. No stubs.
 
