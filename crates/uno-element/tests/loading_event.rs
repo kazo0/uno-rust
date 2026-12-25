@@ -21,12 +21,12 @@ use std::ffi::c_void;
 use support::{TestRoot, append_child};
 use uno_base::Strong;
 use uno_element::{
-    Border, ContentControl, Control, ControlTemplate, FrameworkElement, Grid,
-    RoutedEventArgs, TemplateContext, TemplateFactory, UIElement,
+    Border, ContentControl, Control, ControlTemplate, FrameworkElement, Grid, Panel,
+    RoutedEventArgs, TemplateContext, TemplateFactory, UIElement, UIElementCollection,
 };
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_CONTENTCONTROL;
-use uno_props::DependencyObject;
+use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
 
 const WINDOW: SizeF = SizeF { width: 200.0, height: 100.0 };
@@ -150,4 +150,236 @@ fn the_parent_raises_loading_before_its_children() {
         vec![('i', addr(&parent)), ('i', addr(&first)), ('i', addr(&second))],
         "measure order, whatever the order the handlers were added in"
     );
+}
+
+// --- once per stay, re-entry and re-entrancy ---
+
+type Action = Box<dyn FnOnce(&DependencyObject)>;
+
+thread_local! {
+    /// What the next `on_loading_act` call does after it logs.
+    static ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
+}
+
+extern "C" fn on_loading_act(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    push('i', sender);
+    if let Some(action) = ACTION.with(|cell| cell.borrow_mut().take()) {
+        action(sender);
+    }
+}
+
+/// Adds a Loading handler that runs `action` the first time it is called.
+fn loading_then(element: &Strong<DependencyObject>, action: impl FnOnce(&DependencyObject) + 'static) {
+    ACTION.with(|cell| *cell.borrow_mut() = Some(Box::new(action)));
+    UIElement::add_handler(
+        element,
+        FrameworkElement::LOADING,
+        on_loading_act,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+fn remove_child(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    let children = Panel::children(parent).expect("panel children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(child.clone())));
+}
+
+/// Dirties `element` itself, so the next pass runs its `MeasureCore` and not only the dirty path.
+fn measure_again(root: &TestRoot, element: &Strong<DependencyObject>) {
+    UIElement::invalidate_measure(element);
+    root.layout().expect("layout");
+}
+
+/// framework.cpp:1705: nothing while `m_firedLoadingEvent` is set.
+#[test]
+fn a_second_measure_in_the_same_stay_raises_nothing() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loading(&sut);
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+
+    measure_again(&root, &sut);
+    measure_again(&root, &sut);
+    assert!(take_log().is_empty(), "once per stay in the tree");
+}
+
+/// framework.cpp:2387: `EnterImpl` clears the flag.
+#[test]
+fn an_element_that_leaves_and_re_enters_raises_loading_again() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loading(&sut);
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    remove_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))], "a new stay");
+}
+
+/// Uno `When_Removed_After_Add_But_Before_Loaded` (Given_FrameworkElement.cs:1063). Unloaded is
+/// not checked: WinUI raises it here and Uno does not, as the upstream test notes.
+#[test]
+fn an_element_removed_before_it_is_measured_raises_neither_event() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loading(&sut);
+    loaded(&sut);
+    append_child(&grid, &sut);
+    remove_child(&grid, &sut);
+    root.layout().expect("layout");
+    root.pump();
+    assert!(take_log().is_empty());
+}
+
+/// Handlers join the event manager's requests on Enter (uielement.cpp:1355-1418), so a measure
+/// outside a live tree finds none.
+#[test]
+fn a_measure_outside_a_live_tree_raises_nothing_and_does_not_use_up_the_event() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loading(&sut);
+    UIElement::measure(&sut, WINDOW);
+    assert!(take_log().is_empty());
+
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+}
+
+/// Uno `When_Add_Element_While_Parent_Loading_Then_Load_Raised` (Given_FrameworkElement.cs:997).
+#[test]
+fn a_child_added_from_its_parents_loading_handler_gets_loading_and_loaded_once() {
+    let root = TestRoot::new(WINDOW, 1.0);
+    let host = Grid::create();
+    let sut = Border::create();
+    loading(&sut);
+    loaded(&sut);
+    let child = sut.clone();
+    let panel = host.clone();
+    loading_then(&host, move |_| {
+        append_child(&panel, &child);
+        assert_eq!(take_log(), vec![('i', addr(&panel))], "the child has raised nothing yet");
+    });
+    root.set_content(&host);
+    root.layout().expect("layout");
+    root.pump();
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut)), ('L', addr(&sut))]);
+}
+
+/// uielement.cpp:1188-1221: `ShouldRaiseEvent` is true for Loading as soon as the element has an
+/// event list, whichever event it is for, so the first measure sets the flag.
+#[test]
+fn a_loading_handler_added_late_to_an_element_with_other_handlers_waits_for_re_entry() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loaded(&sut);
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    root.pump();
+    take_log();
+
+    loading(&sut);
+    measure_again(&root, &sut);
+    assert!(take_log().is_empty(), "the first measure used up this stay's Loading");
+
+    remove_child(&grid, &sut);
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+}
+
+/// uielement.cpp:1207-1211: with no event list `ShouldRaiseEvent` is false, so the flag stays
+/// clear (framework.cpp:1705-1722).
+#[test]
+fn a_loading_handler_added_late_to_an_element_without_handlers_runs_at_the_next_measure() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+
+    loading(&sut);
+    measure_again(&root, &sut);
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+}
+
+/// uielement.cpp:4065-4078: a collapsed element does not reach `MeasureCore`.
+#[test]
+fn a_collapsed_element_raises_loading_when_it_becomes_visible() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    loading(&sut);
+    support::set_visibility(&sut, false);
+    append_child(&grid, &sut);
+    root.layout().expect("layout");
+    assert!(take_log().is_empty(), "not measured while collapsed");
+
+    support::set_visibility(&sut, true);
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+}
+
+/// T-9-42: the handler changes the tree its parent is measuring.
+#[test]
+fn a_handler_may_remove_its_own_element_from_the_tree() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    let sibling = Border::create();
+    loading(&sibling);
+    append_child(&grid, &sut);
+    append_child(&grid, &sibling);
+    let panel = grid.clone();
+    let element = sut.clone();
+    loading_then(&sut, move |_| remove_child(&panel, &element));
+    root.layout().expect("layout");
+
+    assert!(!uno_element::is_live(&sut));
+    assert_eq!(take_log(), vec![('i', addr(&sut)), ('i', addr(&sibling))]);
+}
+
+/// T-9-42: `REQUEST::m_bFired` is set before the callback and the raise does not refire
+/// (eventmgr.cpp:1027-1044), so measuring the element from its handler does not recurse.
+#[test]
+fn a_handler_may_measure_its_own_element() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    append_child(&grid, &sut);
+    let element = sut.clone();
+    loading_then(&sut, move |_| {
+        // Added during the raise: this stay's Loading is already under way.
+        loading(&element);
+        UIElement::measure(&element, SizeF { width: 11.0, height: 12.0 });
+    });
+    root.layout().expect("layout");
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+
+    measure_again(&root, &sut);
+    assert!(take_log().is_empty());
+}
+
+/// framework.cpp:1722 sets the flag after the raise, over the one `EnterImpl` cleared, so a
+/// handler that re-adds its own element is not called again for the new stay (T-9-43).
+#[test]
+fn a_handler_that_re_adds_its_own_element_is_not_called_again() {
+    let (root, grid) = live_grid();
+    let sut = Border::create();
+    append_child(&grid, &sut);
+    let panel = grid.clone();
+    let element = sut.clone();
+    loading_then(&sut, move |_| {
+        remove_child(&panel, &element);
+        append_child(&panel, &element);
+    });
+    root.layout().expect("layout");
+    assert!(uno_element::is_live(&sut));
+    measure_again(&root, &sut);
+    assert_eq!(take_log(), vec![('i', addr(&sut))]);
 }
