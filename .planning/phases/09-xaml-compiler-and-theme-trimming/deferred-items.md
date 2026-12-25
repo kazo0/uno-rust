@@ -13,3 +13,7 @@ The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. O
 ## 09-01 — dependency lint failures
 
 `cargo clippy -p uno-xaml -p uno-xamlc --all-targets -- -D warnings` fails on pre-existing `clippy::type_complexity` diagnostics in `crates/uno-styling/src/framework_theming.rs` at lines 490 and 595. The two XAML crates pass with `--no-deps`. The build also reports an unused `pane_title_element` in `crates/uno-element/src/navigation/navigation_view.rs` at line 327. These files were unchanged in 09-01.
+
+## 09-17 — a self-named alias inside a merged or theme dictionary has no value
+
+`<StaticResource x:Key="K" ResourceKey="K"/>` finds the outer `K` when the entry is directly in an element's resources. Inside a merged or theme dictionary, the lookup goes through the parent dictionary, reaches the same entry again and stops at null. The runtime loader and the compiled build behave the same way: `resolve_alias` in `crates/uno-xaml/src/object_writer.rs` and `alias` in `crates/uno-xamlc/src/emit/resources.rs`. Reading the code suggests that an alias in `App.xaml` has the same problem, but this was not run. The compiler links the unit in all of these cases, so a later fix in the runtime needs no compiler change.

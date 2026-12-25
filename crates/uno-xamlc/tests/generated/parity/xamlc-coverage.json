@@ -1,0 +1,16 @@
+[
+  {
+    "class": "fixtures.CallPage",
+    "conditional": [],
+    "file": "CallPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "SystemKeysPage",
+    "conditional": [],
+    "file": "SystemKeys.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]
