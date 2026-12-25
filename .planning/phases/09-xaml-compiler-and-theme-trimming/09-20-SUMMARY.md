@@ -15,11 +15,11 @@ provides:
   - Fixtures BindingElement, StringResources and MsResource in the parity job
 affects: ["09-21", "09-22", "09-23"]
 actuals:
-  tokens: 21863
+  tokens: 22234
   tasks: 3
-  commits: 5
+  commits: 7
   plan_head_before: 4d4d7797ac70c002b93a9edc92325379937a382e
-  plan_head_after: 37b4bbf33c74138754d0c3be0e44b09403e1147b
+  plan_head_after: f1483f0b2d9570ea9deb7c660517f3a553e3b88c
 tech-stack:
   added: []
   patterns:
@@ -103,6 +103,9 @@ status: complete
 1. **Task 1, tracer:** `bb4d2d3f` (feat)
 2. **Task 2:** `9e3528ae` (test, failing), `3ef66e93` (feat)
 3. **Task 3:** `c44823af` (test, failing), `37b4bbf3` (fix)
+4. **Follow-up:** `f1483f0b` (test) covers `/Files/` URIs on the bitmap URI properties
+
+`e14c65c7` is the first commit of this summary, so the measured count is seven. Task 1 is one commit, so its failing run is recorded below and not in a separate commit.
 
 ## How each test failed first
 
@@ -119,6 +122,10 @@ The panic hid the untyped cases in the first two tests. To see them, the panic i
 
 `a_refused_ms_resource_uri_fails_the_build` was added with the fix and was not run before it. The typed `Width="ms-resource:Width"` and Setter cases were also added with the fix. By reading the code, a typed value was converted at build time before the change, so it would have failed the build of the whole parity job.
 
+One part of WR-01 was not a difference. A `/Files/` URI on `Image.Source`, `BitmapImage.UriSource`, `BitmapIcon.UriSource` and `BitmapIconSource.UriSource` already gave the loader's result, because `set_uri_source_from_string` handles that form. A key that names a string, such as `ms-resource:Logo`, did differ. The fixture keeps both forms.
+
+`Inlines="ms-resource:Greeting"` has no case, because the loader refuses text in that attribute. The fix commit also changed the message that the font test expects, from the family name to `contains a '..' path segment`, because one input spells the scheme in capitals. The `both` function in `tests/parity.rs` now runs every fixture in strict diagnostics mode with a string table installed.
+
 ## Generated files
 
 Task 1 changed only the shared `helpers.rs` files, apart from the new parity fixtures. Tasks 2 and 3 changed only the parity and xbind fixture output. No catalog page and no theme unit body changed.
@@ -130,12 +137,13 @@ Task 1 changed only the shared `helpers.rs` files, apart from the new parity fix
 | `cargo test -p uno-xamlc -p uno-xaml -p xtask` | exit 0, 578 passed |
 | `cargo test -p uno-theme-fluent --features compiled` | exit 0, 184 passed |
 | `cargo test -p catalog --features compiled` | exit 0, 72 passed, including `compiled_popups` and `compiled_reachability` |
+| `cargo test -p catalog` (loader build, extra) | exit 0, 65 passed |
 | `cargo xtask xaml-check`, `stub-gate`, `core-purity` | exit 0 each |
 | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
 | `set_binding` in object.rs; `fn when_implicit_conversion` in crates | 1 and 1 |
 | Diff of Cargo.lock, goldens, image policies and size budget since the base commit | empty |
 
-The full workspace suite was not run. `gsd_run check tdd-red-evidence` was not run, because it does not read cargo's output format.
+The suites ran at `37b4bbf3`. After the test-only commit `f1483f0b`, `xaml-check`, the parity test, clippy on uno-xamlc and the loader catalog suite ran and passed. The full workspace suite was not run. `gsd_run check tdd-red-evidence` was not run, because it does not read cargo's output format.
 
 ## Deviations from Plan
 
@@ -161,4 +169,4 @@ None.
 
 ## Self-Check: PASSED
 
-All listed files exist and all five commits are ancestors of HEAD.
+All listed files exist and all listed commits are ancestors of HEAD.
