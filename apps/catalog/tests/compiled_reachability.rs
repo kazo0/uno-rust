@@ -12,12 +12,57 @@ mod settings;
 mod shell;
 
 use settings::CatalogSettings;
-use uno_element::{Page, VisualTreeHelper};
+use uno_base::Strong;
+use uno_element::dialogs::content_dialog::ContentDialog;
+use uno_element::{
+    FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Page, Popup,
+    VisualTreeHelper,
+};
 use uno_host_headless::HeadlessHost;
-use uno_meta::metadata_api::{TypeIndex, is_assignable_from, type_info};
-use uno_meta::tables::TYPE_CONTROL;
-use uno_props::Value;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, type_info};
+use uno_meta::tables::{PROP_BUTTON_FLYOUT, TYPE_CONTROL};
+use uno_props::{DependencyObject, Value};
 use uno_styling::{Style, default_style_key, get_built_in_style_for_key};
+
+/// Opens the flyout, the menu with its sub-menu and the dialog, and returns their contents.
+fn open_popups(
+    host: &mut HeadlessHost,
+    page: &Strong<DependencyObject>,
+) -> Vec<Strong<DependencyObject>> {
+    let named = |name| FrameworkElement::find_name(page, name).unwrap();
+    let mut contents = Vec::new();
+    // The menu has a sub-menu, and the dialog has a smoke layer in a popup of its own.
+    for (name, popups) in [("FlyoutButton", 1), ("MenuButton", 2), ("SampleDialog", 2)] {
+        let target = named(name);
+        if name == "SampleDialog" {
+            ContentDialog::show_async(&target).unwrap();
+        } else {
+            let Value::Object(flyout) = target.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) else {
+                panic!("{name} has no flyout")
+            };
+            FlyoutBase::show_at(&flyout, &target).unwrap();
+            if name == "MenuButton" {
+                host.pump_frames(60).unwrap();
+                let items = MenuFlyout::items(&flyout);
+                let last = ItemCollection::size(&items) - 1;
+                let Ok(Value::Object(item)) = ItemCollection::get_at(&items, last) else {
+                    panic!("no sub-item")
+                };
+                MenuFlyoutSubItem::open(&item);
+            }
+        }
+        host.pump_frames(60).unwrap();
+        let open = VisualTreeHelper::get_open_popups(host.content_root());
+        assert_eq!(open.len(), popups, "{name}");
+        contents.extend(open.iter().map(|popup| Popup::child(popup).expect("popup child")));
+        // The walk below reads styles by type, so it can look at closed popups too.
+        if let Value::Object(flyout) = target.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+            FlyoutBase::hide(&flyout);
+            host.pump_frames(60).unwrap();
+        }
+    }
+    contents
+}
 
 fn check_page(name: &'static str, theme: &str) {
     let (width, height) = shell::WINDOW;
@@ -36,6 +81,9 @@ fn check_page(name: &'static str, theme: &str) {
     );
 
     let mut stack = vec![root];
+    if name == "FlyoutsDialogs" {
+        stack.extend(open_popups(&mut host, &page));
+    }
     let mut missing = std::collections::BTreeSet::new();
     let mut checked = 0;
     while let Some(node) = stack.pop() {

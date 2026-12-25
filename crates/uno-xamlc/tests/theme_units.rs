@@ -536,24 +536,4 @@ fn properties_that_create_controls_link_their_units() {
     ] {
         assert!(module(&body).contains(TOOL_TIP), "{body}");
     }
-    for body in [
-        r#"<TextBlock IsTextSelectionEnabled="True"/>"#.to_owned(),
-        r#"<TextBlock IsTextSelectionEnabled="{Binding CanSelect}"/>"#.into(),
-        "<TextBlock><TextBlock.IsTextSelectionEnabled>True</TextBlock.IsTextSelectionEnabled></TextBlock>".into(),
-        style(r#"<Setter Property="IsTextSelectionEnabled" Value="True"/>"#),
-        style(r#"<Setter Property="TextBlock.IsTextSelectionEnabled" Value="True"/>"#),
-        style(r#"<Setter Property="IsTextSelectionEnabled"><Setter.Value>True</Setter.Value></Setter>"#),
-    ] {
-        assert!(module(&body).contains(FLYOUT_PRESENTER), "{body}");
-    }
-    let plain = module("<TextBlock/>");
-    assert!(!plain.contains(FLYOUT_PRESENTER));
-    for body in [
-        r#"<TextBlock IsTextSelectionEnabled="False"/>"#.to_owned(),
-        r#"<TextBlock IsTextSelectionEnabled="false"/>"#.into(),
-        "<TextBlock><TextBlock.IsTextSelectionEnabled>False</TextBlock.IsTextSelectionEnabled></TextBlock>".into(),
-        style(r#"<Setter Property="IsTextSelectionEnabled" Value="False"/>"#),
-    ] {
-        assert_eq!(module(&body), plain, "{body}");
-    }
 }

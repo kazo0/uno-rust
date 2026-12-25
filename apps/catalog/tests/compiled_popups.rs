@@ -15,8 +15,10 @@ mod shell;
 use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::{
-    Control, FlyoutBase, FrameworkElement, Page, Popup, UIElement, VisualTreeHelper,
-    navigation::Frame,
+    Control, FlyoutBase, FocusState, FrameworkElement, ItemCollection, ItemsControl, MenuFlyout,
+    MenuFlyoutSubItem, Page, Popup, UIElement, VisualTreeHelper, commands::CommandBar,
+    dialogs::content_dialog::ContentDialog, dropdowns::combo_box::ComboBox, navigation::Frame,
+    range::Slider,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::{
@@ -31,10 +33,12 @@ use uno_xaml::{ParseOptions, XamlReader};
 type Element = Strong<DependencyObject>;
 type Open = fn(&mut HeadlessHost, &Element);
 
-/// One popup: its page, a label for failures, and how to open it.
+/// One popup: its page, a label for failures, what to do before the closed frame, and how to
+/// open it.
 struct Case {
     page: &'static str,
     name: &'static str,
+    prepare: Open,
     open: Open,
 }
 
@@ -60,12 +64,6 @@ fn object(owner: &Element, property: u32) -> Element {
         Value::Object(value) => value,
         other => panic!("no object in property {property}: {other:?}"),
     }
-}
-
-fn show_flyout(host: &mut HeadlessHost, page: &Element) {
-    let button = named(page, "FlyoutButton");
-    FlyoutBase::show_at(&object(&button, PROP_BUTTON_FLYOUT), &button).unwrap();
-    host.pump_frames(FRAMES).unwrap();
 }
 
 /// Enough for every opening transition. A page with a focused text box never goes idle,
@@ -108,9 +106,12 @@ fn shoot(case: &Case, compiled: bool) -> Shot {
     pages::load_into(&page, case.page).unwrap();
     host.set_content(frame).unwrap();
     host.run_until_idle().unwrap();
+    (case.prepare)(&mut host, &page);
+    host.pump_frames(FRAMES).unwrap();
     assert!(VisualTreeHelper::get_open_popups(host.content_root()).is_empty());
     let closed = host.pixels();
     (case.open)(&mut host, &page);
+    host.pump_frames(FRAMES).unwrap();
 
     let mut shot = Shot {
         closed,
@@ -120,6 +121,10 @@ fn shoot(case: &Case, compiled: bool) -> Shot {
     };
     for popup in VisualTreeHelper::get_open_popups(host.content_root()) {
         let child = Popup::child(&popup).expect("an open popup has a child");
+        // The input layer below a CommandBar overflow is a bare element that never draws.
+        if child.type_index().0 == TYPE_UIELEMENT {
+            continue;
+        }
         let matrix = UIElement::transform_to_visual(&child, None);
         let size = UIElement::render_size(&child);
         let clamp = |v: f64, max: usize| (v.max(0.0) as usize).min(max);
@@ -223,11 +228,169 @@ fn check(case: &'static Case) {
     }
 }
 
-#[test]
-fn tracer_flyout_matches_the_loader() {
-    check(&Case {
+fn nothing(_: &mut HeadlessHost, _: &Element) {}
+
+fn show_context_menu(page: &Element, name: &str) {
+    let target = named(page, name);
+    FlyoutBase::show_at(&object(&target, PROP_UIELEMENT_CONTEXTFLYOUT), &target).unwrap();
+}
+
+/// The centre of `element` in the window.
+fn center(element: &Element) -> (f64, f64) {
+    let matrix = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    (
+        matrix.offset_x + f64::from(size.width) / 2.0,
+        matrix.offset_y + f64::from(size.height) / 2.0,
+    )
+}
+
+static CASES: &[Case] = &[
+    Case {
         page: "FlyoutsDialogs",
         name: "Flyout",
-        open: show_flyout,
-    });
+        prepare: nothing,
+        open: |_, page| {
+            let button = named(page, "FlyoutButton");
+            FlyoutBase::show_at(&object(&button, PROP_BUTTON_FLYOUT), &button).unwrap();
+        },
+    },
+    Case {
+        page: "FlyoutsDialogs",
+        name: "MenuFlyout and its sub-item",
+        prepare: nothing,
+        open: |host, page| {
+            let button = named(page, "MenuButton");
+            let menu = object(&button, PROP_BUTTON_FLYOUT);
+            FlyoutBase::show_at(&menu, &button).unwrap();
+            host.pump_frames(FRAMES).unwrap();
+            let items = MenuFlyout::items(&menu);
+            let last = ItemCollection::size(&items) - 1;
+            let Ok(Value::Object(item)) = ItemCollection::get_at(&items, last) else {
+                panic!("no sub-item")
+            };
+            assert!(MenuFlyoutSubItem::is_menu_flyout_sub_item(&item));
+            MenuFlyoutSubItem::open(&item);
+        },
+    },
+    Case {
+        page: "FlyoutsDialogs",
+        name: "ContentDialog",
+        prepare: nothing,
+        open: |_, page| {
+            ContentDialog::show_async(&named(page, "SampleDialog")).unwrap();
+        },
+    },
+    Case {
+        page: "Dropdowns",
+        name: "ComboBox",
+        prepare: nothing,
+        open: |_, page| {
+            ComboBox::set_is_drop_down_open(&named(page, "ComboSelected"), true).unwrap()
+        },
+    },
+    Case {
+        page: "Dropdowns",
+        name: "AutoSuggestBox",
+        prepare: |_, page| {
+            let list = named(page, "SuggestQuery");
+            for text in ["Apple", "Apricot"] {
+                ItemCollection::append(&ItemsControl::items(&list), Value::Str(text.into()));
+            }
+            assert!(UIElement::focus(&list, FocusState::Programmatic));
+        },
+        open: |host, _| {
+            host.keyboard().type_text(host, "a").unwrap();
+        },
+    },
+    Case {
+        page: "RangeProgress",
+        name: "Slider thumb tooltip",
+        prepare: nothing,
+        open: |host, page| {
+            let thumb = Slider::thumb(&named(page, "SliderDefault")).expect("thumb");
+            let (x, y) = center(&thumb);
+            host.mouse().press(host, x, y).unwrap();
+        },
+    },
+    Case {
+        page: "TextInput",
+        name: "TextBox context menu",
+        prepare: nothing,
+        open: |_, page| show_context_menu(page, "TextFilled"),
+    },
+    Case {
+        page: "TextInput",
+        name: "PasswordBox context menu",
+        prepare: nothing,
+        open: |_, page| show_context_menu(page, "PasswordFilled"),
+    },
+    Case {
+        page: "CommandsLayout",
+        name: "CommandBar overflow",
+        prepare: nothing,
+        open: |_, page| CommandBar::set_is_open(&named(page, "SampleCommandBar"), true).unwrap(),
+    },
+    Case {
+        page: "CommandsLayout",
+        name: "InfoBar close button tooltip",
+        prepare: nothing,
+        open: |host, page| {
+            let button =
+                Control::get_template_child(&named(page, "InfoInformational"), "CloseButton")
+                    .expect("close button");
+            let (x, y) = center(&button);
+            host.mouse().move_to(host, x, y).unwrap();
+        },
+    },
+    Case {
+        page: "NavigationView",
+        name: "NavigationView overflow menu",
+        // The page is too wide for the top pane to overflow.
+        prepare: |_, page| {
+            named(page, "NavTop")
+                .set_value(
+                    PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH),
+                    Value::F64(220.0),
+                )
+                .unwrap();
+        },
+        open: |_, page| {
+            let button =
+                Control::get_template_child(&named(page, "NavTop"), "TopNavOverflowButton")
+                    .expect("overflow button");
+            assert!(
+                UIElement::render_size(&button).width > 0.0,
+                "the overflow button is visible"
+            );
+            FlyoutBase::show_at(&object(&button, PROP_BUTTON_FLYOUT), &button).unwrap();
+        },
+    },
+];
+
+#[test]
+fn tracer_flyout_matches_the_loader() {
+    check(&CASES[0]);
+}
+
+#[test]
+fn every_catalog_popup_matches_the_loader() {
+    // Report all the failing popups, not only the first one.
+    let failed: Vec<_> = CASES
+        .iter()
+        .filter(|case| std::panic::catch_unwind(|| check(case)).is_err())
+        .map(|case| case.name)
+        .collect();
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+#[test]
+fn picker_popups_need_rows_once_the_pickers_are_ported() {
+    for ty in [TYPE_DATEPICKER, TYPE_TIMEPICKER, TYPE_CALENDARDATEPICKER] {
+        assert!(
+            uno_element::find_vtable(TypeIndex(ty)).is_none(),
+            "{} is ported now: add it to the catalog and its popup to CASES",
+            type_info(TypeIndex(ty)).unwrap().name()
+        );
+    }
 }

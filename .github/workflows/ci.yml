@@ -284,8 +284,8 @@ jobs:
       - name: Compare compiled catalog renders with loader renders
         run: cargo xtask image-diff --compare-dirs target/golden-candidates-compiled target/golden-candidates --only=catalog-
 
-      - name: Compare live catalog theme changes
-        run: cargo test -p catalog --features compiled --test compiled_theme_flip
+      - name: Compare live theme changes, styles and popups of the compiled catalog
+        run: cargo test -p catalog --features compiled --test compiled_theme_flip --test compiled_reachability --test compiled_popups
 
       - name: Image diff against the Uno goldens
         continue-on-error: ${{ matrix.informational }}

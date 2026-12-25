@@ -2,7 +2,7 @@
 //! theme variant, since the active theme can change after installation.
 use super::{
     Unit,
-    created::{By, created},
+    created::{By, created, created_by_properties},
     walk,
 };
 use crate::{CompileError, Job, front_end};
@@ -157,6 +157,7 @@ impl References {
         if let Some(ty) = node.ty {
             self.types.insert(ty);
         }
+        self.types.extend(created_by_properties(node, schema));
         visit_keys(node, schema, "", &mut |key, _| {
             self.keys.insert(key);
         })?;

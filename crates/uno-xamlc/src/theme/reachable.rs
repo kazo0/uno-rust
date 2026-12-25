@@ -2,7 +2,7 @@
 //! selected builder names appear in the default linkage path.
 use super::{
     HEADER,
-    created::{By, created},
+    created::{By, created, created_by_properties},
     graph::{Graph, visit_keys},
     unit_name,
 };
@@ -129,7 +129,11 @@ impl Selection {
         schema: &SchemaContext,
         scope: &Rc<Scope>,
     ) -> Result<(), CompileError> {
-        if let Some(ty) = node.ty {
+        for ty in node
+            .ty
+            .into_iter()
+            .chain(created_by_properties(node, schema))
+        {
             self.select_type(ty)
                 .map_err(|e| schema.error(node.pos, e))?;
         }
@@ -346,4 +350,19 @@ fn package_path(file: &str, source: &str) -> String {
         }
     }
     parts.join("/").to_ascii_lowercase()
+}
+
+// Theme graph edges leave out a type without a unit, so check the whole table here.
+#[test]
+fn every_created_control_has_a_unit_or_needs_none() {
+    let mut selection = Selection {
+        graph: Graph::load().unwrap(),
+        pending: Vec::new(),
+        app: Scope::default(),
+        dictionaries: BTreeMap::new(),
+        references: Vec::new(),
+    };
+    for (file, ty, _) in super::created::ROWS.iter().flat_map(|row| row.sites) {
+        assert_eq!(selection.select_type(TypeIndex(*ty)), Ok(()), "{file}");
+    }
 }

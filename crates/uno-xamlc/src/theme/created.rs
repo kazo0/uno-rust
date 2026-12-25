@@ -9,8 +9,13 @@
 //! that is created somewhere new fails that test until it has a row here.
 use std::collections::BTreeSet;
 use uno_meta::{
-    metadata_api::{TypeIndex, is_assignable_from},
+    metadata_api::{PropertyIndex, TypeIndex, is_assignable_from, property_info},
     tables::*,
+};
+use uno_xaml::{
+    SchemaContext,
+    object_writer::{MemberNode, ObjectNode, ValueNode},
+    type_registry,
 };
 
 /// What makes uno-element create the controls of a [`Row`].
@@ -32,10 +37,150 @@ pub struct Row {
     pub sites: &'static [Site],
 }
 
-pub static ROWS: &[Row] = &[Row {
-    by: &[By::Type(TYPE_FLYOUT)],
-    sites: &[("flyout.rs", TYPE_FLYOUTPRESENTER, 1)],
-}];
+pub static ROWS: &[Row] = &[
+    Row {
+        by: &[By::Type(TYPE_FLYOUT)],
+        sites: &[
+            ("flyout.rs", TYPE_FLYOUTPRESENTER, 1),
+            ("flyout_base.rs", TYPE_FLYOUTPRESENTER, 1),
+        ],
+    },
+    // TextCommandBarFlyout derives from CommandBarFlyout and has an entry of its own in the
+    // presenter table of flyout_base.rs.
+    Row {
+        by: &[By::Type(TYPE_COMMANDBARFLYOUT)],
+        sites: &[
+            (
+                "text_editing/command_bar_flyout.rs",
+                TYPE_FLYOUTPRESENTER,
+                1,
+            ),
+            ("flyout_base.rs", TYPE_FLYOUTPRESENTER, 2),
+        ],
+    },
+    Row {
+        by: &[By::Type(TYPE_TEXTCOMMANDBARFLYOUT)],
+        sites: &[
+            (
+                "text_editing/text_command_bar_flyout.rs",
+                TYPE_COMMANDBAROVERFLOWPRESENTER,
+                1,
+            ),
+            (
+                "text_editing/text_command_bar_flyout.rs",
+                TYPE_APPBARBUTTON,
+                1,
+            ),
+        ],
+    },
+    // The default ContextFlyout and SelectionFlyout.
+    Row {
+        by: &[By::Type(TYPE_TEXTBOX), By::Type(TYPE_PASSWORDBOX)],
+        sites: &[
+            ("text_editing/text_box.rs", TYPE_TEXTCOMMANDBARFLYOUT, 1),
+            ("text_editing/password_box.rs", TYPE_TEXTCOMMANDBARFLYOUT, 1),
+            (
+                "text_editing/text_command_bar_flyout.rs",
+                TYPE_TEXTCOMMANDBARFLYOUT,
+                1,
+            ),
+        ],
+    },
+    // A TextBlock shows these flyouts only while its text can be selected.
+    Row {
+        by: &[By::Property(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED)],
+        sites: &[("text_block.rs", TYPE_TEXTCOMMANDBARFLYOUT, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_MENUFLYOUT)],
+        sites: &[
+            ("menu_flyout.rs", TYPE_MENUFLYOUTPRESENTER, 1),
+            ("flyout_base.rs", TYPE_MENUFLYOUTPRESENTER, 1),
+        ],
+    },
+    Row {
+        by: &[By::Type(TYPE_MENUFLYOUTSUBITEM)],
+        sites: &[("menu_flyout_sub_item.rs", TYPE_MENUFLYOUTPRESENTER, 1)],
+    },
+    Row {
+        by: &[By::Property(PROP_TOOLTIPSERVICE_TOOLTIP)],
+        sites: &[("tool_tip_service.rs", TYPE_TOOLTIP, 3)],
+    },
+    Row {
+        by: &[By::Type(TYPE_SLIDER)],
+        sites: &[("range/slider.rs", TYPE_TOOLTIP, 2)],
+    },
+    Row {
+        by: &[By::Type(TYPE_INFOBAR)],
+        sites: &[("layout_controls/info_bar.rs", TYPE_TOOLTIP, 2)],
+    },
+    // The settings item and the items made from data, and the overflow menu of the top pane.
+    Row {
+        by: &[By::Type(TYPE_NAVIGATIONVIEW)],
+        sites: &[
+            ("navigation/navigation_view.rs", TYPE_NAVIGATIONVIEWITEM, 2),
+            ("navigation/navigation_view.rs", TYPE_MENUFLYOUT, 1),
+            ("navigation/navigation_view.rs", TYPE_MENUFLYOUTITEM, 1),
+        ],
+    },
+    Row {
+        by: &[By::Type(TYPE_COMMANDBAR)],
+        sites: &[("commands/command_bar.rs", TYPE_APPBARSEPARATOR, 1)],
+    },
+    // Item containers.
+    Row {
+        by: &[By::Type(TYPE_COMBOBOX)],
+        sites: &[("dropdowns/combo_box.rs", TYPE_COMBOBOXITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_AUTOSUGGESTBOX)],
+        sites: &[("dropdowns/auto_suggest_box.rs", TYPE_LISTVIEWITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_FLIPVIEW)],
+        sites: &[("selectors/flip_view.rs", TYPE_FLIPVIEWITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_LISTBOX)],
+        sites: &[("selectors/list_box.rs", TYPE_LISTBOXITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_TABVIEWLISTVIEW)],
+        sites: &[("tabs/tab_view_list_view.rs", TYPE_TABVIEWITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_LISTVIEW)],
+        sites: &[("selectors/list_view_base.rs", TYPE_LISTVIEWITEM, 1)],
+    },
+    Row {
+        by: &[By::Type(TYPE_GRIDVIEW)],
+        sites: &[("selectors/list_view_base.rs", TYPE_GRIDVIEWITEM, 1)],
+    },
+    // Their built-in template. The header items need no unit: they have a template in Rust.
+    Row {
+        by: &[By::Type(TYPE_LISTVIEW), By::Type(TYPE_GRIDVIEW)],
+        sites: &[
+            ("selectors/list_view_base.rs", TYPE_SCROLLVIEWER, 1),
+            ("selectors/list_view_base.rs", TYPE_LISTVIEWHEADERITEM, 1),
+            ("selectors/list_view_base.rs", TYPE_GRIDVIEWHEADERITEM, 1),
+            (
+                "virtualization/modern_collection_base_panel.rs",
+                TYPE_LISTVIEWHEADERITEM,
+                1,
+            ),
+            (
+                "virtualization/modern_collection_base_panel.rs",
+                TYPE_GRIDVIEWHEADERITEM,
+                1,
+            ),
+        ],
+    },
+    // The IME sample. A ContentControl needs no unit, and no XAML type creates this one.
+    Row {
+        by: &[],
+        sites: &[("sample_edit.rs", TYPE_CONTENTCONTROL, 1)],
+    },
+];
 
 /// Every type that uno-element creates for `by`, including the types created for those.
 pub(super) fn created(by: By) -> BTreeSet<TypeIndex> {
@@ -57,4 +202,135 @@ pub(super) fn created(by: By) -> BTreeSet<TypeIndex> {
         }
     }
     found
+}
+
+/// Every type that uno-element creates for the properties that `node` sets, as an attribute, a
+/// property element or a setter.
+pub(super) fn created_by_properties(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+) -> BTreeSet<TypeIndex> {
+    let mut found = BTreeSet::new();
+    for member in &node.members {
+        let (prop, value) = match member.prop {
+            Some(PropertyIndex(
+                PROP_SETTER_PROPERTY | PROP_SETTER_TARGET | PROP_STORYBOARD_TARGETPROPERTY,
+            )) => (
+                literal(member).and_then(|path| named_property(path, schema)),
+                node.members
+                    .iter()
+                    .find(|m| m.prop == Some(PropertyIndex(PROP_SETTER_VALUE))),
+            ),
+            prop => (prop, Some(member)),
+        };
+        // A flag that is off creates nothing. Any other value, a binding included, may.
+        let off = prop
+            .and_then(property_info)
+            .is_some_and(|info| info.value_kind() == VALUE_KIND_BOOL)
+            && value
+                .and_then(literal)
+                .is_some_and(|text| text.trim().eq_ignore_ascii_case("false"));
+        if let Some(prop) = prop
+            && !off
+        {
+            found.extend(created(By::Property(prop.0)));
+        }
+    }
+    found
+}
+
+fn literal(member: &MemberNode) -> Option<&str> {
+    match member.values.as_slice() {
+        [ValueNode::Attribute(text, _) | ValueNode::Text(text, _)] => Some(text),
+        _ => None,
+    }
+}
+
+/// The property of [`ROWS`] that a setter path names: `Property`, `Owner.Property`,
+/// `(Owner.Property)`, `element.Property` or `element.(Owner.Property)`.
+fn named_property(path: &str, schema: &SchemaContext) -> Option<PropertyIndex> {
+    let path = path.trim();
+    let path = path
+        .rsplit_once('(')
+        .map_or(path, |(_, tail)| tail.trim_end_matches(')'));
+    let (owner, name) = path
+        .rsplit_once('.')
+        .map_or((None, path), |(owner, name)| (Some(owner), name));
+    if let Some(prop) = owner
+        .and_then(|owner| schema.resolve_type_name(owner))
+        .and_then(|ty| type_registry::resolve_property(ty, name))
+    {
+        return Some(prop);
+    }
+    // The owner is an element or the target type of a style, neither of which is known here.
+    // Matching the name alone can only select a unit too many.
+    ROWS.iter()
+        .flat_map(|row| row.by)
+        .filter_map(|by| match by {
+            By::Property(prop) => property_info(PropertyIndex(*prop)),
+            By::Type(_) => None,
+        })
+        .find(|info| info.name() == name)
+        .map(|info| info.id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn types(element: &str) -> BTreeSet<TypeIndex> {
+        fn walk(node: &ObjectNode, schema: &SchemaContext, found: &mut BTreeSet<TypeIndex>) {
+            found.extend(created_by_properties(node, schema));
+            for value in node.members.iter().flat_map(|member| &member.values) {
+                if let ValueNode::Object(child) = value {
+                    walk(child, schema, found);
+                }
+            }
+        }
+        let text = format!(
+            r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">{element}</StackPanel>"#
+        );
+        let options = crate::front_end::theme_options(Default::default());
+        let folded = crate::front_end::load_ir(&text, "Test.xaml", &options).unwrap();
+        let schema = SchemaContext::new(&folded.doc, None, true);
+        let mut found = BTreeSet::new();
+        walk(&folded.roots[0], &schema, &mut found);
+        found
+    }
+
+    // The always-linked Common unit contains a TextCommandBarFlyout, so the unit lists cannot
+    // show whether a TextBlock selected its flyout.
+    #[test]
+    fn a_text_block_creates_flyouts_only_when_its_text_can_be_selected() {
+        let flyout = created(By::Property(PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED));
+        for ty in [
+            TYPE_TEXTCOMMANDBARFLYOUT,
+            TYPE_FLYOUTPRESENTER,
+            TYPE_COMMANDBAROVERFLOWPRESENTER,
+            TYPE_APPBARBUTTON,
+        ] {
+            assert!(flyout.contains(&TypeIndex(ty)));
+        }
+        for on in [
+            r#"<TextBlock IsTextSelectionEnabled="True"/>"#,
+            r#"<TextBlock IsTextSelectionEnabled="{Binding CanSelect}"/>"#,
+            "<TextBlock><TextBlock.IsTextSelectionEnabled>True</TextBlock.IsTextSelectionEnabled></TextBlock>",
+            r#"<Setter Property="IsTextSelectionEnabled" Value="True"/>"#,
+            r#"<Setter Property="TextBlock.IsTextSelectionEnabled" Value="{Binding X}"/>"#,
+            r#"<Setter Property="IsTextSelectionEnabled"><Setter.Value>True</Setter.Value></Setter>"#,
+            r#"<Setter Target="Block.IsTextSelectionEnabled" Value="True"/>"#,
+        ] {
+            assert_eq!(types(on), flyout, "{on}");
+        }
+        for off in [
+            "<TextBlock/>",
+            r#"<TextBlock IsTextSelectionEnabled="False"/>"#,
+            r#"<TextBlock IsTextSelectionEnabled="false"/>"#,
+            "<TextBlock><TextBlock.IsTextSelectionEnabled>False</TextBlock.IsTextSelectionEnabled></TextBlock>",
+            r#"<Setter Property="IsTextSelectionEnabled" Value="False"/>"#,
+            r#"<Setter Property="Text" Value="True"/>"#,
+        ] {
+            assert!(types(off).is_empty(), "{off}");
+        }
+    }
 }
