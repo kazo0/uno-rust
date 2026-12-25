@@ -90,6 +90,22 @@ function sha256(buffer) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Windows keeps a killed process's files locked for a moment. rmSync's own retry options do not wait
+// on Node 24.8.0, so this pauses between tries.
+function removeFolder(dir) {
+  for (let i = 0; i < 25; i++) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); }
+  }
+  console.warn(`folder not removed: ${dir}`);
+}
+
+function dispose(ctx) {
+  while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Package: build identity and allow-list
 // ---------------------------------------------------------------------------------------------
@@ -296,11 +312,15 @@ async function withTimeout(promise, ms, what) {
   }
 }
 
+// Profiles of browsers not disposed yet; `main` removes them when a scenario ends early.
+const profiles = new Set();
+
 // Launches a disposable headless Chrome and returns a CDP session on its blank page. The caller
 // must call `dispose()`.
 async function launchBrowser(resources) {
   const profile = mkdtempSync(join(tmpdir(), 'uno-cdp-'));
-  resources.push(() => { for (let i = 0; i < 5; i++) { try { rmSync(profile, { recursive: true, force: true }); return; } catch { /* locked; retry */ } } });
+  profiles.add(profile);
+  resources.push(() => { removeFolder(profile); profiles.delete(profile); });
   const chrome = track(spawn(chromePath(), [
     '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -389,7 +409,7 @@ async function launchBrowser(resources) {
       ws.send(JSON.stringify({ id: ++nextId, method: 'Page.screencastFrameAck', params: { sessionId: msg.params.sessionId } }));
     }
   });
-  return { send, evaluate, waitFor, errors, consoleLines, events, version };
+  return { send, evaluate, waitFor, errors, consoleLines, events, version, profile };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -584,6 +604,8 @@ async function linkMissingWasm(ctx, report) {
   const presented = await browser.evaluate('typeof unoHost === "undefined" ? -1 : unoHost.presented');
   report.check('control.missing_wasm_aborts', aborted, browser.errors().slice(0, 2).join(' | '));
   report.check('control.missing_wasm_no_frame', presented === 0, `presented=${presented}`);
+  dispose(ctx);
+  report.check('control.profile_removed', !existsSync(browser.profile), browser.profile);
 }
 
 // Control: a git call that fails while the digest is taken is an error, never a clean tree.
@@ -627,6 +649,14 @@ async function linkTimeoutKillsTree(ctx, report) {
   report.check('control.timeout_kills_tree', !survived, `grandchild ${pid} ${survived ? 'survived' : 'gone'}`);
 }
 
+// Control: a folder in use (another process's working directory) is removed once it is released.
+function linkLockedFolder(ctx, report) {
+  const dir = mkdtempSync(join(tmpdir(), 'uno-locked-'));
+  track(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 700)'], { cwd: dir, stdio: 'ignore' }));
+  removeFolder(dir);
+  report.check('control.locked_folder_removed', !existsSync(dir), dir);
+}
+
 async function prepareLink(ctx) {
   if (ctx.case && !LINK_CASES.includes(ctx.case)) throw new Error(`unknown link case ${ctx.case}; expected ${LINK_CASES.join(', ')}`);
   ctx.pkg = await ctx.packageFor('Release');
@@ -642,6 +672,7 @@ async function runLink(ctx) {
     linkDamagedPackage(ctx, report);
     await linkDigestGitFailure(ctx, report);
     await linkTimeoutKillsTree(ctx, report);
+    linkLockedFolder(ctx, report);
   }
   if (cases.includes('missing-wasm')) await linkMissingWasm(ctx, report);
   if (cases.includes('boot')) await linkBoot(ctx, report);
@@ -681,7 +712,8 @@ async function main() {
     failure = e.message;
   } finally {
     for (const child of running) killTree(child);
-    for (const dispose of ctx.resources) { try { dispose(); } catch { /* best effort */ } }
+    dispose(ctx);
+    for (const profile of profiles) removeFolder(profile);
   }
   const result = {
     scenario: opts.scenario, case: opts.case, ok: !failure, failure,
