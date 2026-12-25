@@ -234,7 +234,8 @@ async function cadenceCell(ctx, report, backend, dpr) {
   const bad = records.filter((r) => r.probe.invalid || !r.probe.ok || Math.abs(r.probe.marker - expectedMarker(r.state)) > 1);
   report.check(`${label}.rendered_state_and_probes`, bad.length === 0,
     bad.length ? JSON.stringify(bad[0].probe) : `markers ${records[0].probe.marker}..${records.at(-1).probe.marker} alpha=${records[0].probe.alphaPx}`);
-  report.check(`${label}.unique_frames`, new Set(records.map((r) => r.probe.rowSum)).size === FRAMES);
+  const allUnique = (frames) => new Set(frames.map((r) => r.probe.rowSum)).size === FRAMES;
+  report.check(`${label}.unique_frames`, allUnique(records));
   // Controls: the same probe rejects a vertically flipped copy of this frame, and the
   // uniqueness check rejects a stalled stream (one frame repeated).
   const flipped = await browser.evaluate(`(() => {
@@ -244,7 +245,7 @@ async function cadenceCell(ctx, report, backend, dpr) {
     return (${PROBE})(out, w, h, window.devicePixelRatio || 1);
   })()`, 30_000);
   report.check(`${label}.control.flip_rejected`, !flipped.ok && !flipped.corners.topLeft && !flipped.corners.bottomRight, JSON.stringify(flipped.corners));
-  report.check(`${label}.control.stall_rejected`, new Set(records.map(() => records[0].probe.rowSum)).size !== FRAMES);
+  report.check(`${label}.control.stall_rejected`, !allUnique(records.map(() => records[0])));
   report.check(`${label}.single_raf_stream`, after.max <= 1, `max outstanding ${after.max}`);
 
   // Coalescing: five requests before the callback runs register one rAF.

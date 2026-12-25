@@ -281,8 +281,11 @@ async function liveRun(ctx, report, pkg, backend, diag, points) {
   const errors = browser.errors().filter((e) => !/WebGL context lost|the WebGL context is lost/.test(e ?? ''));
   report.check(`${label}.no_console_errors`, errors.length === 0, errors.join(' | '));
   writeFileSync(join(ctx.evidence, `${label}.png`), shot.bytes);
+  // What the module says it draws with after the whole run, not what the run asked for.
+  const code = await browser.evaluate('Module._uno_surface_backend()');
+  const actual = Object.keys(BACKENDS).find((k) => BACKENDS[k] === code) ?? `unknown:${code}`;
   await browser.evaluate('unoHost.teardown(), true');
-  return { label, frames, visited: [...visited] };
+  return { label, backend, actual_backend: actual, frames, visited: [...visited] };
 }
 
 async function caseLive(ctx, report) {
@@ -824,7 +827,7 @@ async function caseReferences(ctx, report) {
   const stems = [...win.frozen.keys()];
   const runs = await renderCandidates(ctx, report, pkg, stems, win.root);
   const det = webglDeterministic(runs, stems);
-  report.check('references.webgl_determinism_recorded', true, det.deterministic ? 'webgl repeats byte-identical' : `webgl nondeterministic: ${det.differing.slice(0, 8).join(',')}`);
+  report.fact('references.webgl_determinism', det);
   const out = join(ctx.repo, REF_DIR);
   const previous = existsSync(join(out, 'manifest.json')) ? readJson(join(out, 'manifest.json')) : null;
   const oldDir = join(win.root, 'reference-previous');
@@ -1143,8 +1146,9 @@ async function caseCi(ctx, report) {
   // Chromium's engine report: the live run's per-backend assertions (both packages) and outcome.
   const live = readJson(join(reports, 'cdp-catalog-live.report.json'));
   const perBackend = (b) => live.assertions.filter((a) => a.name.includes(`.${b}.`));
+  const actual = (b) => [...new Set((live.facts?.live?.runs ?? []).filter((r) => r.backend === b).map((r) => r.actual_backend))].join('+') || null;
   const chromium = { engine: 'chromium', browser_version: live.facts?.browser ?? null, revision, windows_run_id: runId, scenarios: results,
-    backends: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { ok: live.ok && perBackend(b).every((a) => a.ok), assertions: perBackend(b).length, actual_backend: b }])) };
+    backends: Object.fromEntries(Object.keys(BACKENDS).map((b) => [b, { ok: live.ok && perBackend(b).every((a) => a.ok), assertions: perBackend(b).length, actual_backend: actual(b) }])) };
   // Engine reports get their own directory: validateReports rejects any other file in it.
   const engineDir = join(reports, 'engines');
   mkdirSync(engineDir, { recursive: true });
@@ -1156,7 +1160,7 @@ async function caseCi(ctx, report) {
     record(`ci.${engine}`, r.status === 0, `exit=${r.status}`);
   }
   const injected = copyDir(engineDir, join(ctx.evidence, 'reports-missing-engine'));
-  rmSync(join(injected, 'webkit.json'));
+  rmSync(join(injected, 'webkit.json'), { force: true });
   const got = rejectReason(() => validateReports(injected, { revision, windows_run_id: runId }));
   record('ci.missing_engine_rejected', got.startsWith('REPORT_ENGINE_MISSING webkit'), got);
   rmSync(injected, { recursive: true, force: true });

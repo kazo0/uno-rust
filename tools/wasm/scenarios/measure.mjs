@@ -216,7 +216,6 @@ async function caseSamples(ctx, report) {
   control('mixed_manifest', 'SERIES_MIXED_MANIFEST', (rs) => { rs[2].build_id = 'f'.repeat(32); rs[2].module_sha256 = 'f'.repeat(64); });
   control('duplicate', 'SERIES_DUPLICATE', (rs) => { rs[2].run = 1; });
   control('mode_mixed', 'SERIES_MODE_MIXED', (rs) => { rs[2].mode = 'warm'; }, { series: cold });
-  report.check('samples.controls_nonzero', report.assertions.length > 0, `${report.assertions.length} assertions`);
   // The measured server reads and compresses before it listens: with its folder deleted it still
   // answers every listed file, nested ones too, and nothing else.
   const dir = join(ctx.evidence, 'server-control');
@@ -680,7 +679,6 @@ async function caseProvenance(ctx, report) {
   for (let i = 0; i < 400; i += 4) { splash.pixels[i] = 120; splash.pixels[i + 1] = 80; splash.pixels[i + 2] = 200; }
   report.check('provenance.splash_fails_markers', !appSignature('chefs', splash).ok && !appSignature('gallery', splash).ok,
     `chefs: ${appSignature('chefs', splash).detail}; gallery: ${appSignature('gallery', splash).detail}`);
-  report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
   // The real publisher, made to fail offline (git may not use https): it must never report OK for
   // an app that did not publish, whether the failure was recorded or the record write itself threw.
   const outRoot = join(ctx.evidence, 'publisher-control');
@@ -774,7 +772,7 @@ function nativeModule(rec) {
 }
 
 // One upstream cold run: navigation, streaming trace, first content, and the record.
-async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
+async function upstreamRun(ctx, report, rec, app, port, requests, run, root, expect) {
   const res = [];
   const browser = await ctx.launchBrowser(res);
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') });
@@ -842,7 +840,7 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
     },
     publish: { measurement_overrides: rec.measurement_overrides, out_dir: rec.out_dir, entry: rec.entry, wasm: rec.wasm.map((w) => w.path), trim: rec.config?.trim_log_lines?.length ?? null },
   };
-  const got = rejectReason(() => validateRun(record, { revision: rec.app_sha, module_sha256: record.module_sha256, manifest_sha256: record.manifest_sha256 }));
+  const got = rejectReason(() => validateRun(record, expect));
   report.check(`upstream.${app}.cold.${run}.valid`, got === 'ACCEPTED', got);
   writeFileSync(join(ctx.evidence, 'raw', `upstream-${app}-cold-${run}.json`), JSON.stringify(record, null, 2));
   await sleep(200);
@@ -886,7 +884,13 @@ async function caseUpstream(ctx, report) {
     const files = readdirSync(root, { recursive: true }).filter((n) => statSync(join(root, n)).isFile()).map((n) => n.replaceAll('\\', '/'));
     const { server, port, requests } = await ctx.serve(root, files, {}, { gzip: true });
     ctx.resources.unshift(() => server.close());
-    for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root);
+    // From the pins and the served files, never from the publish record the runs are built from.
+    const expect = {
+      revision: pins[rec.app].app_sha,
+      module_sha256: sha(readFileSync(join(outRoot, rec.out_dir, nativeModule(rec).path))),
+      manifest_sha256: sha(readFileSync(join(root, 'index.html'))),
+    };
+    for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root, expect);
   }
   // A blocked cell is reported explicitly and prevents unqualified completion.
   for (const b of blocked) report.check(`upstream.${b.app}.measured`, false, `blocked: ${b.reason} (log ${b.log})`);
