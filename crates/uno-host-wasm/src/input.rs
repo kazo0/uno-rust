@@ -342,12 +342,12 @@ impl BrowserHost {
         let mut event = *event;
         event.timestamp_ns = now;
         let result = window_input(&self.root, &event).map_err(|e| HostError::Input(e.to_string()))?;
-        // Pointer, key and text input change visual state (pointer-over, pressed, focus, text)
-        // without dirtying layout, and the core reports no render invalidation, so each such
-        // event asks for one frame; the surface coalesces requests into a single rAF. Window
-        // activation alone changes nothing visible here, so it only follows the tree.
-        // ponytail: one frame per routed event; ask only on render invalidation once the core
-        // reports it to the host.
+        // Each pointer, key and text event asks for one frame; the surface coalesces requests
+        // into a single rAF. Window activation alone changes nothing visible here, so it only
+        // follows the tree.
+        // ponytail: one frame per routed event. The core now reports the visuals it changed
+        // (`needs_another_frame`), so asking only then would save the frame of an event that
+        // changes nothing; that needs a check of what input changes without a mark.
         let activation = matches!(event.kind, InputKind::Activated | InputKind::Deactivated);
         if !activation || crate::needs_another_frame(&self.root, now) {
             raise_signals(SIGNAL_FRAME);

@@ -127,7 +127,7 @@
   var dprQuery = null;
   function watchDpr() {
     if (dprQuery) dprQuery.removeEventListener('change', requery);
-    dprQuery = matchMedia('(resolution: ' + s.dpr + 'dppx');
+    dprQuery = matchMedia('(resolution: ' + s.dpr + 'dppx)');
     dprQuery.addEventListener('change', requery);
   }
   // Viewport-driven resizing (F3): a ResizeObserver on the host element (a window resize event as

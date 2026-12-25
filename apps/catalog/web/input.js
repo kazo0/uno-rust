@@ -15,8 +15,8 @@
 // cancels an open composition. Text crosses as UTF-16 through one owned staging buffer, at
 // most 1 MiB, and is scrubbed after the call.
 //
-// Clipboard (10-04-2): Ctrl+C/X/V keydowns are not sent to the core; the trusted copy, cut and
-// paste events that follow run the command inside a one-event clipboard scope
+// Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert and Shift+Insert are not sent to the core; the
+// trusted copy, cut and paste events that follow run the command inside a one-event clipboard scope
 // (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
 // event's clipboardData. A paste without text/plain is refused before the core could fall back
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
@@ -51,6 +51,8 @@
   for (i = 0; i < 26; i++) VK['Key' + String.fromCharCode(65 + i)] = 65 + i;
   for (i = 0; i < 10; i++) { VK['Digit' + i] = 48 + i; VK['Numpad' + i] = 96 + i; }
   for (i = 1; i <= 24; i++) VK['F' + i] = 111 + i;
+  // KeyboardEvent.key names that are no code, for keys without one (Uno BrowserVirtualKeyHelper.FromKey).
+  var NAMED = { Shift: 16, Control: 17, Alt: 18, Meta: 91 };
 
   var parent = host.canvas.parentNode; // #uno-host
   parent.style.touchAction = 'none';
@@ -154,11 +156,18 @@
     return after(Module._uno_input_text(kind, n, caret || 0, 0, time === undefined ? performance.now() : time));
   }
 
+  // Editing keys an on-screen keyboard reports only as input (Uno BrowserInvisibleTextBoxViewExtension.ts
+  // handles the line breaks; its input element also holds the text, so there the browser deletes).
+  var EDIT_KEYS = { deleteContentBackward: VK.Backspace, insertLineBreak: VK.Enter, insertParagraph: VK.Enter };
   function onBeforeInput(e) {
     // Composition text arrives through the composition events (these are not cancelable).
     if (e.isComposing || /Composition/.test(e.inputType)) return;
     e.preventDefault();
     if (e.inputType === 'insertText' && e.data) { input.stats.chars++; sendText(TEXT.CHAR, e.data, 0, e.timeStamp); }
+    var vk = EDIT_KEYS[e.inputType];
+    if (!vk || vk === lastDown) return; // the key down that caused this edit was already sent
+    after(Module._uno_input_key(K.KEY_DOWN, vk, 0, 0, e.timeStamp));
+    after(Module._uno_input_key(K.KEY_UP, vk, 0, 0, e.timeStamp));
   }
   function onCompositionStart(e) {
     input.composing = true;
@@ -179,6 +188,8 @@
     // cancelled (onSinkBlur).
     if (e.data) { input.stats.commits++; sendText(TEXT.COMMIT, e.data, 0, e.timeStamp); }
     else { input.stats.cancels++; sendText(TEXT.CANCEL, '', 0, e.timeStamp); }
+    // The composed text (a password, perhaps) leaves the textarea once the browser is done with it.
+    setTimeout(function () { if (!input.composing) rest(); }, 0);
   }
   function onInput() { if (!input.composing) rest(); }
   function onSinkBlur(e) {
@@ -190,10 +201,12 @@
     rest();
   }
 
-  // Ctrl+C/X/V: let the browser raise the trusted clipboard event instead of sending the key.
+  // Ctrl+C/X/V, Ctrl+Insert (copy) and Shift+Insert (paste): let the browser raise the trusted
+  // clipboard event instead of sending the key. The core would paste its own older clipboard.
   input.clipboardKey = function (kind, e) {
-    var c = e.code;
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || (c !== 'KeyC' && c !== 'KeyX' && c !== 'KeyV')) return false;
+    var c = e.code || e.key, ctrl = e.ctrlKey || e.metaKey;
+    if (e.altKey) return false;
+    if (!(ctrl && (c === 'KeyC' || c === 'KeyX' || c === 'KeyV')) && !(c === 'Insert' && ctrl !== e.shiftKey)) return false;
     if (kind === K.KEY_DOWN) input.stats.clipboardKeys++;
     return true;
   };
@@ -266,7 +279,7 @@
 
   // Browser and devtools shortcuts stay with the browser and never reach the core.
   function browserShortcut(e) {
-    var c = e.code, ctrl = e.ctrlKey || e.metaKey;
+    var c = e.code || e.key, ctrl = e.ctrlKey || e.metaKey;
     if (c === 'F5' || c === 'F11' || c === 'F12') return true;
     if (ctrl && e.shiftKey && (c === 'KeyI' || c === 'KeyJ' || c === 'KeyC' || c === 'KeyN' || c === 'KeyT')) return true;
     if (ctrl && (c === 'KeyR' || c === 'KeyL' || c === 'KeyT' || c === 'KeyW' || c === 'KeyN' || c === 'Tab'
@@ -274,12 +287,20 @@
     return e.altKey && (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'F4');
   }
 
+  var lastDown = 0; // the key of the last key down, while it is down and if the core got it
+  var held = new Set(); // keys the core got a key down for and no key up yet
   function key(kind, e) {
+    lastDown = 0;
     if (e.isComposing || e.keyCode === 229) { input.stats.composing++; return; } // the IME owns it
-    var vk = VK[e.code];
+    // On-screen keyboards send some keys without a code. Only named keys are looked up by name: a
+    // character arrives as text (Uno BrowserKeyboardInputSource.cs).
+    var vk = VK[e.code] || (!e.code && e.key && e.key.length > 1 && (VK[e.key] || NAMED[e.key]));
     if (!vk) return;
+    // Such a key up can follow a key down that the IME took.
+    if (kind === K.KEY_UP && !held.delete(vk) && !e.code) return;
     if (browserShortcut(e)) { input.stats.shortcuts++; return; }
     if (input.clipboardKey && input.clipboardKey(kind, e)) return; // 10-04-2: copy/cut/paste
+    if (kind === K.KEY_DOWN) { lastDown = vk; held.add(vk); }
     var repeat = kind === K.KEY_DOWN && e.repeat ? 1 : 0;
     if (after(Module._uno_input_key(kind, vk, modifiers(e), repeat, e.timeStamp)) === 1) e.preventDefault();
   }
@@ -306,6 +327,8 @@
     listen(parent, 'pointerleave', onLeave);
     listen(parent, 'lostpointercapture', onLost);
     listen(parent, 'wheel', onWheel, { passive: false });
+    // The app shows its own flyout (Uno WebAssemblyWindowWrapper.ts prevents it on `window`).
+    listen(parent, 'contextmenu', function (e) { e.preventDefault(); });
     listen(parent, 'keydown', onKeyDown);
     listen(parent, 'keyup', onKeyUp);
     listen(window, 'focus', onFocus);
@@ -321,6 +344,10 @@
     listen(sink, 'paste', onPaste);
     rest();
     start();
+    // The keyboard works before the first click: the textarea takes the keys, and a page that
+    // already has focus gets no window focus event, so the core is activated here.
+    sink.focus({ preventScroll: true });
+    if (document.hasFocus()) after(Module._uno_input_window(K.ACTIVATED, performance.now()));
   };
 
   var teardown = host.teardown;
