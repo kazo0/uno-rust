@@ -130,7 +130,13 @@ pub mod resources {
         ResourceDictionary::load_source(dict).expect("compiled dictionary");
     }
 
+    // Resources and extensions can supply strings to typed properties (for example
+    // KeySpline and KeyTime). Apply the same conversion as member_value_at.
     pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
+        let value = match value {
+            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
+            value => value,
+        };
         super::set(obj, prop, value);
     }
 
@@ -240,15 +246,7 @@ macro_rules! unit_data {
 }
 pub(super) use unit_data;
 
-// Static resources can supply strings to typed properties (for example
-// KeySpline and KeyTime). Apply the same conversion as member_value_at.
-pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    let value = match value {
-        Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
-        value => value,
-    };
-    set(obj, prop, value);
-}
+pub use resources::assign;
 
 pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     // Some projected theme animations have no timing state yet. The writer

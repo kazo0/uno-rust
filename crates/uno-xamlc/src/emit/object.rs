@@ -459,6 +459,21 @@ impl<'a> Graph<'a> {
                         self.extension(&ext, schema, var, prop, &args)?;
                         continue;
                     }
+                    // The element form of `{Binding}` attaches like the attribute form.
+                    // Only Setter.Value holds the Binding object itself.
+                    ValueNode::Object(child)
+                        if child.ty == Some(TypeIndex(TYPE_BINDING))
+                            && prop.0 != PROP_SETTER_VALUE =>
+                    {
+                        let binding = self
+                            .child(child, schema)?
+                            .into_object()
+                            .ok_or_else(|| schema.error(child.pos, "expected a Binding"))?;
+                        self.line(format!(
+                            "uno_binding::BindingOperations::set_binding({args}, &{binding})"
+                        ));
+                        continue;
+                    }
                     ValueNode::Object(child) => self.child(child, schema)?,
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
