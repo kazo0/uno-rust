@@ -6,7 +6,8 @@
 //! corpus export (`uno_host_wasm::corpus::export`, the same code the diagnostic browser build
 //! runs), over the headless host's committed fonts and package root, writes the SHA-tagged
 //! Desktop metrics the `input-fonts --case fonts` scenario compares
-//! against: `target/wasm/evidence/input-fonts/desktop-metrics.json`.
+//! against: `target/wasm/evidence/input-fonts/desktop-metrics.json`. The export carries the source
+//! digest of the tree it was made from, and the scenario accepts it only for a package of that tree.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -88,8 +89,18 @@ fn desktop_metrics_export() {
 
     let revision = std::process::Command::new("git").arg("rev-parse").arg("HEAD").current_dir(repo()).output().expect("git");
     let revision = String::from_utf8_lossy(&revision.stdout).trim().to_owned();
+    // Empty without PowerShell: this test still passes, and the browser scenario refuses the export.
+    let digest = std::process::Command::new("pwsh")
+        .args(["-NoProfile", "-File", "tools/wasm/build.ps1", "-Mode", "Digest"])
+        .current_dir(repo())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .unwrap_or_default();
+    // `metrics` stays last: the scenario hashes the text after its key.
     let tagged = format!(
-        "{{\"revision\":\"{revision}\",\"metrics_sha256\":\"{}\",\"metrics\":{json}}}",
+        "{{\"revision\":\"{revision}\",\"source_digest\":\"{digest}\",\"metrics_sha256\":\"{}\",\"metrics\":{json}}}",
         hex(assets::sha256(json.as_bytes()))
     );
     let dir = repo().join("target/wasm/evidence/input-fonts");

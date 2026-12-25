@@ -7,7 +7,9 @@
 //
 // Scenarios: link (inline, 10-01) and surface, pump, input-fonts, catalog, measure, each in its own
 // module tools/wasm/scenarios/<name>.mjs exporting `run(ctx)`. Unknown or missing scenarios fail.
-// --timeout-ms bounds the whole scenario after any build; builds are bounded separately (1200 s).
+// Packages are built or validated in the scenario's `prepare`, which has its own bound (two builds);
+// --timeout-ms bounds the scenario's `run` alone. --package stands in for the kind its manifest
+// declares, and a run that does not use it fails.
 // Navigation is limited to 60 s, each wait to 15 s and each capture to 30 s. Every failure, timeout,
 // missing assertion or console error exits nonzero; sockets, browser and profile are always disposed.
 import { createServer } from 'node:http';
@@ -26,13 +28,20 @@ const NAV_MS = 60_000;
 const WAIT_MS = 15_000;
 const CAPTURE_MS = 30_000;
 const BUILD_S = 1200;
+const PREPARE_MS = (2 * (BUILD_S + 60) + 120) * 1000; // `catalog --case live` builds both kinds
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
   '.data': 'application/octet-stream',
+  '.css': 'text/css; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -87,31 +96,48 @@ function sha256(buffer) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Windows keeps a killed process's files locked for a moment. rmSync's own retry options do not wait
+// on Node 24.8.0, so this pauses between tries.
+function removeFolder(dir) {
+  for (let i = 0; i < 25; i++) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); }
+  }
+  console.warn(`folder not removed: ${dir}`);
+}
+
+function dispose(ctx) {
+  while (ctx.resources.length) { try { ctx.resources.shift()(); } catch { /* best effort */ } }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Package: build identity and allow-list
 // ---------------------------------------------------------------------------------------------
 
-function pwsh(args, seconds) {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', join(REPO, 'tools/wasm/build.ps1'), ...args], {
-    cwd: REPO, encoding: 'utf8', timeout: seconds * 1000, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 * 1024,
-  });
-  if (r.error) throw new Error(`build.ps1 ${args.join(' ')}: ${r.error.message}`);
-  if (r.status !== 0) throw new Error(`build.ps1 ${args.join(' ')} exited ${r.status}\n${(r.stdout ?? '').slice(-2000)}\n${(r.stderr ?? '').slice(-2000)}`);
+async function pwsh(args, seconds, env = {}) {
+  const r = await runBounded('pwsh', ['-NoProfile', '-File', join(REPO, 'tools/wasm/build.ps1'), ...args], { seconds, env });
+  if (r.status !== 0) throw new Error(`build.ps1 ${args.join(' ')} ${r.error ?? `exited ${r.status}`}\n${r.stdout.slice(-2000)}\n${r.stderr.slice(-2000)}`);
   return r.stdout;
 }
 
-function currentDigest() {
-  const out = pwsh(['-Mode', 'Digest'], 120).trim().split(/\r?\n/).pop();
+async function currentDigest() {
+  const out = (await pwsh(['-Mode', 'Digest'], 120)).trim().split(/\r?\n/).pop();
   if (!/^[0-9a-f]{64}$/.test(out)) throw new Error(`bad source digest output: ${out}`);
   return out;
+}
+
+function readManifest(dir) {
+  const path = join(dir, 'manifest.json');
+  if (!existsSync(path)) throw new Error(`PACKAGE_MANIFEST_MISSING ${path}`);
+  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 }
 
 // Validates a staged package against its manifest: exact allow-list, sizes and hashes. Returns
 // the manifest or throws with a specific reason (used by the damaged-package control).
 function validatePackage(dir, kind) {
-  const manifestPath = join(dir, 'manifest.json');
-  if (!existsSync(manifestPath)) throw new Error(`PACKAGE_MANIFEST_MISSING ${manifestPath}`);
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+  const manifest = readManifest(dir);
   if (manifest.schema !== 1 || manifest.kind !== kind) throw new Error(`PACKAGE_KIND ${manifest.kind}`);
   const allowed = new Set(['index.html', 'catalog.js', 'catalog.wasm', 'NOTICES.txt', ...manifest.optional_scripts, ...(manifest.data_files ?? [])]);
   const listed = new Map(manifest.files.map((f) => [f.path, f]));
@@ -129,53 +155,55 @@ function validatePackage(dir, kind) {
   return manifest;
 }
 
-// Uses the supplied or default Release package only when it validates and matches the current
-// tree; otherwise rebuilds it from the current tree first.
-function releasePackage(opts, report) {
-  const dir = opts.packageDir ?? join(REPO, 'target/wasm/release');
-  const digest = currentDigest();
+// The one way a scenario gets a package. A valid package of the current tree is used as it is; any
+// other is built first. `--package DIR` stands in for the kind DIR's own manifest declares, and is
+// used or refused, never rebuilt. The digest is taken once, so both kinds come from one tree.
+async function packageFor(ctx, kind) {
+  const digest = ctx.digest ??= await currentDigest();
+  const { packageDir, rebuild } = ctx.opts;
+  const supplied = Boolean(packageDir) && readManifest(packageDir).kind === kind;
+  ctx.packageUsed ||= supplied;
+  const dir = supplied ? packageDir : join(REPO, 'target/wasm', kind.toLowerCase());
   let manifest = null;
-  if (!opts.rebuild) {
+  if (supplied || !rebuild) {
     try {
-      manifest = validatePackage(dir, 'Release');
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
+      manifest = validatePackage(dir, kind);
+      if (manifest.source_digest !== digest) throw new Error(`PACKAGE_STALE built from ${manifest.source_digest}, the tree is ${digest}`);
+    } catch (e) {
+      if (supplied) throw new Error(`supplied package ${dir} refused: ${e.message}`);
       manifest = null;
     }
   }
   if (!manifest) {
-    if (opts.packageDir) throw new Error(`supplied package ${dir} is not a valid same-build Release package`);
-    console.log('building Release from the current tree');
-    pwsh(['-Mode', 'Release', '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
-    manifest = validatePackage(dir, 'Release');
+    console.log(`building ${kind} from the current tree`);
+    await pwsh(['-Mode', kind, '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
+    manifest = validatePackage(dir, kind);
   }
-  report.check('package.same_build', manifest.source_digest === digest, `digest=${digest.slice(0, 16)} build=${manifest.build_id}`);
-  return { dir, manifest };
+  ctx.report.check('package.same_build', manifest.source_digest === digest, `kind=${kind} digest=${digest.slice(0, 16)} build=${manifest.build_id} dir=${dir}`);
+  return { dir, manifest, digest };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Loopback static server
 // ---------------------------------------------------------------------------------------------
 
-// Serves exactly the allow-listed files of one package on 127.0.0.1. Validates Host, normalizes
-// the path, rejects traversal and sends no COOP/COEP or credentials. `overrides` maps a file to
-// { status } to stage a broken launch. With `options.gzip` (10-06 measure) every asset is served
-// gzip level 9 when the client accepts it, and each request record carries the raw and encoded
-// byte counts so transfer measurements can be validated against the server's own accounting.
+// Serves exactly the listed files (paths under `dir`, with forward slashes) on 127.0.0.1. Validates
+// Host, answers nothing outside the list and sends no COOP/COEP or credentials. `overrides` maps a
+// file to { status } to stage a broken launch. With `options.gzip` (10-06 measure) every file is read
+// and compressed at gzip level 9 before the server listens, so no run pays for it, and is served that
+// way when the client accepts it; each request record carries the raw and encoded byte counts so
+// transfer measurements can be validated against the server's own accounting.
 function serve(dir, files, overrides = {}, options = {}) {
   const allowed = new Set(files);
   const requests = [];
-  const gzipped = options.gzip ? new Map() : null;
-  const gzipOf = (name) => {
-    if (!gzipped.has(name)) {
-      const raw = readFileSync(join(dir, name));
-      gzipped.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
-    }
-    return gzipped.get(name);
-  };
+  const gzipped = options.gzip ? new Map(files.map((name) => {
+    const raw = readFileSync(join(dir, name));
+    return [name, { raw, gz: gzipSync(raw, { level: 9 }) }];
+  })) : null;
   const server = createServer((req, res) => {
     const host = req.headers.host;
     const port = server.address().port;
+    const type = (name) => MIME[extname(name).toLowerCase()] ?? 'application/octet-stream';
     let path;
     try {
       path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
@@ -186,23 +214,23 @@ function serve(dir, files, overrides = {}, options = {}) {
     if (host !== `127.0.0.1:${port}`) return res.writeHead(421).end();
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
     if (path === '/') path = '/index.html';
-    const name = path && /^\/[A-Za-z0-9._-]+$/.test(path) && !path.includes('..') ? path.slice(1) : null;
-    if (!name || !allowed.has(name)) return res.writeHead(404).end();
+    const name = path?.slice(1);
+    if (!allowed.has(name)) return res.writeHead(404).end();
     if (overrides[name]) return res.writeHead(overrides[name].status).end();
     if (gzipped) {
-      const body = gzipOf(name);
+      const body = gzipped.get(name);
       const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
       const last = requests[requests.length - 1];
       last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
       res.writeHead(200, {
-        'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
+        'Content-Type': type(name), 'Cache-Control': 'no-store',
         ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
       });
       res.end(req.method === 'HEAD' ? undefined : (accepts ? body.gz : body.raw));
       return;
     }
     const body = readFileSync(join(dir, name));
-    res.writeHead(200, { 'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type(name), 'Cache-Control': 'no-store' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });
   return new Promise((resolveServer) => {
@@ -236,10 +264,47 @@ function chromePath() {
   return found;
 }
 
+// Kills a process with everything it started. Elsewhere than Windows the process table is read once and
+// the process dies first, so it cannot start more; a detached group would escape an outer kill.
 function killTree(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGKILL');
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  const table = (spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '').trim().split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = [child.pid];
+  for (const parent of tree) tree.push(...table.filter(([, ppid]) => ppid === parent).map(([pid]) => pid));
+  for (const pid of tree) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+}
+
+// Children still running; `main` kills them when a scenario ends early.
+const running = new Set();
+function track(child) {
+  running.add(child);
+  child.on('exit', () => running.delete(child));
+  return child;
+}
+
+// Runs one process with a wall-clock limit and collects its output. On timeout the whole tree is
+// killed and the result resolves even if a pipe stays open. `error` is set when it did not finish.
+function runBounded(cmd, args, { seconds, env = {} }) {
+  const started = Date.now();
+  return new Promise((done) => {
+    const child = track(spawn(cmd, args, { cwd: REPO, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }));
+    const out = []; const err = [];
+    child.stdout.on('data', (b) => out.push(b));
+    child.stderr.on('data', (b) => err.push(b));
+    let timer;
+    const finish = (status, error) => {
+      clearTimeout(timer);
+      done({ status, error, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), ms: Date.now() - started });
+    };
+    timer = setTimeout(() => { killTree(child); finish(-1, `TIMEOUT after ${seconds} s`); }, seconds * 1000);
+    child.on('error', (e) => finish(-1, e.message));
+    child.on('close', (code, signal) => finish(code ?? -1, signal ? `killed by ${signal}` : null));
+  });
 }
 
 async function withTimeout(promise, ms, what) {
@@ -251,12 +316,16 @@ async function withTimeout(promise, ms, what) {
   }
 }
 
+// Profiles of browsers not disposed yet; `main` removes them when a scenario ends early.
+const profiles = new Set();
+
 // Launches a disposable headless Chrome and returns a CDP session on its blank page. The caller
 // must call `dispose()`.
 async function launchBrowser(resources) {
   const profile = mkdtempSync(join(tmpdir(), 'uno-cdp-'));
-  resources.push(() => { for (let i = 0; i < 5; i++) { try { rmSync(profile, { recursive: true, force: true }); return; } catch { /* locked; retry */ } } });
-  const chrome = spawn(chromePath(), [
+  profiles.add(profile);
+  resources.push(() => { removeFolder(profile); profiles.delete(profile); });
+  const chrome = track(spawn(chromePath(), [
     '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--window-size=1100,800',
@@ -264,7 +333,7 @@ async function launchBrowser(resources) {
     // and the host then falls back to raster. Windows keeps its default (WARP) unchanged.
     ...(process.platform === 'linux' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ], { stdio: ['ignore', 'ignore', 'pipe'] }));
   resources.unshift(() => killTree(chrome));
   let stderr = '';
   const cdpPort = await withTimeout(new Promise((resolvePort, reject) => {
@@ -344,7 +413,7 @@ async function launchBrowser(resources) {
       ws.send(JSON.stringify({ id: ++nextId, method: 'Page.screencastFrameAck', params: { sessionId: msg.params.sessionId } }));
     }
   });
-  return { send, evaluate, waitFor, errors, consoleLines, events, version };
+  return { send, evaluate, waitFor, errors, consoleLines, events, version, profile };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -539,6 +608,18 @@ async function linkMissingWasm(ctx, report) {
   const presented = await browser.evaluate('typeof unoHost === "undefined" ? -1 : unoHost.presented');
   report.check('control.missing_wasm_aborts', aborted, browser.errors().slice(0, 2).join(' | '));
   report.check('control.missing_wasm_no_frame', presented === 0, `presented=${presented}`);
+  dispose(ctx);
+  report.check('control.profile_removed', !existsSync(browser.profile), browser.profile);
+}
+
+// Control: a git call that fails while the digest is taken is an error, never a clean tree.
+async function linkDigestGitFailure(ctx, report) {
+  let reason = '';
+  try {
+    await pwsh(['-Mode', 'Digest'], 120, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.algorithm', GIT_CONFIG_VALUE_0: 'bogus' });
+  } catch (e) { reason = e.message; }
+  const code = reason.match(/SOURCE_DIGEST_GIT_FAILED: git diff [\w -]*/)?.[0];
+  report.check('control.digest_git_failure', code, code ?? 'digest succeeded');
 }
 
 // Control: a damaged copy of the package (one byte of catalog.js changed) fails validation with
@@ -557,14 +638,48 @@ function linkDamagedPackage(ctx, report) {
   report.check('control.damaged_package_rejected', reason.startsWith('PACKAGE_HASH_MISMATCH catalog.js'), reason);
 }
 
-async function runLink(ctx, report) {
+// Control: a timeout ends the whole tree. The child starts a long-lived grandchild that shares its
+// stdout, so a kill of the child alone leaves both the grandchild and an open pipe. The grandchild is
+// detached because on Windows Node's other children end with it, whoever kills it.
+async function linkTimeoutKillsTree(ctx, report) {
+  const idle = 'setInterval(() => {}, 1000)';
+  const child = `console.log(require('node:child_process').spawn(process.execPath, ['-e', '${idle}'], { detached: true, stdio: ['ignore', 'inherit', 'ignore'] }).pid); ${idle}`;
+  const r = await runBounded(process.execPath, ['-e', child], { seconds: 2 });
+  const pid = Number(r.stdout);
+  report.check('control.timeout_reported', r.error?.startsWith('TIMEOUT') && pid > 0, `${r.error} after ${r.ms} ms, grandchild ${pid}`);
+  const alive = () => { try { return process.kill(pid, 0); } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await sleep(100);
+  const survived = alive();
+  if (survived) process.kill(pid, 'SIGKILL');
+  report.check('control.timeout_kills_tree', !survived, `grandchild ${pid} ${survived ? 'survived' : 'gone'}`);
+}
+
+// Control: a folder in use (another process's working directory) is removed once it is released.
+async function linkLockedFolder(ctx, report) {
+  const dir = mkdtempSync(join(tmpdir(), 'uno-locked-'));
+  const holder = track(spawn(process.execPath, ['-e', 'console.log(1); setTimeout(() => {}, 700)'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }));
+  await new Promise((ready) => holder.stdout.once('data', ready)); // it takes the folder only once it runs
+  removeFolder(dir);
+  report.check('control.locked_folder_removed', !existsSync(dir), dir);
+}
+
+async function prepareLink(ctx) {
+  if (ctx.case && !LINK_CASES.includes(ctx.case)) throw new Error(`unknown link case ${ctx.case}; expected ${LINK_CASES.join(', ')}`);
+  ctx.pkg = await ctx.packageFor('Release');
+}
+
+async function runLink(ctx) {
+  const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : LINK_CASES;
-  for (const c of cases) if (!LINK_CASES.includes(c)) throw new Error(`unknown link case ${c}; expected ${LINK_CASES.join(', ')}`);
-  ctx.pkg = releasePackage(ctx.opts, report);
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
   report.fact('files', ctx.pkg.manifest.files);
-  if (cases.includes('package')) linkDamagedPackage(ctx, report);
+  if (cases.includes('package')) {
+    linkDamagedPackage(ctx, report);
+    await linkDigestGitFailure(ctx, report);
+    await linkTimeoutKillsTree(ctx, report);
+    await linkLockedFolder(ctx, report);
+  }
   if (cases.includes('missing-wasm')) await linkMissingWasm(ctx, report);
   if (cases.includes('boot')) await linkBoot(ctx, report);
 }
@@ -584,30 +699,27 @@ async function main() {
   const evidence = join(REPO, 'target/wasm/evidence', opts.scenario);
   mkdirSync(evidence, { recursive: true });
   const report = new Report(opts.scenario);
-  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, validatePackage, releasePackage, serve, launchBrowser, decodePng, pwsh, currentDigest, withTimeout, BUILD_S };
+  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, packageFor: (kind) => packageFor(ctx, kind), runBounded, serve, launchBrowser, decodePng };
   const started = Date.now();
   let failure = null;
   try {
-    let run;
-    if (opts.scenario === 'link') run = () => runLink(ctx, report);
-    else {
+    let scenario = { prepare: prepareLink, run: runLink };
+    if (opts.scenario !== 'link') {
       const module = join(REPO, 'tools/wasm/scenarios', `${opts.scenario}.mjs`);
       if (!existsSync(module)) throw new Error(`scenario module missing: ${module}`);
-      const scenario = await import(pathToFileURL(module).href);
-      if (typeof scenario.run !== 'function') throw new Error(`${module} exports no run(ctx)`);
-      // An optional `prepare(ctx)` builds or validates packages under the separate build bound.
-      if (typeof scenario.prepare === 'function') await withTimeout(scenario.prepare(ctx), (BUILD_S + 180) * 1000, `prepare ${opts.scenario}`);
-      run = () => scenario.run(ctx);
+      scenario = await import(pathToFileURL(module).href);
+      if (typeof scenario.prepare !== 'function' || typeof scenario.run !== 'function') throw new Error(`${module} must export prepare(ctx) and run(ctx)`);
     }
-    // A package (re)build inside a scenario is bounded separately (BUILD_S), so every scenario
-    // gets that allowance on top of its own --timeout-ms.
-    const timer = { ms: opts.timeoutMs };
-    await withTimeout(run(), timer.ms + (BUILD_S + 180) * 1000, `scenario ${opts.scenario}`);
+    await withTimeout(scenario.prepare(ctx), PREPARE_MS, `prepare ${opts.scenario}`);
+    if (opts.packageDir && !ctx.packageUsed) throw new Error(`PACKAGE_UNUSED ${opts.scenario} ${opts.case ?? 'all cases'} does not use ${opts.packageDir}`);
+    await withTimeout(scenario.run(ctx), opts.timeoutMs, `scenario ${opts.scenario}`);
     if (report.assertions.length === 0) throw new Error('no assertions ran');
   } catch (e) {
     failure = e.message;
   } finally {
-    for (const dispose of ctx.resources) { try { dispose(); } catch { /* best effort */ } }
+    for (const child of running) killTree(child);
+    dispose(ctx);
+    for (const profile of profiles) removeFolder(profile);
   }
   const result = {
     scenario: opts.scenario, case: opts.case, ok: !failure, failure,

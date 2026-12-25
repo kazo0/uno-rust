@@ -9,8 +9,10 @@
 // Playwright is loaded from UNO_PLAYWRIGHT_DIR, the job's verified `npm ci --ignore-scripts` install
 // of tools/wasm/package-lock.json (playwright 1.66.1, outside the source tree). The points file is
 // the Chromium Diagnostic run's `live-points.json` for the same Release revision. Each backend
-// replays the live steps by real input, checks that every step changes the visible page, hides the
+// replays the live steps by real input, checks that every step changes the visible page, opens a second
 // page and returns, and (WebGL) forces a context loss and restore, then writes one engine report.
+// Hide and return counts as checked only when the engine really hid the page. Headless Firefox and
+// WebKit did not (run 51347495688); the report then carries a NOT COVERED note and no assertion.
 // A backend the engine cannot provide is reported with its actual backend, never as passed.
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -198,7 +200,7 @@ async function runBackend(pw, engine, url, backend, points, log) {
       if (step.recover) {
         // Hide behind a second page and return; the shell keeps painting the same selection.
         const other = await context.newPage();
-        await waitFor(page, 'document.visibilityState === "hidden"', 'hidden').catch(() => log.push(`${engine}: second page did not hide the first (engine behaviour)`));
+        const hid = await waitFor(page, 'document.visibilityState === "hidden"', 'hidden').then(() => true, () => false);
         await sleep(400);
         const p0 = await page.evaluate('unoHost.presented');
         await other.close();
@@ -207,7 +209,11 @@ async function runBackend(pw, engine, url, backend, points, log) {
         await page.evaluate('unoHost.requestFrame(), true');
         await quiet(page, p0);
         const back = await shot(page);
-        check('tab.same_page', changed(before, back) < MIN_CHANGED && colors(back) >= 8, `changed=${changed(before, back)}`);
+        if (hid) check('tab.same_page', changed(before, back) < MIN_CHANGED && colors(back) >= 8, `changed=${changed(before, back)}`);
+        else {
+          console.log(`NOT_COVERED ${engine}.${backend}.tab.same_page the page never became hidden`);
+          log.push(`${engine}.${backend}: hide/return NOT COVERED, the page never became hidden`);
+        }
         if (backend === 'webgl') {
           const p1 = await page.evaluate('unoHost.presented');
           await page.evaluate(`(() => { window.__unoLose = document.getElementById('uno-gl').getContext('webgl2').getExtension('WEBGL_lose_context'); __unoLose.loseContext(); return true; })()`);

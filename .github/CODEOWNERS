@@ -5,6 +5,7 @@
 /.planning/                @kazo0
 /tests/golden/             @kazo0
 /tests/golden-browser/     @kazo0
+/tests/golden-browser-linux/ @kazo0
 /image-diff-policy*.toml   @kazo0
 /size-budget.toml          @kazo0
 /.github/                  @kazo0

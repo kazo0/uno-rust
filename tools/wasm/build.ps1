@@ -9,7 +9,8 @@
 #                package (target/wasm/release or target/wasm/diagnostic) with manifest and notices.
 #   -Mode Digest  Print the source digest (HEAD plus working edits) a package manifest records.
 #
-# Every external process is bounded by -TimeoutSec and its exit code is checked before logging.
+# -TimeoutSec is one deadline for the whole script: every external process gets the time that is left,
+# and its exit code is checked before logging.
 param(
     [Parameter(Mandatory)][ValidateSet('Pins', 'Adapter', 'Release', 'Diagnostic', 'Digest')][string]$Mode,
     [ValidateRange(1, 7200)][int]$TimeoutSec = 1200
@@ -19,6 +20,10 @@ Set-StrictMode -Version Latest
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $WasmOut = Join-Path $Repo 'target/wasm'
+# So this script's own tree kill fires before a caller's limit on the script does. check-dotnet.ps1
+# defines the same two names for the functions it loads from here.
+$Deadline = (Get-Date).AddSeconds($TimeoutSec)
+function Get-Remaining { [math]::Max(1, [int](($Deadline - (Get-Date)).TotalSeconds)) }
 
 # The pins (10-VALIDATION "Build and runner contract" item 1; TOOLCHAIN.md).
 $Pin = [ordered]@{
@@ -35,7 +40,7 @@ function Write-Log { process { Write-Host $_ } }
 
 # Runs one process with a wall-clock limit; kills the whole tree on timeout. Returns stdout lines.
 function Invoke-Bounded {
-    param([string]$File, [string[]]$Arguments, [int]$Seconds = $TimeoutSec, [string]$WorkDir = $Repo,
+    param([string]$File, [string[]]$Arguments, [int]$Seconds = (Get-Remaining), [string]$WorkDir = $Repo,
           [hashtable]$Environment = @{}, [string]$LogPath)
     $psi = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
@@ -234,7 +239,7 @@ function Get-SkiaArchive([string]$LogPath) {
     if (-not (Test-Path -LiteralPath $nupkg)) {
         $partial = "$nupkg.partial"
         Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$($Skia.Id)/$($Skia.Version)/$name" `
-            -OutFile $partial -TimeoutSec $TimeoutSec
+            -OutFile $partial -TimeoutSec (Get-Remaining)
         Move-Item -LiteralPath $partial -Destination $nupkg -Force
     }
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
@@ -402,9 +407,10 @@ function Get-InstructionCounts([string]$Objdump, [string[]]$Files, [string]$Dir)
         $errTask = $p.StandardError.ReadToEndAsync()
         $out = [IO.File]::Create($text)
         try { $copy = $p.StandardOutput.BaseStream.CopyToAsync($out)
-              if (-not $p.WaitForExit($TimeoutSec * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
+              if (-not $p.WaitForExit((Get-Remaining) * 1000)) { $p.Kill($true); throw "TIMEOUT disassembling $file" }
               $copy.Wait() } finally { $out.Dispose() }
         $p.WaitForExit()
+        if ($p.ExitCode -ne 0) { throw "OBJDUMP_FAILED: $file exit $($p.ExitCode): $($errTask.Result)" }
         if ((Get-Item -LiteralPath $text).Length -eq 0) { $failed += (Split-Path -Leaf $file); continue }
         $scanned++
         $reader = [IO.StreamReader]::new($text)
@@ -487,6 +493,12 @@ function Test-FinalLink($Tools, [string]$LinkDir, [string]$Archive, [string]$Was
     if ($memories.Count -ne 1 -or $memories[0].shared -or $memories[0].memory64) {
         throw "WASM_MEMORY: expected one nonshared 32-bit memory, found $($memories | ConvertTo-Json -Compress)"
     }
+    # Control: a file the disassembler cannot read stops the scan instead of counting as scanned.
+    $garbage = Join-Path $EvidenceDir 'objdump-control.bin'
+    Set-Content -LiteralPath $garbage -Value 'not an object file'
+    $refusal = try { [void](Get-InstructionCounts $Tools.Objdump @($garbage) $EvidenceDir); 'accepted' } catch { $_.Exception.Message }
+    Remove-Item -LiteralPath $garbage
+    if ($refusal -notlike 'OBJDUMP_FAILED*') { throw "OBJDUMP_CONTROL: $refusal" }
     $rust = Get-InstructionCounts $Tools.Objdump $RustLibs $EvidenceDir
     $final = Get-InstructionCounts $Tools.Objdump @($Wasm) $EvidenceDir
     $rustEh = 0; foreach ($k in $rust.counts.Keys) { if ($k -ne 'call') { $rustEh += $rust.counts[$k] } }
@@ -496,6 +508,8 @@ function Test-FinalLink($Tools, [string]$LinkDir, [string]$Archive, [string]$Was
             "FINAL_LEGACY_EH=$legacy FINAL_EXNREF=$exnref (try_table=$($final.counts.try_table) throw_ref=$($final.counts.throw_ref) throw=$($final.counts.throw) control call=$($final.counts.call)) " +
             "MEMORY=nonshared min_pages=$($memories[0].min) MAP_ARCHIVE=$($mapArchives[0])"
     $line | Tee-Object -FilePath $LogPath -Append | Write-Log
+    $empty = @($rust.failed) + @($final.failed)
+    if ($empty.Count) { throw "EH_SCANNER_EMPTY: no disassembly for $($empty -join ', ')" }
     if ($rust.counts.call -eq 0 -or $final.counts.call -eq 0) { throw 'EH_SCANNER_MISS: no call instructions matched; refusing a 0 count' }
     if ($rust.scanned -eq 0) { throw 'EH_SCANNER_MISS: no Rust library disassembled' }
     if ($rustEh -ne 0) { throw "RUST_EH: $rustEh EH instructions in Rust objects" }
@@ -612,9 +626,9 @@ function Invoke-Adapter {
 # Release / Diagnostic: the catalog browser package (10-01-3)
 # ---------------------------------------------------------------------------------------------
 
-# Optional web scripts, staged in this order before the generated glue when present:
+# The web scripts, staged in this order before the generated glue:
 # surface.js (10-02 presentation), pump.js (10-03 scheduling), input.js (10-04 DOM input).
-$OptionalScripts = @('surface.js', 'pump.js', 'input.js')
+$WebScripts = @('surface.js', 'pump.js', 'input.js')
 $ScriptsMarker = '<!-- uno:optional-scripts -->'
 $GlueTag = '<script src="catalog.js"></script>'
 
@@ -634,6 +648,7 @@ function Get-PackageFiles {
         $files.Add([ordered]@{ path = $m.Groups[1].Value; source = $m.Groups[2].Value; pinned = $null; font = $false })
     }
     if (@($files | Where-Object { $_.font }).Count -ne 8) { throw "PACKAGE_FONTS: expected 8 committed faces in assets.rs, found $(@($files | Where-Object { $_.font }).Count)" }
+    if (@($files | Where-Object { -not $_.font }).Count -eq 0) { throw 'PACKAGE_IMAGES: no image entry in assets.rs matched' }
     foreach ($f in $files) {
         $full = [IO.Path]::GetFullPath((Join-Path $Repo $f.source))
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "PACKAGE_SOURCE_MISSING: $($f.source)" }
@@ -650,12 +665,19 @@ function Get-PackageFiles {
     , $files
 }
 
+# HEAD plus working edits. PowerShell does not stop on a failing native command, and an empty diff
+# from a failed git call would read as a clean tree, so every call is checked.
 function Get-SourceDigest {
+    function Read-Git([string[]]$GitArgs) {
+        $lines = git -C $Repo @GitArgs
+        if ($LASTEXITCODE -ne 0) { throw "SOURCE_DIGEST_GIT_FAILED: git $($GitArgs -join ' ') exited $LASTEXITCODE" }
+        $lines
+    }
     $sha = [Security.Cryptography.SHA256]::Create()
     $parts = [Collections.Generic.List[byte[]]]::new()
-    $parts.Add([Text.Encoding]::UTF8.GetBytes((git -C $Repo rev-parse HEAD)))
-    $parts.Add([Text.Encoding]::UTF8.GetBytes(((git -C $Repo diff HEAD --binary) -join "`n")))
-    foreach ($f in @(git -C $Repo ls-files --others --exclude-standard | Sort-Object)) {
+    $parts.Add([Text.Encoding]::UTF8.GetBytes((Read-Git 'rev-parse', 'HEAD')))
+    $parts.Add([Text.Encoding]::UTF8.GetBytes(((Read-Git 'diff', 'HEAD', '--binary') -join "`n")))
+    foreach ($f in @(Read-Git 'ls-files', '--others', '--exclude-standard' | Sort-Object)) {
         $parts.Add([Text.Encoding]::UTF8.GetBytes($f))
         $parts.Add([IO.File]::ReadAllBytes((Join-Path $Repo $f)))
     }
@@ -708,6 +730,9 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $log = Join-Path $evidence "$name.log"
     "== $Kind $(Get-Date -Format o) ==" | Set-Content -LiteralPath $log
     $started = Get-Date
+    # Taken before anything is read or compiled; compared again before the manifest is written.
+    $sourceDigest = Get-SourceDigest
+    $revision = git -C $Repo rev-parse HEAD
 
     $tc = Get-PinnedToolchain $log
     Test-MutatedArchiveControl $tc.Archive (Join-Path $work 'control') $log
@@ -716,6 +741,8 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     $linkDir = Join-Path $work 'link'
     $map = Join-Path $linkDir 'link.map'
     $packageFiles = Get-PackageFiles
+    $web = Join-Path $Repo 'apps/catalog/web'
+    foreach ($s in $WebScripts) { if (-not (Test-Path -LiteralPath (Join-Path $web $s) -PathType Leaf)) { throw "PACKAGE_SCRIPT_MISSING: $s" } }
     $preload = @($packageFiles | ForEach-Object { '--preload-file'; "$($_.full -replace '\\', '/')@/package/$($_.path)" })
     $flags = $HostLinkFlags + @('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0', '-sMODULARIZE=0',
         "-sEXPORTED_FUNCTIONS=$($exports -join ',')", '-sEXPORTED_RUNTIME_METHODS=HEAPU8') + $preload + @(
@@ -736,20 +763,13 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
     # Stage a fresh package from an explicit allow-list (never by copying an output tree).
     if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    $web = Join-Path $Repo 'apps/catalog/web'
     $html = Get-Content -LiteralPath (Join-Path $web 'index.html') -Raw
     if (([regex]::Matches($html, [regex]::Escape($ScriptsMarker))).Count -ne 1) { throw "INDEX_HTML: expected one $ScriptsMarker" }
     if (([regex]::Matches($html, [regex]::Escape($GlueTag))).Count -ne 1 -or $html.IndexOf($GlueTag) -lt $html.IndexOf($ScriptsMarker)) {
         throw "INDEX_HTML: expected one $GlueTag after $ScriptsMarker"
     }
-    $staged = @()
-    foreach ($s in $OptionalScripts) {
-        if (Test-Path -LiteralPath (Join-Path $web $s)) {
-            Copy-Item -LiteralPath (Join-Path $web $s) -Destination (Join-Path $out $s)
-            $staged += $s
-        }
-    }
-    $tags = ($staged | ForEach-Object { "<script src=`"$_`"></script>" }) -join "`n"
+    foreach ($s in $WebScripts) { Copy-Item -LiteralPath (Join-Path $web $s) -Destination (Join-Path $out $s) }
+    $tags = ($WebScripts | ForEach-Object { "<script src=`"$_`"></script>" }) -join "`n"
     Set-Content -LiteralPath (Join-Path $out 'index.html') -Value $html.Replace($ScriptsMarker, $tags) -NoNewline -Encoding utf8NoBOM
     Copy-Item -LiteralPath $art.Js -Destination (Join-Path $out 'catalog.js')
     Copy-Item -LiteralPath $art.Wasm -Destination (Join-Path $out 'catalog.wasm')
@@ -767,10 +787,12 @@ function Invoke-Package([ValidateSet('Release', 'Diagnostic')][string]$Kind) {
 
     $files = Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
         [ordered]@{ path = $_.Name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } }
+    # What was compiled is known only if the tree did not move since the digest was taken.
+    if ((Get-SourceDigest) -ne $sourceDigest) { throw 'SOURCE_CHANGED_DURING_BUILD: the tree changed while it was being built; rebuild from a settled tree' }
     $manifest = [ordered]@{
         schema = 1; kind = $Kind; build_id = $buildId
-        revision = (git -C $Repo rev-parse HEAD); source_digest = Get-SourceDigest
-        abi = 1; exports = $exports; optional_scripts = $staged; data_files = @('catalog.data')
+        revision = $revision; source_digest = $sourceDigest
+        abi = 1; exports = $exports; optional_scripts = $WebScripts; data_files = @('catalog.data')
         package_files = @($packageFiles | ForEach-Object { [ordered]@{ path = $_.path; source = $_.source; bytes = $_.bytes; sha256 = $_.sha256; font = $_.font } })
         rustflags = '-Cpanic=abort'; build_std = 'std,panic_abort'; nightly = $Pin.Nightly
         link_flags = @($flags | ForEach-Object { if ($_ -eq $tc.Archive) { 'libSkiaSharp.a' } elseif ($_ -like '-Wl,-Map=*') { '-Wl,-Map=<evidence>' } else { $_ } })

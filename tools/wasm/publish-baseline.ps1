@@ -92,6 +92,7 @@ function Publish-One {
         build_id = $buildId; started_utc = $startedUtc.ToString('o')
         log = "logs/$App-$buildId.log"; status = 'failed'
     }
+    $stage = 'checkout'
     try {
         # 1. Disposable isolated checkout of the fixed URL at the pinned SHA, no credentials.
         $src = Join-Path $CheckoutsDir "$App-$buildId"
@@ -104,6 +105,7 @@ function Publish-One {
         if ($head -ne $pin) { throw "CHECKOUT_MISMATCH: $head != $pin" }
         $record['checkout'] = "checkouts/$App-$buildId"
 
+        $stage = 'prepare'
         # 2. A fresh output directory; a reused one is rejected by construction and by check.
         $outDir = Join-Path $PublishDir "$App-$buildId"
         if (Test-Path -LiteralPath $outDir) { throw "REUSED_OUTPUT: $outDir already exists" }
@@ -116,6 +118,7 @@ function Publish-One {
         $wl = (& dotnet workload list | Out-String)
         $record['wasm_workload'] = if ($wl -match 'wasm-tools\s+(\S+)') { $Matches[1] } else { $null }
 
+        $stage = 'publish'
         # 4. The bounded publish; the whole process tree is killed on timeout.
         $args = @('publish', $info.Project, '-c', 'Release', '-f', $Tfm, "-p:TargetFrameworkOverride=$Tfm", '-o', $outDir) + $MeasurementOverrides
         $record['measurement_overrides'] = @($MeasurementOverrides)
@@ -134,19 +137,17 @@ function Publish-One {
         $psi.Environment['DOTNET_CLI_TELEMETRY_OPTOUT'] = 'true'
         $p = [Diagnostics.Process]::Start($psi)
         $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
-        if (-not $p.WaitForExit([int]($PublishTimeoutMinutes * 60 * 1000))) {
-            $p.Kill($true)
-            "PUBLISH timeout after $PublishTimeoutMinutes minutes" | Add-Content -LiteralPath $logPath
-            $record['failure'] = [ordered]@{ reason = 'timeout'; stage = 'publish' }
-            throw "PUBLISH_TIMEOUT: $App after $PublishTimeoutMinutes minutes"
+        $finished = $p.WaitForExit([int]($PublishTimeoutMinutes * 60 * 1000))
+        if (-not $finished) { $p.Kill($true) }
+        # Logged before any throw: a timeout is when the output matters most. The wait is bounded, so a
+        # process that outlived the kill cannot hold the log back.
+        foreach ($t in $outTask, $errTask) {
+            $(if ($t.Wait(30000)) { $t.Result } else { '(output still open after 30 s; not captured)' }) | Add-Content -LiteralPath $logPath
         }
-        $outTask.Result | Add-Content -LiteralPath $logPath
-        $errTask.Result | Add-Content -LiteralPath $logPath
-        if ($p.ExitCode -ne 0) {
-            $record['failure'] = [ordered]@{ reason = "exit $($p.ExitCode)"; stage = 'publish' }
-            throw "PUBLISH_FAILED: $App exit $($p.ExitCode)"
-        }
+        if (-not $finished) { throw "PUBLISH_TIMEOUT: $App after $PublishTimeoutMinutes minutes" }
+        if ($p.ExitCode -ne 0) { throw "PUBLISH_FAILED: $App exit $($p.ExitCode)" }
 
+        $stage = 'output'
         # 5. Discover the served entry (index.html) and the native module from the output.
         $entry = @(Get-ChildItem -LiteralPath $outDir -Recurse -Filter 'index.html' -File | Sort-Object FullName)
         if ($entry.Count -eq 0) { throw 'ENTRY_MISSING: no index.html in the publish output' }
@@ -178,7 +179,7 @@ function Publish-One {
         $record['status'] = 'ok'
     }
     catch {
-        $record['failure'] = if ($record.Contains('failure')) { $record['failure'] } else { [ordered]@{ reason = $_.Exception.Message; stage = 'checkout' } }
+        $record['failure'] = [ordered]@{ reason = $_.Exception.Message; stage = $stage }
         $_.Exception.Message | Add-Content -LiteralPath $logPath
     }
     finally {

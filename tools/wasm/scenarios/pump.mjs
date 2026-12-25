@@ -331,28 +331,10 @@ function caseUnit(ctx, report) {
 // Live cases
 // ---------------------------------------------------------------------------------------------
 
-// Rebuilds the Diagnostic package unless a validated same-build one exists (or --package).
 export async function prepare(ctx) {
   const cases = selectedCases(ctx);
   if (!cases.some((c) => c !== 'unit')) return;
-  const dir = ctx.opts.packageDir ?? join(ctx.repo, 'target/wasm/diagnostic');
-  const digest = ctx.currentDigest();
-  let manifest = null;
-  if (!ctx.opts.rebuild) {
-    try {
-      manifest = ctx.validatePackage(dir, 'Diagnostic');
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
-      manifest = null;
-    }
-  }
-  if (!manifest) {
-    if (ctx.opts.packageDir) throw new Error(`supplied package ${dir} is not a valid same-build Diagnostic package`);
-    console.log('building Diagnostic from the current tree');
-    ctx.pwsh(['-Mode', 'Diagnostic', '-TimeoutSec', String(ctx.BUILD_S)], ctx.BUILD_S + 60);
-    manifest = ctx.validatePackage(dir, 'Diagnostic');
-  }
-  ctx.report.check('package.same_build', manifest.source_digest === digest, `digest=${digest.slice(0, 16)} build=${manifest.build_id}`);
+  const { dir, manifest } = await ctx.packageFor('Diagnostic');
   ctx.report.check('package.pump_script', manifest.optional_scripts.includes('pump.js')
     && readFileSync(join(dir, 'pump.js'), 'utf8') === readFileSync(join(ctx.repo, 'apps/catalog/web/pump.js'), 'utf8'));
   ctx.report.check('package.probe_exports', PROBE_EXPORTS.every((e) => manifest.exports.includes(e)));
