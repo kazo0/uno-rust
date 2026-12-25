@@ -114,29 +114,21 @@ const READ_FRAME = `(() => {
 
 const expectedMarker = (state) => 32 + 8 * (state % 50);
 
-async function diagnosticPackage(ctx, report) {
-  const dir = join(ctx.repo, 'target/wasm/diagnostic');
-  const digest = ctx.pwsh(['-Mode', 'Digest'], 120).trim().split(/\r?\n/).pop();
-  let manifest = null;
-  if (!ctx.opts.rebuild) {
-    try {
-      manifest = ctx.validatePackage(dir, 'Diagnostic');
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
-      manifest = null;
-    }
-  }
-  if (!manifest) {
-    console.log('building Diagnostic from the current tree');
-    ctx.pwsh(['-Mode', 'Diagnostic', '-TimeoutSec', '1200'], 1260);
-    manifest = ctx.validatePackage(dir, 'Diagnostic');
-  }
-  report.check('package.same_build', manifest.source_digest === digest, `digest=${digest.slice(0, 16)} build=${manifest.build_id}`);
+function selectedCases(ctx) {
+  const cases = ctx.case ? [ctx.case] : CASES;
+  for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown surface case ${c}; expected ${CASES.join(', ')}`);
+  return cases;
+}
+
+export async function prepare(ctx) {
+  const { report } = ctx;
+  selectedCases(ctx);
+  ctx.pkg = await ctx.packageFor('Diagnostic');
+  const { manifest } = ctx.pkg;
   report.check('package.surface_script', manifest.optional_scripts.includes('surface.js'), manifest.optional_scripts.join(','));
   for (const e of ['_uno_surface_set_backend', '_uno_surface_lost', '_uno_surface_restored', '_uno_diag_set_state', '_uno_diag_root']) {
     if (!manifest.exports.includes(e)) report.check(`package.export.${e}`, false);
   }
-  return { dir, manifest };
 }
 
 // Boots one page: fresh Chrome, emulated DPR, instrumentation, then the package over HTTP.
@@ -525,9 +517,7 @@ async function runResize(ctx, report) {
 
 export async function run(ctx) {
   const { report } = ctx;
-  const cases = ctx.case ? [ctx.case] : CASES;
-  for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown surface case ${c}; expected ${CASES.join(', ')}`);
-  ctx.pkg = await diagnosticPackage(ctx, report);
+  const cases = selectedCases(ctx);
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
   const runners = {

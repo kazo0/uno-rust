@@ -429,7 +429,7 @@ function assembleRecord({ pkg, backend, mode, run, browser, trace, timings, serv
 }
 
 async function caseCatalog(ctx, report) {
-  const pkg = ctx.pkg ?? ctx.releasePackage(ctx.opts, report);
+  const { pkg } = ctx;
   report.fact('build', { revision: pkg.manifest.revision, build_id: pkg.manifest.build_id,
     wasm: pkg.manifest.files.find((f) => f.path === 'catalog.wasm').bytes });
   const files = pkg.manifest.files.map((f) => f.path);
@@ -1218,7 +1218,7 @@ function execGitLocal(ctx) {
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
-  if (cases.includes('catalog')) ctx.pkg = ctx.releasePackage(ctx.opts, ctx.report);
+  if (cases.includes('catalog')) ctx.pkg = await ctx.packageFor('Release');
 }
 
 export async function run(ctx) {

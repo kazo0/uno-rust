@@ -79,26 +79,6 @@ export function argumentsScript(args) {
     set(v) { if (v && Array.isArray(v.arguments) && !v.__unoArgs) { v.arguments = v.arguments.concat(${JSON.stringify(args)}); v.__unoArgs = true; } m = v; } }); })()`;
 }
 
-function packageFor(ctx, kind) {
-  const dir = join(ctx.repo, 'target/wasm', kind.toLowerCase());
-  const digest = ctx.digest ?? (ctx.digest = ctx.currentDigest());
-  let manifest = null;
-  if (!ctx.opts.rebuild) {
-    try {
-      manifest = ctx.validatePackage(dir, kind);
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
-      manifest = null;
-    }
-  }
-  if (!manifest) {
-    console.log(`building ${kind} from the current tree`);
-    ctx.pwsh(['-Mode', kind, '-TimeoutSec', String(ctx.BUILD_S)], ctx.BUILD_S + 60);
-    manifest = ctx.validatePackage(dir, kind);
-  }
-  return { dir, manifest };
-}
-
 async function open(ctx, report, pkg, { backend, args = [], label, dpr = 1 }) {
   const { server, port } = await ctx.serve(pkg.dir, pkg.manifest.files.map((f) => f.path));
   ctx.resources.unshift(() => server.close());
@@ -1194,8 +1174,8 @@ export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown catalog case ${c}; expected ${CASES.join(', ')}`);
   ctx.packages = {};
-  if (cases.includes('live')) ctx.packages.Release = packageFor(ctx, 'Release');
-  if (cases.some((c) => NEEDS_PACKAGES.includes(c))) ctx.packages.Diagnostic = packageFor(ctx, 'Diagnostic');
+  if (cases.includes('live')) ctx.packages.Release = await ctx.packageFor('Release');
+  if (cases.some((c) => NEEDS_PACKAGES.includes(c))) ctx.packages.Diagnostic = await ctx.packageFor('Diagnostic');
 }
 
 export async function run(ctx) {

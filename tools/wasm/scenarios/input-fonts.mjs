@@ -42,25 +42,7 @@ const SURFACE_DIAGNOSTIC = /^uno-host-wasm: surface: /;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function diagnosticPackage(ctx, report) {
-  const dir = join(ctx.repo, 'target/wasm/diagnostic');
-  const digest = ctx.currentDigest();
-  let manifest = null;
-  if (!ctx.opts.rebuild) {
-    try {
-      manifest = ctx.validatePackage(dir, 'Diagnostic');
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
-      manifest = null;
-    }
-  }
-  if (!manifest) {
-    console.log('building Diagnostic from the current tree');
-    ctx.pwsh(['-Mode', 'Diagnostic', '-TimeoutSec', String(ctx.BUILD_S)], ctx.BUILD_S + 60);
-    manifest = ctx.validatePackage(dir, 'Diagnostic');
-  }
-  return { dir, manifest, digest };
-}
+const diagnosticPackage = (ctx) => ctx.packageFor('Diagnostic');
 
 export async function prepare(ctx) {
   ctx.pkg = await diagnosticPackage(ctx, ctx.report);

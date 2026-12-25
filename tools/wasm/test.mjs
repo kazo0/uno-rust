@@ -7,7 +7,9 @@
 //
 // Scenarios: link (inline, 10-01) and surface, pump, input-fonts, catalog, measure, each in its own
 // module tools/wasm/scenarios/<name>.mjs exporting `run(ctx)`. Unknown or missing scenarios fail.
-// --timeout-ms bounds the whole scenario after any build; builds are bounded separately (1200 s).
+// Packages are built or validated in the scenario's `prepare`, which has its own bound (two builds);
+// --timeout-ms bounds the scenario's `run` alone. --package stands in for the kind its manifest
+// declares, and a run that does not use it fails.
 // Navigation is limited to 60 s, each wait to 15 s and each capture to 30 s. Every failure, timeout,
 // missing assertion or console error exits nonzero; sockets, browser and profile are always disposed.
 import { createServer } from 'node:http';
@@ -26,6 +28,7 @@ const NAV_MS = 60_000;
 const WAIT_MS = 15_000;
 const CAPTURE_MS = 30_000;
 const BUILD_S = 1200;
+const PREPARE_MS = (2 * (BUILD_S + 60) + 120) * 1000; // `catalog --case live` builds both kinds
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -106,12 +109,16 @@ function currentDigest() {
   return out;
 }
 
+function readManifest(dir) {
+  const path = join(dir, 'manifest.json');
+  if (!existsSync(path)) throw new Error(`PACKAGE_MANIFEST_MISSING ${path}`);
+  return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+}
+
 // Validates a staged package against its manifest: exact allow-list, sizes and hashes. Returns
 // the manifest or throws with a specific reason (used by the damaged-package control).
 function validatePackage(dir, kind) {
-  const manifestPath = join(dir, 'manifest.json');
-  if (!existsSync(manifestPath)) throw new Error(`PACKAGE_MANIFEST_MISSING ${manifestPath}`);
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+  const manifest = readManifest(dir);
   if (manifest.schema !== 1 || manifest.kind !== kind) throw new Error(`PACKAGE_KIND ${manifest.kind}`);
   const allowed = new Set(['index.html', 'catalog.js', 'catalog.wasm', 'NOTICES.txt', ...manifest.optional_scripts, ...(manifest.data_files ?? [])]);
   const listed = new Map(manifest.files.map((f) => [f.path, f]));
@@ -129,28 +136,32 @@ function validatePackage(dir, kind) {
   return manifest;
 }
 
-// Uses the supplied or default Release package only when it validates and matches the current
-// tree; otherwise rebuilds it from the current tree first.
-function releasePackage(opts, report) {
-  const dir = opts.packageDir ?? join(REPO, 'target/wasm/release');
-  const digest = currentDigest();
+// The one way a scenario gets a package. A valid package of the current tree is used as it is; any
+// other is built first. `--package DIR` stands in for the kind DIR's own manifest declares, and is
+// used or refused, never rebuilt. The digest is taken once, so both kinds come from one tree.
+async function packageFor(ctx, kind) {
+  const digest = ctx.digest ??= currentDigest();
+  const { packageDir, rebuild } = ctx.opts;
+  const supplied = Boolean(packageDir) && readManifest(packageDir).kind === kind;
+  ctx.packageUsed ||= supplied;
+  const dir = supplied ? packageDir : join(REPO, 'target/wasm', kind.toLowerCase());
   let manifest = null;
-  if (!opts.rebuild) {
+  if (supplied || !rebuild) {
     try {
-      manifest = validatePackage(dir, 'Release');
-      if (manifest.source_digest !== digest) manifest = null;
-    } catch {
+      manifest = validatePackage(dir, kind);
+      if (manifest.source_digest !== digest) throw new Error(`PACKAGE_STALE built from ${manifest.source_digest}, the tree is ${digest}`);
+    } catch (e) {
+      if (supplied) throw new Error(`supplied package ${dir} refused: ${e.message}`);
       manifest = null;
     }
   }
   if (!manifest) {
-    if (opts.packageDir) throw new Error(`supplied package ${dir} is not a valid same-build Release package`);
-    console.log('building Release from the current tree');
-    pwsh(['-Mode', 'Release', '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
-    manifest = validatePackage(dir, 'Release');
+    console.log(`building ${kind} from the current tree`);
+    pwsh(['-Mode', kind, '-TimeoutSec', String(BUILD_S)], BUILD_S + 60);
+    manifest = validatePackage(dir, kind);
   }
-  report.check('package.same_build', manifest.source_digest === digest, `digest=${digest.slice(0, 16)} build=${manifest.build_id}`);
-  return { dir, manifest };
+  ctx.report.check('package.same_build', manifest.source_digest === digest, `kind=${kind} digest=${digest.slice(0, 16)} build=${manifest.build_id} dir=${dir}`);
+  return { dir, manifest, digest };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -566,10 +577,14 @@ function linkDamagedPackage(ctx, report) {
   report.check('control.damaged_package_rejected', reason.startsWith('PACKAGE_HASH_MISMATCH catalog.js'), reason);
 }
 
-async function runLink(ctx, report) {
+async function prepareLink(ctx) {
+  if (ctx.case && !LINK_CASES.includes(ctx.case)) throw new Error(`unknown link case ${ctx.case}; expected ${LINK_CASES.join(', ')}`);
+  ctx.pkg = await ctx.packageFor('Release');
+}
+
+async function runLink(ctx) {
+  const { report } = ctx;
   const cases = ctx.case ? [ctx.case] : LINK_CASES;
-  for (const c of cases) if (!LINK_CASES.includes(c)) throw new Error(`unknown link case ${c}; expected ${LINK_CASES.join(', ')}`);
-  ctx.pkg = releasePackage(ctx.opts, report);
   report.fact('build_id', ctx.pkg.manifest.build_id);
   report.fact('revision', ctx.pkg.manifest.revision);
   report.fact('files', ctx.pkg.manifest.files);
@@ -596,25 +611,20 @@ async function main() {
   const evidence = join(REPO, 'target/wasm/evidence', opts.scenario);
   mkdirSync(evidence, { recursive: true });
   const report = new Report(opts.scenario);
-  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, validatePackage, releasePackage, serve, launchBrowser, decodePng, pwsh, currentDigest, withTimeout, BUILD_S };
+  const ctx = { opts, case: opts.case, evidence, resources: [], repo: REPO, report, packageFor: (kind) => packageFor(ctx, kind), serve, launchBrowser, decodePng };
   const started = Date.now();
   let failure = null;
   try {
-    let run;
-    if (opts.scenario === 'link') run = () => runLink(ctx, report);
-    else {
+    let scenario = { prepare: prepareLink, run: runLink };
+    if (opts.scenario !== 'link') {
       const module = join(REPO, 'tools/wasm/scenarios', `${opts.scenario}.mjs`);
       if (!existsSync(module)) throw new Error(`scenario module missing: ${module}`);
-      const scenario = await import(pathToFileURL(module).href);
-      if (typeof scenario.run !== 'function') throw new Error(`${module} exports no run(ctx)`);
-      // An optional `prepare(ctx)` builds or validates packages under the separate build bound.
-      if (typeof scenario.prepare === 'function') await withTimeout(scenario.prepare(ctx), (BUILD_S + 180) * 1000, `prepare ${opts.scenario}`);
-      run = () => scenario.run(ctx);
+      scenario = await import(pathToFileURL(module).href);
+      if (typeof scenario.prepare !== 'function' || typeof scenario.run !== 'function') throw new Error(`${module} must export prepare(ctx) and run(ctx)`);
     }
-    // A package (re)build inside a scenario is bounded separately (BUILD_S), so every scenario
-    // gets that allowance on top of its own --timeout-ms.
-    const timer = { ms: opts.timeoutMs };
-    await withTimeout(run(), timer.ms + (BUILD_S + 180) * 1000, `scenario ${opts.scenario}`);
+    await withTimeout(scenario.prepare(ctx), PREPARE_MS, `prepare ${opts.scenario}`);
+    if (opts.packageDir && !ctx.packageUsed) throw new Error(`PACKAGE_UNUSED ${opts.scenario} ${opts.case ?? 'all cases'} does not use ${opts.packageDir}`);
+    await withTimeout(scenario.run(ctx), opts.timeoutMs, `scenario ${opts.scenario}`);
     if (report.assertions.length === 0) throw new Error('no assertions ran');
   } catch (e) {
     failure = e.message;
