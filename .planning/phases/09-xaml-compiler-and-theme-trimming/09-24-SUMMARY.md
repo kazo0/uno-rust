@@ -13,11 +13,11 @@ provides:
   - The dispatcher work item raises Loaded only for content roots with clean layout
 affects: ["09-22"]
 actuals:
-  tokens: 18600
+  tokens: 19151
   tasks: 2
-  commits: 5
+  commits: 7
   plan_head_before: 4d4d7797ac70c002b93a9edc92325379937a382e
-  plan_head_after: 2178417d1353d854517f349a2d19904536752fca
+  plan_head_after: 1add8f1c96903d79bf6abf554fb0f8040be56525
 tech-stack:
   added: []
   patterns: [list entries with increasing ids, so a pass keeps its place across re-entrant removals]
@@ -81,6 +81,22 @@ status: complete
 
 **Every host's frame now lays out, raises `Loaded` for its content root and lays out again, so an app's Loaded handler runs after Loading, the template and the first layout. 09-22 can move x:Bind initialisation to Loading.**
 
+## Open: a storyboard begun by a Loaded handler starts one frame late
+
+An app that begins a fade-in from a Loaded handler now shows one frame with the un-animated value. A probe on the WASM host with a fade from 0.25 to 1.0 gave these opacities:
+
+| | First frame | Second frame |
+|---|---|---|
+| Before this plan | 0.25 | 0.262 |
+| Now | 1.0 | 0.25 |
+
+- **Cause:** the frame ticks the animations once, before layout, and Loaded now runs after that tick.
+- **WinUI:** it ticks the newly added timelines a second time, after layout (xcpcore.cpp:6247-6270). The port never had that second tick.
+- **Why it is not fixed here:** the second tick belongs in `uno-anim`, which this plan does not cover. It would also start storyboards begun from layout or Rendering a frame earlier, which could move goldens.
+- **Recorded in:** difference (3) of `tracking/deviations/09-18-loaded-before-first-layout.md`, and pinned by `a_storyboard_begun_by_a_loaded_handler_starts_on_the_next_frame`.
+
+It does not affect 09-22, but it needs a decision or a follow-up plan.
+
 ## Implementation
 
 - `prepare_frame` drains Unloaded after the animation tick, lays out, raises Loaded, and lays out again only if an entry was due. All four frame paths go through it. No host code changed.
@@ -109,7 +125,7 @@ The collapsed-element test passed already; WinUI's order there did not change. T
 - The Win32, WASM and C ABI tests failed, and so did 8 of the 9 new `loading_event` tests. The ninth, an element added from Rendering, describes behaviour that did not change.
 - With only the layout guard removed, the two tests that pump from a Loading handler fail.
 
-**NavigationView:** with the old raise and no workaround, `split_view_display_mode_is_set_by_the_first_frame` failed: the SplitView was Overlay, not CompactOverlay. With the new raise it passes. The case that shows this is top mode with a hidden pane. In the left modes SizeChanged sets the mode anyway, so they never needed the workaround.
+**NavigationView:** with the old raise and no workaround, `split_view_display_mode_is_set_by_the_first_frame` failed: the SplitView was Overlay, not CompactOverlay. With the new raise it passes. The case that shows this is top mode with a hidden pane. In the left modes SizeChanged sets the mode anyway, so they never needed the workaround. With the workaround put back, the collapsed test fails: it expects WinUI's Overlay and gets CompactOverlay.
 
 ## Existing tests changed
 
@@ -133,6 +149,8 @@ Every one expected Loaded from a pump with no layout before it. WinUI raises Loa
 3. `b1d737df` test: the order on every host and with several roots
 4. `65ccc2de` fix: drop the NavigationView workaround
 5. `2178417d` docs: deviation records
+6. `0b81a445` docs: the first version of this summary
+7. `1add8f1c` test: storyboards begun by Loaded, and the hidden top pane
 
 ## Deviations from Plan
 
@@ -144,7 +162,7 @@ Every one expected Loaded from a pump with no layout before it. WinUI raises Loa
 
 ## Behaviour to know about
 
-- NavigationView in top mode with a hidden pane, collapsed when it loads and shown later, keeps the SplitView's default Overlay mode. That is what NavigationView.cpp does (`OnLoaded` has already run, and `UpdateAdaptiveLayout` returns at once in top mode, 1414-1418). The old workaround set CompactOverlay. This was read from the source and has no test.
+- NavigationView in top mode with a hidden pane, collapsed when it loads and shown later, keeps the SplitView's default Overlay mode. That is what NavigationView.cpp does (`OnLoaded` has already run, and `UpdateAdaptiveLayout` returns at once in top mode, 1414-1418). The old workaround set CompactOverlay. `split_view_display_mode_is_set_when_a_collapsed_navigation_view_is_shown` covers it.
 - A foreign host that only calls `uno_pump` gets no Loaded. The `uno_window_frame` doc comment and `uno_generic.h` say so.
 
 ## Verification
@@ -154,7 +172,7 @@ Every one expected Loaded from a pump with no layout before it. WinUI raises Loa
 | `cargo test -p uno-host-headless --test loaded_after_layout` | exit 0: 6 passed |
 | `cargo test -p uno-element -p uno-theme-fluent --no-fail-fast` | exit 0: 3,174 passed, 0 failed, 1 ignored |
 | `cargo test -p uno-props --no-fail-fast` | exit 0: 122 passed |
-| `cargo test -p uno-host-headless -p uno-host-win32 -p uno-host-wasm -p uno-capi --no-fail-fast` | exit 0: 209 passed |
+| `cargo test -p uno-host-headless -p uno-host-win32 -p uno-host-wasm -p uno-capi --no-fail-fast` | exit 0: 209 passed (210 with the test from commit 7; only `uno-host-wasm` was rerun) |
 | `cargo test -p uno-xaml -p uno-xamlc --no-fail-fast` | exit 0: 460 passed |
 | `cargo test -p catalog --no-fail-fast` | exit 0: 65 passed |
 | `cargo test -p hello --test combined` | exit 0: 3 passed |
@@ -168,7 +186,7 @@ Every one expected Loaded from a pump with no layout before it. WinUI raises Loa
 | `grep -c 'raise_loaded_events'` in `composition_target.rs` | 1 |
 | `git diff --stat` on `Cargo.lock`, goldens, image policies, size budget | empty |
 
-After Task 1 the 84 golden candidates were byte-identical to those in the main checkout's `target`.
+The 84 golden candidates and the 65 compiled ones, rendered with the final sources, are byte-identical to those the main checkout rendered earlier today, before this plan.
 
 **Not run here:** the browser goldens, which run only in CI (`wasm-browser`), and `cargo xtask port-status --check`, which needs a full test log.
 
