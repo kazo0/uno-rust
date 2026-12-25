@@ -221,6 +221,7 @@ pub(crate) fn emit(
         return Ok(());
     }
     reserve(schema, code, graph, &["update_bindings", "__initialized"])?;
+    let mut stop = String::new();
     // One statement or block for each binding, in the order of the XAML.
     let mut evaluate = String::new();
     let mut updates = String::new();
@@ -254,14 +255,19 @@ pub(crate) fn emit(
         if let Some(name) = item.load_names.first() {
             // A real element may outlive removal. Clear the entire old namescope
             // contribution before registering the placeholder for the next cycle.
-            let names = &item.load_names;
+            let names: String = item
+                .load_names
+                .iter()
+                .map(|name| {
+                    format!("uno_props::namescope::unregister_name(&page, {name:?});\n                    ")
+                })
+                .collect();
             assign.push_str(&format!(
                 r#"
             if !uno_element::element_stub::ElementStub::load(target) {{
                 uno_element::element_stub::ElementStub::dematerialize(target);
                 if !uno_element::element_stub::ElementStub::is_materialized(target) {{
-                    for name in {names:?} {{ uno_props::namescope::unregister_name(&page, name); }}
-                    helpers::register_name(&page, {name:?}, target);
+                    {names}helpers::register_name(&page, {name:?}, target);
                 }}
             }}"#
             ));
@@ -283,7 +289,13 @@ pub(crate) fn emit(
             return Err(schema.error(item.pos, "expected an observable source"));
         }
         let roots = scope.roots;
+        let owner = if roots.is_empty() {
+            "None"
+        } else {
+            "Some(self)"
+        };
         let link = format!("__binding_{id}");
+        stop.push_str(&format!("        self.{link}.stop({owner});\n"));
         if !graph.names.insert(link.clone()) {
             return Err(schema.error(item.pos, "duplicate binding field"));
         }
@@ -365,6 +377,7 @@ pub(crate) fn emit(
     }
     if !updates.is_empty() {
         methods.push_str(&format!(r#"
+    #[allow(dead_code)]
     pub fn update_source(&self, target: &Strong<DependencyObject>, property: PropertyIndex) -> bool {{
 {updates}        false
     }}
@@ -389,6 +402,19 @@ pub(crate) fn emit(
     }}
 "#
     ));
+    if !stop.is_empty() {
+        reserve(schema, code, graph, &["stop_tracking"])?;
+        methods.push_str(&format!(
+            r#"
+    /// Releases the sources and ends write-back until the page is initialised again, by
+    /// `update_bindings` or by its next Loading (CSharpPagePass2.tt:888-895).
+    #[allow(dead_code)]
+    pub fn stop_tracking(&self) {{
+{stop}        self.__initialized.set(false);
+    }}
+"#
+        ));
+    }
     Ok(())
 }
 
@@ -480,8 +506,11 @@ fn transfer(
             .filter(|e| e.name == "StaticResource")
             .ok_or_else(|| schema.error(pos("Converter"), "Converter requires a StaticResource"))?;
         let key = resource_key(&ext).map_err(|e| schema.error(pos("Converter"), e.to_string()))?;
+        let prop =
+            property(item.prop).ok_or_else(|| schema.error(item.pos, "unknown binding target"))?;
+        let SourcePos { line, column, .. } = pos("Converter");
         format!(
-            "Some(helpers::resources::lookup(target, {key:?}, &uno_styling::ResourceScope::empty()).and_then(|resource| match resource {{ uno_props::Value::Object(obj) => uno_binding::ValueConverterObject::converter(&obj), _ => None }}))"
+            "Some(helpers::Converter::find(target, {prop}, {key:?}, helpers::resources::lookup(target, {key:?}, &uno_styling::ResourceScope::empty()), FILE, {line}, {column}))"
         )
     } else {
         if let Some(key) = ["ConverterParameter", "ConverterLanguage"]
@@ -520,9 +549,44 @@ fn transfer(
 }
 
 pub(crate) const TRANSFER: &str = r#"
+/// The converter resource of one evaluation, and its place in the XAML.
+pub struct Converter {
+    // None after a failed lookup, which has been recorded.
+    converter: Option<std::rc::Rc<dyn uno_binding::ValueConverter>>,
+    key: &'static str,
+    file: &'static str,
+    line: u32,
+    column: u32,
+}
+
+impl Converter {
+    pub fn find(target: &DependencyObject, property: PropertyIndex, key: &'static str, resource: Option<Value>,
+        file: &'static str, line: u32, column: u32) -> Self {
+        let converter = match &resource {
+            Some(Value::Object(obj)) => uno_binding::ValueConverterObject::converter(obj),
+            _ => None,
+        };
+        let found = Self { converter, key, file, line, column };
+        if found.converter.is_none() {
+            found.failed(target, property, if resource.is_none() {
+                "the converter resource was not found"
+            } else {
+                "the resource is not a value converter"
+            });
+        }
+        found
+    }
+
+    fn failed(&self, target: &DependencyObject, property: PropertyIndex, reason: &str) {
+        use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record_positioned, strict};
+        // Only strict mode reads the position.
+        let position = strict().then(|| XamlPosition { file: self.file.into(), line: self.line, column: self.column });
+        record_positioned(DiagnosticKind::BindingConvertFailed, target, Some(property), self.key, reason, position);
+    }
+}
+
 pub struct Transfer {
-    // None is no converter, Some(None) is a missing or invalid resource.
-    pub converter: Option<Option<std::rc::Rc<dyn uno_binding::ValueConverter>>>,
+    pub converter: Option<Converter>,
     pub parameter: Value,
     pub language: &'static str,
     pub fallback: Option<Value>,
@@ -534,24 +598,36 @@ impl Transfer {
         converter: None, parameter: Value::Null, language: "", fallback: None, null: None,
     };
 
-    fn convert(&self, value: Value, ty: u32, back: bool) -> Option<Value> {
+    fn convert(&self, target: &DependencyObject, property: PropertyIndex, value: Value, ty: u32, back: bool) -> Option<Value> {
         let Some(resource) = &self.converter else { return Some(value) };
-        let converter = resource.as_ref()?;
+        let converter = resource.converter.as_ref()?;
         if back {
             converter.convert_back(&value, TypeIndex(ty), &self.parameter, self.language)
         } else {
             converter.convert(&value, TypeIndex(ty), &self.parameter, self.language)
-        }.ok().flatten()
+        }.unwrap_or_else(|reason| {
+            resource.failed(target, property, &reason);
+            None
+        })
+    }
+
+    // The converter can return a value that the property or the source does not take.
+    fn converted(&self, target: &DependencyObject, property: PropertyIndex, result: Result<Value, String>) -> Option<Value> {
+        result.map_err(|reason| if let Some(converter) = &self.converter {
+            converter.failed(target, property, &reason);
+        }).ok()
     }
 
     pub fn forward(&self, target: &DependencyObject, property: PropertyIndex, raw: Option<Value>) -> Value {
         let info = uno_meta::metadata_api::property_info(property).expect("binding property");
         let ty = info.value_type();
-        raw.and_then(|v| self.convert(v, ty, false))
+        raw.and_then(|v| self.convert(target, property, v, ty, false))
             .and_then(|v| if v == Value::Null {
-                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(v, ty, false))
+                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(target, property, v, ty, false))
             } else { Some(v) })
-            .and_then(|v| uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty).ok())
+            .and_then(|v| self.converted(target, property,
+                uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty)
+                    .map_err(|_| format!("cannot convert value '{v:?}' to the target type"))))
             .or_else(|| self.fallback.clone())
             .unwrap_or_else(|| target.default_value_for(property))
     }
@@ -562,8 +638,10 @@ impl Transfer {
             && self.forward(target, property, Some(null.clone())) == value {
             value = Value::Null;
         }
-        let converted = self.convert(value, ty, true)?;
-        uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty).ok()
+        let converted = self.convert(target, property, value, ty, true)?;
+        self.converted(target, property,
+            uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty)
+                .map_err(|_| format!("cannot convert value '{converted:?}' back to the source type")))
     }
 }
 "#;

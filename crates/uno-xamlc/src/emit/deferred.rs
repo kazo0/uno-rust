@@ -12,6 +12,10 @@ use uno_meta::{
 };
 use uno_xaml::{DirectiveKind, SchemaContext, object_writer::ObjectNode};
 
+/// The bindings are evaluated when the page loads, before a deferred element exists.
+pub(super) const NO_BIND: &str = "x:Bind is not supported inside a deferred subtree (x:Load or \
+                                  x:DeferLoadStrategy)";
+
 pub(super) fn is_deferred(node: &ObjectNode, schema: &SchemaContext) -> Result<bool, CompileError> {
     let mut lazy = false;
     for (kind, text, pos) in &node.directives {
@@ -124,6 +128,9 @@ impl Graph<'_> {
         if let Some((_, text, pos)) = node.directives.iter().find(|(kind, text, _)| {
             *kind == DirectiveKind::Load && crate::bind::is_binding(text.trim())
         }) {
+            if self.replay {
+                return Err(schema.error(*pos, NO_BIND));
+            }
             if self.context != Context::Page || self.component.is_none() {
                 return Err(schema.error(*pos, "x:Bind on x:Load requires a Page or UserControl"));
             }

@@ -344,6 +344,17 @@ impl Link {
         }
     }
 
+    /// Releases every source. The next refresh reads the path and observes it again.
+    pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
+        let fields = self.fields.take();
+        if let Some(owner) = owner {
+            for (field, token) in fields {
+                owner.unsubscribe(field, token);
+            }
+        }
+        self.sources.take();
+    }
+
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
         let mut sources = self.sources.borrow_mut();
         if !sources.iter().any(|w| w.1 == prop && w.0.upgrade().is_some_and(|s| s.ptr_eq(source))) {

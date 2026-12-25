@@ -993,10 +993,22 @@ fn names_that_the_bindings_add_are_reserved() {
     let unbound = text.replace("{x:Bind Title}", "Title");
     compile(&job(), &[("bad/Reserved.xaml".into(), unbound)].into()).unwrap();
 
-    let named = |name: &str| input("Title").replace("x:Name=\"Box\"", &format!("x:Name=\"{name}\""));
+    let named =
+        |name: &str| input("Title").replace("x:Name=\"Box\"", &format!("x:Name=\"{name}\""));
     let message = error("BindPage.xaml", named("UpdateBindings"));
     assert!(
         message.starts_with("BindPage.xaml:7:9:") && message.contains("'UpdateBindings'"),
+        "{message}"
+    );
+    // A page has stop_tracking only when it tracks a source.
+    let stop = named("StopTracking");
+    compile(&job(), &[("BindPage.xaml".into(), stop.clone())].into()).unwrap();
+    let message = error(
+        "BindPage.xaml",
+        stop.replace("Title}", "Title, Mode=OneWay}"),
+    );
+    assert!(
+        message.starts_with("BindPage.xaml:7:9:") && message.contains("'StopTracking'"),
         "{message}"
     );
 }
@@ -1071,6 +1083,7 @@ fn a_broken_converter_is_recorded_with_its_key_and_position() {
         ("Brush", "WrongType"),
         ("Strict", "Failing"),
         ("AlsoMissing", "Editor"),
+        ("Strict", "NotANumber"),
     ]
     .map(|(key, name)| (key.to_owned(), position(name)));
     assert_eq!(records(), expected);
@@ -1078,8 +1091,56 @@ fn a_broken_converter_is_recorded_with_its_key_and_position() {
     assert_eq!(text(&c.missing), "fallback");
     assert_eq!(TextBlock::text(&c.wrong_type), Value::Null);
     assert_eq!(text(&c.failing), "fallback");
+    let width = PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH);
+    assert_eq!(c.not_a_number.get_value(width), Value::F64(7.0));
     // A write-back is one evaluation, although it also converts TargetNullValue.
     TextBox::set_text(&c.editor, "typed").unwrap();
     assert_eq!(c.get_title(), "text");
     assert_eq!(records(), [("AlsoMissing".to_owned(), position("Editor"))]);
+}
+
+/// CSharpPagePass2.tt:888-895 releases the listeners and clears `initialized`.
+#[test]
+fn stop_tracking_ends_both_directions_until_the_next_initialisation() {
+    let queue = queue();
+    let (page, c) = new_page();
+    let window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let source = TextBox::create();
+    let before = source.property_changed_callback_count(property);
+    c.set_current(Some(source.clone()));
+    c.set_title("one".into());
+    assert_eq!(source.property_changed_callback_count(property), before + 1);
+
+    c.stop_tracking();
+    assert_eq!(source.property_changed_callback_count(property), before);
+    c.set_title("two".into());
+    TextBox::set_text(&source, "deep").unwrap();
+    assert_eq!(text(&c.observed), "one");
+    assert_eq!(text(&c.deep), "");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    raise_lost_focus(&c.on_focus);
+    assert_eq!(c.get_title(), "two");
+    assert_eq!(text(&c.copy), "one");
+
+    c.update_bindings();
+    assert_eq!(text(&c.observed), "two");
+    assert_eq!(TextBox::text(&c.editor), "two");
+    assert_eq!(text(&c.deep), "deep");
+    assert_eq!(source.property_changed_callback_count(property), before + 1);
+    c.set_title("three".into());
+    assert_eq!(text(&c.observed), "three");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "typed");
+
+    // The next Loading initialises again, too.
+    c.stop_tracking();
+    c.set_title("four".into());
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    window.set_root_visual(Some(page.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    assert_eq!(text(&c.observed), "four");
+    c.set_title("five".into());
+    assert_eq!(text(&c.observed), "five");
 }

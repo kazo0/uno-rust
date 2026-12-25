@@ -235,14 +235,12 @@ pub fn register() -> TypeIndex {{
 }}
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
-        helper_import = if !body.contains("helpers::")
-            && !fields.contains("helpers::")
-            && connect.is_empty()
-        {
-            ""
-        } else {
-            "use super::helpers;\n"
-        },
+        helper_import =
+            if !body.contains("helpers::") && !fields.contains("helpers::") && connect.is_empty() {
+                ""
+            } else {
+                "use super::helpers;\n"
+            },
         property_import = if body.contains("PropertyIndex(")
             || accessors.contains("PropertyIndex(")
             || connect.contains("PropertyIndex(")

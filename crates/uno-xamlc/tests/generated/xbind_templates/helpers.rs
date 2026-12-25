@@ -370,9 +370,44 @@ pub mod events {
     }
 }
 
+/// The converter resource of one evaluation, and its place in the XAML.
+pub struct Converter {
+    // None after a failed lookup, which has been recorded.
+    converter: Option<std::rc::Rc<dyn uno_binding::ValueConverter>>,
+    key: &'static str,
+    file: &'static str,
+    line: u32,
+    column: u32,
+}
+
+impl Converter {
+    pub fn find(target: &DependencyObject, property: PropertyIndex, key: &'static str, resource: Option<Value>,
+        file: &'static str, line: u32, column: u32) -> Self {
+        let converter = match &resource {
+            Some(Value::Object(obj)) => uno_binding::ValueConverterObject::converter(obj),
+            _ => None,
+        };
+        let found = Self { converter, key, file, line, column };
+        if found.converter.is_none() {
+            found.failed(target, property, if resource.is_none() {
+                "the converter resource was not found"
+            } else {
+                "the resource is not a value converter"
+            });
+        }
+        found
+    }
+
+    fn failed(&self, target: &DependencyObject, property: PropertyIndex, reason: &str) {
+        use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record_positioned, strict};
+        // Only strict mode reads the position.
+        let position = strict().then(|| XamlPosition { file: self.file.into(), line: self.line, column: self.column });
+        record_positioned(DiagnosticKind::BindingConvertFailed, target, Some(property), self.key, reason, position);
+    }
+}
+
 pub struct Transfer {
-    // None is no converter, Some(None) is a missing or invalid resource.
-    pub converter: Option<Option<std::rc::Rc<dyn uno_binding::ValueConverter>>>,
+    pub converter: Option<Converter>,
     pub parameter: Value,
     pub language: &'static str,
     pub fallback: Option<Value>,
@@ -384,24 +419,36 @@ impl Transfer {
         converter: None, parameter: Value::Null, language: "", fallback: None, null: None,
     };
 
-    fn convert(&self, value: Value, ty: u32, back: bool) -> Option<Value> {
+    fn convert(&self, target: &DependencyObject, property: PropertyIndex, value: Value, ty: u32, back: bool) -> Option<Value> {
         let Some(resource) = &self.converter else { return Some(value) };
-        let converter = resource.as_ref()?;
+        let converter = resource.converter.as_ref()?;
         if back {
             converter.convert_back(&value, TypeIndex(ty), &self.parameter, self.language)
         } else {
             converter.convert(&value, TypeIndex(ty), &self.parameter, self.language)
-        }.ok().flatten()
+        }.unwrap_or_else(|reason| {
+            resource.failed(target, property, &reason);
+            None
+        })
+    }
+
+    // The converter can return a value that the property or the source does not take.
+    fn converted(&self, target: &DependencyObject, property: PropertyIndex, result: Result<Value, String>) -> Option<Value> {
+        result.map_err(|reason| if let Some(converter) = &self.converter {
+            converter.failed(target, property, &reason);
+        }).ok()
     }
 
     pub fn forward(&self, target: &DependencyObject, property: PropertyIndex, raw: Option<Value>) -> Value {
         let info = uno_meta::metadata_api::property_info(property).expect("binding property");
         let ty = info.value_type();
-        raw.and_then(|v| self.convert(v, ty, false))
+        raw.and_then(|v| self.convert(target, property, v, ty, false))
             .and_then(|v| if v == Value::Null {
-                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(v, ty, false))
+                self.null.clone().map_or_else(|| Some(target.default_value_for(property)), |v| self.convert(target, property, v, ty, false))
             } else { Some(v) })
-            .and_then(|v| uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty).ok())
+            .and_then(|v| self.converted(target, property,
+                uno_binding::dynamic_value_converter::convert(&v, info.value_kind(), ty)
+                    .map_err(|_| format!("cannot convert value '{v:?}' to the target type"))))
             .or_else(|| self.fallback.clone())
             .unwrap_or_else(|| target.default_value_for(property))
     }
@@ -412,8 +459,10 @@ impl Transfer {
             && self.forward(target, property, Some(null.clone())) == value {
             value = Value::Null;
         }
-        let converted = self.convert(value, ty, true)?;
-        uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty).ok()
+        let converted = self.convert(target, property, value, ty, true)?;
+        self.converted(target, property,
+            uno_binding::dynamic_value_converter::convert_back(&converted, kind, ty)
+                .map_err(|_| format!("cannot convert value '{converted:?}' back to the source type")))
     }
 }
 
@@ -694,6 +743,17 @@ impl Link {
             let token = owner.subscribe(field, changed, self.ctx.get());
             self.fields.borrow_mut().push((field, token));
         }
+    }
+
+    /// Releases every source. The next refresh reads the path and observes it again.
+    pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
+        let fields = self.fields.take();
+        if let Some(owner) = owner {
+            for (field, token) in fields {
+                owner.unsubscribe(field, token);
+            }
+        }
+        self.sources.take();
     }
 
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {

@@ -199,7 +199,9 @@ impl ActionControl {
             if !uno_element::element_stub::ElementStub::load(target) {
                 uno_element::element_stub::ElementStub::dematerialize(target);
                 if !uno_element::element_stub::ElementStub::is_materialized(target) {
-                    for name in ["Conditional", "Nested", "PlainInner"] { uno_props::namescope::unregister_name(&page, name); }
+                    uno_props::namescope::unregister_name(&page, "Conditional");
+                    uno_props::namescope::unregister_name(&page, "Nested");
+                    uno_props::namescope::unregister_name(&page, "PlainInner");
                     helpers::register_name(&page, "Conditional", target);
                 }
             }
@@ -264,6 +266,7 @@ impl ActionControl {
         });
     }
 
+    #[allow(dead_code)]
     pub fn update_source(&self, target: &Strong<DependencyObject>, property: PropertyIndex) -> bool {
         if property == PropertyIndex(2639) && self.__target_4().is_some_and(|obj| obj.ptr_eq(target)) {
             self.__write_4();
@@ -297,6 +300,18 @@ impl ActionControl {
         self.__refresh_4();
         self.__refresh_5();
         self.__initialized.set(true);
+    }
+
+    /// Releases the sources and ends write-back until the page is initialised again, by
+    /// `update_bindings` or by its next Loading (CSharpPagePass2.tt:888-895).
+    #[allow(dead_code)]
+    pub fn stop_tracking(&self) {
+        self.__binding_1.stop(Some(self));
+        self.__binding_2.stop(Some(self));
+        self.__binding_3.stop(Some(self));
+        self.__binding_4.stop(Some(self));
+        self.__binding_5.stop(None);
+        self.__initialized.set(false);
     }
 
     fn connect(this: &std::rc::Rc<Self>) {

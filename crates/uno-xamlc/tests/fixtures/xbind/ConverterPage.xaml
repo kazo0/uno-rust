@@ -10,5 +10,6 @@
         <TextBlock x:Name="WrongType" Text="{x:Bind Title, Converter={StaticResource Brush}}" />
         <TextBlock x:Name="Failing" Text="{x:Bind Refused, Converter={StaticResource Strict}, FallbackValue=fallback}" />
         <TextBox x:Name="Editor" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource AlsoMissing}, TargetNullValue=none}" />
+        <Border x:Name="NotANumber" Width="{x:Bind Title, Converter={StaticResource Strict}, FallbackValue=7}" />
     </StackPanel>
 </Page>

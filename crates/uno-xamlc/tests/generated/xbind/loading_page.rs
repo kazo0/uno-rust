@@ -152,12 +152,20 @@ impl LoadingPage {
             if !uno_element::element_stub::ElementStub::load(target) {
                 uno_element::element_stub::ElementStub::dematerialize(target);
                 if !uno_element::element_stub::ElementStub::is_materialized(target) {
-                    for name in ["Extra"] { uno_props::namescope::unregister_name(&page, name); }
+                    uno_props::namescope::unregister_name(&page, "Extra");
                     helpers::register_name(&page, "Extra", target);
                 }
             }
         }
         self.__initialized.set(true);
+    }
+
+    /// Releases the sources and ends write-back until the page is initialised again, by
+    /// `update_bindings` or by its next Loading (CSharpPagePass2.tt:888-895).
+    #[allow(dead_code)]
+    pub fn stop_tracking(&self) {
+        self.__binding_1.stop(Some(self));
+        self.__initialized.set(false);
     }
 
     fn connect(this: &std::rc::Rc<Self>) {

@@ -525,6 +525,9 @@ impl<'a> Graph<'a> {
                     ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos) => {
                         let text = if matches!(v, ValueNode::Attribute(..)) {
                             if crate::bind::is_binding(text) {
+                                if self.replay {
+                                    return Err(schema.error(*pos, super::deferred::NO_BIND));
+                                }
                                 if self.item_type.is_some() {
                                     // Capture before the parent consumes the child's strong handle.
                                     let target = format!("target_{}", self.bindings.len());

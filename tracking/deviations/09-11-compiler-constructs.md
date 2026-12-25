@@ -6,7 +6,7 @@ evidence: crates/uno-xamlc/tests/build_modes.rs, crates/uno-xamlc/tests/diagnost
 
 # Compiled XAML construct matrix
 
-This describes the compiler after 09-21. Compilation stops at the first error with `file:line:column: message`. A failed emission never selects the loader.
+This describes the compiler after 09-22. Compilation stops at the first error with `file:line:column: message`. A failed emission never selects the loader.
 
 | Directive or namespace | Owner | Handling |
 | --- | --- | --- |
@@ -16,7 +16,9 @@ This describes the compiler after 09-21. Compilation stops at the first error wi
 | `x:Key`, `x:Shared` | 09-03 | Dictionary keys, implicit type keys and lazy entries. Reject duplicate keys and Shared outside an entry. False creates fresh instances. |
 | `x:Type`, `x:Null` | 09-10 | Markup extension forms only. Reject directive attributes. |
 | `x:Load`, `x:DeferLoadStrategy` | 09-11 | True and None load normally. False or Lazy schedules a FrameworkElement builder. Load requires a name and is forbidden on document, template and dictionary-entry roots. |
-| Bound `x:Load`, `x:Bind` | 09-12 | Compiled into typed bindings of the component. Bound `x:Load` requires a named FrameworkElement on a Page or UserControl. `x:Bind` in a ControlTemplate is a positioned error. |
+| Bound `x:Load`, `x:Bind` | 09-12, 09-22 | Compiled into typed bindings of the component, which initialise on Loading ([09-12](09-12-xbind-modes.md)). Bound `x:Load` requires a named FrameworkElement on a Page or UserControl. `x:Bind` in a ControlTemplate is a positioned error. |
+| `x:Bind` on a property inside an `x:Load` or `x:DeferLoadStrategy` subtree, and bound `x:Load` there | not supported | Positioned error: `x:Bind is not supported inside a deferred subtree (x:Load or x:DeferLoadStrategy)`. Put the subtree in a UserControl, which has its own bindings. Event handlers with `x:Bind` do work there. WinUI supports both. |
+| `x:DefaultBindMode` | not supported | Positioned error: `unknown member 'x:DefaultBindMode' on 'Page'`, or the type it is on. Write the `Mode` on each `x:Bind`, because OneTime is the default. |
 | `x:Phase` | 09-13 | Phased bindings in a DataTemplate. A non-negative integer is required, and the directive is an error anywhere else. |
 | `xamlc:Compile` | 09-11, 09-21 | In `urn:uno-rust:xamlc`, in two places. On a Page or UserControl root, False embeds the source and populates the activated object through the loader. On a ResourceDictionary with a Source, False lets that Source reach the loader at run time. Omitted or True compiles. Any other place or value is an error. |
 | `mc:Ignorable`, platform prefixes and namespace predicates, `xml:space` | 09-01, 09-11 | Shared parser applies profile and whitespace rules. Coverage records evaluated conditional elements and attributes in source order, including rejected branches. Descendants of skipped nodes are never evaluated. |
