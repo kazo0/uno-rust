@@ -136,9 +136,15 @@ pub(crate) fn emit(
     }}
 "#));
     let value = if set.is_empty() { "_value" } else { "value" };
+    // A page whose fields are all typed only has the `_` arms.
+    let lint = if get.is_empty() || set.is_empty() {
+        "#[allow(clippy::match_single_binding)]\n"
+    } else {
+        ""
+    };
     let implementation = format!(
         r#"
-impl uno_binding::BindableObject for {class} {{
+{lint}impl uno_binding::BindableObject for {class} {{
     fn get(&self, name: &str) -> Result<Option<uno_props::Value>, uno_binding::SourceError> {{
         Ok(match name {{
 {get}            _ => None,

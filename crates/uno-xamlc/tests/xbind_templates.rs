@@ -6,6 +6,12 @@ pub use decorations::TextDecorationsBindingCode;
 pub mod generated;
 #[path = "fixtures/xbind_templates/UserControl_WriteOnlyProperty_UserControl.xaml.rs"]
 mod write_only;
+#[path = "fixtures/xbind_templates/TextBox_XBind_TwoWay_Null_ViewModel.xaml.rs"]
+mod null_view_model;
+pub use null_view_model::TextBoxXBindTwoWayNullViewModelCode;
+#[path = "fixtures/xbind_templates/When_TwoWay_Text_Binding.xaml.rs"]
+mod two_way_text;
+pub use two_way_text::{Vm, WhenTwoWayTextBindingCode};
 
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
