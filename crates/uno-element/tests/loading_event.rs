@@ -207,21 +207,26 @@ fn a_second_measure_in_the_same_stay_raises_nothing() {
     assert!(take_log().is_empty(), "once per stay in the tree");
 }
 
-/// framework.cpp:2387: `EnterImpl` clears the flag.
+/// framework.cpp:2387: `EnterImpl` clears the flag; uielement.cpp:1421-1473 makes every entering
+/// element dirty, so the new stay measures the whole subtree again at an unchanged size.
 #[test]
-fn an_element_that_leaves_and_re_enters_raises_loading_again() {
+fn a_subtree_that_leaves_and_re_enters_raises_loading_again() {
     let (root, grid) = live_grid();
-    let sut = Border::create();
+    let sut = Grid::create();
+    let child = Border::create();
+    append_child(&sut, &child);
     loading(&sut);
+    loading(&child);
     append_child(&grid, &sut);
     root.layout().expect("layout");
     remove_child(&grid, &sut);
     root.layout().expect("layout");
-    assert_eq!(take_log(), vec![('i', addr(&sut))]);
+    let once = vec![('i', addr(&sut)), ('i', addr(&child))];
+    assert_eq!(take_log(), once);
 
     append_child(&grid, &sut);
     root.layout().expect("layout");
-    assert_eq!(take_log(), vec![('i', addr(&sut))], "a new stay");
+    assert_eq!(take_log(), once, "a new stay");
 }
 
 /// Uno `When_Removed_After_Add_But_Before_Loaded` (Given_FrameworkElement.cs:1063). Unloaded is
