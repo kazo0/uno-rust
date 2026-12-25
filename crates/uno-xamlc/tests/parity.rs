@@ -347,8 +347,10 @@ fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
                 HyperlinkButton::navigate_uri(&named(page, "Link")),
                 BitmapImage::uri_source(&image),
                 BitmapImage::uri_source(&resource(page, "Bitmap")),
+                BitmapImage::uri_source(&resource(page, "BitmapFile")),
                 BitmapImage::uri_source(&resource(page, "BitmapNode")),
                 BitmapIcon::uri_source(&named(page, "Icon")),
+                BitmapIcon::uri_source(&named(page, "IconFile")),
                 BitmapIconSource::uri_source(&resource(page, "IconSource")),
             ] {
                 shown.push(uri.unwrap().to_string());
@@ -376,6 +378,8 @@ fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
             "F64(120)",
             "F64(120)",
             "ms-resource:Greeting",
+            logo,
+            logo,
             logo,
             logo,
             logo,

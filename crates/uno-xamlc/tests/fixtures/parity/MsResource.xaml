@@ -1,6 +1,7 @@
 <Page x:Class="fixtures.MsResource" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Page.Resources>
         <BitmapImage x:Key="Bitmap" UriSource="ms-resource:Logo"/>
+        <BitmapImage x:Key="BitmapFile" UriSource="ms-resource:///Files/Assets/logo.png"/>
         <BitmapImage x:Key="BitmapNode">
             <BitmapImage.UriSource>ms-resource:Logo</BitmapImage.UriSource>
         </BitmapImage>
@@ -25,5 +26,6 @@
         <Border x:Name="Styled" Style="{StaticResource Localized}"/>
         <Image x:Name="Image" Source="ms-resource:///Files/Assets/logo.png"/>
         <BitmapIcon x:Name="Icon" UriSource="ms-resource:Logo"/>
+        <BitmapIcon x:Name="IconFile" UriSource="ms-resource:///Files/Assets/logo.png"/>
     </StackPanel>
 </Page>
