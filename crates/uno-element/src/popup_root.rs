@@ -271,8 +271,8 @@ pub(crate) fn close_all_silently(root: &Strong<DependencyObject>) {
 }
 
 /// Whether any open popup's child still needs layout.
-pub(crate) fn popups_require_layout(root: &ContentRoot) -> bool {
-    open_popups(root.state())
+pub(crate) fn popups_require_layout(state: &ContentRootState) -> bool {
+    open_popups(state)
         .into_iter()
         .filter_map(|popup| popup::popup_child(&popup))
         .any(|child| UIElement::requires_layout(&child))

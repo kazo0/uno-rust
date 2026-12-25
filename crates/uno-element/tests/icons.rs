@@ -1366,8 +1366,10 @@ mod animated_icon_tests {
         UIElementCollection::clear(&children).expect("clear");
     }
 
+    /// Loaded follows layout (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177).
     fn load(root: &support::TestRoot, content: &Strong<DependencyObject>) {
         root.set_content(content);
+        root.layout().expect("layout");
         root.pump();
         root.layout().expect("layout");
     }
@@ -1578,6 +1580,8 @@ mod given_animated_icon {
         AnimatedIcon::set_state(&host, "Normal").expect("State");
         let root = window(100.0, 100.0);
         root.set_content(&host);
+        // Loaded follows layout (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177).
+        root.layout().expect("layout");
         root.pump();
         assert_eq!(AnimatedIcon::get_state(&icon), "Normal");
 
@@ -1594,6 +1598,8 @@ mod given_animated_icon {
         support::append_child(&host, &icon);
         let root = window(100.0, 100.0);
         root.set_content(&host);
+        // Loaded follows layout (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177).
+        root.layout().expect("layout");
         root.pump();
         assert_eq!(AnimatedIcon::get_state(&icon), "Normal");
         assert_eq!(

@@ -374,8 +374,8 @@ extern "C" fn on_loaded(_ctx: *mut c_void, _sender: &DependencyObject, _args: &m
 /// Ported from Uno `Given_XamlRoot.When_Loaded_Matches_Window_Root`
 /// (src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_XamlRoot.cs:15-37): after Loaded, the
 /// element's `XamlRoot.Content` is the window content and `XamlRoot.Size` equals the content's
-/// `RenderSize`. `Window.Current` is the headless `TestRoot` (D-12), and the layout pass runs
-/// after Loaded because layout is host-driven in this phase.
+/// `RenderSize`. `Window.Current` is the headless `TestRoot` (D-12). Loaded follows
+/// layout (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177).
 #[test]
 fn when_loaded_matches_window_root() {
     LOADED_FIRED.with(|fired| *fired.borrow_mut() = false);
@@ -396,12 +396,12 @@ fn when_loaded_matches_window_root() {
         false,
     );
     root.set_content(&content);
+    root.layout().expect("layout pass");
     root.pump();
     assert!(
         LOADED_FIRED.with(|fired| *fired.borrow()),
         "Loaded fired on the pump"
     );
-    root.layout().expect("layout pass");
 
     let xaml_root = UIElement::xaml_root(&content).expect("loaded element has a XamlRoot");
     let xaml_content = xaml_root.content().expect("XamlRoot.Content");
