@@ -65,6 +65,10 @@ impl ActionControl {
                 owner.on_click();
             }
             uno_element::UIElement::add_handler(&obj2, uno_props::EventIndex(84), hook_obj2_84, helpers::events::insert(helpers::events::component(&_recipe.handlers.as_ref().expect("deferred handlers").clone())), Some(helpers::events::release), false);
+            let obj3 = helpers::activate(TypeIndex(2));
+            helpers::set_str(&obj3, PropertyIndex(127), "PlainInner");
+            _recipe.register("PlainInner", &obj3);
+            helpers::set_object(&obj2, PropertyIndex(10), obj3);
             helpers::set_object(&obj1, PropertyIndex(6), obj2);
             obj1
         }
