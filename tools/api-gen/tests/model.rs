@@ -6,19 +6,64 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const ONE_TYPE: &str = r#"{ "types": [ { "name": "Microsoft.UI.Xaml.UIElement", "kind": "class",
   "properties": [ { "name": "Opacity", "value_type": "f64", "default": "1.0" } ] } ] }"#;
 
+struct TempRoot(PathBuf);
+
+impl std::ops::Deref for TempRoot {
+    type Target = std::path::Path;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TempRoot {
+    fn drop(&mut self) {
+        if let Err(err) = fs::remove_dir_all(&self.0) {
+            eprintln!("failed to remove {}: {err}", self.0.display());
+        }
+    }
+}
+
 /// Fresh temp repo root with `api/sources/types.json`; never touches the checked-in api/.
-fn temp_root(sources: &str) -> (PathBuf, Paths) {
+fn temp_root(sources: &str) -> (TempRoot, Paths) {
     static N: AtomicU32 = AtomicU32::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "api-gen-test-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = fs::remove_dir_all(&root);
+    let root = loop {
+        let path = std::env::temp_dir().join(format!(
+            "api-gen-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        match fs::create_dir(&path) {
+            Ok(()) => break TempRoot(path),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => panic!("failed to create {}: {err}", path.display()),
+        }
+    };
     fs::create_dir_all(root.join("api/sources")).unwrap();
     fs::write(root.join("api/sources/types.json"), sources).unwrap();
     let paths = Paths::under(&root);
     (root, paths)
+}
+
+#[test]
+fn temp_root_is_removed_on_drop() {
+    let (root, _paths) = temp_root(ONE_TYPE);
+    let path = root.to_path_buf();
+    assert!(path.join("api/sources/types.json").is_file());
+    drop(root);
+    assert!(!path.try_exists().unwrap());
+}
+
+#[test]
+fn temp_root_is_removed_on_unwind() {
+    let mut path = None;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (root, _paths) = temp_root(ONE_TYPE);
+        path = Some(root.to_path_buf());
+        panic!("simulate a failing test");
+    }));
+    assert!(result.is_err());
+    assert!(!path.unwrap().try_exists().unwrap());
 }
 
 fn read_all(paths: &Paths) -> Vec<String> {
