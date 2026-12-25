@@ -319,6 +319,8 @@ fn two_way_text_binding_without_the_binding_lost_focus_rows() {
 fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) {
     use generated::when_two_way_text_binding::{WhenTwoWayTextBinding, register};
     let case = format!("{trigger:?}, x:Bind {x_bind}");
+    // Declared before the page, so that it is dropped after it.
+    let sets = Rc::new(Cell::new(0));
     let q = queue();
     merge_theme();
     let page = activate_type(register()).unwrap();
@@ -333,7 +335,6 @@ fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) {
         (UpdateSourceTrigger::LostFocus, true) => &sut.tb_two_way_trigger_lost_focus_x_bind,
         _ => unreachable!("{case}"),
     };
-    let sets = Rc::new(Cell::new(0));
     if x_bind {
         // The view model is a plain struct, replaced through its setter on every write.
         extern "C" fn count(ctx: *mut c_void) {
