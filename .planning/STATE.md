@@ -1,43 +1,42 @@
 ---
 gsd_state_version: "1.0"
 current_phase: 10
-current_phase_name: WebAssembly Host
-status: executing
-stopped_at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
-last_updated: "2026-12-25T15:34:06.409Z"
+status: completed
+stopped_at: Phase 10 complete — all phases complete
+last_updated: "2026-12-25T18:07:44.387Z"
 last_activity: 2026-12-25
-last_activity_desc: Completed quick task 261225-eeu
-state_head: 871696133a52c8a083e564c828ebfa4e7492e167
+last_activity_desc: Phase 10 complete
+state_head: a389c4691544c65791ab54304748ad49f0f7a495
 progress:
   total_phases: 10
-  completed_phases: 9
+  completed_phases: 10
   total_plans: 262
-  completed_plans: 260
-  percent: 90
+  completed_plans: 262
+  percent: 100
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-19)
+See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Phase 10 — WebAssembly Host
+**Current focus:** Close milestone one: verify Phase 9 and settle the six Pending requirements of Phases 8 and 9
 
 ## Current Position
 
-Phase: 10 (WebAssembly Host) — EXECUTING
-Plan: 12 of 13
-Status: Executing Phase 10
-Last activity: 2026-12-25 — Completed quick task 261225-eeu: build the upstream apps only in CI
+Phase: 10 (WebAssembly Host) — COMPLETE
+Plan: 13 of 13
+Status: All phases executed; the milestone audit has not run
+Last activity: 2026-12-25 — Phase 10 complete
 
-Progress: 250/257 active plans ([█████████░] 90%). Nine of ten phases verified.
+Progress: 262/262 plans ([██████████] 100%). Phase 9 has no verification report.
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 248
+- Total plans completed: 262
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -52,6 +51,9 @@ Progress: 250/257 active plans ([█████████░] 90%). Nine of t
 | 05 | 30 | - | - |
 | 06 | 14 | - | - |
 | 07 | 41 | - | - |
+| 08 | 64 | - | - |
+| 09 | 16 | - | - |
+| 10 | 13 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -126,6 +128,8 @@ None yet.
 
 ### Blockers/Concerns
 
+- [Milestone]: Phase 9 was never verified (no 09-VERIFICATION.md). BIND-03, XAML-05 and XAML-06 (Phase 9) and CTRL-02, CTRL-03 and A11Y-02 (Phase 8) are still Pending in REQUIREMENTS.md. Settle both before the milestone audit.
+- [Phase 10]: Known limits are listed in `phases/10-webassembly-host/deferred-items.md`. They include the empty TextBox context menu, the IME caret position and the secret exposure in `baseline/run.ps1`.
 - [Phase 2]: API model is generated from XamlOM at `1.6-stable` `14364e6c` (source-of-truth question closed); the WinUI pin vs FerroUI's newer `winui3/main` must still be chosen per control as controls are ported.
 - [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.
 - [Follow-up from Phase 2]: CI has no `pull_request` trigger and no job timeouts (`.github/workflows/ci.yml`, REVIEW WR-14, open).
@@ -195,5 +199,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-22T01:04:08.877Z
-Stopped at: Completed 10-06-PLAN.md (upstream cells measured under owner option 2)
+Stopped at: Phase 10 complete — all phases complete
 Resume file: None

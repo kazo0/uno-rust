@@ -30,7 +30,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery** - Tier 1 controls, ScrollViewer, virtualisation, ItemsRepeater, navigation and the automation peer tree (completed 2026-12-19)
 - [x] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
 - [x] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking
-- [ ] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads
+- [x] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads (completed 2026-12-25)
 
 ## Phase Details
 
@@ -713,4 +713,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 7. Controls Wave 1 - Primitives, Scrolling and Items Machinery | 41/41 | Complete    | 2026-12-19 |
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 16/16 | Complete | 2026-12-20 |
-| 10. WebAssembly Host | 13/13 | In Progress | - |
+| 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |

@@ -51,13 +51,13 @@
     {
       "number": "10",
       "name": "WebAssembly Host",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 10 of 10 · 90% · executing"
+    "command": "/gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-12-22T21:37:39.029Z"
+  "updated_at": "2026-12-25T18:07:44.699Z"
 }
