@@ -7,7 +7,8 @@
 //                complete cold series whose streaming stages overlap (streaming compile during the
 //                fetch) and rejects, each on its own copy, blank content, zero bytes, a nonfinite
 //                timestamp, a reversed span, a changed asset hash, a mixed manifest, a duplicate
-//                run and a mixed warm/cold series.
+//                run and a mixed warm/cold series. The measured server must answer from files it read
+//                and compressed before listening.
 //   catalog      The real Release package served unmodified over loopback with gzip level 9 per
 //                asset. For each backend (raster, WebGL2): five independent fresh cold profiles
 //                (navigation and Resource Timing, network retries, bytes through first content,
@@ -33,10 +34,8 @@
 // and states no ranking, budget or comparison (SC4).
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { cpus } from 'node:os';
-import { gzipSync } from 'node:zlib';
 
 const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
@@ -189,7 +188,7 @@ const FIXTURE_EXPECT = { revision: 'a'.repeat(40), module_sha256: 'c'.repeat(64)
 // samples (offline controls, 10-06-1)
 // ---------------------------------------------------------------------------------------------
 
-function caseSamples(ctx, report) {
+async function caseSamples(ctx, report) {
   const expect = FIXTURE_EXPECT;
   const cold = fixtureSeries(SAMPLES);
   const isolated = fixtureSeries(SAMPLES, { mode: 'isolated', backend: 'webgl', timing: null,
@@ -218,6 +217,21 @@ function caseSamples(ctx, report) {
   control('duplicate', 'SERIES_DUPLICATE', (rs) => { rs[2].run = 1; });
   control('mode_mixed', 'SERIES_MODE_MIXED', (rs) => { rs[2].mode = 'warm'; }, { series: cold });
   report.check('samples.controls_nonzero', report.assertions.length > 0, `${report.assertions.length} assertions`);
+  // The measured server reads and compresses before it listens: with its folder deleted it still
+  // answers every listed file, nested ones too, and nothing else.
+  const dir = join(ctx.evidence, 'server-control');
+  mkdirSync(join(dir, 'sub'), { recursive: true });
+  writeFileSync(join(dir, 'index.html'), 'root');
+  writeFileSync(join(dir, 'sub/a.txt'), 'nested');
+  const { server, port } = await ctx.serve(dir, ['index.html', 'sub/a.txt'], {}, { gzip: true });
+  ctx.resources.unshift(() => server.close());
+  rmSync(dir, { recursive: true, force: true });
+  const got = [];
+  for (const path of ['/', '/sub/a.txt', '/sub/b.txt', '/sub/%2e%2e%2f%2e%2e%2freport.json']) {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`);
+    got.push(`${r.status}:${await r.text()}`);
+  }
+  report.check('samples.server_compressed_before_listening', got.join(' ') === '200:root 200:nested 404: 404:', got.join(' '));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -682,42 +696,6 @@ async function caseProvenance(ctx, report) {
 // upstream (live, 10-06-2): both pinned publications, five cold runs each
 // ---------------------------------------------------------------------------------------------
 
-// Serves any file under one root (the discovered publish output) with the same protections as
-// test.mjs's serve: local Host validation, resolved-inside-root paths, no credentials, gzip 9.
-function serveDir(root) {
-  const requests = [];
-  const gz = new Map();
-  const server = createServer((req, res) => {
-    const host = req.headers.host;
-    const port = server.address().port;
-    requests.push({ url: req.url, host });
-    if (host !== `127.0.0.1:${port}`) return res.writeHead(421).end();
-    if (req.method !== 'GET') return res.writeHead(405).end();
-    let path;
-    try { path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch { path = null; }
-    if (!path || path.includes('..') || path.includes('\\')) return res.writeHead(404).end();
-    const full = join(root, path === '/' ? 'index.html' : path.slice(1));
-    const rel = relative(root, full);
-    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(full) || !statSync(full).isFile()) return res.writeHead(404).end();
-    const name = full.slice(root.length + 1);
-    if (!gz.has(name)) {
-      const raw = readFileSync(full);
-      gz.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
-    }
-    const body = gz.get(name);
-    const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
-    const last = requests[requests.length - 1];
-    last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
-    res.writeHead(200, { 'Content-Type': MIME_UPSTREAM[extname(name).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
-      ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) });
-    res.end(accepts ? body.gz : body.raw);
-  });
-  return new Promise((resolveServer) => server.listen(0, '127.0.0.1', () => resolveServer({ server, port: server.address().port, requests })));
-}
-
-const MIME_UPSTREAM = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
-  '.json': 'application/json', '.css': 'text/css', '.data': 'application/octet-stream', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
-
 // The Uno bootstrapper's splash (.uno-loader) must not count as content: the page records when the
 // loader was first seen and when it was removed from the DOM (uno-bootstrap.js removes it when the
 // app takes over). Installed before page code; measurement-only.
@@ -899,7 +877,9 @@ async function caseUpstream(ctx, report) {
   for (const rec of records) {
     if (rec.status !== 'ok') continue;
     const root = join(outRoot, rec.out_dir, dirname(rec.entry));
-    const { server, port, requests } = await serveDir(root);
+    // The whole publish root, compressed before the first run.
+    const files = readdirSync(root, { recursive: true }).filter((n) => statSync(join(root, n)).isFile()).map((n) => n.replaceAll('\\', '/'));
+    const { server, port, requests } = await ctx.serve(root, files, {}, { gzip: true });
     ctx.resources.unshift(() => server.close());
     for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root);
   }
@@ -1217,7 +1197,7 @@ export async function run(ctx) {
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
-    if (c === 'samples') caseSamples(ctx, report);
+    if (c === 'samples') await caseSamples(ctx, report);
     else if (c === 'provenance') await caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
     else if (c === 'upstream') await caseUpstream(ctx, report);

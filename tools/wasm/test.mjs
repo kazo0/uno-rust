@@ -32,10 +32,16 @@ const PREPARE_MS = (2 * (BUILD_S + 60) + 120) * 1000; // `catalog --case live` b
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
   '.data': 'application/octet-stream',
+  '.css': 'text/css; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -181,25 +187,23 @@ async function packageFor(ctx, kind) {
 // Loopback static server
 // ---------------------------------------------------------------------------------------------
 
-// Serves exactly the allow-listed files of one package on 127.0.0.1. Validates Host, normalizes
-// the path, rejects traversal and sends no COOP/COEP or credentials. `overrides` maps a file to
-// { status } to stage a broken launch. With `options.gzip` (10-06 measure) every asset is served
-// gzip level 9 when the client accepts it, and each request record carries the raw and encoded
-// byte counts so transfer measurements can be validated against the server's own accounting.
+// Serves exactly the listed files (paths under `dir`, with forward slashes) on 127.0.0.1. Validates
+// Host, answers nothing outside the list and sends no COOP/COEP or credentials. `overrides` maps a
+// file to { status } to stage a broken launch. With `options.gzip` (10-06 measure) every file is read
+// and compressed at gzip level 9 before the server listens, so no run pays for it, and is served that
+// way when the client accepts it; each request record carries the raw and encoded byte counts so
+// transfer measurements can be validated against the server's own accounting.
 function serve(dir, files, overrides = {}, options = {}) {
   const allowed = new Set(files);
   const requests = [];
-  const gzipped = options.gzip ? new Map() : null;
-  const gzipOf = (name) => {
-    if (!gzipped.has(name)) {
-      const raw = readFileSync(join(dir, name));
-      gzipped.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
-    }
-    return gzipped.get(name);
-  };
+  const gzipped = options.gzip ? new Map(files.map((name) => {
+    const raw = readFileSync(join(dir, name));
+    return [name, { raw, gz: gzipSync(raw, { level: 9 }) }];
+  })) : null;
   const server = createServer((req, res) => {
     const host = req.headers.host;
     const port = server.address().port;
+    const type = (name) => MIME[extname(name).toLowerCase()] ?? 'application/octet-stream';
     let path;
     try {
       path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
@@ -210,23 +214,23 @@ function serve(dir, files, overrides = {}, options = {}) {
     if (host !== `127.0.0.1:${port}`) return res.writeHead(421).end();
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
     if (path === '/') path = '/index.html';
-    const name = path && /^\/[A-Za-z0-9._-]+$/.test(path) && !path.includes('..') ? path.slice(1) : null;
-    if (!name || !allowed.has(name)) return res.writeHead(404).end();
+    const name = path?.slice(1);
+    if (!allowed.has(name)) return res.writeHead(404).end();
     if (overrides[name]) return res.writeHead(overrides[name].status).end();
     if (gzipped) {
-      const body = gzipOf(name);
+      const body = gzipped.get(name);
       const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
       const last = requests[requests.length - 1];
       last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
       res.writeHead(200, {
-        'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
+        'Content-Type': type(name), 'Cache-Control': 'no-store',
         ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
       });
       res.end(req.method === 'HEAD' ? undefined : (accepts ? body.gz : body.raw));
       return;
     }
     const body = readFileSync(join(dir, name));
-    res.writeHead(200, { 'Content-Type': MIME[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type(name), 'Cache-Control': 'no-store' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });
   return new Promise((resolveServer) => {
