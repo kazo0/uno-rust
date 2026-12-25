@@ -1264,6 +1264,24 @@ mod tests {
         assert!(EVENTS.take().is_empty(), "each once");
     }
 
+    extern "C" fn begin_fade(_: *mut std::ffi::c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        Storyboard::begin(&fade(sender, 0.25, 1.0, 1000).0).expect("begin");
+    }
+
+    /// tracking/deviations/09-18-loaded-before-first-layout.md (3): WinUI ticks new timelines
+    /// again after layout (xcpcore.cpp:6247-6270) and shows 0.25 in the first frame.
+    #[test]
+    fn a_storyboard_begun_by_a_loaded_handler_starts_on_the_next_frame() {
+        let mut host = BrowserHost::new(32.0, 32.0, 1.0).expect("host");
+        let border = Border::create();
+        UIElement::add_handler(&border, FrameworkElement::LOADED, begin_fade, std::ptr::null_mut(), None, false);
+        host.set_content(border.clone()).expect("content");
+        assert!(frame_asks_again(&mut host, 16.0), "the fade is scheduled");
+        assert_eq!(opacity(&border), 1.0);
+        assert!(frame_asks_again(&mut host, 32.0));
+        assert_eq!(opacity(&border), 0.25);
+    }
+
     #[test]
     fn a_paused_storyboard_asks_for_no_frame() {
         let (mut host, _, border) = host_with_border();

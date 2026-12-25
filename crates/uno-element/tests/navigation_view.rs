@@ -1054,6 +1054,17 @@ fn split_view_display_mode_is_set_when_a_collapsed_navigation_view_is_shown() {
     support::set_visibility(&nav, true);
     frame(&root);
     assert_eq!(split_view_mode(&nav), SplitViewDisplayMode::CompactInline);
+
+    // In top mode `UpdateAdaptiveLayout` returns at once (:1414-1418), so the update deferred by
+    // `OnApplyTemplate` waits for the next Loaded and the SplitView keeps its default mode.
+    let nav = make_nav(PANE_DISPLAY_MODE_TOP);
+    nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_ISPANEVISIBLE), Value::Bool(false)).expect("IsPaneVisible");
+    support::set_visibility(&nav, false);
+    let root = pumped_root(&nav);
+    frame(&root);
+    support::set_visibility(&nav, true);
+    frame(&root);
+    assert_eq!(split_view_mode(&nav), SplitViewDisplayMode::Overlay);
 }
 
 #[test]
