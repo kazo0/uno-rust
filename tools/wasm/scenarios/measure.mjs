@@ -7,7 +7,8 @@
 //                complete cold series whose streaming stages overlap (streaming compile during the
 //                fetch) and rejects, each on its own copy, blank content, zero bytes, a nonfinite
 //                timestamp, a reversed span, a changed asset hash, a mixed manifest, a duplicate
-//                run and a mixed warm/cold series.
+//                run and a mixed warm/cold series. The measured server must answer from files it read
+//                and compressed before listening.
 //   catalog      The real Release package served unmodified over loopback with gzip level 9 per
 //                asset. For each backend (raster, WebGL2): five independent fresh cold profiles
 //                (navigation and Resource Timing, network retries, bytes through first content,
@@ -31,13 +32,12 @@
 //
 // No performance claim is published: the report records measurements against the Phase 1 baseline
 // and states no ranking, budget or comparison (SC4).
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { get } from 'node:http';
+import { dirname, join } from 'node:path';
 import { cpus } from 'node:os';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 
 const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
@@ -190,7 +190,7 @@ const FIXTURE_EXPECT = { revision: 'a'.repeat(40), module_sha256: 'c'.repeat(64)
 // samples (offline controls, 10-06-1)
 // ---------------------------------------------------------------------------------------------
 
-function caseSamples(ctx, report) {
+async function caseSamples(ctx, report) {
   const expect = FIXTURE_EXPECT;
   const cold = fixtureSeries(SAMPLES);
   const isolated = fixtureSeries(SAMPLES, { mode: 'isolated', backend: 'webgl', timing: null,
@@ -218,7 +218,26 @@ function caseSamples(ctx, report) {
   control('mixed_manifest', 'SERIES_MIXED_MANIFEST', (rs) => { rs[2].build_id = 'f'.repeat(32); rs[2].module_sha256 = 'f'.repeat(64); });
   control('duplicate', 'SERIES_DUPLICATE', (rs) => { rs[2].run = 1; });
   control('mode_mixed', 'SERIES_MODE_MIXED', (rs) => { rs[2].mode = 'warm'; }, { series: cold });
-  report.check('samples.controls_nonzero', report.assertions.length > 0, `${report.assertions.length} assertions`);
+  // The measured server reads and compresses before it listens: with its folder deleted it still
+  // answers every listed file, nested ones too, and nothing else.
+  const dir = join(ctx.evidence, 'server-control');
+  mkdirSync(join(dir, 'sub'), { recursive: true });
+  writeFileSync(join(dir, 'index.html'), 'root');
+  writeFileSync(join(dir, 'sub/a.txt'), 'nested');
+  const { server, port } = await ctx.serve(dir, ['index.html', 'sub/a.txt'], {}, { gzip: true });
+  ctx.resources.unshift(() => server.close());
+  rmSync(dir, { recursive: true, force: true });
+  const got = [];
+  for (const path of ['/', '/sub/a.txt', '/sub/b.txt', '/sub/%2e%2e%2f%2e%2e%2freport.json']) {
+    // Not fetch: process.exit soon after one aborts Node 24.8.0 on Windows (libuv async.c assertion).
+    got.push(await new Promise((done, failed) => {
+      get({ host: '127.0.0.1', port, path, headers: { 'accept-encoding': 'gzip' } }, async (res) => {
+        const body = Buffer.concat(await res.toArray());
+        done(`${res.statusCode}:${res.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body}`);
+      }).on('error', failed);
+    }));
+  }
+  report.check('samples.server_compressed_before_listening', got.join(' ') === '200:root 200:nested 404: 404:', got.join(' '));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -428,8 +447,14 @@ function assembleRecord({ pkg, backend, mode, run, browser, trace, timings, serv
   };
 }
 
+// Starts a raw series fresh: a file of an earlier run must never pass as a current sample.
+function clearRaw(rawDir, ...prefixes) {
+  mkdirSync(rawDir, { recursive: true });
+  for (const n of readdirSync(rawDir)) if (prefixes.some((p) => n.startsWith(p))) rmSync(join(rawDir, n));
+}
+
 async function caseCatalog(ctx, report) {
-  const pkg = ctx.pkg ?? ctx.releasePackage(ctx.opts, report);
+  const { pkg } = ctx;
   report.fact('build', { revision: pkg.manifest.revision, build_id: pkg.manifest.build_id,
     wasm: pkg.manifest.files.find((f) => f.path === 'catalog.wasm').bytes });
   const files = pkg.manifest.files.map((f) => f.path);
@@ -439,7 +464,7 @@ async function caseCatalog(ctx, report) {
     manifest_sha256: sha(readFileSync(join(pkg.dir, 'manifest.json'))),
   };
   const rawDir = join(ctx.evidence, 'raw');
-  mkdirSync(rawDir, { recursive: true });
+  clearRaw(rawDir, 'catalog-');
   const summary = {};
   for (const backend of BACKENDS) {
     const { server, port, requests } = await ctx.serve(pkg.dir, files, {}, { gzip: true });
@@ -635,7 +660,7 @@ function publishFixture(app, over = {}) {
   };
 }
 
-function caseProvenance(ctx, report) {
+async function caseProvenance(ctx, report) {
   const pins = expectedPins(ctx.repo);
   report.check('provenance.pins_from_baseline', pins.chefs.app_sha === 'd3591606dae2e5f4892ab4872a8dd94c2fc9e211'
     && pins.gallery.app_sha === 'e724bfda8d59ac72398d6bfb7865d0e298e21354', JSON.stringify(pins));
@@ -661,7 +686,6 @@ function caseProvenance(ctx, report) {
   for (let i = 0; i < 400; i += 4) { splash.pixels[i] = 120; splash.pixels[i + 1] = 80; splash.pixels[i + 2] = 200; }
   report.check('provenance.splash_fails_markers', !appSignature('chefs', splash).ok && !appSignature('gallery', splash).ok,
     `chefs: ${appSignature('chefs', splash).detail}; gallery: ${appSignature('gallery', splash).detail}`);
-  report.check('provenance.blocked_cell_has_no_samples', true, 'the blocked gallery cell carries a reason and no run records');
   // The real publisher, made to fail offline (git may not use https): it must never report OK for
   // an app that did not publish, whether the failure was recorded or the record write itself threw.
   const outRoot = join(ctx.evidence, 'publisher-control');
@@ -669,13 +693,12 @@ function caseProvenance(ctx, report) {
     rmSync(outRoot, { recursive: true, force: true });
     const recordPath = join(outRoot, 'records/chefs.json');
     if (kind === 'unexpected') mkdirSync(recordPath, { recursive: true });
-    const r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot], {
-      cwd: ctx.repo, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GIT_ALLOW_PROTOCOL: 'file' },
-    });
+    const r = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-Apps', 'chefs', '-OutRoot', outRoot],
+      { seconds: 60, env: { GIT_ALLOW_PROTOCOL: 'file' } });
     const reason = kind === 'recorded' ? readJson(recordPath).failure?.reason ?? '' : 'n/a';
     report.check(`provenance.publisher_${kind}_failure_exits_1`, r.status === 1 && r.stdout.includes('PUBLISH_BASELINE_PARTIAL')
       && !r.stdout.includes('PUBLISH_BASELINE_OK') && (kind === 'unexpected' || reason.startsWith('GIT_FAILED')),
-    `exit=${r.status} reason=${reason.split('\n')[0]} ${(r.stdout ?? '').trim().split('\n').at(-1)}`);
+    `exit=${r.status} reason=${reason.split('\n')[0]} ${r.stdout.trim().split('\n').at(-1)}`);
   }
   rmSync(outRoot, { recursive: true, force: true });
 }
@@ -683,42 +706,6 @@ function caseProvenance(ctx, report) {
 // ---------------------------------------------------------------------------------------------
 // upstream (live, 10-06-2): both pinned publications, five cold runs each
 // ---------------------------------------------------------------------------------------------
-
-// Serves any file under one root (the discovered publish output) with the same protections as
-// test.mjs's serve: local Host validation, resolved-inside-root paths, no credentials, gzip 9.
-function serveDir(root) {
-  const requests = [];
-  const gz = new Map();
-  const server = createServer((req, res) => {
-    const host = req.headers.host;
-    const port = server.address().port;
-    requests.push({ url: req.url, host });
-    if (host !== `127.0.0.1:${port}`) return res.writeHead(421).end();
-    if (req.method !== 'GET') return res.writeHead(405).end();
-    let path;
-    try { path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch { path = null; }
-    if (!path || path.includes('..') || path.includes('\\')) return res.writeHead(404).end();
-    const full = join(root, path === '/' ? 'index.html' : path.slice(1));
-    const rel = relative(root, full);
-    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(full) || !statSync(full).isFile()) return res.writeHead(404).end();
-    const name = full.slice(root.length + 1);
-    if (!gz.has(name)) {
-      const raw = readFileSync(full);
-      gz.set(name, { raw, gz: gzipSync(raw, { level: 9 }) });
-    }
-    const body = gz.get(name);
-    const accepts = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
-    const last = requests[requests.length - 1];
-    last.name = name; last.raw = body.raw.length; last.encoded = accepts ? body.gz.length : body.raw.length; last.gzip = accepts;
-    res.writeHead(200, { 'Content-Type': MIME_UPSTREAM[extname(name).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store',
-      ...(accepts ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) });
-    res.end(accepts ? body.gz : body.raw);
-  });
-  return new Promise((resolveServer) => server.listen(0, '127.0.0.1', () => resolveServer({ server, port: server.address().port, requests })));
-}
-
-const MIME_UPSTREAM = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
-  '.json': 'application/json', '.css': 'text/css', '.data': 'application/octet-stream', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
 // The Uno bootstrapper's splash (.uno-loader) must not count as content: the page records when the
 // loader was first seen and when it was removed from the DOM (uno-bootstrap.js removes it when the
@@ -792,7 +779,7 @@ function nativeModule(rec) {
 }
 
 // One upstream cold run: navigation, streaming trace, first content, and the record.
-async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
+async function upstreamRun(ctx, report, rec, app, port, requests, run, root, expect) {
   const res = [];
   const browser = await ctx.launchBrowser(res);
   await browser.send('Page.addScriptToEvaluateOnNewDocument', { source: hookScript('trace') });
@@ -860,7 +847,7 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
     },
     publish: { measurement_overrides: rec.measurement_overrides, out_dir: rec.out_dir, entry: rec.entry, wasm: rec.wasm.map((w) => w.path), trim: rec.config?.trim_log_lines?.length ?? null },
   };
-  const got = rejectReason(() => validateRun(record, { revision: rec.app_sha, module_sha256: record.module_sha256, manifest_sha256: record.manifest_sha256 }));
+  const got = rejectReason(() => validateRun(record, expect));
   report.check(`upstream.${app}.cold.${run}.valid`, got === 'ACCEPTED', got);
   writeFileSync(join(ctx.evidence, 'raw', `upstream-${app}-cold-${run}.json`), JSON.stringify(record, null, 2));
   await sleep(200);
@@ -871,21 +858,21 @@ async function upstreamRun(ctx, report, rec, app, port, requests, run, root) {
 async function caseUpstream(ctx, report) {
   const pins = expectedPins(ctx.repo);
   const outRoot = join(ctx.repo, 'target/wasm/upstream');
+  // Only this case's own files: in CI the catalog series comes from another job.
+  clearRaw(join(ctx.evidence, 'raw'), 'upstream-', 'blocked-');
   // Development only: UNO_UPSTREAM_REUSE_PUBLISH=1 measures the existing publications without
   // republishing. Such a run records it and always fails upstream.fresh_publish, so it can never
   // pass the gate (the same pattern as 10-05's UNO_PAIRS_REUSE_CANDIDATES).
   const reuse = process.env.UNO_UPSTREAM_REUSE_PUBLISH === '1';
-  let r = { status: 0, stdout: 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)', stderr: '' };
+  let r = { status: 0, error: null, stdout: 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)', stderr: '' };
   if (!reuse) {
     rmSync(outRoot, { recursive: true, force: true });
     // Both publishes are attempted even if the first fails; the collector keeps both outcomes.
-    r = spawnSync('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], {
-      cwd: ctx.repo, encoding: 'utf8', timeout: 2700 * 1000, killSignal: 'SIGKILL', maxBuffer: 512 * 1024 * 1024, env: { ...process.env },
-    });
+    r = await ctx.runBounded('pwsh', ['-NoProfile', '-File', join(ctx.repo, 'tools/wasm/publish-baseline.ps1'), '-OutRoot', outRoot], { seconds: 2700 });
   } else report.fact('upstream_publish', 'REUSED (UNO_UPSTREAM_REUSE_PUBLISH=1)');
   mkdirSync(join(ctx.evidence, 'upstream'), { recursive: true });
-  writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
-  report.check('upstream.script_ran', r.status !== null, `exit=${r.status}`);
+  writeFileSync(join(ctx.evidence, 'upstream', 'publish.log'), `$ pwsh -NoProfile -File tools/wasm/publish-baseline.ps1 -OutRoot target/wasm/upstream\nexit=${r.error ?? r.status}\n${r.stdout}\n${r.stderr}`);
+  report.check('upstream.script_ran', !r.error, `exit=${r.error ?? r.status}`);
   const recordsDir = join(outRoot, 'records');
   // The per-app records exist even when the summary write or the other app's loop died.
   const records = existsSync(recordsDir)
@@ -896,16 +883,21 @@ async function caseUpstream(ctx, report) {
   report.check('upstream.both_attempted', records.length === 2, records.map((x) => `${x.app}:${x.status}`).join(','));
   report.check('upstream.pins_verified', collected.measured.every((a) => pins[a].app_sha) && records.every((x) => x.app_sha === pins[x.app].app_sha));
   report.fact('upstream', collected);
-  // The raw run count is asserted before any measurement, so a blocked cell can never be
-  // papered over by leftover files from an earlier attempt.
-  mkdirSync(join(ctx.evidence, 'raw'), { recursive: true });
-  let blocked = [...collected.blocked];
+  const { blocked } = collected;
   for (const rec of records) {
     if (rec.status !== 'ok') continue;
     const root = join(outRoot, rec.out_dir, dirname(rec.entry));
-    const { server, port, requests } = await serveDir(root);
+    // The whole publish root, compressed before the first run.
+    const files = readdirSync(root, { recursive: true }).filter((n) => statSync(join(root, n)).isFile()).map((n) => n.replaceAll('\\', '/'));
+    const { server, port, requests } = await ctx.serve(root, files, {}, { gzip: true });
     ctx.resources.unshift(() => server.close());
-    for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root);
+    // From the pins and the served files, never from the publish record the runs are built from.
+    const expect = {
+      revision: pins[rec.app].app_sha,
+      module_sha256: sha(readFileSync(join(outRoot, rec.out_dir, nativeModule(rec).path))),
+      manifest_sha256: sha(readFileSync(join(root, 'index.html'))),
+    };
+    for (let run = 1; run <= SAMPLES; run++) await upstreamRun(ctx, report, rec, rec.app, port, requests, run, root, expect);
   }
   // A blocked cell is reported explicitly and prevents unqualified completion.
   for (const b of blocked) report.check(`upstream.${b.app}.measured`, false, `blocked: ${b.reason} (log ${b.log})`);
@@ -935,16 +927,15 @@ function keyFromName(name) {
 }
 
 // The report generator: validates every raw record, groups by series, requires every series of
-// REQUIRED_SERIES (a blocked cell needs an explicit reason and still fails), recomputes totals,
-// medians and min/max per metric, and returns the report object.
+// REQUIRED_SERIES from one catalog build, recomputes totals, medians and min/max per metric, and
+// returns the report object. A blocked app fails it, even beside samples.
 export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) {
   const names = existsSync(rawDir) ? readdirSync(rawDir).filter((n) => n.endsWith('.json')) : [];
   if (names.length === 0) throw new Error('REPORT_NO_RESULTS');
-  const blocked = new Map();
   const records = [];
   for (const n of names) {
     const rec = readJson(join(rawDir, n));
-    if (rec.blocked) { blocked.set(rec.app, rec); continue; }
+    if (rec.blocked) throw new Error(`REPORT_SERIES_BLOCKED ${rec.app} ${rec.reason ?? 'blocked'}`);
     if (rec.series !== 'catalog' && rec.series !== 'upstream') throw new Error(`REPORT_UNKNOWN_RECORD ${n}`);
     // Shape and completeness first: a record missing a required metric fails here, with its name.
     try {
@@ -971,10 +962,7 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
   for (const req of REQUIRED_SERIES) {
     const key = `${req.series}:${req.app}:${req.backend ?? '-'}:${req.mode}`;
     const runs = groups.get(key) ?? [];
-    if (runs.length === 0) {
-      const b = blocked.get(req.app);
-      throw new Error(b ? `REPORT_SERIES_BLOCKED ${key} ${b.reason ?? 'blocked'}` : `REPORT_SERIES_MISSING ${key}`);
-    }
+    if (runs.length === 0) throw new Error(`REPORT_SERIES_MISSING ${key}`);
     if (runs.length !== req.count) throw new Error(`REPORT_SAMPLE_COUNT ${key} ${runs.length} != ${req.count}`);
     const expect = {
       revision: req.series === 'upstream' ? runs[0].revision : (expectedRevision ?? runs[0].revision),
@@ -1019,14 +1007,18 @@ export function generateReport(rawDir, { baselineDir, repo, expectedRevision }) 
       measurement_overrides: runs[0].publish?.measurement_overrides ?? null,
     });
   }
+  // Each series was checked against itself; the backends and modes must also share one build.
+  const catalog = records.filter((r) => r.series === 'catalog');
+  const builds = new Set(catalog.map((r) => `${r.revision}/${r.module_sha256}`));
+  if (builds.size !== 1) throw new Error(`REPORT_CATALOG_MIXED ${[...builds].join(' | ')}`);
   // The Phase 1 evidence ships unchanged beside the report; it is never rewritten here.
   const resultsBytes = readFileSync(join(baselineDir, 'results.json'));
   const baselineBytes = readFileSync(join(baselineDir, 'BASELINE.md'));
   const phase1 = JSON.parse(resultsBytes.toString('utf8').replace(/^\uFEFF/, ''));
   return {
     schema: 1, generated_at: new Date().toISOString(),
-    catalog_manifest: { revision: expectedRevision, pins: (groups.get('catalog:catalog:raster:cold') ?? [])[0]?.pins ?? null },
-    cells, blocked: [...blocked.values()],
+    catalog_manifest: { revision: catalog[0].revision, pins: catalog[0].pins ?? null },
+    cells,
     phase1: {
       source: 'baseline/results.json (byte-identical copy beside this report)',
       cells: Object.entries(phase1).filter(([k]) => k !== '_meta').map(([k, v]) => ({
@@ -1137,6 +1129,7 @@ function caseCompleteness(ctx, report) {
     report.check(`completeness.${name}_rejected`, got.startsWith(reason), got);
     rmSync(dir, { recursive: true, force: true });
   };
+  const block = (dir) => writeFileSync(join(dir, 'blocked-gallery.json'), JSON.stringify({ blocked: true, app: 'gallery', reason: 'publish timeout', log: 'logs/gallery.log' }));
   const fileOf = (dir, stem) => join(dir, names.find((n) => n.includes(stem)));
   control('removed_run', 'REPORT_SAMPLE_COUNT', (dir) => rmSync(fileOf(dir, 'catalog-raster-cold-5')));
   control('duplicate_run', 'REPORT_DUPLICATE_RUN', (dir) => {
@@ -1159,8 +1152,21 @@ function caseCompleteness(ctx, report) {
     // Remove the gallery upstream series and leave only a blocked record: the reason must be
     // reported, not silently dropped.
     for (const n of names.filter((n) => n.includes('upstream-gallery'))) rmSync(join(dir, n));
-    writeFileSync(join(dir, 'blocked-gallery.json'), JSON.stringify({ blocked: true, app: 'gallery', reason: 'publish timeout', log: 'logs/gallery.log' }));
+    block(dir);
   });
+  control('blocked_with_samples', 'REPORT_SERIES_BLOCKED gallery', block);
+  // Consistent in itself: only the comparison across series can see it.
+  control('mixed_catalog_builds', 'REPORT_CATALOG_MIXED', (dir) => {
+    for (const n of names.filter((n) => n.startsWith('catalog-webgl'))) {
+      const x = readJson(join(dir, n)); x.module_sha256 = 'f'.repeat(64);
+      if (x.isolated) x.isolated.module_sha256 = x.module_sha256;
+      writeFileSync(join(dir, n), JSON.stringify(x));
+    }
+  });
+  block(root);
+  clearRaw(root, 'catalog-', 'blocked-');
+  const left = readdirSync(root).filter((n) => n.endsWith('.json')).sort();
+  report.check('completeness.clear_keeps_other_series', left.join() === names.filter((n) => n.startsWith('upstream-')).sort().join(), left.join(','));
   rmSync(root, { recursive: true, force: true });
 }
 
@@ -1169,8 +1175,8 @@ function caseReport(ctx, report) {
   const outDir = join(ctx.evidence, 'report');
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  // Blocked upstream cells are part of the evidence: their reason must reach the report, so a
-  // missing upstream series surfaces as blocked-with-reason, never as a bare absence.
+  clearRaw(rawDir, 'blocked-');
+  // A blocked upstream app fails the report with its reason, whatever samples exist.
   const upstreamRecords = join(ctx.repo, 'target/wasm/upstream/records');
   if (existsSync(upstreamRecords)) {
     for (const n of readdirSync(upstreamRecords).filter((n) => /^chefs\.json$|^gallery\.json$/.test(n))) {
@@ -1205,12 +1211,6 @@ function caseReport(ctx, report) {
   report.fact('report', { out: 'target/wasm/evidence/measure/report', cells: r.cells.map((c) => c.key) });
 }
 
-function execGitLocal(ctx) {
-  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ctx.repo, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error('git rev-parse failed');
-  return r.stdout.trim();
-}
-
 // ---------------------------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------------------------
@@ -1218,7 +1218,7 @@ function execGitLocal(ctx) {
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
-  if (cases.includes('catalog')) ctx.pkg = ctx.releasePackage(ctx.opts, ctx.report);
+  if (cases.includes('catalog')) ctx.pkg = await ctx.packageFor('Release');
 }
 
 export async function run(ctx) {
@@ -1227,8 +1227,8 @@ export async function run(ctx) {
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   if (!existsSync(ctx.evidence)) mkdirSync(ctx.evidence, { recursive: true });
   for (const c of cases) {
-    if (c === 'samples') caseSamples(ctx, report);
-    else if (c === 'provenance') caseProvenance(ctx, report);
+    if (c === 'samples') await caseSamples(ctx, report);
+    else if (c === 'provenance') await caseProvenance(ctx, report);
     else if (c === 'catalog') await caseCatalog(ctx, report);
     else if (c === 'upstream') await caseUpstream(ctx, report);
     else if (c === 'completeness') caseCompleteness(ctx, report);
