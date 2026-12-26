@@ -133,7 +133,7 @@ The by-use build is 474,624 bytes smaller than the whole-theme build. `hello` is
 
 ## Verification
 
-Everything ran at `e6f2b28c` with a clean tree. The later commits change only planning files.
+Everything ran at `e6f2b28c` with a clean tree. The later commits change only planning files. `api-gen check` ran after them.
 
 | Check | Result |
 |---|---|
@@ -147,13 +147,13 @@ Everything ran at `e6f2b28c` with a clean tree. The later commits change only pl
 | `cargo test -p uno-theme-fluent --features compiled` | exit 0: 185 passed |
 | `whole-theme` variants, not in CI: `theme_units`, `compiled_reachability` | exit 0: 22 and 6 passed |
 | `xaml-check`, `stub-gate`, `core-purity`, `xaml-strict` | exit 0 each |
-| `skia-gate`, `template-contract --check`, `corpus-unknowns --check`, `capi-header-check` | exit 0 each |
+| `skia-gate`, `template-contract --check`, `corpus-unknowns --check`, `capi-header-check`, `api-gen check` | exit 0 each |
 | Clippy with `-D warnings`: workspace, and the catalog with `compiled` | exit 0 each |
 | Diff of goldens, browser references, image policies, size budget and `Cargo.lock` since `e40ea090` | empty |
 
 The suite ran through the orchestrator's script, which runs the same test binaries side by side. `port-status` read its log.
 
-**Not run here:** the browser job, the size canary, the Miri job, the C ABI harness and its readiness gate, and Linux.
+**Not run here:** the browser job, any Emscripten build of the changed loader path, the size canary, the Miri job, the C ABI harness and its readiness gate, and Linux.
 
 ## Phase records
 
