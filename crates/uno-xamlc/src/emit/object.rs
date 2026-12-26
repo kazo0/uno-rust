@@ -203,6 +203,9 @@ fn sample_value(value: &ValueNode, prop: Option<PropertyIndex>) -> Option<Value>
         (ValueNode::Attribute(text, _) | ValueNode::Text(text, _), None) => {
             Some(Value::Str(text.as_str().into()))
         }
+        (ValueNode::Attribute(text, _), Some(prop)) if text.starts_with("{}") => {
+            uno_xaml::front_end::convert_attribute(prop, &text[2..], None).ok()
+        }
         (ValueNode::Attribute(text, _) | ValueNode::Text(text, _), Some(prop)) => {
             if metadata_api::property_info(prop)?.value_type() == TYPE_INLINECOLLECTION {
                 return Some(Value::Object(uno_element::Run::create()));
@@ -422,6 +425,32 @@ impl<'a> Graph<'a> {
         result
             .map(|()| true)
             .map_err(|error| schema.error(value_pos(value), error))
+    }
+
+    /// The error of a new object of type `ty` that refuses `value` for `prop`. `None` when it
+    /// takes the value, or when it cannot be asked, as in [`Graph::check_item`].
+    fn refusal(
+        &self,
+        ty: TypeIndex,
+        prop: PropertyIndex,
+        value: &ValueNode,
+        schema: &SchemaContext,
+    ) -> Option<String> {
+        if self.unit || prop.0 >= DYNAMIC_BASE {
+            return None;
+        }
+        let sample_value = sample_value(value, Some(prop))?;
+        // An element compares the target of a Style with its own type, which `sample` can replace.
+        if let (ValueNode::Object(node), Value::Object(style)) = (value, &sample_value)
+            && node.ty == Some(TypeIndex(TYPE_STYLE))
+            && let Some(target) = node.attribute("TargetType")
+            && let Ok(target) = resources::type_name(target, schema, node.pos)
+            && !metadata_api::is_assignable_from(target, ty)
+        {
+            uno_styling::Style::set_target_type(style, Some(target)).ok()?;
+        }
+        let error = sample(ty)?.check_writable(prop, sample_value).err()?;
+        Some(format!("{error:?}"))
     }
 
     /// Adds an item that [`Graph::check_item`] could not ask about.
@@ -789,6 +818,18 @@ impl<'a> Graph<'a> {
                     self.line(format!("uno_element::Storyboard::add_child(&{var}, &{child}).expect(\"compiled timeline\")"));
                 } else if collection {
                     self.line(format!("helpers::add_item({args}, {})", lit.expression()));
+                } else if let Some(error) = self.refusal(ty, prop, v, schema) {
+                    if let ValueNode::Object(child) = v
+                        && !matches!(value::element_value(child), Ok(Some(_)))
+                    {
+                        let message = format!("{}: {error}", member.name);
+                        return Err(schema.error(child.pos, message));
+                    }
+                    // The answer for a literal can differ at run time: a Popup opens when the
+                    // app has a root by then.
+                    self.pos = value_pos(v);
+                    let call = self.call("store", &format!("{args}, {}", lit.expression()));
+                    self.line(call);
                 } else {
                     self.line(format!("helpers::{}", lit.set(&args)));
                 }

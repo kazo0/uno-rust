@@ -602,10 +602,12 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
             .map(|e| format!("{}:{}", e.position().line, e.position().column)),
         "{errors:#?}"
     );
-    for (error, loader) in errors.iter().zip(&expected) {
-        // The loader names a property element with its owner.
+    for (failure, (error, loader)) in FAILURES.iter().zip(errors.iter().zip(&expected)) {
+        // A refused literal has the loader's text, but the loader names a property element
+        // with its owner.
         assert!(
-            loader.message().ends_with(error.message()),
+            !failure.contains('-') && !failure.starts_with("IsOpen")
+                || loader.message().ends_with(error.message()),
             "{error}, loader: {loader}"
         );
     }

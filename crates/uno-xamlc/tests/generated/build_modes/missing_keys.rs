@@ -70,7 +70,7 @@ impl MissingKeysPage {
                     ctx.template_bind(&obj1, PropertyIndex(8), helpers::resources::template_source(ctx, "Unknown", FILE, 18, 21)?);
                     Some(())
                 });
-                helpers::set_f64(&obj1, PropertyIndex(125), -1.0);
+                helpers::resources::store(&obj1, PropertyIndex(125), uno_props::Value::F64(-1.0), FILE, 19, 21);
                 helpers::set_f64(&obj1, PropertyIndex(123), 9.0);
                 obj1
             }
@@ -146,10 +146,13 @@ impl MissingKeysPage {
         let obj19 = self.text_converter.clone();
         helpers::register_name(&page, "TextConverter", &obj19);
         helpers::set_str(&obj19, PropertyIndex(130), "built");
-        let obj20 = uno_binding::Binding::create();
-        uno_binding::Binding::set_path(&obj20, "Tag").expect("binding argument");
-        obj20.set_value(PropertyIndex(2754), uno_props::Value::Str("Foo".into())).expect("literal argument");
-        uno_binding::BindingOperations::set_binding(&obj19, PropertyIndex(98), &obj20);
+        helpers::resources::attempt(|| {
+            let obj20 = uno_binding::Binding::create();
+            uno_binding::Binding::set_path(&obj20, "Tag").expect("binding argument");
+            helpers::resources::argument(&obj20, PropertyIndex(2754), uno_props::Value::Str("Foo".into()), "Binding.Converter", FILE, 49, 17)?;
+            uno_binding::BindingOperations::set_binding(&obj19, PropertyIndex(98), &obj20);
+            Some(())
+        });
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj19));
         let obj21 = self.any_converter.clone();
         helpers::register_name(&page, "AnyConverter", &obj21);
@@ -180,23 +183,23 @@ impl MissingKeysPage {
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj25));
         let obj26 = self.wrong_delay.clone();
         helpers::register_name(&page, "WrongDelay", &obj26);
-        helpers::set_i32(&obj26, PropertyIndex(2029), -1);
+        helpers::resources::store(&obj26, PropertyIndex(2029), uno_props::Value::I32(-1), FILE, 62, 17);
         helpers::set_str(&obj26, PropertyIndex(130), "built");
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj26));
         let obj27 = self.wrong_size.clone();
         helpers::register_name(&page, "WrongSize", &obj27);
-        helpers::set_f64(&obj27, PropertyIndex(132), -5.0);
+        helpers::resources::store(&obj27, PropertyIndex(132), uno_props::Value::F64(-5.0), FILE, 65, 17);
         helpers::set_str(&obj27, PropertyIndex(130), "built");
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj27));
         let obj28 = self.no_root.clone();
         helpers::register_name(&page, "NoRoot", &obj28);
-        helpers::set_bool(&obj28, PropertyIndex(1996), true);
+        helpers::resources::store(&obj28, PropertyIndex(1996), uno_props::Value::Bool(true), FILE, 68, 17);
         helpers::set_str(&obj28, PropertyIndex(130), "built");
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj28));
         let obj29 = self.wrong_element.clone();
         helpers::register_name(&page, "WrongElement", &obj29);
         helpers::set_str(&obj29, PropertyIndex(130), "built");
-        helpers::set_f64(&obj29, PropertyIndex(120), -7.0);
+        helpers::resources::store(&obj29, PropertyIndex(120), uno_props::Value::F64(-7.0), FILE, 72, 17);
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj29));
         let obj30 = self.last.clone();
         helpers::register_name(&page, "Last", &obj30);

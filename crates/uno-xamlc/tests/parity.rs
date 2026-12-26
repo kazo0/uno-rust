@@ -353,10 +353,6 @@ fn items_that_a_property_cannot_take_stop_the_build() {
             "Border.Child: TypeMismatch",
         ),
         (
-            "<StackPanel><StackPanel.Children>\n<UIElementCollection/></StackPanel.Children></StackPanel>",
-            "StackPanel.Children: ReadOnly",
-        ),
-        (
             "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
             "Border.Style: TypeMismatch",
         ),

@@ -283,9 +283,9 @@ impl Graph<'_> {
                         _ => PROP_BINDING_TARGETNULLVALUE,
                     };
                     let value = self.argument(arg, schema, var)?;
-                    // RelativeSource is the only one of these properties with a type of its own.
+                    // RelativeSource and Converter have a type of their own and take no text.
                     let accepted = match arg {
-                        Arg::Text(_) => key != "RelativeSource",
+                        Arg::Text(_) => !matches!(key, "RelativeSource" | "Converter"),
                         Arg::Extension(e) => {
                             key == "RelativeSource"
                                 && kind(e, schema) == Some(Builtin::RelativeSource)
