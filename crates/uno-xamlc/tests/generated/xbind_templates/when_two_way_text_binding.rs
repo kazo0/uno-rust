@@ -122,16 +122,16 @@ impl WhenTwoWayTextBinding {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
-    fn __write_0(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_0(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_0() else { return };
+        let Some(ref target) = self.__target_0() else { return false };
         self.__binding_0.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return }; let mut root = component.get_vm_for_x_bind(); root.vm_property = v; component.set_vm_for_x_bind(root);
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }; let mut root = component.get_vm_for_x_bind(); root.vm_property = v; component.set_vm_for_x_bind(root); true
+        })
     }
 
     fn __target_0(&self) -> Option<Strong<DependencyObject>> {
@@ -151,16 +151,16 @@ impl WhenTwoWayTextBinding {
         });
     }
 
-    fn __write_1(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_1(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_1() else { return };
+        let Some(ref target) = self.__target_1() else { return false };
         self.__binding_1.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return }; let mut root = component.get_vm_for_x_bind(); root.vm_property = v; component.set_vm_for_x_bind(root);
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }; let mut root = component.get_vm_for_x_bind(); root.vm_property = v; component.set_vm_for_x_bind(root); true
+        })
     }
 
     fn __target_1(&self) -> Option<Strong<DependencyObject>> {

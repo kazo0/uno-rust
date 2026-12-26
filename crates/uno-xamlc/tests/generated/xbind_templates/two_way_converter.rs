@@ -42,16 +42,16 @@ impl TwoWayConverter {
         uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
-    fn __write_0(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_0(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_0() else { return };
+        let Some(ref target) = self.__target_0() else { return false };
         self.__binding_0.write(|| {
-            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, helpers::property("fixtures.MyDP", "MyString"), "Currency", helpers::resources::lookup(target, "Currency", &uno_styling::ResourceScope::empty()), FILE, 8, 66)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, helpers::property("fixtures.MyDP", "MyString"), 1, 0) else { return };
-            if let Some(source) = Some(component.dp1.clone()) { let _ = source.set_value(helpers::property("fixtures.MyDP", "MyDouble"), value); }
-        });
+            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, helpers::property("fixtures.MyDP", "MyString"), "Currency", helpers::resources::lookup(target, "Currency", &uno_styling::ResourceScope::empty()), FILE, 8, 66)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, helpers::property("fixtures.MyDP", "MyString"), 1, 0) else { return false };
+            (Some(component.dp1.clone())).is_some_and(|source| source.set_value(helpers::property("fixtures.MyDP", "MyDouble"), value).is_ok())
+        })
     }
 
     fn __target_0(&self) -> Option<Strong<DependencyObject>> {

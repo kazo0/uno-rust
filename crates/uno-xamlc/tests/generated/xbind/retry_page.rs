@@ -69,16 +69,16 @@ impl RetryPage {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
-    fn __write_0(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_0(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_0() else { return };
+        let Some(ref target) = self.__target_0() else { return false };
         self.__binding_0.write(|| {
-            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "Second", helpers::resources::lookup(target, "Second", &uno_styling::ResourceScope::empty()), FILE, 5, 68)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "Second", helpers::resources::lookup(target, "Second", &uno_styling::ResourceScope::empty()), FILE, 5, 68)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_0(&self) -> Option<Strong<DependencyObject>> {

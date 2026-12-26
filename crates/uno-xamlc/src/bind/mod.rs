@@ -330,16 +330,16 @@ pub(crate) fn emit(
             let ty = resolved.ty;
             methods.push_str(&format!(
                 r#"
-    fn __write_{id}(&self) {{
-        if !self.__initialized.get() {{ return; }}
+    fn __write_{id}(&self) -> bool {{
+        if !self.__initialized.get() {{ return false; }}
         let component = self;
-        let Some(page) = component.page.upgrade() else {{ return }};
+        let Some(page) = component.page.upgrade() else {{ return false }};
         let _ = &page;
-        let Some(ref target) = self.__target_{id}() else {{ return }};
+        let Some(ref target) = self.__target_{id}() else {{ return false }};
         self.{link}.write(|| {{
-            let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {ty}) else {{ return }};
+            let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {ty}) else {{ return false }};
             {write}
-        }});
+        }})
     }}
 "#
             ));

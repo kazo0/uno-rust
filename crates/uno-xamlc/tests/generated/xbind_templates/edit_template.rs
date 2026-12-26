@@ -29,7 +29,7 @@ impl EditTemplate {
                     phase: 0, target: target_0, property: PropertyIndex(2639), tracked: true, focus: true,
                     read: |page, link| Some(link.read(&page.clone(), helpers::property("fixtures.DelayModel", "Name"))),
                     transfer: |_| helpers::Transfer::PLAIN,
-                    write: Some(|page, target| { let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return }; if let Some(source) = Some(page.clone()) { let _ = source.set_value(helpers::property("fixtures.DelayModel", "Name"), value); } }), place: helpers::Place("Name", FILE, 7, 26),
+                    write: Some(|page, target| { let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false }; (Some(page.clone())).is_some_and(|source| source.set_value(helpers::property("fixtures.DelayModel", "Name"), value).is_ok()) }), place: helpers::Place("Name", FILE, 7, 26),
                 },
             ]);
             obj1

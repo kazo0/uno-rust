@@ -178,16 +178,16 @@ impl HandlerPage {
         });
     }
 
-    fn __write_3(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_3(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_3() else { return };
+        let Some(ref target) = self.__target_3() else { return false };
         self.__binding_3.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_3(&self) -> Option<Strong<DependencyObject>> {
