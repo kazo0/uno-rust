@@ -146,14 +146,6 @@ pub fn wire(page: &Strong<DependencyObject>) -> Result<(), String> {
         if selected.contains(&index) {
             ToggleButton::set_is_checked(&choice, Some(true)).map_err(|e| format!("{name}: {e:?}"))?;
         }
-        UIElement::add_handler(
-            &choice,
-            EventIndex(EVENT_TOGGLEBUTTON_CHECKED),
-            on_choice_checked,
-            index as *mut c_void,
-            None,
-            false,
-        );
     }
     Ok(())
 }
