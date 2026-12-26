@@ -348,6 +348,18 @@ fn items_that_a_property_cannot_take_stop_the_build() {
             "<Border><Border.Resources><Storyboard x:Key=\"S\"><DoubleAnimationUsingKeyFrames>\n<x:String>text</x:String></DoubleAnimationUsingKeyFrames></Storyboard></Border.Resources></Border>",
             "KeyFrames: expected a key frame",
         ),
+        (
+            "<Border><Border.Child>\n<SolidColorBrush/></Border.Child></Border>",
+            "Border.Child: TypeMismatch",
+        ),
+        (
+            "<StackPanel><StackPanel.Children>\n<UIElementCollection/></StackPanel.Children></StackPanel>",
+            "StackPanel.Children: ReadOnly",
+        ),
+        (
+            "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
+            "Border.Style: TypeMismatch",
+        ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");
         // The loader builds an entry of a dictionary when it is read.

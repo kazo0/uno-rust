@@ -16,6 +16,8 @@
                     Background="{StaticResource NoTemplateStatic}"
                     BorderBrush="{ThemeResource NoTemplateTheme}"
                     Padding="{TemplateBinding Unknown}"
+                    MinHeight="-1"
+                    MaxHeight="9"
                     />
         </DataTemplate>
     </Page.Resources>
@@ -43,6 +45,9 @@
         <TextBlock x:Name="TextSource" Tag="built"
                 Text="{Binding Tag, RelativeSource=Self}"
                 />
+        <TextBlock x:Name="TextConverter" Tag="built"
+                Text="{Binding Tag, Converter=Foo}"
+                />
         <TextBlock x:Name="AnyConverter" Tag="built" Text="{Binding Tag, ElementName=Static, Converter={StaticResource Paint}}"/>
         <Border x:Name="WrongType" Tag="built"
                 Width="{StaticResource Paint}"
@@ -53,6 +58,20 @@
         <Border x:Name="WrongString" Tag="built"
                 Width="ms-resource:Words"
                 />
+        <RepeatButton x:Name="WrongDelay"
+                Delay="-1"
+                Tag="built"/>
+        <Border x:Name="WrongSize"
+                Width="-5"
+                Tag="built"/>
+        <Popup x:Name="NoRoot"
+                IsOpen="True"
+                Tag="built"/>
+        <Border x:Name="WrongElement" Tag="built">
+            <Border.Height>
+                <x:Double>-7</x:Double>
+            </Border.Height>
+        </Border>
         <Border x:Name="Last" Tag="built" Background="{StaticResource Paint}"/>
     </StackPanel>
 </Page>

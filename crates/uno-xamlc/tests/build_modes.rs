@@ -501,8 +501,8 @@ fn an_opted_out_dictionary_without_a_file_records_a_positioned_error() {
 const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
 
 /// What identifies each failure of the fixture, in the order in which the compiled page meets
-/// them. The last five are met when the resource is first read.
-const FAILURES: [&str; 15] = [
+/// them. The last six are met when the resource is first read.
+const FAILURES: [&str; 21] = [
     "NoStatic",
     "NoElement",
     "NoTheme",
@@ -510,14 +510,20 @@ const FAILURES: [&str; 15] = [
     "NoFallback",
     "RelativeSource={StaticResource Paint}",
     "RelativeSource=Self",
+    "Converter=Foo",
     "Width=\"{StaticResource Paint}",
     "{StaticResource Words}",
     "ms-resource:Words",
+    "Delay=\"-1",
+    "Width=\"-5",
+    "IsOpen=\"True",
+    "<x:Double>-7",
     "NoAlias",
     "NoSetterValue",
     "NoTemplateStatic",
     "NoTemplateTheme",
     "{TemplateBinding Unknown}",
+    "MinHeight=\"-1",
 ];
 
 fn supply_strings() {
@@ -550,8 +556,8 @@ fn read_resources(page: &Strong<DependencyObject>) -> Option<Strong<DependencyOb
     uno_element::DataTemplate::load_content(&template)
 }
 
-/// Where the loader finds the one failure that is left when the others are taken out.
-fn loader_failure(failure: &str) -> String {
+/// What the loader says about the one failure that is left when the others are taken out.
+fn loader_failure(failure: &str) -> uno_xaml::XamlError {
     let text: Vec<_> = MISSING
         .lines()
         .map(|line| {
@@ -559,7 +565,7 @@ fn loader_failure(failure: &str) -> String {
             if other { "" } else { line }
         })
         .collect();
-    let error = match XamlReader::load(&text.join("\n"), None) {
+    match XamlReader::load(&text.join("\n"), None) {
         Err(error) => error,
         Ok(page) => {
             read_resources(&page);
@@ -567,9 +573,7 @@ fn loader_failure(failure: &str) -> String {
             assert_eq!(errors.len(), 1, "{failure}: {errors:?}");
             errors.remove(0)
         }
-    };
-    let at = error.position();
-    format!("{}:{}", at.line, at.column)
+    }
 }
 
 #[test]
@@ -590,7 +594,21 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
             format!("{}:{}", e.position().line, e.position().column)
         })
         .collect();
-    assert_eq!(found, FAILURES.map(loader_failure), "{errors:#?}");
+    let expected = FAILURES.map(loader_failure);
+    assert_eq!(
+        found,
+        expected
+            .each_ref()
+            .map(|e| format!("{}:{}", e.position().line, e.position().column)),
+        "{errors:#?}"
+    );
+    for (error, loader) in errors.iter().zip(&expected) {
+        // The loader names a property element with its owner.
+        assert!(
+            loader.message().ends_with(error.message()),
+            "{error}, loader: {loader}"
+        );
+    }
     for (error, failure) in errors.iter().zip(FAILURES) {
         if failure.starts_with("No") {
             assert!(error.message().contains(&format!("'{failure}'")), "{error}");
@@ -628,9 +646,14 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
         ("Fallback", "Text"),
         ("WrongSource", "Text"),
         ("TextSource", "Text"),
+        ("TextConverter", "Text"),
         ("WrongType", "Width"),
         ("WrongText", "Width"),
         ("WrongString", "Width"),
+        ("WrongDelay", "Delay"),
+        ("WrongSize", "Width"),
+        ("NoRoot", "IsOpen"),
+        ("WrongElement", "Height"),
     ] {
         let element = FrameworkElement::find_name(&page, name).expect(name);
         assert!(matches!(
@@ -650,6 +673,9 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
     let last = FrameworkElement::find_name(&page, "Last").expect("last");
     assert!(matches!(last.get_value(background), Value::Object(_)));
     assert!(matches!(root.get_value(background), Value::Null));
+    let size = |id| root.get_value(uno_meta::metadata_api::PropertyIndex(id));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_MINHEIGHT), Value::F64(0.0));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_MAXHEIGHT), Value::F64(9.0));
     // A Binding takes any object as its Converter, in both builds.
     let any = FrameworkElement::find_name(&page, "AnyConverter").expect("any converter");
     let text = property_by_name(any.type_index(), "Text").expect("text");
