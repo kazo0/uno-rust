@@ -6,18 +6,24 @@
 //! re-measure, 08-18). Same order as `uno_host_headless::apply_system_settings`, without depending
 //! on the headless host.
 //!
-//! The Settings page (`pages/Settings.xaml`) is plain XAML radio buttons; [`wire`] hooks their
-//! `Checked` events from the shell, so the page has no code-behind handlers.
+//! The radio buttons of the Settings page (`pages/Settings.xaml`) name the handler
+//! `OnChoiceChecked`. The compiled build connects it to the code-behind
+//! (`pages/Settings.xaml.rs`), the loader build through [`connect_event`]; both call
+//! [`choice_checked`].
 
 use std::cell::Cell;
+#[cfg(any(test, not(feature = "compiled")))]
 use std::ffi::c_void;
 use std::sync::Arc;
 
 use uno_base::Strong;
 use uno_element::buttons::ToggleButton;
-use uno_element::{EventIndex, FrameworkElement, RoutedEventArgs, UIElement};
-use uno_meta::tables::EVENT_TOGGLEBUTTON_CHECKED;
-use uno_props::{DependencyObject, Theme};
+use uno_element::FrameworkElement;
+#[cfg(any(test, not(feature = "compiled")))]
+use uno_element::{EventIndex, RoutedEventArgs, UIElement};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_NAME;
+use uno_props::{DependencyObject, Theme, Value};
 use uno_styling::framework_theming::FixedSystemSettings;
 use uno_types::Color;
 
@@ -108,7 +114,7 @@ pub fn apply(settings: &CatalogSettings) {
     uno_text::set_text_scale_factor(settings.text_scale);
 }
 
-/// The Settings page's radio buttons, by `x:Name`, in handler-context order.
+/// The Settings page's radio buttons, by `x:Name`, the themes, then [`TEXT_SCALES`].
 const CHOICES: [&str; 6] = ["ThemeLight", "ThemeDark", "ThemeHighContrast", "TextScale100", "TextScale150", "TextScale200"];
 
 /// The choice index `settings` selects in the theme group and in the text-scale group.
@@ -122,9 +128,13 @@ fn selected(settings: &CatalogSettings) -> [usize; 2] {
     [theme, 3 + scale]
 }
 
-extern "C" fn on_choice_checked(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+/// Applies the setting of the checked radio button `sender`. Opening the page checks the buttons
+/// of the current settings, so a choice that changes nothing is skipped.
+pub fn choice_checked(sender: &DependencyObject) {
+    let Value::Str(name) = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) else { return };
+    let Some(index) = CHOICES.iter().position(|choice| *choice == &*name) else { return };
     let current = current();
-    let next = match ctx as usize {
+    let next = match index {
         0 => current.with_theme("light"),
         1 => current.with_theme("dark"),
         2 => current.with_theme("highcontrast"),
@@ -137,8 +147,25 @@ extern "C" fn on_choice_checked(ctx: *mut c_void, _sender: &DependencyObject, _a
     }
 }
 
-/// Hooks the loaded Settings page: checks the radio buttons that match the current settings and
-/// applies a setting when its radio button is checked (by pointer, keyboard or automation).
+/// The loader build's connector: the pages may name `OnChoiceChecked` and nothing else.
+#[cfg(any(test, not(feature = "compiled")))]
+pub fn connect_event(
+    _component: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: &str,
+) -> bool {
+    extern "C" fn on_choice_checked(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        choice_checked(sender);
+    }
+    if handler != "OnChoiceChecked" {
+        return false;
+    }
+    UIElement::add_handler(target, event, on_choice_checked, std::ptr::null_mut(), None, false);
+    true
+}
+
+/// Checks the radio buttons of the opened Settings page that match the current settings.
 pub fn wire(page: &Strong<DependencyObject>) -> Result<(), String> {
     let selected = selected(&current());
     for (index, name) in CHOICES.iter().enumerate() {
@@ -148,4 +175,29 @@ pub fn wire(page: &Strong<DependencyObject>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use uno_xaml::{ParseOptions, XamlReader};
+
+    /// The connector refuses every other name, which is a load error with a position (T-9-56).
+    #[test]
+    fn a_page_may_name_only_the_settings_handler() {
+        let load = |handler: &str| {
+            let text = format!(
+                r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><RadioButton Checked="{handler}"/></Page>"#
+            );
+            let page = uno_element::Page::create();
+            let column = text.find("Checked").expect("attribute") as u32 + 1;
+            XamlReader::load_into_with_events(&text, None, &ParseOptions::untrusted(), &page, super::connect_event)
+                .map_err(|error| (error, column))
+        };
+        load("OnChoiceChecked").expect("the handler of Settings.xaml");
+        for name in ["OnChoice", "onchoicechecked", "OnChoiceChecked2"] {
+            let (error, column) = load(name).expect_err(name);
+            assert_eq!((error.position().line, error.position().column), (1, column), "{error}");
+            assert!(error.message().contains(name), "{error}");
+        }
+    }
 }

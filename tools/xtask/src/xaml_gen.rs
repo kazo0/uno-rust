@@ -11,7 +11,7 @@ fn jobs(root: &Path) -> [Job; 15] {
             xaml_dir: root.join("apps/catalog/pages"),
             out_dir: root.join("apps/catalog/src/generated"),
             profile: PlatformProfile::SkiaDesktop,
-            code_behind_dir: None,
+            code_behind_dir: Some(root.join("apps/catalog/pages")),
             types_file: None,
             theme: Some(Default::default()),
             class_less_name: Some("catalog.{Stem}Page".into()),

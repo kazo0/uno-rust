@@ -95,11 +95,12 @@ fn shoot(case: &Case, compiled: bool) -> Shot {
     if !compiled {
         let path = format!("{}/pages/{}.xaml", env!("CARGO_MANIFEST_DIR"), case.page);
         let uri = format!("ms-appx:///catalog/pages/{}.xaml", case.page);
-        XamlReader::load_into_with_options(
+        XamlReader::load_into_with_events(
             &std::fs::read_to_string(path).unwrap(),
             Some(&uri),
             &ParseOptions::untrusted(),
-            Some(&page),
+            &page,
+            settings::connect_event,
         )
         .unwrap();
     }
