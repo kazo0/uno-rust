@@ -21,6 +21,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.HandlerPage",
+    "conditional": [],
+    "file": "HandlerPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.LoadingChild",
     "conditional": [],
     "file": "LoadingChild.xaml",

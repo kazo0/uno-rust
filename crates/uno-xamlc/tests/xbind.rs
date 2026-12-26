@@ -1144,3 +1144,46 @@ fn stop_tracking_ends_both_directions_until_the_next_initialisation() {
     c.set_title("five".into());
     assert_eq!(text(&c.observed), "five");
 }
+
+#[path = "fixtures/xbind/HandlerPage.xaml.rs"]
+mod handler_page;
+use generated::handler_page::HandlerPage;
+pub use handler_page::HandlerPageCode;
+
+/// The parser connects both kinds of handlers before it sets the properties of an element
+/// (binaryformatobjectwriter.cpp:597-660, CSharpPagePass2.tt:118-140, 558-568), so a handler
+/// can run while its page is half built.
+#[test]
+fn a_handler_during_the_load_can_use_the_component() {
+    use generated::handler_page::register;
+    use uno_element::{Panel, UIElementCollection, element_stub::ElementStub};
+    use uno_props::namescope::find_name;
+    let _queue = queue();
+    generated::register_all();
+    LOG.take();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c: Rc<HandlerPage> = Page::component(&page).unwrap().downcast().unwrap();
+    assert_eq!(LOG.take(), ["x:Bind handler", "handler", "handler"]);
+    let children = Panel::children(&c.panel).unwrap();
+    assert_eq!(UIElementCollection::size(&children), 7);
+
+    // Loading evaluates every binding, also those that the handlers have evaluated.
+    c.set_title("late".into());
+    let _window = show(&page);
+    let child = |index| match UIElementCollection::get_at(&children, index) {
+        Ok(Value::Object(child)) => child,
+        other => panic!("child {index}: {other:?}"),
+    };
+    assert_eq!(text(&child(2)), "late");
+    assert_eq!(text(&child(3)), "late");
+    assert_eq!(TextBox::text(&c.later), "late");
+    c.set_title("later".into());
+    assert_eq!(text(&child(2)), "late");
+    assert_eq!(text(&child(3)), "later");
+    for shown in [true, false, true] {
+        c.set_show_extra(shown);
+        let extra = find_name(&page, "Extra").unwrap();
+        assert_eq!(!ElementStub::is_element_stub(&extra), shown);
+    }
+    assert!(LOG.with_borrow(Vec::is_empty), "nothing is connected twice");
+}

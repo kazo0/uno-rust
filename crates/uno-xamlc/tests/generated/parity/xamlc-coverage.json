@@ -14,6 +14,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.EventOrder",
+    "conditional": [],
+    "file": "EventOrder.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.MsResource",
     "conditional": [],
     "file": "MsResource.xaml",
