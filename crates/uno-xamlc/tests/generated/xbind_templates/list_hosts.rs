@@ -66,15 +66,15 @@ impl ListHosts {
         uno_element::FrameworkTemplate::set_origin(&obj5, Some(uno_props::diagnostics::XamlPosition { file: "ListHosts.xaml".into(), line: 15, column: 17 }));
         helpers::set_object(&obj4, PropertyIndex(62), obj5);
         let obj6 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj6, Some(TypeIndex(335))).expect("style target");
+        helpers::set_target_type(&obj6, TypeIndex(335));
         let obj7 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj7, Some(PropertyIndex(28))).expect("setter property");
+        helpers::set_setter_property(&obj7, PropertyIndex(28));
         fn obj8_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             helpers::activate(TypeIndex(259))
         }
         let obj8 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(335)), uno_element::TemplateFactory::new(obj8_template), uno_styling::ResourceScope::clone(&_obj1_scope));
         uno_element::FrameworkTemplate::set_origin(&obj8, Some(uno_props::diagnostics::XamlPosition { file: "ListHosts.xaml".into(), line: 21, column: 29 }));
-        uno_styling::Setter::set_value(&obj7, uno_props::Value::Object(obj8)).expect("setter value");
+        helpers::set_setter_value(&obj7, uno_props::Value::Object(obj8));
         helpers::add_item(&obj6, PropertyIndex(160), uno_props::Value::Object(obj7));
         helpers::set_object(&obj4, PropertyIndex(59), obj6);
         helpers::add_item(&obj3, PropertyIndex(76), uno_props::Value::Object(obj4));
@@ -89,15 +89,15 @@ impl ListHosts {
         uno_element::FrameworkTemplate::set_origin(&obj10, Some(uno_props::diagnostics::XamlPosition { file: "ListHosts.xaml".into(), line: 31, column: 17 }));
         helpers::set_object(&obj9, PropertyIndex(62), obj10);
         let obj11 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj11, Some(TypeIndex(284))).expect("style target");
+        helpers::set_target_type(&obj11, TypeIndex(284));
         let obj12 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj12, Some(PropertyIndex(28))).expect("setter property");
+        helpers::set_setter_property(&obj12, PropertyIndex(28));
         fn obj13_template(_ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             helpers::activate(TypeIndex(259))
         }
         let obj13 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(284)), uno_element::TemplateFactory::new(obj13_template), uno_styling::ResourceScope::clone(&_obj1_scope));
         uno_element::FrameworkTemplate::set_origin(&obj13, Some(uno_props::diagnostics::XamlPosition { file: "ListHosts.xaml".into(), line: 37, column: 29 }));
-        uno_styling::Setter::set_value(&obj12, uno_props::Value::Object(obj13)).expect("setter value");
+        helpers::set_setter_value(&obj12, uno_props::Value::Object(obj13));
         helpers::add_item(&obj11, PropertyIndex(160), uno_props::Value::Object(obj12));
         helpers::set_object(&obj9, PropertyIndex(59), obj11);
         helpers::add_item(&obj3, PropertyIndex(76), uno_props::Value::Object(obj9));

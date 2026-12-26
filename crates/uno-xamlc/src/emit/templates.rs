@@ -5,38 +5,21 @@ use super::resources::type_name;
 use crate::CompileError;
 use uno_meta::tables::{TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE};
 use uno_xaml::{
-    DirectiveKind, SchemaContext,
+    DirectiveKind, SchemaContext, SourcePos,
     object_writer::{ObjectNode, ValueNode},
 };
 
 impl Graph<'_> {
-    pub(super) fn recipe_name(&mut self, name: &str, var: &str) {
+    pub(super) fn recipe_name(&mut self, name: &str, pos: SourcePos, var: &str) {
         if self.context == Context::Template {
-            self.line(format!("if let Some(p) = uno_meta::metadata_api::property_by_name({var}.type_index(), \"Name\") {{ let _ = {var}.set_value_internal(p, uno_props::Value::Str({name:?}.into())); }}"));
-            self.line(format!(
-                "ctx.register_name({name:?}, &{var}).expect(\"template name\")"
-            ));
+            // The markup itself can repeat a name, so this has a position, as in the loader.
+            self.pos = pos;
+            let call = self.call("template_name", &format!("ctx, {name:?}, &{var}"));
+            self.line(call);
         } else if self.replay {
             self.line(format!("_recipe.register({name:?}, &{var})"));
         } else {
             self.line(format!("helpers::register_name(&{var}, {name:?}, &{var})"));
-        }
-    }
-
-    pub(super) fn visual_states(&mut self, var: &str, groups: &[String]) {
-        if self.context == Context::Template {
-            let collection = self.variable();
-            self.line(format!(
-                "let {collection} = uno_element::DependencyObjectCollection::create()"
-            ));
-            for group in groups {
-                self.line(format!(
-                    "helpers::append(&{collection}, uno_props::Value::Object({group}))"
-                ));
-            }
-            self.line(format!("ctx.set_visual_state_groups(&{var}, uno_props::Value::Object({collection})).expect(\"compiled groups\")"));
-        } else {
-            self.line(format!("uno_element::VisualStateManager::set_visual_state_groups(&{var}, &[{}]).expect(\"compiled groups\")",groups.join(", ")));
         }
     }
 
@@ -108,7 +91,7 @@ impl Graph<'_> {
                 )?;
             }
             let name = format!("{var}_template");
-            let param = if recipe.body.contains("ctx.") {
+            let param = if recipe.body.contains("ctx.") || recipe.body.contains("(ctx, ") {
                 "ctx"
             } else {
                 "_ctx"
@@ -152,7 +135,7 @@ impl Graph<'_> {
             if self.context == Context::Page {
                 self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
             } else {
-                self.recipe_name(name, var);
+                self.recipe_name(name, node.pos, var);
             }
         }
         Ok(())

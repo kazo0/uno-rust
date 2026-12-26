@@ -58,8 +58,7 @@ impl EditPage {
         helpers::set_bool(&obj7, PropertyIndex(1139), true);
         fn obj8_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(451));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("EditableText".into())); };
-            ctx.register_name("EditableText", &obj1).expect("template name");
+            helpers::resources::template_name(ctx, "EditableText", &obj1, FILE, 14, 21);
             obj1
         }
         let obj8 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(236)), uno_element::TemplateFactory::new(obj8_template), uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()));
@@ -121,16 +120,16 @@ impl EditPage {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
-    fn __write_0(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_0(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_0() else { return };
+        let Some(ref target) = self.__target_0() else { return false };
         self.__binding_0.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.save_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.save_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_0(&self) -> Option<Strong<DependencyObject>> {
@@ -150,16 +149,16 @@ impl EditPage {
         });
     }
 
-    fn __write_1(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_1(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_1() else { return };
+        let Some(ref target) = self.__target_1() else { return false };
         self.__binding_1.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.save_live(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.save_live(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_1(&self) -> Option<Strong<DependencyObject>> {
@@ -179,16 +178,16 @@ impl EditPage {
         });
     }
 
-    fn __write_2(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_2(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_2() else { return };
+        let Some(ref target) = self.__target_2() else { return false };
         self.__binding_2.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_2(&self) -> Option<Strong<DependencyObject>> {
@@ -208,16 +207,16 @@ impl EditPage {
         });
     }
 
-    fn __write_3(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_3(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_3() else { return };
+        let Some(ref target) = self.__target_3() else { return false };
         self.__binding_3.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(1151), 6, 0) else { return };
-            component.save_choice(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(1151), 6, 0) else { return false };
+            component.save_choice(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_3(&self) -> Option<Strong<DependencyObject>> {

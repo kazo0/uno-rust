@@ -90,7 +90,7 @@ pub(crate) fn emit(
             }
             let (kind, id) = (resolved.kind, resolved.ty);
             format!(
-                "Some(|page, target| {{ let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {id}) else {{ return }}; {write} }})"
+                "Some(|page, target| {{ let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {id}) else {{ return false }}; {write} }})"
             )
         } else {
             "None".into()
@@ -138,7 +138,7 @@ pub struct TemplateAssignment {
     pub focus: bool,
     pub read: fn(&Object, &Link) -> Option<Value>,
     pub transfer: fn(&Object) -> Transfer,
-    pub write: Option<fn(&Object, &Object)>,
+    pub write: Option<fn(&Object, &Object) -> bool>,
     pub place: Place,
 }
 
@@ -160,11 +160,12 @@ impl Active {
         });
     }
 
-    fn write(&self) {
+    fn write(&self) -> bool {
         let a = &self.assignment;
         if let (Some(write), Some(source), Some(target)) = (a.write, self.source.as_ref().and_then(WeakObject::upgrade), a.target.upgrade()) {
-            self.link.write(|| write(&source, &target));
+            return self.link.write(|| write(&source, &target));
         }
+        false
     }
 }
 

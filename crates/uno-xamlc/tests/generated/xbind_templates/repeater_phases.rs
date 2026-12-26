@@ -44,7 +44,7 @@ impl RepeaterPhases {
                     phase: 1, target: target_2, property: PropertyIndex(98), tracked: true, focus: false,
                     read: |page, link| Some(link.read(&page.clone(), helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |_| helpers::Transfer::PLAIN,
-                    write: Some(|page, target| { let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(98), 6, 0) else { return }; if let Some(source) = Some(page.clone()) { let _ = source.set_value(helpers::property("fixtures.ItemModel", "Name"), value); } }), place: helpers::Place("Name", FILE, 10, 44),
+                    write: Some(|page, target| { let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(98), 6, 0) else { return false }; (Some(page.clone())).is_some_and(|source| source.set_value(helpers::property("fixtures.ItemModel", "Name"), value).is_ok()) }), place: helpers::Place("Name", FILE, 10, 44),
                 },
                 helpers::TemplateAssignment {
                     phase: 3, target: target_1, property: PropertyIndex(98), tracked: false, focus: false,

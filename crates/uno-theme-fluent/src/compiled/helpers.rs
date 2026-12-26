@@ -18,11 +18,31 @@ pub fn property(owner: &str, name: &str) -> PropertyIndex {
     property_by_name(type_named(owner), name).expect("registered property")
 }
 
-pub fn register_name(page: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+/// Records a step that `obj` refused, and the page goes on. The handlers of the app run while a page
+/// is built and can change any object before the generated code is done with it, and the activation
+/// of a page cannot return an error.
+pub fn report<E: std::fmt::Display>(result: Result<(), E>, obj: &DependencyObject, step: std::fmt::Arguments) {
+    if let Err(error) = result {
+        refused(&error, obj, step);
+    }
+}
+
+#[cold]
+fn refused(error: &dyn std::fmt::Display, obj: &DependencyObject, step: std::fmt::Arguments) {
+    let ty = uno_meta::metadata_api::type_info(obj.type_index());
+    let ty = ty.as_ref().map_or("?", |t| t.name());
+    uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot {step} '{ty}': {error}"));
+}
+
+pub fn set_name(obj: &DependencyObject, name: &str) {
     if let Some(prop) = property_by_name(obj.type_index(), "Name") {
         let _ = obj.set_value_internal(prop, Value::Str(name.into()));
     }
-    uno_props::namescope::register_name(page, name, obj).expect("compiled name");
+}
+
+pub fn register_name(scope: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+    set_name(obj, name);
+    report(uno_props::namescope::register_name(scope, name, obj), obj, format_args!("give the x:Name '{name}' to"));
 }
 
 pub fn run(text: &str) -> Strong<DependencyObject> {
@@ -32,12 +52,10 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    // A handler that is connected already can refuse the value, and a page cannot return an error.
     if let Err(error) = obj.set_value(prop, value) {
-        let ty = uno_meta::metadata_api::type_info(obj.type_index());
         let info = uno_meta::metadata_api::property_info(prop);
-        let (ty, name) = (ty.as_ref().map_or("?", |t| t.name()), info.as_ref().map_or("?", |p| p.name()));
-        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot set '{name}' on '{ty}': {error}"));
+        let name = info.as_ref().map_or("?", |p| p.name());
+        refused(&error, obj, format_args!("set '{name}' on"));
     }
 }
 
@@ -64,22 +82,42 @@ setter!(set_enum, i64, Enum);
 setter!(set_struct, StructValue, Struct);
 setter!(set_object, Strong<DependencyObject>, Object);
 
-// The build asked the same functions about new objects of the same types. A handler that runs while
-// the page is built can still make an item unacceptable, for example by giving it a parent.
-fn added(result: Result<(), String>, owner: &DependencyObject) {
-    if let Err(error) = result {
-        let ty = uno_meta::metadata_api::type_info(owner.type_index());
-        let ty = ty.as_ref().map_or("?", |t| t.name());
-        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot add an item to '{ty}': {error}"));
-    }
-}
-
+// The build asked the same functions about new objects of the same types.
 pub fn add_item(obj: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) {
-    added(uno_xaml::front_end::add_item(obj, prop, item), obj);
+    report(uno_xaml::front_end::add_item(obj, prop, item), obj, format_args!("add an item to"));
 }
 
 pub fn append(collection: &Strong<DependencyObject>, item: Value) {
-    added(uno_xaml::front_end::append(collection, &item), collection);
+    report(uno_xaml::front_end::append(collection, &item), collection, format_args!("add an item to"));
+}
+
+pub fn set_visual_state_groups(obj: &DependencyObject, groups: &[Strong<DependencyObject>]) {
+    report(uno_element::VisualStateManager::set_visual_state_groups(obj, groups), obj, format_args!("set the visual state groups of"));
+}
+
+// The first use of a Style seals it and its setters.
+pub fn set_target_type(style: &DependencyObject, ty: TypeIndex) {
+    report(uno_styling::Style::set_target_type(style, Some(ty)), style, format_args!("set 'TargetType' on"));
+}
+
+pub fn set_setter_property(setter: &DependencyObject, prop: PropertyIndex) {
+    report(uno_styling::Setter::set_property(setter, Some(prop)), setter, format_args!("set 'Property' on"));
+}
+
+pub fn set_setter_target(setter: &DependencyObject, target: &str) {
+    report(uno_styling::Setter::set_target(setter, Some(Value::Str(target.into()))), setter, format_args!("set 'Target' on"));
+}
+
+pub fn set_setter_value(setter: &DependencyObject, value: Value) {
+    report(uno_styling::Setter::set_value(setter, value), setter, format_args!("set 'Value' on"));
+}
+
+pub fn add_theme_dictionary(dict: &DependencyObject, key: &str, theme: Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::add_theme_dictionary(dict, key, theme), dict, format_args!("add the theme '{key}' to"));
+}
+
+pub fn merge(dict: &DependencyObject, merged: &Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::merge(dict, merged), dict, format_args!("merge a dictionary into"));
 }
 
 pub mod resources {
@@ -249,6 +287,14 @@ pub mod resources {
         checked(value, file, line, column)
     }
 
+    /// `x:Name` in a template. Its scope refuses a name that the markup repeats, or that a handler
+    /// has taken by building the same template again.
+    pub fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>,
+        file: &str, line: u32, column: u32) {
+        set_name(obj, name);
+        checked(ctx.register_name(name, obj).map_err(|error| format!("x:Name '{name}': {error:?}")), file, line, column);
+    }
+
     /// The source of a TemplateBinding in a template without a TargetType.
     pub fn template_source(ctx: &uno_element::TemplateContext, name: &str, file: &str, line: u32, column: u32) -> Option<PropertyIndex> {
         let source = match ctx.templated_parent() {
@@ -382,6 +428,10 @@ macro_rules! unit_reports {
         fn alias(ctx: &uno_styling::LazyContext, scope: &uno_styling::ResourceScope, key: &str) -> uno_props::Value {
             helpers::resources::alias(ctx, scope, key, $path, 0, 0)
         }
+        #[allow(dead_code)]
+        fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>) {
+            helpers::resources::template_name(ctx, name, obj, $path, 0, 0);
+        }
     };
 }
 pub(super) use unit_reports;
@@ -390,7 +440,7 @@ pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObje
     // Some projected theme animations have no timing state yet. The writer
     // cannot attach those objects to a storyboard either.
     if uno_anim::timeline::is_timeline(child) {
-        uno_element::Storyboard::add_child(parent, child).expect("compiled timeline");
+        report(uno_element::Storyboard::add_child(parent, child), parent, format_args!("add a timeline to"));
     }
 }
 
@@ -398,7 +448,6 @@ pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObje
 // the live expression must still be attached so a later setting can resolve it.
 pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, base: uno_props::BaseSource, scope: Option<&uno_styling::ResourceScope>) {
     uno_styling::set_theme_resource_with_scope(obj, prop, key, base, scope);
-    assert!(obj.expression(prop).is_some(), "theme expression");
 }
 
 pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::ResourceScope, target: &Strong<DependencyObject>, property: Option<PropertyIndex>) -> Option<Value> {
@@ -407,7 +456,10 @@ pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::R
     match uno_xaml::resolve_markup_extension(&extension, &mut context) {
         Ok(value) => value,
         Err(uno_props::MarkupExtensionError::UnresolvedResource(_)) => None,
-        Err(error) => panic!("compiled Binding: {error:?}"),
+        Err(error) => {
+            report(Err(error), target, format_args!("resolve a Binding for"));
+            None
+        }
     }
 }
 
@@ -415,7 +467,7 @@ fn theme(root: &Strong<DependencyObject>, key: &str) -> Strong<DependencyObject>
     use uno_styling::ResourceDictionary;
     ResourceDictionary::theme_dictionary(root, key).unwrap_or_else(|| {
         let dict = ResourceDictionary::create();
-        ResourceDictionary::add_theme_dictionary(root, key, dict.clone()).expect("theme dictionary");
+        add_theme_dictionary(root, key, dict.clone());
         dict
     })
 }

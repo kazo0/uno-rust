@@ -29,7 +29,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("AmiabilityColorBrush"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj3_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj1);
     let obj4 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj4, "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States.xaml#L11:4");
     fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -42,47 +42,40 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj4, uno_styling::ResourceKey::string("AmiabilityColorBrush"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj6_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", obj4).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Dark", obj4);
     fn obj7_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.App.Views.StylesTestControl"))).expect("style target");
+        helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.App.Views.StylesTestControl"));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(28))).expect("setter property");
+        helpers::set_setter_property(&obj2, PropertyIndex(28));
         fn obj3_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(6));
             let obj2 = helpers::activate(TypeIndex(912));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("PilleabilitySetterStates".into())); };
-            ctx.register_name("PilleabilitySetterStates", &obj2).expect("template name");
+            helpers::resources::template_name(ctx, "PilleabilitySetterStates", &obj2, FILE, 24, 8);
             let obj3 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj3.type_index(), "Name") { let _ = obj3.set_value_internal(p, uno_props::Value::Str("NormalPilleability".into())); };
-            ctx.register_name("NormalPilleability", &obj3).expect("template name");
+            helpers::resources::template_name(ctx, "NormalPilleability", &obj3, FILE, 25, 9);
             helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj4.type_index(), "Name") { let _ = obj4.set_value_internal(p, uno_props::Value::Str("LowPilleability".into())); };
-            ctx.register_name("LowPilleability", &obj4).expect("template name");
+            helpers::resources::template_name(ctx, "LowPilleability", &obj4, FILE, 26, 9);
             let obj5 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_target(&obj5, Some(uno_props::Value::Str("MyControl.Pilleability".into()))).expect("setter target");
-            uno_styling::Setter::set_value(&obj5, uno_props::Value::Str("2".into())).expect("setter value");
+            helpers::set_setter_target(&obj5, "MyControl.Pilleability");
+            helpers::set_setter_value(&obj5, uno_props::Value::Str("2".into()));
             helpers::add_item(&obj4, PropertyIndex(4384), uno_props::Value::Object(obj5));
             helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj4));
             let obj6 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj6.type_index(), "Name") { let _ = obj6.set_value_internal(p, uno_props::Value::Str("HighPilleability".into())); };
-            ctx.register_name("HighPilleability", &obj6).expect("template name");
+            helpers::resources::template_name(ctx, "HighPilleability", &obj6, FILE, 32, 9);
             let obj7 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_target(&obj7, Some(uno_props::Value::Str("MyControl.Pilleability".into()))).expect("setter target");
-            uno_styling::Setter::set_value(&obj7, uno_styling::theme_resource_value("HighPilleabilityResourceValue")).expect("setter value");
+            helpers::set_setter_target(&obj7, "MyControl.Pilleability");
+            helpers::set_setter_value(&obj7, uno_styling::theme_resource_value("HighPilleabilityResourceValue"));
             helpers::add_item(&obj6, PropertyIndex(4384), uno_props::Value::Object(obj7));
             helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj6));
             let obj8 = helpers::activate(TypeIndex(912));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj8.type_index(), "Name") { let _ = obj8.set_value_internal(p, uno_props::Value::Str("MidgroundSetterStates".into())); };
-            ctx.register_name("MidgroundSetterStates", &obj8).expect("template name");
+            helpers::resources::template_name(ctx, "MidgroundSetterStates", &obj8, FILE, 39, 8);
             let obj9 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj9.type_index(), "Name") { let _ = obj9.set_value_internal(p, uno_props::Value::Str("NormalMidground".into())); };
-            ctx.register_name("NormalMidground", &obj9).expect("template name");
+            helpers::resources::template_name(ctx, "NormalMidground", &obj9, FILE, 40, 9);
             helpers::add_item(&obj8, PropertyIndex(4392), uno_props::Value::Object(obj9));
             let obj10 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj10.type_index(), "Name") { let _ = obj10.set_value_internal(p, uno_props::Value::Str("ActiveMidground".into())); };
-            ctx.register_name("ActiveMidground", &obj10).expect("template name");
+            helpers::resources::template_name(ctx, "ActiveMidground", &obj10, FILE, 41, 9);
             let obj11 = helpers::activate(TypeIndex(756));
             let obj12 = helpers::activate(TypeIndex(728));
             helpers::set_str(&obj12, PropertyIndex(3777), "MyControl");
@@ -91,42 +84,34 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             helpers::set_struct(&obj13, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
             helpers::resources::theme_resource(&obj13, PropertyIndex(3724), "AmiabilityColorBrush", ctx.resource_scope(), FILE, 46, 18);
             helpers::add_item(&obj12, PropertyIndex(3722), uno_props::Value::Object(obj13));
-            uno_element::Storyboard::add_child(&obj11, &obj12).expect("compiled timeline");
+            helpers::add_item(&obj11, PropertyIndex(3776), uno_props::Value::Object(obj12));
             helpers::set_object(&obj10, PropertyIndex(4386), obj11);
             helpers::add_item(&obj8, PropertyIndex(4392), uno_props::Value::Object(obj10));
             let obj14 = helpers::activate(TypeIndex(912));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj14.type_index(), "Name") { let _ = obj14.set_value_internal(p, uno_props::Value::Str("ArduousnessSetterStates".into())); };
-            ctx.register_name("ArduousnessSetterStates", &obj14).expect("template name");
+            helpers::resources::template_name(ctx, "ArduousnessSetterStates", &obj14, FILE, 51, 8);
             let obj15 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj15.type_index(), "Name") { let _ = obj15.set_value_internal(p, uno_props::Value::Str("NormalArduousness".into())); };
-            ctx.register_name("NormalArduousness", &obj15).expect("template name");
+            helpers::resources::template_name(ctx, "NormalArduousness", &obj15, FILE, 52, 9);
             helpers::add_item(&obj14, PropertyIndex(4392), uno_props::Value::Object(obj15));
             let obj16 = helpers::activate(TypeIndex(910));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj16.type_index(), "Name") { let _ = obj16.set_value_internal(p, uno_props::Value::Str("HighArduousness".into())); };
-            ctx.register_name("HighArduousness", &obj16).expect("template name");
+            helpers::resources::template_name(ctx, "HighArduousness", &obj16, FILE, 53, 9);
             let obj17 = helpers::activate(TypeIndex(756));
             let obj18 = helpers::activate(TypeIndex(699));
             helpers::set_str(&obj18, PropertyIndex(3777), "MyControl");
             helpers::set_str(&obj18, PropertyIndex(3778), "Arduousness");
             helpers::resources::theme_resource(&obj18, PropertyIndex(3675), "HighPilleabilityResourceValue", ctx.resource_scope(), FILE, 57, 16);
             helpers::set_struct(&obj18, PropertyIndex(3816), uno_props::StructValue::Duration(uno_types::Duration::TimeSpan(0)));
-            uno_element::Storyboard::add_child(&obj17, &obj18).expect("compiled timeline");
+            helpers::add_item(&obj17, PropertyIndex(3776), uno_props::Value::Object(obj18));
             helpers::set_object(&obj16, PropertyIndex(4386), obj17);
             helpers::add_item(&obj14, PropertyIndex(4392), uno_props::Value::Object(obj16));
-            let obj19 = uno_element::DependencyObjectCollection::create();
-            helpers::append(&obj19, uno_props::Value::Object(obj2));
-            helpers::append(&obj19, uno_props::Value::Object(obj8));
-            helpers::append(&obj19, uno_props::Value::Object(obj14));
-            ctx.set_visual_state_groups(&obj1, uno_props::Value::Object(obj19)).expect("compiled groups");
-            let obj20 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Views.MyControl"));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj20.type_index(), "Name") { let _ = obj20.set_value_internal(p, uno_props::Value::Str("MyControl".into())); };
-            ctx.register_name("MyControl", &obj20).expect("template name");
-            helpers::resources::add(&obj1, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj20), FILE, 63, 7);
+            helpers::set_visual_state_groups(&obj1, &[obj2, obj8, obj14]);
+            let obj19 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Views.MyControl"));
+            helpers::resources::template_name(ctx, "MyControl", &obj19, FILE, 63, 7);
+            helpers::resources::add(&obj1, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj19), FILE, 63, 7);
             obj1
         }
         let obj3 = uno_element::ControlTemplate::create_with_scope(Some(helpers::type_named("Uno.UI.Tests.App.Views.StylesTestControl")), uno_element::TemplateFactory::new(obj3_template), uno_styling::ResourceScope::clone(_scope));
         uno_element::FrameworkTemplate::set_origin(&obj3, Some(uno_props::diagnostics::XamlPosition { file: "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States.xaml".into(), line: 21, column: 5 }));
-        uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(obj3)).expect("setter value");
+        helpers::set_setter_value(&obj2, uno_props::Value::Object(obj3));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         uno_props::Value::Object(obj1)
     }

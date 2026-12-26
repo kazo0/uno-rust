@@ -51,33 +51,27 @@ impl TestControl {
             fn obj1_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(6));
                 let obj2 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("TextBlock1".into())); };
-                ctx.register_name("TextBlock1", &obj2).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock1", &obj2, FILE, 14, 5);
                 helpers::resources::static_resource(&obj2, PropertyIndex(98), "MultilevelString1", ctx.resource_scope(), FILE, 15, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
                 let obj3 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj3.type_index(), "Name") { let _ = obj3.set_value_internal(p, uno_props::Value::Str("TextBlock2".into())); };
-                ctx.register_name("TextBlock2", &obj3).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock2", &obj3, FILE, 16, 5);
                 helpers::resources::theme_resource(&obj3, PropertyIndex(98), "MultilevelString1", ctx.resource_scope(), FILE, 17, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
                 let obj4 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj4.type_index(), "Name") { let _ = obj4.set_value_internal(p, uno_props::Value::Str("TextBlock3".into())); };
-                ctx.register_name("TextBlock3", &obj4).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock3", &obj4, FILE, 18, 5);
                 helpers::resources::static_resource(&obj4, PropertyIndex(98), "MultilevelString2", ctx.resource_scope(), FILE, 19, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj4));
                 let obj5 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj5.type_index(), "Name") { let _ = obj5.set_value_internal(p, uno_props::Value::Str("TextBlock4".into())); };
-                ctx.register_name("TextBlock4", &obj5).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock4", &obj5, FILE, 20, 5);
                 helpers::resources::theme_resource(&obj5, PropertyIndex(98), "MultilevelString2", ctx.resource_scope(), FILE, 21, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj5));
                 let obj6 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj6.type_index(), "Name") { let _ = obj6.set_value_internal(p, uno_props::Value::Str("TextBlock5".into())); };
-                ctx.register_name("TextBlock5", &obj6).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock5", &obj6, FILE, 22, 5);
                 helpers::resources::static_resource(&obj6, PropertyIndex(98), "ThemedString1", ctx.resource_scope(), FILE, 23, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj6));
                 let obj7 = helpers::activate(TypeIndex(13));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj7.type_index(), "Name") { let _ = obj7.set_value_internal(p, uno_props::Value::Str("TextBlock6".into())); };
-                ctx.register_name("TextBlock6", &obj7).expect("template name");
+                helpers::resources::template_name(ctx, "TextBlock6", &obj7, FILE, 24, 5);
                 helpers::resources::theme_resource(&obj7, PropertyIndex(98), "ThemedString1", ctx.resource_scope(), FILE, 25, 10);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
                 obj1
@@ -112,20 +106,20 @@ impl TestControl {
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("MutatedDO"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj7_entry));
         fn obj8_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"))).expect("style target");
+            helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("OuterTreeImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("OuterTreeImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::type_key(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl")), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj8_entry));
         fn obj9_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(412))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(412));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(130))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("OuterTreeImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(130));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("OuterTreeImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -185,10 +179,10 @@ impl TestControl {
         let _obj21_scope = helpers::resources::nested(&obj21, &_obj1_scope);
         let obj22 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj22, "../Linked/Test_Dictionary_Linked.xaml", FILE, 84, 27);
-        uno_styling::ResourceDictionary::merge(&obj21, &obj22).expect("merged dictionary");
+        helpers::merge(&obj21, &obj22);
         let obj23 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj23, "Test_Dictionary_Isolated_2.xaml", FILE, 85, 27);
-        uno_styling::ResourceDictionary::merge(&obj21, &obj23).expect("merged dictionary");
+        helpers::merge(&obj21, &obj23);
         fn obj24_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));
             helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 50, g: 205, b: 50 }));
@@ -249,34 +243,34 @@ impl TestControl {
             uno_props::Value::Str("LocalVisualTreeLight".into())
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj37, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj36_scope, obj38_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&obj36, "Light", obj37).expect("theme dictionary");
+        helpers::add_theme_dictionary(&obj36, "Light", obj37);
         let obj39 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj39, "App/Xaml/Test_Control.xaml#L113:8");
         fn obj40_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("LocalVisualTreeDark".into())
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj39, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj36_scope, obj40_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&obj36, "Dark", obj39).expect("theme dictionary");
+        helpers::add_theme_dictionary(&obj36, "Dark", obj39);
         fn obj41_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("LocalVisualTree".into())
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj36, uno_styling::ResourceKey::string("MultilevelString1"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj41_entry));
         fn obj42_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"))).expect("style target");
+            helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("InnerTreeImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("InnerTreeImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj36, uno_styling::ResourceKey::type_key(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl")), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj42_entry));
         fn obj43_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(412))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(412));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(130))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("InnerTreeImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(130));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("InnerTreeImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -291,34 +285,28 @@ impl TestControl {
         fn obj45_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(6));
             let obj2 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("TextBlock1".into())); };
-            ctx.register_name("TextBlock1", &obj2).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock1", &obj2, FILE, 136, 8);
             helpers::resources::static_resource(&obj2, PropertyIndex(98), "MultilevelString1", ctx.resource_scope(), FILE, 137, 13);
             helpers::resources::static_resource(&obj2, PropertyIndex(92), "MutatedColorBrush", ctx.resource_scope(), FILE, 138, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj3.type_index(), "Name") { let _ = obj3.set_value_internal(p, uno_props::Value::Str("TextBlock2".into())); };
-            ctx.register_name("TextBlock2", &obj3).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock2", &obj3, FILE, 139, 8);
             helpers::resources::theme_resource(&obj3, PropertyIndex(98), "MultilevelString1", ctx.resource_scope(), FILE, 140, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj4.type_index(), "Name") { let _ = obj4.set_value_internal(p, uno_props::Value::Str("TextBlock3".into())); };
-            ctx.register_name("TextBlock3", &obj4).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock3", &obj4, FILE, 141, 8);
             helpers::resources::static_resource(&obj4, PropertyIndex(98), "MultilevelString2", ctx.resource_scope(), FILE, 142, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj5.type_index(), "Name") { let _ = obj5.set_value_internal(p, uno_props::Value::Str("TextBlock4".into())); };
-            ctx.register_name("TextBlock4", &obj5).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock4", &obj5, FILE, 143, 8);
             helpers::resources::theme_resource(&obj5, PropertyIndex(98), "MultilevelString2", ctx.resource_scope(), FILE, 144, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj5));
             let obj6 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj6.type_index(), "Name") { let _ = obj6.set_value_internal(p, uno_props::Value::Str("TextBlock5".into())); };
-            ctx.register_name("TextBlock5", &obj6).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock5", &obj6, FILE, 145, 8);
             helpers::resources::static_resource(&obj6, PropertyIndex(98), "ThemedString1", ctx.resource_scope(), FILE, 146, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj6));
             let obj7 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj7.type_index(), "Name") { let _ = obj7.set_value_internal(p, uno_props::Value::Str("TextBlock6".into())); };
-            ctx.register_name("TextBlock6", &obj7).expect("template name");
+            helpers::resources::template_name(ctx, "TextBlock6", &obj7, FILE, 147, 8);
             helpers::resources::theme_resource(&obj7, PropertyIndex(98), "ThemedString1", ctx.resource_scope(), FILE, 148, 13);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
             obj1

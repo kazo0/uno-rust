@@ -276,9 +276,12 @@ use std::{any::Any, cell::{Cell, OnceCell, RefCell}, ffi::c_void, rc::{Rc, Weak}
 struct Dispatch {
     owner: Weak<dyn Any>,
     refresh: fn(&dyn Any),
-    write: Option<fn(&dyn Any)>,
+    write: Option<fn(&dyn Any) -> bool>,
     /// The target has or had the focus, and its LostFocus was not raised yet.
     owed: Cell<bool>,
+    /// The edit was written when the target left the tree, and the target has not changed since.
+    /// If it comes back at once, its LostFocus is still raised and has nothing left to write.
+    written: Cell<bool>,
     /// Set for a binding that writes on LostFocus.
     target: OnceCell<uno_base::Weak<DependencyObject>>,
 }
@@ -288,13 +291,14 @@ impl Dispatch {
         if let Some(link) = events::owner::<Self>(ctx as usize) { link.call(reverse); }
     }
 
-    fn call(&self, reverse: bool) {
-        let Some(component) = self.owner.upgrade() else { return };
+    /// Returns whether the source got the value. A write that starts inside another one does nothing.
+    fn call(&self, reverse: bool) -> bool {
+        let Some(component) = self.owner.upgrade() else { return false };
         if reverse {
-            if let Some(write) = self.write { write(component.as_ref()); }
-        } else {
-            (self.refresh)(component.as_ref());
+            return self.write.is_some_and(|write| write(component.as_ref()));
         }
+        (self.refresh)(component.as_ref());
+        false
     }
 
     fn target(&self) -> Option<Strong<DependencyObject>> {
@@ -305,6 +309,7 @@ impl Dispatch {
     fn note_focus(&self) {
         if self.target().is_some_and(|target| target.get_value(FOCUS_STATE) != Value::Enum(0)) {
             self.owed.set(true);
+            self.written.set(false);
         }
     }
 }
@@ -316,7 +321,11 @@ impl uno_props::PropertyExpression for Dispatch {
     // WinUI still raises the LostFocus of a control that leaves the tree (Control.cpp:372-396,
     // eventmgr.cpp:1083-1107). The port drops it, so the edit is written now.
     fn on_leave(&self) {
-        if self.owed.take() { self.call(true); }
+        if self.owed.take() {
+            // Set first, because the setter can change the target again.
+            self.written.set(true);
+            if !self.call(true) { self.written.set(false); }
+        }
     }
 }
 
@@ -330,6 +339,10 @@ extern "C" fn source_changed(ctx: *mut c_void, _: *const DependencyObject, _: *c
 
 extern "C" fn target_changed(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
     Dispatch::run(ctx, true);
+}
+
+extern "C" fn edited(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) { link.written.set(false); }
 }
 
 const FOCUS_STATE: PropertyIndex = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_FOCUSSTATE);
@@ -346,7 +359,7 @@ extern "C" fn got_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_prop
 extern "C" fn lost_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
     if let Some(link) = events::owner::<Dispatch>(ctx as usize) {
         link.owed.set(false);
-        link.call(true);
+        if !link.written.take() { link.call(true); }
     }
 }
 
@@ -373,6 +386,7 @@ pub struct Link {
     fields: RefCell<Vec<(&'static str, u64)>>,
     sources: RefCell<Vec<Watch>>,
     target: OnceCell<Watch>,
+    edits: OnceCell<Watch>,
     focus: OnceCell<(PropertyIndex, [uno_element::HandlerToken; 2])>,
     refreshing: Cell<bool>,
     pending: Cell<bool>,
@@ -381,9 +395,9 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any)>) {
+    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any) -> bool>) {
         let dispatch = self.dispatch.get_or_init(|| Rc::new(Dispatch {
-            owner, refresh, write, owed: Cell::default(), target: OnceCell::new(),
+            owner, refresh, write, owed: Cell::default(), written: Cell::default(), target: OnceCell::new(),
         }));
         self.ctx.set(events::insert(Rc::downgrade(dispatch) as Weak<dyn Any>));
     }
@@ -435,6 +449,7 @@ impl Link {
                 ])
             });
             self.target.get_or_init(|| Watch::new(target, FOCUS_STATE, focus_changed, ctx));
+            self.edits.get_or_init(|| Watch::new(target, prop, edited, ctx));
         } else {
             self.target.get_or_init(|| Watch::new(target, prop, target_changed, ctx));
         }
@@ -457,10 +472,11 @@ impl Link {
         }
     }
 
-    pub fn write(&self, apply: impl FnOnce()) {
-        if self.refreshing.get() || self.writing.replace(true) { return; }
+    /// Returns whether `apply` ran and wrote the value.
+    pub fn write(&self, apply: impl FnOnce() -> bool) -> bool {
+        if self.refreshing.get() || self.writing.replace(true) { return false; }
         let _reset = Reset(&self.writing);
-        apply();
+        apply()
     }
 }
 

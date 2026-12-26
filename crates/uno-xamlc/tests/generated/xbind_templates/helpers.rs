@@ -18,11 +18,31 @@ pub fn property(owner: &str, name: &str) -> PropertyIndex {
     property_by_name(type_named(owner), name).expect("registered property")
 }
 
-pub fn register_name(page: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+/// Records a step that `obj` refused, and the page goes on. The handlers of the app run while a page
+/// is built and can change any object before the generated code is done with it, and the activation
+/// of a page cannot return an error.
+pub fn report<E: std::fmt::Display>(result: Result<(), E>, obj: &DependencyObject, step: std::fmt::Arguments) {
+    if let Err(error) = result {
+        refused(&error, obj, step);
+    }
+}
+
+#[cold]
+fn refused(error: &dyn std::fmt::Display, obj: &DependencyObject, step: std::fmt::Arguments) {
+    let ty = uno_meta::metadata_api::type_info(obj.type_index());
+    let ty = ty.as_ref().map_or("?", |t| t.name());
+    uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot {step} '{ty}': {error}"));
+}
+
+pub fn set_name(obj: &DependencyObject, name: &str) {
     if let Some(prop) = property_by_name(obj.type_index(), "Name") {
         let _ = obj.set_value_internal(prop, Value::Str(name.into()));
     }
-    uno_props::namescope::register_name(page, name, obj).expect("compiled name");
+}
+
+pub fn register_name(scope: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+    set_name(obj, name);
+    report(uno_props::namescope::register_name(scope, name, obj), obj, format_args!("give the x:Name '{name}' to"));
 }
 
 pub fn run(text: &str) -> Strong<DependencyObject> {
@@ -32,12 +52,10 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    // A handler that is connected already can refuse the value, and a page cannot return an error.
     if let Err(error) = obj.set_value(prop, value) {
-        let ty = uno_meta::metadata_api::type_info(obj.type_index());
         let info = uno_meta::metadata_api::property_info(prop);
-        let (ty, name) = (ty.as_ref().map_or("?", |t| t.name()), info.as_ref().map_or("?", |p| p.name()));
-        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot set '{name}' on '{ty}': {error}"));
+        let name = info.as_ref().map_or("?", |p| p.name());
+        refused(&error, obj, format_args!("set '{name}' on"));
     }
 }
 
@@ -64,22 +82,42 @@ setter!(set_enum, i64, Enum);
 setter!(set_struct, StructValue, Struct);
 setter!(set_object, Strong<DependencyObject>, Object);
 
-// The build asked the same functions about new objects of the same types. A handler that runs while
-// the page is built can still make an item unacceptable, for example by giving it a parent.
-fn added(result: Result<(), String>, owner: &DependencyObject) {
-    if let Err(error) = result {
-        let ty = uno_meta::metadata_api::type_info(owner.type_index());
-        let ty = ty.as_ref().map_or("?", |t| t.name());
-        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot add an item to '{ty}': {error}"));
-    }
-}
-
+// The build asked the same functions about new objects of the same types.
 pub fn add_item(obj: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) {
-    added(uno_xaml::front_end::add_item(obj, prop, item), obj);
+    report(uno_xaml::front_end::add_item(obj, prop, item), obj, format_args!("add an item to"));
 }
 
 pub fn append(collection: &Strong<DependencyObject>, item: Value) {
-    added(uno_xaml::front_end::append(collection, &item), collection);
+    report(uno_xaml::front_end::append(collection, &item), collection, format_args!("add an item to"));
+}
+
+pub fn set_visual_state_groups(obj: &DependencyObject, groups: &[Strong<DependencyObject>]) {
+    report(uno_element::VisualStateManager::set_visual_state_groups(obj, groups), obj, format_args!("set the visual state groups of"));
+}
+
+// The first use of a Style seals it and its setters.
+pub fn set_target_type(style: &DependencyObject, ty: TypeIndex) {
+    report(uno_styling::Style::set_target_type(style, Some(ty)), style, format_args!("set 'TargetType' on"));
+}
+
+pub fn set_setter_property(setter: &DependencyObject, prop: PropertyIndex) {
+    report(uno_styling::Setter::set_property(setter, Some(prop)), setter, format_args!("set 'Property' on"));
+}
+
+pub fn set_setter_target(setter: &DependencyObject, target: &str) {
+    report(uno_styling::Setter::set_target(setter, Some(Value::Str(target.into()))), setter, format_args!("set 'Target' on"));
+}
+
+pub fn set_setter_value(setter: &DependencyObject, value: Value) {
+    report(uno_styling::Setter::set_value(setter, value), setter, format_args!("set 'Value' on"));
+}
+
+pub fn add_theme_dictionary(dict: &DependencyObject, key: &str, theme: Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::add_theme_dictionary(dict, key, theme), dict, format_args!("add the theme '{key}' to"));
+}
+
+pub fn merge(dict: &DependencyObject, merged: &Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::merge(dict, merged), dict, format_args!("merge a dictionary into"));
 }
 
 pub mod resources {
@@ -247,6 +285,14 @@ pub mod resources {
         let value = value.map_err(|error| error.to_string())
             .and_then(|value| value.ok_or_else(|| invalid(format!("{name} provides no value"))));
         checked(value, file, line, column)
+    }
+
+    /// `x:Name` in a template. Its scope refuses a name that the markup repeats, or that a handler
+    /// has taken by building the same template again.
+    pub fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>,
+        file: &str, line: u32, column: u32) {
+        set_name(obj, name);
+        checked(ctx.register_name(name, obj).map_err(|error| format!("x:Name '{name}': {error:?}")), file, line, column);
     }
 
     /// The source of a TemplateBinding in a template without a TargetType.
@@ -533,7 +579,7 @@ pub struct TemplateAssignment {
     pub focus: bool,
     pub read: fn(&Object, &Link) -> Option<Value>,
     pub transfer: fn(&Object) -> Transfer,
-    pub write: Option<fn(&Object, &Object)>,
+    pub write: Option<fn(&Object, &Object) -> bool>,
     pub place: Place,
 }
 
@@ -555,11 +601,12 @@ impl Active {
         });
     }
 
-    fn write(&self) {
+    fn write(&self) -> bool {
         let a = &self.assignment;
         if let (Some(write), Some(source), Some(target)) = (a.write, self.source.as_ref().and_then(WeakObject::upgrade), a.target.upgrade()) {
-            self.link.write(|| write(&source, &target));
+            return self.link.write(|| write(&source, &target));
         }
+        false
     }
 }
 
@@ -685,9 +732,12 @@ use std::{any::Any, cell::{Cell, OnceCell, RefCell}, ffi::c_void, rc::{Rc, Weak}
 struct Dispatch {
     owner: Weak<dyn Any>,
     refresh: fn(&dyn Any),
-    write: Option<fn(&dyn Any)>,
+    write: Option<fn(&dyn Any) -> bool>,
     /// The target has or had the focus, and its LostFocus was not raised yet.
     owed: Cell<bool>,
+    /// The edit was written when the target left the tree, and the target has not changed since.
+    /// If it comes back at once, its LostFocus is still raised and has nothing left to write.
+    written: Cell<bool>,
     /// Set for a binding that writes on LostFocus.
     target: OnceCell<uno_base::Weak<DependencyObject>>,
 }
@@ -697,13 +747,14 @@ impl Dispatch {
         if let Some(link) = events::owner::<Self>(ctx as usize) { link.call(reverse); }
     }
 
-    fn call(&self, reverse: bool) {
-        let Some(component) = self.owner.upgrade() else { return };
+    /// Returns whether the source got the value. A write that starts inside another one does nothing.
+    fn call(&self, reverse: bool) -> bool {
+        let Some(component) = self.owner.upgrade() else { return false };
         if reverse {
-            if let Some(write) = self.write { write(component.as_ref()); }
-        } else {
-            (self.refresh)(component.as_ref());
+            return self.write.is_some_and(|write| write(component.as_ref()));
         }
+        (self.refresh)(component.as_ref());
+        false
     }
 
     fn target(&self) -> Option<Strong<DependencyObject>> {
@@ -714,6 +765,7 @@ impl Dispatch {
     fn note_focus(&self) {
         if self.target().is_some_and(|target| target.get_value(FOCUS_STATE) != Value::Enum(0)) {
             self.owed.set(true);
+            self.written.set(false);
         }
     }
 }
@@ -725,7 +777,11 @@ impl uno_props::PropertyExpression for Dispatch {
     // WinUI still raises the LostFocus of a control that leaves the tree (Control.cpp:372-396,
     // eventmgr.cpp:1083-1107). The port drops it, so the edit is written now.
     fn on_leave(&self) {
-        if self.owed.take() { self.call(true); }
+        if self.owed.take() {
+            // Set first, because the setter can change the target again.
+            self.written.set(true);
+            if !self.call(true) { self.written.set(false); }
+        }
     }
 }
 
@@ -739,6 +795,10 @@ extern "C" fn source_changed(ctx: *mut c_void, _: *const DependencyObject, _: *c
 
 extern "C" fn target_changed(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
     Dispatch::run(ctx, true);
+}
+
+extern "C" fn edited(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) { link.written.set(false); }
 }
 
 const FOCUS_STATE: PropertyIndex = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_FOCUSSTATE);
@@ -755,7 +815,7 @@ extern "C" fn got_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_prop
 extern "C" fn lost_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
     if let Some(link) = events::owner::<Dispatch>(ctx as usize) {
         link.owed.set(false);
-        link.call(true);
+        if !link.written.take() { link.call(true); }
     }
 }
 
@@ -782,6 +842,7 @@ pub struct Link {
     fields: RefCell<Vec<(&'static str, u64)>>,
     sources: RefCell<Vec<Watch>>,
     target: OnceCell<Watch>,
+    edits: OnceCell<Watch>,
     focus: OnceCell<(PropertyIndex, [uno_element::HandlerToken; 2])>,
     refreshing: Cell<bool>,
     pending: Cell<bool>,
@@ -790,9 +851,9 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any)>) {
+    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any) -> bool>) {
         let dispatch = self.dispatch.get_or_init(|| Rc::new(Dispatch {
-            owner, refresh, write, owed: Cell::default(), target: OnceCell::new(),
+            owner, refresh, write, owed: Cell::default(), written: Cell::default(), target: OnceCell::new(),
         }));
         self.ctx.set(events::insert(Rc::downgrade(dispatch) as Weak<dyn Any>));
     }
@@ -844,6 +905,7 @@ impl Link {
                 ])
             });
             self.target.get_or_init(|| Watch::new(target, FOCUS_STATE, focus_changed, ctx));
+            self.edits.get_or_init(|| Watch::new(target, prop, edited, ctx));
         } else {
             self.target.get_or_init(|| Watch::new(target, prop, target_changed, ctx));
         }
@@ -866,10 +928,11 @@ impl Link {
         }
     }
 
-    pub fn write(&self, apply: impl FnOnce()) {
-        if self.refreshing.get() || self.writing.replace(true) { return; }
+    /// Returns whether `apply` ran and wrote the value.
+    pub fn write(&self, apply: impl FnOnce() -> bool) -> bool {
+        if self.refreshing.get() || self.writing.replace(true) { return false; }
         let _reset = Reset(&self.writing);
-        apply();
+        apply()
     }
 }
 

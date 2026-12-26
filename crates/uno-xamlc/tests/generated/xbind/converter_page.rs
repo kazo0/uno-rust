@@ -110,16 +110,16 @@ impl ConverterPage {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
-    fn __write_4(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_4(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_4() else { return };
+        let Some(ref target) = self.__target_4() else { return false };
         self.__binding_4.write(|| {
-            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "AlsoMissing", helpers::resources::lookup(target, "AlsoMissing", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("none".into())) }).reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return });
-        });
+            let Some(value) = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "AlsoMissing", helpers::resources::lookup(target, "AlsoMissing", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("none".into())) }).reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            component.set_title(match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }); true
+        })
     }
 
     fn __target_4(&self) -> Option<Strong<DependencyObject>> {

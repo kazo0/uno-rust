@@ -28,7 +28,7 @@ impl WhenTransitionModifiesSubProperty {
         helpers::register_name(&page, "control", &obj1);
         let obj2 = helpers::activate(TypeIndex(12));
         let obj3 = self.page_states.clone();
-        uno_props::namescope::register_name(&obj1, "PageStates", &obj3).expect("inline name");
+        helpers::register_name(&obj1, "PageStates", &obj3);
         helpers::register_name(&page, "PageStates", &obj3);
         let obj4 = helpers::activate(TypeIndex(914));
         helpers::set_str(&obj4, PropertyIndex(4400), "Red");
@@ -41,7 +41,7 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_struct(&obj6, PropertyIndex(3647), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 255, g: 0, b: 0 }));
         helpers::set_struct(&obj6, PropertyIndex(3648), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 0, g: 128, b: 0 }));
         helpers::set_struct(&obj6, PropertyIndex(3816), uno_props::StructValue::Duration(uno_types::Duration::TimeSpan(3330000)));
-        uno_element::Storyboard::add_child(&obj5, &obj6).expect("compiled timeline");
+        helpers::add_item(&obj5, PropertyIndex(3776), uno_props::Value::Object(obj6));
         helpers::set_object(&obj4, PropertyIndex(4403), obj5);
         helpers::add_item(&obj3, PropertyIndex(4393), uno_props::Value::Object(obj4));
         let obj7 = helpers::activate(TypeIndex(914));
@@ -55,28 +55,28 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_struct(&obj9, PropertyIndex(3647), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 0, g: 128, b: 0 }));
         helpers::set_struct(&obj9, PropertyIndex(3648), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 255, g: 0, b: 0 }));
         helpers::set_struct(&obj9, PropertyIndex(3816), uno_props::StructValue::Duration(uno_types::Duration::TimeSpan(3330000)));
-        uno_element::Storyboard::add_child(&obj8, &obj9).expect("compiled timeline");
+        helpers::add_item(&obj8, PropertyIndex(3776), uno_props::Value::Object(obj9));
         helpers::set_object(&obj7, PropertyIndex(4403), obj8);
         helpers::add_item(&obj3, PropertyIndex(4393), uno_props::Value::Object(obj7));
         let obj10 = self.red.clone();
-        uno_props::namescope::register_name(&obj1, "Red", &obj10).expect("inline name");
+        helpers::register_name(&obj1, "Red", &obj10);
         helpers::register_name(&page, "Red", &obj10);
         let obj11 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj11, Some(uno_props::Value::Str("SUT_BackgroundBorder.Background".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj11, uno_props::Value::Str("Red".into())).expect("setter value");
+        helpers::set_setter_target(&obj11, "SUT_BackgroundBorder.Background");
+        helpers::set_setter_value(&obj11, uno_props::Value::Str("Red".into()));
         helpers::add_item(&obj10, PropertyIndex(4384), uno_props::Value::Object(obj11));
         helpers::add_item(&obj3, PropertyIndex(4392), uno_props::Value::Object(obj10));
         let obj12 = self.green.clone();
-        uno_props::namescope::register_name(&obj1, "Green", &obj12).expect("inline name");
+        helpers::register_name(&obj1, "Green", &obj12);
         helpers::register_name(&page, "Green", &obj12);
         let obj13 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj13, Some(uno_props::Value::Str("SUT_BackgroundBorder.Background".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj13, uno_props::Value::Str("Green".into())).expect("setter value");
+        helpers::set_setter_target(&obj13, "SUT_BackgroundBorder.Background");
+        helpers::set_setter_value(&obj13, uno_props::Value::Str("Green".into()));
         helpers::add_item(&obj12, PropertyIndex(4384), uno_props::Value::Object(obj13));
         helpers::add_item(&obj3, PropertyIndex(4392), uno_props::Value::Object(obj12));
-        uno_element::VisualStateManager::set_visual_state_groups(&obj2, &[obj3]).expect("compiled groups");
+        helpers::set_visual_state_groups(&obj2, &[obj3]);
         let obj14 = self.red_button.clone();
-        uno_props::namescope::register_name(&obj1, "RedButton", &obj14).expect("inline name");
+        helpers::register_name(&obj1, "RedButton", &obj14);
         helpers::register_name(&page, "RedButton", &obj14);
         extern "C" fn hook_obj14_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<WhenTransitionModifiesSubProperty>(ctx as usize) else { return };
@@ -86,7 +86,7 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_str(&obj14, PropertyIndex(10), "Red");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj14));
         let obj15 = self.green_button.clone();
-        uno_props::namescope::register_name(&obj1, "GreenButton", &obj15).expect("inline name");
+        helpers::register_name(&obj1, "GreenButton", &obj15);
         helpers::register_name(&page, "GreenButton", &obj15);
         extern "C" fn hook_obj15_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<WhenTransitionModifiesSubProperty>(ctx as usize) else { return };
@@ -96,7 +96,7 @@ impl WhenTransitionModifiesSubProperty {
         helpers::set_str(&obj15, PropertyIndex(10), "Green");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj15));
         let obj16 = self.sut_background_border.clone();
-        uno_props::namescope::register_name(&obj1, "SUT_BackgroundBorder", &obj16).expect("inline name");
+        helpers::register_name(&obj1, "SUT_BackgroundBorder", &obj16);
         helpers::register_name(&page, "SUT_BackgroundBorder", &obj16);
         helpers::set_f64(&obj16, PropertyIndex(132), 100.0);
         helpers::set_f64(&obj16, PropertyIndex(120), 100.0);

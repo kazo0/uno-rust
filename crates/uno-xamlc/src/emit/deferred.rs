@@ -122,7 +122,7 @@ impl Graph<'_> {
                 let root = self.root.as_ref().unwrap_or(&var);
                 self.line(format!("helpers::register_name(&{root}, {name:?}, &{var})"));
             } else {
-                self.recipe_name(name, &var);
+                self.recipe_name(name, node.pos, &var);
             }
         }
         if let Some((_, text, pos)) = node.directives.iter().find(|(kind, text, _)| {

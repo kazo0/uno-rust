@@ -197,7 +197,11 @@ pub(crate) fn loader_body(job: &Job, file: &str) -> Result<String, CompileError>
             drop_unresolved_entries: false,
             ..uno_xaml::ParseOptions::trusted_embedded()
         }};
-        uno_xaml::XamlReader::load_into_with_options(include_str!({path:?}), Some({uri:?}), &options, Some(&page)).expect("opted-out XAML");
+        // The activation of a page cannot return an error, so the page stays empty.
+        if let Err(error) = uno_xaml::XamlReader::load_into_with_options(include_str!({path:?}), Some({uri:?}), &options, Some(&page)) {{
+            let at = error.position();
+            uno_xaml::report_deferred_error(&at.file, at.line, at.column, error.message());
+        }}
 "#
             ));
         }

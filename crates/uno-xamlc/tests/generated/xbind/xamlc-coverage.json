@@ -68,5 +68,12 @@
     "file": "RefusedPage.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RetryPage",
+    "conditional": [],
+    "file": "RetryPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
   }
 ]

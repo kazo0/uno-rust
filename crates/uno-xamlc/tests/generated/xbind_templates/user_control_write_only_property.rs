@@ -25,7 +25,7 @@ impl UserControlWriteOnlyProperty {
         helpers::register_name(&page, "test02", &obj1);
         let obj2 = self.uc02.clone();
         helpers::register_name(&page, "uc02", &obj2);
-        uno_element::Page::component(&obj2).and_then(|c| c.downcast::<super::user_control_write_only_property_user_control::UserControlWriteOnlyPropertyUserControl>().ok()).expect("compiled UserControl").set_text("Hello, World!");
+        helpers::report(uno_element::Page::component(&obj2).and_then(|c| c.downcast::<super::user_control_write_only_property_user_control::UserControlWriteOnlyPropertyUserControl>().ok()).map(|c| c.set_text("Hello, World!")).ok_or("the control has another component"), &obj2, format_args!("set 'text' on"));
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }

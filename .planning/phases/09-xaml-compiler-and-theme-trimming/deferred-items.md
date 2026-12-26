@@ -42,6 +42,18 @@ The loader records errors in a template per member (`apply_members` in `crates/u
 
 If a `BeforeTextChanging` handler cancels, `TextBox::set_text` and `set_value` on `Text` return an error. So the loader refuses markup such as `<TextBox BeforeTextChanging="H" Text="abc"/>`, and a compiled page records an error and goes on. WinUI keeps the old text and reports success (`src/dxaml/xcp/core/native/text/Controls/TextBox.cpp` 380-401 at winui@14364e6c). The change belongs in `crates/uno-element/src/text_editing/text_box.rs`.
 
+## 09-29 — a loaded page does not find a named resource by its name
+
+A resource with `x:Name` in `Page.Resources` is found by `ElementName` and `find_name` in a compiled page and not in a loaded one (case e of 09-VERIFICATION.md, which ran both). The compiled page is right: WinUI loads named resources early so that `FindName` can find them (`winui@14364e6c src/dxaml/xcp/core/core/elements/Resources.cpp` 1827-1830). The loader builds a resource when it is looked up, as the root of its own name scope, so the name never reaches the page. The fix belongs in `register_name` in `crates/uno-xaml/src/object_writer.rs` (482-500). The compiler needs no change.
+
+## 09-29 — a NumberBox loses typed text when it leaves the tree
+
+A NumberBox takes over its typed text on LostFocus, and the port drops that event for an element that has left the tree. 09-VERIFICATION.md ran it with `x:Bind`: 7 is written after a focus change, and 0 stays when the page leaves. [09-26-binding-lost-focus.md](../../../tracking/deviations/09-26-binding-lost-focus.md) describes it in item (3). The owner decides when to fix it.
+
+## 09-29 — two extra template parts in a compiled left-pane NavigationView
+
+The items of a left-pane `NavigationView` have the parts `ExpandCollapseChevron` and `InfoBadgePresenter` in the compiled build and not in the loader build (09-VERIFICATION.md). No pixel differs. The cause is not known.
+
 ## 09-23 — left out of the gap closure on purpose
 
 - **IN-02, substring checks in the emitter:** the emitter finds the imports, parameters and helper sections it needs by searching the generated text. 09-REVIEW found only unused imports or parameters as effects, so this is a clean-up and not a fix.

@@ -68,16 +68,16 @@ impl TextBoxXBindTwoWayNullViewModel {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
 
-    fn __write_0(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_0(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_0() else { return };
+        let Some(ref target) = self.__target_0() else { return false };
         self.__binding_0.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            if let Some(source) = 'binding: { Some({ let obj = { let value = component.get_view_model().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(helpers::type_named("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data"), obj.type_index()) { break 'binding None } obj }) } { let _ = source.set_value(helpers::property("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data", "Text"), value); }
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            ('binding: { Some({ let obj = { let value = component.get_view_model().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(helpers::type_named("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data"), obj.type_index()) { break 'binding None } obj }) }).is_some_and(|source| source.set_value(helpers::property("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data", "Text"), value).is_ok())
+        })
     }
 
     fn __target_0(&self) -> Option<Strong<DependencyObject>> {

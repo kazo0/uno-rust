@@ -19,7 +19,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
     helpers::resources::source(&obj1, "Test_Dictionary_Isolated_2.xaml", FILE, 5, 23);
-    uno_styling::ResourceDictionary::merge(&dictionary, &obj1).expect("merged dictionary");
+    helpers::merge(&dictionary, &obj1);
     fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));
         helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 0, g: 255, b: 255 }));
@@ -28,9 +28,9 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&dictionary, uno_styling::ResourceKey::string("NotInAppResources"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj2_entry));
     fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(1103))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(1103));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(23))).expect("setter property");
+        helpers::set_setter_property(&obj2, PropertyIndex(23));
         helpers::resources::static_resource(&obj2, PropertyIndex(147), "FerociousColorBrush", _scope, FILE, 11, 5);
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         uno_props::Value::Object(obj1)

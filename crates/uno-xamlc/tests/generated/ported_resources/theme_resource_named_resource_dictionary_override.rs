@@ -26,7 +26,7 @@ impl ThemeResourceNamedResourceDictionaryOverride {
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom"));
         uno_styling::resource_resolver::stamp_source(&obj2, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L12:6");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &_obj1_scope, FILE, 8, 4);
@@ -73,7 +73,7 @@ impl ThemeResourceNamedResourceDictionaryOverride {
         let _obj12_scope = helpers::resources::nested(&obj12, &_obj1_scope);
         let obj13 = helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom"));
         uno_styling::resource_resolver::stamp_source(&obj13, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L51:8");
-        uno_styling::ResourceDictionary::merge(&obj12, &obj13).expect("merged dictionary");
+        helpers::merge(&obj12, &obj13);
         helpers::set_object(&obj11, PropertyIndex(3130), obj12.clone());
         let _obj12_scope = helpers::resources::nested(&obj12, &_obj1_scope);
         let obj14 = self.border03.clone();

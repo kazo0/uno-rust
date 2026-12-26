@@ -232,16 +232,16 @@ impl ActionControl {
         });
     }
 
-    fn __write_4(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_4(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_4() else { return };
+        let Some(ref target) = self.__target_4() else { return false };
         self.__binding_4.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return }; let mut root = component.get_model(); root.name = v; component.set_model(root);
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            let v = match value { uno_props::Value::Str(v) => v.to_string(), _ => return false }; let mut root = component.get_model(); root.name = v; component.set_model(root); true
+        })
     }
 
     fn __target_4(&self) -> Option<Strong<DependencyObject>> {
@@ -261,16 +261,16 @@ impl ActionControl {
         });
     }
 
-    fn __write_5(&self) {
-        if !self.__initialized.get() { return; }
+    fn __write_5(&self) -> bool {
+        if !self.__initialized.get() { return false; }
         let component = self;
-        let Some(page) = component.page.upgrade() else { return };
+        let Some(page) = component.page.upgrade() else { return false };
         let _ = &page;
-        let Some(ref target) = self.__target_5() else { return };
+        let Some(ref target) = self.__target_5() else { return false };
         self.__binding_5.write(|| {
-            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return };
-            if let Some(source) = Some(component.rename.clone()) { let _ = source.set_value(PropertyIndex(2639), value); }
-        });
+            let Some(value) = helpers::Transfer::PLAIN.reverse(target, PropertyIndex(2639), 6, 0) else { return false };
+            (Some(component.rename.clone())).is_some_and(|source| source.set_value(PropertyIndex(2639), value).is_ok())
+        })
     }
 
     fn __target_5(&self) -> Option<Strong<DependencyObject>> {

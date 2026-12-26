@@ -10,4 +10,8 @@ impl EventControl {
     pub(crate) fn on_action(&self) {
         let _ = TextBlock::set_text(&self.status, Value::Str("Clicked".into()));
     }
+
+    pub fn set_note(&self, note: &str) {
+        let _ = TextBlock::set_text(&self.status, Value::Str(note.into()));
+    }
 }
