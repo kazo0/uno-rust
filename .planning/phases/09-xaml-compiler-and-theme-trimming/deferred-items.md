@@ -26,13 +26,9 @@ With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource Pane
 
 The compiler treats `<StaticResource ResourceKey="K"/>` among the items of a collection property as a value for the property itself (`emit/object.rs`, the `TYPE_STATICRESOURCE` branch of the member loop). The loader adds the resource to the collection. Reading the code suggests that compiled pages did this before 09-21. No checked-in page uses the form, and it was not run. Since 09-21 the refused assignment is reported with its position instead of a panic.
 
-## 09-26 — an x:Bind edit is lost when its page leaves the tree
+## 09-28 — a cancelled BeforeTextChanging is an error for the setter
 
-If a page leaves the tree while its TextBox has focus, a two-way `x:Bind` on `Text` does not write the pending edit. `{Binding}` does since 09-26. The generated code writes only in its LostFocus handler, and the port drops a queued LostFocus once the element is no longer live. WinUI still delivers that event. See item 3 of `tracking/deviations/09-26-binding-lost-focus.md`. The owner has to schedule this.
-
-## 09-19 — compiled pages connect events after the page is built
-
-For markup such as `IsChecked="True" Checked="H"`, the loader runs H during the load, as WinUI does. A compiled page connects its handlers after `initialize_component`, so H does not run. 09-19 was not allowed to change the compiler. No checked-in catalog page depends on it.
+If a `BeforeTextChanging` handler cancels, `TextBox::set_text` and `set_value` on `Text` return an error. So the loader refuses markup such as `<TextBox BeforeTextChanging="H" Text="abc"/>`, and a compiled page records an error and goes on. WinUI keeps the old text and reports success (`src/dxaml/xcp/core/native/text/Controls/TextBox.cpp` 380-401 at winui@14364e6c). The change belongs in `crates/uno-element/src/text_editing/text_box.rs`.
 
 ## 09-23 — left out of the gap closure on purpose
 

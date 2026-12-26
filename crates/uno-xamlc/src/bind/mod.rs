@@ -453,7 +453,10 @@ pub(crate) fn reserve(
 /// The path and the position of a binding, for the setter of its target.
 fn place(binding: &Binding, item: &Assignment) -> String {
     let SourcePos { line, column, .. } = item.pos;
-    format!("helpers::Place({:?}, FILE, {line}, {column})", binding.path_text)
+    format!(
+        "helpers::Place({:?}, FILE, {line}, {column})",
+        binding.path_text
+    )
 }
 
 fn lost_focus(binding: &Binding, item: &Assignment) -> Result<bool, BindPathError> {

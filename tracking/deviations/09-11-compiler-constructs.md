@@ -38,7 +38,7 @@ This describes the compiler after 09-22. Compilation stops at the first error wi
 | Resources, merged and theme dictionaries, styles and setters | 09-03, 09-10 | Scoped recipes, URI registration, target types and setter values. |
 | Dictionary `Source` | 09-21 | A literal Source must name a dictionary of the compile set, or its ResourceDictionary must have `xamlc:Compile="False"`. |
 | ControlTemplate, DataTemplate, ItemsPanelTemplate, visual states and timelines | 09-03 | Function factories, template namescopes, groups, storyboard children and key frames. DataType metadata is accepted on templates. |
-| Events on pages and in recipes | 09-04 | Validate the method and signature against the Rust sidecar, then connect through a weak component owner. |
+| Events on pages and in recipes | 09-04, 09-28 | Validate the method and signature against the Rust sidecar, then connect through a weak component owner, before the properties of the element are set, as the loader does. A `Loading="{x:Bind}"` on the root is connected after the bindings. |
 | Deferred objects | 09-11 | Generated function pointer with resource scope, weak owner and optional handler context. No runtime parse of compiled subtrees. |
 
 ## Differences and evidence

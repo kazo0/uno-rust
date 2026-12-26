@@ -141,8 +141,9 @@ impl Graph<'_> {
             if !self.names.insert(slot.clone()) {
                 return Err(schema.error(*pos, "duplicate x:Load field"));
             }
-            self.fields
-                .push_str(&format!("    {slot}: std::cell::OnceCell<Strong<DependencyObject>>,\n"));
+            self.fields.push_str(&format!(
+                "    {slot}: std::cell::OnceCell<Strong<DependencyObject>>,\n"
+            ));
             self.init
                 .push_str(&format!("        {slot}: Default::default(),\n"));
             self.line(format!("let _ = self.{slot}.set({var}.clone())"));
