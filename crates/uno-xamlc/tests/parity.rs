@@ -11,7 +11,7 @@ use uno_base::Strong;
 use uno_binding::{ValueConverter, ValueConverterObject};
 use uno_element::{
     BitmapIcon, BitmapIconSource, DataTemplate, FrameworkElement, Panel, UIElementCollection,
-    activate_type, buttons::HyperlinkButton,
+    VisualTreeHelper, activate_type, buttons::HyperlinkButton,
 };
 use uno_imaging::BitmapImage;
 use uno_meta::{
@@ -292,6 +292,55 @@ fn static_resources_in_collections_match_the_loader() {
             gradient,
         ]
     );
+}
+
+/// The elements below `element`, one on each line.
+fn tree(element: &Element, depth: usize, out: &mut String) {
+    let info = type_info(element.type_index()).unwrap();
+    let name = info.name().rsplit('.').next().unwrap();
+    out.push_str(&format!("{:depth$}{name}", ""));
+    if element.type_index().0 == TYPE_TEXTBLOCK {
+        out.push_str(&format!(" {}", show(element, "Text")));
+    }
+    out.push('\n');
+    for index in 0..VisualTreeHelper::get_children_count(element) {
+        let child = VisualTreeHelper::get_child(element, index as i32).unwrap();
+        tree(&child, depth + 1, out);
+    }
+}
+
+#[test]
+fn an_items_control_matches_the_loader() {
+    let shown = both(
+        "PlainItemsControl.xaml",
+        || activate_type(generated::plain_items_control::register()).unwrap(),
+        |page| {
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let _queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(uno_element::ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 200.0,
+                height: 100.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            uno_element::update_layout(&root).unwrap();
+            let Value::Object(panel) = uno_element::UserControl::content(page) else {
+                panic!("no content")
+            };
+            let mut shown = String::new();
+            tree(&panel, 0, &mut shown);
+            shown
+        },
+    );
+    for text in ["first", "second", "inner"] {
+        assert!(shown.contains(&format!("TextBlock Str({text:?})")), "{shown}");
+    }
+    assert_eq!(shown.matches("ItemsPresenter\n").count(), 2, "{shown}");
 }
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;

@@ -24,30 +24,44 @@ pub(crate) fn is_computed(source: &str) -> bool {
 
 /// The lower-case package path that `source` in `file` names. This is the one rule for whether
 /// a Source names a file of the compile set: the build check and theme reachability both use it.
+/// It follows the generated `resources::source` and `Uri::combine`, which resolve a relative and
+/// a rooted path below `ms-resource:///Files/`, drop a `..` above the root of the URI and keep
+/// empty segments.
 pub(crate) fn package_path(file: &str, source: &str) -> String {
     let source = source.to_ascii_lowercase();
-    if let Some(path) = source
-        .strip_prefix("ms-appx:///")
-        .or_else(|| source.strip_prefix("ms-resource:///files/"))
-    {
-        return path.into();
-    }
-    let mut parts: Vec<_> = file.split('/').collect();
-    parts.pop();
-    if source.starts_with('/') {
-        parts.clear();
-    }
-    for segment in source.split('/') {
+    let folder = file.rfind('/').map_or("", |end| &file[..=end]);
+    let path = if let Some(path) = source.strip_prefix("ms-appx:///") {
+        format!("files/{}", without_dots(path))
+    } else if let Some(path) = source.strip_prefix("ms-resource:///") {
+        without_dots(path)
+    } else if source.contains(':') {
+        // No file: another scheme, or a URI with a host.
+        return source;
+    } else if source.starts_with('/') {
+        without_dots(&format!("files/{}", source.trim_start_matches('/')))
+    } else {
+        without_dots(&format!("files/{folder}{source}").to_ascii_lowercase())
+    };
+    // A path that leaves the package keeps a "..", so it never matches a file.
+    path.strip_prefix("files/")
+        .map_or_else(|| format!("../{path}"), str::to_owned)
+}
+
+fn without_dots(path: &str) -> String {
+    let mut parts = Vec::new();
+    for segment in path.split('/') {
         match segment {
-            "" | "." => {}
-            ".." if parts.last().is_some_and(|part| *part != "..") => {
+            "." => {}
+            ".." => {
                 parts.pop();
             }
-            // A path that leaves the package keeps its "..", so it never matches a file.
             _ => parts.push(segment),
         }
     }
-    parts.join("/").to_ascii_lowercase()
+    if path.ends_with("/.") || path.ends_with("/..") {
+        parts.push("");
+    }
+    parts.join("/")
 }
 
 /// Every ResourceDictionary with a Source in `node`, and the position of that Source.

@@ -42,6 +42,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.PlainItemsControl",
+    "conditional": [],
+    "file": "PlainItemsControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.StringResources",
     "conditional": [],
     "file": "StringResources.xaml",

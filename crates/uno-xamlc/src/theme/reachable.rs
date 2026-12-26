@@ -109,7 +109,8 @@ impl Selection {
             || is_assignable_from(TypeIndex(TYPE_USERCONTROL), ty)
             || matches!(
                 ty.0,
-                TYPE_CONTENTCONTROL
+                TYPE_ITEMSCONTROL
+                    | TYPE_CONTENTCONTROL
                     | TYPE_FRAME
                     | TYPE_THUMB
                     | TYPE_LISTVIEW
@@ -216,7 +217,7 @@ impl Selection {
     }
 
     /// Whether the reference finds its key under `theme`. `None` when only a dictionary that
-    /// the loader reads at run time can say.
+    /// is chosen or read at run time can say.
     fn defines(&self, reference: &Reference, theme: &str) -> Option<bool> {
         let key = &reference.key;
         let mut pending = vec![&*reference.scope];
@@ -233,6 +234,9 @@ impl Selection {
         while let Some(current) = pending.pop() {
             if current.keys.contains(key) {
                 return Some(true);
+            }
+            if current.computed {
+                result = None;
             }
             for source in &current.sources {
                 if visited.insert(source) {
@@ -364,6 +368,8 @@ fn is_theme_dictionaries(node: &ObjectNode, member: &MemberNode) -> bool {
 struct Scope {
     keys: BTreeSet<String>,
     sources: Vec<String>,
+    /// A Source that only the run knows can name any dictionary of the job.
+    computed: bool,
     themes: Vec<BTreeMap<String, Scope>>,
 }
 
@@ -373,9 +379,12 @@ impl Scope {
         let dictionary = is_dictionary(node);
         if dictionary
             && let Some(source) = node.attribute("Source")
-            && (opted_out(node) || !is_computed(source))
         {
-            self.sources.push(package_path(file, source));
+            if is_computed(source) && !opted_out(node) {
+                self.computed = true;
+            } else {
+                self.sources.push(package_path(file, source));
+            }
         }
         for member in &node.members {
             let resources = is_resources(member);
