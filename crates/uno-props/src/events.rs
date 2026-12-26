@@ -175,6 +175,10 @@ pub struct HandlerSnapshot {
 #[derive(Default)]
 pub struct EventList {
     pub records: Vec<HandlerRecord>,
+    /// `CFrameworkElement::m_firedLoadingEvent`: this live session's Loading was raised. One
+    /// flag per element, not per handler. It lives here because WinUI sets it only once the
+    /// element has an event list; cleared on Enter.
+    pub loading_fired: bool,
 }
 
 impl EventList {
@@ -213,8 +217,9 @@ impl EventList {
         out
     }
 
-    /// A new live session starts: every handler may fire once again.
+    /// A new live session starts: every handler, and Loading, may fire once again.
     pub fn reset_fired(&mut self) {
+        self.loading_fired = false;
         for r in &mut self.records {
             r.fired = false;
         }

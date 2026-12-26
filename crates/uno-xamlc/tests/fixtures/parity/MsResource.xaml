@@ -1,0 +1,31 @@
+<Page x:Class="fixtures.MsResource" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <BitmapImage x:Key="Bitmap" UriSource="ms-resource:Logo"/>
+        <BitmapImage x:Key="BitmapFile" UriSource="ms-resource:///Files/Assets/logo.png"/>
+        <BitmapImage x:Key="BitmapNode">
+            <BitmapImage.UriSource>ms-resource:Logo</BitmapImage.UriSource>
+        </BitmapImage>
+        <BitmapIconSource x:Key="IconSource" UriSource="ms-resource:Logo"/>
+        <Style x:Key="Localized" TargetType="Border">
+            <Setter Property="Width" Value="ms-resource:Width"/>
+        </Style>
+        <DataTemplate x:Key="Template">
+            <TextBlock Text="ms-resource:Greeting"/>
+        </DataTemplate>
+    </Page.Resources>
+    <StackPanel>
+        <TextBlock x:Name="Text" Text="ms-resource:Greeting"/>
+        <TextBlock x:Name="Spaced" Text=" MS-RESOURCE:///Resources/Greeting "/>
+        <TextBlock x:Name="Missing" Text="ms-resource:Nope"/>
+        <TextBlock x:Name="Node">
+            <TextBlock.Text>ms-resource:Greeting</TextBlock.Text>
+        </TextBlock>
+        <TextBlock x:Name="InlineNode">ms-resource:Greeting</TextBlock>
+        <HyperlinkButton x:Name="Link" NavigateUri="ms-resource:Greeting"/>
+        <Border x:Name="Typed" Width="ms-resource:Width"/>
+        <Border x:Name="Styled" Style="{StaticResource Localized}"/>
+        <Image x:Name="Image" Source="ms-resource:///Files/Assets/logo.png"/>
+        <BitmapIcon x:Name="Icon" UriSource="ms-resource:Logo"/>
+        <BitmapIcon x:Name="IconFile" UriSource="ms-resource:///Files/Assets/logo.png"/>
+    </StackPanel>
+</Page>

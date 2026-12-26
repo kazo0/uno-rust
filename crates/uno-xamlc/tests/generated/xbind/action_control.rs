@@ -26,6 +26,7 @@ pub struct ActionControl {
     __binding_3: helpers::Link,
     __binding_4: helpers::Link,
     __binding_5: helpers::Link,
+    __initialized: std::cell::Cell<bool>,
     __handlers: std::rc::Rc<dyn std::any::Any>,
 }
 
@@ -65,6 +66,10 @@ impl ActionControl {
                 owner.on_click();
             }
             uno_element::UIElement::add_handler(&obj2, uno_props::EventIndex(84), hook_obj2_84, helpers::events::insert(helpers::events::component(&_recipe.handlers.as_ref().expect("deferred handlers").clone())), Some(helpers::events::release), false);
+            let obj3 = helpers::activate(TypeIndex(2));
+            helpers::set_str(&obj3, PropertyIndex(127), "PlainInner");
+            _recipe.register("PlainInner", &obj3);
+            helpers::set_object(&obj2, PropertyIndex(10), obj3);
             helpers::set_object(&obj1, PropertyIndex(6), obj2);
             obj1
         }
@@ -194,7 +199,9 @@ impl ActionControl {
             if !uno_element::element_stub::ElementStub::load(target) {
                 uno_element::element_stub::ElementStub::dematerialize(target);
                 if !uno_element::element_stub::ElementStub::is_materialized(target) {
-                    for name in ["Conditional", "Nested"] { uno_props::namescope::unregister_name(&page, name); }
+                    uno_props::namescope::unregister_name(&page, "Conditional");
+                    uno_props::namescope::unregister_name(&page, "Nested");
+                    uno_props::namescope::unregister_name(&page, "PlainInner");
                     helpers::register_name(&page, "Conditional", target);
                 }
             }
@@ -202,6 +209,7 @@ impl ActionControl {
     }
 
     fn __write_4(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -230,6 +238,7 @@ impl ActionControl {
     }
 
     fn __write_5(&self) {
+        if !self.__initialized.get() { return; }
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
@@ -257,6 +266,7 @@ impl ActionControl {
         });
     }
 
+    #[allow(dead_code)]
     pub fn update_source(&self, target: &Strong<DependencyObject>, property: PropertyIndex) -> bool {
         if property == PropertyIndex(2639) && self.__target_4().is_some_and(|obj| obj.ptr_eq(target)) {
             self.__write_4();
@@ -269,7 +279,63 @@ impl ActionControl {
         false
     }
 
+    /// Evaluates every binding of the page, OneTime included.
+    pub fn update_bindings(&self) {
+        let component = self;
+        let Some(page) = component.page.upgrade() else { return };
+        let _ = &page;
+        {
+            let target = &component.once;
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "x", 2.5).into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        }
+        self.__binding_1.observe(self, "title");
+        self.__refresh_1();
+        self.__binding_2.observe(self, "model");
+        self.__binding_2.observe(self, "title");
+        self.__refresh_2();
+        self.__binding_3.observe(self, "is_loaded");
+        self.__refresh_3();
+        self.__binding_4.observe(self, "model");
+        self.__refresh_4();
+        self.__refresh_5();
+        self.__initialized.set(true);
+    }
+
+    /// Releases the sources and ends write-back until the page is initialised again, by
+    /// `update_bindings` or by its next Loading (CSharpPagePass2.tt:888-895).
+    #[allow(dead_code)]
+    pub fn stop_tracking(&self) {
+        self.__binding_1.stop(Some(self));
+        self.__binding_2.stop(Some(self));
+        self.__binding_3.stop(Some(self));
+        self.__binding_4.stop(Some(self));
+        self.__binding_5.stop(None);
+        self.__initialized.set(false);
+    }
+
     fn connect(this: &std::rc::Rc<Self>) {
+        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_1(), None);
+
+        this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_2(), None);
+
+        this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_3(), None);
+
+        this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_4()));
+        if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), true); }
+
+        this.__binding_5.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_5(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_5()));
+        if let Some(target) = this.__target_5() { this.__binding_5.watch_target(&target, PropertyIndex(2639), false); }
+
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<ActionControl>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        if let Some(page) = this.page.upgrade() {
+            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        }
+
         extern "C" fn hook_obj5_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
             let Some(owner) = helpers::events::owner::<ActionControl>(ctx as usize) else { return };
             owner.on_click();
@@ -285,28 +351,6 @@ impl ActionControl {
         if let Some(element) = this.hook_obj6_84.as_ref().and_then(Weak::upgrade) {
             uno_element::UIElement::add_handler(&element, uno_props::EventIndex(84), hook_obj6_84, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         }
-
-        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_1(), None);
-        this.__binding_1.observe(this.as_ref(), "title");
-        this.__refresh_1();
-
-        this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_2(), None);
-        this.__binding_2.observe(this.as_ref(), "model");
-        this.__binding_2.observe(this.as_ref(), "title");
-        this.__refresh_2();
-
-        this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_3(), None);
-        this.__binding_3.observe(this.as_ref(), "is_loaded");
-        this.__refresh_3();
-
-        this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_4()));
-        this.__binding_4.observe(this.as_ref(), "model");
-        if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), true); }
-        this.__refresh_4();
-
-        this.__binding_5.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__refresh_5(), Some(|owner| owner.downcast_ref::<ActionControl>().expect("binding owner").__write_5()));
-        if let Some(target) = this.__target_5() { this.__binding_5.watch_target(&target, PropertyIndex(2639), false); }
-        this.__refresh_5();
     }
 }
 
@@ -358,14 +402,10 @@ fn init(page: &Strong<DependencyObject>) {
             __binding_3: helpers::Link::default(),
             __binding_4: helpers::Link::default(),
             __binding_5: helpers::Link::default(),
+            __initialized: std::cell::Cell::new(false),
             __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),
         };
         component.initialize_component();
-        {
-            let target = &component.once;
-            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "x", 2.5).into())));
-                target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
-        }
         component
     });
     uno_element::Page::set_component(page, component.clone());

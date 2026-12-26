@@ -14,6 +14,27 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.ConverterPage",
+    "conditional": [],
+    "file": "ConverterPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.LoadingChild",
+    "conditional": [],
+    "file": "LoadingChild.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.LoadingPage",
+    "conditional": [],
+    "file": "LoadingPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.OneWayPage",
     "conditional": [],
     "file": "OneWayPage.xaml",

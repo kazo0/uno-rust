@@ -32,8 +32,8 @@ pub use context::ParseOptions;
 pub use error::{XamlParseError, XamlParseException};
 pub use front_end::{FoldedDocument, SchemaContext, parse_and_fold};
 pub use loader::{
-    XamlError, XamlReader, install_styling_loader, load_dictionary_from_string,
-    load_dictionary_from_uri, resolve_uri,
+    EventConnector, XamlError, XamlReader, install_styling_loader, load_component_with_events,
+    load_dictionary_from_string, load_dictionary_from_uri, resolve_uri,
 };
 pub use markup_extensions::{
     MarkupArgument, MarkupContext, MarkupExtensionValue, XamlServiceProvider, apply_markup_extension,
@@ -42,5 +42,5 @@ pub use markup_extensions::{
 pub use node::{
     DirectiveKind, NamespaceDecl, SourcePos, Unknown, UnknownKind, XamlDocument, XamlNode,
 };
-pub use object_writer::{take_deferred_errors, take_dropped_entries};
+pub use object_writer::{report_deferred_error, take_deferred_errors, take_dropped_entries};
 pub use parser::{parse, parse_with_options};

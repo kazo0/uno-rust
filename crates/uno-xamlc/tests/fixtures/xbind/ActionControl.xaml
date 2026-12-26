@@ -8,7 +8,9 @@
         <Button x:Name="Run" Click="{x:Bind OnClick}" />
         <Button x:Name="SaveButton" Click="{x:Bind Model.Save}" />
         <Border x:Name="Conditional" x:Load="{x:Bind IsLoaded, Mode=OneWay}">
-            <Button x:Name="Nested" Click="{x:Bind OnClick}" />
+            <Button x:Name="Nested" Click="{x:Bind OnClick}">
+                <Border Name="PlainInner" />
+            </Button>
         </Border>
         <TextBox x:Name="Rename" Text="{x:Bind Model.Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
         <TextBox x:Name="Other" Text="{x:Bind Rename.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

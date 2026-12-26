@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/ScrollViewer_themeresources.xaml");
 super::helpers::unit_data! {
     "ControlFillColorTransparentBrush",
     "Default",
@@ -50,19 +51,19 @@ super::helpers::unit_data! {
 pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(3))
+            alias(_ctx, _scope, data(3))
         }
         helpers::insert(root, Some(data(4)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(5)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
@@ -112,7 +113,7 @@ pub fn build(root: &Strong<DependencyObject>) {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(428))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(18), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(158), data(18), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, None, uno_styling::ResourceKey::type_key(TypeIndex(428)), obj1_entry, true);
@@ -175,7 +176,7 @@ pub fn build(root: &Strong<DependencyObject>) {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj14));
             let obj15 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj15, Some(PropertyIndex(4291))).expect("setter property");
-            uno_styling::Setter::set_value(&obj15, helpers::resources::lookup(&obj15, data(20), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj15, PropertyIndex(147), data(20), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj15));
             let obj16 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj16, Some(PropertyIndex(28))).expect("setter property");

@@ -342,8 +342,6 @@ struct NavigationViewData {
     from_on_apply_template: bool,
     /// `m_updateVisualStateForDisplayModeFromOnLoaded`.
     update_visual_state_for_display_mode_from_on_loaded: bool,
-    /// `Loaded` has been raised (the port can raise it before the template is applied).
-    loaded: bool,
     /// `m_activeIndicator`: the selection indicator currently shown.
     active_indicator: Option<Weak<DependencyObject>>,
     /// `m_settingsItem`, held weakly (the SettingsItem property owns it).
@@ -662,12 +660,6 @@ fn navigation_view_on_apply_template(nav: &Strong<DependencyObject>) {
     with_data_mut(nav, |data| data.from_on_apply_template = true);
     navigation_view_on_apply_template_core(nav);
     with_data_mut(nav, |data| data.from_on_apply_template = false);
-    // WinUI applies the template before `Loaded`, so `OnLoaded` always finds the deferred
-    // update. The port raises `Loaded` on entering the live tree, before the first measure
-    // applies the template; a template applied after `Loaded` runs the deferred update now.
-    if with_data(nav, |data| data.loaded).unwrap_or(false) {
-        apply_deferred_display_mode(nav);
-    }
 }
 
 fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
@@ -1795,18 +1787,13 @@ fn root_split_view(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
 /// `OnLoaded` (:4234-4249): the deferred SplitView display mode, then the pane button widths.
 extern "C" fn on_loaded(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
-    with_data_mut(&nav, |data| data.loaded = true);
-    apply_deferred_display_mode(&nav);
-    update_pane_buttons_widths(&nav);
-}
-
-fn apply_deferred_display_mode(nav: &Strong<DependencyObject>) {
-    let deferred = with_data(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded)
+    let deferred = with_data(&nav, |data| data.update_visual_state_for_display_mode_from_on_loaded)
         .unwrap_or(false);
     if deferred {
-        with_data_mut(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded = false);
-        update_visual_state_for_display_mode_group(nav, display_mode(nav));
+        with_data_mut(&nav, |data| data.update_visual_state_for_display_mode_from_on_loaded = false);
+        update_visual_state_for_display_mode_group(&nav, display_mode(&nav));
     }
+    update_pane_buttons_widths(&nav);
 }
 
 /// `UpdatePaneDisplayMode` (:4302-4347).

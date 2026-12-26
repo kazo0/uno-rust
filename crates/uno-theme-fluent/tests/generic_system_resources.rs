@@ -89,8 +89,16 @@ fn catalog_pages_have_no_unresolved_generic_resources() {
                     .expect("theme"),
             );
             diagnostics::set_strict(true);
-            let root = support::load(&xaml);
-            host.set_content(root).expect("content");
+            let page = uno_element::Page::create();
+            uno_xaml::XamlReader::load_into_with_events(
+                &xaml,
+                None,
+                &uno_xaml::ParseOptions::untrusted(),
+                &page,
+                settings::connect_event,
+            )
+            .expect("load page");
+            host.set_content(page).expect("content");
             host.run_until_idle().expect("settles");
             diagnostics::set_strict(false);
             for record in diagnostics::take_records() {

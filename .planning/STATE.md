@@ -22,7 +22,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Close milestone one: verify Phase 9 and settle the six Pending requirements of Phases 8 and 9
+**Current focus:** Close milestone one: verify Phase 9, then audit the milestone
 
 ## Current Position
 
@@ -128,7 +128,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Milestone]: Phase 9 was never verified (no 09-VERIFICATION.md). BIND-03, XAML-05 and XAML-06 (Phase 9) and CTRL-02, CTRL-03 and A11Y-02 (Phase 8) are still Pending in REQUIREMENTS.md. Settle both before the milestone audit.
+- [Milestone]: Phase 9 was never verified (no 09-VERIFICATION.md). BIND-03, XAML-05 and XAML-06 stay Pending in REQUIREMENTS.md until it is. Settle this before the milestone audit.
 - [Phase 10]: Known limits are listed in `phases/10-webassembly-host/deferred-items.md`. They include the empty TextBox context menu, the IME caret position and the secret exposure in `baseline/run.ps1`.
 - [Phase 2]: API model is generated from XamlOM at `1.6-stable` `14364e6c` (source-of-truth question closed); the WinUI pin vs FerroUI's newer `winui3/main` must still be chosen per control as controls are ported.
 - [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.

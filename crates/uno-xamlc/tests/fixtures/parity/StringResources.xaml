@@ -1,0 +1,20 @@
+<Page x:Class="fixtures.StringResources" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <x:String x:Key="PanelWidth">100</x:String>
+        <x:String x:Key="Gap">1,2,3,4</x:String>
+        <x:String x:Key="Fill">Red</x:String>
+        <x:String x:Key="Side">Right</x:String>
+        <DataTemplate x:Key="Template">
+            <Border Width="{StaticResource PanelWidth}"/>
+        </DataTemplate>
+    </Page.Resources>
+    <StackPanel>
+        <Border x:Name="Typed" Width="{StaticResource PanelWidth}" Margin="{StaticResource Gap}"
+                Background="{StaticResource Fill}" HorizontalAlignment="{StaticResource Side}" Tag="{StaticResource PanelWidth}"/>
+        <TextBlock x:Name="Text" Text="{StaticResource PanelWidth}"/>
+        <Border x:Name="Element">
+            <Border.Width><StaticResource ResourceKey="PanelWidth"/></Border.Width>
+        </Border>
+        <Border x:Name="Custom" Width="{CustomResource Width}"/>
+    </StackPanel>
+</Page>

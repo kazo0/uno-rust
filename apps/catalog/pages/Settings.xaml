@@ -5,16 +5,16 @@
         <StackPanel Margin="24" Spacing="12">
             <TextBlock Text="Theme" />
             <StackPanel Spacing="4">
-                <RadioButton x:Name="ThemeLight" Content="Light" GroupName="Theme" />
-                <RadioButton x:Name="ThemeDark" Content="Dark" GroupName="Theme" />
-                <RadioButton x:Name="ThemeHighContrast" Content="HighContrast" GroupName="Theme" />
+                <RadioButton x:Name="ThemeLight" Content="Light" GroupName="Theme" Checked="OnChoiceChecked" />
+                <RadioButton x:Name="ThemeDark" Content="Dark" GroupName="Theme" Checked="OnChoiceChecked" />
+                <RadioButton x:Name="ThemeHighContrast" Content="HighContrast" GroupName="Theme" Checked="OnChoiceChecked" />
             </StackPanel>
 
             <TextBlock Text="Text scale" />
             <StackPanel Spacing="4">
-                <RadioButton x:Name="TextScale100" Content="100%" GroupName="TextScale" />
-                <RadioButton x:Name="TextScale150" Content="150%" GroupName="TextScale" />
-                <RadioButton x:Name="TextScale200" Content="200%" GroupName="TextScale" />
+                <RadioButton x:Name="TextScale100" Content="100%" GroupName="TextScale" Checked="OnChoiceChecked" />
+                <RadioButton x:Name="TextScale150" Content="150%" GroupName="TextScale" Checked="OnChoiceChecked" />
+                <RadioButton x:Name="TextScale200" Content="200%" GroupName="TextScale" Checked="OnChoiceChecked" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

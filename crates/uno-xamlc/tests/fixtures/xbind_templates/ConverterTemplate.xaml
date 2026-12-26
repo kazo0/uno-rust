@@ -1,0 +1,15 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures" x:Class="fixtures.ConverterTemplate">
+    <Page.Resources>
+        <SolidColorBrush x:Key="Brush" Color="Red" />
+        <DataTemplate x:Key="Item" x:Name="Item" x:DataType="local:ItemModel">
+            <StackPanel>
+                <TextBlock Text="{x:Bind Name, Converter={StaticResource Strict}}" />
+                <TextBlock Text="{x:Bind Name, Converter={StaticResource NoSuch}, FallbackValue=fallback}" />
+                <TextBlock Text="{x:Bind Name, Mode=OneWay, Converter={StaticResource Brush}}" />
+                <TextBlock Text="{x:Bind Name, Converter={StaticResource Strict}, ConverterParameter=refuse, FallbackValue=fallback}" />
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+</Page>

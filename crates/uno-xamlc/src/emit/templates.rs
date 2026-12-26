@@ -40,10 +40,6 @@ impl Graph<'_> {
         }
     }
 
-    pub(super) fn template_theme(&mut self, args: &str, key: &str) {
-        self.line(format!("assert!(ctx.set_theme_resource({args}, {key:?}, uno_props::BaseSource::Local), \"template resource\")"));
-    }
-
     pub(super) fn template(
         &mut self,
         node: &ObjectNode,
@@ -92,7 +88,7 @@ impl Graph<'_> {
         let scope = format!("uno_styling::ResourceScope::clone({})", self.scope_expr());
         if let Some(content) = content {
             uno_xaml::front_end::validate(content, schema)?;
-            let mut recipe = Graph::new(self.file);
+            let mut recipe = self.nested();
             recipe.component = self.component;
             recipe.setters = self.setters;
             recipe.context = Context::Template;

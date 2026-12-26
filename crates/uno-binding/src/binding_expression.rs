@@ -22,9 +22,10 @@
 //! `DynamicValueConverter`; a failed conversion takes `FallbackValue`. TwoWay updates run the
 //! reverse pipeline (`UpdateSourceInternal`).
 //!
-//! `UpdateSourceTrigger.LostFocus` is `awaiting:phase5:focus`: focus is Phase 5, so LostFocus
-//! behaves as Default, and Default is PropertyChanged for every target (`TextBox.Text`, the
-//! one LostFocus default, does not exist yet).
+//! `UpdateSourceTrigger.LostFocus`, which is also what Default means for `TextBox.Text`
+//! (BindingExpression_Partial.cpp:355-374), marks the binding dirty when the target property
+//! changes. A target that is not the focused element is written back at once, a focused one on
+//! its `LostFocus` (1567-1643). Default means PropertyChanged everywhere else.
 //!
 //! State is `Cell`/`RefCell` fields read and written in short scopes: no borrow is held while
 //! the listener, a source, a converter or the target store runs (ADR 0003). Callbacks reach the
@@ -41,11 +42,14 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{
     PropertyIndex, TypeIndex, is_assignable_from, property_info, type_info,
 };
-use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT, VALUE_KIND_OBJECT};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_TEXTBOX_TEXT,
+    PROP_UIELEMENT_FOCUSSTATE, TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT, VALUE_KIND_OBJECT,
+};
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{
-    DependencyObject, PropertyChange, PropertyExpression, RoutedEventArgs, Value, events,
-    namescope,
+    DependencyObject, EventIndex, HandlerToken, PropertyChange, PropertyExpression,
+    RoutedEventArgs, Value, events, namescope,
 };
 use uno_styling::{Application, DebugSettings};
 
@@ -54,6 +58,10 @@ use crate::binding::{Binding, BindingMode, UpdateSourceTrigger};
 use crate::dynamic_value_converter;
 use crate::property_path_listener::PropertyPathListener;
 use crate::relative_source::{RelativeSource, RelativeSourceMode};
+
+/// `AG_E_LOSTFOCUS_BINDING_REQUIRES_UIELEMENT` (CommonErrors.rc:178).
+const LOST_FOCUS_REQUIRES_UI_ELEMENT: &str = "The Target of a two-way Binding using \
+    UpdateSourceTrigger.LostFocus must be derived from UIElement.";
 
 /// WinUI `BEState`: which direction the expression is currently transferring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +132,16 @@ extern "C" fn target_property_changed(
     }
 }
 
+extern "C" fn target_lost_focus(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(expression) = lookup(ctx_id(ctx)) {
+        expression.write_pending_edit();
+    }
+}
+
 /// A `Binding` attached to one property of one target.
 pub struct BindingExpression {
     id: u64,
@@ -145,6 +163,10 @@ pub struct BindingExpression {
     data_context_owner_ref: RefCell<Option<Weak<DependencyObject>>>,
     /// Observer token on the target property for TwoWay updates (0 when not listening).
     target_token: Cell<u64>,
+    /// The target's `LostFocus` handler (`m_fListeningToLostFocus`), when the trigger is LostFocus.
+    lost_focus_token: Cell<Option<HandlerToken>>,
+    /// The target changed and the source was not written since (`TargetPropertyState::Dirty`).
+    dirty: Cell<bool>,
     /// True while the expression itself re-points the listener (activation and DataContext
     /// changes): a OneTime binding transfers only then.
     refreshing: Cell<bool>,
@@ -191,6 +213,15 @@ impl BindingExpression {
     pub fn update_source(&self) {
         if self.attached.get() && self.mode() == BindingMode::TwoWay && self.full_path_exists() {
             self.update_source_internal();
+            // Every attempt clears the mark, a failed one too (1497-1503).
+            self.dirty.set(false);
+        }
+    }
+
+    /// `TargetLostFocus` (1622-1643): writes a change that was waiting for the focus to leave.
+    fn write_pending_edit(&self) {
+        if self.dirty.get() {
+            self.update_source();
         }
     }
 
@@ -221,7 +252,12 @@ impl BindingExpression {
             return;
         };
         self.attached.set(true);
-        self.connect_to_target(&target);
+        if !self.connect_to_target(&target) {
+            // A failed attach detaches (184-190). The app's `BindingFailed` handler runs last.
+            target.detach_expression(self.property);
+            self.trace(&target, DiagnosticKind::BindingSetterFailed, LOST_FOCUS_REQUIRES_UI_ELEMENT);
+            return;
+        }
         let path = Binding::path(&self.binding);
         let path = path.trim();
         if path.is_empty() || path == "." {
@@ -247,13 +283,15 @@ impl BindingExpression {
     }
 
     /// `ConnectToTarget`: a TwoWay binding whose trigger is not Explicit observes its target
-    /// property (LostFocus behaves as PropertyChanged until Phase 5 focus).
-    fn connect_to_target(&self, target: &DependencyObject) {
+    /// property, and its `LostFocus` when the trigger is LostFocus (334-374). Returns `false`
+    /// when that target is no `UIElement` (375-378).
+    fn connect_to_target(&self, target: &Strong<DependencyObject>) -> bool {
+        let trigger = Binding::update_source_trigger(&self.binding);
         if self.mode() != BindingMode::TwoWay
-            || Binding::update_source_trigger(&self.binding) == UpdateSourceTrigger::Explicit
+            || trigger == UpdateSourceTrigger::Explicit
             || self.target_token.get() != 0
         {
-            return;
+            return true;
         }
         let token = target.register_property_changed_callback(
             self.property,
@@ -261,6 +299,24 @@ impl BindingExpression {
             self.id as usize as *mut c_void,
         );
         self.target_token.set(token);
+        if trigger == UpdateSourceTrigger::LostFocus
+            || (trigger == UpdateSourceTrigger::Default
+                && self.property == PropertyIndex(PROP_TEXTBOX_TEXT))
+        {
+            if !is_assignable_from(TypeIndex(TYPE_UIELEMENT), target.type_index()) {
+                return false;
+            }
+            // `handled_events_too`: WinUI's LostFocus args have no `Handled`.
+            self.lost_focus_token.set(Some(events::add_handler_record(
+                target,
+                EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
+                target_lost_focus,
+                self.id as usize as *mut c_void,
+                None,
+                true,
+            )));
+        }
+        true
     }
 
     /// `CalculateEffectiveSource` + `ConnectToEffectiveSource`: explicit `Source`, then
@@ -501,10 +557,25 @@ impl BindingExpression {
         }
     }
 
-    /// The target property changed (`BindingExpressionDPChangedHandler`).
+    /// `TargetChanged` (1567-1611): the target property changed.
     fn target_changed(&self) {
         if !self.attached.get() || self.state.get() != BeState::Normal {
             return;
+        }
+        if self.lost_focus_token.get().is_some() {
+            if !self.full_path_exists() {
+                return;
+            }
+            self.dirty.set(true);
+            // `GetFocusedElementNoRef() == target`: only the focused element has a FocusState
+            // other than Unfocused (0). The write waits for its LostFocus.
+            let focus_state = self
+                .target
+                .upgrade()
+                .map(|target| target.get_value(PropertyIndex(PROP_UIELEMENT_FOCUSSTATE)));
+            if matches!(focus_state, Some(Value::Enum(state)) if state != 0) {
+                return;
+            }
         }
         self.update_source();
     }
@@ -615,6 +686,9 @@ impl BindingExpression {
             if token != 0 {
                 target.unregister_property_changed_callback(self.property, token);
             }
+            if let Some(token) = self.lost_focus_token.take() {
+                events::remove_handler_record(&target, token);
+            }
         }
         let listener = self.listener.borrow_mut().take();
         if let Some(listener) = listener {
@@ -655,6 +729,10 @@ impl PropertyExpression for BindingExpression {
     }
 
     fn on_leave(&self) {
+        // WinUI still delivers the LostFocus of a focused control that leaves the tree
+        // (Control.cpp:372-396, eventmgr.cpp:1083-1107). Here a queued LostFocus is dropped with
+        // the live flag, so the edit is written now, while the source is still connected.
+        self.write_pending_edit();
         // Disconnect Self/TemplatedParent sources while the element is out of the tree;
         // `on_enter` resolves them again. The target keeps its last value. This is not what
         // releases the source: it is held weakly, and a target that is no element never leaves.
@@ -757,6 +835,8 @@ pub fn set_binding(
         data_context_token: Cell::new(0),
         data_context_owner_ref: RefCell::new(None),
         target_token: Cell::new(0),
+        lost_focus_token: Cell::new(None),
+        dirty: Cell::new(false),
         refreshing: Cell::new(false),
     });
     EXPRESSIONS.with(|map| {

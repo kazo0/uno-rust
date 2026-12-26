@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/SplitView_themeresources.xaml");
 super::helpers::unit_data! {
     "Default",
     "SplitViewOpenPaneThemeLength",
@@ -120,7 +121,7 @@ pub fn build(root: &Strong<DependencyObject>) {
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
@@ -150,7 +151,7 @@ pub fn build(root: &Strong<DependencyObject>) {
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(14)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
@@ -228,7 +229,7 @@ pub fn build(root: &Strong<DependencyObject>) {
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(15)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
@@ -260,7 +261,7 @@ pub fn build(root: &Strong<DependencyObject>) {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(440))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(16), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(158), data(16), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, None, uno_styling::ResourceKey::type_key(TypeIndex(440)), obj1_entry, true);
@@ -334,7 +335,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj9, PropertyIndex(3778), data(28));
                 let obj10 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj10, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 65, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 65, column: 65 } }, ctx.resource_scope(), &obj10, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj10, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 65, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 65, column: 65 } }, ctx.resource_scope(), &obj10, Some(PropertyIndex(3679))) { assign(&obj10, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj9, PropertyIndex(3677)), &obj10).expect("compiled frame");
                 let obj11 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj11, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -347,7 +348,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj12, PropertyIndex(3778), data(28));
                 let obj13 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj13, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 69, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 69, column: 65 } }, ctx.resource_scope(), &obj13, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj13, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 69, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 69, column: 65 } }, ctx.resource_scope(), &obj13, Some(PropertyIndex(3679))) { assign(&obj13, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj12, PropertyIndex(3677)), &obj13).expect("compiled frame");
                 let obj14 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj14, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -419,7 +420,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj30, PropertyIndex(3778), data(28));
                 let obj31 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj31, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 96, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 96, column: 65 } }, ctx.resource_scope(), &obj31, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj31, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 96, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 96, column: 65 } }, ctx.resource_scope(), &obj31, Some(PropertyIndex(3679))) { assign(&obj31, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj30, PropertyIndex(3677)), &obj31).expect("compiled frame");
                 let obj32 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj32, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -432,7 +433,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj33, PropertyIndex(3778), data(28));
                 let obj34 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj34, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 100, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 100, column: 65 } }, ctx.resource_scope(), &obj34, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj34, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 100, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 100, column: 65 } }, ctx.resource_scope(), &obj34, Some(PropertyIndex(3679))) { assign(&obj34, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj33, PropertyIndex(3677)), &obj34).expect("compiled frame");
                 let obj35 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj35, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -472,7 +473,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj43, PropertyIndex(3778), data(46));
                 let obj44 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj44, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 115, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 115, column: 65 } }, ctx.resource_scope(), &obj44, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj44, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 115, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 115, column: 65 } }, ctx.resource_scope(), &obj44, Some(PropertyIndex(3724))) { assign(&obj44, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj43, PropertyIndex(3722)), &obj44).expect("compiled frame");
                 helpers::timeline(&obj42, &obj43);
                 let obj45 = helpers::activate(TypeIndex(728));
@@ -512,7 +513,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj53, PropertyIndex(3778), data(28));
                 let obj54 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj54, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 130, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 130, column: 65 } }, ctx.resource_scope(), &obj54, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj54, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 130, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 130, column: 65 } }, ctx.resource_scope(), &obj54, Some(PropertyIndex(3679))) { assign(&obj54, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj53, PropertyIndex(3677)), &obj54).expect("compiled frame");
                 let obj55 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj55, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -560,7 +561,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj65, PropertyIndex(3778), data(46));
                 let obj66 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj66, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 148, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 148, column: 65 } }, ctx.resource_scope(), &obj66, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj66, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 148, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 148, column: 65 } }, ctx.resource_scope(), &obj66, Some(PropertyIndex(3724))) { assign(&obj66, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj65, PropertyIndex(3722)), &obj66).expect("compiled frame");
                 helpers::timeline(&obj62, &obj65);
                 let obj67 = helpers::activate(TypeIndex(728));
@@ -608,7 +609,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj77, PropertyIndex(3778), data(28));
                 let obj78 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj78, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 166, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 166, column: 65 } }, ctx.resource_scope(), &obj78, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj78, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 166, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 166, column: 65 } }, ctx.resource_scope(), &obj78, Some(PropertyIndex(3679))) { assign(&obj78, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj77, PropertyIndex(3677)), &obj78).expect("compiled frame");
                 let obj79 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj79, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -665,7 +666,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj92 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj92, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj92, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 187, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 187, column: 94 } }, ctx.resource_scope(), &obj92, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj92, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 187, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 187, column: 94 } }, ctx.resource_scope(), &obj92, Some(PropertyIndex(3679))) { assign(&obj92, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj91, PropertyIndex(3677)), &obj92).expect("compiled frame");
                 helpers::timeline(&obj86, &obj91);
                 let obj93 = helpers::activate(TypeIndex(700));
@@ -674,7 +675,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj94 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj94, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj94, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 190, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 190, column: 94 } }, ctx.resource_scope(), &obj94, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj94, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 190, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 190, column: 94 } }, ctx.resource_scope(), &obj94, Some(PropertyIndex(3679))) { assign(&obj94, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj93, PropertyIndex(3677)), &obj94).expect("compiled frame");
                 helpers::timeline(&obj86, &obj93);
                 let obj95 = helpers::activate(TypeIndex(728));
@@ -742,7 +743,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj111 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj111, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj111, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 216, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 216, column: 94 } }, ctx.resource_scope(), &obj111, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj111, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 216, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 216, column: 94 } }, ctx.resource_scope(), &obj111, Some(PropertyIndex(3679))) { assign(&obj111, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj110, PropertyIndex(3677)), &obj111).expect("compiled frame");
                 helpers::timeline(&obj101, &obj110);
                 let obj112 = helpers::activate(TypeIndex(700));
@@ -751,7 +752,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj113 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj113, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj113, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 219, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 219, column: 94 } }, ctx.resource_scope(), &obj113, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj113, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 219, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 219, column: 94 } }, ctx.resource_scope(), &obj113, Some(PropertyIndex(3679))) { assign(&obj113, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj112, PropertyIndex(3677)), &obj113).expect("compiled frame");
                 helpers::timeline(&obj101, &obj112);
                 let obj114 = helpers::activate(TypeIndex(728));
@@ -786,7 +787,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj121, PropertyIndex(3778), data(46));
                 let obj122 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj122, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 233, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 233, column: 65 } }, ctx.resource_scope(), &obj122, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj122, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 233, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 233, column: 65 } }, ctx.resource_scope(), &obj122, Some(PropertyIndex(3724))) { assign(&obj122, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj121, PropertyIndex(3722)), &obj122).expect("compiled frame");
                 helpers::timeline(&obj120, &obj121);
                 let obj123 = helpers::activate(TypeIndex(728));
@@ -831,7 +832,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj133 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj133, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj133, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 249, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 249, column: 94 } }, ctx.resource_scope(), &obj133, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj133, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 249, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 249, column: 94 } }, ctx.resource_scope(), &obj133, Some(PropertyIndex(3679))) { assign(&obj133, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj131, PropertyIndex(3677)), &obj133).expect("compiled frame");
                 helpers::timeline(&obj120, &obj131);
                 let obj134 = helpers::activate(TypeIndex(728));
@@ -874,7 +875,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj143, PropertyIndex(3778), data(46));
                 let obj144 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj144, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 266, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 266, column: 65 } }, ctx.resource_scope(), &obj144, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj144, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 266, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 266, column: 65 } }, ctx.resource_scope(), &obj144, Some(PropertyIndex(3724))) { assign(&obj144, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj143, PropertyIndex(3722)), &obj144).expect("compiled frame");
                 helpers::timeline(&obj140, &obj143);
                 let obj145 = helpers::activate(TypeIndex(728));
@@ -927,7 +928,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj157 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj157, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj157, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(34)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 285, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 285, column: 94 } }, ctx.resource_scope(), &obj157, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj157, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 285, column: 118 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 285, column: 94 } }, ctx.resource_scope(), &obj157, Some(PropertyIndex(3679))) { assign(&obj157, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj155, PropertyIndex(3677)), &obj157).expect("compiled frame");
                 helpers::timeline(&obj140, &obj155);
                 let obj158 = helpers::activate(TypeIndex(728));
@@ -961,7 +962,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj165, PropertyIndex(3777), data(23));
                 helpers::set_str(&obj165, PropertyIndex(3778), data(24));
                 let obj166 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj166, PropertyIndex(3723), ctx.lookup_resource(&obj166, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj166, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj166, PropertyIndex(3724), data(61));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj165, PropertyIndex(3722)), &obj166).expect("compiled frame");
                 helpers::timeline(&obj164, &obj165);
@@ -969,7 +970,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj167, PropertyIndex(3777), data(26));
                 helpers::set_str(&obj167, PropertyIndex(3778), data(24));
                 let obj168 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj168, PropertyIndex(3723), ctx.lookup_resource(&obj168, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj168, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj168, PropertyIndex(3724), data(61));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj167, PropertyIndex(3722)), &obj168).expect("compiled frame");
                 helpers::timeline(&obj164, &obj167);
@@ -993,7 +994,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj173, PropertyIndex(3777), data(23));
                 helpers::set_str(&obj173, PropertyIndex(3778), data(53));
                 let obj174 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj174, PropertyIndex(3723), ctx.lookup_resource(&obj174, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj174, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj174, PropertyIndex(3724), data(62));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj173, PropertyIndex(3722)), &obj174).expect("compiled frame");
                 helpers::timeline(&obj164, &obj173);
@@ -1002,8 +1003,8 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj175, PropertyIndex(3778), data(28));
                 let obj176 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj176, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj176, PropertyIndex(3678), ctx.lookup_resource(&obj176, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 314, column: 164 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 314, column: 140 } }, ctx.resource_scope(), &obj176, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj176, PropertyIndex(3679), value); };
+                static_resource(&obj176, PropertyIndex(3678), data(12), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 314, column: 164 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 314, column: 140 } }, ctx.resource_scope(), &obj176, Some(PropertyIndex(3679))) { assign(&obj176, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj175, PropertyIndex(3677)), &obj176).expect("compiled frame");
                 helpers::timeline(&obj164, &obj175);
                 let obj177 = helpers::activate(TypeIndex(700));
@@ -1011,8 +1012,8 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj177, PropertyIndex(3778), data(28));
                 let obj178 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj178, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj178, PropertyIndex(3678), ctx.lookup_resource(&obj178, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 317, column: 164 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 317, column: 140 } }, ctx.resource_scope(), &obj178, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj178, PropertyIndex(3679), value); };
+                static_resource(&obj178, PropertyIndex(3678), data(12), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 317, column: 164 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 317, column: 140 } }, ctx.resource_scope(), &obj178, Some(PropertyIndex(3679))) { assign(&obj178, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj177, PropertyIndex(3677)), &obj178).expect("compiled frame");
                 helpers::timeline(&obj164, &obj177);
                 let obj179 = helpers::activate(TypeIndex(700));
@@ -1020,11 +1021,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj179, PropertyIndex(3778), data(28));
                 let obj180 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj180, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 320, column: 85 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 320, column: 61 } }, ctx.resource_scope(), &obj180, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj180, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 320, column: 85 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 320, column: 61 } }, ctx.resource_scope(), &obj180, Some(PropertyIndex(3679))) { assign(&obj180, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj179, PropertyIndex(3677)), &obj180).expect("compiled frame");
                 let obj181 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj181, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj181, PropertyIndex(3678), ctx.lookup_resource(&obj181, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj181, PropertyIndex(3678), data(12), ctx.resource_scope());
                 helpers::set_f64(&obj181, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj179, PropertyIndex(3677)), &obj181).expect("compiled frame");
                 helpers::timeline(&obj164, &obj179);
@@ -1079,11 +1080,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj194, PropertyIndex(3778), data(28));
                 let obj195 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj195, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 343, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 343, column: 65 } }, ctx.resource_scope(), &obj195, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj195, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 343, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 343, column: 65 } }, ctx.resource_scope(), &obj195, Some(PropertyIndex(3679))) { assign(&obj195, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj194, PropertyIndex(3677)), &obj195).expect("compiled frame");
                 let obj196 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj196, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj196, PropertyIndex(3678), ctx.lookup_resource(&obj196, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
+                static_resource(&obj196, PropertyIndex(3678), data(8), ctx.resource_scope());
                 helpers::set_f64(&obj196, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj194, PropertyIndex(3677)), &obj196).expect("compiled frame");
                 helpers::timeline(&obj183, &obj194);
@@ -1093,11 +1094,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj197, PropertyIndex(3778), data(28));
                 let obj198 = helpers::activate(TypeIndex(724));
                 helpers::set_struct(&obj198, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 347, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 347, column: 63 } }, ctx.resource_scope(), &obj198, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj198, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 347, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 347, column: 63 } }, ctx.resource_scope(), &obj198, Some(PropertyIndex(3679))) { assign(&obj198, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj197, PropertyIndex(3677)), &obj198).expect("compiled frame");
                 let obj199 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj199, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj199, PropertyIndex(3678), ctx.lookup_resource(&obj199, &uno_styling::ResourceKey::string(data(10))).expect("static resource"));
+                static_resource(&obj199, PropertyIndex(3678), data(10), ctx.resource_scope());
                 helpers::set_f64(&obj199, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj197, PropertyIndex(3677)), &obj199).expect("compiled frame");
                 helpers::timeline(&obj183, &obj197);
@@ -1106,11 +1107,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj200, PropertyIndex(3778), data(28));
                 let obj201 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj201, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 351, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 351, column: 65 } }, ctx.resource_scope(), &obj201, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj201, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 351, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(33).into()))], pos: uno_xaml::SourcePos { file: 0, line: 351, column: 65 } }, ctx.resource_scope(), &obj201, Some(PropertyIndex(3679))) { assign(&obj201, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj200, PropertyIndex(3677)), &obj201).expect("compiled frame");
                 let obj202 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj202, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj202, PropertyIndex(3678), ctx.lookup_resource(&obj202, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
+                static_resource(&obj202, PropertyIndex(3678), data(8), ctx.resource_scope());
                 helpers::set_f64(&obj202, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj200, PropertyIndex(3677)), &obj202).expect("compiled frame");
                 helpers::timeline(&obj183, &obj200);
@@ -1166,11 +1167,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj215, PropertyIndex(3778), data(28));
                 let obj216 = helpers::activate(TypeIndex(724));
                 helpers::set_struct(&obj216, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 374, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 374, column: 63 } }, ctx.resource_scope(), &obj216, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj216, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 374, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 374, column: 63 } }, ctx.resource_scope(), &obj216, Some(PropertyIndex(3679))) { assign(&obj216, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj215, PropertyIndex(3677)), &obj216).expect("compiled frame");
                 let obj217 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj217, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj217, PropertyIndex(3678), ctx.lookup_resource(&obj217, &uno_styling::ResourceKey::string(data(10))).expect("static resource"));
+                static_resource(&obj217, PropertyIndex(3678), data(10), ctx.resource_scope());
                 helpers::set_f64(&obj217, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj215, PropertyIndex(3677)), &obj217).expect("compiled frame");
                 helpers::timeline(&obj204, &obj215);
@@ -1179,11 +1180,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj218, PropertyIndex(3778), data(28));
                 let obj219 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj219, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 378, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 378, column: 65 } }, ctx.resource_scope(), &obj219, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj219, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 378, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 378, column: 65 } }, ctx.resource_scope(), &obj219, Some(PropertyIndex(3679))) { assign(&obj219, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj218, PropertyIndex(3677)), &obj219).expect("compiled frame");
                 let obj220 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj220, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj220, PropertyIndex(3678), ctx.lookup_resource(&obj220, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
+                static_resource(&obj220, PropertyIndex(3678), data(8), ctx.resource_scope());
                 helpers::set_f64(&obj220, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj218, PropertyIndex(3677)), &obj220).expect("compiled frame");
                 helpers::timeline(&obj204, &obj218);
@@ -1198,7 +1199,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj223, PropertyIndex(3778), data(46));
                 let obj224 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj224, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 386, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 386, column: 65 } }, ctx.resource_scope(), &obj224, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj224, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 386, column: 89 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 386, column: 65 } }, ctx.resource_scope(), &obj224, Some(PropertyIndex(3724))) { assign(&obj224, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj223, PropertyIndex(3722)), &obj224).expect("compiled frame");
                 helpers::timeline(&obj222, &obj223);
                 let obj225 = helpers::activate(TypeIndex(728));
@@ -1231,11 +1232,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj231, PropertyIndex(3778), data(28));
                 let obj232 = helpers::activate(TypeIndex(724));
                 helpers::set_struct(&obj232, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 398, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 398, column: 63 } }, ctx.resource_scope(), &obj232, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj232, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 398, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 398, column: 63 } }, ctx.resource_scope(), &obj232, Some(PropertyIndex(3679))) { assign(&obj232, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj231, PropertyIndex(3677)), &obj232).expect("compiled frame");
                 let obj233 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj233, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj233, PropertyIndex(3678), ctx.lookup_resource(&obj233, &uno_styling::ResourceKey::string(data(10))).expect("static resource"));
+                static_resource(&obj233, PropertyIndex(3678), data(10), ctx.resource_scope());
                 helpers::set_f64(&obj233, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj231, PropertyIndex(3677)), &obj233).expect("compiled frame");
                 helpers::timeline(&obj222, &obj231);
@@ -1248,8 +1249,8 @@ pub fn build(root: &Strong<DependencyObject>) {
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj234, PropertyIndex(3677)), &obj235).expect("compiled frame");
                 let obj236 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj236, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj236, PropertyIndex(3678), ctx.lookup_resource(&obj236, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 163 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 139 } }, ctx.resource_scope(), &obj236, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj236, PropertyIndex(3679), value); };
+                static_resource(&obj236, PropertyIndex(3678), data(8), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 163 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 139 } }, ctx.resource_scope(), &obj236, Some(PropertyIndex(3679))) { assign(&obj236, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj234, PropertyIndex(3677)), &obj236).expect("compiled frame");
                 helpers::timeline(&obj222, &obj234);
                 helpers::set_object(&obj221, PropertyIndex(4403), obj222);
@@ -1295,7 +1296,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj247, PropertyIndex(3778), data(46));
                 let obj248 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj248, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 422, column: 147 } }))], pos: uno_xaml::SourcePos { file: 0, line: 422, column: 69 } }, ctx.resource_scope(), &obj248, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj248, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 422, column: 147 } }))], pos: uno_xaml::SourcePos { file: 0, line: 422, column: 69 } }, ctx.resource_scope(), &obj248, Some(PropertyIndex(3724))) { assign(&obj248, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj247, PropertyIndex(3722)), &obj248).expect("compiled frame");
                 helpers::timeline(&obj238, &obj247);
                 let obj249 = helpers::activate(TypeIndex(728));
@@ -1327,10 +1328,10 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj255, PropertyIndex(3778), data(28));
                 let obj256 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj256, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 434, column: 126 } }))], pos: uno_xaml::SourcePos { file: 0, line: 434, column: 69 } }, ctx.resource_scope(), &obj256, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj256, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 434, column: 126 } }))], pos: uno_xaml::SourcePos { file: 0, line: 434, column: 69 } }, ctx.resource_scope(), &obj256, Some(PropertyIndex(3679))) { assign(&obj256, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj255, PropertyIndex(3677)), &obj256).expect("compiled frame");
                 let obj257 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj257, PropertyIndex(3678), ctx.lookup_resource(&obj257, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
+                static_resource(&obj257, PropertyIndex(3678), data(8), ctx.resource_scope());
                 helpers::set_object(&obj257, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
                 helpers::set_f64(&obj257, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj255, PropertyIndex(3677)), &obj257).expect("compiled frame");
@@ -1341,10 +1342,10 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj258, PropertyIndex(3778), data(28));
                 let obj259 = helpers::activate(TypeIndex(724));
                 helpers::set_struct(&obj259, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 438, column: 124 } }))], pos: uno_xaml::SourcePos { file: 0, line: 438, column: 67 } }, ctx.resource_scope(), &obj259, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj259, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 438, column: 124 } }))], pos: uno_xaml::SourcePos { file: 0, line: 438, column: 67 } }, ctx.resource_scope(), &obj259, Some(PropertyIndex(3679))) { assign(&obj259, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj258, PropertyIndex(3677)), &obj259).expect("compiled frame");
                 let obj260 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj260, PropertyIndex(3678), ctx.lookup_resource(&obj260, &uno_styling::ResourceKey::string(data(10))).expect("static resource"));
+                static_resource(&obj260, PropertyIndex(3678), data(10), ctx.resource_scope());
                 helpers::set_object(&obj260, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
                 helpers::set_f64(&obj260, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj258, PropertyIndex(3677)), &obj260).expect("compiled frame");
@@ -1354,10 +1355,10 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj261, PropertyIndex(3778), data(28));
                 let obj262 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj262, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 442, column: 126 } }))], pos: uno_xaml::SourcePos { file: 0, line: 442, column: 69 } }, ctx.resource_scope(), &obj262, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj262, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 442, column: 126 } }))], pos: uno_xaml::SourcePos { file: 0, line: 442, column: 69 } }, ctx.resource_scope(), &obj262, Some(PropertyIndex(3679))) { assign(&obj262, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj261, PropertyIndex(3677)), &obj262).expect("compiled frame");
                 let obj263 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj263, PropertyIndex(3678), ctx.lookup_resource(&obj263, &uno_styling::ResourceKey::string(data(8))).expect("static resource"));
+                static_resource(&obj263, PropertyIndex(3678), data(8), ctx.resource_scope());
                 helpers::set_object(&obj263, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
                 helpers::set_f64(&obj263, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj261, PropertyIndex(3677)), &obj263).expect("compiled frame");
@@ -1372,7 +1373,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj266, PropertyIndex(3777), data(23));
                 helpers::set_str(&obj266, PropertyIndex(3778), data(24));
                 let obj267 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj267, PropertyIndex(3723), ctx.lookup_resource(&obj267, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj267, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj267, PropertyIndex(3724), data(61));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj266, PropertyIndex(3722)), &obj267).expect("compiled frame");
                 helpers::timeline(&obj265, &obj266);
@@ -1380,7 +1381,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj268, PropertyIndex(3777), data(26));
                 helpers::set_str(&obj268, PropertyIndex(3778), data(24));
                 let obj269 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj269, PropertyIndex(3723), ctx.lookup_resource(&obj269, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj269, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj269, PropertyIndex(3724), data(61));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj268, PropertyIndex(3722)), &obj269).expect("compiled frame");
                 helpers::timeline(&obj265, &obj268);
@@ -1397,7 +1398,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj272, PropertyIndex(3778), data(46));
                 let obj273 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj273, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 459, column: 149 } }))], pos: uno_xaml::SourcePos { file: 0, line: 459, column: 71 } }, ctx.resource_scope(), &obj273, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj273, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 459, column: 149 } }))], pos: uno_xaml::SourcePos { file: 0, line: 459, column: 71 } }, ctx.resource_scope(), &obj273, Some(PropertyIndex(3724))) { assign(&obj273, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj272, PropertyIndex(3722)), &obj273).expect("compiled frame");
                 helpers::timeline(&obj265, &obj272);
                 let obj274 = helpers::activate(TypeIndex(728));
@@ -1428,7 +1429,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj280, PropertyIndex(3777), data(23));
                 helpers::set_str(&obj280, PropertyIndex(3778), data(53));
                 let obj281 = helpers::activate(TypeIndex(697));
-                helpers::assign(&obj281, PropertyIndex(3723), ctx.lookup_resource(&obj281, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj281, PropertyIndex(3723), data(12), ctx.resource_scope());
                 helpers::set_str(&obj281, PropertyIndex(3724), data(52));
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj280, PropertyIndex(3722)), &obj281).expect("compiled frame");
                 helpers::timeline(&obj265, &obj280);
@@ -1436,18 +1437,18 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj282, PropertyIndex(3777), data(35));
                 helpers::set_str(&obj282, PropertyIndex(3778), data(28));
                 let obj283 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj283, PropertyIndex(3678), ctx.lookup_resource(&obj283, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj283, PropertyIndex(3678), data(12), ctx.resource_scope());
                 helpers::set_object(&obj283, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(33).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 474, column: 211 } }))], pos: uno_xaml::SourcePos { file: 0, line: 474, column: 146 } }, ctx.resource_scope(), &obj283, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj283, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(33).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 474, column: 211 } }))], pos: uno_xaml::SourcePos { file: 0, line: 474, column: 146 } }, ctx.resource_scope(), &obj283, Some(PropertyIndex(3679))) { assign(&obj283, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj282, PropertyIndex(3677)), &obj283).expect("compiled frame");
                 helpers::timeline(&obj265, &obj282);
                 let obj284 = helpers::activate(TypeIndex(700));
                 helpers::set_str(&obj284, PropertyIndex(3777), data(27));
                 helpers::set_str(&obj284, PropertyIndex(3778), data(28));
                 let obj285 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj285, PropertyIndex(3678), ctx.lookup_resource(&obj285, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj285, PropertyIndex(3678), data(12), ctx.resource_scope());
                 helpers::set_object(&obj285, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 477, column: 203 } }))], pos: uno_xaml::SourcePos { file: 0, line: 477, column: 146 } }, ctx.resource_scope(), &obj285, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj285, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(36).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 477, column: 203 } }))], pos: uno_xaml::SourcePos { file: 0, line: 477, column: 146 } }, ctx.resource_scope(), &obj285, Some(PropertyIndex(3679))) { assign(&obj285, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj284, PropertyIndex(3677)), &obj285).expect("compiled frame");
                 helpers::timeline(&obj265, &obj284);
                 let obj286 = helpers::activate(TypeIndex(700));
@@ -1455,10 +1456,10 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj286, PropertyIndex(3778), data(28));
                 let obj287 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj287, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(33).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 480, column: 132 } }))], pos: uno_xaml::SourcePos { file: 0, line: 480, column: 67 } }, ctx.resource_scope(), &obj287, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj287, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(33).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 480, column: 132 } }))], pos: uno_xaml::SourcePos { file: 0, line: 480, column: 67 } }, ctx.resource_scope(), &obj287, Some(PropertyIndex(3679))) { assign(&obj287, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj286, PropertyIndex(3677)), &obj287).expect("compiled frame");
                 let obj288 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj288, PropertyIndex(3678), ctx.lookup_resource(&obj288, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj288, PropertyIndex(3678), data(12), ctx.resource_scope());
                 helpers::set_object(&obj288, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
                 helpers::set_f64(&obj288, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj286, PropertyIndex(3677)), &obj288).expect("compiled frame");
@@ -1482,7 +1483,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj293, PropertyIndex(3778), data(46));
                 let obj294 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj294, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 491, column: 149 } }))], pos: uno_xaml::SourcePos { file: 0, line: 491, column: 71 } }, ctx.resource_scope(), &obj294, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj294, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(66).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 491, column: 149 } }))], pos: uno_xaml::SourcePos { file: 0, line: 491, column: 71 } }, ctx.resource_scope(), &obj294, Some(PropertyIndex(3724))) { assign(&obj294, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj293, PropertyIndex(3722)), &obj294).expect("compiled frame");
                 helpers::timeline(&obj290, &obj293);
                 let obj295 = helpers::activate(TypeIndex(728));
@@ -1538,11 +1539,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj307, PropertyIndex(3778), data(28));
                 let obj308 = helpers::activate(TypeIndex(724));
                 helpers::set_struct(&obj308, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 512, column: 91 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 512, column: 67 } }, ctx.resource_scope(), &obj308, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj308, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 512, column: 91 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 512, column: 67 } }, ctx.resource_scope(), &obj308, Some(PropertyIndex(3679))) { assign(&obj308, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj307, PropertyIndex(3677)), &obj308).expect("compiled frame");
                 let obj309 = helpers::activate(TypeIndex(752));
                 helpers::set_object(&obj309, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                helpers::assign(&obj309, PropertyIndex(3678), ctx.lookup_resource(&obj309, &uno_styling::ResourceKey::string(data(10))).expect("static resource"));
+                static_resource(&obj309, PropertyIndex(3678), data(10), ctx.resource_scope());
                 helpers::set_f64(&obj309, PropertyIndex(3679), 0.0);
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj307, PropertyIndex(3677)), &obj309).expect("compiled frame");
                 helpers::timeline(&obj290, &obj307);
@@ -1565,7 +1566,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj314, PropertyIndex(3778), data(46));
                 let obj315 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj315, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(47).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 523, column: 152 } }))], pos: uno_xaml::SourcePos { file: 0, line: 523, column: 71 } }, ctx.resource_scope(), &obj315, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj315, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(47).into())], named: vec![(data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into())), (data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 523, column: 152 } }))], pos: uno_xaml::SourcePos { file: 0, line: 523, column: 71 } }, ctx.resource_scope(), &obj315, Some(PropertyIndex(3724))) { assign(&obj315, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj314, PropertyIndex(3722)), &obj315).expect("compiled frame");
                 helpers::timeline(&obj311, &obj314);
                 let obj316 = helpers::activate(TypeIndex(728));
@@ -1604,9 +1605,9 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj324, PropertyIndex(3777), data(35));
                 helpers::set_str(&obj324, PropertyIndex(3778), data(28));
                 let obj325 = helpers::activate(TypeIndex(752));
-                helpers::assign(&obj325, PropertyIndex(3678), ctx.lookup_resource(&obj325, &uno_styling::ResourceKey::string(data(12))).expect("static resource"));
+                static_resource(&obj325, PropertyIndex(3678), data(12), ctx.resource_scope());
                 helpers::set_object(&obj325, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(63)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(59).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 538, column: 221 } }))], pos: uno_xaml::SourcePos { file: 0, line: 538, column: 146 } }, ctx.resource_scope(), &obj325, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj325, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(59).into())], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![], named: vec![(data(67).into(), uno_xaml::MarkupArgument::Text(data(31).into()))], pos: uno_xaml::SourcePos { file: 0, line: 538, column: 221 } }))], pos: uno_xaml::SourcePos { file: 0, line: 538, column: 146 } }, ctx.resource_scope(), &obj325, Some(PropertyIndex(3679))) { assign(&obj325, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj324, PropertyIndex(3677)), &obj325).expect("compiled frame");
                 helpers::timeline(&obj311, &obj324);
                 helpers::set_object(&obj310, PropertyIndex(4403), obj311);
@@ -1620,7 +1621,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(43), &obj327).expect("template name");
                 let obj328 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj328, Some(uno_props::Value::Str(data(68).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 546, column: 86 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 546, column: 62 } }, ctx.resource_scope(), &obj328, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj328, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 546, column: 86 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 546, column: 62 } }, ctx.resource_scope(), &obj328, Some(PropertyIndex(147))) { assign(&obj328, PropertyIndex(147), value); };
                 helpers::add_item(&obj327, PropertyIndex(4384), uno_props::Value::Object(obj328));
                 let obj329 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj329, Some(uno_props::Value::Str(data(69).into()))).expect("setter target");
@@ -1636,7 +1637,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::add_item(&obj327, PropertyIndex(4384), uno_props::Value::Object(obj331));
                 let obj332 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj332, Some(uno_props::Value::Str(data(72).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 550, column: 100 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 550, column: 76 } }, ctx.resource_scope(), &obj332, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj332, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 550, column: 100 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(54).into()))], pos: uno_xaml::SourcePos { file: 0, line: 550, column: 76 } }, ctx.resource_scope(), &obj332, Some(PropertyIndex(147))) { assign(&obj332, PropertyIndex(147), value); };
                 helpers::add_item(&obj327, PropertyIndex(4384), uno_props::Value::Object(obj332));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj327));
                 let obj333 = helpers::activate(TypeIndex(910));
@@ -1648,7 +1649,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::add_item(&obj333, PropertyIndex(4384), uno_props::Value::Object(obj334));
                 let obj335 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj335, Some(uno_props::Value::Str(data(73).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 556, column: 86 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 556, column: 62 } }, ctx.resource_scope(), &obj335, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj335, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 556, column: 86 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 556, column: 62 } }, ctx.resource_scope(), &obj335, Some(PropertyIndex(147))) { assign(&obj335, PropertyIndex(147), value); };
                 helpers::add_item(&obj333, PropertyIndex(4384), uno_props::Value::Object(obj335));
                 let obj336 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj336, Some(uno_props::Value::Str(data(70).into()))).expect("setter target");
@@ -1668,7 +1669,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::add_item(&obj333, PropertyIndex(4384), uno_props::Value::Object(obj339));
                 let obj340 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj340, Some(uno_props::Value::Str(data(72).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 561, column: 100 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 561, column: 76 } }, ctx.resource_scope(), &obj340, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj340, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 561, column: 100 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(59).into()))], pos: uno_xaml::SourcePos { file: 0, line: 561, column: 76 } }, ctx.resource_scope(), &obj340, Some(PropertyIndex(147))) { assign(&obj340, PropertyIndex(147), value); };
                 helpers::add_item(&obj333, PropertyIndex(4384), uno_props::Value::Object(obj340));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj333));
                 let obj341 = helpers::activate(TypeIndex(910));
@@ -1800,7 +1801,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj374, PropertyIndex(3778), data(46));
                 let obj375 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj375, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 614, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(66).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 614, column: 63 } }, ctx.resource_scope(), &obj375, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj375, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 614, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(66).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 614, column: 63 } }, ctx.resource_scope(), &obj375, Some(PropertyIndex(3724))) { assign(&obj375, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj374, PropertyIndex(3722)), &obj375).expect("compiled frame");
                 helpers::timeline(&obj371, &obj374);
                 let obj376 = helpers::activate(TypeIndex(728));
@@ -1870,7 +1871,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj392, PropertyIndex(3778), data(46));
                 let obj393 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj393, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 643, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 643, column: 63 } }, ctx.resource_scope(), &obj393, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj393, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 643, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 643, column: 63 } }, ctx.resource_scope(), &obj393, Some(PropertyIndex(3724))) { assign(&obj393, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj392, PropertyIndex(3722)), &obj393).expect("compiled frame");
                 helpers::timeline(&obj391, &obj392);
                 let obj394 = helpers::activate(TypeIndex(728));
@@ -1916,7 +1917,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj404, PropertyIndex(3778), data(46));
                 let obj405 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj405, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 662, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 662, column: 63 } }, ctx.resource_scope(), &obj405, Some(PropertyIndex(3724))) { helpers::resources::assign(&obj405, PropertyIndex(3724), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 662, column: 87 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(47).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 662, column: 63 } }, ctx.resource_scope(), &obj405, Some(PropertyIndex(3724))) { assign(&obj405, PropertyIndex(3724), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj404, PropertyIndex(3722)), &obj405).expect("compiled frame");
                 helpers::timeline(&obj401, &obj404);
                 let obj406 = helpers::activate(TypeIndex(728));
@@ -1997,7 +1998,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj425 = helpers::activate(TypeIndex(234));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj425.type_index(), data(19)) { let _ = obj425.set_value_internal(p, uno_props::Value::Str(data(45).into())); };
                 ctx.register_name(data(45), &obj425).expect("template name");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 697, column: 84 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(66).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 697, column: 60 } }, ctx.resource_scope(), &obj425, Some(PropertyIndex(1133))) { helpers::resources::assign(&obj425, PropertyIndex(1133), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 697, column: 84 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(66).into())), (data(48).into(), uno_xaml::MarkupArgument::Text(data(49).into()))], pos: uno_xaml::SourcePos { file: 0, line: 697, column: 60 } }, ctx.resource_scope(), &obj425, Some(PropertyIndex(1133))) { assign(&obj425, PropertyIndex(1133), value); };
                 helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj425));
                 let obj426 = helpers::activate(TypeIndex(234));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj426.type_index(), data(19)) { let _ = obj426.set_value_internal(p, uno_props::Value::Str(data(58).into())); };
@@ -2013,7 +2014,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_enum(&obj427, PropertyIndex(121), 0);
                 helpers::set_enum(&obj427, PropertyIndex(171), 1);
                 ctx.template_bind(&obj427, PropertyIndex(75), PropertyIndex(2364));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 701, column: 273 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 701, column: 249 } }, ctx.resource_scope(), &obj427, Some(PropertyIndex(132))) { helpers::resources::assign(&obj427, PropertyIndex(132), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(29).into(), positional: vec![], named: vec![(data(30).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(30).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(31).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 701, column: 273 } })), (data(32).into(), uno_xaml::MarkupArgument::Text(data(36).into()))], pos: uno_xaml::SourcePos { file: 0, line: 701, column: 249 } }, ctx.resource_scope(), &obj427, Some(PropertyIndex(132))) { assign(&obj427, PropertyIndex(132), value); };
                 helpers::set_i32(&obj427, PropertyIndex(1113), 1);
                 ctx.template_bind(&obj427, PropertyIndex(1390), PropertyIndex(19));
                 let obj428 = helpers::activate(TypeIndex(200));

@@ -1,0 +1,15 @@
+<Page x:Class="fixtures.Failing"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures">
+    <StackPanel>
+        <TextBlock Text="{local:Join fail}"/>
+        <TextBlock Text="{Binding Title, ConverterParameter={local:Join nothing}}"/>
+        <TextBlock Text="{Binding Title, ConverterParameter={local:Join fail}}"/>
+        <TextBlock Text="{local:Join nothing, Suffix={x:Null}}"/>
+        <TextBlock Text="{local:Join nothing, Suffix={StaticResource NoSuffix}}"/>
+        <TextBlock Text="{local:Join {StaticResource NoArgument}}"/>
+        <TextBlock Text="{Binding Title, ConverterParameter={CustomResource Unset}}"/>
+        <TextBlock x:Name="Last" Text="{local:Join done}"/>
+    </StackPanel>
+</Page>

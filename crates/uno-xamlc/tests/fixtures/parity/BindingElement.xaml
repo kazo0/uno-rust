@@ -1,0 +1,46 @@
+<Page x:Class="fixtures.BindingElement" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <Style x:Key="TagStyle" TargetType="TextBlock">
+            <Setter Property="Tag">
+                <Setter.Value><Binding Path="Text"/></Setter.Value>
+            </Setter>
+        </Style>
+        <Border x:Key="Entry">
+            <Border.Tag><Binding FallbackValue="entry fallback"/></Border.Tag>
+        </Border>
+        <DataTemplate x:Key="Template">
+            <StackPanel>
+                <TextBlock>
+                    <TextBlock.Text><Binding Converter="{CustomResource Upper}"/></TextBlock.Text>
+                </TextBlock>
+                <TextBlock>
+                    <TextBlock.Text><Binding Path="Missing" FallbackValue="template fallback"/></TextBlock.Text>
+                </TextBlock>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+    <StackPanel>
+        <TextBlock x:Name="Source" Text="hello"/>
+        <TextBlock x:Name="Typed">
+            <TextBlock.Text><Binding ElementName="Source" Path="Text"/></TextBlock.Text>
+        </TextBlock>
+        <TextBlock x:Name="Converted">
+            <TextBlock.Text><Binding ElementName="Source" Path="Text" Converter="{CustomResource Upper}"/></TextBlock.Text>
+        </TextBlock>
+        <TextBlock x:Name="Fallback">
+            <TextBlock.Text><Binding ElementName="Source" Path="Missing" FallbackValue="fallback"/></TextBlock.Text>
+        </TextBlock>
+        <TextBlock x:Name="TwoWay">
+            <TextBlock.Text><Binding ElementName="Source" Path="Text" Mode="TwoWay"/></TextBlock.Text>
+        </TextBlock>
+        <Border x:Name="Tagged">
+            <Border.Tag><Binding ElementName="Source" Path="Text"/></Border.Tag>
+        </Border>
+        <ContentControl x:Name="Content">
+            <ContentControl.Content><Binding ElementName="Source" Path="Text"/></ContentControl.Content>
+        </ContentControl>
+        <ContentControl x:Name="Implicit">
+            <Binding ElementName="Source" Path="Text"/>
+        </ContentControl>
+    </StackPanel>
+</Page>

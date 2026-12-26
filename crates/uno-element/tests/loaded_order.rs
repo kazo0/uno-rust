@@ -7,6 +7,8 @@
 //!   (uielement.cpp:1355-1418), so the Loaded list fills children-first.
 //! - `CEventManager::AddRequest` appends to the Loaded list in request order (eventmgr.cpp:440-452);
 //!   `RaiseLoadedEvent` walks it on the next tick (:774-830).
+//! - The tick raises Loaded only after `UpdateLayout` (xcpcore.cpp:6121, 6166-6177), so the
+//!   pumps that expect Loaded follow a layout pass (`layout_and_pump`).
 //! - `CFrameworkElement::LeaveImpl` raises Unloaded asynchronously before leaving the children
 //!   (framework.cpp:2433-2443).
 
@@ -17,7 +19,7 @@ use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
     Canvas, ContentControl, ContentRoot, FrameworkElement, LiveTreeError, Panel,
-    RoutedEventArgs, UIElement, UIElementCollection, is_live, set_live_tree_observer,
+    RoutedEventArgs, UIElement, UIElementCollection, is_live, set_live_tree_observer, update_layout,
 };
 use uno_host::HostCallbacks;
 use uno_props::{DependencyObject, Value};
@@ -34,6 +36,11 @@ fn queue() -> DispatcherQueue {
 
 fn pump(queue: &DispatcherQueue) {
     queue.pump(0).expect("pump on the UI thread");
+}
+
+fn layout_and_pump(root: &ContentRoot, queue: &DispatcherQueue) {
+    update_layout(root).expect("layout");
+    pump(queue);
 }
 
 /// (what, element address): 'E' enter, 'X' leave, 'L' Loaded, 'U' Unloaded.
@@ -136,7 +143,7 @@ fn enter_is_synchronous_pre_order_and_loaded_waits_for_the_pump() {
         assert!(is_live(e));
     }
 
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     // Requests are added after each element's children: the Loaded list is post-order.
     assert_eq!(
         take_log(),
@@ -152,7 +159,7 @@ fn loaded_handlers_added_while_live_fire_in_registration_order_on_the_next_reque
     let t = tree();
     let content_root = ContentRoot::new();
     content_root.set_root_visual(Some(t.root.clone())).unwrap();
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
 
     // Registered leaf first, then root: AddRequest appends in that order.
     loaded(&t.a1);
@@ -166,7 +173,7 @@ fn loaded_handlers_added_while_live_fire_in_registration_order_on_the_next_reque
     // Adding a live child requests the raise (UIElementCollection.cpp:92).
     let c = Canvas::create();
     add_child(&t.b, &c);
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     assert_eq!(take_log(), vec![('L', addr(&t.a1)), ('L', addr(&t.root))]);
 }
 
@@ -223,7 +230,7 @@ fn child_added_by_a_loaded_handler_is_loaded_in_the_same_pump() {
 
     let content_root = ContentRoot::new();
     content_root.set_root_visual(Some(root.clone())).unwrap();
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     // RaiseLoadedEvent re-reads the list length, so the appended child is raised in this pass.
     assert_eq!(take_log(), vec![('L', addr(&root)), ('L', addr(&child))]);
     pump(&queue);
@@ -286,7 +293,7 @@ fn setting_the_same_root_visual_again_is_a_no_op() {
     unloaded(&t.root);
     set_live_tree_observer(Some(observe));
     content_root.set_root_visual(Some(t.root.clone())).unwrap();
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     take_log();
 
     assert_eq!(content_root.set_root_visual(Some(t.root.clone())), Ok(()));
@@ -403,11 +410,11 @@ fn content_of_a_live_content_control_enters_and_leaves() {
     unloaded(&content);
     let content_root = ContentRoot::new();
     content_root.set_root_visual(Some(host.clone())).unwrap();
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
 
     ContentControl::set_content(&host, Value::Object(content.clone())).unwrap();
     assert!(is_live(&content));
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     assert_eq!(take_log(), vec![('L', addr(&content))]);
 
     ContentControl::set_content(&host, Value::Null).unwrap();
@@ -422,12 +429,12 @@ fn moving_a_child_between_live_parents_raises_unloaded_then_loaded() {
     let t = tree();
     let content_root = ContentRoot::new();
     content_root.set_root_visual(Some(t.root.clone())).unwrap();
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     loaded(&t.a1);
     unloaded(&t.a1);
 
     remove_child(&t.a, &t.a1);
     add_child(&t.b, &t.a1);
-    pump(&queue);
+    layout_and_pump(&content_root, &queue);
     assert_eq!(take_log(), vec![('U', addr(&t.a1)), ('L', addr(&t.a1))]);
 }

@@ -67,6 +67,9 @@ The integrated Rust driver advances the clock after activation and again
 after hover. In `crates/uno-host-headless/src/headless_host.rs:32-35,501-502,558-564`
 each input advances 1 ms and each frame renders before advancing 16,666,667 ns.
 The last frame is therefore at about 484.33 ms or 985.33 ms.
+Since 09-25 a storyboard that begins in the first frame starts its clock in that
+frame, so `run_case` pumps 29 frames instead of 30 after activation, which gives
+the same animation time. The owner approved this as D-23 (recorded 2026-12-26).
 Uno's `DoubleAnimationUsingKeyFrames.cs:143-181` seek changes CurrentPlayTime
 but reads the last AnimatedValue. `Animators/CPUBoundAnimator.cs:195-236`
 only recomputes this on a stopwatch tick. A paused seek to the requested time

@@ -1,0 +1,5 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="fixtures.LoadingChild" Loading="{x:Bind OnLoading}">
+    <TextBlock x:Name="Once" Text="{x:Bind Evaluate()}" />
+</UserControl>

@@ -172,6 +172,14 @@ pub(crate) fn exit_arrange() {
     });
 }
 
+/// Whether an `UpdateLayout` pass or a measure or arrange callout runs on this thread.
+pub(crate) fn is_in_layout() -> bool {
+    LAYOUT.with(|layout| {
+        let state = layout.borrow();
+        state.in_update_layout || state.measures_on_stack != 0 || state.arranges_on_stack != 0
+    })
+}
+
 /// Clears `m_isInUpdateLayout` when the pass returns or unwinds.
 struct UpdateLayoutGuard;
 
@@ -372,7 +380,18 @@ fn clear_size_changed_queue() {
 ///
 /// Returns [`LayoutError::Cycle`] when layout is still dirty after [`MAX_LAYOUT_ITERATIONS`]
 /// iterations, with the SizeChanged queue cleared.
+///
+/// Loaded events that wait for this layout are raised by the next frame or pump.
 pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
+    layout_pass(root)?;
+    if !is_in_layout() {
+        crate::event_manager::schedule_waiting_loaded();
+    }
+    Ok(())
+}
+
+/// [`update_layout`] for the frame, which raises Loaded itself and needs no work item for it.
+pub(crate) fn layout_pass(root: &ContentRoot) -> Result<(), LayoutError> {
     let Some(content) = root.root_visual() else {
         // A root with no content still lays out open popups (a parentless popup opens against
         // its XamlRoot's origin).
@@ -392,18 +411,14 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
     let mut plugin_size_changed = root.previous_layout_size() != Some(size);
     if !plugin_size_changed
         && !UIElement::requires_layout(&content)
-        && !crate::popup_root::popups_require_layout(root)
+        && !crate::popup_root::popups_require_layout(root.state())
     {
         return Ok(());
     }
 
     // Prevent re-entrancy (LayoutManager.cpp:265-267): a pass already running on this thread,
     // or any measure/arrange callout on the stack, makes this call a no-op.
-    let reentrant = LAYOUT.with(|layout| {
-        let state = layout.borrow();
-        state.in_update_layout || state.measures_on_stack != 0 || state.arranges_on_stack != 0
-    });
-    if reentrant {
+    if is_in_layout() {
         return Ok(());
     }
     LAYOUT.with(|layout| layout.borrow_mut().in_update_layout = true);
@@ -425,7 +440,7 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
             // Popup layer layout (`CPopupRoot::MeasureOverride`/`ArrangeOverride`, Popup.cpp:
             // 4043-4179): measures and arranges each open popup's child at the popup's offsets.
             crate::popup_root::layout(root);
-            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root)
+            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root.state())
             {
                 continue;
             }

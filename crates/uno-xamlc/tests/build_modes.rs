@@ -276,3 +276,452 @@ fn invalid_or_bound_deferral_fails_at_the_directive() {
         );
     }
 }
+
+const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc""#;
+
+/// Compiles in-memory files. `Themes/Known.xaml` is always in the compile set.
+fn compile_files(
+    files: &[(&str, String)],
+) -> Result<std::collections::BTreeMap<String, String>, uno_xamlc::CompileError> {
+    let known = ("Themes/Known.xaml", dictionary_file(""));
+    let sources = files
+        .iter()
+        .chain([&known])
+        .map(|(name, text)| ((*name).to_owned(), text.clone()))
+        .collect();
+    compile(&job(PlatformProfile::SkiaDesktop), &sources)
+}
+
+fn page_file(body: &str) -> String {
+    format!("<Page {XMLNS}>\n{body}\n</Page>")
+}
+
+fn dictionary_file(body: &str) -> String {
+    format!("<ResourceDictionary {XMLNS}>\n{body}\n</ResourceDictionary>")
+}
+
+fn merged(attributes: &str) -> String {
+    format!(
+        "<Page.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>\n<ResourceDictionary {attributes}/>\n</ResourceDictionary.MergedDictionaries></ResourceDictionary></Page.Resources>"
+    )
+}
+
+#[test]
+fn a_source_outside_the_compile_set_fails_the_build() {
+    let entries = r#"<ResourceDictionary Source="Missing.xaml"/>"#;
+    let app = format!(
+        "<Application {XMLNS} x:Class=\"fixtures.App\"><Application.Resources>\n{entries}\n</Application.Resources></Application>"
+    );
+    for (file, text, path) in [
+        (
+            "Views/Main.xaml",
+            page_file(&merged(r#"Source="Missing.xaml""#)),
+            "views/missing.xaml",
+        ),
+        (
+            "Views/Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Skins/Missing.xaml""#)),
+            "skins/missing.xaml",
+        ),
+        // A page is in the compile set, but no dictionary can be loaded from it.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="Main.xaml""#)),
+            "main.xaml",
+        ),
+        // A path cannot leave the package.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&format!(
+                "<Page.Resources><ResourceDictionary><ResourceDictionary.ThemeDictionaries>\n{}\n</ResourceDictionary.ThemeDictionaries></ResourceDictionary></Page.Resources>",
+                entries.replace("Source", r#"x:Key="Light" Source"#)
+            )),
+            "missing.xaml",
+        ),
+        ("App.xaml", app, "missing.xaml"),
+        (
+            "Colors.xaml",
+            dictionary_file(&format!(
+                "<ResourceDictionary.MergedDictionaries>{entries}</ResourceDictionary.MergedDictionaries>"
+            )),
+            "missing.xaml",
+        ),
+    ] {
+        let line = text.lines().position(|line| line.contains(" Source=")).unwrap();
+        let column = text.lines().nth(line).unwrap().find("Source=").unwrap();
+        let error = compile_files(&[(file, text)]).expect_err("not in the compile set");
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("{file}:{}:{}: ", line + 1, column + 1))
+                && error.message().contains(&format!("'{path}'"))
+                && error.message().contains(r#"xamlc:Compile="False""#),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_source_in_the_compile_set_matches_in_every_spelling() {
+    for source in [
+        "../Themes/Known.xaml",
+        "../THEMES/./known.XAML",
+        "/Themes/Known.xaml",
+        "ms-appx:///themes/Known.xaml",
+        "MS-APPX:///Themes/Known.xaml",
+        "ms-resource:///Files/Themes/Known.xaml",
+    ] {
+        let text = page_file(&merged(&format!(r#"Source="{source}""#)));
+        compile_files(&[("Views/Main.xaml", text)]).unwrap_or_else(|e| panic!("{source}: {e}"));
+    }
+}
+
+#[test]
+fn the_dictionary_opt_out_is_accepted_in_one_place_only() {
+    for body in [
+        merged(r#"Source="Missing.xaml" xamlc:Compile="Maybe""#),
+        merged(r#"Source="Missing.xaml" xamlc:Compile="True""#),
+        merged(r#"xamlc:Compile="False""#),
+        r#"<Border xamlc:Compile="False"/>"#.into(),
+        r#"<Page.Resources><Style x:Key="S" TargetType="Border" xamlc:Compile="False"/></Page.Resources>"#.into(),
+    ] {
+        let error = compile_files(&[("Main.xaml", page_file(&body))]).expect_err(&body);
+        assert!(error.position().line > 1, "{error}");
+    }
+    let files = compile_files(&[(
+        "Main.xaml",
+        page_file(&merged(r#"Source="Missing.xaml" xamlc:Compile="False""#)),
+    )])
+    .expect("opted out");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&files["xamlc-coverage.json"]).unwrap();
+    assert_eq!(rows[0]["mode"], "compiled");
+    assert_eq!(
+        rows[0]["dictionaries"],
+        serde_json::json!([{"line": 3, "column": 21, "source": "Missing.xaml"}])
+    );
+    assert!(rows[1].get("dictionaries").is_none());
+}
+
+/// Supplies files that are not in the compile set, with the runtime loader ready to read them.
+fn supply_uncompiled_files() {
+    uno_xaml::install_styling_loader();
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        path.as_str().eq_ignore_ascii_case("Skins/Runtime.xaml").then_some(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><SolidColorBrush x:Key="RuntimeBrush" Color="Lime"/></ResourceDictionary>"#,
+        )
+    });
+}
+
+fn card_color(page: &Strong<DependencyObject>) -> uno_types::Color {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_BORDER_BACKGROUND};
+    let card = FrameworkElement::find_name(page, "Card").expect("card");
+    let Value::Object(brush) = card.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) else {
+        panic!("no background")
+    };
+    uno_props::SolidColorBrush::color(&brush).expect("brush")
+}
+
+#[test]
+fn an_opted_out_dictionary_loads_at_run_time_and_is_recorded() {
+    supply_uncompiled_files();
+    generated::register_all();
+    let page = uno_element::activate_type(generated::dictionary_opt_out::register()).expect("page");
+    assert_eq!(card_color(&page).g, 255);
+    assert_eq!(uno_xaml::take_deferred_errors(), []);
+    let rows: Vec<serde_json::Value> = serde_json::from_str(REPORT).expect("coverage");
+    let recorded: Vec<_> = rows
+        .iter()
+        .filter(|row| row.get("dictionaries").is_some())
+        .map(|row| (&row["file"], &row["dictionaries"]))
+        .collect();
+    assert_eq!(
+        recorded,
+        [(
+            &serde_json::json!("DictionaryOptOut.xaml"),
+            &serde_json::json!([{"line": 9, "column": 37, "source": "Skins/Runtime.xaml"}])
+        )]
+    );
+}
+
+#[test]
+fn a_computed_source_never_reaches_the_loader() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_FRAMEWORKELEMENT_RESOURCES};
+    use uno_styling::ResourceDictionary;
+    supply_uncompiled_files();
+    // The file is there and the loader can read it, so only the compiled page's rule stops it.
+    let direct = ResourceDictionary::create();
+    ResourceDictionary::set_source(&direct, "ms-appx:///Skins/Runtime.xaml").expect("uri");
+    ResourceDictionary::load_source(&direct).expect("loader");
+    uno_styling::resource_resolver::set_custom_resource_loader(Some(|key, _, _| {
+        Some(Value::Str(
+            match key {
+                "Compiled" => "PALETTE.xaml",
+                _ => "Skins/Runtime.xaml",
+            }
+            .into(),
+        ))
+    }));
+    generated::register_all();
+    let page = uno_element::activate_type(generated::computed_source::register()).expect("page");
+    assert_eq!(card_color(&page).b, 255);
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let uncompiled = ResourceDictionary::merged_at(&resources, 1).expect("second");
+    assert!(ResourceDictionary::lookup_own(&uncompiled, &"RuntimeBrush".into()).is_none());
+    let errors = uno_xaml::take_deferred_errors();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let text = errors[0].to_string();
+    assert!(
+        text.starts_with("ComputedSource.xaml:7:37: ") && text.contains("Skins/Runtime.xaml"),
+        "{text}"
+    );
+}
+#[test]
+fn an_opted_out_dictionary_without_a_file_records_a_positioned_error() {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::dictionary_opt_out::register()).expect("page");
+    assert!(FrameworkElement::find_name(&page, "Card").is_some());
+    let errors = uno_xaml::take_deferred_errors();
+    assert!(
+        errors[0]
+            .to_string()
+            .starts_with("DictionaryOptOut.xaml:9:37: "),
+        "{errors:?}"
+    );
+}
+
+
+const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
+
+/// What identifies each failure of the fixture, in the order in which the compiled page meets
+/// them. The last five are met when the resource is first read.
+const FAILURES: [&str; 15] = [
+    "NoStatic",
+    "NoElement",
+    "NoTheme",
+    "NoConverter",
+    "NoFallback",
+    "RelativeSource={StaticResource Paint}",
+    "RelativeSource=Self",
+    "Width=\"{StaticResource Paint}",
+    "{StaticResource Words}",
+    "ms-resource:Words",
+    "NoAlias",
+    "NoSetterValue",
+    "NoTemplateStatic",
+    "NoTemplateTheme",
+    "{TemplateBinding Unknown}",
+];
+
+fn supply_strings() {
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        (path.as_str() == "Strings/Resources.resw")
+            .then_some(r#"<root><data name="Words"><value>not a number</value></data></root>"#)
+    });
+}
+
+/// Reads the resources of the page that are only built when they are first read.
+fn read_resources(page: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_FRAMEWORKELEMENT_RESOURCES};
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let read = |key: &str| {
+        uno_styling::ResourceDictionary::lookup(
+            &resources,
+            &key.into(),
+            uno_props::Theme::Light,
+            false,
+        )
+    };
+    read("Alias");
+    read("Style");
+    let Some(Value::Object(template)) = read("Template") else {
+        panic!("no template")
+    };
+    uno_element::DataTemplate::load_content(&template)
+}
+
+/// Where the loader finds the one failure that is left when the others are taken out.
+fn loader_failure(failure: &str) -> String {
+    let text: Vec<_> = MISSING
+        .lines()
+        .map(|line| {
+            let other = FAILURES.iter().any(|f| line.contains(f)) && !line.contains(failure);
+            if other { "" } else { line }
+        })
+        .collect();
+    let error = match XamlReader::load(&text.join("\n"), None) {
+        Err(error) => error,
+        Ok(page) => {
+            read_resources(&page);
+            let mut errors = uno_xaml::take_deferred_errors();
+            assert_eq!(errors.len(), 1, "{failure}: {errors:?}");
+            errors.remove(0)
+        }
+    };
+    let at = error.position();
+    format!("{}:{}", at.line, at.column)
+}
+
+#[test]
+fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
+    use uno_meta::{metadata_api::property_by_name, tables::*};
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    supply_strings();
+    diagnostics::set_strict(true);
+    generated::register_all();
+    let page = uno_element::activate_type(generated::missing_keys::register()).expect("page");
+    let root = read_resources(&page).expect("template root");
+    let errors = uno_xaml::take_deferred_errors();
+    let records = diagnostics::take_records();
+    let found: Vec<_> = errors
+        .iter()
+        .map(|e| {
+            assert_eq!(e.position().file, "MissingKeys.xaml");
+            format!("{}:{}", e.position().line, e.position().column)
+        })
+        .collect();
+    assert_eq!(found, FAILURES.map(loader_failure), "{errors:#?}");
+    for (error, failure) in errors.iter().zip(FAILURES) {
+        if failure.starts_with("No") {
+            assert!(error.message().contains(&format!("'{failure}'")), "{error}");
+        }
+    }
+
+    // Strict mode has one record for each missing key, at the same place.
+    let records: Vec<_> = records
+        .into_iter()
+        .filter(|r| r.key_or_path.starts_with("No"))
+        .map(|r| {
+            let theme = r.kind == DiagnosticKind::ThemeResourceUnresolved;
+            assert!(theme || r.kind == DiagnosticKind::ResourceUnresolved, "{r}");
+            let at = r.position.expect("position");
+            (r.key_or_path, theme, at.file, format!("{}:{}", at.line, at.column))
+        })
+        .collect();
+    let expected: Vec<_> = FAILURES
+        .iter()
+        .zip(&found)
+        .filter(|(failure, _)| failure.starts_with("No"))
+        .map(|(failure, at)| {
+            let theme = ["NoTheme", "NoFallback", "NoTemplateTheme"].contains(failure);
+            ((*failure).to_owned(), theme, "MissingKeys.xaml".to_owned(), at.clone())
+        })
+        .collect();
+    assert_eq!(records, expected);
+
+    // Every other property is set, and the failed ones keep their default.
+    for (name, property) in [
+        ("Static", "Background"),
+        ("Element", "Background"),
+        ("Theme", "Background"),
+        ("Nested", "Text"),
+        ("Fallback", "Text"),
+        ("WrongSource", "Text"),
+        ("TextSource", "Text"),
+        ("WrongType", "Width"),
+        ("WrongText", "Width"),
+        ("WrongString", "Width"),
+    ] {
+        let element = FrameworkElement::find_name(&page, name).expect(name);
+        assert!(matches!(
+            element.get_value(uno_meta::metadata_api::PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)),
+            Value::Str(text) if &*text == "built"
+        ));
+        let property = property_by_name(element.type_index(), property).expect("property");
+        let unset = uno_element::activate_type(element.type_index()).expect("element");
+        assert_eq!(
+            format!("{:?}", element.get_value(property)),
+            format!("{:?}", unset.get_value(property)),
+            "{name}"
+        );
+        assert!(element.expression(property).is_none(), "{name}");
+    }
+    let background = uno_meta::metadata_api::PropertyIndex(PROP_BORDER_BACKGROUND);
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    assert!(matches!(last.get_value(background), Value::Object(_)));
+    assert!(matches!(root.get_value(background), Value::Null));
+    // A Binding takes any object as its Converter, in both builds.
+    let any = FrameworkElement::find_name(&page, "AnyConverter").expect("any converter");
+    let text = property_by_name(any.type_index(), "Text").expect("text");
+    assert!(any.expression(text).is_some());
+}
+
+#[test]
+fn a_style_with_an_unresolved_setter_still_applies_the_others() {
+    use uno_meta::{metadata_api::PropertyIndex, tables::*};
+    supply_strings();
+    generated::register_all();
+    let page = uno_element::activate_type(generated::missing_keys::register()).expect("page");
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    let Some(Value::Object(style)) =
+        uno_styling::ResourceDictionary::lookup_own(&resources, &"Style".into())
+    else {
+        panic!("no style")
+    };
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    last.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE),
+        Value::Object(style),
+    )
+    .expect("style");
+    let size = |id| format!("{:?}", last.get_value(PropertyIndex(id)));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_HEIGHT), "F64(7)");
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_WIDTH), "F64(NaN)");
+}
+
+/// A failing extension is reported where the loader reports it, and the rest is built.
+#[test]
+fn failing_extensions_are_reported_like_the_loader() {
+    use uno_meta::metadata_api::type_by_name;
+    const FAILING: &str = include_str!("fixtures/build_modes/Failing.xaml");
+    generated::register_all();
+    let ty = type_by_name("fixtures.JoinExtension").expect("extension");
+    uno_element::register_foreign_vtable(Box::leak(Box::new(uno_props::ClassVTable {
+        type_index: ty,
+        provide_value: Some(|_, services| match services.positional_arguments() {
+            [Value::Str(text)] if &**text == "nothing" => Ok(None),
+            [Value::Str(text)] if &**text == "fail" => Err(
+                uno_props::MarkupExtensionError::ProvideValueFailed("no join".into()),
+            ),
+            values => Ok(values.first().cloned()),
+        }),
+        ..uno_props::ClassVTable::EMPTY
+    })));
+    uno_styling::resource_resolver::set_custom_resource_loader(Some(|_, _, _| None));
+    let page = uno_element::activate_type(generated::failing::register()).expect("compiled");
+    let compiled: Vec<_> = uno_xaml::take_deferred_errors()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let lines: Vec<_> = FAILING.lines().collect();
+    let loader: Vec<_> = (0..lines.len())
+        .filter(|i| lines[*i].contains("<TextBlock"))
+        .filter_map(|bad| {
+            let text: Vec<_> = lines
+                .iter()
+                .enumerate()
+                .map(|(i, line)| if i == bad || !line.contains("<TextBlock") { *line } else { "" })
+                .collect();
+            let error = XamlReader::load(&text.join("\n"), None).err()?;
+            let at = error.position();
+            Some(format!("Failing.xaml:{}:{}: {}", at.line, at.column, at.message))
+        })
+        .collect();
+    assert_eq!(compiled, loader);
+    assert_eq!(loader.len(), 6);
+    let last = FrameworkElement::find_name(&page, "Last").expect("last");
+    assert_eq!(uno_element::TextBlock::text(&last), Value::Str("done".into()));
+}

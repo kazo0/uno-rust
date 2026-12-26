@@ -1,0 +1,7 @@
+[
+  {
+    "name": "fixtures.JoinExtension",
+    "base": "Microsoft.UI.Xaml.Markup.MarkupExtension",
+    "properties": [{ "name": "Suffix", "type": "String" }]
+  }
+]

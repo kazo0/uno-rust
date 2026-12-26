@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/NavigationView.xaml");
 super::helpers::unit_data! {
     "PaneToggleButtonStyle",
     "NavigationViewCompactPaneLength",
@@ -305,7 +306,7 @@ pub fn build(root: &Strong<DependencyObject>) {
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(1076))).expect("style target");
             let obj2 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(5209))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(0), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj2, PropertyIndex(147), data(0), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(166))).expect("setter property");
@@ -412,7 +413,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(26), &obj23).expect("template name");
                 let obj24 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj24, Some(uno_props::Value::Str(data(27).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj24, ctx.lookup_resource(&obj24, &uno_styling::ResourceKey::string(data(28))).expect("static resource")).expect("setter value");
+                static_resource(&obj24, PropertyIndex(147), data(28), ctx.resource_scope());
                 helpers::add_item(&obj23, PropertyIndex(4384), uno_props::Value::Object(obj24));
                 let obj25 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj25, Some(uno_props::Value::Str(data(29).into()))).expect("setter target");
@@ -484,11 +485,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(49), &obj42).expect("template name");
                 let obj43 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj43, Some(uno_props::Value::Str(data(50).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 84, column: 84 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(55).into()))], pos: uno_xaml::SourcePos { file: 0, line: 84, column: 60 } }, ctx.resource_scope(), &obj43, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj43, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 84, column: 84 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(55).into()))], pos: uno_xaml::SourcePos { file: 0, line: 84, column: 60 } }, ctx.resource_scope(), &obj43, Some(PropertyIndex(147))) { assign(&obj43, PropertyIndex(147), value); };
                 helpers::add_item(&obj42, PropertyIndex(4384), uno_props::Value::Object(obj43));
                 let obj44 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj44, Some(uno_props::Value::Str(data(56).into()))).expect("setter target");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 85, column: 81 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(55).into()))], pos: uno_xaml::SourcePos { file: 0, line: 85, column: 57 } }, ctx.resource_scope(), &obj44, Some(PropertyIndex(147))) { uno_styling::Setter::set_value(&obj44, value).expect("setter value"); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 85, column: 81 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(55).into()))], pos: uno_xaml::SourcePos { file: 0, line: 85, column: 57 } }, ctx.resource_scope(), &obj44, Some(PropertyIndex(147))) { assign(&obj44, PropertyIndex(147), value); };
                 helpers::add_item(&obj42, PropertyIndex(4384), uno_props::Value::Object(obj44));
                 let obj45 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj45, Some(uno_props::Value::Str(data(57).into()))).expect("setter target");
@@ -523,7 +524,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_str(&obj53, PropertyIndex(3778), data(67));
                 let obj54 = helpers::activate(TypeIndex(696));
                 helpers::set_struct(&obj54, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(68).into(), uno_xaml::MarkupArgument::Text(data(69).into())), (data(54).into(), uno_xaml::MarkupArgument::Text(data(70).into()))], pos: uno_xaml::SourcePos { file: 0, line: 99, column: 61 } }, ctx.resource_scope(), &obj54, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj54, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(68).into(), uno_xaml::MarkupArgument::Text(data(69).into())), (data(54).into(), uno_xaml::MarkupArgument::Text(data(70).into()))], pos: uno_xaml::SourcePos { file: 0, line: 99, column: 61 } }, ctx.resource_scope(), &obj54, Some(PropertyIndex(3679))) { assign(&obj54, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj53, PropertyIndex(3677)), &obj54).expect("compiled frame");
                 let obj55 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj55, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 3500000 }));
@@ -565,7 +566,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj64 = helpers::activate(TypeIndex(752));
                 helpers::set_struct(&obj64, PropertyIndex(3678), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 1200000 }));
                 helpers::set_object(&obj64, PropertyIndex(3752), uno_anim::KeySpline::from_string(data(71)).expect("compiled spline"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(68).into(), uno_xaml::MarkupArgument::Text(data(69).into())), (data(54).into(), uno_xaml::MarkupArgument::Text(data(70).into()))], pos: uno_xaml::SourcePos { file: 0, line: 114, column: 94 } }, ctx.resource_scope(), &obj64, Some(PropertyIndex(3679))) { helpers::resources::assign(&obj64, PropertyIndex(3679), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(68).into(), uno_xaml::MarkupArgument::Text(data(69).into())), (data(54).into(), uno_xaml::MarkupArgument::Text(data(70).into()))], pos: uno_xaml::SourcePos { file: 0, line: 114, column: 94 } }, ctx.resource_scope(), &obj64, Some(PropertyIndex(3679))) { assign(&obj64, PropertyIndex(3679), value); };
                 uno_anim::key_frame_collection::add(&helpers::collection(&obj62, PropertyIndex(3677)), &obj64).expect("compiled frame");
                 helpers::timeline(&obj61, &obj62);
                 let obj65 = helpers::activate(TypeIndex(700));
@@ -718,7 +719,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj100 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj100.type_index(), data(3)) { let _ = obj100.set_value_internal(p, uno_props::Value::Str(data(106).into())); };
                 ctx.register_name(data(106), &obj100).expect("template name");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 186, column: 75 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 186, column: 51 } }, ctx.resource_scope(), &obj100, Some(PropertyIndex(120))) { helpers::resources::assign(&obj100, PropertyIndex(120), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 186, column: 75 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 186, column: 51 } }, ctx.resource_scope(), &obj100, Some(PropertyIndex(120))) { assign(&obj100, PropertyIndex(120), value); };
                 helpers::add_item(&obj97, PropertyIndex(76), uno_props::Value::Object(obj100));
                 let obj101 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj101.type_index(), data(3)) { let _ = obj101.set_value_internal(p, uno_props::Value::Str(data(108).into())); };
@@ -728,10 +729,10 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj102 = helpers::activate(TypeIndex(3));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj102.type_index(), data(3)) { let _ = obj102.set_value_internal(p, uno_props::Value::Str(data(110).into())); };
                 ctx.register_name(data(110), &obj102).expect("template name");
-                helpers::assign(&obj102, PropertyIndex(129), ctx.lookup_resource(&obj102, &uno_styling::ResourceKey::string(data(111))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 140 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 116 } }, ctx.resource_scope(), &obj102, Some(PropertyIndex(132))) { helpers::resources::assign(&obj102, PropertyIndex(132), value); };
+                static_resource(&obj102, PropertyIndex(129), data(111), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 140 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 116 } }, ctx.resource_scope(), &obj102, Some(PropertyIndex(132))) { assign(&obj102, PropertyIndex(132), value); };
                 helpers::set_enum(&obj102, PropertyIndex(131), 0);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 282 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(113).into()))], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 258 } }, ctx.resource_scope(), &obj102, Some(PropertyIndex(171))) { helpers::resources::assign(&obj102, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 282 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(113).into()))], pos: uno_xaml::SourcePos { file: 0, line: 188, column: 258 } }, ctx.resource_scope(), &obj102, Some(PropertyIndex(171))) { assign(&obj102, PropertyIndex(171), value); };
                 ctx.template_bind(&obj102, PropertyIndex(25), PropertyIndex(5190));
                 let obj103 = helpers::activate(TypeIndex(467));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj103.type_index(), data(3)) { let _ = obj103.set_value_internal(p, uno_props::Value::Str(data(114).into())); };
@@ -741,7 +742,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj104 = helpers::activate(TypeIndex(3));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj104.type_index(), data(3)) { let _ = obj104.set_value_internal(p, uno_props::Value::Str(data(115).into())); };
                 ctx.register_name(data(115), &obj104).expect("template name");
-                helpers::assign(&obj104, PropertyIndex(129), ctx.lookup_resource(&obj104, &uno_styling::ResourceKey::string(data(111))).expect("static resource"));
+                static_resource(&obj104, PropertyIndex(129), data(111), ctx.resource_scope());
                 helpers::set_enum(&obj104, PropertyIndex(131), 0);
                 let obj105 = helpers::activate(TypeIndex(467));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj105.type_index(), data(3)) { let _ = obj105.set_value_internal(p, uno_props::Value::Str(data(116).into())); };
@@ -754,9 +755,9 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.template_bind(&obj106, PropertyIndex(129), PropertyIndex(5209));
                 helpers::set_enum(&obj106, PropertyIndex(325), 4);
                 helpers::set_enum(&obj106, PropertyIndex(121), 1);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 199 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(118).into()))], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 175 } }, ctx.resource_scope(), &obj106, Some(PropertyIndex(171))) { helpers::resources::assign(&obj106, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 199 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(118).into()))], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 175 } }, ctx.resource_scope(), &obj106, Some(PropertyIndex(171))) { assign(&obj106, PropertyIndex(171), value); };
                 helpers::set_enum(&obj106, PropertyIndex(131), 0);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 344 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 320 } }, ctx.resource_scope(), &obj106, Some(PropertyIndex(126))) { helpers::resources::assign(&obj106, PropertyIndex(126), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 344 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 198, column: 320 } }, ctx.resource_scope(), &obj106, Some(PropertyIndex(126))) { assign(&obj106, PropertyIndex(126), value); };
                 helpers::set_struct(&obj106, PropertyIndex(3122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }));
                 let obj107 = helpers::activate(TypeIndex(13));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj107.type_index(), data(3)) { let _ = obj107.set_value_internal(p, uno_props::Value::Str(data(119).into())); };
@@ -766,7 +767,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.template_bind(&obj107, PropertyIndex(98), PropertyIndex(5208));
                 helpers::set_enum(&obj107, PropertyIndex(121), 0);
                 helpers::set_enum(&obj107, PropertyIndex(131), 1);
-                helpers::assign(&obj107, PropertyIndex(129), ctx.lookup_resource(&obj107, &uno_styling::ResourceKey::string(data(120))).expect("static resource"));
+                static_resource(&obj107, PropertyIndex(129), data(120), ctx.resource_scope());
                 helpers::set_object(&obj106, PropertyIndex(10), obj107);
                 helpers::add_item(&obj101, PropertyIndex(76), uno_props::Value::Object(obj106));
                 let obj108 = helpers::activate(TypeIndex(6));
@@ -804,15 +805,15 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj114 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj114.type_index(), data(3)) { let _ = obj114.set_value_internal(p, uno_props::Value::Str(data(126).into())); };
                 ctx.register_name(data(126), &obj114).expect("template name");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 73 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 49 } }, ctx.resource_scope(), &obj114, Some(PropertyIndex(120))) { helpers::resources::assign(&obj114, PropertyIndex(120), value); };
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 174 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(127).into()))], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 150 } }, ctx.resource_scope(), &obj114, Some(PropertyIndex(171))) { helpers::resources::assign(&obj114, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 73 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 49 } }, ctx.resource_scope(), &obj114, Some(PropertyIndex(120))) { assign(&obj114, PropertyIndex(120), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 174 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(127).into()))], pos: uno_xaml::SourcePos { file: 0, line: 214, column: 150 } }, ctx.resource_scope(), &obj114, Some(PropertyIndex(171))) { assign(&obj114, PropertyIndex(171), value); };
                 helpers::add_item(&obj113, PropertyIndex(76), uno_props::Value::Object(obj114));
                 let obj115 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj115.type_index(), data(3)) { let _ = obj115.set_value_internal(p, uno_props::Value::Str(data(128).into())); };
                 ctx.register_name(data(128), &obj115).expect("template name");
                 helpers::theme_resource(&obj115, PropertyIndex(120), data(129), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
                 helpers::theme_resource(&obj115, PropertyIndex(122), data(130), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 215, column: 179 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(127).into()))], pos: uno_xaml::SourcePos { file: 0, line: 215, column: 155 } }, ctx.resource_scope(), &obj115, Some(PropertyIndex(171))) { helpers::resources::assign(&obj115, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 215, column: 179 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(127).into()))], pos: uno_xaml::SourcePos { file: 0, line: 215, column: 155 } }, ctx.resource_scope(), &obj115, Some(PropertyIndex(171))) { assign(&obj115, PropertyIndex(171), value); };
                 helpers::theme_resource(&obj115, PropertyIndex(1388), data(131), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
                 let obj116 = helpers::activate(TypeIndex(234));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj116.type_index(), data(3)) { let _ = obj116.set_value_internal(p, uno_props::Value::Str(data(132).into())); };
@@ -892,11 +893,11 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::set_i32(&obj132, PropertyIndex(42), 4);
                 helpers::set_str(&obj132, PropertyIndex(10), data(140));
                 helpers::theme_resource(&obj132, PropertyIndex(122), data(141), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                helpers::assign(&obj132, PropertyIndex(129), ctx.lookup_resource(&obj132, &uno_styling::ResourceKey::string(data(142))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 240, column: 247 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(143).into()))], pos: uno_xaml::SourcePos { file: 0, line: 240, column: 223 } }, ctx.resource_scope(), &obj132, Some(PropertyIndex(171))) { helpers::resources::assign(&obj132, PropertyIndex(171), value); };
+                static_resource(&obj132, PropertyIndex(129), data(142), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 240, column: 247 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(143).into()))], pos: uno_xaml::SourcePos { file: 0, line: 240, column: 223 } }, ctx.resource_scope(), &obj132, Some(PropertyIndex(171))) { assign(&obj132, PropertyIndex(171), value); };
                 let obj133 = helpers::activate(TypeIndex(275));
                 helpers::set_enum(&obj133, PropertyIndex(1812), 8);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 242, column: 90 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(144).into()))], pos: uno_xaml::SourcePos { file: 0, line: 242, column: 66 } }, ctx.resource_scope(), &obj133, Some(PropertyIndex(1806))) { helpers::resources::assign(&obj133, PropertyIndex(1806), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 242, column: 90 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(144).into()))], pos: uno_xaml::SourcePos { file: 0, line: 242, column: 66 } }, ctx.resource_scope(), &obj133, Some(PropertyIndex(1806))) { assign(&obj133, PropertyIndex(1806), value); };
                 let obj134 = helpers::activate(TypeIndex(21));
                 uno_styling::Style::set_target_type(&obj134, Some(TypeIndex(276))).expect("style target");
                 let obj135 = helpers::activate(TypeIndex(17));
@@ -1030,18 +1031,18 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::theme_resource(&obj155, PropertyIndex(18), data(157), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
                 ctx.template_bind(&obj155, PropertyIndex(2357), PropertyIndex(5181));
                 helpers::set_enum(&obj155, PropertyIndex(2359), 1);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 324 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(158).into())), (data(159).into(), uno_xaml::MarkupArgument::Text(data(160).into()))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 300 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(2360))) { helpers::resources::assign(&obj155, PropertyIndex(2360), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 324 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(158).into())), (data(159).into(), uno_xaml::MarkupArgument::Text(data(160).into()))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 300 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(2360))) { assign(&obj155, PropertyIndex(2360), value); };
                 helpers::set_bool(&obj155, PropertyIndex(166), false);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 443 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(161).into()))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 419 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(2362))) { helpers::resources::assign(&obj155, PropertyIndex(2362), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 443 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(161).into()))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 419 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(2362))) { assign(&obj155, PropertyIndex(2362), value); };
                 helpers::theme_resource(&obj155, PropertyIndex(2364), data(162), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
                 helpers::set_i32(&obj155, PropertyIndex(47), 1);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(163).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(164).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(2).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 630 } })), (data(165).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(166).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(167).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 677 } }))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 614 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(19))) { helpers::resources::assign(&obj155, PropertyIndex(19), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(163).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(164).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(2).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 630 } })), (data(165).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(166).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(167).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 677 } }))], pos: uno_xaml::SourcePos { file: 0, line: 290, column: 614 } }, ctx.resource_scope(), &obj155, Some(PropertyIndex(19))) { assign(&obj155, PropertyIndex(19), value); };
                 let obj156 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj156.type_index(), data(3)) { let _ = obj156.set_value_internal(p, uno_props::Value::Str(data(168).into())); };
                 ctx.register_name(data(168), &obj156).expect("template name");
                 helpers::theme_resource(&obj156, PropertyIndex(1388), data(131), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
                 helpers::theme_resource(&obj156, PropertyIndex(122), data(169), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 292, column: 203 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(170).into()))], pos: uno_xaml::SourcePos { file: 0, line: 292, column: 179 } }, ctx.resource_scope(), &obj156, Some(PropertyIndex(171))) { helpers::resources::assign(&obj156, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 292, column: 203 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(170).into()))], pos: uno_xaml::SourcePos { file: 0, line: 292, column: 179 } }, ctx.resource_scope(), &obj156, Some(PropertyIndex(171))) { assign(&obj156, PropertyIndex(171), value); };
                 let obj157 = helpers::activate(TypeIndex(422));
                 helpers::set_struct(&obj157, PropertyIndex(2224), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Auto }));
                 helpers::add_item(&obj156, PropertyIndex(48), uno_props::Value::Object(obj157));
@@ -1070,7 +1071,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj164 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj164.type_index(), data(3)) { let _ = obj164.set_value_internal(p, uno_props::Value::Str(data(173).into())); };
                 ctx.register_name(data(173), &obj164).expect("template name");
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 304, column: 82 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 304, column: 58 } }, ctx.resource_scope(), &obj164, Some(PropertyIndex(120))) { helpers::resources::assign(&obj164, PropertyIndex(120), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 304, column: 82 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 304, column: 58 } }, ctx.resource_scope(), &obj164, Some(PropertyIndex(120))) { assign(&obj164, PropertyIndex(120), value); };
                 helpers::add_item(&obj156, PropertyIndex(76), uno_props::Value::Object(obj164));
                 let obj165 = helpers::activate(TypeIndex(6));
                 helpers::set_i32(&obj165, PropertyIndex(47), 2);
@@ -1122,78 +1123,78 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj175 = uno_styling::ResourceDictionary::create();
                 uno_styling::resource_resolver::stamp_source(&obj175, data(184));
                 fn obj176_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(185))
+                    alias(_ctx, _scope, data(185))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(186)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj176_entry));
                 fn obj177_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(187))
+                    alias(_ctx, _scope, data(187))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(188)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj177_entry));
                 fn obj178_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(189))
+                    alias(_ctx, _scope, data(189))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(190)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj178_entry));
                 fn obj179_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(191))
+                    alias(_ctx, _scope, data(191))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(192)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj179_entry));
                 fn obj180_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(193))
+                    alias(_ctx, _scope, data(193))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(194)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj180_entry));
                 fn obj181_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(195))
+                    alias(_ctx, _scope, data(195))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(196)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj181_entry));
                 fn obj182_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(197))
+                    alias(_ctx, _scope, data(197))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(198)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj182_entry));
                 fn obj183_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(199))
+                    alias(_ctx, _scope, data(199))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(200)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj183_entry));
                 fn obj184_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(201))
+                    alias(_ctx, _scope, data(201))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj175, uno_styling::ResourceKey::string(data(202)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj184_entry));
                 uno_styling::ResourceDictionary::add_theme_dictionary(&obj174, data(203), obj175).expect("theme dictionary");
                 let obj185 = uno_styling::ResourceDictionary::create();
                 uno_styling::resource_resolver::stamp_source(&obj185, data(204));
                 fn obj186_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(185))
+                    alias(_ctx, _scope, data(185))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(186)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj186_entry));
                 fn obj187_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(187))
+                    alias(_ctx, _scope, data(187))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(188)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj187_entry));
                 fn obj188_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(189))
+                    alias(_ctx, _scope, data(189))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(190)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj188_entry));
                 fn obj189_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(191))
+                    alias(_ctx, _scope, data(191))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(192)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj189_entry));
                 fn obj190_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(193))
+                    alias(_ctx, _scope, data(193))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(194)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj190_entry));
                 fn obj191_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(195))
+                    alias(_ctx, _scope, data(195))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(196)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj191_entry));
                 fn obj192_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(197))
+                    alias(_ctx, _scope, data(197))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(198)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj192_entry));
                 fn obj193_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(199))
+                    alias(_ctx, _scope, data(199))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(200)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj193_entry));
                 fn obj194_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-                    helpers::resources::alias(_ctx, _scope, data(201))
+                    alias(_ctx, _scope, data(201))
                 }
                 uno_styling::ResourceDictionary::insert_lazy_with_context(&obj185, uno_styling::ResourceKey::string(data(202)), helpers::resources::build, helpers::resources::entry(&_obj174_scope, obj194_entry));
                 uno_styling::ResourceDictionary::add_theme_dictionary(&obj174, data(205), obj185).expect("theme dictionary");
@@ -1201,7 +1202,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let _obj174_scope = helpers::resources::nested(&obj174, ctx.resource_scope());
                 helpers::set_enum(&obj173, PropertyIndex(171), 1);
                 helpers::theme_resource(&obj173, PropertyIndex(129), data(206), uno_props::BaseSource::Local, Some(&_obj174_scope));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 318, column: 169 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 318, column: 145 } }, ctx.resource_scope(), &obj173, Some(PropertyIndex(132))) { helpers::resources::assign(&obj173, PropertyIndex(132), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 318, column: 169 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(112).into()))], pos: uno_xaml::SourcePos { file: 0, line: 318, column: 145 } }, ctx.resource_scope(), &obj173, Some(PropertyIndex(132))) { assign(&obj173, PropertyIndex(132), value); };
                 helpers::add_item(&obj171, PropertyIndex(76), uno_props::Value::Object(obj173));
                 helpers::add_item(&obj156, PropertyIndex(76), uno_props::Value::Object(obj171));
                 let obj195 = helpers::activate(TypeIndex(4));
@@ -1309,8 +1310,8 @@ pub fn build(root: &Strong<DependencyObject>) {
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj217.type_index(), data(3)) { let _ = obj217.set_value_internal(p, uno_props::Value::Str(data(221).into())); };
                 ctx.register_name(data(221), &obj217).expect("template name");
                 helpers::set_i32(&obj217, PropertyIndex(45), 2);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 98 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 74 } }, ctx.resource_scope(), &obj217, Some(PropertyIndex(120))) { helpers::resources::assign(&obj217, PropertyIndex(120), value); };
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 199 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(170).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 175 } }, ctx.resource_scope(), &obj217, Some(PropertyIndex(171))) { helpers::resources::assign(&obj217, PropertyIndex(171), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 98 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(107).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 74 } }, ctx.resource_scope(), &obj217, Some(PropertyIndex(120))) { assign(&obj217, PropertyIndex(120), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 199 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(170).into()))], pos: uno_xaml::SourcePos { file: 0, line: 403, column: 175 } }, ctx.resource_scope(), &obj217, Some(PropertyIndex(171))) { assign(&obj217, PropertyIndex(171), value); };
                 helpers::add_item(&obj211, PropertyIndex(76), uno_props::Value::Object(obj217));
                 let obj218 = helpers::activate(TypeIndex(6));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj218.type_index(), data(3)) { let _ = obj218.set_value_internal(p, uno_props::Value::Str(data(222).into())); };
@@ -1322,13 +1323,13 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(223), &obj219).expect("template name");
                 helpers::set_i32(&obj219, PropertyIndex(47), 1);
                 helpers::set_i32(&obj219, PropertyIndex(42), 1);
-                helpers::assign(&obj219, PropertyIndex(125), ctx.lookup_resource(&obj219, &uno_styling::ResourceKey::string(data(224))).expect("static resource"));
+                static_resource(&obj219, PropertyIndex(125), data(224), ctx.resource_scope());
                 helpers::set_bool(&obj219, PropertyIndex(166), false);
                 ctx.template_bind(&obj219, PropertyIndex(10), PropertyIndex(5187));
                 ctx.template_bind(&obj219, PropertyIndex(11), PropertyIndex(5188));
                 helpers::set_enum(&obj219, PropertyIndex(29), 3);
                 helpers::set_enum(&obj219, PropertyIndex(24), 3);
-                helpers::assign(&obj219, PropertyIndex(129), ctx.lookup_resource(&obj219, &uno_styling::ResourceKey::string(data(225))).expect("static resource"));
+                static_resource(&obj219, PropertyIndex(129), data(225), ctx.resource_scope());
                 helpers::add_item(&obj211, PropertyIndex(76), uno_props::Value::Object(obj219));
                 let obj220 = helpers::activate(TypeIndex(259));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj220.type_index(), data(3)) { let _ = obj220.set_value_internal(p, uno_props::Value::Str(data(147).into())); };
@@ -1345,7 +1346,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj221.type_index(), data(3)) { let _ = obj221.set_value_internal(p, uno_props::Value::Str(data(72).into())); };
                 ctx.register_name(data(72), &obj221).expect("template name");
                 helpers::set_i32(&obj221, PropertyIndex(50), 2);
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 410, column: 84 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(161).into()))], pos: uno_xaml::SourcePos { file: 0, line: 410, column: 60 } }, ctx.resource_scope(), &obj221, Some(PropertyIndex(132))) { helpers::resources::assign(&obj221, PropertyIndex(132), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(51).into(), positional: vec![], named: vec![(data(52).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(52).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(53).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 410, column: 84 } })), (data(54).into(), uno_xaml::MarkupArgument::Text(data(161).into()))], pos: uno_xaml::SourcePos { file: 0, line: 410, column: 60 } }, ctx.resource_scope(), &obj221, Some(PropertyIndex(132))) { assign(&obj221, PropertyIndex(132), value); };
                 helpers::set_enum(&obj221, PropertyIndex(121), 0);
                 let obj222 = helpers::activate(TypeIndex(772));
                 if let Some(p) = uno_meta::metadata_api::property_by_name(obj222.type_index(), data(3)) { let _ = obj222.set_value_internal(p, uno_props::Value::Str(data(66).into())); };
@@ -1381,7 +1382,7 @@ pub fn build(root: &Strong<DependencyObject>) {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj5, Some(PropertyIndex(18))).expect("setter property");
-            uno_styling::Setter::set_value(&obj5, helpers::resources::lookup(&obj5, data(230), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj5, PropertyIndex(147), data(230), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj5));
             let obj6 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj6, Some(PropertyIndex(20))).expect("setter property");
@@ -1435,7 +1436,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(237), &obj5).expect("template name");
                 let obj6 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj6, Some(uno_props::Value::Str(data(238).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj6, ctx.lookup_resource(&obj6, &uno_styling::ResourceKey::string(data(239))).expect("static resource")).expect("setter value");
+                static_resource(&obj6, PropertyIndex(147), data(239), ctx.resource_scope());
                 helpers::add_item(&obj5, PropertyIndex(4384), uno_props::Value::Object(obj6));
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj5));
                 let obj7 = helpers::activate(TypeIndex(910));
@@ -1447,7 +1448,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj8));
                 let obj9 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj9, Some(uno_props::Value::Str(data(238).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj9, ctx.lookup_resource(&obj9, &uno_styling::ResourceKey::string(data(243))).expect("static resource")).expect("setter value");
+                static_resource(&obj9, PropertyIndex(147), data(243), ctx.resource_scope());
                 helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj9));
                 let obj10 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj10, Some(uno_props::Value::Str(data(244).into()))).expect("setter target");
@@ -1459,7 +1460,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(246), &obj11).expect("template name");
                 let obj12 = helpers::activate(TypeIndex(17));
                 uno_styling::Setter::set_target(&obj12, Some(uno_props::Value::Str(data(238).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj12, ctx.lookup_resource(&obj12, &uno_styling::ResourceKey::string(data(247))).expect("static resource")).expect("setter value");
+                static_resource(&obj12, PropertyIndex(147), data(247), ctx.resource_scope());
                 helpers::add_item(&obj11, PropertyIndex(4384), uno_props::Value::Object(obj12));
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj11));
                 let obj13 = uno_element::DependencyObjectCollection::create();
@@ -1761,7 +1762,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.register_name(data(262), &obj32).expect("template name");
                 helpers::set_enum(&obj32, PropertyIndex(131), 1);
                 helpers::set_struct(&obj32, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 0.0, top: -1.0, right: 0.0, bottom: -1.0 }));
-                helpers::assign(&obj32, PropertyIndex(129), ctx.lookup_resource(&obj32, &uno_styling::ResourceKey::string(data(120))).expect("static resource"));
+                static_resource(&obj32, PropertyIndex(129), data(120), ctx.resource_scope());
                 ctx.template_bind(&obj32, PropertyIndex(98), PropertyIndex(10));
                 helpers::set_enum(&obj32, PropertyIndex(101), 1);
                 helpers::add_item(&obj31, PropertyIndex(76), uno_props::Value::Object(obj32));

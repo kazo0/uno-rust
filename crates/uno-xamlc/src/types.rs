@@ -164,5 +164,8 @@ fn register_app_types() {
 "#));
     }
     output.push_str("    }));\n}\n");
+    if !output.contains("property_by_name(") {
+        output = output.replacen("{TypeIndex, property_by_name}", "TypeIndex", 1);
+    }
     Ok(output)
 }

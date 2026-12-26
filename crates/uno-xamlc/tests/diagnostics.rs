@@ -292,3 +292,178 @@ fn deferred_descendant_names_are_reserved_before_realization() {
         "{error}"
     );
 }
+
+/// The loader refuses these, and does not check a FontFamily given by a Setter.
+#[test]
+fn a_refused_font_uri_fails_the_build() {
+    for uri in ["ms-appx:///../Fonts/x.ttf#X", "Arial, MS-APPX:///Fonts/%2e%2e/%2e%2e/x.ttf"] {
+        assert_error(
+            &format!(r#"<TextBlock FontFamily="{uri}"/>"#),
+            14,
+            "contains a '..' path segment",
+        );
+    }
+    for body in [
+        r#"<TextBlock FontFamily="ms-appx:///Fonts/Missing.ttf#X"/>"#,
+        r#"<TextBlock FontFamily="Arial"/>"#,
+        r#"<Page.Resources><Style x:Key="S" TargetType="TextBlock"><Setter Property="FontFamily" Value="ms-appx:///../x.ttf"/></Style></Page.Resources>"#,
+    ] {
+        compile_body(body).unwrap();
+    }
+}
+
+#[test]
+fn a_refused_ms_resource_uri_fails_the_build() {
+    for uri in ["ms-resource:///Files/../x.png", "ms-resource:"] {
+        assert_error(&format!(r#"<Image Source="{uri}"/>"#), 10, uri);
+    }
+}
+
+/// A resource with x:Name is built with the page, in document order. The loader builds every
+/// resource when it is first read, and WinUI refuses a forward StaticResource as well.
+#[test]
+fn a_named_resource_cannot_use_a_later_named_one() {
+    let resources = |entries: &str| format!("<Page.Resources>{entries}</Page.Resources>");
+    let color = r#"<Color x:Name="C">Red</Color>"#;
+    let user = r#"<SolidColorBrush x:Name="A" Color="{StaticResource C}"/>"#;
+    let refused = |entries: &str| {
+        let body = resources(entries);
+        let reference = ["Color=", "Text=", "<StaticResource"];
+        let at = reference.iter().find_map(|text| body.find(text)).expect("reference");
+        assert_error(&body, at as u32 + 3, "'C' must be declared before this reference");
+    };
+    refused(&format!("{user}{color}"));
+    compile_body(&resources(&format!("{color}{user}"))).expect("declared first");
+
+    // Its own name, a live reference and a nested one are read at the same moment.
+    let own = r#"<SolidColorBrush x:Name="C" Color="{StaticResource C}"/>"#;
+    refused(own);
+    let theme = user.replace("StaticResource", "ThemeResource");
+    refused(&format!("{theme}{color}"));
+    let nested = r#"<TextBlock x:Name="A" Text="{Binding Tag, FallbackValue={StaticResource C}}"/>"#;
+    refused(&format!("{nested}{color}"));
+    let object = r#"<SolidColorBrush x:Name="A"><SolidColorBrush.Color><StaticResource ResourceKey="C"/></SolidColorBrush.Color></SolidColorBrush>"#;
+    refused(&format!("{object}{color}"));
+
+    // These are resolved after the whole dictionary exists.
+    let unnamed = color.replace("x:Name", "x:Key");
+    compile_body(&resources(&format!("{user}{unnamed}"))).expect("built on demand");
+    let lazy = user.replace("x:Name", "x:Key");
+    compile_body(&resources(&format!("{lazy}{color}"))).expect("read on demand");
+    let template = r#"<DataTemplate x:Name="A"><Border Background="{StaticResource C}"/></DataTemplate>"#;
+    compile_body(&resources(&format!("{template}{color}"))).expect("read with the template");
+    let setter = r#"<Style x:Name="A" TargetType="Border"><Setter Property="Background" Value="{ThemeResource C}"/></Style>"#;
+    compile_body(&resources(&format!("{setter}{color}"))).expect("read with the style");
+}
+
+#[test]
+fn a_forward_reference_error_follows_the_scope_of_the_loader() {
+    // The loader gives the later entry of the same dictionary, not the outer one.
+    let page = |inner: &str| {
+        format!(r#"<Page.Resources><Color x:Key="C">Red</Color></Page.Resources><Grid><Grid.Resources>{inner}</Grid.Resources></Grid>"#)
+    };
+    let user = r#"<SolidColorBrush x:Name="A" Color="{StaticResource C}"/>"#;
+    let error = compile_body(&page(&format!(r#"{user}<Color x:Name="C">Blue</Color>"#)));
+    assert!(error.unwrap_err().message().contains("'C'"));
+    compile_body(&page(&format!(r#"{user}<Color x:Name="D">Blue</Color>"#))).expect("the outer one");
+
+    // A nearer dictionary with the key hides the later entry, also in a merged dictionary.
+    for nearer in [
+        r#"<Color x:Key="C">Blue</Color>"#,
+        r#"<ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary><Color x:Key="C">Blue</Color></ResourceDictionary></ResourceDictionary.MergedDictionaries></ResourceDictionary>"#,
+    ] {
+        let grid = |resources: &str| {
+            format!(r#"<Page.Resources><Grid x:Name="A">{resources}<Border Tag="{{StaticResource C}}"/></Grid><Color x:Name="C">Red</Color></Page.Resources>"#)
+        };
+        compile_body(&grid(&format!("<Grid.Resources>{nearer}</Grid.Resources>"))).expect("nearer");
+        assert!(compile_body(&grid("")).is_err());
+        // The nearer dictionary is out of reach after its element.
+        let sibling = format!(r#"<Border><Border.Resources>{nearer}</Border.Resources></Border>"#);
+        assert!(compile_body(&grid(&sibling)).is_err());
+    }
+}
+
+/// `generate` removes what it no longer produces, and nothing else.
+#[test]
+fn generate_removes_stale_output_only() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stale_output");
+    let _ = std::fs::remove_dir_all(&dir);
+    let out = dir.join("out");
+    std::fs::create_dir_all(out.join("sub")).unwrap();
+    std::fs::write(
+        dir.join("One.xaml"),
+        r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"/>"#,
+    )
+    .unwrap();
+    let job = Job {
+        xaml_dir: dir.clone(),
+        out_dir: out.clone(),
+        profile: PlatformProfile::SkiaDesktop,
+        types_file: None,
+        theme: None,
+        class_less_name: None,
+        rust_types_file: None,
+        code_behind_dir: None,
+    };
+    uno_xamlc::generate(&job).unwrap();
+    let generated = std::fs::read_to_string(out.join("one.rs")).unwrap();
+    let kept = [
+        ("hand.rs", "// Written by hand.\n".to_owned()),
+        ("quoted.rs", format!("// A copy of\n{generated}")),
+        ("similar.rs", "// @generated by uno-xamlc once, and edited since\n".to_owned()),
+        ("sub/two.rs", generated.clone()),
+    ];
+    for (name, text) in &kept {
+        std::fs::write(out.join(name), text).unwrap();
+    }
+    std::fs::write(out.join("two.rs"), &generated).unwrap();
+    std::fs::write(out.join("crlf.rs"), generated.replace('\n', "\r\n")).unwrap();
+    let drift = uno_xamlc::check(&job).unwrap().join("\n");
+    assert!(drift.contains("two.rs: extra") && drift.contains("hand.rs: extra"), "{drift}");
+    assert!(out.join("two.rs").exists(), "check writes nothing");
+
+    uno_xamlc::generate(&job).unwrap();
+    assert!(!out.join("two.rs").exists() && !out.join("crlf.rs").exists());
+    for (name, text) in &kept {
+        assert_eq!(&std::fs::read_to_string(out.join(name)).unwrap(), text);
+    }
+    assert_eq!(std::fs::read_to_string(out.join("one.rs")).unwrap(), generated);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn x_bind_in_a_deferred_subtree_is_refused_with_the_reason() {
+    let reason = "x:Bind is not supported inside a deferred subtree";
+    assert_error(
+        r#"<Border x:Name="B" x:Load="False"><TextBlock Text="{x:Bind Box.Text}"/></Border>"#,
+        48,
+        reason,
+    );
+    assert_error(
+        r#"<Border x:Name="B" x:Load="False"><Border x:Name="C" x:Load="{x:Bind Shown}"/></Border>"#,
+        56,
+        reason,
+    );
+    assert_error(
+        r#"<Page.Resources><DataTemplate x:Key="T" x:DataType="TextBlock"><Grid><Border x:Name="B" x:Load="False"><TextBlock Text="{x:Bind Text}"/></Border></Grid></DataTemplate></Page.Resources>"#,
+        117,
+        reason,
+    );
+}
+
+/// WinUI's `x:DefaultBindMode` changes the mode of every x:Bind below it. Ignoring it would
+/// silently keep OneTime.
+#[test]
+fn default_bind_mode_is_refused() {
+    let error = page(r#"x:DefaultBindMode="OneWay">"#).unwrap_err();
+    assert!(
+        error.to_string().starts_with("ClickPage.xaml:5:")
+            && error.message().contains("DefaultBindMode"),
+        "{error}"
+    );
+    assert_error(
+        r#"<Border x:DefaultBindMode="OneWay"/>"#,
+        11,
+        "DefaultBindMode",
+    );
+}

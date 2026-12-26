@@ -1,0 +1,12 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures"
+      x:Class="fixtures.LoadingPage" Loading="OnLoading">
+    <StackPanel x:Name="Panel">
+        <TextBlock Text="{x:Bind Title}" />
+        <TextBlock x:Name="Observed" Text="{x:Bind Title, Mode=OneWay}" />
+        <TextBlock x:Name="Once" Text="{x:Bind Evaluate()}" />
+        <Border x:Name="Extra" x:Load="{x:Bind ShowExtra}" Height="20" />
+        <local:LoadingChild x:Name="Child" />
+    </StackPanel>
+</Page>

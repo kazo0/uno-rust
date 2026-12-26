@@ -202,7 +202,7 @@ pub fn drive_state<H: CaseHost>(host: &mut H, root: &Strong<DependencyObject>, p
 
 /// Renders `case` on `host` (a fresh host at `shell::WINDOW` and the case scale): installs Fluent
 /// and the pages, applies the settings before the page is loaded (templates are born in the
-/// target theme, no theme walk), loads the page alone, settles, activates the window, pumps 30
+/// target theme, no theme walk), loads the page alone, settles, activates the window, pumps 29
 /// frames and drives the state. Returns the page root.
 pub fn run_case<H: CaseHost>(host: &mut H, case: Case) -> Result<Strong<DependencyObject>, String> {
     shell::install_fluent()?;
@@ -218,9 +218,11 @@ pub fn run_case<H: CaseHost>(host: &mut H, case: Case) -> Result<Strong<Dependen
     // focusable element Programmatic focus (WinUI `CFocusManager::SetWindowFocus`). The case sends
     // the same host activation (D-03: host input, not a page state override). A focused TextBox's
     // caret blink keeps the scene from idling, so the focus transition is pumped for 0.5 s (inside
-    // the caret's first 530 ms visible phase) like `drive_state`.
+    // the caret's first 530 ms visible phase) like `drive_state`. It takes 29 frames, not 30: a
+    // storyboard that begins in the first frame starts its clock in that frame, so one frame less
+    // gives the animation time that the references were captured at.
     host.activate()?;
-    host.pump_frames(30)?;
+    host.pump_frames(29)?;
     if case.state != "normal" {
         drive_state(host, &root, case.page, case.state)?;
     }

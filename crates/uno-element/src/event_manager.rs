@@ -29,21 +29,32 @@
 //! root visual (`VisualTree.cpp:499`, `xcpcore.cpp:8119-8123`) and adding a live child
 //! (`UIElementCollection.cpp:92`) request. `RaiseLoadedEvent` (:774-830) walks the list in
 //! order, re-reading its length (entries appended by a handler are raised in the same pass),
-//! nulling each entry before raising, and clears it at the end; each request fires once per
-//! live session (`m_bFired`, `bRefire == FALSE`).
+//! and takes each entry out before raising it; each request fires once per live session
+//! (`m_bFired`, `bRefire == FALSE`). WinUI has one list and one tick for all roots. Here each
+//! root has its own frame, so a pass raises the entries of the roots it is given and the others
+//! keep their place.
+//!
+//! **Loading.** `CFrameworkElement::MeasureCore` raises it synchronously (framework.cpp:1493,
+//! 1702-1724) through `Raise` with a sender, so only the element's own handlers run. One flag
+//! per element (`EventList::loading_fired`) limits it to once per live session.
 //!
 //! **Unloaded.** `CFrameworkElement::LeaveImpl` raises it through `Raise` with `fRaiseSync`
 //! false (`eventmgr.h:83-91`): the element's Unloaded handlers are captured at Leave and run
 //! later. A handler removed before the run is skipped (its context may be released).
 //!
-//! **Next tick.** Phase 2 has no layout, so the "next tick" is the next `DispatcherQueue::pump`:
-//! one work item, enqueued when the lists need raising, drains the Unloaded queue and then the
-//! Loaded list (WinUI's `Tick` processes the async event queue before the draw pass that raises
-//! Loaded). Phase 3 inserts layout before the Loaded step.
+//! **Next tick.** WinUI's `Tick` runs the async event queue, which holds Unloaded, and then
+//! `NWDrawTree`: `UpdateLayout`, `RaiseLoadedEvent`, `UpdateLayout` (xcpcore.cpp:6121,
+//! 6166-6177). `composition_target::prepare_frame` does the same for its root. One dispatcher
+//! work item, enqueued when either list needs raising, wakes the host, drains the Unloaded queue
+//! and raises Loaded for the roots whose layout is clean by then: elements that entered after the
+//! frame's own raise, or a root that was laid out outside a frame. A root with dirty layout is
+//! left to its frame. Nothing is raised while a layout pass runs, because `measure` clears the
+//! dirty flags before the override and the root would look clean.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::rc::{Rc, Weak};
 
 use uno_base::Strong;
 use uno_dispatch::{DispatcherQueue, DispatcherQueuePriority};
@@ -54,16 +65,20 @@ use uno_props::events::{
 };
 pub use uno_props::events::{has_handler, raise_direct_event};
 
+use crate::content_root::{ContentRootState, root_state_for_element};
 use crate::framework_element::FrameworkElement;
-use crate::live_tree::{LiveTreeError, is_live};
+use crate::live_tree::{LiveTreeError, is_live, is_live_object};
 
 const LOADED: EventIndex = FrameworkElement::LOADED;
+const LOADING: EventIndex = FrameworkElement::LOADING;
 const UNLOADED: EventIndex = FrameworkElement::UNLOADED;
 
 /// Pending Loaded/Unloaded state for this thread's UI.
 struct Pending {
-    /// `m_pLoadedEventList`; `None` entries were raised (nulled) during the current pass.
-    loaded_list: Vec<Option<Strong<DependencyObject>>>,
+    /// `m_pLoadedEventList`, in request order. The ids increase along the list and are not
+    /// reused, so a pass keeps its place while handlers and nested passes remove entries.
+    loaded_list: VecDeque<(u64, Strong<DependencyObject>)>,
+    next_loaded_id: u64,
     /// `m_fRaiseLoadedEventNeeded`.
     raise_loaded_needed: bool,
     /// Unloaded raises captured at Leave, parent first.
@@ -77,12 +92,22 @@ struct Pending {
 thread_local! {
     static PENDING: RefCell<Pending> = const {
         RefCell::new(Pending {
-            loaded_list: Vec::new(),
+            loaded_list: VecDeque::new(),
+            next_loaded_id: 0,
             raise_loaded_needed: false,
             unloaded: VecDeque::new(),
             work_queued: false,
         })
     };
+}
+
+fn append_to_loaded_list(element: &Strong<DependencyObject>) {
+    PENDING.with(|p| {
+        let mut p = p.borrow_mut();
+        let id = p.next_loaded_id;
+        p.next_loaded_id += 1;
+        p.loaded_list.push_back((id, element.clone()));
+    });
 }
 
 fn same(a: &DependencyObject, b: &DependencyObject) -> bool {
@@ -104,7 +129,7 @@ pub(crate) fn add_handler_record(
     let token =
         uno_props::events::add_handler_record(element, event, handler, ctx, release, handled_events_too);
     if event == LOADED && is_live(element) {
-        PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
+        append_to_loaded_list(element);
     }
     if event == FrameworkElement::LAYOUT_UPDATED {
         // Uno tracks LayoutUpdated subscribers so the layout loop only raises when someone
@@ -150,14 +175,10 @@ fn remove_from_loaded_list(element: &DependencyObject) {
     let mut removed = Vec::new();
     // At thread exit the table may already be destroyed: nothing is left to remove then.
     let _ = PENDING.try_with(|p| {
-        p.borrow_mut().loaded_list.retain_mut(|entry| {
-            if entry.as_ref().is_some_and(|e| same(e, element)) {
-                removed.push(entry.take());
-                false
-            } else {
-                true
-            }
-        });
+        let list = &mut p.borrow_mut().loaded_list;
+        while let Some(index) = list.iter().position(|(_, e)| same(e, element)) {
+            removed.extend(list.remove(index));
+        }
     });
     drop(removed);
 }
@@ -172,8 +193,35 @@ pub(crate) fn add_requests_in_order(element: &Strong<DependencyObject>) {
         })
         .unwrap_or(false);
     if has_loaded {
-        PENDING.with(|p| p.borrow_mut().loaded_list.push(Some(element.clone())));
+        append_to_loaded_list(element);
     }
+}
+
+/// `CFrameworkElement::RaiseLoadingEventIfNeeded` (framework.cpp:1702-1724): raises Loading
+/// synchronously on `element`'s own handlers, with no args. No borrow is held while they run
+/// (ADR 0003): a handler may change the tree, the handler list or measure the element.
+pub(crate) fn raise_loading_if_needed(element: &DependencyObject) {
+    // `ShouldRaiseEvent` (uielement.cpp:1207-1211) is false without an event list and true for a
+    // handler of any event, so the flag is set even when no Loading handler exists.
+    if element.event_list::<EventList, _>(|list| list.loading_fired).unwrap_or(true)
+        || !is_live_object(element)
+    {
+        return;
+    }
+    // Set before the handlers run, as `REQUEST::m_bFired` is (eventmgr.cpp:1027-1044): a handler
+    // that measures this element does not raise again.
+    let snapshot = element
+        .event_list::<EventList, _>(|list| {
+            list.loading_fired = true;
+            list.snapshot(LOADING)
+        })
+        .unwrap_or_default();
+    if snapshot.is_empty() {
+        return;
+    }
+    invoke_snapshot(element, snapshot, &mut RoutedEventArgs::new());
+    // Set again after the raise (framework.cpp:1722), over an Enter from one of the handlers.
+    element.event_list::<EventList, _>(|list| list.loading_fired = true);
 }
 
 /// Leave step (`RemoveAllEventListeners`): the element's requests go, so it leaves the Loaded
@@ -182,8 +230,8 @@ pub(crate) fn remove_requests(element: &DependencyObject) {
     remove_from_loaded_list(element);
 }
 
-/// Captures `element`'s Unloaded handlers to be raised on the next pump. Scheduling failure is
-/// ignored here: callers check `has_dispatcher` before changing a live tree.
+/// Captures `element`'s Unloaded handlers to be raised on the next pump or frame. Scheduling
+/// failure is ignored here: callers check `has_dispatcher` before changing a live tree.
 pub(crate) fn queue_unloaded(element: &Strong<DependencyObject>) {
     let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(UNLOADED)) else {
         return;
@@ -195,10 +243,21 @@ pub(crate) fn queue_unloaded(element: &Strong<DependencyObject>) {
     let _ = schedule();
 }
 
-/// `RequestRaiseLoadedEventOnNextTick`: the Loaded list is raised on the next pump.
+/// `RequestRaiseLoadedEventOnNextTick`: each entry is raised once its root is laid out.
 pub(crate) fn request_raise_loaded_on_next_tick() -> Result<(), LiveTreeError> {
     PENDING.with(|p| p.borrow_mut().raise_loaded_needed = true);
     schedule()
+}
+
+/// Enqueues the work item for entries that wait after an `update_layout` outside a frame. The
+/// item of their request may have run already, when their root was still dirty.
+pub(crate) fn schedule_waiting_loaded() {
+    if PENDING.with(|p| {
+        let p = p.borrow();
+        p.raise_loaded_needed && !p.loaded_list.is_empty()
+    }) {
+        let _ = schedule();
+    }
 }
 
 /// Whether this thread has a `DispatcherQueue` to raise Loaded/Unloaded from.
@@ -222,45 +281,68 @@ fn schedule() -> Result<(), LiveTreeError> {
     Ok(())
 }
 
-/// The work item run by the pump: Unloaded queue first, then the Loaded list.
+/// The work item run by the pump: the Unloaded queue, then Loaded for the roots that are laid
+/// out. It never enqueues itself again: a root with dirty layout already needs a frame, and that
+/// frame raises its entries.
 extern "C" fn raise_pending_events(_ctx: *mut c_void) {
     PENDING.with(|p| p.borrow_mut().work_queued = false);
+    raise_unloaded_events();
+    // Each root is checked once, at its first entry, so a handler that dirties layout does not
+    // cut the pass short.
+    let mut checked: Vec<(Weak<ContentRootState>, bool)> = Vec::new();
+    raise_loaded_events(&mut |root| {
+        if let Some((_, clean)) = checked.iter().find(|(seen, _)| seen.as_ptr() == Rc::as_ptr(root)) {
+            return *clean;
+        }
+        let clean = crate::composition_target::state_layout_is_clean(root);
+        checked.push((Rc::downgrade(root), clean));
+        clean
+    });
+}
 
+/// Runs the Unloaded handlers captured at Leave, in queue order.
+pub(crate) fn raise_unloaded_events() {
     while let Some((element, snapshot)) = PENDING.with(|p| p.borrow_mut().unloaded.pop_front()) {
         invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
     }
+}
 
-    if !PENDING.with(|p| p.borrow().raise_loaded_needed) {
-        return;
+/// `CEventManager::RaiseLoadedEvent` (eventmgr.cpp:774-830) for the entries whose content root
+/// `is_due` accepts, and for those with no content root. The others stay in the list, in order,
+/// and keep the raise requested. Returns whether an entry was due, so whether handlers may have
+/// changed layout. No borrow is held while a handler runs or a reference drops (ADR 0003): a
+/// handler may change the tree or pump.
+pub(crate) fn raise_loaded_events(is_due: &mut dyn FnMut(&Rc<ContentRootState>) -> bool) -> bool {
+    if !PENDING.with(|p| p.borrow().raise_loaded_needed) || crate::layout_manager::is_in_layout() {
+        return false;
     }
-    let mut index = 0;
-    loop {
-        let entry = PENDING.with(|p| {
-            let mut p = p.borrow_mut();
-            if index < p.loaded_list.len() {
-                // Null the entry before raising, guarding re-entrant removal.
-                Some(p.loaded_list[index].take())
-            } else {
-                None
-            }
-        });
-        let Some(entry) = entry else {
-            break;
-        };
-        index += 1;
-        if let Some(element) = entry {
-            let snapshot = element
-                .event_list::<EventList, _>(|list| list.take_unfired(LOADED))
-                .unwrap_or_default();
-            invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
+    let mut raised = false;
+    let mut next_id = 0;
+    while let Some((id, element)) = PENDING.with(|p| {
+        let list = &p.borrow().loaded_list;
+        list.get(list.partition_point(|(id, _)| *id < next_id)).cloned()
+    }) {
+        next_id = id + 1;
+        if !root_state_for_element(&element).is_none_or(|root| is_due(&root)) {
+            continue;
         }
+        // Take the entry out before raising, guarding re-entrant removal.
+        let entry = PENDING.with(|p| {
+            let list = &mut p.borrow_mut().loaded_list;
+            list.binary_search_by_key(&id, |(id, _)| *id).ok().and_then(|index| list.remove(index))
+        });
+        drop(entry);
+        raised = true;
+        let snapshot = element
+            .event_list::<EventList, _>(|list| list.take_unfired(LOADED))
+            .unwrap_or_default();
+        invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
     }
-    let cleared = PENDING.with(|p| {
+    PENDING.with(|p| {
         let mut p = p.borrow_mut();
-        p.raise_loaded_needed = false;
-        std::mem::take(&mut p.loaded_list)
+        p.raise_loaded_needed = !p.loaded_list.is_empty();
     });
-    drop(cleared);
+    raised
 }
 
 /// Raises a bubbling routed event from `source` up through its parents

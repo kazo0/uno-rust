@@ -6,11 +6,11 @@
 //! uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_Storyboard.cs;
 //! their trees are built in code and `WaitFor` becomes explicit fake-clock ticks.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_anim::StoryboardError;
-use uno_anim::time_manager::{self, tick};
+use uno_anim::time_manager::{self, tick, tick_new_timelines};
 use uno_anim::{ClockState, DoubleAnimation, Storyboard, register_completed_callback};
 use uno_base::Strong;
 use uno_meta::dynamic_metadata::register_type;
@@ -23,7 +23,7 @@ use uno_meta::tables::{
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{
-    ClassVTable, DependencyObject, DependencyProperty, LocalValue, PropertyMetadata,
+    ClassVTable, DependencyObject, DependencyProperty, LocalValue, PropertyChange, PropertyMetadata,
     RoutedEventArgs, StructValue, Value, namescope,
 };
 use uno_types::{Duration, RepeatBehavior};
@@ -860,4 +860,120 @@ fn double_animation_from_to_by_precedence_to_wins() {
     assert_eq!(value(&object, property), 5.0);
     tick(1000 * MS);
     assert_eq!(value(&object, property), 10.0);
+}
+
+// ---- The second tick of a frame (xcpcore.cpp:6247-6270, timemgr.cpp:256-287) ----------------
+
+#[test]
+fn a_new_storyboard_starts_at_the_time_of_the_last_tick() {
+    let (object, property) = target();
+    tick(100 * MS);
+    let (storyboard, _) = storyboard_for(&object, 2.0, 12.0, 1000);
+    Storyboard::begin(&storyboard).unwrap();
+    tick_new_timelines();
+    assert_eq!(value(&object, property), 2.0);
+    tick(200 * MS);
+    assert_eq!(value(&object, property), 3.0);
+}
+
+/// `CStoryboard::BeginPrivate` adds a storyboard only if it has left the time manager
+/// (storyboard.cpp:389-406), so Seek and Begin on a running one wait for the next frame.
+#[test]
+fn the_second_tick_leaves_a_running_storyboard_alone_until_it_is_stopped() {
+    let (object, property) = target();
+    let (storyboard, _) = storyboard_for(&object, 2.0, 12.0, 1000);
+    Storyboard::begin(&storyboard).unwrap();
+    tick(0);
+    tick(100 * MS);
+    assert_eq!(value(&object, property), 3.0);
+
+    Storyboard::seek(&storyboard, 700 * 10_000).unwrap();
+    tick_new_timelines();
+    assert_eq!(value(&object, property), 3.0);
+    tick(200 * MS);
+    assert_eq!(value(&object, property), 9.0);
+
+    Storyboard::begin(&storyboard).unwrap();
+    tick_new_timelines();
+    assert_eq!(value(&object, property), 9.0);
+    tick(300 * MS);
+    assert_eq!(value(&object, property), 2.0);
+    tick(400 * MS);
+    assert_eq!(value(&object, property), 3.0);
+
+    Storyboard::stop(&storyboard).unwrap();
+    Storyboard::begin(&storyboard).unwrap();
+    tick_new_timelines();
+    assert_eq!(value(&object, property), 2.0);
+}
+
+#[test]
+fn the_second_tick_keeps_the_frame_requests_of_the_first() {
+    let (object, _) = target();
+    let (waiting, _) = storyboard_for(&object, 0.0, 10.0, 1000);
+    set(&waiting, PROP_TIMELINE_BEGINTIME, time_span_ms(500));
+    Storyboard::begin(&waiting).unwrap();
+    tick(0);
+    tick_new_timelines();
+    assert_eq!(time_manager::next_tick_ns(), Some(500 * MS));
+
+    let (object, _) = target();
+    let (running, _) = storyboard_for(&object, 0.0, 10.0, 1000);
+    Storyboard::begin(&running).unwrap();
+    tick(100 * MS);
+    tick_new_timelines();
+    assert_eq!(time_manager::next_tick_ns(), Some(0));
+
+    Storyboard::stop(&waiting).unwrap();
+    Storyboard::stop(&running).unwrap();
+    tick(200 * MS);
+    tick_new_timelines();
+    assert_eq!(time_manager::next_tick_ns(), None);
+}
+
+/// Completed goes to WinUI's event queue, which the next tick empties (Timeline.cpp:1134-1156).
+#[test]
+fn completed_waits_for_the_next_tick_when_the_second_one_ends_a_storyboard() {
+    let (object, property) = target();
+    let (storyboard, _) = storyboard_for(&object, 2.0, 12.0, 0);
+    register_completed_callback(&storyboard, count_completed, std::ptr::null_mut(), None);
+    tick(0);
+    Storyboard::begin(&storyboard).unwrap();
+    tick_new_timelines();
+    assert_eq!(value(&object, property), 12.0);
+    assert_eq!(completed_count(), 0);
+    assert_eq!(time_manager::next_tick_ns(), Some(0));
+    for now in [16, 32] {
+        tick(now * MS);
+        assert_eq!(completed_count(), 1);
+        assert_eq!(time_manager::next_tick_ns(), None);
+    }
+}
+
+thread_local! {
+    static BEGIN_ON_CHANGE: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn begin_on_change(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+    if let Some(storyboard) = BEGIN_ON_CHANGE.take() {
+        Storyboard::begin(&storyboard).unwrap();
+    }
+}
+
+/// "This new timeline has already missed out on being ticked" (timemgr.cpp:504-505).
+#[test]
+fn a_storyboard_begun_during_the_second_tick_waits_for_the_next_frame() {
+    let (first, first_property) = target();
+    let (second, second_property) = target();
+    BEGIN_ON_CHANGE.set(Some(storyboard_for(&second, 2.0, 12.0, 1000).0));
+    first.register_property_changed_callback(first_property, begin_on_change, std::ptr::null_mut());
+    tick(0);
+    let (storyboard, _) = storyboard_for(&first, 2.0, 12.0, 1000);
+    Storyboard::begin(&storyboard).unwrap();
+    tick_new_timelines();
+    assert!(BEGIN_ON_CHANGE.with_borrow(Option::is_none), "begun by the second tick");
+    assert_eq!(value(&second, second_property), 0.0);
+    assert_eq!(time_manager::next_tick_ns(), Some(0));
+    tick(100 * MS);
+    assert_eq!(value(&second, second_property), 2.0);
 }

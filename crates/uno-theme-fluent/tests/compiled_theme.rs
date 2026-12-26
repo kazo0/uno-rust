@@ -108,7 +108,16 @@ struct Signature {
     style: Option<StyleInfo>,
 }
 
-fn snapshot(compiled_backend: bool) -> BTreeMap<String, Signature> {
+/// The missing keys that were reported since the last call.
+fn unresolved() -> BTreeSet<String> {
+    uno_xaml::take_deferred_errors()
+        .iter()
+        .filter(|error| error.message().starts_with("cannot find a resource"))
+        .filter_map(|error| Some(error.message().split(['\'', '"']).nth(1)?.to_owned()))
+        .collect()
+}
+
+fn snapshot(compiled_backend: bool) -> (BTreeMap<String, Signature>, BTreeSet<String>) {
     let root = if compiled_backend {
         install_compiled(compiled::ALL)
     } else {
@@ -138,7 +147,7 @@ fn snapshot(compiled_backend: bool) -> BTreeMap<String, Signature> {
             }
         }
     }
-    values
+    let signatures = values
         .iter()
         .map(|(id, value)| {
             let ty = match value {
@@ -171,13 +180,18 @@ fn snapshot(compiled_backend: bool) -> BTreeMap<String, Signature> {
                 },
             )
         })
-        .collect()
+        .collect();
+    (signatures, unresolved())
 }
 
 #[test]
 fn tracer_compiled_theme_equals_loader() {
-    let compiled = std::thread::spawn(|| snapshot(true)).join().unwrap();
-    let loader = std::thread::spawn(|| snapshot(false)).join().unwrap();
+    let (compiled, missing) = std::thread::spawn(|| snapshot(true)).join().unwrap();
+    let (loader, missing_in_loader) = std::thread::spawn(|| snapshot(false)).join().unwrap();
+    // A unit reports a missing key and goes on. No system colors are installed here, so both
+    // backends miss those.
+    let gaps: Vec<_> = missing.difference(&missing_in_loader).collect();
+    assert!(gaps.is_empty(), "missing in the compiled theme only: {gaps:?}");
     assert!(!loader.is_empty());
     let differences: Vec<_> = loader
         .keys()

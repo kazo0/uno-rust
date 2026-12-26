@@ -290,7 +290,7 @@ impl Scope<'_> {
             let unknown = || error("unknown member");
             expr = match (&step.kind, &expr.ty) {
                 (Kind::Member(name), _) if index == 0 && self.graph.item_type.is_none() => {
-                    if let Some((ty, expr)) = self.graph.elements.get(name) {
+                    if let Some((ty, expr, _)) = self.graph.elements.get(name) {
                         Expr::object(expr.clone(), *ty)
                     } else {
                         let field = ident::snake(name).ok_or_else(unknown)?;

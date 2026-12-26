@@ -573,9 +573,8 @@ pub(crate) fn on_background_changed(
 /// Advances the background transitions to frame time `now_ns` (called once per frame before
 /// layout): starts the newly registered ones, drops the completed ones and the ones whose
 /// element is gone (WinUI `OnBrushTransitionCompleted`), and invalidates the render of every
-/// element still transitioning. Returns whether any transition still runs (another frame is
-/// needed).
-pub(crate) fn tick_background_transitions(now_ns: u64) -> bool {
+/// element still transitioning.
+pub(crate) fn tick_background_transitions(now_ns: u64) {
     TRANSITION_NOW_NS.with(|n| n.set(now_ns));
     let mut running = Vec::new();
     let mut finished = Vec::new();
@@ -600,7 +599,6 @@ pub(crate) fn tick_background_transitions(now_ns: u64) -> bool {
     for element in finished.iter().chain(&running) {
         UIElement::invalidate_render(element);
     }
-    !running.is_empty()
 }
 
 /// Whether any background transition is in flight (WinUI

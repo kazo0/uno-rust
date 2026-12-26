@@ -39,6 +39,7 @@ use crate::loader::XamlError;
 use crate::node::DirectiveKind;
 use crate::object_writer::{
     DocumentInfo, Env, ObjectNode, build_value, record_deferred_error, register_name, validate,
+    validate_events,
 };
 
 /// What a stub replays: the deferred element and the context it was loaded in.
@@ -105,6 +106,7 @@ pub(crate) fn build_stub(
         .directives
         .retain(|(kind, ..)| !matches!(kind, DirectiveKind::Load | DirectiveKind::DeferLoadStrategy));
     validate(&deferred, &env.doc, false)?;
+    validate_events(&deferred, &env.doc)?;
     let recipe: Rc<dyn std::any::Any> = Rc::new(DeferredRecipe {
         doc: env.doc.clone(),
         node: deferred,

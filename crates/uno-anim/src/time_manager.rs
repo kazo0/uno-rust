@@ -6,10 +6,12 @@
 //!   winui@14364e6c src/dxaml/xcp/components/animation/TimeManager.cpp
 //!
 //! `CCoreServices::Tick` ticks the time manager before layout and drawing; here
-//! `composition_target::frame` calls [`tick`] first. The core reads no clock: `now_ns` is the
-//! host pump's time. Instead of a frame scheduler, the timelines' `RequestAdditionalFrame`
-//! calls fold into [`next_tick_ns`], which the host pump reads like `Dispatcher::next_wake` to
-//! decide when to run the next frame; nothing in the core loops or sleeps (T-04-08).
+//! `composition_target::frame` calls [`tick`] first. After the last layout it calls
+//! [`tick_new_timelines`], "necessary for animated values to get set in this frame"
+//! (xcpcore.cpp:6247-6270). The core reads no clock: `now_ns` is the host pump's time. Instead of
+//! a frame scheduler, the timelines' `RequestAdditionalFrame` calls fold into [`next_tick_ns`],
+//! which the host pump reads like `Dispatcher::next_wake` to decide when to run the next frame;
+//! nothing in the core loops or sleeps (T-04-08).
 //!
 //! Unlike WinUI, a timeline that never ends is suspended while none of its element targets is on
 //! the live tree (tracking/deviations/261223-iv2-off-tree-endless-storyboards.md).
@@ -53,15 +55,40 @@ fn address(object: &DependencyObject) -> usize {
 pub fn tick(now_ns: u64) {
     LAST_TICK_NS.with(|t| t.set(now_ns));
     NEXT_FRAME_NS.with(|n| n.set(None));
-    let parent = ComputeStateParams::root(now_ns as f64 / 1e9);
-    // Snapshot: Begin/Stop from a value-change callback must not re-enter the list borrow.
-    let snapshot: Vec<_> = TIMELINES.with(|t| t.borrow().iter().rev().cloned().collect());
+    compute_timelines(false);
+    timeline::raise_pending_completed();
+}
+
+/// `CTimeManager::Tick(newTimelinesOnly = TRUE)`: the first tick of the timelines that were added
+/// since the last one, at that tick's time (timemgr.cpp:256-261). It keeps the frame requests of
+/// the running animations, and a Completed event that is due waits for the next [`tick`]: WinUI
+/// queues it (Timeline.cpp:1134-1156) and runs no app code after this point of the frame.
+pub fn tick_new_timelines() {
+    compute_timelines(true);
+}
+
+/// The walk of `CTimeManager::Tick` over the active timelines, or over the new ones only.
+fn compute_timelines(new_only: bool) {
+    let parent = ComputeStateParams::root(LAST_TICK_NS.with(Cell::get) as f64 / 1e9);
+    // Snapshot: Begin/Stop from a value-change callback must not re-enter the list borrow. A
+    // timeline added during the walk stays new (timemgr.cpp:504-505).
+    let snapshot: Vec<_> = TIMELINES.with(|t| {
+        let timelines = t.borrow();
+        let newest_first = timelines.iter().rev();
+        newest_first
+            .filter(|timeline| !new_only || with_state(timeline, |s| s.is_new))
+            .cloned()
+            .collect()
+    });
     for timeline in snapshot {
         if !with_state(&timeline, |s| s.in_time_manager) {
             continue;
         }
         let suspended = timeline::never_ends(&timeline) && !has_target_on_live_tree(&timeline);
-        with_state(&timeline, |s| s.suspended = suspended);
+        with_state(&timeline, |s| {
+            s.suspended = suspended;
+            s.is_new = false;
+        });
         if suspended {
             // It stays in the list while a target is alive: its clock follows the host time again
             // when that target returns. Once every target died nothing can bring it back, as when
@@ -80,7 +107,6 @@ pub fn tick(now_ns: u64) {
         }
     }
     ANIMATIONS.with(|a| a.borrow_mut().retain(|e| e.target.upgrade().is_some()));
-    timeline::raise_pending_completed();
 }
 
 /// Whether an animation in `timeline`'s timing tree has a target that is alive and passes `test`.
@@ -154,7 +180,9 @@ pub(crate) fn request_additional_frame(delay_ms: f64) {
 /// `CTimeManager::AddTimeline`: enrolls a top-level timeline (once).
 pub(crate) fn add_timeline(timeline: &Strong<DependencyObject>) {
     let added = with_state(timeline, |s| {
-        !std::mem::replace(&mut s.in_time_manager, true)
+        let added = !std::mem::replace(&mut s.in_time_manager, true);
+        s.is_new |= added;
+        added
     });
     if added {
         TIMELINES.with(|t| t.borrow_mut().push(timeline.clone()));

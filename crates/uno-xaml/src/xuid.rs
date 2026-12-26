@@ -80,23 +80,26 @@ fn has_scheme(text: &str, scheme: &str) -> bool {
     text.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme))
 }
 
-/// An `ms-resource:` attribute value: the string it names (empty, with a strict diagnostic,
-/// when the key is missing), or `ms-appx:///<path>` for a `/Files/` URI so the property's own
-/// converter loads the asset. `None` when `text` is not an `ms-resource:` URI.
-pub(crate) fn resolve_ms_resource(
-    object: &DependencyObject,
-    text: &str,
-    pos: SourcePos,
-    env: &Env<'_>,
-) -> Result<Option<String>, XamlError> {
+/// The `ms-resource:` URI an attribute value holds. `None` when `text` is something else.
+pub(crate) fn ms_resource_uri(text: &str) -> Result<Option<ResourceUri>, String> {
     let text = text.trim();
     if !has_scheme(text, "ms-resource:") {
         return Ok(None);
     }
-    let fail = |message: String| env.doc.error(pos, format!("ms-resource '{text}': {message}"));
-    match resolve_resource_uri(text).map_err(|e| fail(e.to_string()))? {
+    resolve_resource_uri(text).map(Some).map_err(|e| format!("ms-resource '{text}': {e}"))
+}
+
+/// An `ms-resource:` attribute value: the string it names (empty, with a strict diagnostic,
+/// when the key is missing), or `ms-appx:///<path>` for a `/Files/` URI so the property's own
+/// converter loads the asset. `None` when `text` is not an `ms-resource:` URI.
+pub(crate) fn resolve_ms_resource(object: &DependencyObject, text: &str) -> Result<Option<String>, String> {
+    let Some(uri) = ms_resource_uri(text)? else {
+        return Ok(None);
+    };
+    let text = text.trim();
+    match uri {
         ResourceUri::File(path) => Ok(Some(format!("ms-appx:///{path}"))),
-        ResourceUri::String { loader, key } => match loader.lookup(&key).map_err(|e| fail(e.to_string()))? {
+        ResourceUri::String { loader, key } => match loader.lookup(&key).map_err(|e| format!("ms-resource '{text}': {e}"))? {
             Some(value) => Ok(Some(value)),
             None => {
                 diagnostics::record(DiagnosticKind::ResourceUnresolved, object, None, text, "no such string resource");
@@ -109,14 +112,8 @@ pub(crate) fn resolve_ms_resource(
 /// A `FontFamily` naming `ms-appx:///Fonts/X.ttf#Name`: a URI the shared resolver refuses is a
 /// load error; a file no package provider has records a strict diagnostic (the host asset
 /// loader may still serve it). The font itself loads through the existing font cache, which
-/// reads the package provider first.
-pub(crate) fn check_font_uri(
-    object: &DependencyObject,
-    prop: PropertyIndex,
-    text: &str,
-    pos: SourcePos,
-    env: &Env<'_>,
-) -> Result<(), XamlError> {
+/// reads the package provider first. The compiler has no `object`, so nothing to record.
+pub(crate) fn check_font_uri(object: Option<&DependencyObject>, prop: PropertyIndex, text: &str) -> Result<(), String> {
     let Some(info) = metadata_api::property_info(prop) else {
         return Ok(());
     };
@@ -127,15 +124,19 @@ pub(crate) fn check_font_uri(
         match resolve_package_asset(family, None) {
             Ok(_) => {}
             Err(AssetError::Resolve(error)) => {
-                return Err(env.doc.error(pos, format!("{} '{family}': {error}", info.name())));
+                return Err(format!("{} '{family}': {error}", info.name()));
             }
-            Err(AssetError::NotFound(_)) => diagnostics::record(
-                DiagnosticKind::ResourceUnresolved,
-                object,
-                Some(prop),
-                family,
-                "the font file is not in the app package",
-            ),
+            Err(AssetError::NotFound(_)) => {
+                if let Some(object) = object {
+                    diagnostics::record(
+                        DiagnosticKind::ResourceUnresolved,
+                        object,
+                        Some(prop),
+                        family,
+                        "the font file is not in the app package",
+                    );
+                }
+            }
         }
     }
     Ok(())

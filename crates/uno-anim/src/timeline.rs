@@ -180,8 +180,12 @@ pub(crate) struct TimelineState {
     pub timing_parent: Option<Weak<DependencyObject>>,
     /// Whether the time manager holds this timeline (`m_fIsInTimeManager`).
     pub in_time_manager: bool,
+    /// Whether no tick has reached this timeline since it joined the time manager (it is in front
+    /// of `CTimeManager::m_pTimelinePreviousHead`).
+    pub is_new: bool,
     /// Whether the last tick skipped this top-level timeline because it never ends and has no
-    /// target on the live tree. Written on every tick; read only while in the time manager.
+    /// target on the live tree. Written whenever a tick reaches it; read only while in the time
+    /// manager.
     pub suspended: bool,
     /// `Storyboard.SetTarget` (`m_manualTargetObjectWeakRef`).
     pub manual_target: Option<Weak<DependencyObject>>,
@@ -213,6 +217,7 @@ impl TimelineState {
             completed_fired: false,
             timing_parent: None,
             in_time_manager: false,
+            is_new: false,
             suspended: false,
             manual_target: None,
             manual_target_property: None,

@@ -34,7 +34,8 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_EFFECTIVEVIEWPORTCHANGED,
     EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
-    EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_LOADING,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_FRAMEWORKELEMENT_UNLOADED, PROP_FRAMEWORKELEMENT_ACTUALHEIGHT,
     PROP_FRAMEWORKELEMENT_ACTUALTHEME, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALPRIMARYBRUSH, PROP_FRAMEWORKELEMENT_FOCUSVISUALSECONDARYBRUSH,
@@ -315,6 +316,12 @@ impl FrameworkElement {
     /// `FrameworkElement.Loaded`: raised on the next tick after the element enters a live tree.
     pub const LOADED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_LOADED);
 
+    /// `FrameworkElement.Loading`: raised synchronously at the start of the element's first
+    /// measure in a live tree, before its template is applied, once per stay in the tree
+    /// (`CFrameworkElement::RaiseLoadingEventIfNeeded`, framework.cpp:1702-1724). Not routed; a
+    /// parent raises it before its children.
+    pub const LOADING: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_LOADING);
+
     /// `FrameworkElement.Unloaded`: captured when the element leaves the live tree and raised
     /// on the next tick, parent before children.
     pub const UNLOADED: EventIndex = EventIndex(EVENT_FRAMEWORKELEMENT_UNLOADED);
@@ -502,6 +509,8 @@ pub(crate) fn default_text_foreground(element: &DependencyObject) -> Option<Valu
 /// `measure_override`, then rounds, stores the unclipped desired size, clamps to Max and to the
 /// parent's available size, and rounds again.
 pub(crate) fn measure_core(element: &DependencyObject, available: SizeF) -> SizeF {
+    // Before the layout-transition check and the template (framework.cpp:1493).
+    crate::event_manager::raise_loading_if_needed(element);
     // `CFrameworkElement::MeasureCore` (framework.cpp:1474-1480): while the element is the
     // layout manager's transitioning element its measure is frozen at the transition target
     // slot and its template is not applied (`bInLayoutTransition`).

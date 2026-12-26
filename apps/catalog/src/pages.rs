@@ -8,6 +8,9 @@ use std::ffi::c_void;
 #[cfg(feature = "compiled")]
 #[path = "generated/mod.rs"]
 pub(crate) mod generated;
+#[cfg(feature = "compiled")]
+#[path = "../pages/Settings.xaml.rs"]
+mod settings_code_behind;
 
 use uno_base::Strong;
 #[cfg(not(feature = "compiled"))]
@@ -17,8 +20,6 @@ use uno_meta::metadata_api::{TypeIndex, type_by_name};
 #[cfg(not(feature = "compiled"))]
 use uno_meta::tables::TYPE_PAGE;
 use uno_props::DependencyObject;
-#[cfg(not(feature = "compiled"))]
-use uno_styling::Application;
 
 #[cfg(not(feature = "compiled"))]
 include!(concat!(env!("OUT_DIR"), "/pages_table.rs"));
@@ -102,7 +103,7 @@ pub fn load_into(page: &Strong<DependencyObject>, name: &str) -> Result<(), Stri
         return Err(format!("unknown catalog page '{name}'"));
     }
     #[cfg(not(feature = "compiled"))]
-    Application::load_component_into(page, &page_uri(name))
+    uno_xaml::load_component_with_events(page, &page_uri(name), crate::settings::connect_event)
         .map_err(|e| e.to_string())?;
     if name == "Lists" {
         populate_grouped_list(page)?;
