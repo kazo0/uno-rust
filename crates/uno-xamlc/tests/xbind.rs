@@ -1202,3 +1202,124 @@ fn the_name_of_the_content_flag_is_reserved() {
         "{message}"
     );
 }
+
+#[path = "fixtures/xbind/RefusedPage.xaml.rs"]
+mod refused_page;
+use generated::refused_page::RefusedPage;
+pub use refused_page::RefusedPageCode;
+use uno_meta::tables::PROP_REPEATBUTTON_DELAY;
+
+const DELAY: PropertyIndex = PropertyIndex(PROP_REPEATBUTTON_DELAY);
+
+fn refused_page() -> (Strong<DependencyObject>, Rc<RefusedPage>) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::refused_page::register()).unwrap();
+    let c = Page::component(&page).unwrap().downcast().unwrap();
+    diagnostics::take_records();
+    (page, c)
+}
+
+/// The records of refused values, each as its path and place. They do not need strict mode.
+fn refused() -> Vec<String> {
+    assert!(!diagnostics::strict());
+    diagnostics::take_records()
+        .iter()
+        .map(|r| {
+            assert_eq!(r.kind, DiagnosticKind::BindingSetterFailed, "{r}");
+            assert!(r.reason.starts_with("cannot set target"), "{r}");
+            format!("{} at {}", r.key_or_path, r.position.as_ref().unwrap())
+        })
+        .collect()
+}
+
+/// T-9-65. As `{Binding}` does in `write_target` (binding_expression.rs).
+#[test]
+fn a_value_that_the_first_evaluation_cannot_set_is_reported() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    c.set_wait(-1);
+    c.set_title("shown".into());
+    let _window = show(&page);
+    assert_eq!(c.repeat.get_value(DELAY), c.repeat.default_value_for(DELAY));
+    assert_eq!(text(&c.after), "shown");
+    assert_eq!(refused(), ["Wait at RefusedPage.xaml:6:23"]);
+}
+
+#[test]
+fn a_refused_value_from_a_source_callback_keeps_the_valid_one() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    c.set_wait(7);
+    let _window = show(&page);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(7));
+    c.set_wait(-1);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(7));
+    assert_eq!(refused(), ["Wait at RefusedPage.xaml:6:23"]);
+    c.set_wait(9);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(9));
+    assert!(refused().is_empty());
+}
+
+/// WR-06. The refresh that is running ends after its current write.
+#[test]
+fn stop_tracking_from_a_target_callback_ends_the_refresh() {
+    use generated::helpers::events;
+    extern "C" fn stop(
+        ctx: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        let owner = events::owner::<OneWayPage>(ctx as usize).unwrap();
+        if text(&owner.deep) == "one" {
+            TextBox::set_text(&owner.get_current().unwrap(), "two").unwrap();
+            owner.stop_tracking();
+        }
+    }
+    let _queue = queue();
+    let (page, c) = new_page();
+    let _window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let source = TextBox::create();
+    let before = source.property_changed_callback_count(property);
+    c.set_current(Some(source.clone()));
+    let ctx = events::insert(Rc::downgrade(&c) as std::rc::Weak<dyn std::any::Any>);
+    let shown = PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT);
+    let token = c
+        .deep
+        .register_property_changed_callback(shown, stop, ctx);
+
+    TextBox::set_text(&source, "one").unwrap();
+    assert_eq!(text(&c.deep), "one");
+    assert_eq!(source.property_changed_callback_count(property), before);
+    TextBox::set_text(&source, "three").unwrap();
+    assert_eq!(text(&c.deep), "one");
+
+    c.update_bindings();
+    assert_eq!(text(&c.deep), "three");
+    TextBox::set_text(&source, "four").unwrap();
+    assert_eq!(text(&c.deep), "four");
+    c.deep.unregister_property_changed_callback(shown, token);
+    events::release(ctx);
+}
+
+/// The same from a method of the path: what it reads after the call is not observed.
+#[test]
+fn stop_tracking_from_a_bound_method_observes_nothing_more() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    let _window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let tracked = c.source.property_changed_callback_count(property);
+    c.set_title("stop".into());
+    assert_eq!(text(&c.joined), "stop source");
+    assert_eq!(
+        c.source.property_changed_callback_count(property),
+        tracked - 1
+    );
+    TextBox::set_text(&c.source, "changed").unwrap();
+    assert_eq!(text(&c.joined), "stop source");
+    c.set_title("go".into());
+    c.update_bindings();
+    TextBox::set_text(&c.source, "again").unwrap();
+    assert_eq!(text(&c.joined), "go again");
+}

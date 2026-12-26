@@ -21,6 +21,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.RefusedTemplate",
+    "conditional": [],
+    "file": "RefusedTemplate.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.RepeaterPhases",
     "conditional": [],
     "file": "RepeaterPhases.xaml",

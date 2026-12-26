@@ -49,6 +49,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.RefusedText",
+    "conditional": [],
+    "file": "RefusedText.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "Uno.UI.RuntimeTests.When_Transition_Modifies_SubProperty",
     "conditional": [],
     "file": "When_Transition_Modifies_Subproperty.xaml",

@@ -449,3 +449,102 @@ fn a_broken_converter_is_recorded_with_its_key_and_position() {
     assert_eq!(text(&root, 2), Value::Null);
     assert_eq!(text(&root, 3), Value::Str("fallback".into()));
 }
+
+const DATA_CONTEXT: PropertyIndex = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+/// T-9-65 in a DataTemplate.
+#[test]
+fn a_value_that_a_target_refuses_is_reported() {
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    let _q = queue();
+    let page = activate_type(generated::refused_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Delayed")).unwrap();
+    let delay = PropertyIndex(PROP_REPEATBUTTON_DELAY);
+    let button = child(&root, 0);
+    let model = |wait: i32| {
+        let obj = activate("fixtures.DelayModel").unwrap();
+        let set = |name, value| {
+            obj.set_value(property_by_name(obj.type_index(), name).unwrap(), value)
+                .unwrap();
+        };
+        set("Name", Value::Str(format!("wait {wait}").into()));
+        set("Wait", Value::I32(wait));
+        obj
+    };
+    let set_wait = |obj: &Object, wait| {
+        let property = property_by_name(obj.type_index(), "Wait").unwrap();
+        obj.set_value(property, Value::I32(wait)).unwrap();
+    };
+    let refused = || -> Vec<String> {
+        diagnostics::take_records()
+            .iter()
+            .map(|r| {
+                assert_eq!(r.kind, DiagnosticKind::BindingSetterFailed, "{r}");
+                format!("{} at {}", r.key_or_path, r.position.as_ref().unwrap())
+            })
+            .collect()
+    };
+    let place = ["Wait at RefusedTemplate.xaml:7:31"];
+    assert!(!diagnostics::strict());
+    diagnostics::take_records();
+
+    // Refused at the first evaluation. The next binding is evaluated.
+    let first = model(-1);
+    root.set_value(DATA_CONTEXT, Value::Object(first.clone()))
+        .unwrap();
+    assert_eq!(button.get_value(delay), button.default_value_for(delay));
+    assert_eq!(text(&root, 1), Value::Str("wait -1".into()));
+    assert_eq!(refused(), place);
+    // Refused after a valid value.
+    set_wait(&first, 7);
+    set_wait(&first, -1);
+    assert_eq!(button.get_value(delay), Value::I32(7));
+    assert_eq!(refused(), place);
+    set_wait(&first, 9);
+    assert_eq!(button.get_value(delay), Value::I32(9));
+    // Refused from a new DataContext.
+    root.set_value(DATA_CONTEXT, Value::Object(model(-2)))
+        .unwrap();
+    assert_eq!(button.get_value(delay), Value::I32(9));
+    assert_eq!(text(&root, 1), Value::Str("wait -2".into()));
+    assert_eq!(refused(), place);
+}
+
+/// WR-06 in a DataTemplate: the binding of the old item does not run again.
+#[test]
+fn a_replaced_item_does_not_write_its_target_again() {
+    use std::cell::RefCell;
+    thread_local! {
+        static NEXT: RefCell<Option<(Object, Object, Object)>> = const { RefCell::new(None) };
+    }
+    extern "C" fn replace(
+        _: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        if let Some((root, old, new)) = NEXT.take() {
+            let name = property_by_name(old.type_index(), "Name").unwrap();
+            old.set_value(name, Value::Str("old again".into())).unwrap();
+            root.set_value(DATA_CONTEXT, Value::Object(new)).unwrap();
+        }
+    }
+    let _q = queue();
+    let page = activate_type(generated::refused_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Delayed")).unwrap();
+    let old = activate("fixtures.DelayModel").unwrap();
+    let new = activate("fixtures.DelayModel").unwrap();
+    let name = property_by_name(old.type_index(), "Name").unwrap();
+    new.set_value(name, Value::Str("new".into())).unwrap();
+    root.set_value(DATA_CONTEXT, Value::Object(old.clone()))
+        .unwrap();
+    assert_eq!(old.property_changed_callback_count(name), 1);
+    child(&root, 1).register_property_changed_callback(
+        PropertyIndex(PROP_TEXTBLOCK_TEXT),
+        replace,
+        std::ptr::null_mut(),
+    );
+    NEXT.set(Some((root.clone(), old.clone(), new)));
+    old.set_value(name, Value::Str("old".into())).unwrap();
+    assert_eq!(text(&root, 1), Value::Str("new".into()));
+    assert_eq!(old.property_changed_callback_count(name), 0);
+}

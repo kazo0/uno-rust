@@ -47,5 +47,12 @@
     "file": "OneWayPage.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RefusedPage",
+    "conditional": [],
+    "file": "RefusedPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
   }
 ]
