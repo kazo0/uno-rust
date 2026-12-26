@@ -154,9 +154,12 @@ pub struct Graph<'a> {
     pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String, SourcePos)>,
+    /// Connects the links of the bindings. Runs before the first element is built.
     pub(crate) connect: String,
-    /// Handlers set with x:Bind. WinUI adds them after its own Loading handler.
-    pub(super) connect_bound: String,
+    /// Runs after the content is built.
+    pub(crate) finish: String,
+    /// A `Loading="{x:Bind ...}"` handler of the root, which runs after the bindings.
+    pub(super) bound_loading: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
     // Only names registered against the outer page by a deferred builder.
@@ -523,7 +526,10 @@ impl<'a> Graph<'a> {
         }
         let mut setter_property = None;
         let mut members: Vec<_> = node.members.iter().collect();
-        members.sort_by_key(|member| !resources::first(member));
+        // The order of `member_rank` in the loader's object_writer.rs.
+        members.sort_by_key(|member| {
+            !(resources::first(member) || super::events::is_event(ty, member))
+        });
         for member in members {
             let Some(prop) = member.prop else {
                 if !member.implicit && self.event(ty, member, schema, var)? {
@@ -704,11 +710,12 @@ impl<'a> Graph<'a> {
                                         ));
                                     }
                                     self.fields.push_str(&format!(
-                                        "    {slot}: Option<Weak<DependencyObject>>,\n"
+                                        "    {slot}: std::cell::OnceCell<Weak<DependencyObject>>,\n"
                                     ));
-                                    self.init.push_str(&format!("        {slot}: None,\n"));
-                                    self.line(format!("self.{slot} = Some({var}.downgrade())"));
-                                    format!("component.{slot}.as_ref().and_then(Weak::upgrade)")
+                                    self.init
+                                        .push_str(&format!("        {slot}: Default::default(),\n"));
+                                    self.line(format!("let _ = self.{slot}.set({var}.downgrade())"));
+                                    format!("component.{slot}.get().and_then(Weak::upgrade)")
                                 };
                                 self.bindings.push(crate::bind::Assignment {
                                     phase: 0,

@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ConverterPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub good: Strong<DependencyObject>,
     pub missing: Strong<DependencyObject>,
     pub wrong_type: Strong<DependencyObject>,
@@ -22,8 +23,11 @@ pub struct ConverterPage {
 }
 
 impl ConverterPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_4.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ConverterPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<ConverterPage>().expect("binding owner").__write_4()));
         uno_styling::resource_resolver::stamp_source(&page, "ConverterPage.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -54,6 +58,14 @@ impl ConverterPage {
         helpers::register_name(&page, "NotANumber", &obj9);
         helpers::add_item(&obj3, PropertyIndex(76), uno_props::Value::Object(obj9));
         helpers::set_object(&page, PropertyIndex(107), obj3);
+        if let Some(target) = self.__target_4() { self.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<ConverterPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_refused(&self) -> String {
@@ -123,7 +135,7 @@ impl ConverterPage {
         let link = &self.__binding_4;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "AlsoMissing", helpers::resources::lookup(target, "AlsoMissing", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("none".into())) }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 12, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -144,29 +156,29 @@ impl ConverterPage {
         {
             let target = &component.good;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 8, 55)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 8, 34).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.missing;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "NoSuch", helpers::resources::lookup(target, "NoSuch", &uno_styling::ResourceScope::empty()), FILE, 9, 58)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 9, 37).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.wrong_type;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Brush", helpers::resources::lookup(target, "Brush", &uno_styling::ResourceScope::empty()), FILE, 10, 60)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 10, 39).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.failing;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 11, 60)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_refused().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Refused", FILE, 11, 37).set(target, PropertyIndex(98), value);
         }
         self.__binding_4.observe(self, "title");
         self.__refresh_4();
         {
             let target = &component.not_a_number;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(132), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 13, 59)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::F64(7.0)), null: None }).forward(target, PropertyIndex(132), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(132), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 13, 37).set(target, PropertyIndex(132), value);
         }
         self.__initialized.set(true);
     }
@@ -177,20 +189,6 @@ impl ConverterPage {
     pub fn stop_tracking(&self) {
         self.__binding_4.stop(Some(self));
         self.__initialized.set(false);
-    }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<ConverterPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<ConverterPage>().expect("binding owner").__write_4()));
-        if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<ConverterPage>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
     }
 }
 
@@ -220,9 +218,12 @@ impl uno_binding::BindableObject for ConverterPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ConverterPage {
+    let component = std::rc::Rc::new(ConverterPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         good: helpers::activate(TypeIndex(13)),
         missing: helpers::activate(TypeIndex(13)),
         wrong_type: helpers::activate(TypeIndex(13)),
@@ -233,11 +234,9 @@ fn init(page: &Strong<DependencyObject>) {
         __changes: helpers::Changes::default(),
         __binding_4: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    ConverterPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

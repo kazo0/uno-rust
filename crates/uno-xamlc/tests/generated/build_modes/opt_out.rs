@@ -6,11 +6,14 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct OptOutPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
 }
 
 impl OptOutPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let options = uno_xaml::ParseOptions {
             profile: uno_xaml::namespace::PlatformProfile::SkiaDesktop,
             drop_unresolved_entries: false,
@@ -20,12 +23,15 @@ impl OptOutPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = OptOutPage {
+    let component = std::rc::Rc::new(OptOutPage {
         page: page.downgrade(),
-    };
+        __content_loaded: std::cell::Cell::new(false),
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

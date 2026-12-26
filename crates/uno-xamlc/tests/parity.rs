@@ -3,6 +3,8 @@
 #[path = "fixtures/parity/CallPage.xaml.rs"]
 mod code;
 pub use code::CallPageCode;
+#[path = "fixtures/parity/EventOrder.xaml.rs"]
+mod event_order;
 #[path = "generated/parity/mod.rs"]
 mod generated;
 
@@ -622,4 +624,99 @@ fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
             "unresolved ms-resource:Nope",
         ]
     );
+}
+
+thread_local! {
+    /// The handlers that ran, with the IsChecked that each one saw.
+    static CHECKED: std::cell::RefCell<Vec<(&'static str, Option<bool>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn log_checked(name: &'static str, sender: &DependencyObject) {
+    let checked = uno_element::buttons::ToggleButton::is_checked(sender);
+    CHECKED.with_borrow_mut(|log| log.push((name, checked)));
+}
+
+/// The loader's connector for the handlers of EventOrder.xaml.
+fn connect_event(
+    _: &Element,
+    target: &Element,
+    event: uno_props::EventIndex,
+    handler: &str,
+) -> bool {
+    const NAMES: [&str; 5] = [
+        "OnTemplate",
+        "OnEntry",
+        "OnPropertyFirst",
+        "OnEventFirst",
+        "OnLazy",
+    ];
+    extern "C" fn checked(
+        ctx: *mut std::ffi::c_void,
+        sender: &DependencyObject,
+        _: &mut uno_props::RoutedEventArgs,
+    ) {
+        log_checked(NAMES[ctx as usize], sender);
+    }
+    let Some(index) = NAMES.iter().position(|name| *name == handler) else {
+        return false;
+    };
+    let ctx = index as *mut std::ffi::c_void;
+    uno_element::UIElement::add_handler(target, event, checked, ctx, None, false);
+    true
+}
+
+/// What the handlers of EventOrder.xaml see while the page is created, and after that.
+fn event_order(compiled: bool) -> Vec<(&'static str, Option<bool>)> {
+    use uno_element::buttons::ToggleButton;
+    std::thread::spawn(move || {
+        let page = if compiled {
+            generated::register_all();
+            activate_type(generated::event_order::register()).unwrap()
+        } else {
+            let page = uno_element::Page::create();
+            let text = include_str!("fixtures/parity/EventOrder.xaml");
+            let options = ParseOptions::untrusted();
+            XamlReader::load_into_with_events(text, None, &options, &page, connect_event).unwrap();
+            page
+        };
+        let template = resource(&page, "Template");
+        let mut boxes = vec![
+            named(&page, "PropertyFirst"),
+            named(&page, "EventFirst"),
+            DataTemplate::load_content(&template).unwrap(),
+            DataTemplate::load_content(&template).unwrap(),
+            resource(&page, "Entry"),
+            // The lookup builds the deferred element.
+            named(&page, "Lazy"),
+        ];
+        CHECKED.with_borrow_mut(|log| log.push(("created", None)));
+        for element in boxes.drain(..) {
+            ToggleButton::set_is_checked(&element, Some(false)).unwrap();
+            ToggleButton::set_is_checked(&element, Some(true)).unwrap();
+        }
+        CHECKED.take()
+    })
+    .join()
+    .unwrap()
+}
+
+/// WinUI's scanner gives the events of an element before its properties (XamlScanner.cpp:408-416,
+/// XamlSortedAttributes.h:19-39), so a value set in markup raises them.
+#[test]
+fn events_connect_before_properties_as_in_the_loader() {
+    let once = [
+        "OnPropertyFirst",
+        "OnEventFirst",
+        "OnTemplate",
+        "OnTemplate",
+        "OnEntry",
+        "OnLazy",
+    ];
+    // Each handler runs once for the value in the markup and once for the later change.
+    let mut expected: Vec<_> = once.iter().map(|name| (*name, Some(true))).collect();
+    expected.push(("created", None));
+    expected.extend(once.iter().map(|name| (*name, Some(true))));
+    assert_eq!(event_order(false), expected, "loader");
+    assert_eq!(event_order(true), expected, "compiled");
 }

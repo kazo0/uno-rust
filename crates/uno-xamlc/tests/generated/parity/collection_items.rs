@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct CollectionItems {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub items: Strong<DependencyObject>,
     pub themed: Strong<DependencyObject>,
     pub stops: Strong<DependencyObject>,
@@ -16,8 +17,10 @@ pub struct CollectionItems {
 }
 
 impl CollectionItems {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "CollectionItems.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -111,16 +114,19 @@ impl CollectionItems {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = CollectionItems {
+    let component = std::rc::Rc::new(CollectionItems {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         items: helpers::activate(TypeIndex(12)),
         themed: helpers::activate(TypeIndex(12)),
         stops: helpers::activate(TypeIndex(2)),
         collection: helpers::activate(TypeIndex(2)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct TextBoxXBindTwoWayNullViewModel {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub text_box: Strong<DependencyObject>,
     pub(crate) code: std::cell::RefCell<crate::TextBoxXBindTwoWayNullViewModelCode>,
     __changes: helpers::Changes,
@@ -17,8 +18,11 @@ pub struct TextBoxXBindTwoWayNullViewModel {
 }
 
 impl TextBoxXBindTwoWayNullViewModel {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_0.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<TextBoxXBindTwoWayNullViewModel>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<TextBoxXBindTwoWayNullViewModel>().expect("binding owner").__write_0()));
         uno_styling::resource_resolver::stamp_source(&page, "TextBox_XBind_TwoWay_Null_ViewModel.xaml#L3:2");
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &uno_styling::ResourceScope::empty(), FILE, 11, 5);
         let obj1 = helpers::activate(TypeIndex(12));
@@ -26,6 +30,14 @@ impl TextBoxXBindTwoWayNullViewModel {
         helpers::register_name(&page, "textBox", &obj2);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        if let Some(target) = self.__target_0() { self.__binding_0.watch_target(&target, PropertyIndex(2639), false); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<TextBoxXBindTwoWayNullViewModel>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_view_model(&self) -> Option<Strong<DependencyObject>> {
@@ -81,7 +93,7 @@ impl TextBoxXBindTwoWayNullViewModel {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), 'binding: { Some(link.read(&{ let obj = { let value = component.get_view_model().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(helpers::type_named("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data"), obj.type_index()) { break 'binding None } obj }, helpers::property("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data", "Text"))) });
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("((local:TextBox_XBind_TwoWay_Null_ViewModel_Data)ViewModel).Text", FILE, 14, 29).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -111,20 +123,6 @@ impl TextBoxXBindTwoWayNullViewModel {
         self.__binding_0.stop(Some(self));
         self.__initialized.set(false);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<TextBoxXBindTwoWayNullViewModel>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<TextBoxXBindTwoWayNullViewModel>().expect("binding owner").__write_0()));
-        if let Some(target) = this.__target_0() { this.__binding_0.watch_target(&target, PropertyIndex(2639), false); }
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<TextBoxXBindTwoWayNullViewModel>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-    }
 }
 
 impl uno_binding::BindableObject for TextBoxXBindTwoWayNullViewModel {
@@ -151,19 +149,20 @@ impl uno_binding::BindableObject for TextBoxXBindTwoWayNullViewModel {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = TextBoxXBindTwoWayNullViewModel {
+    let component = std::rc::Rc::new(TextBoxXBindTwoWayNullViewModel {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         text_box: helpers::activate(TypeIndex(451)),
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
         __binding_0: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    TextBoxXBindTwoWayNullViewModel::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

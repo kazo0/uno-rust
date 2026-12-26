@@ -14,9 +14,23 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.EditTemplate",
+    "conditional": [],
+    "file": "EditTemplate.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.ListHosts",
     "conditional": [],
     "file": "ListHosts.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RefusedTemplate",
+    "conditional": [],
+    "file": "RefusedTemplate.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
   },

@@ -9,13 +9,16 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ListHosts {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub list_view_host: Strong<DependencyObject>,
     pub grid_view_host: Strong<DependencyObject>,
 }
 
 impl ListHosts {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "ListHosts.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -33,13 +36,13 @@ impl ListHosts {
                         phase: 0, target: target_1, property: PropertyIndex(98), tracked: false, focus: false,
                         read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                         transfer: |_| helpers::Transfer::PLAIN,
-                        write: None,
+                        write: None, place: helpers::Place("Name", FILE, 8, 28),
                     },
                     helpers::TemplateAssignment {
                         phase: 1, target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
                         read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                         transfer: |_| helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("missing".into())), null: None },
-                        write: None,
+                        write: None, place: helpers::Place("Name", FILE, 7, 40),
                     },
                 ]);
                 obj1
@@ -102,14 +105,17 @@ impl ListHosts {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ListHosts {
+    let component = std::rc::Rc::new(ListHosts {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         list_view_host: helpers::activate(TypeIndex(331)),
         grid_view_host: helpers::activate(TypeIndex(282)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

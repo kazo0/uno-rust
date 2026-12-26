@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct TestPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub my_ext_control: Strong<DependencyObject>,
     pub test_text_block: Strong<DependencyObject>,
     pub test_border: Strong<DependencyObject>,
@@ -28,8 +29,10 @@ pub struct TestPage {
 }
 
 impl TestPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "App/Xaml/Test_Page.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -217,9 +220,12 @@ impl TestPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = TestPage {
+    let component = std::rc::Rc::new(TestPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         my_ext_control: helpers::activate(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl")),
         test_text_block: helpers::activate(TypeIndex(13)),
         test_border: helpers::activate(TypeIndex(2)),
@@ -236,9 +242,9 @@ fn init(page: &Strong<DependencyObject>) {
         test_conditional_text_block3: helpers::activate(TypeIndex(13)),
         test_subclassed_dictionary_text_block: helpers::activate(TypeIndex(13)),
         my_ext_text_box: helpers::activate(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyTextBox")),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

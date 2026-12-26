@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct OneWayPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub observed: Strong<DependencyObject>,
     pub runtime: Strong<DependencyObject>,
     pub editor: Strong<DependencyObject>,
@@ -34,8 +35,19 @@ pub struct OneWayPage {
 }
 
 impl OneWayPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_0.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_0(), None);
+        self.__binding_1.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_1()));
+        self.__binding_2.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_2(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_2()));
+        self.__binding_3.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_3()));
+        self.__binding_4.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_4()));
+        self.__binding_5.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_5(), None);
+        self.__binding_6.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_6(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_6()));
+        self.__binding_7.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_7(), None);
+        self.__binding_8.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_8(), None);
         uno_styling::resource_resolver::stamp_source(&page, "OneWayPage.xaml#L1:2");
         let obj1 = helpers::activate(TypeIndex(12));
         let obj2 = self.observed.clone();
@@ -72,6 +84,17 @@ impl OneWayPage {
         helpers::register_name(&page, "Nullable", &obj12);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        if let Some(target) = self.__target_1() { self.__binding_1.watch_target(&target, PropertyIndex(2639), false); }
+        if let Some(target) = self.__target_3() { self.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
+        if let Some(target) = self.__target_4() { self.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
+        if let Some(target) = self.__target_6() { self.__binding_6.watch_target(&target, PropertyIndex(2639), false); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<OneWayPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_count(&self) -> i32 {
@@ -143,7 +166,7 @@ impl OneWayPage {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 5, 38).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -172,7 +195,7 @@ impl OneWayPage {
         let link = &self.__binding_1;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 7, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -201,7 +224,7 @@ impl OneWayPage {
         let link = &self.__binding_2;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 8, 35).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -230,7 +253,7 @@ impl OneWayPage {
         let link = &self.__binding_3;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 9, 35).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -259,7 +282,7 @@ impl OneWayPage {
         let link = &self.__binding_4;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.decorate(component.get_title()).into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Decorate(Title)", FILE, 10, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -276,7 +299,7 @@ impl OneWayPage {
         let link = &self.__binding_5;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(link.read(&component.editor.clone(), PropertyIndex(2639))));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Editor.Text", FILE, 11, 34).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -305,7 +328,7 @@ impl OneWayPage {
         let link = &self.__binding_6;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "Number", helpers::resources::lookup(target, "Number", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Str("points".into()), language: "fr", fallback: Some(uno_props::Value::Str("invalid".into())), null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::I32(component.get_count())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Count", FILE, 12, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -322,7 +345,7 @@ impl OneWayPage {
         let link = &self.__binding_7;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("missing".into())), null: None }).forward(target, PropertyIndex(98), 'binding: { Some(link.read(&{ let obj = { let value = component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }, PropertyIndex(2639))) });
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("((TextBox)Current).Text", FILE, 13, 34).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -339,7 +362,7 @@ impl OneWayPage {
         let link = &self.__binding_8;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("empty".into())) }).forward(target, PropertyIndex(10), Some(component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object)));
-            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+            helpers::Place("Current", FILE, 14, 35).set(target, PropertyIndex(10), value);
         });
     }
 
@@ -408,39 +431,6 @@ impl OneWayPage {
         self.__binding_8.stop(Some(self));
         self.__initialized.set(false);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_0(), None);
-
-        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_1()));
-        if let Some(target) = this.__target_1() { this.__binding_1.watch_target(&target, PropertyIndex(2639), false); }
-
-        this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_2(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_2()));
-
-        this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_3()));
-        if let Some(target) = this.__target_3() { this.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
-
-        this.__binding_4.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_4(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_4()));
-        if let Some(target) = this.__target_4() { this.__binding_4.watch_target(&target, PropertyIndex(2639), false); }
-
-        this.__binding_5.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_5(), None);
-
-        this.__binding_6.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_6(), Some(|owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__write_6()));
-        if let Some(target) = this.__target_6() { this.__binding_6.watch_target(&target, PropertyIndex(2639), false); }
-
-        this.__binding_7.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_7(), None);
-
-        this.__binding_8.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<OneWayPage>().expect("binding owner").__refresh_8(), None);
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<OneWayPage>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-    }
 }
 
 impl uno_binding::BindableObject for OneWayPage {
@@ -471,9 +461,12 @@ impl uno_binding::BindableObject for OneWayPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = OneWayPage {
+    let component = std::rc::Rc::new(OneWayPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         observed: helpers::activate(TypeIndex(13)),
         runtime: helpers::activate(TypeIndex(13)),
         editor: helpers::activate(TypeIndex(451)),
@@ -496,11 +489,9 @@ fn init(page: &Strong<DependencyObject>) {
         __binding_7: helpers::Link::default(),
         __binding_8: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    OneWayPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

@@ -21,6 +21,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.EventOrder",
+    "conditional": [],
+    "file": "EventOrder.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.FailingItems",
     "conditional": [],
     "dictionaries": [

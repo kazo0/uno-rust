@@ -9,11 +9,14 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ConverterTemplate {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
 }
 
 impl ConverterTemplate {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "ConverterTemplate.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -41,25 +44,25 @@ impl ConverterTemplate {
                     phase: 0, target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 8, 48)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 8, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_1, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "NoSuch", helpers::resources::lookup(target, "NoSuch", &uno_styling::ResourceScope::empty()), FILE, 9, 48)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 9, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_2, property: PropertyIndex(98), tracked: true, focus: false,
                     read: |page, link| Some(link.read(&page.clone(), helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Brush", helpers::resources::lookup(target, "Brush", &uno_styling::ResourceScope::empty()), FILE, 10, 61)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 10, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_3, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 11, 48)), parameter: uno_props::Value::Str("refuse".into()), language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 11, 28),
                 },
             ]);
             obj1
@@ -73,12 +76,15 @@ impl ConverterTemplate {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ConverterTemplate {
+    let component = std::rc::Rc::new(ConverterTemplate {
         page: page.downgrade(),
-    };
+        __content_loaded: std::cell::Cell::new(false),
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

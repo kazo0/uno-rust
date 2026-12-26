@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct WhenTwoWayTextBinding {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub tb_two_way_trigger_default: Strong<DependencyObject>,
     pub tb_two_way_trigger_lost_focus: Strong<DependencyObject>,
     pub tb_two_way_trigger_property_changed: Strong<DependencyObject>,
@@ -24,8 +25,12 @@ pub struct WhenTwoWayTextBinding {
 }
 
 impl WhenTwoWayTextBinding {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_0.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__write_0()));
+        self.__binding_1.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__write_1()));
         uno_styling::resource_resolver::stamp_source(&page, "When_TwoWay_Text_Binding.xaml#L2:2");
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &uno_styling::ResourceScope::empty(), FILE, 10, 5);
         let obj1 = helpers::activate(TypeIndex(12));
@@ -72,6 +77,15 @@ impl WhenTwoWayTextBinding {
         helpers::set_str(&obj12, PropertyIndex(10), "Dummy");
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        if let Some(target) = self.__target_0() { self.__binding_0.watch_target(&target, PropertyIndex(2639), true); }
+        if let Some(target) = self.__target_1() { self.__binding_1.watch_target(&target, PropertyIndex(2639), true); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<WhenTwoWayTextBinding>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_vm_for_x_bind(&self) -> crate::Vm {
@@ -133,7 +147,7 @@ impl WhenTwoWayTextBinding {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_vm_for_x_bind().vm_property.into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("VMForXBind.VMProperty", FILE, 17, 51).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -162,7 +176,7 @@ impl WhenTwoWayTextBinding {
         let link = &self.__binding_1;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_vm_for_x_bind().vm_property.into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("VMForXBind.VMProperty", FILE, 18, 53).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -199,23 +213,6 @@ impl WhenTwoWayTextBinding {
         self.__binding_1.stop(Some(self));
         self.__initialized.set(false);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__write_0()));
-        if let Some(target) = this.__target_0() { this.__binding_0.watch_target(&target, PropertyIndex(2639), true); }
-
-        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__refresh_1(), Some(|owner| owner.downcast_ref::<WhenTwoWayTextBinding>().expect("binding owner").__write_1()));
-        if let Some(target) = this.__target_1() { this.__binding_1.watch_target(&target, PropertyIndex(2639), true); }
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<WhenTwoWayTextBinding>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-    }
 }
 
 #[allow(clippy::match_single_binding)]
@@ -241,9 +238,12 @@ impl uno_binding::BindableObject for WhenTwoWayTextBinding {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = WhenTwoWayTextBinding {
+    let component = std::rc::Rc::new(WhenTwoWayTextBinding {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         tb_two_way_trigger_default: helpers::activate(TypeIndex(451)),
         tb_two_way_trigger_lost_focus: helpers::activate(TypeIndex(451)),
         tb_two_way_trigger_property_changed: helpers::activate(TypeIndex(451)),
@@ -256,11 +256,9 @@ fn init(page: &Strong<DependencyObject>) {
         __binding_0: helpers::Link::default(),
         __binding_1: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    WhenTwoWayTextBinding::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

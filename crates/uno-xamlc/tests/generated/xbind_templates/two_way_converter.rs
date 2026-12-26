@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct TwoWayConverter {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub dp1: Strong<DependencyObject>,
     pub dp2: Strong<DependencyObject>,
     __binding_0: helpers::Link,
@@ -16,8 +17,11 @@ pub struct TwoWayConverter {
 }
 
 impl TwoWayConverter {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_0.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__write_0()));
         uno_styling::resource_resolver::stamp_source(&page, "TwoWayConverter.xaml#L2:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         let obj2 = self.dp1.clone();
@@ -28,6 +32,14 @@ impl TwoWayConverter {
         uno_styling::ResourceDictionary::insert(&obj1, uno_styling::ResourceKey::string("target"), uno_props::Value::Object(obj3));
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
+        if let Some(target) = self.__target_0() { self.__binding_0.watch_target(&target, helpers::property("fixtures.MyDP", "MyString"), false); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<TwoWayConverter>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     fn __write_0(&self) {
@@ -55,7 +67,7 @@ impl TwoWayConverter {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, helpers::property("fixtures.MyDP", "MyString"), "Currency", helpers::resources::lookup(target, "Currency", &uno_styling::ResourceScope::empty()), FILE, 8, 66)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, helpers::property("fixtures.MyDP", "MyString"), Some(link.read(&component.dp1.clone(), helpers::property("fixtures.MyDP", "MyDouble"))));
-            target.set_value(helpers::property("fixtures.MyDP", "MyString"), value).expect("compiled x:Bind");
+            helpers::Place("dp1.MyDouble", FILE, 8, 21).set(target, helpers::property("fixtures.MyDP", "MyString"), value);
         });
     }
 
@@ -84,34 +96,21 @@ impl TwoWayConverter {
         self.__binding_0.stop(None);
         self.__initialized.set(false);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        this.__binding_0.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__refresh_0(), Some(|owner| owner.downcast_ref::<TwoWayConverter>().expect("binding owner").__write_0()));
-        if let Some(target) = this.__target_0() { this.__binding_0.watch_target(&target, helpers::property("fixtures.MyDP", "MyString"), false); }
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<TwoWayConverter>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-    }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = TwoWayConverter {
+    let component = std::rc::Rc::new(TwoWayConverter {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         dp1: helpers::activate(helpers::type_named("fixtures.MyDP")),
         dp2: helpers::activate(helpers::type_named("fixtures.MyDP")),
         __binding_0: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    TwoWayConverter::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

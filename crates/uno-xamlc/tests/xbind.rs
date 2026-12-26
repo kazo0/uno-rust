@@ -1144,3 +1144,494 @@ fn stop_tracking_ends_both_directions_until_the_next_initialisation() {
     c.set_title("five".into());
     assert_eq!(text(&c.observed), "five");
 }
+
+#[path = "fixtures/xbind/HandlerPage.xaml.rs"]
+mod handler_page;
+use generated::handler_page::HandlerPage;
+pub use handler_page::HandlerPageCode;
+
+/// The parser connects both kinds of handlers before it sets the properties of an element
+/// (binaryformatobjectwriter.cpp:597-660, CSharpPagePass2.tt:118-140, 558-568), so a handler
+/// can run while its page is half built.
+#[test]
+fn a_handler_during_the_load_can_use_the_component() {
+    use generated::handler_page::register;
+    use uno_element::{Panel, UIElementCollection, element_stub::ElementStub};
+    use uno_props::namescope::find_name;
+    let _queue = queue();
+    generated::register_all();
+    LOG.take();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c: Rc<HandlerPage> = Page::component(&page).unwrap().downcast().unwrap();
+    assert_eq!(LOG.take(), ["x:Bind handler", "handler", "handler"]);
+    let children = Panel::children(&c.panel).unwrap();
+    assert_eq!(UIElementCollection::size(&children), 7);
+
+    // Loading evaluates every binding, also those that the handlers have evaluated.
+    c.set_title("late".into());
+    let _window = show(&page);
+    let child = |index| match UIElementCollection::get_at(&children, index) {
+        Ok(Value::Object(child)) => child,
+        other => panic!("child {index}: {other:?}"),
+    };
+    assert_eq!(text(&child(2)), "late");
+    assert_eq!(text(&child(3)), "late");
+    assert_eq!(TextBox::text(&c.later), "late");
+    c.set_title("later".into());
+    assert_eq!(text(&child(2)), "late");
+    assert_eq!(text(&child(3)), "later");
+    for shown in [true, false, true] {
+        c.set_show_extra(shown);
+        let extra = find_name(&page, "Extra").unwrap();
+        assert_eq!(!ElementStub::is_element_stub(&extra), shown);
+    }
+    assert!(LOG.with_borrow(Vec::is_empty), "nothing is connected twice");
+}
+
+/// The flag of `initialize_component` is on every page, also without a binding.
+#[test]
+fn the_name_of_the_content_flag_is_reserved() {
+    let text = input("Title")
+        .replace("{x:Bind Title}", "Title")
+        .replace("x:Name=\"Box\"", "x:Name=\"__content_loaded\"");
+    let message = compile(&job(), &[("BindPage.xaml".into(), text)].into())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.starts_with("BindPage.xaml:7:9:") && message.contains("reserved"),
+        "{message}"
+    );
+}
+
+#[path = "fixtures/xbind/RefusedPage.xaml.rs"]
+mod refused_page;
+use generated::refused_page::RefusedPage;
+pub use refused_page::RefusedPageCode;
+use uno_meta::tables::PROP_REPEATBUTTON_DELAY;
+
+const DELAY: PropertyIndex = PropertyIndex(PROP_REPEATBUTTON_DELAY);
+
+fn refused_page() -> (Strong<DependencyObject>, Rc<RefusedPage>) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::refused_page::register()).unwrap();
+    let c = Page::component(&page).unwrap().downcast().unwrap();
+    diagnostics::take_records();
+    (page, c)
+}
+
+/// The records of refused values, each as its path and place. They do not need strict mode.
+fn refused() -> Vec<String> {
+    assert!(!diagnostics::strict());
+    diagnostics::take_records()
+        .iter()
+        .map(|r| {
+            assert_eq!(r.kind, DiagnosticKind::BindingSetterFailed, "{r}");
+            assert!(r.reason.starts_with("cannot set target"), "{r}");
+            format!("{} at {}", r.key_or_path, r.position.as_ref().unwrap())
+        })
+        .collect()
+}
+
+/// T-9-65. As `{Binding}` does in `write_target` (binding_expression.rs).
+#[test]
+fn a_value_that_the_first_evaluation_cannot_set_is_reported() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    c.set_wait(-1);
+    c.set_title("shown".into());
+    let _window = show(&page);
+    assert_eq!(c.repeat.get_value(DELAY), c.repeat.default_value_for(DELAY));
+    assert_eq!(text(&c.after), "shown");
+    assert_eq!(refused(), ["Wait at RefusedPage.xaml:6:23"]);
+}
+
+#[test]
+fn a_refused_value_from_a_source_callback_keeps_the_valid_one() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    c.set_wait(7);
+    let _window = show(&page);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(7));
+    c.set_wait(-1);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(7));
+    assert_eq!(refused(), ["Wait at RefusedPage.xaml:6:23"]);
+    c.set_wait(9);
+    assert_eq!(c.repeat.get_value(DELAY), Value::I32(9));
+    assert!(refused().is_empty());
+}
+
+/// WR-06. The refresh that is running ends after its current write.
+#[test]
+fn stop_tracking_from_a_target_callback_ends_the_refresh() {
+    use generated::helpers::events;
+    extern "C" fn stop(
+        ctx: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        let owner = events::owner::<OneWayPage>(ctx as usize).unwrap();
+        if text(&owner.deep) == "one" {
+            TextBox::set_text(&owner.get_current().unwrap(), "two").unwrap();
+            owner.stop_tracking();
+        }
+    }
+    let _queue = queue();
+    let (page, c) = new_page();
+    let _window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let source = TextBox::create();
+    let before = source.property_changed_callback_count(property);
+    c.set_current(Some(source.clone()));
+    let ctx = events::insert(Rc::downgrade(&c) as std::rc::Weak<dyn std::any::Any>);
+    let shown = PropertyIndex(uno_meta::tables::PROP_TEXTBLOCK_TEXT);
+    let token = c
+        .deep
+        .register_property_changed_callback(shown, stop, ctx);
+
+    TextBox::set_text(&source, "one").unwrap();
+    assert_eq!(text(&c.deep), "one");
+    assert_eq!(source.property_changed_callback_count(property), before);
+    TextBox::set_text(&source, "three").unwrap();
+    assert_eq!(text(&c.deep), "one");
+
+    c.update_bindings();
+    assert_eq!(text(&c.deep), "three");
+    TextBox::set_text(&source, "four").unwrap();
+    assert_eq!(text(&c.deep), "four");
+    c.deep.unregister_property_changed_callback(shown, token);
+    events::release(ctx);
+}
+
+/// The same from a method of the path: what it reads after the call is not observed.
+#[test]
+fn stop_tracking_from_a_bound_method_observes_nothing_more() {
+    let _queue = queue();
+    let (page, c) = refused_page();
+    let _window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let tracked = c.source.property_changed_callback_count(property);
+    c.set_title("stop".into());
+    assert_eq!(text(&c.joined), "stop source");
+    assert_eq!(
+        c.source.property_changed_callback_count(property),
+        tracked - 1
+    );
+    TextBox::set_text(&c.source, "changed").unwrap();
+    assert_eq!(text(&c.joined), "stop source");
+    c.set_title("go".into());
+    c.update_bindings();
+    TextBox::set_text(&c.source, "again").unwrap();
+    assert_eq!(text(&c.joined), "go again");
+}
+
+#[path = "fixtures/xbind/EditChild.xaml.rs"]
+mod edit_child;
+#[path = "fixtures/xbind/EditPage.xaml.rs"]
+mod edit_page;
+pub use edit_child::EditChildCode;
+use edit_page::ON_SAVE;
+pub use edit_page::{EditPageCode, SAVED};
+use generated::{edit_child::EditChild, edit_page::EditPage};
+use uno_element::{FocusState, Panel, UIElementCollection, window_input};
+use uno_host::input_event::{InputEvent, InputKind};
+
+/// A page that is shown, with nothing written yet.
+fn edit_page() -> (Strong<DependencyObject>, Rc<EditPage>, uno_element::ContentRoot) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::edit_page::register()).unwrap();
+    let c = Page::component(&page).unwrap().downcast().unwrap();
+    let window = show(&page);
+    SAVED.take();
+    (page, c, window)
+}
+
+fn focus(element: &Strong<DependencyObject>) {
+    assert!(UIElement::focus(element, FocusState::Programmatic));
+}
+
+/// An edit of the focused `Editor`, which has not lost the focus yet.
+fn type_in_editor(queue: &DispatcherQueue, c: &EditPage) {
+    focus(&c.editor);
+    queue.pump(0).unwrap();
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert!(saved("Editor").is_empty());
+}
+
+/// What the binding of `target` has written to its source.
+fn saved(target: &str) -> Vec<String> {
+    SAVED.with_borrow(|saved| {
+        let of_target = saved.iter().filter(|(name, _)| *name == target);
+        of_target.map(|(_, text)| text.clone()).collect()
+    })
+}
+
+fn remove(panel: &DependencyObject, child: &Strong<DependencyObject>) {
+    let children = Panel::children(panel).unwrap();
+    let index = (0..UIElementCollection::size(&children)).find(|&index| {
+        matches!(UIElementCollection::get_at(&children, index), Ok(Value::Object(o)) if o.ptr_eq(child))
+    });
+    UIElementCollection::remove_at(&children, index.unwrap()).unwrap();
+}
+
+/// WinUI raises the LostFocus of a control that leaves the tree (Control.cpp:372-396,
+/// eventmgr.cpp:1083-1107), and the generated handler writes (CSharpPagePass2.tt:1403-1440).
+#[test]
+fn an_edit_is_written_when_the_root_visual_is_removed() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    window.set_root_visual(None).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+    assert_eq!(c.get_title(), "typed");
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+#[test]
+fn an_edit_is_written_when_a_frame_drops_its_page() {
+    let queue = queue();
+    generated::register_all();
+    let frame = Frame::create();
+    assert!(Frame::navigate(&frame, generated::edit_page::register(), None).unwrap());
+    let Value::Object(page) = Frame::content(&frame) else {
+        panic!("page")
+    };
+    let c: Rc<EditPage> = Page::component(&page).unwrap().downcast().unwrap();
+    let _window = show(&frame);
+    SAVED.take();
+    type_in_editor(&queue, &c);
+    let freed = Rc::downgrade(&c);
+    drop((page, c));
+    assert!(Frame::navigate(&frame, generated::bind_page::register(), None).unwrap());
+    assert_eq!(saved("Editor"), ["typed"]);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+    assert!(freed.upgrade().is_none(), "the binding keeps nothing alive");
+}
+
+#[test]
+fn an_edit_is_written_when_the_page_leaves_before_its_lost_focus_is_raised() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    focus(&c.other);
+    assert!(saved("Editor").is_empty(), "the dispatcher raises LostFocus");
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+#[test]
+fn an_edit_is_written_when_the_root_visual_is_replaced() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    window.set_root_visual(Some(TextBlock::create())).unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+#[test]
+fn an_edit_in_a_user_control_is_written_when_its_page_stays() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    let child: Rc<EditChild> = Page::component(&c.child).unwrap().downcast().unwrap();
+    focus(&child.editor);
+    queue.pump(0).unwrap();
+    TextBox::set_text(&child.editor, "typed").unwrap();
+    remove(&c.panel, &c.child);
+    assert_eq!(saved("Child"), ["typed"]);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Child"), ["typed"]);
+}
+
+/// A window that is activated again raises GotFocus without a change of FocusState.
+#[test]
+fn an_edit_after_the_window_was_activated_again_is_written() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    window_input(&window, &InputEvent::new(InputKind::Activated, 1)).unwrap();
+    queue.pump(0).unwrap();
+    window_input(&window, &InputEvent::new(InputKind::Deactivated, 1)).unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"], "LostFocus of the window");
+    window_input(&window, &InputEvent::new(InputKind::Activated, 1)).unwrap();
+    queue.pump(0).unwrap();
+    TextBox::set_text(&c.editor, "again").unwrap();
+    window.set_root_visual(None).unwrap();
+    assert_eq!(saved("Editor"), ["typed", "again"]);
+}
+
+#[test]
+fn focus_edit_and_removal_in_one_dispatcher_pass_write_the_edit() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    focus(&c.editor);
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    remove(&c.panel, &c.editor);
+    assert_eq!(saved("Editor"), ["typed"]);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+/// The bound control is not the one that has the focus, so its FocusState never changes.
+#[test]
+fn an_edit_is_written_when_the_focus_is_inside_the_bound_control() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    focus(&uno_element::Control::get_template_child(&c.combo, "EditableText").unwrap());
+    queue.pump(0).unwrap();
+    let property = PropertyIndex(uno_meta::tables::PROP_COMBOBOX_TEXT);
+    c.combo
+        .set_value(property, Value::Str("typed".into()))
+        .unwrap();
+    assert!(saved("Combo").is_empty());
+    window.set_root_visual(None).unwrap();
+    assert_eq!(saved("Combo"), ["typed"]);
+    assert_eq!(c.get_choice(), "typed");
+}
+
+#[test]
+fn a_page_that_is_not_tracking_writes_nothing_when_it_leaves() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    c.stop_tracking();
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    assert!(SAVED.take().is_empty());
+    assert_eq!(c.get_title(), "");
+}
+
+/// No LostFocus is due, so WinUI writes nothing either.
+#[test]
+fn a_page_that_never_had_the_focus_writes_nothing_when_it_leaves() {
+    let queue = queue();
+    for text in [None, Some("by code")] {
+        let (_page, c, window) = edit_page();
+        if let Some(text) = text {
+            TextBox::set_text(&c.editor, text).unwrap();
+        }
+        window.set_root_visual(None).unwrap();
+        queue.pump(0).unwrap();
+        assert!(SAVED.take().is_empty());
+    }
+}
+
+#[test]
+fn a_setter_may_change_the_page_that_is_leaving() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    let owner = c.clone();
+    ON_SAVE.set(Some(Box::new(move || {
+        remove(&owner.panel, &owner.child);
+        remove(&owner.panel, &owner.editor);
+        TextBox::set_text(&owner.editor, "changed").unwrap();
+    })));
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    assert!(ON_SAVE.take().is_none());
+    assert_eq!(saved("Editor"), ["typed"]);
+
+    // The setter of a control that is removed alone changes the tree that stays.
+    let (_page, c, _window) = edit_page();
+    type_in_editor(&queue, &c);
+    let owner = c.clone();
+    ON_SAVE.set(Some(Box::new(move || remove(&owner.panel, &owner.other))));
+    remove(&c.panel, &c.editor);
+    queue.pump(0).unwrap();
+    assert!(ON_SAVE.take().is_none());
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+/// The binding goes with its page. A target that lives on has no part of it left.
+#[test]
+fn a_target_that_outlives_its_page_can_still_be_changed() {
+    let queue = queue();
+    let (page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    let editor = c.editor.clone();
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let focus_state = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_FOCUSSTATE);
+    remove(&c.panel, &editor);
+    assert_eq!(saved("Editor"), ["typed"]);
+    let observed = editor.property_changed_callback_count(focus_state);
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    let freed = Rc::downgrade(&c);
+    drop((page, c, window));
+    assert!(freed.upgrade().is_none());
+    assert_eq!(live_slots(), 0);
+    assert!(!editor.has_expression(property));
+    assert_eq!(
+        editor.property_changed_callback_count(focus_state),
+        observed - 1
+    );
+    TextBox::set_text(&editor, "free").unwrap();
+    raise_lost_focus(&editor);
+    assert_eq!(TextBox::text(&editor), "free");
+    assert_eq!(saved("Editor"), ["typed"]);
+}
+
+/// Another expression that took the place of the binding is not removed with it.
+#[test]
+fn a_dropped_page_leaves_the_expression_of_another_owner() {
+    struct Own;
+    impl uno_props::PropertyExpression for Own {}
+    let _queue = queue();
+    let (page, c, window) = edit_page();
+    let editor = c.editor.clone();
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    editor.set_expression(property, Rc::new(Own));
+    window.set_root_visual(None).unwrap();
+    remove(&c.panel, &editor);
+    drop((page, c, window));
+    assert!(editor.has_expression(property));
+}
+
+#[test]
+fn a_page_that_returns_writes_each_edit_once() {
+    let queue = queue();
+    let (page, c, window) = edit_page();
+    type_in_editor(&queue, &c);
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    for (count, text) in [(2, "second"), (3, "third")] {
+        window.set_root_visual(Some(page.clone())).unwrap();
+        uno_element::update_layout(&window).unwrap();
+        c.set_title(format!("source of {text}"));
+        assert_eq!(TextBox::text(&c.editor), format!("source of {text}"));
+        focus(&c.editor);
+        queue.pump(0).unwrap();
+        TextBox::set_text(&c.editor, text).unwrap();
+        assert_eq!(saved("Editor").len(), count - 1);
+        if count == 2 {
+            focus(&c.other);
+            queue.pump(0).unwrap();
+        }
+        window.set_root_visual(None).unwrap();
+        queue.pump(0).unwrap();
+        assert_eq!(saved("Editor").len(), count);
+        assert_eq!(c.get_title(), text);
+    }
+}
+
+#[test]
+fn the_other_triggers_write_nothing_more_when_the_page_leaves() {
+    let queue = queue();
+    let (_page, c, window) = edit_page();
+    focus(&c.live);
+    queue.pump(0).unwrap();
+    TextBox::set_text(&c.live, "live").unwrap();
+    assert_eq!(saved("Live"), ["live"]);
+    remove(&c.panel, &c.live);
+    focus(&c.manual);
+    queue.pump(0).unwrap();
+    TextBox::set_text(&c.manual, "manual").unwrap();
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Live"), ["live"]);
+    assert_eq!(c.get_title(), "live");
+}

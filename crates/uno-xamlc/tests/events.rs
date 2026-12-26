@@ -169,3 +169,42 @@ fn malformed_impl_names_the_rust_file() {
         assert_eq!(error.position().line, 2);
     }
 }
+
+/// WinUI keeps the old text when BeforeTextChanging is cancelled (TextBox.cpp:380-401). The
+/// handler is connected before the text of the markup is set.
+#[test]
+fn a_literal_that_a_handler_refuses_is_reported() {
+    use generated::refused_text::{RefusedText, register};
+    generated::register_all();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c = Page::component(&page)
+        .unwrap()
+        .downcast::<RefusedText>()
+        .unwrap();
+    assert_eq!(uno_element::text_editing::TextBox::text(&c.editor), "");
+    assert_eq!(TextBlock::text(&c.after), Value::Str("after".into()));
+    let errors = uno_xaml::take_deferred_errors();
+    let messages: Vec<_> = errors.iter().map(|e| e.message().to_owned()).collect();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    for part in ["Microsoft.UI.Xaml.Controls.TextBox", "Text"] {
+        assert!(messages[0].contains(part), "{messages:?}");
+    }
+}
+
+/// Handlers run while the page is built. One that gives the element another parent makes the page
+/// refuse it as a child: an error on record, not a panic (T-9-66).
+#[test]
+fn an_item_that_a_handler_moves_away_is_reported() {
+    use generated::moved_item::{MovedItem, register};
+    generated::register_all();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c = Page::component(&page)
+        .unwrap()
+        .downcast::<MovedItem>()
+        .unwrap();
+    assert_eq!(TextBlock::text(&c.after), Value::Str("after".into()));
+    let errors = uno_xaml::take_deferred_errors();
+    let messages: Vec<_> = errors.iter().map(|e| e.message().to_owned()).collect();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("cannot add an item to"), "{messages:?}");
+}
