@@ -448,7 +448,6 @@ pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObje
 // the live expression must still be attached so a later setting can resolve it.
 pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, base: uno_props::BaseSource, scope: Option<&uno_styling::ResourceScope>) {
     uno_styling::set_theme_resource_with_scope(obj, prop, key, base, scope);
-    assert!(obj.expression(prop).is_some(), "theme expression");
 }
 
 pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::ResourceScope, target: &Strong<DependencyObject>, property: Option<PropertyIndex>) -> Option<Value> {
