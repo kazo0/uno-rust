@@ -67,7 +67,7 @@ impl TwoWayConverter {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, helpers::property("fixtures.MyDP", "MyString"), "Currency", helpers::resources::lookup(target, "Currency", &uno_styling::ResourceScope::empty()), FILE, 8, 66)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, helpers::property("fixtures.MyDP", "MyString"), Some(link.read(&component.dp1.clone(), helpers::property("fixtures.MyDP", "MyDouble"))));
-            target.set_value(helpers::property("fixtures.MyDP", "MyString"), value).expect("compiled x:Bind");
+            helpers::Place("dp1.MyDouble", FILE, 8, 21).set(target, helpers::property("fixtures.MyDP", "MyString"), value);
         });
     }
 

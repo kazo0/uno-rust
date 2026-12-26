@@ -23,6 +23,8 @@ pub enum Mode {
 #[derive(Debug, Default)]
 pub struct Binding {
     pub path: Path,
+    /// The path as it is written, which names the binding in a diagnostic.
+    pub path_text: String,
     pub mode: Mode,
     pub bind_back: Option<Path>,
     pub options: BTreeMap<String, String>,
@@ -91,7 +93,11 @@ pub fn parse_binding(text: &str) -> Result<Binding, BindPathError> {
                 });
             }
             match key {
-                "Path" => binding.path = parser.path(0)?,
+                "Path" => {
+                    let start = parser.offset;
+                    binding.path = parser.path(0)?;
+                    binding.path_text = text[start..parser.offset].trim().into();
+                }
                 "BindBack" => binding.bind_back = Some(parser.path(0)?),
                 "Mode" => {
                     let offset = parser.offset;
@@ -250,7 +256,8 @@ pub(crate) fn emit(
         let transfer = transfer(&binding, &item, schema, source)?;
         let value = optional(&resolved.value);
         let mut assign = format!(
-            "let value = {transfer}.forward(target, {prop}, {value});\n            target.set_value({prop}, value).expect(\"compiled x:Bind\");"
+            "let value = {transfer}.forward(target, {prop}, {value});\n            {}.set(target, {prop}, value);",
+            place(&binding, &item)
         );
         if let Some(name) = item.load_names.first() {
             // A real element may outlive removal. Clear the entire old namescope
@@ -443,6 +450,12 @@ pub(crate) fn reserve(
     Ok(())
 }
 
+/// The path and the position of a binding, for the setter of its target.
+fn place(binding: &Binding, item: &Assignment) -> String {
+    let SourcePos { line, column, .. } = item.pos;
+    format!("helpers::Place({:?}, FILE, {line}, {column})", binding.path_text)
+}
+
 fn lost_focus(binding: &Binding, item: &Assignment) -> Result<bool, BindPathError> {
     use uno_meta::tables::PROP_TEXTBOX_TEXT;
     let trigger = binding
@@ -549,6 +562,23 @@ fn transfer(
 }
 
 pub(crate) const TRANSFER: &str = r#"
+/// The path of a binding, and the file, line and column of its attribute.
+#[derive(Clone, Copy)]
+pub struct Place(pub &'static str, pub &'static str, pub u32, pub u32);
+
+impl Place {
+    /// Sets the target. The app supplies the value and the property can refuse it, which is
+    /// recorded as `{Binding}` does.
+    pub fn set(self, target: &DependencyObject, property: PropertyIndex, value: Value) {
+        use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record_always, with_position};
+        let Err(error) = target.set_value(property, value) else { return };
+        let Self(path, file, line, column) = self;
+        with_position(Some(XamlPosition { file: file.into(), line, column }), || {
+            record_always(DiagnosticKind::BindingSetterFailed, target, Some(property), path, &format!("cannot set target: {error}"));
+        });
+    }
+}
+
 /// The converter resource of one evaluation, and its place in the XAML.
 pub struct Converter {
     // None after a failed lookup, which has been recorded.

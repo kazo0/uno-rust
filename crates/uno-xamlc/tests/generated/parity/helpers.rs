@@ -32,7 +32,13 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    obj.set_value(prop, value).expect("compiled property");
+    // A handler that is connected already can refuse the value, and a page cannot return an error.
+    if let Err(error) = obj.set_value(prop, value) {
+        let ty = uno_meta::metadata_api::type_info(obj.type_index());
+        let info = uno_meta::metadata_api::property_info(prop);
+        let (ty, name) = (ty.as_ref().map_or("?", |t| t.name()), info.as_ref().map_or("?", |p| p.name()));
+        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot set '{name}' on '{ty}': {error}"));
+    }
 }
 
 pub fn set_null(obj: &DependencyObject, prop: PropertyIndex) {
@@ -389,6 +395,23 @@ pub mod events {
     #[cfg(test)]
     pub fn live_slots() -> usize {
         SLOTS.with_borrow(|slots| slots.iter().flatten().count())
+    }
+}
+
+/// The path of a binding, and the file, line and column of its attribute.
+#[derive(Clone, Copy)]
+pub struct Place(pub &'static str, pub &'static str, pub u32, pub u32);
+
+impl Place {
+    /// Sets the target. The app supplies the value and the property can refuse it, which is
+    /// recorded as `{Binding}` does.
+    pub fn set(self, target: &DependencyObject, property: PropertyIndex, value: Value) {
+        use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record_always, with_position};
+        let Err(error) = target.set_value(property, value) else { return };
+        let Self(path, file, line, column) = self;
+        with_position(Some(XamlPosition { file: file.into(), line, column }), || {
+            record_always(DiagnosticKind::BindingSetterFailed, target, Some(property), path, &format!("cannot set target: {error}"));
+        });
     }
 }
 

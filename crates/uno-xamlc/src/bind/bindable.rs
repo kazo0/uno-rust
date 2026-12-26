@@ -333,6 +333,7 @@ pub struct Link {
     focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
     refreshing: Cell<bool>,
     pending: Cell<bool>,
+    stopped: Cell<bool>,
     writing: Cell<bool>,
 }
 
@@ -350,8 +351,11 @@ impl Link {
         }
     }
 
-    /// Releases every source. The next refresh reads the path and observes it again.
+    /// Releases every source. The next refresh reads the path and observes it again. One that is
+    /// running ends after its current write and observes nothing more.
     pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
+        self.pending.set(false);
+        self.stopped.set(true);
         let fields = self.fields.take();
         if let Some(owner) = owner {
             for (field, token) in fields {
@@ -362,6 +366,7 @@ impl Link {
     }
 
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
+        if self.stopped.get() { return source.get_value(prop); }
         let mut sources = self.sources.borrow_mut();
         if !sources.iter().any(|w| w.1 == prop && w.0.upgrade().is_some_and(|s| s.ptr_eq(source))) {
             sources.push(Watch::new(source, prop, source_changed, self.ctx.get()));
@@ -383,6 +388,7 @@ impl Link {
     }
 
     pub fn refresh(&self, apply: impl Fn()) {
+        self.stopped.set(false);
         if self.refreshing.replace(true) {
             // An app callback invalidated the source during a target write.
             // Finish that write before reading the latest value.

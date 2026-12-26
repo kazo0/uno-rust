@@ -44,25 +44,25 @@ impl ConverterTemplate {
                     phase: 0, target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 8, 48)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 8, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_1, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "NoSuch", helpers::resources::lookup(target, "NoSuch", &uno_styling::ResourceScope::empty()), FILE, 9, 48)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 9, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_2, property: PropertyIndex(98), tracked: true, focus: false,
                     read: |page, link| Some(link.read(&page.clone(), helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Brush", helpers::resources::lookup(target, "Brush", &uno_styling::ResourceScope::empty()), FILE, 10, 61)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 10, 28),
                 },
                 helpers::TemplateAssignment {
                     phase: 0, target: target_3, property: PropertyIndex(98), tracked: false, focus: false,
                     read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                     transfer: |target| helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 11, 48)), parameter: uno_props::Value::Str("refuse".into()), language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None },
-                    write: None,
+                    write: None, place: helpers::Place("Name", FILE, 11, 28),
                 },
             ]);
             obj1

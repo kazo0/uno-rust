@@ -93,7 +93,7 @@ impl TextBoxXBindTwoWayNullViewModel {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), 'binding: { Some(link.read(&{ let obj = { let value = component.get_view_model().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(helpers::type_named("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data"), obj.type_index()) { break 'binding None } obj }, helpers::property("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data", "Text"))) });
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("((local:TextBox_XBind_TwoWay_Null_ViewModel_Data)ViewModel).Text", FILE, 14, 29).set(target, PropertyIndex(2639), value);
         });
     }
 

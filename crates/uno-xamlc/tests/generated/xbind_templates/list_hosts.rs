@@ -36,13 +36,13 @@ impl ListHosts {
                         phase: 0, target: target_1, property: PropertyIndex(98), tracked: false, focus: false,
                         read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                         transfer: |_| helpers::Transfer::PLAIN,
-                        write: None,
+                        write: None, place: helpers::Place("Name", FILE, 8, 28),
                     },
                     helpers::TemplateAssignment {
                         phase: 1, target: target_0, property: PropertyIndex(98), tracked: false, focus: false,
                         read: |page, _link| Some(page.clone().get_value(helpers::property("fixtures.ItemModel", "Name"))),
                         transfer: |_| helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("missing".into())), null: None },
-                        write: None,
+                        write: None, place: helpers::Place("Name", FILE, 7, 40),
                     },
                 ]);
                 obj1

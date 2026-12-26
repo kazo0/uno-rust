@@ -135,7 +135,7 @@ impl ConverterPage {
         let link = &self.__binding_4;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "AlsoMissing", helpers::resources::lookup(target, "AlsoMissing", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("none".into())) }).forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 12, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -156,29 +156,29 @@ impl ConverterPage {
         {
             let target = &component.good;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 8, 55)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 8, 34).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.missing;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "NoSuch", helpers::resources::lookup(target, "NoSuch", &uno_styling::ResourceScope::empty()), FILE, 9, 58)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 9, 37).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.wrong_type;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Brush", helpers::resources::lookup(target, "Brush", &uno_styling::ResourceScope::empty()), FILE, 10, 60)), parameter: uno_props::Value::Null, language: "", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 10, 39).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.failing;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 11, 60)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("fallback".into())), null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_refused().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Refused", FILE, 11, 37).set(target, PropertyIndex(98), value);
         }
         self.__binding_4.observe(self, "title");
         self.__refresh_4();
         {
             let target = &component.not_a_number;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(132), "Strict", helpers::resources::lookup(target, "Strict", &uno_styling::ResourceScope::empty()), FILE, 13, 59)), parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::F64(7.0)), null: None }).forward(target, PropertyIndex(132), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(132), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 13, 37).set(target, PropertyIndex(132), value);
         }
         self.__initialized.set(true);
     }

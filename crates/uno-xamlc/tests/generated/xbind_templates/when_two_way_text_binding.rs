@@ -147,7 +147,7 @@ impl WhenTwoWayTextBinding {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_vm_for_x_bind().vm_property.into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("VMForXBind.VMProperty", FILE, 17, 51).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -176,7 +176,7 @@ impl WhenTwoWayTextBinding {
         let link = &self.__binding_1;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_vm_for_x_bind().vm_property.into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("VMForXBind.VMProperty", FILE, 18, 53).set(target, PropertyIndex(2639), value);
         });
     }
 

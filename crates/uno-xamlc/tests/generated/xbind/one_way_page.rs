@@ -166,7 +166,7 @@ impl OneWayPage {
         let link = &self.__binding_0;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 5, 38).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -195,7 +195,7 @@ impl OneWayPage {
         let link = &self.__binding_1;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 7, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -224,7 +224,7 @@ impl OneWayPage {
         let link = &self.__binding_2;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 8, 35).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -253,7 +253,7 @@ impl OneWayPage {
         let link = &self.__binding_3;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 9, 35).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -282,7 +282,7 @@ impl OneWayPage {
         let link = &self.__binding_4;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(2639), Some(uno_props::Value::Str(component.decorate(component.get_title()).into())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Decorate(Title)", FILE, 10, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -299,7 +299,7 @@ impl OneWayPage {
         let link = &self.__binding_5;
         link.refresh(|| {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(link.read(&component.editor.clone(), PropertyIndex(2639))));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Editor.Text", FILE, 11, 34).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -328,7 +328,7 @@ impl OneWayPage {
         let link = &self.__binding_6;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(2639), "Number", helpers::resources::lookup(target, "Number", &uno_styling::ResourceScope::empty()), FILE, 12, 105)), parameter: uno_props::Value::Str("points".into()), language: "fr", fallback: Some(uno_props::Value::Str("invalid".into())), null: None }).forward(target, PropertyIndex(2639), Some(uno_props::Value::I32(component.get_count())));
-            target.set_value(PropertyIndex(2639), value).expect("compiled x:Bind");
+            helpers::Place("Count", FILE, 12, 34).set(target, PropertyIndex(2639), value);
         });
     }
 
@@ -345,7 +345,7 @@ impl OneWayPage {
         let link = &self.__binding_7;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: Some(uno_props::Value::Str("missing".into())), null: None }).forward(target, PropertyIndex(98), 'binding: { Some(link.read(&{ let obj = { let value = component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }, PropertyIndex(2639))) });
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("((TextBox)Current).Text", FILE, 13, 34).set(target, PropertyIndex(98), value);
         });
     }
 
@@ -362,7 +362,7 @@ impl OneWayPage {
         let link = &self.__binding_8;
         link.refresh(|| {
             let value = (helpers::Transfer { converter: None, parameter: uno_props::Value::Null, language: "", fallback: None, null: Some(uno_props::Value::Str("empty".into())) }).forward(target, PropertyIndex(10), Some(component.get_current().map_or(uno_props::Value::Null, uno_props::Value::Object)));
-            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+            helpers::Place("Current", FILE, 14, 35).set(target, PropertyIndex(10), value);
         });
     }
 

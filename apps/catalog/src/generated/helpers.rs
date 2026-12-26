@@ -32,7 +32,13 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    obj.set_value(prop, value).expect("compiled property");
+    // A handler that is connected already can refuse the value, and a page cannot return an error.
+    if let Err(error) = obj.set_value(prop, value) {
+        let ty = uno_meta::metadata_api::type_info(obj.type_index());
+        let info = uno_meta::metadata_api::property_info(prop);
+        let (ty, name) = (ty.as_ref().map_or("?", |t| t.name()), info.as_ref().map_or("?", |p| p.name()));
+        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot set '{name}' on '{ty}': {error}"));
+    }
 }
 
 pub fn set_null(obj: &DependencyObject, prop: PropertyIndex) {

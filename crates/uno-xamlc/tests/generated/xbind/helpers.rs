@@ -32,7 +32,13 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    obj.set_value(prop, value).expect("compiled property");
+    // A handler that is connected already can refuse the value, and a page cannot return an error.
+    if let Err(error) = obj.set_value(prop, value) {
+        let ty = uno_meta::metadata_api::type_info(obj.type_index());
+        let info = uno_meta::metadata_api::property_info(prop);
+        let (ty, name) = (ty.as_ref().map_or("?", |t| t.name()), info.as_ref().map_or("?", |p| p.name()));
+        uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot set '{name}' on '{ty}': {error}"));
+    }
 }
 
 pub fn set_null(obj: &DependencyObject, prop: PropertyIndex) {
@@ -392,6 +398,23 @@ pub mod events {
     }
 }
 
+/// The path of a binding, and the file, line and column of its attribute.
+#[derive(Clone, Copy)]
+pub struct Place(pub &'static str, pub &'static str, pub u32, pub u32);
+
+impl Place {
+    /// Sets the target. The app supplies the value and the property can refuse it, which is
+    /// recorded as `{Binding}` does.
+    pub fn set(self, target: &DependencyObject, property: PropertyIndex, value: Value) {
+        use uno_props::diagnostics::{DiagnosticKind, XamlPosition, record_always, with_position};
+        let Err(error) = target.set_value(property, value) else { return };
+        let Self(path, file, line, column) = self;
+        with_position(Some(XamlPosition { file: file.into(), line, column }), || {
+            record_always(DiagnosticKind::BindingSetterFailed, target, Some(property), path, &format!("cannot set target: {error}"));
+        });
+    }
+}
+
 /// The converter resource of one evaluation, and its place in the XAML.
 pub struct Converter {
     // None after a failed lookup, which has been recorded.
@@ -590,6 +613,7 @@ pub struct Link {
     focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
     refreshing: Cell<bool>,
     pending: Cell<bool>,
+    stopped: Cell<bool>,
     writing: Cell<bool>,
 }
 
@@ -607,8 +631,11 @@ impl Link {
         }
     }
 
-    /// Releases every source. The next refresh reads the path and observes it again.
+    /// Releases every source. The next refresh reads the path and observes it again. One that is
+    /// running ends after its current write and observes nothing more.
     pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
+        self.pending.set(false);
+        self.stopped.set(true);
         let fields = self.fields.take();
         if let Some(owner) = owner {
             for (field, token) in fields {
@@ -619,6 +646,7 @@ impl Link {
     }
 
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
+        if self.stopped.get() { return source.get_value(prop); }
         let mut sources = self.sources.borrow_mut();
         if !sources.iter().any(|w| w.1 == prop && w.0.upgrade().is_some_and(|s| s.ptr_eq(source))) {
             sources.push(Watch::new(source, prop, source_changed, self.ctx.get()));
@@ -640,6 +668,7 @@ impl Link {
     }
 
     pub fn refresh(&self, apply: impl Fn()) {
+        self.stopped.set(false);
         if self.refreshing.replace(true) {
             // An app callback invalidated the source during a target write.
             // Finish that write before reading the latest value.
