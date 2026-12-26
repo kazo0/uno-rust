@@ -279,6 +279,25 @@ fn invalid_or_bound_deferral_fails_at_the_directive() {
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc""#;
 
+/// Whether a compiled page `file` finds `Themes/Known.xaml` through `source` when it runs:
+/// `source` of the generated helpers, with the known dictionary registered.
+fn found_at_run_time(file: &str, source: &str) -> bool {
+    use uno_styling::{ResourceDictionary, resource_resolver::register_compiled_dictionary};
+    register_compiled_dictionary("ms-appx:///Themes/Known.xaml", |_| {});
+    let package = "ms-resource:///Files/";
+    let uri = match source.strip_prefix('/') {
+        Some(path) => format!("{package}{}", path.trim_start_matches('/')),
+        None => uno_types::Uri::parse(&format!("{package}{file}"))
+            .unwrap()
+            .combine(source)
+            .unwrap()
+            .to_string(),
+    };
+    let dict = ResourceDictionary::create();
+    ResourceDictionary::set_source(&dict, &uri).is_ok()
+        && ResourceDictionary::load_compiled_source(&dict).is_ok()
+}
+
 /// Compiles in-memory files. `Themes/Known.xaml` is always in the compile set.
 fn compile_files(
     files: &[(&str, String)],
@@ -351,6 +370,28 @@ fn a_source_outside_the_compile_set_fails_the_build() {
             )),
             "missing.xaml",
         ),
+        // An empty segment stays in the path when the page runs.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Themes//Known.xaml""#)),
+            "themes//known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Views/../Skins/./Missing.xaml""#)),
+            "skins/missing.xaml",
+        ),
+        // The files of the package are one level down in an ms-resource: URI.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-resource:///Files/../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="/../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
     ] {
         let line = text.lines().position(|line| line.contains(" Source=")).unwrap();
         let column = text.lines().nth(line).unwrap().find("Source=").unwrap();
@@ -375,9 +416,40 @@ fn a_source_in_the_compile_set_matches_in_every_spelling() {
         "ms-appx:///themes/Known.xaml",
         "MS-APPX:///Themes/Known.xaml",
         "ms-resource:///Files/Themes/Known.xaml",
+        "ms-appx:///Views/../Themes/Known.xaml",
+        "ms-appx:///Themes/./Known.xaml",
+        "ms-resource:///Files/Views/../Themes/Known.xaml",
+        "ms-resource:///Files/Themes/./Known.xaml",
     ] {
         let text = page_file(&merged(&format!(r#"Source="{source}""#)));
         compile_files(&[("Views/Main.xaml", text)]).unwrap_or_else(|e| panic!("{source}: {e}"));
+        assert!(found_at_run_time("Views/Main.xaml", source), "{source}");
+    }
+}
+
+/// The build finds a dictionary exactly when the page does, also with segments that leave the
+/// package and come back.
+#[test]
+fn a_source_matches_the_file_that_it_names_at_run_time() {
+    for (source, found) in [
+        // An ms-appx: path cannot go above its root, so the segment has no effect.
+        ("ms-appx:///../Themes/Known.xaml", true),
+        ("ms-resource:///../Files/Themes/Known.xaml", true),
+        ("ms-resource:///Files/../Themes/Known.xaml", false),
+        ("ms-resource:///Themes/Known.xaml", false),
+        ("../../Themes/Known.xaml", false),
+        ("../../Files/Themes/Known.xaml", true),
+        ("/../Themes/Known.xaml", false),
+        ("//Themes/Known.xaml", true),
+        ("/Themes//Known.xaml", false),
+        ("..//Themes/Known.xaml", false),
+        ("ms-appx:///Themes/Known.xaml/.", false),
+        ("ms-appx://host/Themes/Known.xaml", false),
+        ("https://a/../../../Files/Themes/Known.xaml", false),
+    ] {
+        assert_eq!(found_at_run_time("Views/Main.xaml", source), found, "{source}");
+        let text = page_file(&merged(&format!(r#"Source="{source}""#)));
+        assert_eq!(compile_files(&[("Views/Main.xaml", text)]).is_ok(), found, "{source}");
     }
 }
 
