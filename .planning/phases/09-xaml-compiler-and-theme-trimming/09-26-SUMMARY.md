@@ -116,6 +116,7 @@ An x:Bind edit is lost when its page leaves the tree while the TextBox has focus
 | `an_edit_to_a_self_source_is_written_when_the_target_leaves_the_tree` | the property stayed empty |
 | `a_setter_may_change_the_subtree_that_is_leaving` | 0 sets instead of 1 |
 
+- This table is the record of the red runs. No separate evidence files were written.
 - `when_two_way_text_binding` stops at its first failing row, so the red run did not reach the `{Binding}` LostFocus row. 09-22 recorded the same failure for it.
 - The last four, and the UIElement test, failed with Task 1 in place.
 - These passed as soon as they were written, after Task 1: the other eight new tests in `uno-element/tests/binding.rs` and the loader test.
@@ -159,9 +160,9 @@ None. One test was added beyond the plan: a TextBox removed on its own, whose Da
 | `git diff --stat` on lock file, manifests, goldens, policies, budget, generated code and `uno-element/src` | empty |
 | Leftover Phase 5 focus markers in `crates` and `tracking` | 0 |
 
-**Not run here:** the full workspace suite and `port-status`, which needs the log of that run.
+**Not run here:** the full workspace suite, `port-status`, which needs the log of that run, and `uno-theme-fluent` with `--features compiled`, which the plan does not ask for.
 
-BIND-03 is left out of `requirements-completed`, because 09-23 also carries it.
+BIND-03 is left out of `requirements-completed`, because 09-23 also lists it and is not done.
 
 No new threat surface. No stubs.
 
