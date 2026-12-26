@@ -270,6 +270,7 @@ fn static_resources_in_collections_match_the_loader() {
                 texts(&resource(page, "Entry")),
                 texts(&template),
                 stops(&named(page, "Stops")),
+                stops(&named(page, "Collection")),
             ]
         },
     );
@@ -279,6 +280,7 @@ fn static_resources_in_collections_match_the_loader() {
     };
     let three = ["first", "shared", "last"].map(|text| format!("Str({text:?})"));
     let two = [&three[0], &three[2]].map(String::clone);
+    let gradient = vec![color(255, 0), color(0, 255)];
     assert_eq!(
         shown,
         [
@@ -286,7 +288,8 @@ fn static_resources_in_collections_match_the_loader() {
             two.to_vec(),
             three.to_vec(),
             three.to_vec(),
-            vec![color(255, 0), color(0, 255)],
+            gradient.clone(),
+            gradient,
         ]
     );
 }
@@ -335,7 +338,7 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         ),
         (
             "<StackPanel><StackPanel.ChildrenTransitions><TransitionCollection>\n<EntranceThemeTransition/></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel>",
-            "'TransitionCollection' is not a collection",
+            "'Microsoft.UI.Xaml.Media.Animation.TransitionCollection' is not a collection",
         ),
         (
             "<Border><Border.Resources><Storyboard x:Key=\"S\">\n<Border/></Storyboard></Border.Resources></Border>",
@@ -360,7 +363,8 @@ fn items_that_a_property_cannot_take_stop_the_build() {
                     panic!("no resources: {body}")
                 };
                 ResourceDictionary::lookup(&resources, &"S".into(), Theme::Light, false);
-                uno_xaml::take_deferred_errors().remove(0)
+                // The theme can record errors of its own before that.
+                uno_xaml::take_deferred_errors().pop().expect(body)
             }
         };
         let error = uno_xamlc::compile(&job, &[("Page.xaml".into(), text)].into())

@@ -12,6 +12,7 @@ pub struct CollectionItems {
     pub items: Strong<DependencyObject>,
     pub themed: Strong<DependencyObject>,
     pub stops: Strong<DependencyObject>,
+    pub collection: Strong<DependencyObject>,
 }
 
 impl CollectionItems {
@@ -44,7 +45,7 @@ impl CollectionItems {
                 let obj2 = helpers::activate(TypeIndex(13));
                 helpers::set_str(&obj2, PropertyIndex(98), "first");
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
-                helpers::resources::static_resource(&obj1, PropertyIndex(76), "Middle", ctx.resource_scope(), FILE, 7, 50);
+                helpers::resources::static_item(&obj1, Some((PropertyIndex(76), "Children")), "Middle", ctx.resource_scope(), FILE, 7, 50);
                 let obj3 = helpers::activate(TypeIndex(13));
                 helpers::set_str(&obj3, PropertyIndex(98), "last");
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
@@ -60,7 +61,7 @@ impl CollectionItems {
             let obj2 = helpers::activate(TypeIndex(13));
             helpers::set_str(&obj2, PropertyIndex(98), "first");
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
-            helpers::resources::static_resource(&obj1, PropertyIndex(76), "Middle", _scope, FILE, 9, 60);
+            helpers::resources::static_item(&obj1, Some((PropertyIndex(76), "Children")), "Middle", _scope, FILE, 9, 60);
             let obj3 = helpers::activate(TypeIndex(13));
             helpers::set_str(&obj3, PropertyIndex(98), "last");
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
@@ -75,7 +76,7 @@ impl CollectionItems {
         let obj9 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj9, PropertyIndex(98), "first");
         helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj9));
-        helpers::resources::static_resource(&obj8, PropertyIndex(76), "Middle", &_obj1_scope, FILE, 12, 61);
+        helpers::resources::static_item(&obj8, Some((PropertyIndex(76), "Children")), "Middle", &_obj1_scope, FILE, 12, 61);
         let obj10 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj10, PropertyIndex(98), "last");
         helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj10));
@@ -93,10 +94,19 @@ impl CollectionItems {
         let obj14 = self.stops.clone();
         helpers::register_name(&page, "Stops", &obj14);
         let obj15 = helpers::activate(TypeIndex(807));
-        helpers::resources::static_resource(&obj15, PropertyIndex(3878), "Start", &_obj1_scope, FILE, 18, 21);
-        helpers::resources::static_resource(&obj15, PropertyIndex(3878), "End", &_obj1_scope, FILE, 19, 21);
+        helpers::resources::static_item(&obj15, Some((PropertyIndex(3878), "GradientStops")), "Start", &_obj1_scope, FILE, 18, 21);
+        helpers::resources::static_item(&obj15, Some((PropertyIndex(3878), "GradientStops")), "End", &_obj1_scope, FILE, 19, 21);
         helpers::set_object(&obj14, PropertyIndex(2), obj15);
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj14));
+        let obj16 = self.collection.clone();
+        helpers::register_name(&page, "Collection", &obj16);
+        let obj17 = helpers::activate(TypeIndex(807));
+        let obj18 = helpers::activate(TypeIndex(787));
+        helpers::resources::static_item(&obj18, None, "Start", &_obj1_scope, FILE, 29, 29);
+        helpers::resources::static_item(&obj18, None, "End", &_obj1_scope, FILE, 30, 29);
+        helpers::set_object(&obj17, PropertyIndex(3878), obj18);
+        helpers::set_object(&obj16, PropertyIndex(2), obj17);
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj16));
         helpers::set_object(&page, PropertyIndex(107), obj7);
     }
 }
@@ -107,6 +117,7 @@ fn init(page: &Strong<DependencyObject>) {
         items: helpers::activate(TypeIndex(12)),
         themed: helpers::activate(TypeIndex(12)),
         stops: helpers::activate(TypeIndex(2)),
+        collection: helpers::activate(TypeIndex(2)),
     };
     component.initialize_component();
     uno_element::Page::set_component(page, std::rc::Rc::new(component));

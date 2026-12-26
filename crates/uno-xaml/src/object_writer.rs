@@ -1059,7 +1059,7 @@ fn assign(object: &DependencyObject, prop: PropertyIndex, value: Value) -> Resul
 }
 
 /// Adds one item to a collection-valued property.
-fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) -> Result<(), String> {
+pub(crate) fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) -> Result<(), String> {
     let as_object = |item: &Value| match item {
         Value::Object(object) => Ok(object.clone()),
         _ => Err("expected an object".to_owned()),
@@ -1096,7 +1096,7 @@ fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value)
 }
 
 /// `IList.Add` on a collection object, through the collection's own API.
-fn add_to_collection(collection: &Strong<DependencyObject>, item: &Value) -> Result<(), String> {
+pub(crate) fn add_to_collection(collection: &Strong<DependencyObject>, item: &Value) -> Result<(), String> {
     let ty = collection.type_index();
     let is = |base: u32| metadata_api::is_assignable_from(TypeIndex(base), ty);
     let item = item.clone();

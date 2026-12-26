@@ -57,57 +57,13 @@ setter!(set_enum, i64, Enum);
 setter!(set_struct, StructValue, Struct);
 setter!(set_object, Strong<DependencyObject>, Object);
 
-pub fn collection(obj: &DependencyObject, prop: PropertyIndex) -> Strong<DependencyObject> {
-    let Value::Object(collection) = obj.get_value(prop) else {
-        unreachable!("compiled collection property")
-    };
-    collection
-}
+// The build asked the same functions about new objects of the same types.
+const CHECKED: &str = "the build checked this item";
 
 pub fn add_item(obj: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) {
-    use uno_meta::tables::*;
-    use uno_element::{VisualState, VisualStateGroup};
-    let child = || match &item {
-        Value::Object(c) => c.clone(),
-        _ => unreachable!("expected an object item"),
-    };
-    match prop.0 {
-        PROP_VISUALSTATEGROUP_STATES => VisualStateGroup::add_state(obj, &child()).expect("state"),
-        PROP_VISUALSTATEGROUP_TRANSITIONS => VisualStateGroup::add_transition(obj, &child()).expect("transition"),
-        PROP_VISUALSTATE_SETTERS => VisualState::add_setter(obj, &child()).expect("setter"),
-        PROP_VISUALSTATE_STATETRIGGERS => VisualState::add_state_trigger(obj, &child()),
-        PROP_STYLE_SETTERS => uno_styling::SetterBaseCollection::add(&uno_styling::Style::setters(obj), &child()).expect("setter"),
-        PROP_UIELEMENT_KEYBOARDACCELERATORS => uno_element::KeyboardAcceleratorCollection::add(
-            &uno_element::UIElement::keyboard_accelerators(obj), &child()).expect("accelerator"),
-        _ => append(&collection(obj, prop), item),
-    }
+    uno_xaml::front_end::add_item(obj, prop, item).expect(CHECKED);
 }
 
 pub fn append(collection: &Strong<DependencyObject>, item: Value) {
-    use uno_element::{ColumnDefinitionCollection, DependencyObjectCollection, GradientStopCollection,
-        InlineCollection, ItemCollection, RowDefinitionCollection, TransformCollection, UIElementCollection};
-    use uno_meta::tables::*;
-    let is = |base| uno_meta::metadata_api::is_assignable_from(TypeIndex(base), collection.type_index());
-    if is(TYPE_UIELEMENTCOLLECTION) {
-        UIElementCollection::append(collection, item).expect("child");
-    } else if is(TYPE_ROWDEFINITIONCOLLECTION) {
-        RowDefinitionCollection::append(collection, item).expect("row");
-    } else if is(TYPE_COLUMNDEFINITIONCOLLECTION) {
-        ColumnDefinitionCollection::append(collection, item).expect("column");
-    } else if is(TYPE_INLINECOLLECTION) {
-        InlineCollection::append(collection, item).expect("inline");
-    } else if is(TYPE_GRADIENTSTOPCOLLECTION) {
-        GradientStopCollection::append(collection, item).expect("gradient stop");
-    } else if is(TYPE_TRANSFORMCOLLECTION) {
-        TransformCollection::append(collection, item).expect("transform");
-    } else if is(TYPE_DEPENDENCYOBJECTCOLLECTION) {
-        DependencyObjectCollection::append(collection, item).expect("dependency object");
-    } else if is(TYPE_ITEMCOLLECTION) {
-        ItemCollection::append(collection, item);
-    } else if is(TYPE_SETTERBASECOLLECTION) {
-        let Value::Object(setter) = item else { unreachable!("expected setter") };
-        uno_styling::SetterBaseCollection::add(collection, &setter).expect("setter");
-    } else {
-        unreachable!("unsupported collection")
-    }
+    uno_xaml::front_end::append(collection, &item).expect(CHECKED);
 }

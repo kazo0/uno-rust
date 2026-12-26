@@ -42,10 +42,10 @@ impl FailingItems {
         let obj7 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj7, PropertyIndex(98), "first");
         helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj7));
-        helpers::resources::static_resource(&obj6, PropertyIndex(76), "Shared", &_obj1_scope, FILE, 17, 13);
-        helpers::resources::static_resource(&obj6, PropertyIndex(76), "Paint", &_obj1_scope, FILE, 18, 13);
-        helpers::resources::static_resource(&obj6, PropertyIndex(76), "Nope", &_obj1_scope, FILE, 19, 13);
-        helpers::resources::static_resource(&obj6, PropertyIndex(76), "Shared", &_obj1_scope, FILE, 20, 13);
+        helpers::resources::static_item(&obj6, Some((PropertyIndex(76), "Children")), "Shared", &_obj1_scope, FILE, 17, 13);
+        helpers::resources::static_item(&obj6, Some((PropertyIndex(76), "Children")), "Paint", &_obj1_scope, FILE, 18, 13);
+        helpers::resources::static_item(&obj6, Some((PropertyIndex(76), "Children")), "Nope", &_obj1_scope, FILE, 19, 13);
+        helpers::resources::static_item(&obj6, Some((PropertyIndex(76), "Children")), "Shared", &_obj1_scope, FILE, 20, 13);
         let obj8 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj8, PropertyIndex(98), "last");
         helpers::add_item(&obj6, PropertyIndex(76), uno_props::Value::Object(obj8));

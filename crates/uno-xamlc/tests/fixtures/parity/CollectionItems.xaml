@@ -20,5 +20,18 @@
                 </LinearGradientBrush>
             </Border.Background>
         </Border>
+        <!-- The items of a collection element, which take both kinds of resource. -->
+        <Border x:Name="Collection">
+            <Border.Background>
+                <LinearGradientBrush>
+                    <LinearGradientBrush.GradientStops>
+                        <GradientStopCollection>
+                            <StaticResource ResourceKey="Start"/>
+                            <ThemeResource ResourceKey="End"/>
+                        </GradientStopCollection>
+                    </LinearGradientBrush.GradientStops>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
     </StackPanel>
 </Page>

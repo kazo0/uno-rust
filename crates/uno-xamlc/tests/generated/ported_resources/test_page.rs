@@ -87,7 +87,7 @@ impl TestPage {
         let obj9 = helpers::activate(TypeIndex(6));
         let obj10 = self.my_ext_control.clone();
         helpers::register_name(&page, "myExtControl", &obj10);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj10));
+        helpers::resources::add(&obj9, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj10), FILE, 40, 3);
         let obj11 = self.test_text_block.clone();
         helpers::register_name(&page, "testTextBlock", &obj11);
         helpers::set_str(&obj11, PropertyIndex(98), "Inline style");
@@ -212,7 +212,7 @@ impl TestPage {
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj38));
         let obj39 = self.my_ext_text_box.clone();
         helpers::register_name(&page, "myExtTextBox", &obj39);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj39));
+        helpers::resources::add(&obj9, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj39), FILE, 112, 3);
         helpers::set_object(&page, PropertyIndex(107), obj9);
     }
 }

@@ -25,7 +25,7 @@ impl ThemeResourceInVisualStatesPage {
         let obj3 = self.visual_states_test_control.clone();
         helpers::register_name(&page, "VisualStatesTestControl", &obj3);
         helpers::resources::static_resource(&obj3, PropertyIndex(129), "VisualStatesTestStyle", &_obj1_scope, FILE, 17, 10);
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj3));
+        helpers::resources::add(&obj2, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj3), FILE, 15, 3);
         let obj4 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj4, PropertyIndex(98), "ThemeResource_In_Visual_States");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj4));
