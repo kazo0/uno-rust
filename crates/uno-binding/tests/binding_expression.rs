@@ -21,6 +21,7 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_UIELEMENT_FOCUSSTATE,
 };
+use uno_props::diagnostics::{DiagnosticKind, take_records};
 use uno_props::{DependencyObject, EventIndex, RoutedEventArgs, Value, events, namescope};
 
 use uno_binding::{
@@ -319,6 +320,45 @@ fn two_way_default_trigger_ignores_focus_unless_the_target_is_text_box_text() {
     set_focus_state(&element, UNFOCUSED);
     raise_lost_focus(&element);
     assert_eq!(vm.set_count.get(), 3);
+}
+
+/// WinUI fails to attach the binding (BindingExpression_Partial.cpp:375-378, 184-190).
+#[test]
+fn two_way_lost_focus_needs_a_ui_element() {
+    let ty = dependency_object_type("Uno.Binding.Tests.TwoWay.NotAnElement");
+    let target = string_property(ty, "Text");
+    let object = instance(ty);
+    object.set_value(target, text("own")).unwrap();
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    let binding = Binding::with_path("Name");
+    Binding::set_source(&binding, vm.wrap()).unwrap();
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
+    let _ = take_records();
+    set_binding(&object, target, &binding);
+
+    let records = take_records();
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].kind, DiagnosticKind::BindingSetterFailed);
+    assert_eq!(
+        records[0].reason,
+        "The Target of a two-way Binding using UpdateSourceTrigger.LostFocus must be derived from \
+         UIElement."
+    );
+    assert!(!object.has_expression(target));
+    assert_eq!(object.get_value(target), text("own"));
+    object.set_value(target, text("local")).unwrap();
+    assert_eq!(object.get_value(target), text("local"));
+    assert_eq!(vm.set_count.get(), 0);
+
+    // Only a TwoWay binding listens.
+    let binding = Binding::with_path("Name");
+    Binding::set_source(&binding, vm.wrap()).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
+    set_binding(&object, target, &binding);
+    assert!(take_records().is_empty());
+    assert_eq!(object.get_value(target), text("a"));
 }
 
 #[test]
