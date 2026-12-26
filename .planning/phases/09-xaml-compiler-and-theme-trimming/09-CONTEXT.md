@@ -48,6 +48,8 @@ Scope is fixed by ROADMAP.md §Phase 9: XAML-05, XAML-06, BIND-03, across plans 
 - **D-20 (owner):** **D-13 covers resource dictionaries too.** A `ResourceDictionary.Source` that names a file outside the compile set fails the build with file, line and column, unless it is explicitly opted out. It never falls back to the runtime loader silently (F-9-2, T-9-16).
 - **D-21 (owner):** **A catalog page uses a real event attribute**, so the compiled catalog contains generated event wiring (SC1). The loader build of the same page must keep working and stay image-identical.
 - **D-22 (follows the core value, WinUI fidelity):** **`x:Bind` initialises on `Loading`, as WinUI and Uno do**, not during activation. Check the upstream sources first. If they say otherwise, record that instead.
+- **D-23 (owner, recorded 2026-12-26):** **`run_case` pumps 29 frames instead of 30 after activation**, because new storyboards now start their clock in the frame that begins them (09-25). It is kept only if all 84 candidates are byte-identical to the ones before 09-25. No reference, threshold or policy changes.
+- **D-24 (owner, recorded 2026-12-26):** **`{Binding}` gets a real `LostFocus` update trigger in this phase** (plan 09-26), and `TextBox.Text` uses it by default, as in WinUI. This closes the leftover `awaiting:phase5:focus` marker in uno-binding and makes BIND-01's `UpdateSourceTrigger` true.
 
 ### Claude's Discretion
 Not discussed — open for research/planning:
