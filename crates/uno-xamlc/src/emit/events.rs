@@ -65,7 +65,8 @@ impl Graph<'_> {
         let mut instance = String::from("owner");
         let mut signatures = &methods.methods;
         let mut pos = member.pos;
-        let method = if crate::bind::is_binding(handler) {
+        let bound = crate::bind::is_binding(handler);
+        let method = if bound {
             if self.context == Context::Template {
                 return Err(error(
                     "x:Bind event methods require a page or UserControl, not a template item"
@@ -189,7 +190,12 @@ impl Graph<'_> {
                 "element",
                 "std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>",
             );
-            self.connect.push_str(&format!("{trampoline}        if let Some(element) = this.{hook}.as_ref().and_then(Weak::upgrade) {{\n            {add};\n        }}\n"));
+            let connect = if bound {
+                &mut self.connect_bound
+            } else {
+                &mut self.connect
+            };
+            connect.push_str(&format!("{trampoline}        if let Some(element) = this.{hook}.as_ref().and_then(Weak::upgrade) {{\n            {add};\n        }}\n"));
         } else {
             let handlers = self.handlers();
             self.body.push_str(trampoline.trim_start_matches('\n'));

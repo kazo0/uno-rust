@@ -13,6 +13,7 @@ pub struct CallPage {
     pub brace: Strong<DependencyObject>,
     pub(crate) code: std::cell::RefCell<crate::CallPageCode>,
     __changes: helpers::Changes,
+    __initialized: std::cell::Cell<bool>,
 }
 
 impl CallPage {
@@ -56,6 +57,35 @@ impl CallPage {
     pub fn unsubscribe(&self, name: &str, token: u64) {
         if let Some(field) = Self::__field(name) { self.__changes.remove(field, token); }
     }
+
+    /// Evaluates every binding of the page, OneTime included.
+    pub fn update_bindings(&self) {
+        let component = self;
+        let Some(page) = component.page.upgrade() else { return };
+        let _ = &page;
+        {
+            let target = &component.last_literal;
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.join(component.get_title(), "x").into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        }
+        {
+            let target = &component.brace;
+            let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.join(component.get_title(), "}{").into())));
+            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+        }
+        self.__initialized.set(true);
+    }
+
+    fn connect(this: &std::rc::Rc<Self>) {
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<CallPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        if let Some(page) = this.page.upgrade() {
+            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        }
+    }
 }
 
 impl uno_binding::BindableObject for CallPage {
@@ -89,19 +119,12 @@ fn init(page: &Strong<DependencyObject>) {
         brace: helpers::activate(TypeIndex(13)),
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
+        __initialized: std::cell::Cell::new(false),
     };
     component.initialize_component();
-    {
-        let target = &component.last_literal;
-        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.join(component.get_title(), "x").into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
-    }
-    {
-        let target = &component.brace;
-        let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.join(component.get_title(), "}{").into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
-    }
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
+    let component = std::rc::Rc::new(component);
+    uno_element::Page::set_component(page, component.clone());
+    CallPage::connect(&component);
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

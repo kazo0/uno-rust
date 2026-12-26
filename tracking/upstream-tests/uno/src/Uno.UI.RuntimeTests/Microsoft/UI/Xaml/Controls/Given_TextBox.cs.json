@@ -150,7 +150,7 @@
     },
     {
       "name": "When_TwoWay_Text_Binding",
-      "disposition": "n/a:data binding and x:Bind scenarios (XAML compiler is Phase 9)"
+      "disposition": "n/a:{Binding} has no LostFocus update trigger: uno-binding treats Default and LostFocus as PropertyChanged (binding_expression.rs connect_to_target), so two of the six data rows write back while the TextBox has focus; the other four run in crates/uno-xamlc/tests/ported_xbind.rs two_way_text_binding_without_the_binding_lost_focus_rows"
     },
     {
       "name": "When_VerticalContentAlignment_Is_Changed",
@@ -158,7 +158,7 @@
     },
     {
       "name": "When_XBind_TwoWay_PropertyChanged_ViewModel_Nulled",
-      "disposition": "n/a:data binding and x:Bind scenarios (XAML compiler is Phase 9)"
+      "disposition": "ported"
     }
   ]
 }

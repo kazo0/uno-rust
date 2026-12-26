@@ -83,6 +83,25 @@ pub(super) enum Body<'a> {
     ),
 }
 
+/// Bindings initialise on Loading (CSharpPagePass2.tt:300, 870-877, 990). `init` runs this before
+/// the app can add a handler. The parser connects the root's plain event attributes first and asks
+/// for the binding connector next (binaryformatobjectwriter.cpp:604-650), so a handler from a
+/// `Loading="..."` attribute runs earlier, and one from `Loading="{x:Bind ...}"` later.
+fn loading(class: &str) -> String {
+    format!(
+        r#"
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {{
+            let Some(owner) = helpers::events::owner::<{class}>(ctx as usize) else {{ return }};
+            if !owner.__initialized.get() {{ owner.update_bindings(); }}
+        }}
+        if let Some(page) = this.page.upgrade() {{
+            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
+            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        }}
+"#
+    )
+}
+
 pub(super) fn emit(
     root: &ObjectNode,
     schema: &SchemaContext,
@@ -100,7 +119,6 @@ pub(super) fn emit(
     let mut graph = Graph::new(file);
     let mut accessors = String::new();
     let mut implementation = String::new();
-    let mut assignments = String::new();
     match &body {
         Body::Loader(code) => graph.body.push_str(code),
         Body::Compiled(source, methods, setters) => {
@@ -112,7 +130,8 @@ pub(super) fn emit(
             graph.populate(root, schema, "page")?;
             (accessors, implementation) =
                 crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
-            assignments = crate::bind::emit(
+            let bound = !graph.bindings.is_empty();
+            crate::bind::emit(
                 source,
                 schema,
                 methods,
@@ -121,6 +140,11 @@ pub(super) fn emit(
                 &mut accessors,
                 root.ty.expect("visual root"),
             )?;
+            if bound {
+                graph.connect.push_str(&loading(class));
+            }
+            let events = std::mem::take(&mut graph.connect_bound);
+            graph.connect.push_str(&events);
         }
     }
     let Graph {
@@ -138,7 +162,6 @@ pub(super) fn emit(
         constructor.push_str("        __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),\n");
     }
     constructor.push_str("    };\n    component.initialize_component();\n");
-    constructor.push_str(&assignments);
     // Recipes need the weak owner while initialize_component builds the graph.
     // Ordinary handlers only need an Rc after the component has been initialized.
     if needs_handlers {
@@ -212,17 +235,13 @@ pub fn register() -> TypeIndex {{
 }}
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
-        helper_import = if !body.contains("helpers::")
-            && !assignments.contains("helpers::")
-            && !fields.contains("helpers::")
-            && connect.is_empty()
-        {
-            ""
-        } else {
-            "use super::helpers;\n"
-        },
+        helper_import =
+            if !body.contains("helpers::") && !fields.contains("helpers::") && connect.is_empty() {
+                ""
+            } else {
+                "use super::helpers;\n"
+            },
         property_import = if body.contains("PropertyIndex(")
-            || assignments.contains("PropertyIndex(")
             || accessors.contains("PropertyIndex(")
             || connect.contains("PropertyIndex(")
         {

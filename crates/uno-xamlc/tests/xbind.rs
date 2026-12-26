@@ -52,6 +52,7 @@ fn tracer_xbind_onetime_and_bad_path() {
         .unwrap()
         .downcast::<BindPage>()
         .unwrap();
+    let _window = show(&frame);
     assert!(matches!(TextBlock::text(&component.headline), Value::Str(s) if &*s == "Welcome"));
     for (element, expected) in [
         (&component.copy, "Later"),
@@ -274,7 +275,14 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT;
 use uno_props::DependencyObject;
 
+/// A page whose bindings are initialised, outside a live tree.
 fn live_page() -> (Strong<DependencyObject>, Rc<OneWayPage>) {
+    let (page, component) = new_page();
+    component.update_bindings();
+    (page, component)
+}
+
+fn new_page() -> (Strong<DependencyObject>, Rc<OneWayPage>) {
     generated::register_all();
     let converter = uno_binding::ValueConverterObject::wrap(Rc::new(Number));
     uno_styling::ResourceDictionary::insert(
@@ -308,7 +316,9 @@ fn tracer_oneway_and_binding_share_notifications() {
             owner.set_title("C".into());
         }
     }
-    let (page, component) = live_page();
+    let _queue = queue();
+    let (page, component) = new_page();
+    let window = show(&page);
     let dc = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
     page.set_value(
         dc,
@@ -339,6 +349,7 @@ fn tracer_oneway_and_binding_share_notifications() {
     assert_eq!(component.get_title(), "B");
     let weak = Rc::downgrade(&component);
     page.clear_value(dc).unwrap();
+    drop(window);
     drop(component);
     drop(page);
     assert!(weak.upgrade().is_none());
@@ -451,7 +462,9 @@ fn converter_in_both_directions_and_unset_fallback() {
 
 #[test]
 fn intermediate_replacement_detaches_old_step_and_distinguishes_null() {
-    let (page, c) = live_page();
+    let _queue = queue();
+    let (page, c) = new_page();
+    let window = show(&page);
     let property = PropertyIndex(PROP_TEXTBOX_TEXT);
     let first = TextBox::create();
     let next = TextBox::create();
@@ -475,6 +488,7 @@ fn intermediate_replacement_detaches_old_step_and_distinguishes_null() {
     let editor = c.editor.clone();
     let count = editor.property_changed_callback_count(property);
     let weak = Rc::downgrade(&c);
+    drop(window);
     drop(c);
     drop(page);
     assert!(weak.upgrade().is_none());
@@ -548,6 +562,7 @@ fn click(button: &DependencyObject) -> bool {
 #[test]
 fn function_tracks_all_argument_roots_only_in_one_way() {
     let (_root, owner) = control();
+    owner.update_bindings();
     assert_eq!(text(&owner.once), "x2.5");
     assert_eq!(text(&owner.output), "x2.5");
     owner.code.borrow_mut().title = "new".into();
@@ -588,7 +603,9 @@ fn event_uses_current_model_and_releases_owner() {
 fn bound_load_replaces_the_same_slot_and_releases_old_names_and_handlers() {
     use uno_element::{Panel, UIElementCollection, element_stub::ElementStub};
     use uno_props::namescope::find_name;
+    let _queue = queue();
     let (root, owner) = control();
+    let window = show(&root);
     let children = Panel::children(&owner.host).unwrap();
     let child = || {
         let Value::Object(obj) = UIElementCollection::get_at(&children, 5).unwrap() else {
@@ -620,6 +637,7 @@ fn bound_load_replaces_the_same_slot_and_releases_old_names_and_handlers() {
         assert!(weak.upgrade().is_none());
         assert_eq!(generated::helpers::events::live_slots(), baseline);
     }
+    drop(window);
     drop(owner);
     drop(root);
     drop(children);
@@ -631,7 +649,9 @@ fn bound_load_replaces_the_same_slot_and_releases_old_names_and_handlers() {
 #[test]
 fn bound_load_releases_a_plain_name_while_the_old_element_is_held() {
     use uno_props::namescope::find_name;
+    let _queue = queue();
     let (root, owner) = control();
+    let _window = show(&root);
     let baseline = generated::helpers::events::live_slots();
     owner.set_is_loaded(true);
     let old = find_name(&root, "PlainInner").unwrap();
@@ -676,6 +696,7 @@ fn event_and_load_diagnostics_point_to_offending_steps() {
 #[test]
 fn element_write_back_and_nested_field_replacement() {
     let (_root, owner) = control();
+    owner.update_bindings();
     owner.set_model(CommandModel { name: "one".into() });
     assert_eq!(TextBox::text(&owner.other), "one");
     assert!(!owner.update_source(&owner.run, PropertyIndex(PROP_TEXTBOX_TEXT)));
@@ -719,4 +740,407 @@ fn source_change_during_target_callback_reapplies_latest_value() {
     assert_eq!(owner.get_title(), "after");
     assert_eq!(TextBox::text(&owner.editor), "after");
     assert_eq!(text(&owner.copy), "after");
+}
+
+fn queue() -> DispatcherQueue {
+    extern "C" fn noop(_: *mut std::ffi::c_void) {}
+    DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    })
+}
+
+/// Puts `root` in a live tree and lays it out, which raises Loading. Needs a [`queue`].
+fn show(root: &Strong<DependencyObject>) -> uno_element::ContentRoot {
+    let window = uno_element::ContentRoot::new();
+    window.set_size(uno_types::SizeF {
+        width: 400.0,
+        height: 300.0,
+    });
+    window.set_root_visual(Some(root.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    window
+}
+
+/// CSharpPagePass2.tt:300 and 990: `Loading += bindings.Loading`, which calls `Initialize()`.
+#[test]
+fn tracer_state_set_after_navigation_reaches_a_one_time_target() {
+    let _queue = queue();
+    generated::register_all();
+    let frame = Frame::create();
+    assert!(Frame::navigate(&frame, generated::bind_page::register(), None).unwrap());
+    let Value::Object(page) = Frame::content(&frame) else {
+        panic!("page")
+    };
+    let component = Page::component(&page)
+        .unwrap()
+        .downcast::<BindPage>()
+        .unwrap();
+    component.set_title("late".into());
+    let _window = show(&frame);
+    assert_eq!(text(&component.headline), "late");
+    Page::set_frame(&page, None).unwrap();
+}
+
+#[path = "fixtures/xbind/LoadingChild.xaml.rs"]
+mod loading_child;
+#[path = "fixtures/xbind/LoadingPage.xaml.rs"]
+mod loading_page;
+use generated::{
+    helpers::events::live_slots, loading_child::LoadingChild, loading_page::LoadingPage,
+};
+pub use loading_page::{LOG, LoadingPageCode};
+use uno_element::{FrameworkElement, UIElement};
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_ACTUALHEIGHT;
+
+fn loading_page() -> (Strong<DependencyObject>, Rc<LoadingPage>) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::loading_page::register()).unwrap();
+    let owner = Page::component(&page).unwrap().downcast().unwrap();
+    (page, owner)
+}
+
+/// Adds a Loading handler as app code does after InitializeComponent.
+fn on_loading(page: &Strong<DependencyObject>, handler: uno_props::RoutedEventHandlerFn) {
+    UIElement::add_handler(
+        page,
+        FrameworkElement::LOADING,
+        handler,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+}
+
+/// The parser connects a plain event attribute of the root before the binding connector
+/// (binaryformatobjectwriter.cpp:604-650), and the connector adds its own Loading handler before
+/// those of `{x:Bind}` events (CSharpPagePass2.tt:300-316).
+#[test]
+fn bindings_initialise_before_app_handlers_and_a_parent_before_its_child() {
+    extern "C" fn handler(
+        _: *mut std::ffi::c_void,
+        sender: &DependencyObject,
+        _: &mut RoutedEventArgs,
+    ) {
+        LOG.with_borrow_mut(|log| log.push("page handler"));
+        let owner: Rc<LoadingPage> = Page::component(sender).unwrap().downcast().unwrap();
+        assert_eq!(text(&owner.once), "first");
+        assert_eq!(text(&owner.observed), "first");
+        // The binding tracks its source by now.
+        owner.set_title("from the handler".into());
+    }
+    let _queue = queue();
+    let (page, owner) = loading_page();
+    on_loading(&page, handler);
+    owner.set_title("first".into());
+    assert!(LOG.with_borrow(Vec::is_empty));
+    let _window = show(&page);
+    assert_eq!(
+        LOG.take(),
+        [
+            "page attribute",
+            "page bindings",
+            "page handler",
+            "child bindings",
+            "child x:Bind handler",
+        ]
+    );
+    assert_eq!(text(&owner.once), "first");
+    assert_eq!(text(&owner.observed), "from the handler");
+    let child: Rc<LoadingChild> = Page::component(&owner.child).unwrap().downcast().unwrap();
+    assert_eq!(text(&child.once), "child");
+}
+
+/// CSharpPagePass2.tt:870-877: `Initialize()` does nothing when initialised.
+#[test]
+fn a_page_that_re_enters_the_tree_keeps_one_time_values_and_tracking() {
+    let queue = queue();
+    let (page, owner) = loading_page();
+    owner.set_title("first".into());
+    let window = show(&page);
+    LOG.take();
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    owner.set_title("away".into());
+    assert_eq!(text(&owner.observed), "away");
+    window.set_root_visual(Some(page.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    assert_eq!(LOG.take(), ["page attribute", "child x:Bind handler"]);
+    assert_eq!(text(&owner.once), "first");
+    owner.set_title("back".into());
+    assert_eq!(text(&owner.observed), "back");
+}
+
+#[test]
+fn update_bindings_before_loading_initialises_the_page() {
+    let _queue = queue();
+    let (page, owner) = loading_page();
+    owner.set_title("early".into());
+    owner.update_bindings();
+    assert_eq!(text(&owner.once), "early");
+    owner.set_title("later".into());
+    let _window = show(&page);
+    assert_eq!(text(&owner.once), "early");
+    assert_eq!(text(&owner.observed), "later");
+    owner.update_bindings();
+    assert_eq!(text(&owner.once), "later");
+}
+
+/// A binding target without a name is held weakly, and the app may remove it.
+#[test]
+fn a_target_removed_before_loading_is_skipped() {
+    use uno_element::{Panel, UIElementCollection};
+    let _queue = queue();
+    let (page, owner) = loading_page();
+    UIElementCollection::remove_at(&Panel::children(&owner.panel).unwrap(), 0).unwrap();
+    owner.set_title("first".into());
+    let _window = show(&page);
+    assert_eq!(text(&owner.once), "first");
+}
+
+#[test]
+fn a_getter_that_changes_an_earlier_source_refreshes_its_target() {
+    let _queue = queue();
+    let (page, owner) = loading_page();
+    owner.set_title("first".into());
+    owner.set_rename(true);
+    let _window = show(&page);
+    assert_eq!(text(&owner.once), "renamed");
+    assert_eq!(text(&owner.observed), "renamed");
+}
+
+#[test]
+fn a_bound_load_subtree_is_in_the_first_layout() {
+    use uno_props::namescope::find_name;
+    let _queue = queue();
+    let (page, owner) = loading_page();
+    owner.set_show_extra(true);
+    let _window = show(&page);
+    let extra = find_name(&page, "Extra").unwrap();
+    assert!(!uno_element::element_stub::ElementStub::is_element_stub(
+        &extra
+    ));
+    assert_eq!(
+        extra.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALHEIGHT)),
+        Value::F64(20.0)
+    );
+}
+
+/// CSharpPagePass2.tt:1428: a two-way update checks `initialized`.
+#[test]
+fn nothing_moves_between_source_and_target_before_loading() {
+    let _queue = queue();
+    let (page, c) = new_page();
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    TextBox::set_text(&c.delayed, "typed").unwrap();
+    TextBox::set_text(&c.custom, "typed").unwrap();
+    c.update_source(&c.delayed, PropertyIndex(PROP_TEXTBOX_TEXT));
+    raise_lost_focus(&c.on_focus);
+    assert_eq!(c.get_title(), "");
+    c.set_title("source".into());
+    assert_eq!(TextBox::text(&c.editor), "typed");
+    assert_eq!(TextBlock::text(&c.observed), Value::Null);
+    let _window = show(&page);
+    assert_eq!(c.get_title(), "source");
+    assert_eq!(TextBox::text(&c.editor), "source");
+    assert_eq!(text(&c.observed), "source");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "typed");
+}
+
+fn raise_lost_focus(element: &DependencyObject) {
+    uno_props::events::raise_direct_event(
+        element,
+        EventIndex(EVENT_UIELEMENT_LOSTFOCUS),
+        &mut RoutedEventArgs::new(),
+    );
+}
+
+#[test]
+fn a_dropped_page_leaves_no_slot_whether_it_was_shown_or_not() {
+    let _queue = queue();
+    for shown in [false, true] {
+        let (page, owner) = loading_page();
+        assert_ne!(live_slots(), 0);
+        let window = shown.then(|| show(&page));
+        let weak = Rc::downgrade(&owner);
+        drop(window);
+        drop(owner);
+        drop(page);
+        assert!(weak.upgrade().is_none());
+        assert_eq!(live_slots(), 0);
+    }
+}
+
+#[test]
+fn names_that_the_bindings_add_are_reserved() {
+    let error = |file: &str, text: String| {
+        compile(&job(), &[(file.into(), text)].into())
+            .unwrap_err()
+            .to_string()
+    };
+    let text = input("Title").replace("fixtures.BindPage", "fixtures.Reserved");
+    let message = error(
+        "bad/Reserved.xaml",
+        text.replace("{x:Bind Title}", "{x:Bind Box.Text}"),
+    );
+    assert!(
+        message.starts_with("bad/Reserved.xaml.rs:2:5:") && message.contains("update_bindings"),
+        "{message}"
+    );
+    // The method is free when the page has no binding.
+    let unbound = text.replace("{x:Bind Title}", "Title");
+    compile(&job(), &[("bad/Reserved.xaml".into(), unbound)].into()).unwrap();
+
+    let named =
+        |name: &str| input("Title").replace("x:Name=\"Box\"", &format!("x:Name=\"{name}\""));
+    let message = error("BindPage.xaml", named("UpdateBindings"));
+    assert!(
+        message.starts_with("BindPage.xaml:7:9:") && message.contains("'UpdateBindings'"),
+        "{message}"
+    );
+    // A page has stop_tracking only when it tracks a source.
+    let stop = named("StopTracking");
+    compile(&job(), &[("BindPage.xaml".into(), stop.clone())].into()).unwrap();
+    let message = error(
+        "BindPage.xaml",
+        stop.replace("Title}", "Title, Mode=OneWay}"),
+    );
+    assert!(
+        message.starts_with("BindPage.xaml:7:9:") && message.contains("'StopTracking'"),
+        "{message}"
+    );
+}
+
+#[path = "fixtures/xbind/ConverterPage.xaml.rs"]
+mod converter_page;
+pub use converter_page::ConverterPageCode;
+use uno_props::diagnostics::{self, DiagnosticKind};
+
+/// Fails for the text "refuse".
+struct Strict;
+impl uno_binding::ValueConverter for Strict {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        if *value == Value::Str("refuse".into()) {
+            return Err("refused".into());
+        }
+        Ok(Some(value.clone()))
+    }
+    fn convert_back(
+        &self,
+        _: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        panic!("no two-way binding uses this converter")
+    }
+}
+
+/// WR-08. Each failed converter gives one record, and the target takes its fallback or default.
+#[test]
+fn a_broken_converter_is_recorded_with_its_key_and_position() {
+    use generated::converter_page::{ConverterPage, register};
+    generated::register_all();
+    diagnostics::set_strict(true);
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Strict".into(),
+        Value::Object(uno_binding::ValueConverterObject::wrap(Rc::new(Strict))),
+    );
+    // The lookup starts at the target, so the page's own resources need its live tree.
+    let _queue = queue();
+    let page = uno_element::activate_type(register()).unwrap();
+    let c: Rc<ConverterPage> = Page::component(&page).unwrap().downcast().unwrap();
+    let _window = show(&page);
+    let source = include_str!("fixtures/xbind/ConverterPage.xaml");
+    let position = |name: &str| {
+        let element = source.find(&format!("x:Name=\"{name}\"")).unwrap();
+        let offset = element + source[element..].find("Converter=").unwrap();
+        let line = source[..offset].matches('\n').count() + 1;
+        let column = source[..offset].rsplit('\n').next().unwrap().len() + 1;
+        format!("ConverterPage.xaml:{line}:{column}")
+    };
+    let records = || -> Vec<_> {
+        diagnostics::take_records()
+            .iter()
+            .map(|r| {
+                assert_eq!(r.kind, DiagnosticKind::BindingConvertFailed, "{r}");
+                let at = r.position.as_ref().map(ToString::to_string);
+                (r.key_or_path.clone(), at.unwrap_or_default())
+            })
+            .collect()
+    };
+    let expected = [
+        ("NoSuch", "Missing"),
+        ("Brush", "WrongType"),
+        ("Strict", "Failing"),
+        ("AlsoMissing", "Editor"),
+        ("Strict", "NotANumber"),
+    ]
+    .map(|(key, name)| (key.to_owned(), position(name)));
+    assert_eq!(records(), expected);
+    assert_eq!(text(&c.good), "text");
+    assert_eq!(text(&c.missing), "fallback");
+    assert_eq!(TextBlock::text(&c.wrong_type), Value::Null);
+    assert_eq!(text(&c.failing), "fallback");
+    let width = PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_WIDTH);
+    assert_eq!(c.not_a_number.get_value(width), Value::F64(7.0));
+    // A write-back is one evaluation, although it also converts TargetNullValue.
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "text");
+    assert_eq!(records(), [("AlsoMissing".to_owned(), position("Editor"))]);
+}
+
+/// CSharpPagePass2.tt:888-895 releases the listeners and clears `initialized`.
+#[test]
+fn stop_tracking_ends_both_directions_until_the_next_initialisation() {
+    let queue = queue();
+    let (page, c) = new_page();
+    let window = show(&page);
+    let property = PropertyIndex(PROP_TEXTBOX_TEXT);
+    let source = TextBox::create();
+    let before = source.property_changed_callback_count(property);
+    c.set_current(Some(source.clone()));
+    c.set_title("one".into());
+    assert_eq!(source.property_changed_callback_count(property), before + 1);
+
+    c.stop_tracking();
+    assert_eq!(source.property_changed_callback_count(property), before);
+    c.set_title("two".into());
+    TextBox::set_text(&source, "deep").unwrap();
+    assert_eq!(text(&c.observed), "one");
+    assert_eq!(text(&c.deep), "");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    raise_lost_focus(&c.on_focus);
+    assert_eq!(c.get_title(), "two");
+    assert_eq!(text(&c.copy), "one");
+
+    c.update_bindings();
+    assert_eq!(text(&c.observed), "two");
+    assert_eq!(TextBox::text(&c.editor), "two");
+    assert_eq!(text(&c.deep), "deep");
+    assert_eq!(source.property_changed_callback_count(property), before + 1);
+    c.set_title("three".into());
+    assert_eq!(text(&c.observed), "three");
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    assert_eq!(c.get_title(), "typed");
+
+    // The next Loading initialises again, too.
+    c.stop_tracking();
+    c.set_title("four".into());
+    window.set_root_visual(None).unwrap();
+    queue.pump(0).unwrap();
+    window.set_root_visual(Some(page.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    assert_eq!(text(&c.observed), "four");
+    c.set_title("five".into());
+    assert_eq!(text(&c.observed), "five");
 }

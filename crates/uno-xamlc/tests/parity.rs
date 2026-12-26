@@ -314,6 +314,11 @@ fn system_keys_and_a_self_named_alias_match_the_loader() {
 fn x_bind_calls_compile_with_theme_selection_on() {
     generated::register_all();
     let page = activate_type(generated::call_page::register()).unwrap();
+    uno_element::Page::component(&page)
+        .unwrap()
+        .downcast::<generated::call_page::CallPage>()
+        .unwrap()
+        .update_bindings();
     for (name, expected) in [("LastLiteral", "Titlex"), ("Brace", "Title}{")] {
         let Value::Str(text) = uno_element::TextBlock::text(&named(&page, name)) else {
             panic!("{name} has no text")
