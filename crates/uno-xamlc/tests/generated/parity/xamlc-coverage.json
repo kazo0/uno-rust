@@ -14,9 +14,37 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.CollectionItems",
+    "conditional": [],
+    "file": "CollectionItems.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.FailingItems",
+    "conditional": [],
+    "dictionaries": [
+      {
+        "column": 37,
+        "line": 8,
+        "source": "ms-appx:///Skins/Empty.xaml"
+      }
+    ],
+    "file": "FailingItems.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.MsResource",
     "conditional": [],
     "file": "MsResource.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.PlainItemsControl",
+    "conditional": [],
+    "file": "PlainItemsControl.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
   },

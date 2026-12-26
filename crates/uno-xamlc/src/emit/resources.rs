@@ -1018,6 +1018,32 @@ pub mod resources {
         }
     }
 
+    /// The property that an item is for, and its name in the XAML. `None`: the object is the
+    /// collection itself.
+    type Member<'a> = Option<(PropertyIndex, &'a str)>;
+
+    /// Adds an item that the build could not check.
+    pub fn add(obj: &Strong<DependencyObject>, member: Member, item: Value, file: &str, line: u32, column: u32) {
+        let result = match member {
+            Some((prop, name)) => uno_xaml::front_end::add_item(obj, prop, item).map_err(|e| format!("{name}: {e}")),
+            None => uno_xaml::front_end::append(obj, &item),
+        };
+        checked(result, file, line, column);
+    }
+
+    /// A `<StaticResource/>` element among the items of a collection.
+    pub fn static_item(obj: &Strong<DependencyObject>, member: Member, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) {
+        let prop = member.map(|(prop, _)| prop);
+        let Some(value) = lookup(obj, key, scope) else {
+            return missing(obj, prop, key, file, line, column);
+        };
+        let value = prop.map_or(Ok(value.clone()), |prop| convert(prop, value));
+        if let Some(value) = checked(value, file, line, column) {
+            add(obj, member, value, file, line, column);
+        }
+    }
+
     pub fn resolve(obj: &DependencyObject, key: &str, scope: &ResourceScope, file: &str, line: u32, column: u32) -> Option<Value> {
         let value = lookup(obj, key, scope);
         if value.is_none() {

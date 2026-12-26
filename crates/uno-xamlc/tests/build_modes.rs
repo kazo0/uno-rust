@@ -279,6 +279,25 @@ fn invalid_or_bound_deferral_fails_at_the_directive() {
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc""#;
 
+/// Whether a compiled page `file` finds `Themes/Known.xaml` through `source` when it runs:
+/// `source` of the generated helpers, with the known dictionary registered.
+fn found_at_run_time(file: &str, source: &str) -> bool {
+    use uno_styling::{ResourceDictionary, resource_resolver::register_compiled_dictionary};
+    register_compiled_dictionary("ms-appx:///Themes/Known.xaml", |_| {});
+    let package = "ms-resource:///Files/";
+    let uri = match source.strip_prefix('/') {
+        Some(path) => format!("{package}{}", path.trim_start_matches('/')),
+        None => uno_types::Uri::parse(&format!("{package}{file}"))
+            .unwrap()
+            .combine(source)
+            .unwrap()
+            .to_string(),
+    };
+    let dict = ResourceDictionary::create();
+    ResourceDictionary::set_source(&dict, &uri).is_ok()
+        && ResourceDictionary::load_compiled_source(&dict).is_ok()
+}
+
 /// Compiles in-memory files. `Themes/Known.xaml` is always in the compile set.
 fn compile_files(
     files: &[(&str, String)],
@@ -351,6 +370,28 @@ fn a_source_outside_the_compile_set_fails_the_build() {
             )),
             "missing.xaml",
         ),
+        // An empty segment stays in the path when the page runs.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Themes//Known.xaml""#)),
+            "themes//known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-appx:///Views/../Skins/./Missing.xaml""#)),
+            "skins/missing.xaml",
+        ),
+        // The files of the package are one level down in an ms-resource: URI.
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="ms-resource:///Files/../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
+        (
+            "Main.xaml",
+            page_file(&merged(r#"Source="/../Themes/Known.xaml""#)),
+            "../themes/known.xaml",
+        ),
     ] {
         let line = text.lines().position(|line| line.contains(" Source=")).unwrap();
         let column = text.lines().nth(line).unwrap().find("Source=").unwrap();
@@ -375,9 +416,40 @@ fn a_source_in_the_compile_set_matches_in_every_spelling() {
         "ms-appx:///themes/Known.xaml",
         "MS-APPX:///Themes/Known.xaml",
         "ms-resource:///Files/Themes/Known.xaml",
+        "ms-appx:///Views/../Themes/Known.xaml",
+        "ms-appx:///Themes/./Known.xaml",
+        "ms-resource:///Files/Views/../Themes/Known.xaml",
+        "ms-resource:///Files/Themes/./Known.xaml",
     ] {
         let text = page_file(&merged(&format!(r#"Source="{source}""#)));
         compile_files(&[("Views/Main.xaml", text)]).unwrap_or_else(|e| panic!("{source}: {e}"));
+        assert!(found_at_run_time("Views/Main.xaml", source), "{source}");
+    }
+}
+
+/// The build finds a dictionary exactly when the page does, also with segments that leave the
+/// package and come back.
+#[test]
+fn a_source_matches_the_file_that_it_names_at_run_time() {
+    for (source, found) in [
+        // An ms-appx: path cannot go above its root, so the segment has no effect.
+        ("ms-appx:///../Themes/Known.xaml", true),
+        ("ms-resource:///../Files/Themes/Known.xaml", true),
+        ("ms-resource:///Files/../Themes/Known.xaml", false),
+        ("ms-resource:///Themes/Known.xaml", false),
+        ("../../Themes/Known.xaml", false),
+        ("../../Files/Themes/Known.xaml", true),
+        ("/../Themes/Known.xaml", false),
+        ("//Themes/Known.xaml", true),
+        ("/Themes//Known.xaml", false),
+        ("..//Themes/Known.xaml", false),
+        ("ms-appx:///Themes/Known.xaml/.", false),
+        ("ms-appx://host/Themes/Known.xaml", false),
+        ("https://a/../../../Files/Themes/Known.xaml", false),
+    ] {
+        assert_eq!(found_at_run_time("Views/Main.xaml", source), found, "{source}");
+        let text = page_file(&merged(&format!(r#"Source="{source}""#)));
+        assert_eq!(compile_files(&[("Views/Main.xaml", text)]).is_ok(), found, "{source}");
     }
 }
 
@@ -501,8 +573,8 @@ fn an_opted_out_dictionary_without_a_file_records_a_positioned_error() {
 const MISSING: &str = include_str!("fixtures/build_modes/MissingKeys.xaml");
 
 /// What identifies each failure of the fixture, in the order in which the compiled page meets
-/// them. The last five are met when the resource is first read.
-const FAILURES: [&str; 15] = [
+/// them. The last six are met when the resource is first read.
+const FAILURES: [&str; 21] = [
     "NoStatic",
     "NoElement",
     "NoTheme",
@@ -510,14 +582,20 @@ const FAILURES: [&str; 15] = [
     "NoFallback",
     "RelativeSource={StaticResource Paint}",
     "RelativeSource=Self",
+    "Converter=Foo",
     "Width=\"{StaticResource Paint}",
     "{StaticResource Words}",
     "ms-resource:Words",
+    "Delay=\"-1",
+    "Width=\"-5",
+    "IsOpen=\"True",
+    "<x:Double>-7",
     "NoAlias",
     "NoSetterValue",
     "NoTemplateStatic",
     "NoTemplateTheme",
     "{TemplateBinding Unknown}",
+    "MinHeight=\"-1",
 ];
 
 fn supply_strings() {
@@ -550,8 +628,8 @@ fn read_resources(page: &Strong<DependencyObject>) -> Option<Strong<DependencyOb
     uno_element::DataTemplate::load_content(&template)
 }
 
-/// Where the loader finds the one failure that is left when the others are taken out.
-fn loader_failure(failure: &str) -> String {
+/// What the loader says about the one failure that is left when the others are taken out.
+fn loader_failure(failure: &str) -> uno_xaml::XamlError {
     let text: Vec<_> = MISSING
         .lines()
         .map(|line| {
@@ -559,7 +637,7 @@ fn loader_failure(failure: &str) -> String {
             if other { "" } else { line }
         })
         .collect();
-    let error = match XamlReader::load(&text.join("\n"), None) {
+    match XamlReader::load(&text.join("\n"), None) {
         Err(error) => error,
         Ok(page) => {
             read_resources(&page);
@@ -567,9 +645,7 @@ fn loader_failure(failure: &str) -> String {
             assert_eq!(errors.len(), 1, "{failure}: {errors:?}");
             errors.remove(0)
         }
-    };
-    let at = error.position();
-    format!("{}:{}", at.line, at.column)
+    }
 }
 
 #[test]
@@ -590,7 +666,23 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
             format!("{}:{}", e.position().line, e.position().column)
         })
         .collect();
-    assert_eq!(found, FAILURES.map(loader_failure), "{errors:#?}");
+    let expected = FAILURES.map(loader_failure);
+    assert_eq!(
+        found,
+        expected
+            .each_ref()
+            .map(|e| format!("{}:{}", e.position().line, e.position().column)),
+        "{errors:#?}"
+    );
+    for (failure, (error, loader)) in FAILURES.iter().zip(errors.iter().zip(&expected)) {
+        // A refused literal has the loader's text, but the loader names a property element
+        // with its owner.
+        assert!(
+            !failure.contains('-') && !failure.starts_with("IsOpen")
+                || loader.message().ends_with(error.message()),
+            "{error}, loader: {loader}"
+        );
+    }
     for (error, failure) in errors.iter().zip(FAILURES) {
         if failure.starts_with("No") {
             assert!(error.message().contains(&format!("'{failure}'")), "{error}");
@@ -628,9 +720,14 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
         ("Fallback", "Text"),
         ("WrongSource", "Text"),
         ("TextSource", "Text"),
+        ("TextConverter", "Text"),
         ("WrongType", "Width"),
         ("WrongText", "Width"),
         ("WrongString", "Width"),
+        ("WrongDelay", "Delay"),
+        ("WrongSize", "Width"),
+        ("NoRoot", "IsOpen"),
+        ("WrongElement", "Height"),
     ] {
         let element = FrameworkElement::find_name(&page, name).expect(name);
         assert!(matches!(
@@ -650,6 +747,9 @@ fn missing_and_unusable_resources_are_reported_and_the_page_is_built() {
     let last = FrameworkElement::find_name(&page, "Last").expect("last");
     assert!(matches!(last.get_value(background), Value::Object(_)));
     assert!(matches!(root.get_value(background), Value::Null));
+    let size = |id| root.get_value(uno_meta::metadata_api::PropertyIndex(id));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_MINHEIGHT), Value::F64(0.0));
+    assert_eq!(size(PROP_FRAMEWORKELEMENT_MAXHEIGHT), Value::F64(9.0));
     // A Binding takes any object as its Converter, in both builds.
     let any = FrameworkElement::find_name(&page, "AnyConverter").expect("any converter");
     let text = property_by_name(any.type_index(), "Text").expect("text");

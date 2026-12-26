@@ -615,7 +615,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj8 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj8, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj8, PropertyIndex(3724), data(4), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj7, PropertyIndex(3722)), &obj8).expect("compiled frame");
+                helpers::add_item(&obj7, PropertyIndex(3722), uno_props::Value::Object(obj8));
                 helpers::timeline(&obj6, &obj7);
                 let obj9 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj9, PropertyIndex(3777), data(54));
@@ -623,7 +623,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj10 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj10, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj10, PropertyIndex(3724), data(8), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj9, PropertyIndex(3722)), &obj10).expect("compiled frame");
+                helpers::add_item(&obj9, PropertyIndex(3722), uno_props::Value::Object(obj10));
                 helpers::timeline(&obj6, &obj9);
                 let obj11 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj11, PropertyIndex(3777), data(60));
@@ -631,7 +631,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj12 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj12, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj12, PropertyIndex(3724), data(21), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj11, PropertyIndex(3722)), &obj12).expect("compiled frame");
+                helpers::add_item(&obj11, PropertyIndex(3722), uno_props::Value::Object(obj12));
                 helpers::timeline(&obj6, &obj11);
                 let obj13 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj13, PropertyIndex(3777), data(61));
@@ -639,7 +639,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj14 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj14, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj14, PropertyIndex(3724), data(24), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj13, PropertyIndex(3722)), &obj14).expect("compiled frame");
+                helpers::add_item(&obj13, PropertyIndex(3722), uno_props::Value::Object(obj14));
                 helpers::timeline(&obj6, &obj13);
                 let obj15 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj15, PropertyIndex(3777), data(61));
@@ -647,7 +647,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj16 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj16, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj16, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj15, PropertyIndex(3722)), &obj16).expect("compiled frame");
+                helpers::add_item(&obj15, PropertyIndex(3722), uno_props::Value::Object(obj16));
                 helpers::timeline(&obj6, &obj15);
                 helpers::set_object(&obj5, PropertyIndex(4386), obj6);
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj5));
@@ -661,7 +661,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj20 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj20, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj20, PropertyIndex(3724), data(5), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj19, PropertyIndex(3722)), &obj20).expect("compiled frame");
+                helpers::add_item(&obj19, PropertyIndex(3722), uno_props::Value::Object(obj20));
                 helpers::timeline(&obj18, &obj19);
                 let obj21 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj21, PropertyIndex(3777), data(54));
@@ -669,7 +669,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj22 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj22, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj22, PropertyIndex(3724), data(9), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj21, PropertyIndex(3722)), &obj22).expect("compiled frame");
+                helpers::add_item(&obj21, PropertyIndex(3722), uno_props::Value::Object(obj22));
                 helpers::timeline(&obj18, &obj21);
                 let obj23 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj23, PropertyIndex(3777), data(60));
@@ -677,7 +677,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj24 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj24, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj24, PropertyIndex(3724), data(22), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj23, PropertyIndex(3722)), &obj24).expect("compiled frame");
+                helpers::add_item(&obj23, PropertyIndex(3722), uno_props::Value::Object(obj24));
                 helpers::timeline(&obj18, &obj23);
                 let obj25 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj25, PropertyIndex(3777), data(61));
@@ -685,7 +685,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj26 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj26, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj26, PropertyIndex(3724), data(25), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj25, PropertyIndex(3722)), &obj26).expect("compiled frame");
+                helpers::add_item(&obj25, PropertyIndex(3722), uno_props::Value::Object(obj26));
                 helpers::timeline(&obj18, &obj25);
                 let obj27 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj27, PropertyIndex(3777), data(61));
@@ -693,7 +693,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj28 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj28, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj28, PropertyIndex(3724), data(18), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj27, PropertyIndex(3722)), &obj28).expect("compiled frame");
+                helpers::add_item(&obj27, PropertyIndex(3722), uno_props::Value::Object(obj28));
                 helpers::timeline(&obj18, &obj27);
                 helpers::set_object(&obj17, PropertyIndex(4386), obj18);
                 let obj29 = helpers::activate(TypeIndex(17));
@@ -711,7 +711,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj33 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj33, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj33, PropertyIndex(3724), data(6), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj32, PropertyIndex(3722)), &obj33).expect("compiled frame");
+                helpers::add_item(&obj32, PropertyIndex(3722), uno_props::Value::Object(obj33));
                 helpers::timeline(&obj31, &obj32);
                 let obj34 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj34, PropertyIndex(3777), data(54));
@@ -719,7 +719,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj35 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj35, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj35, PropertyIndex(3724), data(10), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj34, PropertyIndex(3722)), &obj35).expect("compiled frame");
+                helpers::add_item(&obj34, PropertyIndex(3722), uno_props::Value::Object(obj35));
                 helpers::timeline(&obj31, &obj34);
                 let obj36 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj36, PropertyIndex(3777), data(60));
@@ -727,7 +727,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj37 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj37, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj37, PropertyIndex(3724), data(23), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj36, PropertyIndex(3722)), &obj37).expect("compiled frame");
+                helpers::add_item(&obj36, PropertyIndex(3722), uno_props::Value::Object(obj37));
                 helpers::timeline(&obj31, &obj36);
                 let obj38 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj38, PropertyIndex(3777), data(61));
@@ -735,7 +735,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj39 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj39, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj39, PropertyIndex(3724), data(26), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj38, PropertyIndex(3722)), &obj39).expect("compiled frame");
+                helpers::add_item(&obj38, PropertyIndex(3722), uno_props::Value::Object(obj39));
                 helpers::timeline(&obj31, &obj38);
                 let obj40 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj40, PropertyIndex(3777), data(61));
@@ -743,7 +743,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj41 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj41, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj41, PropertyIndex(3724), data(20), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj40, PropertyIndex(3722)), &obj41).expect("compiled frame");
+                helpers::add_item(&obj40, PropertyIndex(3722), uno_props::Value::Object(obj41));
                 helpers::timeline(&obj31, &obj40);
                 helpers::set_object(&obj30, PropertyIndex(4386), obj31);
                 let obj42 = helpers::activate(TypeIndex(17));
@@ -761,7 +761,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj46 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj46, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj46, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj45, PropertyIndex(3722)), &obj46).expect("compiled frame");
+                helpers::add_item(&obj45, PropertyIndex(3722), uno_props::Value::Object(obj46));
                 helpers::timeline(&obj44, &obj45);
                 let obj47 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj47, PropertyIndex(3777), data(54));
@@ -769,7 +769,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj48 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj48, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj48, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj47, PropertyIndex(3722)), &obj48).expect("compiled frame");
+                helpers::add_item(&obj47, PropertyIndex(3722), uno_props::Value::Object(obj48));
                 helpers::timeline(&obj44, &obj47);
                 let obj49 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj49, PropertyIndex(3777), data(60));
@@ -777,7 +777,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj50 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj50, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj50, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj49, PropertyIndex(3722)), &obj50).expect("compiled frame");
+                helpers::add_item(&obj49, PropertyIndex(3722), uno_props::Value::Object(obj50));
                 helpers::timeline(&obj44, &obj49);
                 let obj51 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj51, PropertyIndex(3777), data(61));
@@ -785,7 +785,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj52 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj52, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj52, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj51, PropertyIndex(3722)), &obj52).expect("compiled frame");
+                helpers::add_item(&obj51, PropertyIndex(3722), uno_props::Value::Object(obj52));
                 helpers::timeline(&obj44, &obj51);
                 let obj53 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj53, PropertyIndex(3777), data(61));
@@ -793,7 +793,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj54 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj54, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj54, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj53, PropertyIndex(3722)), &obj54).expect("compiled frame");
+                helpers::add_item(&obj53, PropertyIndex(3722), uno_props::Value::Object(obj54));
                 helpers::timeline(&obj44, &obj53);
                 helpers::set_object(&obj43, PropertyIndex(4386), obj44);
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj43));
@@ -807,7 +807,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj58 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj58, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj58, PropertyIndex(3724), data(4), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj57, PropertyIndex(3722)), &obj58).expect("compiled frame");
+                helpers::add_item(&obj57, PropertyIndex(3722), uno_props::Value::Object(obj58));
                 helpers::timeline(&obj56, &obj57);
                 let obj59 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj59, PropertyIndex(3777), data(54));
@@ -815,7 +815,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj60 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj60, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj60, PropertyIndex(3724), data(8), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj59, PropertyIndex(3722)), &obj60).expect("compiled frame");
+                helpers::add_item(&obj59, PropertyIndex(3722), uno_props::Value::Object(obj60));
                 helpers::timeline(&obj56, &obj59);
                 let obj61 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj61, PropertyIndex(3777), data(60));
@@ -823,7 +823,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj62 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj62, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj62, PropertyIndex(3724), data(21), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj61, PropertyIndex(3722)), &obj62).expect("compiled frame");
+                helpers::add_item(&obj61, PropertyIndex(3722), uno_props::Value::Object(obj62));
                 helpers::timeline(&obj56, &obj61);
                 let obj63 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj63, PropertyIndex(3777), data(61));
@@ -831,7 +831,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj64 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj64, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj64, PropertyIndex(3724), data(24), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj63, PropertyIndex(3722)), &obj64).expect("compiled frame");
+                helpers::add_item(&obj63, PropertyIndex(3722), uno_props::Value::Object(obj64));
                 helpers::timeline(&obj56, &obj63);
                 let obj65 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj65, PropertyIndex(3777), data(61));
@@ -839,7 +839,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj66 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj66, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj66, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj65, PropertyIndex(3722)), &obj66).expect("compiled frame");
+                helpers::add_item(&obj65, PropertyIndex(3722), uno_props::Value::Object(obj66));
                 helpers::timeline(&obj56, &obj65);
                 helpers::set_object(&obj55, PropertyIndex(4386), obj56);
                 let obj67 = helpers::activate(TypeIndex(17));
@@ -857,7 +857,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj71 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj71, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj71, PropertyIndex(3724), data(5), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj70, PropertyIndex(3722)), &obj71).expect("compiled frame");
+                helpers::add_item(&obj70, PropertyIndex(3722), uno_props::Value::Object(obj71));
                 helpers::timeline(&obj69, &obj70);
                 let obj72 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj72, PropertyIndex(3777), data(54));
@@ -865,7 +865,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj73 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj73, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj73, PropertyIndex(3724), data(9), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj72, PropertyIndex(3722)), &obj73).expect("compiled frame");
+                helpers::add_item(&obj72, PropertyIndex(3722), uno_props::Value::Object(obj73));
                 helpers::timeline(&obj69, &obj72);
                 let obj74 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj74, PropertyIndex(3777), data(60));
@@ -873,7 +873,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj75 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj75, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj75, PropertyIndex(3724), data(22), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj74, PropertyIndex(3722)), &obj75).expect("compiled frame");
+                helpers::add_item(&obj74, PropertyIndex(3722), uno_props::Value::Object(obj75));
                 helpers::timeline(&obj69, &obj74);
                 let obj76 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj76, PropertyIndex(3777), data(61));
@@ -881,7 +881,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj77 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj77, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj77, PropertyIndex(3724), data(25), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj76, PropertyIndex(3722)), &obj77).expect("compiled frame");
+                helpers::add_item(&obj76, PropertyIndex(3722), uno_props::Value::Object(obj77));
                 helpers::timeline(&obj69, &obj76);
                 let obj78 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj78, PropertyIndex(3777), data(61));
@@ -889,7 +889,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj79 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj79, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj79, PropertyIndex(3724), data(18), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj78, PropertyIndex(3722)), &obj79).expect("compiled frame");
+                helpers::add_item(&obj78, PropertyIndex(3722), uno_props::Value::Object(obj79));
                 helpers::timeline(&obj69, &obj78);
                 helpers::set_object(&obj68, PropertyIndex(4386), obj69);
                 let obj80 = helpers::activate(TypeIndex(17));
@@ -907,7 +907,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj84 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj84, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj84, PropertyIndex(3724), data(6), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj83, PropertyIndex(3722)), &obj84).expect("compiled frame");
+                helpers::add_item(&obj83, PropertyIndex(3722), uno_props::Value::Object(obj84));
                 helpers::timeline(&obj82, &obj83);
                 let obj85 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj85, PropertyIndex(3777), data(54));
@@ -915,7 +915,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj86 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj86, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj86, PropertyIndex(3724), data(10), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj85, PropertyIndex(3722)), &obj86).expect("compiled frame");
+                helpers::add_item(&obj85, PropertyIndex(3722), uno_props::Value::Object(obj86));
                 helpers::timeline(&obj82, &obj85);
                 let obj87 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj87, PropertyIndex(3777), data(60));
@@ -923,7 +923,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj88 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj88, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj88, PropertyIndex(3724), data(23), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj87, PropertyIndex(3722)), &obj88).expect("compiled frame");
+                helpers::add_item(&obj87, PropertyIndex(3722), uno_props::Value::Object(obj88));
                 helpers::timeline(&obj82, &obj87);
                 let obj89 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj89, PropertyIndex(3777), data(61));
@@ -931,7 +931,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj90 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj90, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj90, PropertyIndex(3724), data(26), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj89, PropertyIndex(3722)), &obj90).expect("compiled frame");
+                helpers::add_item(&obj89, PropertyIndex(3722), uno_props::Value::Object(obj90));
                 helpers::timeline(&obj82, &obj89);
                 let obj91 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj91, PropertyIndex(3777), data(61));
@@ -939,7 +939,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj92 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj92, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj92, PropertyIndex(3724), data(20), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj91, PropertyIndex(3722)), &obj92).expect("compiled frame");
+                helpers::add_item(&obj91, PropertyIndex(3722), uno_props::Value::Object(obj92));
                 helpers::timeline(&obj82, &obj91);
                 helpers::set_object(&obj81, PropertyIndex(4386), obj82);
                 let obj93 = helpers::activate(TypeIndex(17));
@@ -957,7 +957,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj97 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj97, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj97, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj96, PropertyIndex(3722)), &obj97).expect("compiled frame");
+                helpers::add_item(&obj96, PropertyIndex(3722), uno_props::Value::Object(obj97));
                 helpers::timeline(&obj95, &obj96);
                 let obj98 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj98, PropertyIndex(3777), data(57));
@@ -965,7 +965,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj99 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj99, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj99, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj98, PropertyIndex(3722)), &obj99).expect("compiled frame");
+                helpers::add_item(&obj98, PropertyIndex(3722), uno_props::Value::Object(obj99));
                 helpers::timeline(&obj95, &obj98);
                 let obj100 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj100, PropertyIndex(3777), data(60));
@@ -973,7 +973,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj101 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj101, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj101, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj100, PropertyIndex(3722)), &obj101).expect("compiled frame");
+                helpers::add_item(&obj100, PropertyIndex(3722), uno_props::Value::Object(obj101));
                 helpers::timeline(&obj95, &obj100);
                 let obj102 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj102, PropertyIndex(3777), data(61));
@@ -981,7 +981,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj103 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj103, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj103, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj102, PropertyIndex(3722)), &obj103).expect("compiled frame");
+                helpers::add_item(&obj102, PropertyIndex(3722), uno_props::Value::Object(obj103));
                 helpers::timeline(&obj95, &obj102);
                 let obj104 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj104, PropertyIndex(3777), data(61));
@@ -989,7 +989,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj105 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj105, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj105, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj104, PropertyIndex(3722)), &obj105).expect("compiled frame");
+                helpers::add_item(&obj104, PropertyIndex(3722), uno_props::Value::Object(obj105));
                 helpers::timeline(&obj95, &obj104);
                 helpers::set_object(&obj94, PropertyIndex(4386), obj95);
                 let obj106 = helpers::activate(TypeIndex(17));
@@ -1119,7 +1119,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj8 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj8, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj8, PropertyIndex(3724), data(4), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj7, PropertyIndex(3722)), &obj8).expect("compiled frame");
+                helpers::add_item(&obj7, PropertyIndex(3722), uno_props::Value::Object(obj8));
                 helpers::timeline(&obj6, &obj7);
                 let obj9 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj9, PropertyIndex(3777), data(54));
@@ -1127,7 +1127,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj10 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj10, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj10, PropertyIndex(3724), data(8), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj9, PropertyIndex(3722)), &obj10).expect("compiled frame");
+                helpers::add_item(&obj9, PropertyIndex(3722), uno_props::Value::Object(obj10));
                 helpers::timeline(&obj6, &obj9);
                 let obj11 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj11, PropertyIndex(3777), data(60));
@@ -1135,7 +1135,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj12 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj12, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj12, PropertyIndex(3724), data(21), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj11, PropertyIndex(3722)), &obj12).expect("compiled frame");
+                helpers::add_item(&obj11, PropertyIndex(3722), uno_props::Value::Object(obj12));
                 helpers::timeline(&obj6, &obj11);
                 let obj13 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj13, PropertyIndex(3777), data(61));
@@ -1143,7 +1143,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj14 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj14, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj14, PropertyIndex(3724), data(24), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj13, PropertyIndex(3722)), &obj14).expect("compiled frame");
+                helpers::add_item(&obj13, PropertyIndex(3722), uno_props::Value::Object(obj14));
                 helpers::timeline(&obj6, &obj13);
                 let obj15 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj15, PropertyIndex(3777), data(61));
@@ -1151,7 +1151,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj16 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj16, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj16, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj15, PropertyIndex(3722)), &obj16).expect("compiled frame");
+                helpers::add_item(&obj15, PropertyIndex(3722), uno_props::Value::Object(obj16));
                 helpers::timeline(&obj6, &obj15);
                 helpers::set_object(&obj5, PropertyIndex(4386), obj6);
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj5));
@@ -1165,7 +1165,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj20 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj20, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj20, PropertyIndex(3724), data(5), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj19, PropertyIndex(3722)), &obj20).expect("compiled frame");
+                helpers::add_item(&obj19, PropertyIndex(3722), uno_props::Value::Object(obj20));
                 helpers::timeline(&obj18, &obj19);
                 let obj21 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj21, PropertyIndex(3777), data(54));
@@ -1173,7 +1173,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj22 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj22, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj22, PropertyIndex(3724), data(9), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj21, PropertyIndex(3722)), &obj22).expect("compiled frame");
+                helpers::add_item(&obj21, PropertyIndex(3722), uno_props::Value::Object(obj22));
                 helpers::timeline(&obj18, &obj21);
                 let obj23 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj23, PropertyIndex(3777), data(60));
@@ -1181,7 +1181,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj24 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj24, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj24, PropertyIndex(3724), data(22), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj23, PropertyIndex(3722)), &obj24).expect("compiled frame");
+                helpers::add_item(&obj23, PropertyIndex(3722), uno_props::Value::Object(obj24));
                 helpers::timeline(&obj18, &obj23);
                 let obj25 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj25, PropertyIndex(3777), data(61));
@@ -1189,7 +1189,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj26 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj26, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj26, PropertyIndex(3724), data(25), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj25, PropertyIndex(3722)), &obj26).expect("compiled frame");
+                helpers::add_item(&obj25, PropertyIndex(3722), uno_props::Value::Object(obj26));
                 helpers::timeline(&obj18, &obj25);
                 let obj27 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj27, PropertyIndex(3777), data(61));
@@ -1197,7 +1197,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj28 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj28, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj28, PropertyIndex(3724), data(18), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj27, PropertyIndex(3722)), &obj28).expect("compiled frame");
+                helpers::add_item(&obj27, PropertyIndex(3722), uno_props::Value::Object(obj28));
                 helpers::timeline(&obj18, &obj27);
                 helpers::set_object(&obj17, PropertyIndex(4386), obj18);
                 let obj29 = helpers::activate(TypeIndex(17));
@@ -1215,7 +1215,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj33 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj33, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj33, PropertyIndex(3724), data(6), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj32, PropertyIndex(3722)), &obj33).expect("compiled frame");
+                helpers::add_item(&obj32, PropertyIndex(3722), uno_props::Value::Object(obj33));
                 helpers::timeline(&obj31, &obj32);
                 let obj34 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj34, PropertyIndex(3777), data(54));
@@ -1223,7 +1223,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj35 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj35, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj35, PropertyIndex(3724), data(10), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj34, PropertyIndex(3722)), &obj35).expect("compiled frame");
+                helpers::add_item(&obj34, PropertyIndex(3722), uno_props::Value::Object(obj35));
                 helpers::timeline(&obj31, &obj34);
                 let obj36 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj36, PropertyIndex(3777), data(60));
@@ -1231,7 +1231,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj37 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj37, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj37, PropertyIndex(3724), data(23), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj36, PropertyIndex(3722)), &obj37).expect("compiled frame");
+                helpers::add_item(&obj36, PropertyIndex(3722), uno_props::Value::Object(obj37));
                 helpers::timeline(&obj31, &obj36);
                 let obj38 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj38, PropertyIndex(3777), data(61));
@@ -1239,7 +1239,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj39 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj39, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj39, PropertyIndex(3724), data(26), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj38, PropertyIndex(3722)), &obj39).expect("compiled frame");
+                helpers::add_item(&obj38, PropertyIndex(3722), uno_props::Value::Object(obj39));
                 helpers::timeline(&obj31, &obj38);
                 let obj40 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj40, PropertyIndex(3777), data(61));
@@ -1247,7 +1247,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj41 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj41, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj41, PropertyIndex(3724), data(20), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj40, PropertyIndex(3722)), &obj41).expect("compiled frame");
+                helpers::add_item(&obj40, PropertyIndex(3722), uno_props::Value::Object(obj41));
                 helpers::timeline(&obj31, &obj40);
                 helpers::set_object(&obj30, PropertyIndex(4386), obj31);
                 let obj42 = helpers::activate(TypeIndex(17));
@@ -1265,7 +1265,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj46 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj46, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj46, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj45, PropertyIndex(3722)), &obj46).expect("compiled frame");
+                helpers::add_item(&obj45, PropertyIndex(3722), uno_props::Value::Object(obj46));
                 helpers::timeline(&obj44, &obj45);
                 let obj47 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj47, PropertyIndex(3777), data(54));
@@ -1273,7 +1273,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj48 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj48, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj48, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj47, PropertyIndex(3722)), &obj48).expect("compiled frame");
+                helpers::add_item(&obj47, PropertyIndex(3722), uno_props::Value::Object(obj48));
                 helpers::timeline(&obj44, &obj47);
                 let obj49 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj49, PropertyIndex(3777), data(60));
@@ -1281,7 +1281,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj50 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj50, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj50, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj49, PropertyIndex(3722)), &obj50).expect("compiled frame");
+                helpers::add_item(&obj49, PropertyIndex(3722), uno_props::Value::Object(obj50));
                 helpers::timeline(&obj44, &obj49);
                 let obj51 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj51, PropertyIndex(3777), data(61));
@@ -1289,7 +1289,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj52 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj52, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj52, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj51, PropertyIndex(3722)), &obj52).expect("compiled frame");
+                helpers::add_item(&obj51, PropertyIndex(3722), uno_props::Value::Object(obj52));
                 helpers::timeline(&obj44, &obj51);
                 let obj53 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj53, PropertyIndex(3777), data(61));
@@ -1297,7 +1297,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj54 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj54, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj54, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj53, PropertyIndex(3722)), &obj54).expect("compiled frame");
+                helpers::add_item(&obj53, PropertyIndex(3722), uno_props::Value::Object(obj54));
                 helpers::timeline(&obj44, &obj53);
                 helpers::set_object(&obj43, PropertyIndex(4386), obj44);
                 helpers::add_item(&obj4, PropertyIndex(4392), uno_props::Value::Object(obj43));
@@ -1311,7 +1311,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj58 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj58, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj58, PropertyIndex(3724), data(4), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj57, PropertyIndex(3722)), &obj58).expect("compiled frame");
+                helpers::add_item(&obj57, PropertyIndex(3722), uno_props::Value::Object(obj58));
                 helpers::timeline(&obj56, &obj57);
                 let obj59 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj59, PropertyIndex(3777), data(54));
@@ -1319,7 +1319,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj60 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj60, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj60, PropertyIndex(3724), data(8), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj59, PropertyIndex(3722)), &obj60).expect("compiled frame");
+                helpers::add_item(&obj59, PropertyIndex(3722), uno_props::Value::Object(obj60));
                 helpers::timeline(&obj56, &obj59);
                 let obj61 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj61, PropertyIndex(3777), data(60));
@@ -1327,7 +1327,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj62 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj62, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj62, PropertyIndex(3724), data(21), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj61, PropertyIndex(3722)), &obj62).expect("compiled frame");
+                helpers::add_item(&obj61, PropertyIndex(3722), uno_props::Value::Object(obj62));
                 helpers::timeline(&obj56, &obj61);
                 let obj63 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj63, PropertyIndex(3777), data(61));
@@ -1335,7 +1335,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj64 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj64, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj64, PropertyIndex(3724), data(24), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj63, PropertyIndex(3722)), &obj64).expect("compiled frame");
+                helpers::add_item(&obj63, PropertyIndex(3722), uno_props::Value::Object(obj64));
                 helpers::timeline(&obj56, &obj63);
                 let obj65 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj65, PropertyIndex(3777), data(61));
@@ -1343,7 +1343,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj66 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj66, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj66, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj65, PropertyIndex(3722)), &obj66).expect("compiled frame");
+                helpers::add_item(&obj65, PropertyIndex(3722), uno_props::Value::Object(obj66));
                 helpers::timeline(&obj56, &obj65);
                 helpers::set_object(&obj55, PropertyIndex(4386), obj56);
                 let obj67 = helpers::activate(TypeIndex(17));
@@ -1361,7 +1361,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj71 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj71, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj71, PropertyIndex(3724), data(5), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj70, PropertyIndex(3722)), &obj71).expect("compiled frame");
+                helpers::add_item(&obj70, PropertyIndex(3722), uno_props::Value::Object(obj71));
                 helpers::timeline(&obj69, &obj70);
                 let obj72 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj72, PropertyIndex(3777), data(54));
@@ -1369,7 +1369,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj73 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj73, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj73, PropertyIndex(3724), data(9), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj72, PropertyIndex(3722)), &obj73).expect("compiled frame");
+                helpers::add_item(&obj72, PropertyIndex(3722), uno_props::Value::Object(obj73));
                 helpers::timeline(&obj69, &obj72);
                 let obj74 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj74, PropertyIndex(3777), data(60));
@@ -1377,7 +1377,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj75 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj75, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj75, PropertyIndex(3724), data(22), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj74, PropertyIndex(3722)), &obj75).expect("compiled frame");
+                helpers::add_item(&obj74, PropertyIndex(3722), uno_props::Value::Object(obj75));
                 helpers::timeline(&obj69, &obj74);
                 let obj76 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj76, PropertyIndex(3777), data(61));
@@ -1385,7 +1385,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj77 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj77, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj77, PropertyIndex(3724), data(25), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj76, PropertyIndex(3722)), &obj77).expect("compiled frame");
+                helpers::add_item(&obj76, PropertyIndex(3722), uno_props::Value::Object(obj77));
                 helpers::timeline(&obj69, &obj76);
                 let obj78 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj78, PropertyIndex(3777), data(61));
@@ -1393,7 +1393,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj79 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj79, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj79, PropertyIndex(3724), data(18), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj78, PropertyIndex(3722)), &obj79).expect("compiled frame");
+                helpers::add_item(&obj78, PropertyIndex(3722), uno_props::Value::Object(obj79));
                 helpers::timeline(&obj69, &obj78);
                 helpers::set_object(&obj68, PropertyIndex(4386), obj69);
                 let obj80 = helpers::activate(TypeIndex(17));
@@ -1411,7 +1411,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj84 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj84, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj84, PropertyIndex(3724), data(6), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj83, PropertyIndex(3722)), &obj84).expect("compiled frame");
+                helpers::add_item(&obj83, PropertyIndex(3722), uno_props::Value::Object(obj84));
                 helpers::timeline(&obj82, &obj83);
                 let obj85 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj85, PropertyIndex(3777), data(54));
@@ -1419,7 +1419,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj86 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj86, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj86, PropertyIndex(3724), data(10), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj85, PropertyIndex(3722)), &obj86).expect("compiled frame");
+                helpers::add_item(&obj85, PropertyIndex(3722), uno_props::Value::Object(obj86));
                 helpers::timeline(&obj82, &obj85);
                 let obj87 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj87, PropertyIndex(3777), data(60));
@@ -1427,7 +1427,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj88 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj88, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj88, PropertyIndex(3724), data(23), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj87, PropertyIndex(3722)), &obj88).expect("compiled frame");
+                helpers::add_item(&obj87, PropertyIndex(3722), uno_props::Value::Object(obj88));
                 helpers::timeline(&obj82, &obj87);
                 let obj89 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj89, PropertyIndex(3777), data(61));
@@ -1435,7 +1435,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj90 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj90, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj90, PropertyIndex(3724), data(26), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj89, PropertyIndex(3722)), &obj90).expect("compiled frame");
+                helpers::add_item(&obj89, PropertyIndex(3722), uno_props::Value::Object(obj90));
                 helpers::timeline(&obj82, &obj89);
                 let obj91 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj91, PropertyIndex(3777), data(61));
@@ -1443,7 +1443,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj92 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj92, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj92, PropertyIndex(3724), data(20), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj91, PropertyIndex(3722)), &obj92).expect("compiled frame");
+                helpers::add_item(&obj91, PropertyIndex(3722), uno_props::Value::Object(obj92));
                 helpers::timeline(&obj82, &obj91);
                 helpers::set_object(&obj81, PropertyIndex(4386), obj82);
                 let obj93 = helpers::activate(TypeIndex(17));
@@ -1461,7 +1461,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj97 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj97, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj97, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj96, PropertyIndex(3722)), &obj97).expect("compiled frame");
+                helpers::add_item(&obj96, PropertyIndex(3722), uno_props::Value::Object(obj97));
                 helpers::timeline(&obj95, &obj96);
                 let obj98 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj98, PropertyIndex(3777), data(57));
@@ -1469,7 +1469,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj99 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj99, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj99, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj98, PropertyIndex(3722)), &obj99).expect("compiled frame");
+                helpers::add_item(&obj98, PropertyIndex(3722), uno_props::Value::Object(obj99));
                 helpers::timeline(&obj95, &obj98);
                 let obj100 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj100, PropertyIndex(3777), data(60));
@@ -1477,7 +1477,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj101 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj101, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj101, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj100, PropertyIndex(3722)), &obj101).expect("compiled frame");
+                helpers::add_item(&obj100, PropertyIndex(3722), uno_props::Value::Object(obj101));
                 helpers::timeline(&obj95, &obj100);
                 let obj102 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj102, PropertyIndex(3777), data(61));
@@ -1485,7 +1485,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj103 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj103, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj103, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj102, PropertyIndex(3722)), &obj103).expect("compiled frame");
+                helpers::add_item(&obj102, PropertyIndex(3722), uno_props::Value::Object(obj103));
                 helpers::timeline(&obj95, &obj102);
                 let obj104 = helpers::activate(TypeIndex(728));
                 helpers::set_str(&obj104, PropertyIndex(3777), data(61));
@@ -1493,7 +1493,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj105 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj105, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj105, PropertyIndex(3724), data(16), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj104, PropertyIndex(3722)), &obj105).expect("compiled frame");
+                helpers::add_item(&obj104, PropertyIndex(3722), uno_props::Value::Object(obj105));
                 helpers::timeline(&obj95, &obj104);
                 helpers::set_object(&obj94, PropertyIndex(4386), obj95);
                 let obj106 = helpers::activate(TypeIndex(17));

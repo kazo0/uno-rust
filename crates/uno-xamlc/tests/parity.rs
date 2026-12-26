@@ -11,7 +11,7 @@ use uno_base::Strong;
 use uno_binding::{ValueConverter, ValueConverterObject};
 use uno_element::{
     BitmapIcon, BitmapIconSource, DataTemplate, FrameworkElement, Panel, UIElementCollection,
-    activate_type, buttons::HyperlinkButton,
+    VisualTreeHelper, activate_type, buttons::HyperlinkButton,
 };
 use uno_imaging::BitmapImage;
 use uno_meta::{
@@ -235,6 +235,234 @@ fn tracer_binding_elements_match_the_loader() {
             "Template=Str(\"template fallback\")",
         ]
     );
+}
+
+/// The text of every TextBlock in a panel.
+fn texts(panel: &Element) -> Vec<String> {
+    let children = Panel::children(panel).unwrap();
+    (0..UIElementCollection::size(&children))
+        .map(|index| show(&child(panel, index), "Text"))
+        .collect()
+}
+
+/// The colours of the gradient that is the background of `border`.
+fn stops(border: &Element) -> Vec<String> {
+    let Value::Object(brush) = border.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) else {
+        panic!("no background")
+    };
+    let stops = uno_element::GradientBrush::gradient_stops(&brush).unwrap();
+    uno_element::GradientStopCollection::items(&stops)
+        .iter()
+        .map(|stop| show(stop, "Color"))
+        .collect()
+}
+
+#[test]
+fn static_resources_in_collections_match_the_loader() {
+    let shown = both(
+        "CollectionItems.xaml",
+        || activate_type(generated::collection_items::register()).unwrap(),
+        |page| {
+            let template = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            [
+                texts(&named(page, "Items")),
+                texts(&named(page, "Themed")),
+                texts(&resource(page, "Entry")),
+                texts(&template),
+                stops(&named(page, "Stops")),
+                stops(&named(page, "Collection")),
+            ]
+        },
+    );
+    let color = |r, b| {
+        let color = uno_props::StructValue::Color(Color { a: 255, r, g: 0, b });
+        format!("{:?}", Value::Struct(color))
+    };
+    let three = ["first", "shared", "last"].map(|text| format!("Str({text:?})"));
+    let two = [&three[0], &three[2]].map(String::clone);
+    let gradient = vec![color(255, 0), color(0, 255)];
+    assert_eq!(
+        shown,
+        [
+            three.to_vec(),
+            two.to_vec(),
+            three.to_vec(),
+            three.to_vec(),
+            gradient.clone(),
+            gradient,
+        ]
+    );
+}
+
+/// The elements below `element`, one on each line.
+fn tree(element: &Element, depth: usize, out: &mut String) {
+    let info = type_info(element.type_index()).unwrap();
+    let name = info.name().rsplit('.').next().unwrap();
+    out.push_str(&format!("{:depth$}{name}", ""));
+    if element.type_index().0 == TYPE_TEXTBLOCK {
+        out.push_str(&format!(" {}", show(element, "Text")));
+    }
+    out.push('\n');
+    for index in 0..VisualTreeHelper::get_children_count(element) {
+        let child = VisualTreeHelper::get_child(element, index as i32).unwrap();
+        tree(&child, depth + 1, out);
+    }
+}
+
+#[test]
+fn an_items_control_matches_the_loader() {
+    let shown = both(
+        "PlainItemsControl.xaml",
+        || activate_type(generated::plain_items_control::register()).unwrap(),
+        |page| {
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let _queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(uno_element::ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 200.0,
+                height: 100.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            uno_element::update_layout(&root).unwrap();
+            let Value::Object(panel) = uno_element::UserControl::content(page) else {
+                panic!("no content")
+            };
+            let mut shown = String::new();
+            tree(&panel, 0, &mut shown);
+            shown
+        },
+    );
+    for text in ["first", "second", "inner"] {
+        assert!(shown.contains(&format!("TextBlock Str({text:?})")), "{shown}");
+    }
+    assert_eq!(shown.matches("ItemsPresenter\n").count(), 2, "{shown}");
+}
+
+const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
+
+/// Line, column and message of an error. The two builds name the file differently.
+fn located(error: &uno_xaml::XamlError) -> (u32, u32, String) {
+    let at = error.position();
+    (at.line, at.column, error.message().to_owned())
+}
+
+/// Pages that `xaml-gen` would stop at, so they are not fixture files.
+#[test]
+fn items_that_a_property_cannot_take_stop_the_build() {
+    let job = uno_xamlc::Job {
+        xaml_dir: "in-memory".into(),
+        out_dir: "in-memory".into(),
+        profile: Default::default(),
+        code_behind_dir: None,
+        types_file: None,
+        theme: Some(Default::default()),
+        rust_types_file: None,
+        class_less_name: None,
+    };
+    for (body, message) in [
+        (
+            "<NavigationViewItem><NavigationViewItem.MenuItems>\n<NavigationViewItem/></NavigationViewItem.MenuItems></NavigationViewItem>",
+            "NavigationViewItem.MenuItems: the property has no collection to add to",
+        ),
+        (
+            "<StackPanel><TextBlock/>\n<SolidColorBrush/></StackPanel>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<StackPanel>\n<x:String>text</x:String></StackPanel>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<StackPanel><StackPanel.Children>\n<x:Double>4</x:Double></StackPanel.Children></StackPanel>",
+            "StackPanel.Children: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Background><LinearGradientBrush><LinearGradientBrush.GradientStops><GradientStopCollection>\n<Border/></GradientStopCollection></LinearGradientBrush.GradientStops></LinearGradientBrush></Border.Background></Border>",
+            "TypeMismatch",
+        ),
+        (
+            "<StackPanel><StackPanel.ChildrenTransitions><TransitionCollection>\n<EntranceThemeTransition/></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel>",
+            "'Microsoft.UI.Xaml.Media.Animation.TransitionCollection' is not a collection",
+        ),
+        (
+            "<Border><Border.Resources><Storyboard x:Key=\"S\">\n<Border/></Storyboard></Border.Resources></Border>",
+            "Children: InvalidArgument",
+        ),
+        (
+            "<Border><Border.Resources><Storyboard x:Key=\"S\"><DoubleAnimationUsingKeyFrames>\n<x:String>text</x:String></DoubleAnimationUsingKeyFrames></Storyboard></Border.Resources></Border>",
+            "KeyFrames: expected a key frame",
+        ),
+        (
+            "<Border><Border.Child>\n<SolidColorBrush/></Border.Child></Border>",
+            "Border.Child: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
+            "Border.Style: TypeMismatch",
+        ),
+    ] {
+        let text = format!("<Page {XMLNS}>{body}</Page>");
+        // The loader builds an entry of a dictionary when it is read.
+        let loader = match XamlReader::load(&text, None) {
+            Err(error) => error,
+            Ok(page) => {
+                let Value::Object(border) = uno_element::UserControl::content(&page) else {
+                    panic!("no content: {body}")
+                };
+                let Value::Object(resources) =
+                    border.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+                else {
+                    panic!("no resources: {body}")
+                };
+                ResourceDictionary::lookup(&resources, &"S".into(), Theme::Light, false);
+                // The theme can record errors of its own before that.
+                uno_xaml::take_deferred_errors().pop().expect(body)
+            }
+        };
+        let error = uno_xamlc::compile(&job, &[("Page.xaml".into(), text)].into())
+            .err()
+            .unwrap_or_else(|| panic!("compiled: {body}"));
+        assert_eq!(located(&error), located(&loader), "{body}");
+        assert_eq!((error.position().line, error.message()), (2, message));
+    }
+}
+
+const FAILING_ITEMS: &str = include_str!("fixtures/parity/FailingItems.xaml");
+
+#[test]
+fn a_static_resource_item_that_fails_is_recorded() {
+    uno_xaml::install_styling_loader();
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        (path.as_str() == "Skins/Empty.xaml").then_some(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"/>"#,
+        )
+    });
+    generated::register_all();
+    let page = activate_type(generated::failing_items::register()).unwrap();
+    assert_eq!(
+        texts(&named(&page, "Items")),
+        ["first", "shared", "last"].map(|text| format!("Str({text:?})"))
+    );
+    let recorded = uno_xaml::take_deferred_errors();
+    assert!(recorded.iter().all(|e| e.position().file == "FailingItems.xaml"));
+    const FAILURES: [&str; 3] = ["wrong type", "unknown key", "second use"];
+    // The loader stops at the first failure, so it reads the page once for each of them.
+    let expected = FAILURES.map(|failure| {
+        let text: Vec<_> = FAILING_ITEMS
+            .lines()
+            .map(|line| {
+                let other = FAILURES.iter().any(|f| line.contains(f)) && !line.contains(failure);
+                if other { "" } else { line }
+            })
+            .collect();
+        located(&XamlReader::load(&text.join("\n"), None).err().expect(failure))
+    });
+    assert_eq!(recorded.iter().map(located).collect::<Vec<_>>(), expected);
 }
 
 #[test]

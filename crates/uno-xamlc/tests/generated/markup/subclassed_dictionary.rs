@@ -55,7 +55,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             helpers::resources::static_resource(&obj1, helpers::property("Uno.UI.Tests.App.Xaml.MyConverter", "Value"), "ProblemFreePhilosophy", _scope, FILE, 17, 52);
             let obj2 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Xaml.MyConverterItem"));
             helpers::resources::static_resource(&obj2, helpers::property("Uno.UI.Tests.App.Xaml.MyConverterItem", "Value"), "PerilousColorBrush", _scope, FILE, 19, 27);
-            helpers::add_item(&obj1, helpers::property("Uno.UI.Tests.App.Xaml.MyConverter", "Values"), uno_props::Value::Object(obj2));
+            helpers::resources::add(&obj1, Some((helpers::property("Uno.UI.Tests.App.Xaml.MyConverter", "Values"), "local:MyConverter.Values")), uno_props::Value::Object(obj2), FILE, 19, 4);
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&page, uno_styling::ResourceKey::string("InnerResourceConverter"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj6_entry));

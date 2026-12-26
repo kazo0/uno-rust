@@ -22,9 +22,21 @@ The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. O
 
 With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource PanelWidth}"` gives 100, but `Width="{ThemeResource PanelWidth}"` leaves `Width` at NaN. The loader and the compiled page do the same, because both use the theme expression in `uno-styling`. What WinUI does here was not checked.
 
-## 09-21 — a `<StaticResource/>` element in a collection member replaces the collection
+## 09-27 — `ToolTipService.ToolTip` as a property registers no owner
 
-The compiler treats `<StaticResource ResourceKey="K"/>` among the items of a collection property as a value for the property itself (`emit/object.rs`, the `TYPE_STATICRESOURCE` branch of the member loop). The loader adds the resource to the collection. Reading the code suggests that compiled pages did this before 09-21. No checked-in page uses the form, and it was not run. Since 09-21 the refused assignment is reported with its position instead of a panic.
+Only a call of `tool_tip_service::set_tool_tip` registers an owner. Setting the property does not, in the loader and in the compiled build, so tooltips from XAML, from `x:Uid` and those that an AppBarButton sets on itself never open. WinUI registers on the property change (`winui@14364e6c src/dxaml/xcp/dxaml/lib/DependencyObject.cpp` 2211-2215, `ToolTipService_Partial.cpp` 1608). Run while 09-27 was planned: `get_actual_tool_tip` returned nothing for `<Button ToolTipService.ToolTip="tip"/>` in a live tree. The `x:Uid` and AppBarButton cases were read and not run. When this is fixed, `crates/uno-xamlc/src/theme/created.rs` needs a row for the two `KeyboardAcceleratorTextOverride` properties and a rule for `x:Uid`, or the tooltip has no style (WR-01 and WR-02 of 09-REVIEW-GAPS.md).
+
+## 09-27 — resource elements that are lost or refused as items
+
+Both builds do the same here. `<ThemeResource ResourceKey="K"/>` among the items of a collection property is accepted and the item is lost; `parity.rs` runs this. A `<StaticResource/>` that names a string cannot be an item of a ComboBox or another ItemCollection, because the string is converted to the type of the property first; only the loader was run. What WinUI does was not checked.
+
+## 09-27 — `NavigationViewItem.MenuItems` is not implemented
+
+WinUI has the property as a collection (`winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl` 355). In the port it has no collection, so the loader refuses children and the compiler stops the build. `parity.rs` runs both. Nested navigation items need the property.
+
+## 09-27 — a failed `<StaticResource/>` item in a template
+
+The loader records errors in a template per member (`apply_members` in `crates/uno-xaml/src/object_writer.rs`), so a `<StaticResource/>` item that fails makes it skip the items after it. The compiled template records the error and adds the others. Both report the failure. This was read in the code and not run in a template; `a_static_resource_item_that_fails_is_recorded` runs a page only.
 
 ## 09-26 — an x:Bind edit is lost when its page leaves the tree
 

@@ -235,7 +235,7 @@ impl TestControl {
         helpers::register_name(&page, "testMyControl", &obj34);
         helpers::resources::static_resource(&obj34, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Splinitude"), "GoodSize", &_obj1_scope, FILE, 104, 8);
         helpers::resources::static_resource(&obj34, helpers::property("Uno.UI.Tests.App.Views.MyControl", "Poco"), "PocoLinda", &_obj1_scope, FILE, 105, 8);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj34));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj34), FILE, 103, 3);
         let obj35 = helpers::activate(TypeIndex(6));
         let obj36 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj36, "App/Xaml/Test_Control.xaml#L108:6");
@@ -323,7 +323,7 @@ impl TestControl {
         let obj45 = uno_element::ControlTemplate::create_with_scope(None, uno_element::TemplateFactory::new(obj45_template), uno_styling::ResourceScope::clone(&_obj36_scope));
         uno_element::FrameworkTemplate::set_origin(&obj45, Some(uno_props::diagnostics::XamlPosition { file: "App/Xaml/Test_Control.xaml".into(), line: 134, column: 6 }));
         helpers::set_object(&obj44, PropertyIndex(28), obj45);
-        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj44));
+        helpers::resources::add(&obj35, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj44), FILE, 129, 4);
         let obj46 = self.template_from_resource_control.clone();
         helpers::register_name(&page, "templateFromResourceControl", &obj46);
         helpers::resources::static_resource(&obj46, PropertyIndex(28), "TemplateInResources", &_obj36_scope, FILE, 154, 13);
@@ -334,7 +334,7 @@ impl TestControl {
         let obj47 = helpers::activate(TypeIndex(840));
         helpers::resources::static_resource(&obj47, PropertyIndex(4025), "LocalColor1", &_obj36_scope, FILE, 160, 23);
         helpers::set_object(&obj46, PropertyIndex(23), obj47);
-        helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj46));
+        helpers::resources::add(&obj35, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj46), FILE, 153, 4);
         let obj48 = self.test_radio_button.clone();
         helpers::register_name(&page, "testRadioButton", &obj48);
         helpers::add_item(&obj35, PropertyIndex(76), uno_props::Value::Object(obj48));
@@ -345,28 +345,28 @@ impl TestControl {
         helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj35));
         let obj50 = self.styles_test_control.clone();
         helpers::register_name(&page, "stylesTestControl", &obj50);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj50));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj50), FILE, 167, 3);
         let obj51 = self.styles_test_control_explicit.clone();
         helpers::register_name(&page, "stylesTestControlExplicit", &obj51);
         helpers::resources::static_resource(&obj51, PropertyIndex(129), "StylesTestControlExplicitStyle1", &_obj1_scope, FILE, 169, 10);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj51));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj51), FILE, 168, 3);
         let obj52 = self.styles_test_button.clone();
         helpers::register_name(&page, "stylesTestButton", &obj52);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj52));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj52), FILE, 170, 3);
         let obj53 = self.styles_test_button_explicit.clone();
         helpers::register_name(&page, "stylesTestButtonExplicit", &obj53);
         helpers::resources::static_resource(&obj53, PropertyIndex(129), "StylesTestButtonExplicitStyle1", &_obj1_scope, FILE, 172, 9);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj53));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj53), FILE, 171, 3);
         let obj54 = self.styles_test_button_custom_key.clone();
         helpers::register_name(&page, "stylesTestButtonCustomKey", &obj54);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj54));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj54), FILE, 173, 3);
         let obj55 = self.styles_test_button_custom_key_explicit.clone();
         helpers::register_name(&page, "stylesTestButtonCustomKeyExplicit", &obj55);
         helpers::resources::static_resource(&obj55, PropertyIndex(129), "StylesTestButtonCustomKeyExplicitStyle1", &_obj1_scope, FILE, 175, 12);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj55));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj55), FILE, 174, 3);
         let obj56 = self.styles_test_radio_button.clone();
         helpers::register_name(&page, "stylesTestRadioButton", &obj56);
-        helpers::add_item(&obj16, PropertyIndex(76), uno_props::Value::Object(obj56));
+        helpers::resources::add(&obj16, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj56), FILE, 176, 3);
         helpers::set_object(&page, PropertyIndex(107), obj16);
     }
 }

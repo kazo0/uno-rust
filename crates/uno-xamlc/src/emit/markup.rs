@@ -28,6 +28,13 @@ fn kind(e: &Ext, schema: &SchemaContext) -> Option<Builtin> {
     builtin(e, schema.namespace(e.prefix()))
 }
 
+/// The argument of the helpers that add an item.
+pub(super) fn item_member(member: Option<(&str, &str)>) -> String {
+    member.map_or("None".into(), |(prop, name)| {
+        format!("Some(({prop}, {name:?}))")
+    })
+}
+
 impl Graph<'_> {
     pub(super) fn extension(
         &mut self,
@@ -44,6 +51,31 @@ impl Graph<'_> {
             at: e.error(self.file, &error),
             error,
         })
+    }
+
+    /// Adds the resource that a `<StaticResource/>` element names to a collection: to the
+    /// property `member` of `var` (an expression and the name in the XAML), or to `var` itself.
+    pub(super) fn resource_item(
+        &mut self,
+        e: &Ext,
+        var: &str,
+        member: Option<(&str, &str)>,
+    ) -> Result<(), CompileError> {
+        self.pos = e.pos;
+        let key = self
+            .built_key(e)
+            .map_err(|error| CompileError::MarkupExtension {
+                at: e.error(self.file, &error),
+                error,
+            })?;
+        let args = format!(
+            "&{var}, {}, {key:?}, {}",
+            item_member(member),
+            self.scope_expr()
+        );
+        let call = self.call("static_item", &args);
+        self.line(call);
+        Ok(())
     }
 
     fn apply_extension(
@@ -251,9 +283,9 @@ impl Graph<'_> {
                         _ => PROP_BINDING_TARGETNULLVALUE,
                     };
                     let value = self.argument(arg, schema, var)?;
-                    // RelativeSource is the only one of these properties with a type of its own.
+                    // RelativeSource and Converter have a type of their own and take no text.
                     let accepted = match arg {
-                        Arg::Text(_) => key != "RelativeSource",
+                        Arg::Text(_) => !matches!(key, "RelativeSource" | "Converter"),
                         Arg::Extension(e) => {
                             key == "RelativeSource"
                                 && kind(e, schema) == Some(Builtin::RelativeSource)
