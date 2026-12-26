@@ -190,6 +190,22 @@ fn settings_page_radio_buttons_apply_the_settings() {
     assert!(before != host.pixels(), "200% changes the frame");
 }
 
+/// Opening the Settings page checks the buttons of the current settings and applies nothing: the
+/// text scale set behind the catalog's back would go back to 150% if it did.
+#[test]
+fn opening_the_settings_page_applies_nothing() {
+    let start = CatalogSettings::DEFAULT.with_theme("dark").and_then(|s| s.with_text_scale("150")).expect("settings");
+    let mut host = show("Buttons");
+    apply(&mut host, &start);
+    uno_text::set_text_scale_factor(1.25);
+    shell::navigate("Settings").expect("navigate");
+    host.run_until_idle().expect("settles");
+    assert_eq!(ToggleButton::is_checked(&named("ThemeDark")), Some(true), "Dark is checked");
+    assert_eq!(ToggleButton::is_checked(&named("TextScale150")), Some(true), "150% is checked");
+    assert_eq!(settings::current(), start);
+    assert_eq!(uno_text::text_scale_factor(), 1.25, "no setting was applied");
+}
+
 // ---- family pages (SC1, A11Y-02) ---------------------------------------------------------------
 
 /// The page `root` and every visual descendant, plus each button's `Flyout` (flyouts are not in

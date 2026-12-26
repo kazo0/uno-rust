@@ -25,3 +25,19 @@ With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource Pane
 ## 09-21 — a `<StaticResource/>` element in a collection member replaces the collection
 
 The compiler treats `<StaticResource ResourceKey="K"/>` among the items of a collection property as a value for the property itself (`emit/object.rs`, the `TYPE_STATICRESOURCE` branch of the member loop). The loader adds the resource to the collection. Reading the code suggests that compiled pages did this before 09-21. No checked-in page uses the form, and it was not run. Since 09-21 the refused assignment is reported with its position instead of a panic.
+
+## 09-26 — an x:Bind edit is lost when its page leaves the tree
+
+If a page leaves the tree while its TextBox has focus, a two-way `x:Bind` on `Text` does not write the pending edit. `{Binding}` does since 09-26. The generated code writes only in its LostFocus handler, and the port drops a queued LostFocus once the element is no longer live. WinUI still delivers that event. See item 3 of `tracking/deviations/09-26-binding-lost-focus.md`. The owner has to schedule this.
+
+## 09-19 — compiled pages connect events after the page is built
+
+For markup such as `IsChecked="True" Checked="H"`, the loader runs H during the load, as WinUI does. A compiled page connects its handlers after `initialize_component`, so H does not run. 09-19 was not allowed to change the compiler. No checked-in catalog page depends on it.
+
+## 09-23 — left out of the gap closure on purpose
+
+- **IN-02, substring checks in the emitter:** the emitter finds the imports, parameters and helper sections it needs by searching the generated text. 09-REVIEW found only unused imports or parameters as effects, so this is a clean-up and not a fix.
+- **IN-03, zero measured data in the whole-theme size report:** 09-19 rejected the proposed check. Ten of the 112 units correctly hold no data, so the check would fail on a correct build.
+- **`x:Bind` inside an `x:Load` or `x:DeferLoadStrategy` subtree:** the build fails with a position and this reason. Moving the subtree into a UserControl avoids it. WinUI supports it.
+- **`x:DefaultBindMode`:** the build fails with a position. Writing `Mode` on each `x:Bind` gives the same result.
+- **Popup rows for DatePicker, TimePicker and CalendarDatePicker in `compiled_popups.rs`:** `uno-element` does not implement these controls yet. `picker_popups_need_rows_once_the_pickers_are_ported` fails as soon as it does.

@@ -1,9 +1,9 @@
 ---
 phase: "9"
 slug: "xaml-compiler-and-theme-trimming"
-status: open_threats
+status: verified
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 1
+threats_open: 0
 asvs_level: 1
 created: "2026-12-25"
 ---
@@ -12,13 +12,18 @@ created: "2026-12-25"
 
 > Threat register, accepted risks and audit trail for the XAML compiler and theme trimming.
 
-Line numbers are those of `a0c8a0db`. The register covers the 16 phase plans: 37 threats, T-9-01 to T-9-37 without T-9-32 (never assigned), plus T-9-SC.
+The register covers all 26 phase plans: 64 threats, T-9-01 to T-9-64 without T-9-32 (never assigned), plus T-9-SC.
 
-33 threats are closed, 1 is accepted, 1 is open and blocks the phase (T-9-16 high, reopened by the owner's decision on F-9-2), and 2 are open below the blocking severity (T-9-08 medium, T-9-34 low).
+60 threats are closed, 2 are accepted (T-9-05 and T-9-52, each by its own plan), and 2 are open below the blocking severity (T-9-08 medium, T-9-34 low). None is open at or above it.
 
-How it was checked: by reading code, tests, `ci.yml` and git history. The audit ran no cargo command. [CI run 51727200568](https://github.com/kazo0/uno-rust/actions/runs/51727200568) on `8827d295` passed on Windows and Ubuntu. That commit contains Phase 9, and `a0c8a0db` differs from it in code only under `tools/wasm`. Its `Tests` step runs the whole workspace with `pipefail` (`ci.yml` 86-87), so the tests named below ran and passed there, apart from the exception under T-9-23.
+Line numbers in the rows T-9-01 to T-9-37 are those of `a0c8a0db`, except in T-9-16 and T-9-23. Those two and the rows T-9-38 to T-9-64 use the lines of `e6f2b28c`.
 
-Paths: `xamlc` is `crates/uno-xamlc`, `xaml` is `crates/uno-xaml`, `fluent` is `crates/uno-theme-fluent`, `styling` is `crates/uno-styling`, `xtask` is `tools/xtask/src`.
+How it was checked:
+
+- **T-9-01 to T-9-37:** by reading code, tests, `ci.yml` and git history on 2026-12-25. That audit ran no cargo command. [CI run 51727200568](https://github.com/kazo0/uno-rust/actions/runs/51727200568) on `8827d295` passed on Windows and Ubuntu. That commit contains plans 09-01 to 09-16, and `a0c8a0db` differs from it in code only under `tools/wasm`. Its `Tests` step runs the whole workspace with `pipefail` (`ci.yml` 86-87), so the tests named below ran and passed there.
+- **T-9-16, T-9-23 and T-9-38 to T-9-64:** by plan 09-23 on 2026-12-26, by reading the code and by running the named tests on `e6f2b28c` on one Windows PC. No CI run contains plans 09-17 to 09-26 yet, because nothing was pushed.
+
+Paths: `xamlc` is `crates/uno-xamlc`, `xaml` is `crates/uno-xaml`, `fluent` is `crates/uno-theme-fluent`, `styling` is `crates/uno-styling`, `xtask` is `tools/xtask/src`, `element` is `crates/uno-element`, `catalog` is `apps/catalog`.
 
 ---
 
@@ -57,14 +62,14 @@ Paths: `xamlc` is `crates/uno-xamlc`, `xaml` is `crates/uno-xaml`, `fluent` is `
 | T-9-13 | T | fixture copies (09-09) | low | mitigate | All 25 files in `fixtures/ported_resources` name their pinned path and match `uno@2644c82a6f` apart from comments and whitespace; `tracking/deviations/09-09-compiled-resource-tests.md` | closed |
 | T-9-14 | R | re-dispositioned rows (09-09) | medium | mitigate | The plan's diff moves 32 rows from awaiting to ported and adds no exception; `port_status.rs` 281-304; `ci.yml` 94 | closed |
 | T-9-15 | E | event trampolines | high | mitigate | `emit/events.rs` 170-182, 205-246 (integer slot, `Weak`, release clears); no `unsafe` in any generated directory; `xamlc/tests/events.rs` 18, 51 (`live_slots` returns to 0) | closed |
-| T-9-16 | T | silent loader fallback | high | mitigate | `coverage.rs` 15-60; `emit/mod.rs` 135, 180; `build_modes.rs` 51 `tracer_opt_out_recorded_and_required`, 157, 173; the only recorded opt-out is the test page. Closed for page build mode; see F-9-2 for dictionary `Source` | **open** |
+| T-9-16 | T | silent loader fallback | high | mitigate | Pages: only the root directive selects the loader, `xamlc/tests/build_modes.rs` 51, 157, 173. Dictionaries (D-20): `xamlc/src/coverage.rs` 131-139 refuses a `Source` outside the compile set, `build_modes.rs` 310 `a_source_outside_the_compile_set_fails_the_build`, 370, 385; a computed `Source` uses a compiled-only lookup, `styling/src/resource_dictionary.rs` 624, `build_modes.rs` 452 `a_computed_source_never_reaches_the_loader`; the opt-out is recorded, 430 `an_opted_out_dictionary_loads_at_run_time_and_is_recorded`. Only test pages opt out | closed |
 | T-9-17 | S | dictionary URI registry | low | mitigate | `styling/src/resource_resolver.rs` 50-62 cites Uno's `ResourceResolver`, 66-75; the only production callers are the generated tables (`emit/mod.rs` 166-176); one test registers by hand (`ported_uris.rs` 226) | closed |
 | T-9-18 | D | code-behind scanner | medium | mitigate | `code_behind.rs` 48-356; 378-380 scans every truncated prefix without a panic; `events.rs` 161 `malformed_impl_names_the_rust_file` | closed |
 | T-9-19 | T | `bind/parser.rs` to generated code | high | mitigate | Typed steps `bind/parser.rs` 30-53; `bind/validate.rs` 292-327, 415-449, 483 (`{:?}`); `xbind_parser.rs` 363 rejects `A.B;panic!()` | closed |
 | T-9-20 | D | re-entrant notification | medium | mitigate | `bind/bindable.rs` 254-263 (list copied before callbacks); `xbind.rs` 301, 349, 678 | closed |
 | T-9-21 | D | deep x:Bind expression | low | mitigate | `bind/parser.rs` 241-244; `MAX_MARKUP_NESTING` 32; `xbind_parser.rs` 363 `bounded_nesting_and_byte_offsets` (10,000 levels) | closed |
 | T-9-22 | E | subscription contexts | medium | mitigate | `bind/bindable.rs` 270-298, 304-318, 332-336, 393-400; no `unsafe` in generated code; `xbind.rs` 349, 565, 588 | closed |
-| T-9-23 | T/D | trimmed theme drops a unit or key | high | mitigate | `theme/reachable.rs` 54-61, 119, 145-199; `theme_units.rs` 137 and 214 (pixels against the whole theme in Light, Dark, HighContrast), 176, 383, 419; compiled goldens `ci.yml` 282-285. `compiled_reachability.rs` 81, 86 exists but no CI job runs it | closed |
+| T-9-23 | T/D | trimmed theme drops a unit or key | high | mitigate | `xamlc/tests/theme_units.rs` 137, 214 (pixels against the whole theme), 176, 383, 419, 496, 670; `catalog/tests/compiled_reachability.rs` 146 `every_compiled_page_finds_styles_in_each_theme` (every page and theme, and no unresolved key that the whole theme has); `catalog/tests/compiled_popups.rs` 378 `every_catalog_popup_matches_the_loader`; compiled goldens and these suites in `ci.yml` 282-288 | closed |
 | T-9-24 | R | size record | medium | mitigate | `baseline/theme-size-09.json` 416-419 (`method`, `phase1_baseline`, `published_claim: false`); `xtask/size_report.rs` 276-305; `ci.yml` 118; `xamlc/tests/size_report.rs` 10 | closed |
 | T-9-25 | T | catalog default build | medium | mitigate | `apps/catalog/Cargo.toml` 7-8, no default feature; `ci.yml` 103 runs `catalog_pages` on the loader build; no plan range of Phase 9 touches `tests/golden` | closed |
 | T-9-26 | T | candidate directories | high | mitigate | `goldens_catalog.rs` 86 (own directory); `xtask/image_diff.rs` 154-196 fails on a missing file in either direction; `ci.yml` 285; `tests/golden` unchanged by 09-07 | closed |
@@ -78,7 +83,34 @@ Paths: `xamlc` is `crates/uno-xamlc`, `xaml` is `crates/uno-xaml`, `fluent` is `
 | T-9-35 | T | fixture copies (09-14) | low | mitigate | All 8 files in `fixtures/ported` name their pinned path and match `uno@2644c82a6f` apart from comments and whitespace; `ci.yml` 115 checks `generated/ported` | closed |
 | T-9-36 | T | by-use binary carries the corpus | high | mitigate | `xtask/size_report.rs` 162-195, 244, 296; test 365 `each_marker_detects_a_leaked_corpus`; `theme-size-09.json` 5, 425 (`corpus_xaml_present: false`); `ci.yml` 118 | closed |
 | T-9-37 | T | Fluent templates resolve ThemeResource once | high | mitigate | `compiled_theme.rs` 262 `live_template_theme_flips_match_loader_pixels` (four controls, three themes); `template_contract.rs` 798, 804; `ci.yml` 90 | closed |
-| T-9-SC | T | Cargo installs (all 16 plans) | high | mitigate | `Cargo.lock` lists the same 271 registry packages at `439e6f25`, `7fb7d1c9` and now; the only new package is the workspace crate `uno-xamlc`. `serde_json` dates from Phase 3 (`61a27c24`), `roxmltree` is approved in TOOLCHAIN.md 61, and no CI action was added in the phase | closed |
+| T-9-38 | D | by-use theme lacks a unit for a framework-created control | high | mitigate | `xamlc/src/theme/created.rs` 40 `ROWS`, 186, 209, used by `theme/reachable.rs` 89, 158 and `theme/graph.rs`; `xamlc/tests/created_controls.rs` 219 `every_control_that_uno_element_creates_is_declared`; `theme_units.rs` 496, 523; `catalog/tests/compiled_popups.rs` 378; `ci.yml` 288 | closed |
+| T-9-39 | T | guard test passes because its scan found nothing | medium | mitigate | `created_controls.rs` 197 compares both directions with counts; 232 `removing_any_row_is_noticed`, 253 `every_form_of_creation_is_seen`, 347 `a_second_site_in_a_listed_file_is_noticed` | closed |
+| T-9-40 | T | `is_system_key` accepts a key the runtime does not supply | medium | mitigate | `styling/src/framework_theming.rs` 537, used at `theme/reachable.rs` 277; `theme_units.rs` 549 `system_keys_compile_and_unknown_keys_do_not` | closed |
+| T-9-41 | R | size record out of date after new units | low | mitigate | `xamlc/tests/size_report.rs` 10 `compiled_catalog_size_record_matches_reachability`; record measured again at `e6f2b28c`, `cargo xtask size-report --check` passes there; `ci.yml` 118 | closed |
+| T-9-42 | D | handler re-enters layout or the event list during measure | medium | mitigate | `element/src/event_manager.rs` 203-225 (handlers copied out, no borrow held); `element/tests/loading_event.rs` 279, 352, 371, 393 | closed |
+| T-9-43 | D | Loading raised on every measure | medium | mitigate | `EventList::loading_fired`, `event_manager.rs` 206, 215, 224; `loading_event.rs` 212 `a_second_measure_in_the_same_stay_raises_nothing`, 228 | closed |
+| T-9-44 | E | XAML names a handler the app did not mean to expose | medium | mitigate | `xaml/src/object_writer.rs` 735-779 and 784 `validate_events`; `xaml/tests/loader_events.rs` 136 `handler_the_connector_refuses_is_a_positioned_error`, 143, 151, 234 | closed |
+| T-9-45 | D | connector called with a dead component from a retained template | medium | mitigate | `object_writer.rs` 331 (weak component), 768-770; `loader_events.rs` 246 `template_that_outlives_its_page_does_not_call_the_connector` | closed |
+| T-9-46 | T | image gate passes without comparing | medium | mitigate | `xtask/image_diff.rs` 83, 253; 899 `image_diff_fails_when_every_pixel_is_excluded` | closed |
+| T-9-47 | D | compiled page panics on a form the loader accepts | high | mitigate | `xamlc/tests/parity.rs` 158, 241, 280, 332 load each form in both backends and compare; `ported_resources.rs` `when_implicit_conversion` | closed |
+| T-9-48 | T | `ms-resource` or font path leaves the package root | medium | mitigate | The compiled path calls the loader's functions, `xaml/src/front_end.rs` 87-106 and `xuid.rs` 84-116, from `xamlc/src/emit/object.rs` 648, 662, 668; `xamlc/tests/diagnostics.rs` 298 `a_refused_font_uri_fails_the_build`, 316 `a_refused_ms_resource_uri_fails_the_build` | closed |
+| T-9-49 | T | uncompiled dictionary reaches the runtime loader silently (completes T-9-16) | high | mitigate | See T-9-16; `build_modes.rs` 310, 385, 430, 452, 487 | closed |
+| T-9-50 | D | missing resource ends the process | medium | mitigate | `object_writer.rs` 1417 `report_deferred_error`; `build_modes.rs` 576 `missing_and_unusable_resources_are_reported_and_the_page_is_built`, 687; the grep of plan 09-21 for bare lookup panics in generated output prints 0 at `e6f2b28c` | closed |
+| T-9-51 | T | stale-file clean-up deletes a hand-written file | medium | mitigate | `xamlc/src/lib.rs` 141-147 (output directory only, not recursive), 156-164 (exact header, no links); `diagnostics.rs` 388 `generate_removes_stale_output_only` | closed |
+| T-9-52 | D | deferred-error list grows without limit | low | accept | R-9-2, the disposition of plan 09-21; `object_writer.rs` 1405-1412 stops at `MAX_DIAGNOSTIC_RECORDS` (10,000) | closed (accepted) |
+| T-9-53 | D | app code re-enters bindings or layout from a Loading-time evaluation | medium | mitigate | `xamlc/src/bind/bindable.rs` 385-402 (refresh guard); `xamlc/tests/xbind.rs` 820 `bindings_initialise_before_app_handlers_and_a_parent_before_its_child`, 903 `a_getter_that_changes_an_earlier_source_refreshes_its_target` | closed |
+| T-9-54 | E | handler slot outlives a page that was never shown | medium | mitigate | `xamlc/src/emit/page.rs` 90-102 (weak owner, release callback); `xbind.rs` 961 `a_dropped_page_leaves_no_slot_whether_it_was_shown_or_not` | closed |
+| T-9-55 | T | a target edit before initialisation overwrites the source | medium | mitigate | `xamlc/src/bind/mod.rs` 327; `xbind.rs` 932 `nothing_moves_between_source_and_target_before_loading` | closed |
+| T-9-56 | E | catalog connector accepts any handler name | medium | mitigate | `catalog/src/settings.rs` 152-166 matches one exact name; 186 `a_page_may_name_only_the_settings_handler` checks the refusal and its position | closed |
+| T-9-57 | R | recorded evidence comes from different commits, or a reference changed to fit | high | mitigate | Every final gate ran on `e6f2b28c` with a clean tree (09-23-SUMMARY); the diff of goldens, browser references, image policies, size budget and `Cargo.lock` against `e40ea090` is empty | closed |
+| T-9-58 | D | a Loaded handler changes the tree, pumps or removes its own element during the frame | medium | mitigate | `event_manager.rs` 315-342 (entry removed before its raise, nothing during layout); `loading_event.rs` 517, 539 `a_pump_from_a_loaded_handler_loses_and_repeats_nothing`, 563 `a_loaded_handler_may_change_the_tree_and_pump` | closed |
+| T-9-59 | D | Loaded handlers that always dirty layout keep the frame busy | medium | mitigate | `element/src/composition_target.rs` 167-173 (one raise, two passes); `event_manager.rs` 287-301 (the work item never queues itself); `loading_event.rs` 633 `a_frame_measures_each_new_element_once_and_an_idle_frame_measures_nothing` | closed |
+| T-9-60 | D | an entry of a root that gets no frame is kept alive in the list | low | mitigate | `event_manager.rs` 229 `remove_requests`; `loading_event.rs` 250 `an_element_removed_before_it_is_measured_raises_neither_event` | closed |
+| T-9-61 | D | storyboards that begin others during the second tick, or a lost or repeated frame request | medium | mitigate | `crates/uno-anim/src/time_manager.rs` 66-90 (one pass over a snapshot); `crates/uno-anim/tests/storyboard.rs` 911, 965 `a_storyboard_begun_during_the_second_tick_waits_for_the_next_frame`; `element/tests/storyboard_frame.rs` 207, 263 | closed |
+| T-9-62 | R | the capture timing is changed to make an image pass | medium | mitigate | `catalog/src/capture.rs` 225; 09-25-SUMMARY records 84 byte-identical candidates; the owner's approval is D-23 in 09-CONTEXT and in `tracking/deviations/08-57-catalog-oracle-alignment.md` 71-72 | closed |
+| T-9-63 | T | a pending edit is lost, or written to the wrong source | medium | mitigate | `crates/uno-binding/src/binding_expression.rs` 222, 731-735; `element/tests/binding.rs` 320, 348, 374 `detaching_the_binding_drops_the_pending_edit`, 410 `an_edit_is_written_when_its_subtree_leaves_the_tree`. Covers `{Binding}` only; x:Bind is in `deferred-items.md` | closed |
+| T-9-64 | D | LostFocus arrives after the binding, target or source is gone, or the setter changes the leaving tree | medium | mitigate | `binding_expression.rs` 101, 135-143 (id checked against the registry); `element/tests/binding.rs` 460 `a_setter_may_change_the_subtree_that_is_leaving` | closed |
+| T-9-SC | T | Cargo installs (all 26 plans) | high | mitigate | `Cargo.lock` lists the same 271 registry packages at `439e6f25`, `7fb7d1c9` and now; the only new package is the workspace crate `uno-xamlc`. `serde_json` dates from Phase 3 (`61a27c24`), `roxmltree` is approved in TOOLCHAIN.md 61, and no CI action was added in the phase. `Cargo.lock` and every `Cargo.toml` are unchanged from `e40ea090` to `e6f2b28c` | closed |
 
 ---
 
@@ -88,10 +120,10 @@ Neither counts toward `threats_open`: `security_block_on` is `high`.
 
 | Threat ID | Severity | What is missing |
 |-----------|----------|-----------------|
-| T-9-08 | medium | No gate forbids `unwrap`, `expect` or `panic!` on the IR. Clippy runs with `-D warnings` only (`ci.yml` 54), the workspace lints deny `todo`, `unimplemented` and `ignore_without_reason`, and `stub_gate.rs` 110-137 scans for those same forms. The compiler does contain such calls, for example `emit/resources.rs` 498, 653, 847 and `emit/templates.rs` 53. Reading them found an earlier check in front of each one, so no reachable panic is known |
+| T-9-08 | medium | No gate forbids `unwrap`, `expect` or `panic!` on the IR. Clippy runs with `-D warnings` only (`ci.yml` 54), the workspace lints deny `todo`, `unimplemented` and `ignore_without_reason`, and `stub_gate.rs` 110-137 scans for those same forms. The compiler does contain such calls, for example `emit/resources.rs` 498, 653, 847 and `emit/templates.rs` 53. Reading them found an earlier check in front of each one, so no reachable panic is known. That reading covers `a0c8a0db`; the code added by plans 09-17 to 09-26 was not read for this again |
 | T-9-34 | low | The same gate is missing. The code itself holds: no item downcast unwraps |
 
-To close them, add a lint for `uno-xamlc` or accept the risk here with a rationale.
+Only the owner can accept these two risks or ask for a lint on `uno-xamlc`. Plan 09-23 did neither.
 
 ---
 
@@ -100,6 +132,7 @@ To close them, add a lint for `uno-xamlc` or accept the risk here with a rationa
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
 | R-9-1 | T-9-05 | Test-only input under `ParseOptions::untrusted()` limits; no production path | Plan 09-08 | 2026-12-20 |
+| R-9-2 | T-9-52 | The list is already capped at `MAX_DIAGNOSTIC_RECORDS` | Plan 09-21 | 2026-12-25 |
 
 ---
 
@@ -110,22 +143,13 @@ New surface with no threat ID. None of these blocks the phase.
 | Flag | Source | Description |
 |------|--------|-------------|
 | F-9-1 | 09-10-SUMMARY, threat flags | The compiler now searches the input directory recursively. It skips linked directories and its output (`lib.rs` 83), limits package paths to ASCII letters, digits and `._/` (116) and rejects duplicate module names (`emit/mod.rs` 205) |
-| F-9-2 | This audit | A compiled page can reach the runtime loader through `ResourceDictionary.Source` without the opt-out directive and without a coverage entry. Details below |
-
-F-9-2 in detail:
-
-- At build time, a `Source` that names a file outside the compile set is accepted. `emit/resources.rs` 684-712 emits the load call without a check, and `theme/reachable.rs` 152-156 skips unknown sources.
-- At run time, `resource_dictionary.rs` 293-309 tries the compiled builder, then an installed loader, and otherwise returns an error, on which the generated helper panics (`emit/resources.rs` 917).
-- The fallback works only if the app has a loader and a package provider that serves the file. Any `XamlReader::load` call installs the loader (`loader.rs` 128), including the one in an opted-out page.
-- The compiled catalog is not affected: it installs neither (`pages.rs` 66-88, `shell.rs` 46-47) and no catalog page uses a dictionary `Source`.
-- Plan 09-10 designed this order, but no threat row covers it. T-9-16 is closed because its component is the page build mode (D-13). If the owner reads "only `xamlc:Compile="False"` selects the loader" as covering dictionaries too, T-9-16 is open at high severity and blocks the phase.
+| F-9-2 | Audit of 2026-12-25 | **Resolved by plan 09-21 (D-20).** A compiled page could reach the runtime loader through `ResourceDictionary.Source` without the opt-out directive and without a coverage entry. Such a `Source` now fails the build, or is opted out and recorded. Evidence: T-9-16 |
 
 The flags in 09-11-SUMMARY map to T-9-16 and T-9-31. The other summaries have no threat-flags section.
 
 ## Noted outside the register
 
-- `apps/catalog/tests/compiled_reachability.rs` needs `--features compiled`, and no CI job runs it. The `whole-theme` variants of it and of `theme_units.rs` are not run in CI either.
-- Three tracker rows give Phase 9 as the reason for `n/a`: two in `Given_TextBox.cs.json` (153, 161) and one in `Given_CommandBarFlyout.cs.json` (12). `--closed-phase phase9` catches only `awaiting:` rows, so nothing prompts a second look now that the compiler exists.
+- CI does not run the `whole-theme` variants of `compiled_reachability.rs` and `theme_units.rs`. Plan 09-23 ran both locally at `e6f2b28c`, and they pass.
 - The corpus leak check (T-9-36) searches for two marker strings, not the whole corpus.
 
 ---
@@ -135,6 +159,9 @@ The flags in 09-11-SUMMARY map to T-9-16 and T-9-31. The other summaries have no
 | Audit Date | Threats Total | Closed | Accepted | Open | Run By |
 |------------|---------------|--------|----------|------|--------|
 | 2026-12-25 | 37 | 34 | 1 | 2 (0 at or above high) | gsd-security-auditor on `a0c8a0db` |
+| 2026-12-26 | 64 | 60 | 2 | 2 (0 at or above high) | Plan 09-23 on `e6f2b28c`, not an independent audit |
+
+The first row is from before the owner reopened T-9-16 on 2026-12-25. Plan 09-21 closed it again.
 
 ---
 
@@ -144,6 +171,6 @@ The flags in 09-11-SUMMARY map to T-9-16 and T-9-31. The other summaries have no
 - [x] Accepted risks documented in Accepted Risks Log
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
-- [x] Owner decision on F-9-2 (2026-12-25): the opt-out rule covers dictionaries, so T-9-16 is OPEN until an uncompiled `Source` fails the build (09-CONTEXT D-20)
+- [x] Owner decision on F-9-2 (2026-12-25): the opt-out rule covers dictionaries, so T-9-16 stayed open until an uncompiled `Source` failed the build (09-CONTEXT D-20). Plan 09-21 did that
 
-**Approval:** audit complete 2026-12-25; the owner decided F-9-2 the same day, which reopened T-9-16
+**Approval:** audit complete 2026-12-25; the owner decided F-9-2 the same day, which reopened T-9-16. Plan 09-23 updated the register on 2026-12-26. T-9-08 and T-9-34 still wait for the owner

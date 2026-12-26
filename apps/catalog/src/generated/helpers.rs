@@ -327,3 +327,45 @@ pub mod resources {
         value
     }
 }
+
+pub mod events {
+    use std::{any::Any, cell::RefCell, ffi::c_void, rc::{Rc, Weak}};
+
+    thread_local! {
+        static SLOTS: RefCell<Vec<Option<Weak<dyn Any>>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub struct TemplateHandlers(pub Weak<dyn Any>);
+
+    pub fn component(handlers: &Rc<dyn Any>) -> Weak<dyn Any> {
+        handlers.downcast_ref::<TemplateHandlers>().expect("template handlers").0.clone()
+    }
+
+    pub fn insert(owner: Weak<dyn Any>) -> *mut c_void {
+        SLOTS.with_borrow_mut(|slots| {
+            let index = slots.iter().position(Option::is_none).unwrap_or(slots.len());
+            if index == slots.len() { slots.push(None); }
+            slots[index] = Some(owner);
+            (index + 1) as *mut c_void
+        })
+    }
+
+    pub fn owner<T: Any>(id: usize) -> Option<Rc<T>> {
+        let owner = SLOTS.with_borrow(|slots| slots.get(id.checked_sub(1)?)?.as_ref()?.upgrade())?;
+        owner.downcast().ok()
+    }
+
+    pub extern "C" fn release(ctx: *mut c_void) {
+        // Thread destruction can drop an element after the table itself.
+        let _ = SLOTS.try_with(|slots| {
+            if let Some(slot) = slots.borrow_mut().get_mut((ctx as usize).wrapping_sub(1)) {
+                *slot = None;
+            }
+        });
+    }
+
+    #[cfg(test)]
+    pub fn live_slots() -> usize {
+        SLOTS.with_borrow(|slots| slots.iter().flatten().count())
+    }
+}

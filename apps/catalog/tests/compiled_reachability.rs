@@ -13,6 +13,7 @@ mod shell;
 
 use settings::CatalogSettings;
 use uno_base::Strong;
+use uno_element::buttons::ToggleButton;
 use uno_element::dialogs::content_dialog::ContentDialog;
 use uno_element::{
     FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Page, Popup,
@@ -175,4 +176,45 @@ fn hyperlink_button_retains_the_runtime_underline_directive() {
         uno_styling::ResourceDictionary::lookup(&dictionary, &key, uno_props::Theme::Light, false),
         Some(Value::Bool(false))
     );
+}
+
+/// The steps of the two Settings tests in catalog_pages.rs: only the generated wiring of
+/// `Checked="OnChoiceChecked"` can apply a choice (D-21).
+#[test]
+fn the_compiled_settings_page_applies_its_choices_and_nothing_when_it_opens() {
+    let (width, height) = shell::WINDOW;
+    let mut host = HeadlessHost::new(width, height, 1.0).unwrap();
+    let start = CatalogSettings::DEFAULT
+        .with_theme("dark")
+        .and_then(|settings| settings.with_text_scale("150"))
+        .unwrap();
+    settings::apply(&start);
+    host.set_content(shell::startup().unwrap()).unwrap();
+    // Opening the page would put this back to 150% if it applied a setting.
+    uno_text::set_text_scale_factor(1.25);
+    shell::navigate("Settings").unwrap();
+    host.run_until_idle().unwrap();
+    let page = shell::current_page().unwrap();
+    assert!(Page::component(&page).is_some(), "generated component");
+    let choice = |name| FrameworkElement::find_name(&page, name).unwrap();
+    assert_eq!(ToggleButton::is_checked(&choice("ThemeDark")), Some(true));
+    assert_eq!(ToggleButton::is_checked(&choice("TextScale150")), Some(true));
+    assert_eq!(settings::current(), start);
+    assert_eq!(uno_text::text_scale_factor(), 1.25, "no setting was applied");
+
+    for (name, expected) in [
+        ("ThemeLight", start.with_theme("light")),
+        ("ThemeDark", start.with_theme("dark")),
+        ("ThemeHighContrast", start.with_theme("highcontrast")),
+        ("TextScale100", start.with_theme("highcontrast").and_then(|s| s.with_text_scale("100"))),
+        ("TextScale200", start.with_theme("highcontrast").and_then(|s| s.with_text_scale("200"))),
+        ("TextScale150", start.with_theme("highcontrast").and_then(|s| s.with_text_scale("150"))),
+    ] {
+        let before = host.pixels();
+        ToggleButton::set_is_checked(&choice(name), Some(true)).unwrap();
+        host.run_until_idle().unwrap();
+        assert_eq!(Some(settings::current()), expected, "{name}");
+        assert_eq!(uno_text::text_scale_factor(), settings::current().text_scale, "{name}");
+        assert!(before != host.pixels(), "{name} changes the frame");
+    }
 }

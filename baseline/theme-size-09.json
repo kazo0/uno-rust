@@ -1,7 +1,7 @@
 {
   "app": "catalog",
   "by_use": {
-    "binary_bytes": 10621952,
+    "binary_bytes": 10624512,
     "corpus_xaml_present": false,
     "unattributed_rodata_bytes": 4571776,
     "units": [
@@ -428,9 +428,9 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "whole_theme": {
-    "binary_bytes": 11095552,
+    "binary_bytes": 11099136,
     "corpus_xaml_present": false,
-    "unattributed_rodata_bytes": 4613464,
+    "unattributed_rodata_bytes": 4613592,
     "units": [
       {
         "by_use": true,
