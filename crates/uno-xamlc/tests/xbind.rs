@@ -1635,3 +1635,129 @@ fn the_other_triggers_write_nothing_more_when_the_page_leaves() {
     assert_eq!(saved("Live"), ["live"]);
     assert_eq!(c.get_title(), "live");
 }
+
+/// Takes `child` out of its panel and puts it back at the end.
+fn move_child(panel: &DependencyObject, child: &Strong<DependencyObject>) {
+    remove(panel, child);
+    let children = Panel::children(panel).unwrap();
+    UIElementCollection::append(&children, Value::Object(child.clone())).unwrap();
+}
+
+/// The LostFocus of a target that is back in the tree is raised, after the write of its leave.
+#[test]
+fn a_target_that_moves_in_one_dispatcher_pass_writes_its_edit_once() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    type_in_editor(&queue, &c);
+    move_child(&c.panel, &c.editor);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed"]);
+    // Every later LostFocus writes, also without an edit (CSharpPagePass2.tt:1400-1428).
+    focus(&c.editor);
+    queue.pump(0).unwrap();
+    focus(&c.other);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed", "typed"]);
+}
+
+#[test]
+fn an_edit_after_a_target_came_back_is_written_by_its_lost_focus() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    type_in_editor(&queue, &c);
+    move_child(&c.panel, &c.editor);
+    TextBox::set_text(&c.editor, "more").unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed", "more"]);
+    assert_eq!(c.get_title(), "more");
+}
+
+/// A leave inside a write of the same binding writes nothing, so its LostFocus still has to.
+#[test]
+fn an_edit_and_a_move_inside_the_setter_are_written_by_the_lost_focus() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    type_in_editor(&queue, &c);
+    let owner = c.clone();
+    ON_SAVE.set(Some(Box::new(move || {
+        TextBox::set_text(&owner.editor, "during").unwrap();
+        move_child(&owner.panel, &owner.editor);
+    })));
+    assert!(c.update_source(&c.editor, PropertyIndex(PROP_TEXTBOX_TEXT)));
+    TextBox::set_text(&c.editor, "after").unwrap();
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Editor"), ["typed", "after"]);
+}
+
+#[test]
+fn the_lost_focus_of_an_element_inside_the_target_writes() {
+    let queue = queue();
+    let (_page, c, _window) = edit_page();
+    focus(&uno_element::Control::get_template_child(&c.combo, "EditableText").unwrap());
+    queue.pump(0).unwrap();
+    let property = PropertyIndex(uno_meta::tables::PROP_COMBOBOX_TEXT);
+    c.combo
+        .set_value(property, Value::Str("typed".into()))
+        .unwrap();
+    focus(&c.other);
+    queue.pump(0).unwrap();
+    assert_eq!(saved("Combo"), ["typed"]);
+    assert_eq!(c.get_choice(), "typed");
+}
+
+#[path = "fixtures/xbind/RetryPage.xaml.rs"]
+mod retry_page;
+pub use retry_page::RetryPageCode;
+
+/// Takes a text back only the second time.
+#[derive(Default)]
+struct Second(std::cell::Cell<bool>);
+impl uno_binding::ValueConverter for Second {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        Ok(Some(value.clone()))
+    }
+    fn convert_back(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        if self.0.replace(true) {
+            Ok(Some(value.clone()))
+        } else {
+            Err("not yet".into())
+        }
+    }
+}
+
+/// A write that fails during the leave has not saved the edit.
+#[test]
+fn a_leave_that_cannot_write_leaves_the_edit_to_the_lost_focus() {
+    use generated::retry_page::{RetryPage, register};
+    let queue = queue();
+    generated::register_all();
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Second".into(),
+        Value::Object(uno_binding::ValueConverterObject::wrap(Rc::new(
+            Second::default(),
+        ))),
+    );
+    let page = uno_element::activate_type(register()).unwrap();
+    let c: Rc<RetryPage> = Page::component(&page).unwrap().downcast().unwrap();
+    let _window = show(&page);
+    focus(&c.editor);
+    queue.pump(0).unwrap();
+    TextBox::set_text(&c.editor, "typed").unwrap();
+    move_child(&c.panel, &c.editor);
+    assert_eq!(c.get_title(), "");
+    queue.pump(0).unwrap();
+    assert_eq!(c.get_title(), "typed");
+}
