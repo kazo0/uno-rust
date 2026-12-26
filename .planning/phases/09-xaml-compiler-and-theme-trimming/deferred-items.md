@@ -52,7 +52,11 @@ A NumberBox takes over its typed text on LostFocus, and the port drops that even
 
 ## 09-29 — two extra template parts in a compiled left-pane NavigationView
 
-The items of a left-pane `NavigationView` have the parts `ExpandCollapseChevron` and `InfoBadgePresenter` in the compiled build and not in the loader build (09-VERIFICATION.md). No pixel differs. The cause is not known.
+The items of a left-pane `NavigationView` have the parts `ExpandCollapseChevron` and `InfoBadgePresenter` in the compiled build and not in the loader build (09-VERIFICATION.md). No pixel differs. The compiled build is right: for `x:Load` elements of the theme, `build_stub` in `crates/uno-xaml/src/deferred.rs` refuses a type that is not ported instead of skipping it, and the loader then drops the parts after it. Once `InfoBadge` is ported, loaded pages would not show it on these items.
+
+## 09-29 — a borrow that app code holds makes a generated getter panic
+
+If app code holds `self.code.borrow_mut()` while it raises a change, the generated getter borrows the same cell and panics (T-9-74, low). Avoiding it needs a decision on the generated API.
 
 ## 09-23 — left out of the gap closure on purpose
 

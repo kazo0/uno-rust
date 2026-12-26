@@ -225,3 +225,11 @@ pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
 _Reviewed: 2026-12-26T15:44:12Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Disposition (2026-12-26)
+
+| Finding | Result |
+|---|---|
+| WR-01, WR-02 | Not a trimming defect today. Tooltips set as a property never register in either build, so no style is missing. The cause is in `deferred-items.md` with the two rules its fix needs |
+| WR-03, WR-04, WR-05 | Fixed by 09-27 |
+| WR-06 | Fixed by 09-28 |

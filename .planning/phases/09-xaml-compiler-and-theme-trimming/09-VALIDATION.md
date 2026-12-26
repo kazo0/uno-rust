@@ -102,6 +102,8 @@ Filled by the planner from each PLAN.md task's `<verify>` block; every task carr
 | 09-28-T1 | 09-28 | 7 | XAML-05 | T-9-66 | handlers can run on a half-built page | integration | `cargo test -p uno-xamlc --test parity --test events --test ported_events --test xbind --test xbind_templates --test ported_xbind` | ✅ | ✅ green |
 | 09-28-T2 | 09-28 | 7 | BIND-03 | T-9-65, T-9-66 | refused app data is recorded, no panic | integration | `cargo test -p uno-xamlc --test xbind --test xbind_templates --test ported_xbind --test events` | ✅ | ✅ green |
 | 09-28-T3 | 09-28 | 7 | BIND-03 | T-9-67, T-9-68 | no edit lost, none written after stop_tracking | integration | `cargo test -p uno-xamlc -p uno-theme-fluent && cargo test -p uno-binding -p uno-xaml` | ✅ | ✅ green |
+| 09-29-T1 | 09-29 | 8 | XAML-05 | T-9-65, T-9-66, T-9-69, T-9-50 | no handler can panic a page while it is built | integration | `cargo test -p uno-xamlc` | ✅ | ✅ green |
+| 09-29-T2 | 09-29 | 8 | BIND-03 | T-9-67 | one write per edit | integration | `cargo test -p uno-xamlc -p uno-theme-fluent -p uno-xaml` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -109,6 +111,7 @@ Where the results come from:
 
 - **09-01 to 09-26:** [CI run 51968966671](https://github.com/kazo0/uno-rust/actions/runs/51968966671) on `5ce38f2a` passed every job. Its code is that of `e6f2b28c`, where 09-23 ran the same checks on this PC. Not in that run: the `whole-theme` commands of 09-06 and 09-15, which last ran on `e6f2b28c`. 09-27 changed the theme selection after that.
 - **09-27 and 09-28:** a local run of the finished phase on `641109a3`, with both plans merged. No CI run contains them yet. Every test program of the workspace exited 0: 5,053 passed, 0 failed, 1 ignored. That includes 304 tests of uno-xamlc, 229 of uno-xaml, 185 of uno-theme-fluent, 122 of uno-props and 120 of uno-binding. With `--features compiled`, 84 catalog tests and 185 uno-theme-fluent tests passed. 65 compiled images match the loader images and 84 images match the Uno goldens, 0 failed. The logs of `size`, `port-status`, clippy, `xaml-check`, `core-purity` and `stub-gate` have no error. They do not contain the exit codes. The run first wrote a new `baseline/theme-size-09.json`, and `size-report --check` compared with that file, not with the committed one. It measured 10,479,104 bytes by use and 10,937,344 bytes for the whole theme. The same run covers the earlier plans again, except for the `whole-theme` commands, `template-contract --check` (09-16-T2) and `capi-header-check` (09-24-T2). The last two last passed in the CI run above. The commands of the six rows were not run one by one; their test programs are part of this run.
+- **09-29:** the same local run was repeated on `96390b3c` with 09-29 merged: 5,069 passed, 0 failed, 1 ignored; compiled catalog 84 and compiled theme 185 passed; 65 and 84 image comparisons passed. The `whole-theme` commands passed on the code of 09-29 (24 and 6 tests). Gap 7 is closed by 09-29.
 - **Test names:** the 77 test functions that the summaries name in their coverage lists exist and passed at `641109a3`. All test files of this map exist.
 
 ---
@@ -151,7 +154,7 @@ XAML-06 has no gap: `ir_equivalence` compares both backends on the fixtures, the
 
 ## Validation Sign-Off
 
-- [x] All tasks have `<automated>` verify or Wave 0 dependencies (71 of 71)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (73 of 73)
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references (none is missing)
 - [x] No watch-mode flags
