@@ -1,0 +1,24 @@
+<Page x:Class="fixtures.FailingItems" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc">
+    <!-- Each failure is on a line of its own, so that the test can take out all the others. -->
+    <Page.Resources>
+        <ResourceDictionary>
+            <!-- This file could define any key, so the build accepts one that nothing defines. -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Skins/Empty.xaml" xamlc:Compile="False"/>
+            </ResourceDictionary.MergedDictionaries>
+            <TextBlock x:Key="Shared" Text="shared"/>
+            <SolidColorBrush x:Key="Paint" Color="Red"/>
+        </ResourceDictionary>
+    </Page.Resources>
+    <StackPanel>
+        <StackPanel x:Name="Items">
+            <TextBlock Text="first"/>
+            <StaticResource ResourceKey="Shared"/>
+            <StaticResource ResourceKey="Paint"/><!-- wrong type -->
+            <StaticResource ResourceKey="Nope"/><!-- unknown key -->
+            <StaticResource ResourceKey="Shared"/><!-- second use -->
+            <TextBlock Text="last"/>
+        </StackPanel>
+    </StackPanel>
+</Page>
