@@ -300,23 +300,24 @@ impl BindableObject for BindingVm {
     }
 }
 
-/// Four of the six data rows of the upstream method. `{Binding}` with Default and with LostFocus
-/// is left out: uno-binding writes back on every change of a focused TextBox, so upstream's
-/// "Change text while focused" step counts one set too many. The tracker row says so.
 #[test]
-fn two_way_text_binding_without_the_binding_lost_focus_rows() {
+fn when_two_way_text_binding() {
     use UpdateSourceTrigger::*;
-    for (trigger, x_bind) in [
-        (PropertyChanged, false),
-        (Explicit, false),
-        (Default, true),
-        (LostFocus, true),
+    for (trigger, x_bind, sets) in [
+        (Default, false, 2),
+        (PropertyChanged, false, 2),
+        (Explicit, false, 0),
+        (LostFocus, false, 2),
+        (Default, true, 1),
+        (LostFocus, true, 1),
     ] {
-        two_way_text_case(trigger, x_bind);
+        let case = format!("{trigger:?}, x:Bind {x_bind}");
+        assert_eq!(two_way_text_case(trigger, x_bind), sets, "{case}");
     }
 }
 
-fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) {
+/// Runs one data row and returns how often the source was set.
+fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) -> usize {
     use generated::when_two_way_text_binding::{WhenTwoWayTextBinding, register};
     let case = format!("{trigger:?}, x:Bind {x_bind}");
     // Declared before the page, so that it is dropped after it.
@@ -329,8 +330,10 @@ fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) {
         .downcast::<WhenTwoWayTextBinding>()
         .unwrap();
     let tb = match (trigger, x_bind) {
+        (UpdateSourceTrigger::Default, false) => &sut.tb_two_way_trigger_default,
         (UpdateSourceTrigger::PropertyChanged, false) => &sut.tb_two_way_trigger_property_changed,
         (UpdateSourceTrigger::Explicit, false) => &sut.tb_two_way_trigger_explicit,
+        (UpdateSourceTrigger::LostFocus, false) => &sut.tb_two_way_trigger_lost_focus,
         (UpdateSourceTrigger::Default, true) => &sut.tb_two_way_trigger_default_x_bind,
         (UpdateSourceTrigger::LostFocus, true) => &sut.tb_two_way_trigger_lost_focus_x_bind,
         _ => unreachable!("{case}"),
@@ -399,4 +402,5 @@ fn two_way_text_case(trigger: UpdateSourceTrigger, x_bind: bool) {
     q.pump(0).unwrap();
     assert_eq!(sets.get(), expected, "{case}: focus lost");
     assert_eq!(text(), Value::Str("Hello2".into()), "{case}");
+    sets.get()
 }

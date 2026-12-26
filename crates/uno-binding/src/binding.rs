@@ -71,11 +71,13 @@ impl BindingMode {
 /// `Microsoft.UI.Xaml.Data.UpdateSourceTrigger` (API-model values).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateSourceTrigger {
+    /// `LostFocus` for `TextBox.Text`, `PropertyChanged` for every other target property
+    /// (BindingExpression_Partial.cpp:355-364).
     Default = 0,
     PropertyChanged = 1,
     Explicit = 2,
-    /// `awaiting:phase5:focus`: focus is Phase 5, so `LostFocus` currently behaves as
-    /// `Default` (which is `PropertyChanged` for every target until `TextBox.Text` exists).
+    /// The source is written when the target loses focus, and at once while it has no focus
+    /// (BindingExpression_Partial.cpp:1567-1643). The target must be a `UIElement`.
     LostFocus = 3,
 }
 
