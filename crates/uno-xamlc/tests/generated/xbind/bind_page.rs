@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct BindPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub panel: Strong<DependencyObject>,
     pub headline: Strong<DependencyObject>,
     pub copy: Strong<DependencyObject>,
@@ -18,7 +19,7 @@ pub struct BindPage {
     pub formatted: Strong<DependencyObject>,
     pub action: Strong<DependencyObject>,
     pub mirror: Strong<DependencyObject>,
-    __target_7: Option<Weak<DependencyObject>>,
+    __target_7: std::cell::OnceCell<Weak<DependencyObject>>,
     pub converted: Strong<DependencyObject>,
     pub from_child: Strong<DependencyObject>,
     pub from_call: Strong<DependencyObject>,
@@ -30,8 +31,10 @@ pub struct BindPage {
 }
 
 impl BindPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "BindPage.xaml#L1:2");
         let obj1 = self.panel.clone();
         helpers::register_name(&page, "Panel", &obj1);
@@ -70,7 +73,7 @@ impl BindPage {
         helpers::register_name(&page, "Mirror", &obj11);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj11));
         let obj12 = helpers::activate(TypeIndex(13));
-        self.__target_7 = Some(obj12.downgrade());
+        let _ = self.__target_7.set(obj12.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         let obj13 = self.converted.clone();
         helpers::register_name(&page, "Converted", &obj13);
@@ -88,6 +91,13 @@ impl BindPage {
         helpers::register_name(&page, "Literal", &obj17);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj17));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<BindPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_count(&self) -> i32 {
@@ -192,7 +202,7 @@ impl BindPage {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(47), Some(component.box_.clone().get_value(PropertyIndex(47))));
             target.set_value(PropertyIndex(47), value).expect("compiled x:Bind");
         }
-        if let Some(ref target) = component.__target_7.as_ref().and_then(Weak::upgrade) {
+        if let Some(ref target) = component.__target_7.get().and_then(Weak::upgrade) {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
         }
@@ -223,17 +233,6 @@ impl BindPage {
         }
         self.__initialized.set(true);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<BindPage>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-    }
 }
 
 impl uno_binding::BindableObject for BindPage {
@@ -262,9 +261,12 @@ impl uno_binding::BindableObject for BindPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = BindPage {
+    let component = std::rc::Rc::new(BindPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         panel: helpers::activate(TypeIndex(12)),
         headline: helpers::activate(TypeIndex(13)),
         copy: helpers::activate(TypeIndex(13)),
@@ -274,7 +276,7 @@ fn init(page: &Strong<DependencyObject>) {
         formatted: helpers::activate(TypeIndex(13)),
         action: helpers::activate(TypeIndex(3)),
         mirror: helpers::activate(TypeIndex(3)),
-        __target_7: None,
+        __target_7: Default::default(),
         converted: helpers::activate(TypeIndex(13)),
         from_child: helpers::activate(TypeIndex(13)),
         from_call: helpers::activate(TypeIndex(13)),
@@ -283,11 +285,9 @@ fn init(page: &Strong<DependencyObject>) {
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    BindPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

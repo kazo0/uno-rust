@@ -9,13 +9,16 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct FrameworkElementDataTemplateEventOtherControl {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub my_content_presenter: Strong<DependencyObject>,
     pub test_control: Strong<DependencyObject>,
 }
 
 impl FrameworkElementDataTemplateEventOtherControl {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "FrameworkElement_DataTemplate_Event_OtherControl.xaml#L1:2");
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &uno_styling::ResourceScope::empty(), FILE, 9, 5);
         let obj1 = helpers::activate(TypeIndex(6));
@@ -29,14 +32,17 @@ impl FrameworkElementDataTemplateEventOtherControl {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = FrameworkElementDataTemplateEventOtherControl {
+    let component = std::rc::Rc::new(FrameworkElementDataTemplateEventOtherControl {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         my_content_presenter: helpers::activate(TypeIndex(259)),
         test_control: helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml.EventsTests.Controls.FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate")),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

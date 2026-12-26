@@ -135,22 +135,24 @@ impl Graph<'_> {
                 return Err(schema.error(*pos, "x:Bind on x:Load requires a Page or UserControl"));
             }
             // Materialization removes the stub from the tree. Retain it so a
-            // later false can put it back in exactly the same parent slot.
+            // later false can put it back in exactly the same parent slot. The slot is empty
+            // until the stub exists, because a handler can evaluate the bindings before that.
             let slot = format!("__load_{var}");
             if !self.names.insert(slot.clone()) {
                 return Err(schema.error(*pos, "duplicate x:Load field"));
             }
             self.fields
-                .push_str(&format!("    {slot}: Option<Strong<DependencyObject>>,\n"));
-            self.init.push_str(&format!("        {slot}: None,\n"));
-            self.line(format!("self.{slot} = Some({var}.clone())"));
+                .push_str(&format!("    {slot}: std::cell::OnceCell<Strong<DependencyObject>>,\n"));
+            self.init
+                .push_str(&format!("        {slot}: Default::default(),\n"));
+            self.line(format!("let _ = self.{slot}.set({var}.clone())"));
             self.bindings.push(crate::bind::Assignment {
                 phase: 0,
                 text: text.trim().into(),
                 pos: *pos,
                 prop: metadata_api::PropertyIndex(uno_meta::tables::PROP_ELEMENTSTUB_LOAD),
-                target: format!("component.{slot}.as_ref().expect(\"bound stub\")"),
-                weak: false,
+                target: format!("component.{slot}.get().cloned()"),
+                weak: true,
                 target_type: TypeIndex(uno_meta::tables::TYPE_ELEMENTSTUB),
                 load_names: recipe.replay_names,
             });

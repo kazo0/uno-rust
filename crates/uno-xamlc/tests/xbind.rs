@@ -1187,3 +1187,18 @@ fn a_handler_during_the_load_can_use_the_component() {
     }
     assert!(LOG.with_borrow(Vec::is_empty), "nothing is connected twice");
 }
+
+/// The flag of `initialize_component` is on every page, also without a binding.
+#[test]
+fn the_name_of_the_content_flag_is_reserved() {
+    let text = input("Title")
+        .replace("{x:Bind Title}", "Title")
+        .replace("x:Name=\"Box\"", "x:Name=\"__content_loaded\"");
+    let message = compile(&job(), &[("BindPage.xaml".into(), text)].into())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.starts_with("BindPage.xaml:7:9:") && message.contains("reserved"),
+        "{message}"
+    );
+}

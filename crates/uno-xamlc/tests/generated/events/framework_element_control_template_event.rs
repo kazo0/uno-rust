@@ -9,28 +9,31 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct FrameworkElementControlTemplateEvent {
     page: Weak<DependencyObject>,
-    __handlers: std::rc::Rc<dyn std::any::Any>,
+    __content_loaded: std::cell::Cell<bool>,
 }
 
 impl FrameworkElementControlTemplateEvent {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        let handlers: std::rc::Rc<dyn std::any::Any> = std::rc::Rc::new(helpers::events::TemplateHandlers(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>));
         uno_styling::resource_resolver::stamp_source(&page, "FrameworkElement_ControlTemplate_Event.xaml#L1:2");
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &uno_styling::ResourceScope::empty(), FILE, 9, 5);
         let obj1 = helpers::activate(TypeIndex(6));
         let obj2 = helpers::activate(TypeIndex(4));
         fn obj3_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(229));
-            let obj2 = uno_binding::Binding::create();
-            uno_binding::BindingOperations::set_binding(&obj1, PropertyIndex(2079), &obj2);
             extern "C" fn hook_obj1_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
                 let Some(owner) = helpers::events::owner::<FrameworkElementControlTemplateEvent>(ctx as usize) else { return };
                 owner.check_box_checked();
             }
             uno_element::UIElement::add_handler(&obj1, uno_props::EventIndex(2081), hook_obj1_2081, helpers::events::insert(helpers::events::component(&ctx.ctx().expect("template handlers").clone())), Some(helpers::events::release), false);
+            let obj2 = uno_binding::Binding::create();
+            uno_binding::BindingOperations::set_binding(&obj1, PropertyIndex(2079), &obj2);
             obj1
         }
-        let obj3 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(4)), uno_element::TemplateFactory::with_context(obj3_template, self.__handlers.clone()), uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()));
+        let obj3 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(4)), uno_element::TemplateFactory::with_context(obj3_template, handlers.clone()), uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()));
         uno_element::FrameworkTemplate::set_origin(&obj3, Some(uno_props::diagnostics::XamlPosition { file: "FrameworkElement_ControlTemplate_Event.xaml".into(), line: 14, column: 5 }));
         helpers::set_object(&obj2, PropertyIndex(28), obj3);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
@@ -38,16 +41,15 @@ impl FrameworkElementControlTemplateEvent {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let component = std::rc::Rc::new_cyclic(|owner: &std::rc::Weak<FrameworkElementControlTemplateEvent>| {
-        let mut component = FrameworkElementControlTemplateEvent {
-            page: page.downgrade(),
-            __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),
-        };
-        component.initialize_component();
-        component
+    let component = std::rc::Rc::new(FrameworkElementControlTemplateEvent {
+        page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
     });
-    uno_element::Page::set_component(page, component);
+    uno_element::Page::set_component(page, component.clone());
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

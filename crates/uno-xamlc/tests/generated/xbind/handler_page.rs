@@ -8,16 +8,14 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct HandlerPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub root: Weak<DependencyObject>,
     pub panel: Strong<DependencyObject>,
     pub bound: Strong<DependencyObject>,
-    hook_obj2_2081: Option<Weak<DependencyObject>>,
-    hook_obj3_2081: Option<Weak<DependencyObject>>,
-    __target_0: Option<Weak<DependencyObject>>,
-    __target_1: Option<Weak<DependencyObject>>,
-    __load_obj6: Option<Strong<DependencyObject>>,
+    __target_0: std::cell::OnceCell<Weak<DependencyObject>>,
+    __target_1: std::cell::OnceCell<Weak<DependencyObject>>,
+    __load_obj6: std::cell::OnceCell<Strong<DependencyObject>>,
     pub later: Strong<DependencyObject>,
-    hook_obj8_2081: Option<Weak<DependencyObject>>,
     pub(crate) code: std::cell::RefCell<crate::HandlerPageCode>,
     __changes: helpers::Changes,
     __binding_1: helpers::Link,
@@ -27,26 +25,39 @@ pub struct HandlerPage {
 }
 
 impl HandlerPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        self.__binding_1.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_1(), None);
+        self.__binding_2.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_2(), None);
+        self.__binding_3.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__write_3()));
         uno_styling::resource_resolver::stamp_source(&page, "HandlerPage.xaml#L1:2");
         helpers::register_name(&page, "Root", &page);
         let obj1 = self.panel.clone();
         helpers::register_name(&page, "Panel", &obj1);
         let obj2 = self.bound.clone();
         helpers::register_name(&page, "Bound", &obj2);
+        extern "C" fn hook_obj2_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
+            owner.on_bound();
+        }
+        uno_element::UIElement::add_handler(&obj2, uno_props::EventIndex(2081), hook_obj2_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_bool(&obj2, PropertyIndex(2079), true);
-        self.hook_obj2_2081 = Some(obj2.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
         let obj3 = helpers::activate(TypeIndex(229));
+        extern "C" fn hook_obj3_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
+            owner.on_checked();
+        }
+        uno_element::UIElement::add_handler(&obj3, uno_props::EventIndex(2081), hook_obj3_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_bool(&obj3, PropertyIndex(2079), true);
-        self.hook_obj3_2081 = Some(obj3.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
         let obj4 = helpers::activate(TypeIndex(13));
-        self.__target_0 = Some(obj4.downgrade());
+        let _ = self.__target_0.set(obj4.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj4));
         let obj5 = helpers::activate(TypeIndex(13));
-        self.__target_1 = Some(obj5.downgrade());
+        let _ = self.__target_1.set(obj5.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj5));
         fn obj6_deferred(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let _context = ctx.ctx().expect("deferred context").clone();
@@ -59,16 +70,28 @@ impl HandlerPage {
         }
         let obj6 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj6_deferred, std::rc::Rc::new(helpers::Deferred { owner: Some(page.downgrade()), scope: uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()), handlers: None })));
         helpers::register_name(&page, "Extra", &obj6);
-        self.__load_obj6 = Some(obj6.clone());
+        let _ = self.__load_obj6.set(obj6.clone());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj6));
         let obj7 = self.later.clone();
         helpers::register_name(&page, "Later", &obj7);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj7));
         let obj8 = helpers::activate(TypeIndex(229));
+        extern "C" fn hook_obj8_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
+            owner.on_checked();
+        }
+        uno_element::UIElement::add_handler(&obj8, uno_props::EventIndex(2081), hook_obj8_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_bool(&obj8, PropertyIndex(2079), true);
-        self.hook_obj8_2081 = Some(obj8.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj8));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        if let Some(target) = self.__target_3() { self.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_show_extra(&self) -> bool {
@@ -115,7 +138,7 @@ impl HandlerPage {
 
     fn __target_1(&self) -> Option<Strong<DependencyObject>> {
         let component = self;
-        component.__target_1.as_ref().and_then(Weak::upgrade)
+        component.__target_1.get().and_then(Weak::upgrade)
     }
 
     fn __refresh_1(&self) {
@@ -132,7 +155,7 @@ impl HandlerPage {
 
     fn __target_2(&self) -> Option<Strong<DependencyObject>> {
         let component = self;
-        Some(component.__load_obj6.as_ref().expect("bound stub").clone())
+        component.__load_obj6.get().cloned()
     }
 
     fn __refresh_2(&self) {
@@ -197,7 +220,7 @@ impl HandlerPage {
         let component = self;
         let Some(page) = component.page.upgrade() else { return };
         let _ = &page;
-        if let Some(ref target) = component.__target_0.as_ref().and_then(Weak::upgrade) {
+        if let Some(ref target) = component.__target_0.get().and_then(Weak::upgrade) {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
             target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
         }
@@ -218,48 +241,6 @@ impl HandlerPage {
         self.__binding_2.stop(Some(self));
         self.__binding_3.stop(Some(self));
         self.__initialized.set(false);
-    }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn hook_obj3_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
-            owner.on_checked();
-        }
-        if let Some(element) = this.hook_obj3_2081.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(2081), hook_obj3_2081, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-
-        extern "C" fn hook_obj8_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
-            owner.on_checked();
-        }
-        if let Some(element) = this.hook_obj8_2081.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(2081), hook_obj8_2081, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-
-        this.__binding_1.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_1(), None);
-
-        this.__binding_2.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_2(), None);
-
-        this.__binding_3.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, |owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__refresh_3(), Some(|owner| owner.downcast_ref::<HandlerPage>().expect("binding owner").__write_3()));
-        if let Some(target) = this.__target_3() { this.__binding_3.watch_target(&target, PropertyIndex(2639), true); }
-
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-
-        extern "C" fn hook_obj2_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<HandlerPage>(ctx as usize) else { return };
-            owner.on_bound();
-        }
-        if let Some(element) = this.hook_obj2_2081.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(2081), hook_obj2_2081, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
     }
 }
 
@@ -289,30 +270,28 @@ impl uno_binding::BindableObject for HandlerPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = HandlerPage {
+    let component = std::rc::Rc::new(HandlerPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         root: page.downgrade(),
         panel: helpers::activate(TypeIndex(12)),
         bound: helpers::activate(TypeIndex(229)),
-        hook_obj2_2081: None,
-        hook_obj3_2081: None,
-        __target_0: None,
-        __target_1: None,
-        __load_obj6: None,
+        __target_0: Default::default(),
+        __target_1: Default::default(),
+        __load_obj6: Default::default(),
         later: helpers::activate(TypeIndex(451)),
-        hook_obj8_2081: None,
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
         __binding_1: helpers::Link::default(),
         __binding_2: helpers::Link::default(),
         __binding_3: helpers::Link::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    HandlerPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

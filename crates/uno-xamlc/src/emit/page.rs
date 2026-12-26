@@ -83,21 +83,23 @@ pub(super) enum Body<'a> {
     ),
 }
 
-/// Bindings initialise on Loading (CSharpPagePass2.tt:300, 870-877, 990). `init` runs this before
-/// the app can add a handler. The parser connects the root's plain event attributes first and asks
-/// for the binding connector next (binaryformatobjectwriter.cpp:604-650), so a handler from a
-/// `Loading="..."` attribute runs earlier, and one from `Loading="{x:Bind ...}"` later.
+/// Bindings initialise on Loading (CSharpPagePass2.tt:300, 870-877, 990). `initialize_component`
+/// ends with this, before the app can add a handler. The parser connects the root's plain event
+/// attributes first and asks for the binding connector next (binaryformatobjectwriter.cpp:604-650),
+/// so a handler from a `Loading="..."` attribute runs earlier, and one from
+/// `Loading="{x:Bind ...}"` later.
+///
+/// A handler that ran while the content was built can have called `update_bindings`, which skips
+/// the targets that did not exist yet. That does not count as the first evaluation.
 fn loading(class: &str) -> String {
     format!(
-        r#"
+        r#"        self.__initialized.set(false);
         extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {{
             let Some(owner) = helpers::events::owner::<{class}>(ctx as usize) else {{ return }};
             if !owner.__initialized.get() {{ owner.update_bindings(); }}
         }}
-        if let Some(page) = this.page.upgrade() {{
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }}
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
 "#
     )
 }
@@ -128,6 +130,7 @@ pub(super) fn emit(
                 graph.stamp(root, "page");
             }
             graph.populate(root, schema, "page")?;
+            crate::bind::reserve(schema, methods, &graph, &["__content_loaded"])?;
             (accessors, implementation) =
                 crate::bind::bindable::emit(class, methods, &mut graph, schema, root.pos)?;
             let bound = !graph.bindings.is_empty();
@@ -141,54 +144,25 @@ pub(super) fn emit(
                 root.ty.expect("visual root"),
             )?;
             if bound {
-                graph.connect.push_str(&loading(class));
+                graph.finish.push_str(&loading(class));
             }
-            let events = std::mem::take(&mut graph.connect_bound);
-            graph.connect.push_str(&events);
         }
     }
+    let handlers = if graph.needs_handlers {
+        "        let handlers: std::rc::Rc<dyn std::any::Any> = std::rc::Rc::new(helpers::events::TemplateHandlers(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>));\n"
+    } else {
+        ""
+    };
     let Graph {
-        mut fields,
+        fields,
         init,
         body,
         connect,
-        needs_handlers,
+        finish,
+        bound_loading,
         ..
     } = graph;
-    let mut constructor =
-        format!("    let mut component = {class} {{\n        page: page.downgrade(),\n{init}");
-    if needs_handlers {
-        fields.push_str("    __handlers: std::rc::Rc<dyn std::any::Any>,\n");
-        constructor.push_str("        __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),\n");
-    }
-    constructor.push_str("    };\n    component.initialize_component();\n");
-    // Recipes need the weak owner while initialize_component builds the graph.
-    // Ordinary handlers only need an Rc after the component has been initialized.
-    if needs_handlers {
-        let indented: String = constructor
-            .lines()
-            .map(|line| format!("    {line}\n"))
-            .collect();
-        constructor = format!(
-            "    let component = std::rc::Rc::new_cyclic(|owner: &std::rc::Weak<{class}>| {{\n{indented}        component\n    }});\n"
-        );
-    } else if !connect.is_empty() {
-        constructor.push_str("    let component = std::rc::Rc::new(component);\n");
-    }
-    let component = match (needs_handlers, connect.is_empty()) {
-        (false, true) => "std::rc::Rc::new(component)",
-        (true, true) => "component",
-        (_, false) => "component.clone()",
-    };
-    constructor.push_str(&format!(
-        "    uno_element::Page::set_component(page, {component});\n"
-    ));
-    let connect = if connect.is_empty() {
-        connect
-    } else {
-        constructor.push_str(&format!("    {class}::connect(&component);\n"));
-        format!("\n    fn connect(this: &std::rc::Rc<Self>) {{{connect}    }}\n")
-    };
+    let body = format!("{handlers}{connect}{body}{finish}{bound_loading}");
     Ok(format!(
         r#"{helper_import}use uno_base::{{Strong, Weak}};
 use uno_element::PageOverrides;
@@ -197,16 +171,27 @@ use uno_meta::metadata_api::TypeIndex;
 
 pub struct {class} {{
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
 {fields}}}
 
 impl {class} {{
-    pub fn initialize_component(&mut self) {{
-        let Some({binding}) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else {{ return }};
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {{
+        if self.__content_loaded.replace(true) {{ return; }}
+        let Some({binding}) = self.page.upgrade() else {{ return }};
 {body}    }}
-{accessors}{connect}}}
+{accessors}}}
 {implementation}
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {{
-{constructor}}}
+    let component = std::rc::Rc::new({class} {{
+        page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
+{init}    }});
+    uno_element::Page::set_component(page, component.clone());
+    component.initialize_component();
+}}
 
 static OVERRIDES: PageOverrides = PageOverrides {{
     initialize_component: Some(init),
@@ -236,14 +221,12 @@ pub fn register() -> TypeIndex {{
 "#,
         binding = if body.is_empty() { "_page" } else { "page" },
         helper_import =
-            if !body.contains("helpers::") && !fields.contains("helpers::") && connect.is_empty() {
+            if !body.contains("helpers::") && !fields.contains("helpers::") {
                 ""
             } else {
                 "use super::helpers;\n"
             },
-        property_import = if body.contains("PropertyIndex(")
-            || accessors.contains("PropertyIndex(")
-            || connect.contains("PropertyIndex(")
+        property_import = if body.contains("PropertyIndex(") || accessors.contains("PropertyIndex(")
         {
             "use uno_meta::metadata_api::PropertyIndex;\n"
         } else {

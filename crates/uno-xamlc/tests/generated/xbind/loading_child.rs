@@ -8,19 +8,32 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct LoadingChild {
     page: Weak<DependencyObject>,
-    hook_page_3134: Option<Weak<DependencyObject>>,
+    __content_loaded: std::cell::Cell<bool>,
     pub once: Strong<DependencyObject>,
     __initialized: std::cell::Cell<bool>,
 }
 
 impl LoadingChild {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "LoadingChild.xaml#L1:2");
-        self.hook_page_3134 = Some(page.downgrade());
         let obj1 = self.once.clone();
         helpers::register_name(&page, "Once", &obj1);
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<LoadingChild>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
+        extern "C" fn hook_page_3134(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<LoadingChild>(ctx as usize) else { return };
+            owner.on_loading();
+        }
+        uno_element::UIElement::add_handler(&page, uno_props::EventIndex(3134), hook_page_3134, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
     }
 
     /// Evaluates every binding of the page, OneTime included.
@@ -35,38 +48,19 @@ impl LoadingChild {
         }
         self.__initialized.set(true);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<LoadingChild>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
-
-        extern "C" fn hook_page_3134(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<LoadingChild>(ctx as usize) else { return };
-            owner.on_loading();
-        }
-        if let Some(element) = this.hook_page_3134.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(3134), hook_page_3134, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-    }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = LoadingChild {
+    let component = std::rc::Rc::new(LoadingChild {
         page: page.downgrade(),
-        hook_page_3134: None,
+        __content_loaded: std::cell::Cell::new(false),
         once: helpers::activate(TypeIndex(13)),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    LoadingChild::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

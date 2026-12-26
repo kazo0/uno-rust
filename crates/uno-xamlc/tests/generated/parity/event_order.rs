@@ -8,56 +8,65 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct EventOrder {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub property_first: Strong<DependencyObject>,
-    hook_obj5_2081: Option<Weak<DependencyObject>>,
     pub event_first: Strong<DependencyObject>,
-    hook_obj6_2081: Option<Weak<DependencyObject>>,
-    __handlers: std::rc::Rc<dyn std::any::Any>,
 }
 
 impl EventOrder {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        let handlers: std::rc::Rc<dyn std::any::Any> = std::rc::Rc::new(helpers::events::TemplateHandlers(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>));
         uno_styling::resource_resolver::stamp_source(&page, "EventOrder.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             fn obj1_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(229));
-                helpers::set_bool(&obj1, PropertyIndex(2079), true);
                 extern "C" fn hook_obj1_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
                     let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
                     owner.on_template(_sender, _args);
                 }
                 uno_element::UIElement::add_handler(&obj1, uno_props::EventIndex(2081), hook_obj1_2081, helpers::events::insert(helpers::events::component(&ctx.ctx().expect("template handlers").clone())), Some(helpers::events::release), false);
+                helpers::set_bool(&obj1, PropertyIndex(2079), true);
                 obj1
             }
             let obj1 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::with_context(obj1_template, helpers::resources::owner(_ctx)), uno_styling::ResourceScope::clone(_scope));
             uno_element::FrameworkTemplate::set_origin(&obj1, Some(uno_props::diagnostics::XamlPosition { file: "EventOrder.xaml".into(), line: 5, column: 9 }));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Template"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj2_entry, Some(self.__handlers.clone())));
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Template"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj2_entry, Some(handlers.clone())));
         fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(229));
-            helpers::set_bool(&obj1, PropertyIndex(2079), true);
             extern "C" fn hook_obj1_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
                 let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
                 owner.on_entry(_sender, _args);
             }
             uno_element::UIElement::add_handler(&obj1, uno_props::EventIndex(2081), hook_obj1_2081, helpers::events::insert(helpers::events::component(&helpers::resources::owner(_ctx))), Some(helpers::events::release), false);
+            helpers::set_bool(&obj1, PropertyIndex(2079), true);
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Entry"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj3_entry, Some(self.__handlers.clone())));
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Entry"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj3_entry, Some(handlers.clone())));
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj4 = helpers::activate(TypeIndex(12));
         let obj5 = self.property_first.clone();
         helpers::register_name(&page, "PropertyFirst", &obj5);
+        extern "C" fn hook_obj5_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
+            owner.on_property_first(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj5, uno_props::EventIndex(2081), hook_obj5_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_bool(&obj5, PropertyIndex(2079), true);
-        self.hook_obj5_2081 = Some(obj5.downgrade());
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj5));
         let obj6 = self.event_first.clone();
         helpers::register_name(&page, "EventFirst", &obj6);
-        self.hook_obj6_2081 = Some(obj6.downgrade());
+        extern "C" fn hook_obj6_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
+            owner.on_event_first(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj6, uno_props::EventIndex(2081), hook_obj6_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_bool(&obj6, PropertyIndex(2079), true);
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj6));
         fn obj7_deferred(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
@@ -66,54 +75,32 @@ impl EventOrder {
             _recipe.unregister(ctx, "Lazy");
             let obj1 = helpers::activate(TypeIndex(229));
             _recipe.register("Lazy", &obj1);
-            helpers::set_bool(&obj1, PropertyIndex(2079), true);
             extern "C" fn hook_obj1_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
                 let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
                 owner.on_lazy(_sender, _args);
             }
             uno_element::UIElement::add_handler(&obj1, uno_props::EventIndex(2081), hook_obj1_2081, helpers::events::insert(helpers::events::component(&_recipe.handlers.as_ref().expect("deferred handlers").clone())), Some(helpers::events::release), false);
+            helpers::set_bool(&obj1, PropertyIndex(2079), true);
             obj1
         }
-        let obj7 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj7_deferred, std::rc::Rc::new(helpers::Deferred { owner: Some(page.downgrade()), scope: uno_styling::ResourceScope::clone(&_obj1_scope), handlers: Some(self.__handlers.clone()) })));
+        let obj7 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj7_deferred, std::rc::Rc::new(helpers::Deferred { owner: Some(page.downgrade()), scope: uno_styling::ResourceScope::clone(&_obj1_scope), handlers: Some(handlers.clone()) })));
         helpers::register_name(&page, "Lazy", &obj7);
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj7));
         helpers::set_object(&page, PropertyIndex(107), obj4);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn hook_obj5_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
-            owner.on_property_first(_sender, _args);
-        }
-        if let Some(element) = this.hook_obj5_2081.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(2081), hook_obj5_2081, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-
-        extern "C" fn hook_obj6_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<EventOrder>(ctx as usize) else { return };
-            owner.on_event_first(_sender, _args);
-        }
-        if let Some(element) = this.hook_obj6_2081.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(2081), hook_obj6_2081, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-    }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let component = std::rc::Rc::new_cyclic(|owner: &std::rc::Weak<EventOrder>| {
-        let mut component = EventOrder {
-            page: page.downgrade(),
-            property_first: helpers::activate(TypeIndex(229)),
-            hook_obj5_2081: None,
-            event_first: helpers::activate(TypeIndex(229)),
-            hook_obj6_2081: None,
-            __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),
-        };
-        component.initialize_component();
-        component
+    let component = std::rc::Rc::new(EventOrder {
+        page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
+        property_first: helpers::activate(TypeIndex(229)),
+        event_first: helpers::activate(TypeIndex(229)),
     });
     uno_element::Page::set_component(page, component.clone());
-    EventOrder::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

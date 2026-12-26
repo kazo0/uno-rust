@@ -8,19 +8,25 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ClickPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub button: Strong<DependencyObject>,
-    hook_obj2_84: Option<Weak<DependencyObject>>,
     pub counter: Strong<DependencyObject>,
 }
 
 impl ClickPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "ClickPage.xaml#L1:2");
         let obj1 = helpers::activate(TypeIndex(12));
         let obj2 = self.button.clone();
         helpers::register_name(&page, "Button", &obj2);
-        self.hook_obj2_84 = Some(obj2.downgrade());
+        extern "C" fn hook_obj2_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<ClickPage>(ctx as usize) else { return };
+            owner.on_click(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj2, uno_props::EventIndex(84), hook_obj2_84, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
         let obj3 = self.counter.clone();
         helpers::register_name(&page, "Counter", &obj3);
@@ -28,29 +34,19 @@ impl ClickPage {
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj3));
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn hook_obj2_84(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<ClickPage>(ctx as usize) else { return };
-            owner.on_click(_sender, _args);
-        }
-        if let Some(element) = this.hook_obj2_84.as_ref().and_then(Weak::upgrade) {
-            uno_element::UIElement::add_handler(&element, uno_props::EventIndex(84), hook_obj2_84, helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
-        }
-    }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ClickPage {
+    let component = std::rc::Rc::new(ClickPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         button: helpers::activate(TypeIndex(3)),
-        hook_obj2_84: None,
         counter: helpers::activate(TypeIndex(13)),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    ClickPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

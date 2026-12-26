@@ -345,14 +345,14 @@ pub(crate) fn emit(
         } else {
             "None".to_string()
         };
-        graph.connect.push_str(&format!(r#"
-        this.{link}.connect(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>, {refresh}, {reverse});
-"#));
+        graph.connect.push_str(&format!(
+            "        self.{link}.connect(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>, {refresh}, {reverse});\n"
+        ));
         for field in roots {
             evaluate.push_str(&format!("        self.{link}.observe(self, {field:?});\n"));
         }
         if binding.mode == Mode::TwoWay && trigger != Some("Explicit") {
-            graph.connect.push_str(&format!("        if let Some(target) = this.__target_{id}() {{ this.{link}.watch_target(&target, {prop}, {focus}); }}\n"));
+            graph.finish.push_str(&format!("        if let Some(target) = self.__target_{id}() {{ self.{link}.watch_target(&target, {prop}, {focus}); }}\n"));
         }
         evaluate.push_str(&format!("        self.__refresh_{id}();\n"));
         methods.push_str(&format!(
@@ -419,14 +419,14 @@ pub(crate) fn emit(
 }
 
 /// Fails when the page or its code-behind declares a name that the generated code adds.
-fn reserve(
+pub(crate) fn reserve(
     schema: &SchemaContext,
     code: &CodeBehind,
     graph: &crate::emit::object::Graph<'_>,
     names: &[&str],
 ) -> Result<(), CompileError> {
     for name in names {
-        let message = format!("'{name}' is reserved for x:Bind");
+        let message = format!("'{name}' is reserved for generated code");
         if let Some(method) = code.methods.get(*name) {
             return Err(CompileError::at(
                 &format!("{}.rs", graph.file),

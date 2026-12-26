@@ -9,13 +9,16 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct FrameworkElementDataTemplateEventOtherControlDataTemplate {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub test_text_block: Strong<DependencyObject>,
-    __handlers: std::rc::Rc<dyn std::any::Any>,
 }
 
 impl FrameworkElementDataTemplateEventOtherControlDataTemplate {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
+        let handlers: std::rc::Rc<dyn std::any::Any> = std::rc::Rc::new(helpers::events::TemplateHandlers(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>));
         uno_styling::resource_resolver::stamp_source(&page, "FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -32,7 +35,7 @@ impl FrameworkElementDataTemplateEventOtherControlDataTemplate {
             uno_element::FrameworkTemplate::set_origin(&obj1, Some(uno_props::diagnostics::XamlPosition { file: "FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate.xaml".into(), line: 12, column: 3 }));
             uno_props::Value::Object(obj1)
         }
-        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("testTemplate"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj2_entry, Some(self.__handlers.clone())));
+        uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("testTemplate"), helpers::resources::build, helpers::resources::entry_with_owner(&uno_styling::ResourceScope::empty(), obj2_entry, Some(handlers.clone())));
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &_obj1_scope, FILE, 9, 5);
@@ -45,17 +48,16 @@ impl FrameworkElementDataTemplateEventOtherControlDataTemplate {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let component = std::rc::Rc::new_cyclic(|owner: &std::rc::Weak<FrameworkElementDataTemplateEventOtherControlDataTemplate>| {
-        let mut component = FrameworkElementDataTemplateEventOtherControlDataTemplate {
-            page: page.downgrade(),
-            test_text_block: helpers::activate(TypeIndex(13)),
-            __handlers: std::rc::Rc::new(helpers::events::TemplateHandlers(owner.clone())),
-        };
-        component.initialize_component();
-        component
+    let component = std::rc::Rc::new(FrameworkElementDataTemplateEventOtherControlDataTemplate {
+        page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
+        test_text_block: helpers::activate(TypeIndex(13)),
     });
-    uno_element::Page::set_component(page, component);
+    uno_element::Page::set_component(page, component.clone());
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

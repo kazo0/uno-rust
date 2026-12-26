@@ -8,12 +8,15 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct RepeaterPhases {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub repeater: Strong<DependencyObject>,
 }
 
 impl RepeaterPhases {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "RepeaterPhases.xaml#L1:2");
         let obj1 = self.repeater.clone();
         helpers::register_name(&page, "Repeater", &obj1);
@@ -58,13 +61,16 @@ impl RepeaterPhases {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = RepeaterPhases {
+    let component = std::rc::Rc::new(RepeaterPhases {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         repeater: helpers::activate(TypeIndex(1004)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {
