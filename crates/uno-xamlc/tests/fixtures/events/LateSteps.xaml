@@ -1,0 +1,35 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures"
+      x:Class="fixtures.LateSteps" x:Name="Whole">
+    <StackPanel>
+        <CheckBox IsChecked="True" Checked="OnChecked" />
+        <Border>
+            <Border.Resources>
+                <Storyboard x:Name="Board">
+                    <DoubleAnimation x:Name="Fade" />
+                </Storyboard>
+                <Style x:Name="Look" TargetType="TextBlock" />
+                <Style x:Name="Painted" TargetType="TextBlock">
+                    <Setter x:Name="Paint" Property="Opacity" Value="0.5" />
+                </Style>
+            </Border.Resources>
+        </Border>
+        <UserControl x:Name="Inner">
+            <Border x:Name="Inside" />
+        </UserControl>
+        <local:EventControl x:Name="Noted" Note="from the page" />
+        <ContentPresenter x:Name="Host" Content="first">
+            <ContentPresenter.ContentTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <CheckBox IsChecked="True" Checked="OnTemplateChecked" />
+                        <TextBlock x:Name="Label" />
+                        <TextBlock Text="last" />
+                    </StackPanel>
+                </DataTemplate>
+            </ContentPresenter.ContentTemplate>
+        </ContentPresenter>
+        <TextBlock x:Name="After" Text="after" />
+    </StackPanel>
+</Page>

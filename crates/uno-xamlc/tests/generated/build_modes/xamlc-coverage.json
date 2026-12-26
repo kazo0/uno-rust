@@ -1,5 +1,12 @@
 [
   {
+    "class": "fixtures.BrokenOptOut",
+    "conditional": [],
+    "file": "BrokenOptOut.xaml",
+    "mode": "loader-opt-out",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "ComputedSourcePage",
     "conditional": [],
     "file": "ComputedSource.xaml",

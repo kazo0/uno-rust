@@ -4,7 +4,7 @@ mod code;
 #[path = "generated/events/mod.rs"]
 mod generated;
 
-use generated::{click_page::ClickPage, helpers::events::live_slots};
+use generated::{click_page::ClickPage, helpers::events::live_slots, late_steps::LateSteps};
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
     Frame, Page, TextBlock,
@@ -207,4 +207,153 @@ fn an_item_that_a_handler_moves_away_is_reported() {
     let messages: Vec<_> = errors.iter().map(|e| e.message().to_owned()).collect();
     assert_eq!(messages.len(), 1, "{messages:?}");
     assert!(messages[0].contains("cannot add an item to"), "{messages:?}");
+}
+
+/// Builds LateSteps while `early` runs before the members of its named elements are set, and
+/// returns its component and what was recorded. The page is whole behind the refused steps.
+fn late_steps(early: fn(&LateSteps)) -> (std::rc::Rc<LateSteps>, Vec<String>) {
+    code::late_steps::EARLY.set(early);
+    generated::register_all();
+    let page = uno_element::activate_type(generated::late_steps::register()).unwrap();
+    let c = Page::component(&page).unwrap().downcast().unwrap();
+    let c: std::rc::Rc<LateSteps> = c;
+    assert_eq!(TextBlock::text(&c.after), Value::Str("after".into()));
+    (c, recorded())
+}
+
+fn recorded() -> Vec<String> {
+    let errors = uno_xaml::take_deferred_errors();
+    errors.iter().map(|e| e.message().to_owned()).collect()
+}
+
+/// `parts` are in the only message.
+fn assert_one(messages: &[String], parts: &[&str]) {
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    for part in parts {
+        assert!(messages[0].contains(part), "{part}: {messages:?}");
+    }
+}
+
+#[test]
+fn a_page_that_no_handler_changes_records_nothing() {
+    let (c, messages) = late_steps(|_| ());
+    assert!(messages.is_empty(), "{messages:?}");
+    let noted = Page::component(&c.noted).unwrap();
+    let noted = noted
+        .downcast::<generated::event_control::EventControl>()
+        .unwrap();
+    assert_eq!(
+        TextBlock::text(&noted.status),
+        Value::Str("from the page".into())
+    );
+}
+
+/// T-9-65. The nested build of the template registers its names first, so the outer one is refused.
+#[test]
+fn a_handler_that_builds_its_own_template_again_is_reported() {
+    use uno_element::{ContentPresenter, VisualTreeHelper};
+    code::late_steps::IN_TEMPLATE.set(|page| {
+        ContentPresenter::set_content(&page.host, Value::Str("second".into())).unwrap();
+    });
+    let (c, messages) = late_steps(|_| ());
+    assert_one(&messages, &["Label", "DuplicateName"]);
+    let root = VisualTreeHelper::get_child(&c.host, 0).unwrap();
+    assert_eq!(VisualTreeHelper::get_children_count(&root), 3);
+}
+
+#[test]
+fn a_timeline_that_a_handler_takes_away_is_reported() {
+    use uno_element::Storyboard;
+    thread_local! {
+        static OTHER: uno_base::Strong<uno_props::DependencyObject> = Storyboard::create();
+    }
+    let (c, messages) = late_steps(|page| {
+        OTHER.with(|other| Storyboard::add_child(other, &page.fade).unwrap());
+    });
+    assert_one(&messages, &["Microsoft.UI.Xaml.Media.Animation.Storyboard"]);
+    assert!(Storyboard::children(&c.board).is_empty());
+}
+
+/// The first use of a Style seals it.
+fn use_style(style: &uno_base::Strong<uno_props::DependencyObject>) {
+    use uno_meta::{metadata_api::PropertyIndex, tables::PROP_FRAMEWORKELEMENT_STYLE};
+    let text = TextBlock::create();
+    text.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE),
+        Value::Object(style.clone()),
+    )
+    .unwrap();
+    assert!(uno_styling::Style::is_sealed(style));
+}
+
+#[test]
+fn a_style_that_a_handler_uses_too_early_is_reported() {
+    let (c, messages) = late_steps(|page| use_style(&page.look));
+    assert_one(&messages, &["Microsoft.UI.Xaml.Style", "sealed"]);
+    assert_eq!(uno_styling::Style::target_type(&c.look), None);
+}
+
+/// A setter that is in a used Style takes neither its property nor its value.
+#[test]
+fn a_setter_that_a_handler_uses_too_early_is_reported() {
+    use uno_styling::{Setter, SetterBaseCollection, Style};
+    let (c, messages) = late_steps(|page| {
+        let style = Style::create();
+        Setter::set_property(&page.paint, Some(uno_meta::metadata_api::PropertyIndex(
+            uno_meta::tables::PROP_TEXTBLOCK_TEXT,
+        )))
+        .unwrap();
+        SetterBaseCollection::add(&Style::setters(&style), &page.paint).unwrap();
+        use_style(&style);
+    });
+    assert!(messages.len() >= 2, "{messages:?}");
+    for message in &messages {
+        assert!(message.contains("Microsoft.UI.Xaml.Setter"), "{messages:?}");
+        assert!(message.contains("sealed"), "{messages:?}");
+    }
+    assert_eq!(Setter::value(&c.paint), Value::Null);
+}
+
+/// Gives `name` to another element in the scope of `owner`.
+fn take_name(owner: &uno_base::Strong<uno_props::DependencyObject>, name: &str) {
+    thread_local! {
+        static HOLDER: uno_base::Strong<uno_props::DependencyObject> = TextBlock::create();
+    }
+    HOLDER.with(|holder| uno_props::namescope::register_name(owner, name, holder).unwrap());
+}
+
+#[test]
+fn a_name_that_a_handler_takes_is_reported() {
+    let (_, messages) = late_steps(|page| take_name(&page.whole.upgrade().unwrap(), "After"));
+    assert_one(&messages, &["After", "Microsoft.UI.Xaml.Controls.TextBlock"]);
+}
+
+/// An inline UserControl has a scope of its own.
+#[test]
+fn a_name_that_a_handler_takes_in_an_inline_control_is_reported() {
+    let (_, messages) = late_steps(|page| take_name(&page.inner, "Inside"));
+    assert_one(&messages, &["Inside", "Microsoft.UI.Xaml.Controls.Border"]);
+}
+
+#[test]
+fn a_component_that_a_handler_replaces_is_reported() {
+    let (_, messages) = late_steps(|page| Page::set_component(&page.noted, std::rc::Rc::new(())));
+    assert_one(&messages, &["note", "fixtures.EventControl"]);
+}
+
+/// Both builds make the template and record the second name, at the same place.
+#[test]
+fn a_repeated_name_in_a_template_is_reported_as_in_the_loader() {
+    generated::register_all();
+    let _page = uno_element::activate_type(generated::duplicate_name::register()).unwrap();
+    let compiled = uno_xaml::take_deferred_errors();
+    let text = include_str!("fixtures/events/DuplicateName.xaml");
+    let _page = uno_xaml::XamlReader::load(text, None).unwrap();
+    let loader = uno_xaml::take_deferred_errors();
+    let show = |errors: &[uno_xaml::XamlError]| -> Vec<_> {
+        let at = errors.iter().map(uno_xaml::XamlError::position);
+        at.map(|e| (e.line, e.column, e.message.clone())).collect()
+    };
+    assert_eq!(show(&loader).len(), 1, "{loader:?}");
+    assert_eq!(show(&compiled), show(&loader));
 }

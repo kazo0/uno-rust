@@ -825,3 +825,48 @@ fn failing_extensions_are_reported_like_the_loader() {
     let last = FrameworkElement::find_name(&page, "Last").expect("last");
     assert_eq!(uno_element::TextBlock::text(&last), Value::Str("done".into()));
 }
+
+/// The loader refuses anything but a VisualStateGroup in this collection, in a page when it is
+/// loaded and in a template when it is built. The compiler stops at the same place.
+#[test]
+fn an_element_that_is_no_visual_state_group_fails_the_build() {
+    let grid = r#"<Grid><VisualStateManager.VisualStateGroups>
+<VisualStateGroup/><Border/>
+</VisualStateManager.VisualStateGroups></Grid>"#;
+    let template = format!(
+        "<ContentPresenter Content=\"a\"><ContentPresenter.ContentTemplate><DataTemplate>\n{grid}\n</DataTemplate></ContentPresenter.ContentTemplate></ContentPresenter>"
+    );
+    for body in [grid.to_owned(), template] {
+        let text = page_file(&body);
+        let loader = match XamlReader::load(&text, None) {
+            Err(error) => error,
+            Ok(_) => uno_xaml::take_deferred_errors().remove(0),
+        };
+        let error = compile_files(&[("Main.xaml", text)]).expect_err("not a group");
+        let (error, loader) = (error.position(), loader.position());
+        assert_eq!(
+            (error.line, error.column, &error.message),
+            (loader.line, loader.column, &loader.message)
+        );
+        assert_eq!(error.file, "Main.xaml");
+    }
+}
+
+#[test]
+fn an_opted_out_page_that_fails_to_load_is_empty_and_reported() {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::broken_opt_out::register()).expect("page");
+    let content = uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_USERCONTROL_CONTENT);
+    assert_eq!(page.get_value(content), Value::Null);
+    let errors = uno_xaml::take_deferred_errors();
+    let text = include_str!("fixtures/build_modes/BrokenOptOut.xaml");
+    let loader = XamlReader::load_with_options(
+        text,
+        Some("ms-appx:///BrokenOptOut.xaml"),
+        &uno_xaml::ParseOptions::untrusted(),
+    )
+    .err()
+    .expect("loader");
+    assert_eq!((loader.position().line, loader.position().column), (7, 17));
+    assert_eq!(errors, [uno_xaml::XamlError::from(loader.to_exception())]);
+}

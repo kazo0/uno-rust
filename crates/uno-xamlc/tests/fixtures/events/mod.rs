@@ -10,6 +10,8 @@ pub mod data_template;
 pub mod items_panel_template;
 #[path = "FrameworkElement_DataTemplate_Event_OtherControl_DataTemplate.xaml.rs"]
 mod other;
+#[path = "LateSteps.xaml.rs"]
+pub mod late_steps;
 #[path = "MovedItem.xaml.rs"]
 mod moved_item;
 #[path = "RefusedText.xaml.rs"]
