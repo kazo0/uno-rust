@@ -13,3 +13,31 @@ The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. O
 ## 09-01 — dependency lint failures
 
 `cargo clippy -p uno-xaml -p uno-xamlc --all-targets -- -D warnings` fails on pre-existing `clippy::type_complexity` diagnostics in `crates/uno-styling/src/framework_theming.rs` at lines 490 and 595. The two XAML crates pass with `--no-deps`. The build also reports an unused `pane_title_element` in `crates/uno-element/src/navigation/navigation_view.rs` at line 327. These files were unchanged in 09-01.
+
+## 09-17 — a self-named alias inside a merged or theme dictionary has no value
+
+`<StaticResource x:Key="K" ResourceKey="K"/>` finds the outer `K` when the entry is directly in an element's resources. Inside a merged or theme dictionary, the lookup goes through the parent dictionary, reaches the same entry again and stops at null. The runtime loader and the compiled build behave the same way: `resolve_alias` in `crates/uno-xaml/src/object_writer.rs` and `alias` in `crates/uno-xamlc/src/emit/resources.rs`. Reading the code suggests that an alias in `App.xaml` has the same problem, but this was not run. The compiler links the unit in all of these cases, so a later fix in the runtime needs no compiler change.
+
+## 09-20 — a string resource behind `{ThemeResource}` does not convert
+
+With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource PanelWidth}"` gives 100, but `Width="{ThemeResource PanelWidth}"` leaves `Width` at NaN. The loader and the compiled page do the same, because both use the theme expression in `uno-styling`. What WinUI does here was not checked.
+
+## 09-21 — a `<StaticResource/>` element in a collection member replaces the collection
+
+The compiler treats `<StaticResource ResourceKey="K"/>` among the items of a collection property as a value for the property itself (`emit/object.rs`, the `TYPE_STATICRESOURCE` branch of the member loop). The loader adds the resource to the collection. Reading the code suggests that compiled pages did this before 09-21. No checked-in page uses the form, and it was not run. Since 09-21 the refused assignment is reported with its position instead of a panic.
+
+## 09-26 — an x:Bind edit is lost when its page leaves the tree
+
+If a page leaves the tree while its TextBox has focus, a two-way `x:Bind` on `Text` does not write the pending edit. `{Binding}` does since 09-26. The generated code writes only in its LostFocus handler, and the port drops a queued LostFocus once the element is no longer live. WinUI still delivers that event. See item 3 of `tracking/deviations/09-26-binding-lost-focus.md`. The owner has to schedule this.
+
+## 09-19 — compiled pages connect events after the page is built
+
+For markup such as `IsChecked="True" Checked="H"`, the loader runs H during the load, as WinUI does. A compiled page connects its handlers after `initialize_component`, so H does not run. 09-19 was not allowed to change the compiler. No checked-in catalog page depends on it.
+
+## 09-23 — left out of the gap closure on purpose
+
+- **IN-02, substring checks in the emitter:** the emitter finds the imports, parameters and helper sections it needs by searching the generated text. 09-REVIEW found only unused imports or parameters as effects, so this is a clean-up and not a fix.
+- **IN-03, zero measured data in the whole-theme size report:** 09-19 rejected the proposed check. Ten of the 112 units correctly hold no data, so the check would fail on a correct build.
+- **`x:Bind` inside an `x:Load` or `x:DeferLoadStrategy` subtree:** the build fails with a position and this reason. Moving the subtree into a UserControl avoids it. WinUI supports it.
+- **`x:DefaultBindMode`:** the build fails with a position. Writing `Mode` on each `x:Bind` gives the same result.
+- **Popup rows for DatePicker, TimePicker and CalendarDatePicker in `compiled_popups.rs`:** `uno-element` does not implement these controls yet. `picker_popups_need_rows_once_the_pickers_are_ported` fails as soon as it does.

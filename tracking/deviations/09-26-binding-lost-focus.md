@@ -1,0 +1,12 @@
+kind: behaviour
+files: crates/uno-binding/src/binding_expression.rs
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:184-190, 334-378, 1567-1643
+upstream: winui@14364e6c src/dxaml/xcp/win/agcore.debug/CommonErrors.rc:178
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/Control.cpp:372-396
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/uielement.cpp:1838
+upstream: winui@14364e6c src/dxaml/xcp/core/dll/eventmgr.cpp:1083-1107
+upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/DXamlCore.cpp:1990-2062
+upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBox/TextBox.Host.cs:143-167
+upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/PasswordBox/PasswordBox.Host.cs:122-145
+reason: Plan 09-26 (D-24) gives {Binding} WinUI's LostFocus update trigger, which is the default for TextBox.Text only (Uno also gives it to PasswordBox.Password). Three differences are left. (1) A focused target that leaves the live tree: WinUI delivers the LostFocus that its focus move queued, so the edit is written one dispatcher pass later. The port drops a queued LostFocus when the element is no longer live or was freed (raise_queued_focus_event, T-05-29), so BindingExpression::on_leave writes the edit during the leave. When a TextBox is removed on its own and its DataContext comes from an ancestor, WinUI may have lost the source by the time the event arrives; the port writes. (2) A TwoWay binding with an explicit LostFocus trigger on a target that is not a UIElement: attaching fails in WinUI. set_binding has no error result, so the port records a BindingSetterFailed diagnostic with WinUI's message and detaches the binding; the target keeps its value. (3) x:Bind is not covered. Its generated code writes on the LostFocus event alone, so an x:Bind edit is still lost when the page leaves the tree while the TextBox has focus.
+evidence: crates/uno-element/tests/binding.rs (an_edit_is_written_when_its_subtree_leaves_the_tree, an_edit_reaches_the_data_context_of_an_ancestor_that_stays, an_edit_to_a_self_source_is_written_when_the_target_leaves_the_tree, a_setter_may_change_the_subtree_that_is_leaving, password_box_writes_on_every_change); crates/uno-binding/tests/binding_expression.rs two_way_lost_focus_needs_a_ui_element. The x:Bind loss was confirmed with a local run of the When_TwoWay_Text_Binding page that is not committed: 0 sets when the page leaves, 1 when the focus moves on.

@@ -724,6 +724,9 @@ fn fluent_indeterminate_progress_bar_storyboard_has_children() {
         };
         assert_eq!(uno_anim::key_frame_collection::len(&frames), 3, "every key frame loads");
     }
+    // The storyboard gets its first tick in the frame whose layout begins it (xcpcore.cpp:6247-6270),
+    // so the second frame that settling renders has moved it on. Seek back to its start.
+    uno_anim::Storyboard::seek_aligned_to_last_tick(&storyboard, 0).expect("seek");
     assert_eq!(uno_anim::Storyboard::get_current_time(&storyboard), 0, "the capture is at the storyboard start");
 
     let settings = ProgressBar::template_settings(&bar).expect("TemplateSettings");

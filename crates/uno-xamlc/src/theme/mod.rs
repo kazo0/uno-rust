@@ -1,4 +1,5 @@
 //! Per-file Fluent units. Only this job uses the embedded corpus's permissive schema.
+pub mod created;
 mod graph;
 pub(crate) mod reachable;
 use crate::{CompileError, Job, front_end};
@@ -161,6 +162,12 @@ impl Unit {
                 code.push_str(&format!("use {import};\n"));
             }
         }
+        if ["alias(", "assign(", "static_resource("]
+            .iter()
+            .any(|call| self.body.contains(call))
+        {
+            code.push_str(&format!("super::helpers::unit_reports!({file:?});\n"));
+        }
         let (pool, body) = pool_literals(&self.body);
         code.push_str(&pool);
         if body.is_empty() {
@@ -175,8 +182,8 @@ impl Unit {
 }
 
 // The emitter spells all strings as Rust debug literals. Keep their escapes
-// verbatim and let rustc compute UTF-8 lengths. Diagnostic format strings
-// remain literals as required by assert!, and are common to all units.
+// verbatim and let rustc compute UTF-8 lengths. The texts of expect are
+// common to all units and stay as they are.
 fn pool_literals(mut body: &str) -> (String, String) {
     let mut indices = BTreeMap::new();
     let mut literals = String::new();
@@ -195,13 +202,7 @@ fn pool_literals(mut body: &str) -> (String, String) {
         };
         let literal = &body[before.len()..before.len() + end + 2];
         body = &tail[end + 1..];
-        if before.ends_with(".expect(")
-            || (before.ends_with(", ")
-                && body.starts_with(");")
-                && result
-                    .rsplit_once('\n')
-                    .is_some_and(|(_, line)| line.contains("assert!(")))
-        {
+        if before.ends_with(".expect(") {
             result.push_str(literal);
             continue;
         }

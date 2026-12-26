@@ -100,8 +100,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Controls (CTRL)
 
 - [x] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
-- [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
-- [ ] **CTRL-03**: NavigationView and TabView.
+- [x] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
+- [x] **CTRL-03**: NavigationView and TabView.
 - [x] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
 
 ### Animation (ANIM)
@@ -114,7 +114,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Accessibility (A11Y)
 
 - [x] **A11Y-01**: `AutomationPeer` tree with control patterns (Invoke, Toggle, Selection, Value, RangeValue, ExpandCollapse, Scroll, Grid, Window, Text) and `AutomationProperties` attached DPs.
-- [ ] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
+- [x] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
 
 ### Application, Hosts, Non-UI (APP)
 
@@ -265,15 +265,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 | XAML-06 | Phase 9 | Pending |
 | XAML-07 | Phase 6 | Complete |
 | CTRL-01 | Phase 7 | Complete |
-| CTRL-02 | Phase 8 | Pending |
-| CTRL-03 | Phase 8 | Pending |
+| CTRL-02 | Phase 8 | Complete |
+| CTRL-03 | Phase 8 | Complete |
 | CTRL-04 | Phase 7 | Complete |
 | ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Complete |
 | ANIM-03 | Phase 4 | Complete |
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Complete |
-| A11Y-02 | Phase 8 | Pending |
+| A11Y-02 | Phase 8 | Complete |
 | APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Complete |
 | APP-03 | Phase 3 | Complete |

@@ -1,12 +1,17 @@
 //! `ElementHost` (plan 03-23, APP-03): window metrics reach the content root.
 #![cfg(windows)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_dispatch::{DispatcherQueue, HostCallbacks};
-use uno_element::{Border, XamlRoot, XamlRootChangedEventArgs, composition_target};
+use uno_element::{
+    Border, FrameworkElement, RoutedEventArgs, UIElement, XamlRoot, XamlRootChangedEventArgs, composition_target,
+};
 use uno_host_win32::{ElementHost, ElementHostOptions, FrameInfo};
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_FRAMEWORKELEMENT_ACTUALWIDTH;
+use uno_props::{DependencyObject, Value};
 
 extern "C" fn noop(_: *mut c_void) {}
 
@@ -114,4 +119,47 @@ fn resize_and_scale_events_through_input_update_the_root() {
         })
         .expect("frame at 2.0");
     assert_eq!(snapshot.size_px, (1200, 800));
+}
+
+thread_local! {
+    static EVENTS: RefCell<Vec<(&'static str, Value)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn log_event(name: &'static str, sender: &DependencyObject) {
+    let width = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_ACTUALWIDTH));
+    EVENTS.with(|events| events.borrow_mut().push((name, width)));
+}
+
+extern "C" fn on_loading(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    log_event("Loading", sender);
+}
+
+extern "C" fn on_loaded(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    log_event("Loaded", sender);
+}
+
+/// The window loop pumps in `about_to_wait`, before `frame` sets the root's size, so that pump
+/// sees a root of 0x0. Loaded waits for the frame's layout (D-22, winui@14364e6c
+/// src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177).
+#[test]
+fn a_pump_before_the_first_frame_raises_nothing_and_loaded_sees_the_window_size() {
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    let host = ElementHost::new(&ElementHostOptions {
+        committed_fonts: true,
+        package_root: Some(uno_host_headless::default_package_root()),
+    })
+    .expect("element host");
+    let content = Border::create();
+    UIElement::add_handler(&content, FrameworkElement::LOADING, on_loading, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(&content, FrameworkElement::LOADED, on_loaded, std::ptr::null_mut(), None, false);
+    host.set_content(content).expect("content");
+
+    queue.pump(0).expect("pump");
+    assert_eq!(EVENTS.take(), []);
+    host.frame(FrameInfo { now_ns: 0, size_px: (320, 240), scale: 1.0 }).expect("frame");
+    assert_eq!(EVENTS.take(), [("Loading", Value::F64(0.0)), ("Loaded", Value::F64(320.0))]);
 }

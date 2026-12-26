@@ -1,0 +1,37 @@
+[
+  {
+    "class": "fixtures.BindingElement",
+    "conditional": [],
+    "file": "BindingElement.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.CallPage",
+    "conditional": [],
+    "file": "CallPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.MsResource",
+    "conditional": [],
+    "file": "MsResource.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.StringResources",
+    "conditional": [],
+    "file": "StringResources.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "SystemKeysPage",
+    "conditional": [],
+    "file": "SystemKeys.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

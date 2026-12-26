@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("Priority02/AcrylicBrush_themeresources.xaml");
 super::helpers::unit_data! {
     "Default",
     "SystemChromeMediumHighColor",
@@ -97,9 +98,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(5)), obj1_entry, true);
@@ -107,9 +108,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
@@ -177,9 +178,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(16)), obj1_entry, true);
@@ -187,9 +188,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(17)), obj1_entry, true);
@@ -197,9 +198,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(18), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(18), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(19)), obj1_entry, true);
@@ -207,9 +208,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(18), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(18), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(20)), obj1_entry, true);
@@ -217,9 +218,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(22)), obj1_entry, true);
@@ -227,9 +228,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(23)), obj1_entry, true);
@@ -237,9 +238,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(24)), obj1_entry, true);
@@ -247,9 +248,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(25)), obj1_entry, true);
@@ -257,9 +258,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(26)), obj1_entry, true);
@@ -267,9 +268,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(27)), obj1_entry, true);
@@ -277,9 +278,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(28), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(28), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(29)), obj1_entry, true);
@@ -287,9 +288,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(28), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(28), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(30)), obj1_entry, true);
@@ -297,9 +298,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(31)), obj1_entry, true);
@@ -307,9 +308,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(32)), obj1_entry, true);
@@ -317,9 +318,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(33), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(33), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(34)), obj1_entry, true);
@@ -327,9 +328,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(33), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(33), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(35)), obj1_entry, true);
@@ -337,9 +338,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(36), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(36), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(37)), obj1_entry, true);
@@ -347,9 +348,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(36), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(36), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(38)), obj1_entry, true);
@@ -357,9 +358,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(39), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(39), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(40)), obj1_entry, true);
@@ -367,9 +368,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(39), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(39), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(41)), obj1_entry, true);
@@ -377,9 +378,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(42), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(42), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(43)), obj1_entry, true);
@@ -387,9 +388,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(42), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(42), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(44)), obj1_entry, true);
@@ -397,9 +398,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(45), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(45), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(46)), obj1_entry, true);
@@ -407,9 +408,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(45), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(45), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(47)), obj1_entry, true);
@@ -417,9 +418,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(48), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(48), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(49)), obj1_entry, true);
@@ -427,9 +428,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(48), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(48), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(0)), uno_styling::ResourceKey::string(data(50)), obj1_entry, true);
@@ -582,9 +583,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(5)), obj1_entry, true);
@@ -592,9 +593,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
@@ -662,9 +663,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(16)), obj1_entry, true);
@@ -672,9 +673,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(17)), obj1_entry, true);
@@ -682,9 +683,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(18), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(18), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(19)), obj1_entry, true);
@@ -692,9 +693,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(18), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(18), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(20)), obj1_entry, true);
@@ -702,9 +703,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(22)), obj1_entry, true);
@@ -712,9 +713,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(23)), obj1_entry, true);
@@ -722,9 +723,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(24)), obj1_entry, true);
@@ -732,9 +733,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.7);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(25)), obj1_entry, true);
@@ -742,9 +743,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(26)), obj1_entry, true);
@@ -752,9 +753,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(21), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(21), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(27)), obj1_entry, true);
@@ -762,9 +763,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(28), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(28), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(29)), obj1_entry, true);
@@ -772,9 +773,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(28), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(28), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(30)), obj1_entry, true);
@@ -782,9 +783,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(31)), obj1_entry, true);
@@ -792,9 +793,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(4), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(4), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(32)), obj1_entry, true);
@@ -802,9 +803,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(33), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(33), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(34)), obj1_entry, true);
@@ -812,9 +813,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(33), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(33), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(35)), obj1_entry, true);
@@ -822,9 +823,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(36), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(36), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(37)), obj1_entry, true);
@@ -832,9 +833,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(36), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(36), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(38)), obj1_entry, true);
@@ -842,9 +843,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(39), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(39), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(40)), obj1_entry, true);
@@ -852,9 +853,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(39), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(39), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(41)), obj1_entry, true);
@@ -862,9 +863,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(42), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(42), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(43)), obj1_entry, true);
@@ -872,9 +873,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(42), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(42), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(44)), obj1_entry, true);
@@ -882,9 +883,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(45), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(45), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(46)), obj1_entry, true);
@@ -892,9 +893,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.6);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(45), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(45), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(47)), obj1_entry, true);
@@ -902,9 +903,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(48), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(48), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(49)), obj1_entry, true);
@@ -912,9 +913,9 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(1121));
-            helpers::assign(&obj1, PropertyIndex(5405), helpers::resources::lookup(&obj1, data(3), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(5405), data(3), _scope);
             helpers::set_f64(&obj1, PropertyIndex(5407), 0.8);
-            helpers::assign(&obj1, PropertyIndex(4058), helpers::resources::lookup(&obj1, data(48), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(4058), data(48), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, Some(data(63)), uno_styling::ResourceKey::string(data(50)), obj1_entry, true);

@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/NavigationBackButton.xaml");
 super::helpers::unit_data! {
     "NavigationViewBackButtonBackground",
     "NavigationViewItemForeground",
@@ -79,7 +80,7 @@ pub fn build(root: &Strong<DependencyObject>) {
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj9));
             let obj10 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj10, Some(PropertyIndex(4291))).expect("setter property");
-            uno_styling::Setter::set_value(&obj10, helpers::resources::lookup(&obj10, data(5), _scope).expect("static resource")).expect("setter value");
+            static_resource(&obj10, PropertyIndex(147), data(5), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj10));
             let obj11 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj11, Some(PropertyIndex(10))).expect("setter property");
@@ -188,9 +189,9 @@ pub fn build(root: &Strong<DependencyObject>) {
                 ctx.template_bind(&obj23, PropertyIndex(131), PropertyIndex(29));
                 helpers::set_enum(&obj23, PropertyIndex(306), 0);
                 let obj24 = helpers::activate(TypeIndex(280));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 66 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(28).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 42 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1359))) { helpers::resources::assign(&obj24, PropertyIndex(1359), value); };
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 150 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(29).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 126 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1358))) { helpers::resources::assign(&obj24, PropertyIndex(1358), value); };
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 238 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(15).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 214 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1362))) { helpers::resources::assign(&obj24, PropertyIndex(1362), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 66 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(28).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 42 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1359))) { assign(&obj24, PropertyIndex(1359), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 150 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(29).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 126 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1358))) { assign(&obj24, PropertyIndex(1358), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(24).into(), positional: vec![], named: vec![(data(25).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(25).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(26).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 238 } })), (data(27).into(), uno_xaml::MarkupArgument::Text(data(15).into()))], pos: uno_xaml::SourcePos { file: 0, line: 62, column: 214 } }, ctx.resource_scope(), &obj24, Some(PropertyIndex(1362))) { assign(&obj24, PropertyIndex(1362), value); };
                 helpers::set_bool(&obj24, PropertyIndex(1364), true);
                 helpers::set_object(&obj23, PropertyIndex(5401), obj24);
                 helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj23));
@@ -208,7 +209,7 @@ pub fn build(root: &Strong<DependencyObject>) {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(31), _scope).expect("static resource"));
+            static_resource(&obj1, PropertyIndex(158), data(31), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
             uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(122))).expect("setter property");
             uno_styling::Setter::set_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 4.0, top: 2.0, right: 0.0, bottom: 2.0 }))).expect("setter value");

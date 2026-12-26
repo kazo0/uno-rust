@@ -1,5 +1,8 @@
 //! OBJM-09 on real elements: 10k-wide and 10k-deep live trees free completely after Leave,
 //! and handler contexts never keep their element alive or release twice.
+//!
+//! Loaded follows a layout pass (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177), so
+//! each pump that expects it comes after `update_layout`.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -8,9 +11,11 @@ use uno_base::{Strong, Weak, live_objects};
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
     Canvas, ContentRoot, FrameworkElement, Panel, RoutedEventArgs, UIElement, UIElementCollection,
-    is_live, raise_direct_event,
+    is_live, raise_direct_event, update_layout,
 };
 use uno_host::HostCallbacks;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::PROP_UIELEMENT_VISIBILITY;
 use uno_props::{DependencyObject, Value};
 
 const N: usize = 10_000;
@@ -78,6 +83,7 @@ fn wide_10k_live_children_detach_pump_drop_to_baseline() {
         }
         let content_root = ContentRoot::new();
         content_root.set_root_visual(Some(root.clone())).unwrap();
+        update_layout(&content_root).unwrap();
         queue.pump(0).unwrap();
         assert_eq!(CALLS.with(Cell::get), N / 100, "Loaded once per handled child");
 
@@ -106,9 +112,13 @@ fn deep_10k_live_chain_on_a_256_kib_stack_drops_to_baseline() {
                     append(&parent, top);
                     top = parent;
                 }
+                // Measure would recurse 10,000 levels. A collapsed element is not measured, and
+                // Loaded is still raised below it (uielement.cpp:4065-4078).
+                top.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1)).unwrap();
                 let content_root = ContentRoot::new();
                 content_root.set_root_visual(Some(top.clone())).unwrap();
                 assert!(is_live(&leaf));
+                update_layout(&content_root).unwrap();
                 queue.pump(0).unwrap();
                 assert_eq!(CALLS.with(Cell::get), 1);
 
@@ -140,6 +150,7 @@ fn weak_ctx_handler_does_not_keep_its_element_alive_and_releases_once() {
         );
         let content_root = ContentRoot::new();
         content_root.set_root_visual(Some(element.clone())).unwrap();
+        update_layout(&content_root).unwrap();
         queue.pump(0).unwrap();
         assert_eq!(SAW_ALIVE.with(Cell::get), 1, "handler ran and upgraded its weak ctx");
 

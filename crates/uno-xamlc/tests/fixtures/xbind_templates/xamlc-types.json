@@ -13,5 +13,12 @@
       { "name": "MyDouble", "type": "Double", "default": 0.0 },
       { "name": "MyString", "type": "String", "default": "" }
     ]
+  },
+  {
+    "name": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.TextBox_XBind_TwoWay_Null_ViewModel_Data",
+    "base": "Microsoft.UI.Xaml.DependencyObject",
+    "properties": [
+      { "name": "Text", "type": "String", "default": "" }
+    ]
   }
 ]

@@ -50,11 +50,12 @@ fn render(name: &'static str, compiled: bool) -> [Vec<u8>; THEMES.len()] {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("pages/{name}.xaml"));
         let text = std::fs::read_to_string(path).unwrap();
         let uri = format!("ms-appx:///catalog/pages/{name}.xaml");
-        XamlReader::load_into_with_options(
+        XamlReader::load_into_with_events(
             &text,
             Some(&uri),
             &ParseOptions::untrusted(),
-            Some(&page),
+            &page,
+            settings::connect_event,
         )
         .unwrap();
     }

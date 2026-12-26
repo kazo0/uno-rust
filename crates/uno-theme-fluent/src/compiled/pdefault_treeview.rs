@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/TreeView.xaml");
 super::helpers::unit_data! {
     "Binding",
     "Content",
@@ -20,7 +21,7 @@ pub fn build(root: &Strong<DependencyObject>) {
                 let obj1 = helpers::activate(TypeIndex(6));
                 helpers::set_f64(&obj1, PropertyIndex(120), 44.0);
                 let obj2 = helpers::activate(TypeIndex(13));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(0).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(1).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 6, column: 18 } }, ctx.resource_scope(), &obj2, Some(PropertyIndex(98))) { helpers::resources::assign(&obj2, PropertyIndex(98), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(0).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(1).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 6, column: 18 } }, ctx.resource_scope(), &obj2, Some(PropertyIndex(98))) { assign(&obj2, PropertyIndex(98), value); };
                 helpers::set_enum(&obj2, PropertyIndex(121), 0);
                 helpers::set_enum(&obj2, PropertyIndex(131), 1);
                 helpers::theme_resource(&obj2, PropertyIndex(129), data(2), uno_props::BaseSource::Local, Some(ctx.resource_scope()));

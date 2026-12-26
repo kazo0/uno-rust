@@ -17,6 +17,7 @@ use uno_dispatch::DispatcherQueueTimer;
 use uno_element::Storyboard;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
+    EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_LOADING,
     PROP_BORDER_BACKGROUND, PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_TIMELINE_BEGINTIME,
     PROP_TIMELINE_REPEATBEHAVIOR, TYPE_BORDER, TYPE_SOLIDCOLORBRUSH,
 };
@@ -828,6 +829,51 @@ fn window_frame_applies_resize_and_reports_settled() {
 
     assert_eq!(uno_window_destroy(window), UNO_OK);
     assert_eq!(uno_release(border), UNO_OK);
+}
+
+thread_local! {
+    static EVENTS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_event(_ctx: *mut c_void, _handle: u64, event: u32) {
+    EVENTS.with(|events| events.borrow_mut().push(event));
+}
+
+/// D-22: Loaded follows layout (winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:6166-6177), so
+/// it comes from `uno_window_frame` whether or not the host pumps first.
+#[test]
+fn window_frame_raises_loading_then_loaded_with_or_without_a_pump_before_it() {
+    let _guard = lock();
+    init();
+    let pump = || {
+        // SAFETY: a null out pointer is allowed.
+        assert_eq!(unsafe { uno_pump(0, ptr::null_mut()) }, UNO_OK, "{}", last_error());
+    };
+    for pump_first in [true, false] {
+        let window = create_window(100.0, 100.0);
+        let border = create(TYPE_BORDER);
+        for event in [EVENT_FRAMEWORKELEMENT_LOADING, EVENT_FRAMEWORKELEMENT_LOADED] {
+            let mut token = 0u64;
+            // SAFETY: `token` is a valid out pointer and the callback ignores its null context.
+            let status = unsafe {
+                uno_subscribe_event(border, event, Some(record_event), ptr::null_mut(), None, &mut token)
+            };
+            assert_eq!(status, UNO_OK, "{}", last_error());
+        }
+        assert_eq!(uno_window_set_content(window, border), UNO_OK);
+        if pump_first {
+            pump();
+            assert!(EVENTS.take().is_empty(), "a pump alone raises neither");
+        }
+        assert_eq!(frame(window), (UNO_OK, 0));
+        assert_eq!(EVENTS.take(), [EVENT_FRAMEWORKELEMENT_LOADING, EVENT_FRAMEWORKELEMENT_LOADED]);
+        assert_eq!(frame(window), (UNO_OK, 0));
+        pump();
+        assert!(EVENTS.take().is_empty(), "each once");
+
+        assert_eq!(uno_window_destroy(window), UNO_OK);
+        assert_eq!(uno_release(border), UNO_OK);
+    }
 }
 
 thread_local! {
