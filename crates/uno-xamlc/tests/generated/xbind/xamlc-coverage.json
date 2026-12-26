@@ -21,6 +21,20 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.EditChild",
+    "conditional": [],
+    "file": "EditChild.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.EditPage",
+    "conditional": [],
+    "file": "EditPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.HandlerPage",
     "conditional": [],
     "file": "HandlerPage.xaml",

@@ -548,3 +548,48 @@ fn a_replaced_item_does_not_write_its_target_again() {
     assert_eq!(text(&root, 1), Value::Str("new".into()));
     assert_eq!(old.property_changed_callback_count(name), 0);
 }
+
+/// As `an_edit_is_written_when_the_root_visual_is_removed` in xbind.rs, in a DataTemplate.
+#[test]
+fn an_edit_in_a_template_is_written_when_its_page_leaves() {
+    use uno_element::{FocusState, UIElement, text_editing::TextBox};
+    let q = queue();
+    let page = activate_type(generated::edit_template::register()).unwrap();
+    let control = host(&page, "Host");
+    let model = |text: &str| {
+        let obj = activate("fixtures.DelayModel").unwrap();
+        let name = property_by_name(obj.type_index(), "Name").unwrap();
+        obj.set_value(name, Value::Str(text.into())).unwrap();
+        obj
+    };
+    let name = |obj: &Object| obj.get_value(property_by_name(obj.type_index(), "Name").unwrap());
+    let str = |text: &str| Value::Str(text.into());
+    let (old, new) = (model("old"), model("new"));
+    ContentControl::set_content(&control, Value::Object(old.clone())).unwrap();
+    let window = load(&page);
+    q.pump(0).unwrap();
+    let editor = ContentControl::content_template_root(&control).unwrap();
+    let edit = |text: &str| {
+        assert!(UIElement::focus(&editor, FocusState::Programmatic));
+        q.pump(0).unwrap();
+        TextBox::set_text(&editor, text).unwrap();
+    };
+    edit("typed");
+    assert_eq!(name(&old), str("old"));
+    window.set_root_visual(None).unwrap();
+    assert_eq!(name(&old), str("typed"));
+
+    window.set_root_visual(Some(page.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    q.pump(0).unwrap();
+    // The TextBox has the focus already when the binding of the new item is made.
+    edit("dropped");
+    ContentControl::set_content(&control, Value::Object(new.clone())).unwrap();
+    q.pump(0).unwrap();
+    assert_eq!(TextBox::text(&editor), "new");
+    TextBox::set_text(&editor, "second").unwrap();
+    window.set_root_visual(None).unwrap();
+    q.pump(0).unwrap();
+    assert_eq!(name(&new), str("second"));
+    assert_eq!(name(&old), str("typed"));
+}
