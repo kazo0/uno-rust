@@ -1,0 +1,11 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures" x:Class="fixtures.EditTemplate">
+    <ContentControl x:Name="Host">
+        <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="local:DelayModel">
+                <TextBox Text="{x:Bind Name, Mode=TwoWay}"/>
+            </DataTemplate>
+        </ContentControl.ContentTemplate>
+    </ContentControl>
+</Page>

@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct VisualStateUserControlWithoutTrigger {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub message_text: Strong<DependencyObject>,
     pub task_text: Strong<DependencyObject>,
     pub mode_states: Strong<DependencyObject>,
@@ -16,8 +17,10 @@ pub struct VisualStateUserControlWithoutTrigger {
 }
 
 impl VisualStateUserControlWithoutTrigger {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithoutTrigger.xaml#L1:2");
         let obj1 = helpers::activate(TypeIndex(3));
         let obj2 = helpers::activate(TypeIndex(12));
@@ -39,30 +42,33 @@ impl VisualStateUserControlWithoutTrigger {
         let obj7 = self.task_mode.clone();
         helpers::register_name(&page, "TaskMode", &obj7);
         let obj8 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj8, Some(uno_props::Value::Str("MessageText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj8, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj8, "MessageText.Visibility");
+        helpers::set_setter_value(&obj8, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj8));
         let obj9 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj9, Some(uno_props::Value::Str("TaskText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj9, uno_props::Value::Str("Visible".into())).expect("setter value");
+        helpers::set_setter_target(&obj9, "TaskText.Visibility");
+        helpers::set_setter_value(&obj9, uno_props::Value::Str("Visible".into()));
         helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj9));
         helpers::add_item(&obj5, PropertyIndex(4392), uno_props::Value::Object(obj7));
-        uno_element::VisualStateManager::set_visual_state_groups(&obj1, &[obj5]).expect("compiled groups");
+        helpers::set_visual_state_groups(&obj1, &[obj5]);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = VisualStateUserControlWithoutTrigger {
+    let component = std::rc::Rc::new(VisualStateUserControlWithoutTrigger {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         message_text: helpers::activate(TypeIndex(13)),
         task_text: helpers::activate(TypeIndex(13)),
         mode_states: helpers::activate(TypeIndex(912)),
         message_mode: helpers::activate(TypeIndex(910)),
         task_mode: helpers::activate(TypeIndex(910)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

@@ -6,26 +6,36 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct OptOutPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
 }
 
 impl OptOutPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let options = uno_xaml::ParseOptions {
             profile: uno_xaml::namespace::PlatformProfile::SkiaDesktop,
             drop_unresolved_entries: false,
             ..uno_xaml::ParseOptions::trusted_embedded()
         };
-        uno_xaml::XamlReader::load_into_with_options(include_str!("../../fixtures/build_modes/OptOut.xaml"), Some("ms-appx:///OptOut.xaml"), &options, Some(&page)).expect("opted-out XAML");
+        // The activation of a page cannot return an error, so the page stays empty.
+        if let Err(error) = uno_xaml::XamlReader::load_into_with_options(include_str!("../../fixtures/build_modes/OptOut.xaml"), Some("ms-appx:///OptOut.xaml"), &options, Some(&page)) {
+            let at = error.position();
+            uno_xaml::report_deferred_error(&at.file, at.line, at.column, error.message());
+        }
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = OptOutPage {
+    let component = std::rc::Rc::new(OptOutPage {
         page: page.downgrade(),
-    };
+        __content_loaded: std::cell::Cell::new(false),
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {
@@ -38,6 +48,7 @@ pub fn register() -> TypeIndex {
         static TYPE: std::cell::OnceCell<TypeIndex> = const { std::cell::OnceCell::new() };
     }
     TYPE.with(|slot| *slot.get_or_init(|| {
+        super::register_app_types();
         let base = uno_element::Page::class_vtable();
         let ty = uno_meta::dynamic_metadata::register_type("fixtures.OptOutPage", base.type_index).expect("component type");
         uno_element::register_foreign_vtable(Box::leak(Box::new(ClassVTable {

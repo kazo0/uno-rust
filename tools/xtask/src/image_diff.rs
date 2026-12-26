@@ -10,6 +10,7 @@
 //! `channel_threshold` (T); the comparison fails when differing / compared pixels exceeds
 //! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12), or from `--policy file.toml`
 //! in pair mode; a GPU-backend capture is compared with `--policy image-diff-policy-gl.toml` (G-03-4).
+//! A comparison whose exclusions leave no pixel to compare also fails.
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
@@ -17,7 +18,7 @@
 //! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
-//! Exit codes: 0 pass, 1 fail (differences, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
+//! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -249,6 +250,13 @@ fn diff_pair(
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     encode(out, r.width, r.height, &diff)?;
+    if outcome.compared == 0 {
+        println!(
+            "IMAGE-DIFF {names} every pixel is excluded, nothing was compared RESULT=FAIL diff={}",
+            out.display()
+        );
+        return Ok(false);
+    }
     println!(
         "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} RESULT={} diff={}",
         outcome.differing,
@@ -297,7 +305,7 @@ pub fn compare(
             diff.extend_from_slice(&[grey, grey, grey, 255]);
         }
     }
-    let pass = compared == 0 || (differing as f64 / compared as f64) <= policy.max_diff_fraction;
+    let pass = compared > 0 && (differing as f64 / compared as f64) <= policy.max_diff_fraction;
     Some((
         Outcome {
             differing,
@@ -885,6 +893,29 @@ mod tests {
             }
         );
         assert_eq!(diff[4 * 23], 0, "excluded pixel is drawn blue");
+    }
+
+    #[test]
+    fn image_diff_fails_when_every_pixel_is_excluded() {
+        let image = img(10, 10);
+        let whole = |bottom| {
+            [Rect {
+                left: 0,
+                top: 0,
+                right: 10,
+                bottom,
+            }]
+        };
+        let outcome = |bottom| compare(&image, &image, &whole(bottom), P).unwrap().0;
+        assert_eq!(
+            outcome(10),
+            Outcome {
+                differing: 0,
+                compared: 0,
+                pass: false
+            }
+        );
+        assert!(outcome(9).pass, "one compared row is a comparison");
     }
 
     #[test]

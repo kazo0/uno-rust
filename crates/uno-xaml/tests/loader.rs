@@ -3,12 +3,15 @@
 
 use std::ffi::c_void;
 
+use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem, Panel, TextBlock,
-    UIElementCollection,
+    Border, ContentRoot, FocusState, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem,
+    Panel, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
 use uno_element::grid_definitions::RowDefinitionCollection;
+use uno_element::text_editing::TextBox;
+use uno_host::HostCallbacks;
 use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -343,4 +346,39 @@ fn key_spline_malformed_is_load_error() {
     assert!(error.message().contains("0.4, 0.0"), "{error}");
     let error = load_error(r#"<SplineDoubleKeyFrame NS KeySpline="0, 0, 2, 1"/>"#);
     assert!(error.message().contains("KeySpline"), "{error}");
+}
+
+/// A TwoWay `{Binding}` on `TextBox.Text` writes when the focus is lost, as in a compiled page
+/// (uno-xamlc `when_two_way_text_binding`).
+#[test]
+fn loaded_two_way_text_binding_writes_when_the_focus_is_lost() {
+    extern "C" fn noop(_: *mut c_void) {}
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+        ctx: std::ptr::null_mut(),
+        wake: noop,
+        request_frame: noop,
+    });
+    let page = XamlReader::load(
+        &format!(
+            r#"<StackPanel xmlns="{PRESENTATION}" xmlns:x="{XAML}">
+                 <TextBlock x:Name="shown" Text="old"/>
+                 <TextBox x:Name="editor" Text="{{Binding Text, ElementName=shown, Mode=TwoWay}}"/>
+                 <Button x:Name="next"/>
+               </StackPanel>"#
+        ),
+        None,
+    )
+    .expect("loads");
+    let root = ContentRoot::new();
+    root.set_root_visual(Some(page.clone())).expect("root visual");
+    let find = |name| namescope::find_name(&page, name).expect("x:Name");
+    let (shown, editor, next) = (find("shown"), find("editor"), find("next"));
+    assert_eq!(TextBox::text(&editor), "old");
+
+    assert!(UIElement::focus(&editor, FocusState::Programmatic));
+    TextBox::set_text(&editor, "new").expect("Text");
+    assert_eq!(TextBlock::text(&shown), Value::Str("old".into()));
+    assert!(UIElement::focus(&next, FocusState::Programmatic));
+    queue.pump(0).expect("pump");
+    assert_eq!(TextBlock::text(&shown), Value::Str("new".into()));
 }

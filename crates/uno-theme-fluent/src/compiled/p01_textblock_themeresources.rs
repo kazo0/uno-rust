@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("Priority01/TextBlock_themeresources.xaml");
 super::helpers::unit_data! {
     "CaptionTextBlockFontSize",
     "BodyTextBlockFontSize",
@@ -71,34 +72,34 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(13));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(2591))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(uno_element::FontFamily::create(data(7)))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(2591));
+            helpers::set_setter_value(&obj2, uno_props::Value::Object(uno_element::FontFamily::create(data(7))));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, helpers::resources::lookup(&obj3, data(1), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(91));
+            static_resource(&obj3, PropertyIndex(147), data(1), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(2594))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 600 }))).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(2594));
+            helpers::set_setter_value(&obj4, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 600 })));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj5, Some(PropertyIndex(100))).expect("setter property");
-            uno_styling::Setter::set_value(&obj5, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj5, PropertyIndex(100));
+            helpers::set_setter_value(&obj5, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj5));
             let obj6 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj6, Some(PropertyIndex(101))).expect("setter property");
-            uno_styling::Setter::set_value(&obj6, uno_props::Value::Enum(2)).expect("setter value");
+            helpers::set_setter_property(&obj6, PropertyIndex(101));
+            helpers::set_setter_value(&obj6, uno_props::Value::Enum(2));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj6));
             let obj7 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj7, Some(PropertyIndex(2599))).expect("setter property");
-            uno_styling::Setter::set_value(&obj7, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj7, PropertyIndex(2599));
+            helpers::set_setter_value(&obj7, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj7));
             let obj8 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj8, Some(PropertyIndex(2608))).expect("setter property");
-            uno_styling::Setter::set_value(&obj8, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj8, PropertyIndex(2608));
+            helpers::set_setter_value(&obj8, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj8));
             uno_props::Value::Object(obj1)
         }
@@ -107,15 +108,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(0), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(0), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2594))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 }))).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2594));
+            helpers::set_setter_value(&obj3, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 })));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }
@@ -124,11 +125,11 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(2594))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 }))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(2594));
+            helpers::set_setter_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 })));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -137,8 +138,8 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, None, uno_styling::ResourceKey::string(data(11)), obj1_entry, true);
@@ -146,19 +147,19 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(2594))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 }))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(2594));
+            helpers::set_setter_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::FontWeight(uno_types::FontWeight { weight: 400 })));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, helpers::resources::lookup(&obj3, data(2), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(91));
+            static_resource(&obj3, PropertyIndex(147), data(2), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(2600));
+            helpers::set_setter_value(&obj4, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             uno_props::Value::Object(obj1)
         }
@@ -167,15 +168,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(2), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(2), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2600));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }
@@ -184,15 +185,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(3), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(3), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2600));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }
@@ -201,15 +202,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(4), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(4), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2600));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }
@@ -218,15 +219,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(5), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(5), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2600));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }
@@ -235,15 +236,15 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(8), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(13));
+            static_resource(&obj1, PropertyIndex(158), data(8), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(91))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, helpers::resources::lookup(&obj2, data(6), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(91));
+            static_resource(&obj2, PropertyIndex(147), data(6), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(2600))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(2600));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }

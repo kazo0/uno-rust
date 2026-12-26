@@ -5,6 +5,7 @@ use uno_props::DependencyObject;
 use super::helpers;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::metadata_api::PropertyIndex;
+super::helpers::unit_reports!("PriorityDefault/CheckBox_themeresources.xaml");
 super::helpers::unit_data! {
     "TextFillColorPrimaryBrush",
     "Default",
@@ -139,7 +140,6 @@ super::helpers::unit_data! {
     "ControlContentThemeFontSize",
     "UseSystemFocusVisuals",
     "ControlCornerRadius",
-    "Name",
     "RootGrid",
     "CombinedStates",
     "UncheckedNormal",
@@ -190,433 +190,433 @@ super::helpers::unit_data! {
 pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(3)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(4)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(7)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(8)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(9)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(10)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(11)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(12)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(13)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(14)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(16)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(17)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(18)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(19)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(20)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(21)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(22)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(23)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(24)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(25)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(26)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(27)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(28)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(29)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(30)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(31)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(32)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(33)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(34)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(35)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(36)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(37)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(38)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(39)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(40))
+            alias(_ctx, _scope, data(40))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(41)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(40))
+            alias(_ctx, _scope, data(40))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(42)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(44)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(45)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(47)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(49)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(51)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(52)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(53)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(54)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(55)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(56)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(57))
+            alias(_ctx, _scope, data(57))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(58)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(59))
+            alias(_ctx, _scope, data(59))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(60)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(61))
+            alias(_ctx, _scope, data(61))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(62)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(63))
+            alias(_ctx, _scope, data(63))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(64)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(65)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(66)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(67)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(68))
+            alias(_ctx, _scope, data(68))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(69)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(70)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(71)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(72)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(68))
+            alias(_ctx, _scope, data(68))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(73)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(75)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(76)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(77)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(79)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(80)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(81)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(82))
+            alias(_ctx, _scope, data(82))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(83)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(84)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(85)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(86)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(82))
+            alias(_ctx, _scope, data(82))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(87)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(1)), uno_styling::ResourceKey::string(data(88)), obj1_entry, true);
     }
@@ -734,433 +734,433 @@ pub fn build(root: &Strong<DependencyObject>) {
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(3)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(4)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(7)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(8)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(9)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(10)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(106))
+            alias(_ctx, _scope, data(106))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(11)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(106))
+            alias(_ctx, _scope, data(106))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(12)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(106))
+            alias(_ctx, _scope, data(106))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(13)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(14)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(16)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(17)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(18)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(19)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(20)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(21)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(22)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(23)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(24)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(25)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(26)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(27)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(28)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(29)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(30)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(31)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(32)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(33)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(34)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(35)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(36)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(37)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(38)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(39)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(41)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(42)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(44)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(45)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(47)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(49)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(109))
+            alias(_ctx, _scope, data(109))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(51)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(52)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(53)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(54)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(55)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(56)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(109))
+            alias(_ctx, _scope, data(109))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(58)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(60)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(62)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(64)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(65)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(66)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(109))
+            alias(_ctx, _scope, data(109))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(67)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(69)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(70)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(71)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(72)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(73)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(109))
+            alias(_ctx, _scope, data(109))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(75)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(76)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(77)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(105))
+            alias(_ctx, _scope, data(105))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(79)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(80)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(109))
+            alias(_ctx, _scope, data(109))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(81)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(103))
+            alias(_ctx, _scope, data(103))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(83)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(84)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(85)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(108))
+            alias(_ctx, _scope, data(108))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(86)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(110))
+            alias(_ctx, _scope, data(110))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(87)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(107))
+            alias(_ctx, _scope, data(107))
         }
         helpers::insert(root, Some(data(104)), uno_styling::ResourceKey::string(data(88)), obj1_entry, true);
     }
@@ -1278,433 +1278,433 @@ pub fn build(root: &Strong<DependencyObject>) {
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(2)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(3)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(4)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(6)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(7)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(8)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(9)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(10)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(11)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(12)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(0))
+            alias(_ctx, _scope, data(0))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(13)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(5))
+            alias(_ctx, _scope, data(5))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(14)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(16)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(17)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(18)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(19)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(20)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(21)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(22)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(23)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(24)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(25)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(26)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(27)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(28)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(29)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(30)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(31)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(32)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(33)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(34)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(35)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(36)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(37)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(38)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(15))
+            alias(_ctx, _scope, data(15))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(39)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(40))
+            alias(_ctx, _scope, data(40))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(41)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(40))
+            alias(_ctx, _scope, data(40))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(42)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(44)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(45)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(47)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(49)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(51)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(52)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(53)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(54)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(55)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(43))
+            alias(_ctx, _scope, data(43))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(56)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(57))
+            alias(_ctx, _scope, data(57))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(58)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(59))
+            alias(_ctx, _scope, data(59))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(60)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(61))
+            alias(_ctx, _scope, data(61))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(62)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(63))
+            alias(_ctx, _scope, data(63))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(64)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(65)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(66)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(67)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(68))
+            alias(_ctx, _scope, data(68))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(69)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(46))
+            alias(_ctx, _scope, data(46))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(70)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(48))
+            alias(_ctx, _scope, data(48))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(71)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(50))
+            alias(_ctx, _scope, data(50))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(72)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(68))
+            alias(_ctx, _scope, data(68))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(73)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(75)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(76)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(77)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(79)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(80)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(81)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(82))
+            alias(_ctx, _scope, data(82))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(83)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(84)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(85)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(74))
+            alias(_ctx, _scope, data(74))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(86)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(82))
+            alias(_ctx, _scope, data(82))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(87)), obj1_entry, true);
     }
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
-            helpers::resources::alias(_ctx, _scope, data(78))
+            alias(_ctx, _scope, data(78))
         }
         helpers::insert(root, Some(data(116)), uno_styling::ResourceKey::string(data(88)), obj1_entry, true);
     }
@@ -1877,8 +1877,8 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(229))).expect("style target");
-            helpers::assign(&obj1, PropertyIndex(158), helpers::resources::lookup(&obj1, data(128), _scope).expect("static resource"));
+            helpers::set_target_type(&obj1, TypeIndex(229));
+            static_resource(&obj1, PropertyIndex(158), data(128), _scope);
             uno_props::Value::Object(obj1)
         }
         helpers::insert(root, None, uno_styling::ResourceKey::type_key(TypeIndex(229)), obj1_entry, true);
@@ -1886,830 +1886,810 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(229))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(229));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(16))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_styling::theme_resource_value(data(16))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(16));
+            helpers::set_setter_value(&obj2, uno_styling::theme_resource_value(data(16)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(23))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_styling::theme_resource_value(data(2))).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(23));
+            helpers::set_setter_value(&obj3, uno_styling::theme_resource_value(data(2)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(17))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_styling::theme_resource_value(data(28))).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(17));
+            helpers::set_setter_value(&obj4, uno_styling::theme_resource_value(data(28)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj5, Some(PropertyIndex(26))).expect("setter property");
-            uno_styling::Setter::set_value(&obj5, helpers::resources::lookup(&obj5, data(122), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj5, PropertyIndex(26));
+            static_resource(&obj5, PropertyIndex(147), data(122), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj5));
             let obj6 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj6, Some(PropertyIndex(121))).expect("setter property");
-            uno_styling::Setter::set_value(&obj6, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj6, PropertyIndex(121));
+            helpers::set_setter_value(&obj6, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj6));
             let obj7 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj7, Some(PropertyIndex(131))).expect("setter property");
-            uno_styling::Setter::set_value(&obj7, uno_props::Value::Enum(1)).expect("setter value");
+            helpers::set_setter_property(&obj7, PropertyIndex(131));
+            helpers::set_setter_value(&obj7, uno_props::Value::Enum(1));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj7));
             let obj8 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj8, Some(PropertyIndex(24))).expect("setter property");
-            uno_styling::Setter::set_value(&obj8, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj8, PropertyIndex(24));
+            helpers::set_setter_value(&obj8, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj8));
             let obj9 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj9, Some(PropertyIndex(29))).expect("setter property");
-            uno_styling::Setter::set_value(&obj9, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj9, PropertyIndex(29));
+            helpers::set_setter_value(&obj9, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj9));
             let obj10 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj10, Some(PropertyIndex(20))).expect("setter property");
-            uno_styling::Setter::set_value(&obj10, uno_styling::theme_resource_value(data(129))).expect("setter value");
+            helpers::set_setter_property(&obj10, PropertyIndex(20));
+            helpers::set_setter_value(&obj10, uno_styling::theme_resource_value(data(129)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj10));
             let obj11 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj11, Some(PropertyIndex(21))).expect("setter property");
-            uno_styling::Setter::set_value(&obj11, uno_styling::theme_resource_value(data(130))).expect("setter value");
+            helpers::set_setter_property(&obj11, PropertyIndex(21));
+            helpers::set_setter_value(&obj11, uno_styling::theme_resource_value(data(130)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj11));
             let obj12 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj12, Some(PropertyIndex(126))).expect("setter property");
-            uno_styling::Setter::set_value(&obj12, helpers::resources::lookup(&obj12, data(121), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj12, PropertyIndex(126));
+            static_resource(&obj12, PropertyIndex(147), data(121), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj12));
             let obj13 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj13, Some(PropertyIndex(125))).expect("setter property");
-            uno_styling::Setter::set_value(&obj13, helpers::resources::lookup(&obj13, data(120), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj13, PropertyIndex(125));
+            static_resource(&obj13, PropertyIndex(147), data(120), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj13));
             let obj14 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj14, Some(PropertyIndex(4291))).expect("setter property");
-            uno_styling::Setter::set_value(&obj14, helpers::resources::lookup(&obj14, data(131), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj14, PropertyIndex(4291));
+            static_resource(&obj14, PropertyIndex(147), data(131), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj14));
             let obj15 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj15, Some(PropertyIndex(3122))).expect("setter property");
-            uno_styling::Setter::set_value(&obj15, helpers::resources::lookup(&obj15, data(123), _scope).expect("static resource")).expect("setter value");
+            helpers::set_setter_property(&obj15, PropertyIndex(3122));
+            static_resource(&obj15, PropertyIndex(147), data(123), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj15));
             let obj16 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj16, Some(PropertyIndex(19))).expect("setter property");
-            uno_styling::Setter::set_value(&obj16, uno_styling::theme_resource_value(data(132))).expect("setter value");
+            helpers::set_setter_property(&obj16, PropertyIndex(19));
+            helpers::set_setter_value(&obj16, uno_styling::theme_resource_value(data(132)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj16));
             let obj17 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj17, Some(PropertyIndex(28))).expect("setter property");
+            helpers::set_setter_property(&obj17, PropertyIndex(28));
             fn obj18_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(6));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), data(133)) { let _ = obj1.set_value_internal(p, uno_props::Value::Str(data(134).into())); };
-                ctx.register_name(data(134), &obj1).expect("template name");
+                template_name(ctx, data(133), &obj1);
                 ctx.template_bind(&obj1, PropertyIndex(75), PropertyIndex(16));
                 ctx.template_bind(&obj1, PropertyIndex(1388), PropertyIndex(17));
                 ctx.template_bind(&obj1, PropertyIndex(1389), PropertyIndex(18));
                 ctx.template_bind(&obj1, PropertyIndex(1390), PropertyIndex(19));
                 let obj2 = helpers::activate(TypeIndex(912));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), data(133)) { let _ = obj2.set_value_internal(p, uno_props::Value::Str(data(135).into())); };
-                ctx.register_name(data(135), &obj2).expect("template name");
+                template_name(ctx, data(134), &obj2);
                 let obj3 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj3.type_index(), data(133)) { let _ = obj3.set_value_internal(p, uno_props::Value::Str(data(136).into())); };
-                ctx.register_name(data(136), &obj3).expect("template name");
+                template_name(ctx, data(135), &obj3);
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
                 let obj4 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj4.type_index(), data(133)) { let _ = obj4.set_value_internal(p, uno_props::Value::Str(data(137).into())); };
-                ctx.register_name(data(137), &obj4).expect("template name");
+                template_name(ctx, data(136), &obj4);
                 let obj5 = helpers::activate(TypeIndex(756));
                 let obj6 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj6, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj6, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj6, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj6, PropertyIndex(3778), data(138));
                 let obj7 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj7, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj7, PropertyIndex(3724), data(3), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj6, PropertyIndex(3722)), &obj7).expect("compiled frame");
+                helpers::add_item(&obj6, PropertyIndex(3722), uno_props::Value::Object(obj7));
                 helpers::timeline(&obj5, &obj6);
                 let obj8 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj8, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj8, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj8, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj8, PropertyIndex(3778), data(139));
                 let obj9 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj9, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj9, PropertyIndex(3724), data(17), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj8, PropertyIndex(3722)), &obj9).expect("compiled frame");
+                helpers::add_item(&obj8, PropertyIndex(3722), uno_props::Value::Object(obj9));
                 helpers::timeline(&obj5, &obj8);
                 let obj10 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj10, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj10, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj10, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj10, PropertyIndex(3778), data(140));
                 let obj11 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj11, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj11, PropertyIndex(3724), data(29), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj10, PropertyIndex(3722)), &obj11).expect("compiled frame");
+                helpers::add_item(&obj10, PropertyIndex(3722), uno_props::Value::Object(obj11));
                 helpers::timeline(&obj5, &obj10);
                 let obj12 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj12, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj12, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj12, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj12, PropertyIndex(3778), data(142));
                 let obj13 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj13, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj13, PropertyIndex(3724), data(42), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj12, PropertyIndex(3722)), &obj13).expect("compiled frame");
+                helpers::add_item(&obj12, PropertyIndex(3722), uno_props::Value::Object(obj13));
                 helpers::timeline(&obj5, &obj12);
                 let obj14 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj14, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj14, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj14, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj14, PropertyIndex(3778), data(143));
                 let obj15 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj15, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj15, PropertyIndex(3724), data(60), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj14, PropertyIndex(3722)), &obj15).expect("compiled frame");
+                helpers::add_item(&obj14, PropertyIndex(3722), uno_props::Value::Object(obj15));
                 helpers::timeline(&obj5, &obj14);
                 let obj16 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj16, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj16, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj16, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj16, PropertyIndex(3778), data(138));
                 let obj17 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj17, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj17, PropertyIndex(3724), data(76), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj16, PropertyIndex(3722)), &obj17).expect("compiled frame");
+                helpers::add_item(&obj16, PropertyIndex(3722), uno_props::Value::Object(obj17));
                 helpers::timeline(&obj5, &obj16);
                 helpers::set_object(&obj4, PropertyIndex(4386), obj5);
                 let obj18 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj18, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj18, uno_props::Value::Str(data(147).into())).expect("setter value");
+                helpers::set_setter_target(&obj18, data(145));
+                helpers::set_setter_value(&obj18, uno_props::Value::Str(data(146).into()));
                 helpers::add_item(&obj4, PropertyIndex(4384), uno_props::Value::Object(obj18));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj4));
                 let obj19 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj19.type_index(), data(133)) { let _ = obj19.set_value_internal(p, uno_props::Value::Str(data(148).into())); };
-                ctx.register_name(data(148), &obj19).expect("template name");
+                template_name(ctx, data(147), &obj19);
                 let obj20 = helpers::activate(TypeIndex(756));
                 let obj21 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj21, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj21, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj21, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj21, PropertyIndex(3778), data(138));
                 let obj22 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj22, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj22, PropertyIndex(3724), data(4), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj21, PropertyIndex(3722)), &obj22).expect("compiled frame");
+                helpers::add_item(&obj21, PropertyIndex(3722), uno_props::Value::Object(obj22));
                 helpers::timeline(&obj20, &obj21);
                 let obj23 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj23, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj23, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj23, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj23, PropertyIndex(3778), data(139));
                 let obj24 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj24, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj24, PropertyIndex(3724), data(18), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj23, PropertyIndex(3722)), &obj24).expect("compiled frame");
+                helpers::add_item(&obj23, PropertyIndex(3722), uno_props::Value::Object(obj24));
                 helpers::timeline(&obj20, &obj23);
                 let obj25 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj25, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj25, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj25, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj25, PropertyIndex(3778), data(140));
                 let obj26 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj26, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj26, PropertyIndex(3724), data(30), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj25, PropertyIndex(3722)), &obj26).expect("compiled frame");
+                helpers::add_item(&obj25, PropertyIndex(3722), uno_props::Value::Object(obj26));
                 helpers::timeline(&obj20, &obj25);
                 let obj27 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj27, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj27, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj27, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj27, PropertyIndex(3778), data(142));
                 let obj28 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj28, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj28, PropertyIndex(3724), data(44), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj27, PropertyIndex(3722)), &obj28).expect("compiled frame");
+                helpers::add_item(&obj27, PropertyIndex(3722), uno_props::Value::Object(obj28));
                 helpers::timeline(&obj20, &obj27);
                 let obj29 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj29, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj29, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj29, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj29, PropertyIndex(3778), data(143));
                 let obj30 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj30, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj30, PropertyIndex(3724), data(62), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj29, PropertyIndex(3722)), &obj30).expect("compiled frame");
+                helpers::add_item(&obj29, PropertyIndex(3722), uno_props::Value::Object(obj30));
                 helpers::timeline(&obj20, &obj29);
                 let obj31 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj31, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj31, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj31, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj31, PropertyIndex(3778), data(138));
                 let obj32 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj32, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj32, PropertyIndex(3724), data(77), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj31, PropertyIndex(3722)), &obj32).expect("compiled frame");
+                helpers::add_item(&obj31, PropertyIndex(3722), uno_props::Value::Object(obj32));
                 helpers::timeline(&obj20, &obj31);
                 helpers::set_object(&obj19, PropertyIndex(4386), obj20);
                 let obj33 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj33, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj33, uno_props::Value::Str(data(149).into())).expect("setter value");
+                helpers::set_setter_target(&obj33, data(145));
+                helpers::set_setter_value(&obj33, uno_props::Value::Str(data(148).into()));
                 helpers::add_item(&obj19, PropertyIndex(4384), uno_props::Value::Object(obj33));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj19));
                 let obj34 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj34.type_index(), data(133)) { let _ = obj34.set_value_internal(p, uno_props::Value::Str(data(150).into())); };
-                ctx.register_name(data(150), &obj34).expect("template name");
+                template_name(ctx, data(149), &obj34);
                 let obj35 = helpers::activate(TypeIndex(756));
                 let obj36 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj36, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj36, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj36, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj36, PropertyIndex(3778), data(138));
                 let obj37 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj37, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj37, PropertyIndex(3724), data(6), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj36, PropertyIndex(3722)), &obj37).expect("compiled frame");
+                helpers::add_item(&obj36, PropertyIndex(3722), uno_props::Value::Object(obj37));
                 helpers::timeline(&obj35, &obj36);
                 let obj38 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj38, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj38, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj38, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj38, PropertyIndex(3778), data(139));
                 let obj39 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj39, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj39, PropertyIndex(3724), data(19), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj38, PropertyIndex(3722)), &obj39).expect("compiled frame");
+                helpers::add_item(&obj38, PropertyIndex(3722), uno_props::Value::Object(obj39));
                 helpers::timeline(&obj35, &obj38);
                 let obj40 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj40, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj40, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj40, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj40, PropertyIndex(3778), data(140));
                 let obj41 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj41, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj41, PropertyIndex(3724), data(31), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj40, PropertyIndex(3722)), &obj41).expect("compiled frame");
+                helpers::add_item(&obj40, PropertyIndex(3722), uno_props::Value::Object(obj41));
                 helpers::timeline(&obj35, &obj40);
                 let obj42 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj42, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj42, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj42, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj42, PropertyIndex(3778), data(142));
                 let obj43 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj43, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj43, PropertyIndex(3724), data(45), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj42, PropertyIndex(3722)), &obj43).expect("compiled frame");
+                helpers::add_item(&obj42, PropertyIndex(3722), uno_props::Value::Object(obj43));
                 helpers::timeline(&obj35, &obj42);
                 let obj44 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj44, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj44, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj44, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj44, PropertyIndex(3778), data(143));
                 let obj45 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj45, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj45, PropertyIndex(3724), data(64), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj44, PropertyIndex(3722)), &obj45).expect("compiled frame");
+                helpers::add_item(&obj44, PropertyIndex(3722), uno_props::Value::Object(obj45));
                 helpers::timeline(&obj35, &obj44);
                 let obj46 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj46, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj46, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj46, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj46, PropertyIndex(3778), data(138));
                 let obj47 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj47, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj47, PropertyIndex(3724), data(79), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj46, PropertyIndex(3722)), &obj47).expect("compiled frame");
+                helpers::add_item(&obj46, PropertyIndex(3722), uno_props::Value::Object(obj47));
                 helpers::timeline(&obj35, &obj46);
                 helpers::set_object(&obj34, PropertyIndex(4386), obj35);
                 let obj48 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj48, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj48, uno_props::Value::Str(data(151).into())).expect("setter value");
+                helpers::set_setter_target(&obj48, data(145));
+                helpers::set_setter_value(&obj48, uno_props::Value::Str(data(150).into()));
                 helpers::add_item(&obj34, PropertyIndex(4384), uno_props::Value::Object(obj48));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj34));
                 let obj49 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj49.type_index(), data(133)) { let _ = obj49.set_value_internal(p, uno_props::Value::Str(data(152).into())); };
-                ctx.register_name(data(152), &obj49).expect("template name");
+                template_name(ctx, data(151), &obj49);
                 let obj50 = helpers::activate(TypeIndex(756));
                 let obj51 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj51, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj51, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj51, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj51, PropertyIndex(3778), data(138));
                 let obj52 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj52, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj52, PropertyIndex(3724), data(7), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj51, PropertyIndex(3722)), &obj52).expect("compiled frame");
+                helpers::add_item(&obj51, PropertyIndex(3722), uno_props::Value::Object(obj52));
                 helpers::timeline(&obj50, &obj51);
                 let obj53 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj53, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj53, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj53, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj53, PropertyIndex(3778), data(139));
                 let obj54 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj54, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj54, PropertyIndex(3724), data(20), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj53, PropertyIndex(3722)), &obj54).expect("compiled frame");
+                helpers::add_item(&obj53, PropertyIndex(3722), uno_props::Value::Object(obj54));
                 helpers::timeline(&obj50, &obj53);
                 let obj55 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj55, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj55, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj55, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj55, PropertyIndex(3778), data(140));
                 let obj56 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj56, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj56, PropertyIndex(3724), data(32), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj55, PropertyIndex(3722)), &obj56).expect("compiled frame");
+                helpers::add_item(&obj55, PropertyIndex(3722), uno_props::Value::Object(obj56));
                 helpers::timeline(&obj50, &obj55);
                 let obj57 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj57, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj57, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj57, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj57, PropertyIndex(3778), data(142));
                 let obj58 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj58, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj58, PropertyIndex(3724), data(47), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj57, PropertyIndex(3722)), &obj58).expect("compiled frame");
+                helpers::add_item(&obj57, PropertyIndex(3722), uno_props::Value::Object(obj58));
                 helpers::timeline(&obj50, &obj57);
                 let obj59 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj59, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj59, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj59, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj59, PropertyIndex(3778), data(143));
                 let obj60 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj60, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj60, PropertyIndex(3724), data(65), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj59, PropertyIndex(3722)), &obj60).expect("compiled frame");
+                helpers::add_item(&obj59, PropertyIndex(3722), uno_props::Value::Object(obj60));
                 helpers::timeline(&obj50, &obj59);
                 let obj61 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj61, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj61, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj61, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj61, PropertyIndex(3778), data(138));
                 let obj62 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj62, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj62, PropertyIndex(3724), data(80), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj61, PropertyIndex(3722)), &obj62).expect("compiled frame");
+                helpers::add_item(&obj61, PropertyIndex(3722), uno_props::Value::Object(obj62));
                 helpers::timeline(&obj50, &obj61);
                 helpers::set_object(&obj49, PropertyIndex(4386), obj50);
                 let obj63 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj63, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj63, uno_props::Value::Str(data(153).into())).expect("setter value");
+                helpers::set_setter_target(&obj63, data(145));
+                helpers::set_setter_value(&obj63, uno_props::Value::Str(data(152).into()));
                 helpers::add_item(&obj49, PropertyIndex(4384), uno_props::Value::Object(obj63));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj49));
                 let obj64 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj64.type_index(), data(133)) { let _ = obj64.set_value_internal(p, uno_props::Value::Str(data(154).into())); };
-                ctx.register_name(data(154), &obj64).expect("template name");
+                template_name(ctx, data(153), &obj64);
                 let obj65 = helpers::activate(TypeIndex(756));
                 let obj66 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj66, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj66, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj66, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj66, PropertyIndex(3778), data(138));
                 let obj67 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj67, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj67, PropertyIndex(3724), data(8), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj66, PropertyIndex(3722)), &obj67).expect("compiled frame");
+                helpers::add_item(&obj66, PropertyIndex(3722), uno_props::Value::Object(obj67));
                 helpers::timeline(&obj65, &obj66);
                 let obj68 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj68, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj68, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj68, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj68, PropertyIndex(3778), data(139));
                 let obj69 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj69, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj69, PropertyIndex(3724), data(21), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj68, PropertyIndex(3722)), &obj69).expect("compiled frame");
+                helpers::add_item(&obj68, PropertyIndex(3722), uno_props::Value::Object(obj69));
                 helpers::timeline(&obj65, &obj68);
                 let obj70 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj70, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj70, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj70, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj70, PropertyIndex(3778), data(140));
                 let obj71 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj71, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj71, PropertyIndex(3724), data(33), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj70, PropertyIndex(3722)), &obj71).expect("compiled frame");
+                helpers::add_item(&obj70, PropertyIndex(3722), uno_props::Value::Object(obj71));
                 helpers::timeline(&obj65, &obj70);
                 let obj72 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj72, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj72, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj72, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj72, PropertyIndex(3778), data(142));
                 let obj73 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj73, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj73, PropertyIndex(3724), data(49), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj72, PropertyIndex(3722)), &obj73).expect("compiled frame");
+                helpers::add_item(&obj72, PropertyIndex(3722), uno_props::Value::Object(obj73));
                 helpers::timeline(&obj65, &obj72);
                 let obj74 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj74, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj74, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj74, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj74, PropertyIndex(3778), data(143));
                 let obj75 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj75, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj75, PropertyIndex(3724), data(66), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj74, PropertyIndex(3722)), &obj75).expect("compiled frame");
+                helpers::add_item(&obj74, PropertyIndex(3722), uno_props::Value::Object(obj75));
                 helpers::timeline(&obj65, &obj74);
                 let obj76 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj76, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj76, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj76, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj76, PropertyIndex(3778), data(138));
                 let obj77 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj77, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj77, PropertyIndex(3724), data(81), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj76, PropertyIndex(3722)), &obj77).expect("compiled frame");
+                helpers::add_item(&obj76, PropertyIndex(3722), uno_props::Value::Object(obj77));
                 helpers::timeline(&obj65, &obj76);
                 helpers::set_object(&obj64, PropertyIndex(4386), obj65);
                 let obj78 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj78, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj78, uno_props::Value::Str(data(155).into())).expect("setter value");
+                helpers::set_setter_target(&obj78, data(145));
+                helpers::set_setter_value(&obj78, uno_props::Value::Str(data(154).into()));
                 helpers::add_item(&obj64, PropertyIndex(4384), uno_props::Value::Object(obj78));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj64));
                 let obj79 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj79.type_index(), data(133)) { let _ = obj79.set_value_internal(p, uno_props::Value::Str(data(156).into())); };
-                ctx.register_name(data(156), &obj79).expect("template name");
+                template_name(ctx, data(155), &obj79);
                 let obj80 = helpers::activate(TypeIndex(756));
                 let obj81 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj81, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj81, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj81, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj81, PropertyIndex(3778), data(138));
                 let obj82 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj82, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj82, PropertyIndex(3724), data(9), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj81, PropertyIndex(3722)), &obj82).expect("compiled frame");
+                helpers::add_item(&obj81, PropertyIndex(3722), uno_props::Value::Object(obj82));
                 helpers::timeline(&obj80, &obj81);
                 let obj83 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj83, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj83, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj83, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj83, PropertyIndex(3778), data(139));
                 let obj84 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj84, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj84, PropertyIndex(3724), data(22), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj83, PropertyIndex(3722)), &obj84).expect("compiled frame");
+                helpers::add_item(&obj83, PropertyIndex(3722), uno_props::Value::Object(obj84));
                 helpers::timeline(&obj80, &obj83);
                 let obj85 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj85, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj85, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj85, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj85, PropertyIndex(3778), data(140));
                 let obj86 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj86, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj86, PropertyIndex(3724), data(34), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj85, PropertyIndex(3722)), &obj86).expect("compiled frame");
+                helpers::add_item(&obj85, PropertyIndex(3722), uno_props::Value::Object(obj86));
                 helpers::timeline(&obj80, &obj85);
                 let obj87 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj87, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj87, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj87, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj87, PropertyIndex(3778), data(142));
                 let obj88 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj88, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj88, PropertyIndex(3724), data(51), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj87, PropertyIndex(3722)), &obj88).expect("compiled frame");
+                helpers::add_item(&obj87, PropertyIndex(3722), uno_props::Value::Object(obj88));
                 helpers::timeline(&obj80, &obj87);
                 let obj89 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj89, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj89, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj89, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj89, PropertyIndex(3778), data(143));
                 let obj90 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj90, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj90, PropertyIndex(3724), data(67), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj89, PropertyIndex(3722)), &obj90).expect("compiled frame");
+                helpers::add_item(&obj89, PropertyIndex(3722), uno_props::Value::Object(obj90));
                 helpers::timeline(&obj80, &obj89);
                 let obj91 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj91, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj91, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj91, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj91, PropertyIndex(3778), data(138));
                 let obj92 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj92, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj92, PropertyIndex(3724), data(83), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj91, PropertyIndex(3722)), &obj92).expect("compiled frame");
+                helpers::add_item(&obj91, PropertyIndex(3722), uno_props::Value::Object(obj92));
                 helpers::timeline(&obj80, &obj91);
                 helpers::set_object(&obj79, PropertyIndex(4386), obj80);
                 let obj93 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj93, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj93, uno_props::Value::Str(data(157).into())).expect("setter value");
+                helpers::set_setter_target(&obj93, data(145));
+                helpers::set_setter_value(&obj93, uno_props::Value::Str(data(156).into()));
                 helpers::add_item(&obj79, PropertyIndex(4384), uno_props::Value::Object(obj93));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj79));
                 let obj94 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj94.type_index(), data(133)) { let _ = obj94.set_value_internal(p, uno_props::Value::Str(data(158).into())); };
-                ctx.register_name(data(158), &obj94).expect("template name");
+                template_name(ctx, data(157), &obj94);
                 let obj95 = helpers::activate(TypeIndex(756));
                 let obj96 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj96, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj96, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj96, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj96, PropertyIndex(3778), data(138));
                 let obj97 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj97, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj97, PropertyIndex(3724), data(10), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj96, PropertyIndex(3722)), &obj97).expect("compiled frame");
+                helpers::add_item(&obj96, PropertyIndex(3722), uno_props::Value::Object(obj97));
                 helpers::timeline(&obj95, &obj96);
                 let obj98 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj98, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj98, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj98, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj98, PropertyIndex(3778), data(139));
                 let obj99 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj99, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj99, PropertyIndex(3724), data(23), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj98, PropertyIndex(3722)), &obj99).expect("compiled frame");
+                helpers::add_item(&obj98, PropertyIndex(3722), uno_props::Value::Object(obj99));
                 helpers::timeline(&obj95, &obj98);
                 let obj100 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj100, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj100, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj100, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj100, PropertyIndex(3778), data(140));
                 let obj101 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj101, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj101, PropertyIndex(3724), data(35), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj100, PropertyIndex(3722)), &obj101).expect("compiled frame");
+                helpers::add_item(&obj100, PropertyIndex(3722), uno_props::Value::Object(obj101));
                 helpers::timeline(&obj95, &obj100);
                 let obj102 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj102, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj102, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj102, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj102, PropertyIndex(3778), data(142));
                 let obj103 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj103, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj103, PropertyIndex(3724), data(52), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj102, PropertyIndex(3722)), &obj103).expect("compiled frame");
+                helpers::add_item(&obj102, PropertyIndex(3722), uno_props::Value::Object(obj103));
                 helpers::timeline(&obj95, &obj102);
                 let obj104 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj104, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj104, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj104, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj104, PropertyIndex(3778), data(143));
                 let obj105 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj105, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj105, PropertyIndex(3724), data(69), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj104, PropertyIndex(3722)), &obj105).expect("compiled frame");
+                helpers::add_item(&obj104, PropertyIndex(3722), uno_props::Value::Object(obj105));
                 helpers::timeline(&obj95, &obj104);
                 let obj106 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj106, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj106, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj106, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj106, PropertyIndex(3778), data(138));
                 let obj107 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj107, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj107, PropertyIndex(3724), data(84), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj106, PropertyIndex(3722)), &obj107).expect("compiled frame");
+                helpers::add_item(&obj106, PropertyIndex(3722), uno_props::Value::Object(obj107));
                 helpers::timeline(&obj95, &obj106);
                 helpers::set_object(&obj94, PropertyIndex(4386), obj95);
                 let obj108 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj108, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj108, uno_props::Value::Str(data(153).into())).expect("setter value");
+                helpers::set_setter_target(&obj108, data(145));
+                helpers::set_setter_value(&obj108, uno_props::Value::Str(data(152).into()));
                 helpers::add_item(&obj94, PropertyIndex(4384), uno_props::Value::Object(obj108));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj94));
                 let obj109 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj109.type_index(), data(133)) { let _ = obj109.set_value_internal(p, uno_props::Value::Str(data(159).into())); };
-                ctx.register_name(data(159), &obj109).expect("template name");
+                template_name(ctx, data(158), &obj109);
                 let obj110 = helpers::activate(TypeIndex(756));
                 let obj111 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj111, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj111, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj111, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj111, PropertyIndex(3778), data(138));
                 let obj112 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj112, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj112, PropertyIndex(3724), data(11), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj111, PropertyIndex(3722)), &obj112).expect("compiled frame");
+                helpers::add_item(&obj111, PropertyIndex(3722), uno_props::Value::Object(obj112));
                 helpers::timeline(&obj110, &obj111);
                 let obj113 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj113, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj113, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj113, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj113, PropertyIndex(3778), data(139));
                 let obj114 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj114, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj114, PropertyIndex(3724), data(24), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj113, PropertyIndex(3722)), &obj114).expect("compiled frame");
+                helpers::add_item(&obj113, PropertyIndex(3722), uno_props::Value::Object(obj114));
                 helpers::timeline(&obj110, &obj113);
                 let obj115 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj115, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj115, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj115, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj115, PropertyIndex(3778), data(140));
                 let obj116 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj116, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj116, PropertyIndex(3724), data(36), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj115, PropertyIndex(3722)), &obj116).expect("compiled frame");
+                helpers::add_item(&obj115, PropertyIndex(3722), uno_props::Value::Object(obj116));
                 helpers::timeline(&obj110, &obj115);
                 let obj117 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj117, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj117, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj117, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj117, PropertyIndex(3778), data(142));
                 let obj118 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj118, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj118, PropertyIndex(3724), data(53), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj117, PropertyIndex(3722)), &obj118).expect("compiled frame");
+                helpers::add_item(&obj117, PropertyIndex(3722), uno_props::Value::Object(obj118));
                 helpers::timeline(&obj110, &obj117);
                 let obj119 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj119, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj119, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj119, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj119, PropertyIndex(3778), data(143));
                 let obj120 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj120, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj120, PropertyIndex(3724), data(70), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj119, PropertyIndex(3722)), &obj120).expect("compiled frame");
+                helpers::add_item(&obj119, PropertyIndex(3722), uno_props::Value::Object(obj120));
                 helpers::timeline(&obj110, &obj119);
                 let obj121 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj121, PropertyIndex(3777), data(160));
-                helpers::set_str(&obj121, PropertyIndex(3778), data(161));
+                helpers::set_str(&obj121, PropertyIndex(3777), data(159));
+                helpers::set_str(&obj121, PropertyIndex(3778), data(160));
                 let obj122 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj122, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                helpers::assign(&obj122, PropertyIndex(3724), ctx.lookup_resource(&obj122, &uno_styling::ResourceKey::string(data(127))).expect("static resource"));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj121, PropertyIndex(3722)), &obj122).expect("compiled frame");
+                static_resource(&obj122, PropertyIndex(3724), data(127), ctx.resource_scope());
+                helpers::add_item(&obj121, PropertyIndex(3722), uno_props::Value::Object(obj122));
                 helpers::timeline(&obj110, &obj121);
                 let obj123 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj123, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj123, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj123, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj123, PropertyIndex(3778), data(138));
                 let obj124 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj124, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj124, PropertyIndex(3724), data(85), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj123, PropertyIndex(3722)), &obj124).expect("compiled frame");
+                helpers::add_item(&obj123, PropertyIndex(3722), uno_props::Value::Object(obj124));
                 helpers::timeline(&obj110, &obj123);
                 helpers::set_object(&obj109, PropertyIndex(4386), obj110);
                 let obj125 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj125, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj125, uno_props::Value::Str(data(162).into())).expect("setter value");
+                helpers::set_setter_target(&obj125, data(145));
+                helpers::set_setter_value(&obj125, uno_props::Value::Str(data(161).into()));
                 helpers::add_item(&obj109, PropertyIndex(4384), uno_props::Value::Object(obj125));
                 let obj126 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj126, Some(uno_props::Value::Str(data(163).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj126, uno_props::Value::Str(data(164).into())).expect("setter value");
+                helpers::set_setter_target(&obj126, data(162));
+                helpers::set_setter_value(&obj126, uno_props::Value::Str(data(163).into()));
                 helpers::add_item(&obj109, PropertyIndex(4384), uno_props::Value::Object(obj126));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj109));
                 let obj127 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj127.type_index(), data(133)) { let _ = obj127.set_value_internal(p, uno_props::Value::Str(data(165).into())); };
-                ctx.register_name(data(165), &obj127).expect("template name");
+                template_name(ctx, data(164), &obj127);
                 let obj128 = helpers::activate(TypeIndex(756));
                 let obj129 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj129, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj129, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj129, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj129, PropertyIndex(3778), data(138));
                 let obj130 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj130, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj130, PropertyIndex(3724), data(12), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj129, PropertyIndex(3722)), &obj130).expect("compiled frame");
+                helpers::add_item(&obj129, PropertyIndex(3722), uno_props::Value::Object(obj130));
                 helpers::timeline(&obj128, &obj129);
                 let obj131 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj131, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj131, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj131, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj131, PropertyIndex(3778), data(139));
                 let obj132 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj132, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj132, PropertyIndex(3724), data(25), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj131, PropertyIndex(3722)), &obj132).expect("compiled frame");
+                helpers::add_item(&obj131, PropertyIndex(3722), uno_props::Value::Object(obj132));
                 helpers::timeline(&obj128, &obj131);
                 let obj133 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj133, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj133, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj133, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj133, PropertyIndex(3778), data(140));
                 let obj134 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj134, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj134, PropertyIndex(3724), data(37), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj133, PropertyIndex(3722)), &obj134).expect("compiled frame");
+                helpers::add_item(&obj133, PropertyIndex(3722), uno_props::Value::Object(obj134));
                 helpers::timeline(&obj128, &obj133);
                 let obj135 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj135, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj135, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj135, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj135, PropertyIndex(3778), data(142));
                 let obj136 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj136, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj136, PropertyIndex(3724), data(54), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj135, PropertyIndex(3722)), &obj136).expect("compiled frame");
+                helpers::add_item(&obj135, PropertyIndex(3722), uno_props::Value::Object(obj136));
                 helpers::timeline(&obj128, &obj135);
                 let obj137 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj137, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj137, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj137, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj137, PropertyIndex(3778), data(143));
                 let obj138 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj138, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj138, PropertyIndex(3724), data(71), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj137, PropertyIndex(3722)), &obj138).expect("compiled frame");
+                helpers::add_item(&obj137, PropertyIndex(3722), uno_props::Value::Object(obj138));
                 helpers::timeline(&obj128, &obj137);
                 let obj139 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj139, PropertyIndex(3777), data(160));
-                helpers::set_str(&obj139, PropertyIndex(3778), data(161));
+                helpers::set_str(&obj139, PropertyIndex(3777), data(159));
+                helpers::set_str(&obj139, PropertyIndex(3778), data(160));
                 let obj140 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj140, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                helpers::assign(&obj140, PropertyIndex(3724), ctx.lookup_resource(&obj140, &uno_styling::ResourceKey::string(data(127))).expect("static resource"));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj139, PropertyIndex(3722)), &obj140).expect("compiled frame");
+                static_resource(&obj140, PropertyIndex(3724), data(127), ctx.resource_scope());
+                helpers::add_item(&obj139, PropertyIndex(3722), uno_props::Value::Object(obj140));
                 helpers::timeline(&obj128, &obj139);
                 let obj141 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj141, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj141, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj141, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj141, PropertyIndex(3778), data(138));
                 let obj142 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj142, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj142, PropertyIndex(3724), data(86), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj141, PropertyIndex(3722)), &obj142).expect("compiled frame");
+                helpers::add_item(&obj141, PropertyIndex(3722), uno_props::Value::Object(obj142));
                 helpers::timeline(&obj128, &obj141);
                 helpers::set_object(&obj127, PropertyIndex(4386), obj128);
                 let obj143 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj143, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj143, uno_props::Value::Str(data(166).into())).expect("setter value");
+                helpers::set_setter_target(&obj143, data(145));
+                helpers::set_setter_value(&obj143, uno_props::Value::Str(data(165).into()));
                 helpers::add_item(&obj127, PropertyIndex(4384), uno_props::Value::Object(obj143));
                 let obj144 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj144, Some(uno_props::Value::Str(data(163).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj144, uno_props::Value::Str(data(164).into())).expect("setter value");
+                helpers::set_setter_target(&obj144, data(162));
+                helpers::set_setter_value(&obj144, uno_props::Value::Str(data(163).into()));
                 helpers::add_item(&obj127, PropertyIndex(4384), uno_props::Value::Object(obj144));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj127));
                 let obj145 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj145.type_index(), data(133)) { let _ = obj145.set_value_internal(p, uno_props::Value::Str(data(167).into())); };
-                ctx.register_name(data(167), &obj145).expect("template name");
+                template_name(ctx, data(166), &obj145);
                 let obj146 = helpers::activate(TypeIndex(756));
                 let obj147 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj147, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj147, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj147, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj147, PropertyIndex(3778), data(138));
                 let obj148 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj148, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj148, PropertyIndex(3724), data(13), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj147, PropertyIndex(3722)), &obj148).expect("compiled frame");
+                helpers::add_item(&obj147, PropertyIndex(3722), uno_props::Value::Object(obj148));
                 helpers::timeline(&obj146, &obj147);
                 let obj149 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj149, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj149, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj149, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj149, PropertyIndex(3778), data(139));
                 let obj150 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj150, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj150, PropertyIndex(3724), data(26), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj149, PropertyIndex(3722)), &obj150).expect("compiled frame");
+                helpers::add_item(&obj149, PropertyIndex(3722), uno_props::Value::Object(obj150));
                 helpers::timeline(&obj146, &obj149);
                 let obj151 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj151, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj151, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj151, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj151, PropertyIndex(3778), data(140));
                 let obj152 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj152, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj152, PropertyIndex(3724), data(38), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj151, PropertyIndex(3722)), &obj152).expect("compiled frame");
+                helpers::add_item(&obj151, PropertyIndex(3722), uno_props::Value::Object(obj152));
                 helpers::timeline(&obj146, &obj151);
                 let obj153 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj153, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj153, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj153, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj153, PropertyIndex(3778), data(142));
                 let obj154 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj154, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj154, PropertyIndex(3724), data(55), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj153, PropertyIndex(3722)), &obj154).expect("compiled frame");
+                helpers::add_item(&obj153, PropertyIndex(3722), uno_props::Value::Object(obj154));
                 helpers::timeline(&obj146, &obj153);
                 let obj155 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj155, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj155, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj155, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj155, PropertyIndex(3778), data(143));
                 let obj156 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj156, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj156, PropertyIndex(3724), data(72), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj155, PropertyIndex(3722)), &obj156).expect("compiled frame");
+                helpers::add_item(&obj155, PropertyIndex(3722), uno_props::Value::Object(obj156));
                 helpers::timeline(&obj146, &obj155);
                 let obj157 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj157, PropertyIndex(3777), data(160));
-                helpers::set_str(&obj157, PropertyIndex(3778), data(161));
+                helpers::set_str(&obj157, PropertyIndex(3777), data(159));
+                helpers::set_str(&obj157, PropertyIndex(3778), data(160));
                 let obj158 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj158, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                helpers::assign(&obj158, PropertyIndex(3724), ctx.lookup_resource(&obj158, &uno_styling::ResourceKey::string(data(127))).expect("static resource"));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj157, PropertyIndex(3722)), &obj158).expect("compiled frame");
+                static_resource(&obj158, PropertyIndex(3724), data(127), ctx.resource_scope());
+                helpers::add_item(&obj157, PropertyIndex(3722), uno_props::Value::Object(obj158));
                 helpers::timeline(&obj146, &obj157);
                 let obj159 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj159, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj159, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj159, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj159, PropertyIndex(3778), data(138));
                 let obj160 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj160, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj160, PropertyIndex(3724), data(87), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj159, PropertyIndex(3722)), &obj160).expect("compiled frame");
+                helpers::add_item(&obj159, PropertyIndex(3722), uno_props::Value::Object(obj160));
                 helpers::timeline(&obj146, &obj159);
                 helpers::set_object(&obj145, PropertyIndex(4386), obj146);
                 let obj161 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj161, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj161, uno_props::Value::Str(data(168).into())).expect("setter value");
+                helpers::set_setter_target(&obj161, data(145));
+                helpers::set_setter_value(&obj161, uno_props::Value::Str(data(167).into()));
                 helpers::add_item(&obj145, PropertyIndex(4384), uno_props::Value::Object(obj161));
                 let obj162 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj162, Some(uno_props::Value::Str(data(163).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj162, uno_props::Value::Str(data(164).into())).expect("setter value");
+                helpers::set_setter_target(&obj162, data(162));
+                helpers::set_setter_value(&obj162, uno_props::Value::Str(data(163).into()));
                 helpers::add_item(&obj145, PropertyIndex(4384), uno_props::Value::Object(obj162));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj145));
                 let obj163 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj163.type_index(), data(133)) { let _ = obj163.set_value_internal(p, uno_props::Value::Str(data(169).into())); };
-                ctx.register_name(data(169), &obj163).expect("template name");
+                template_name(ctx, data(168), &obj163);
                 let obj164 = helpers::activate(TypeIndex(756));
                 let obj165 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj165, PropertyIndex(3777), data(138));
-                helpers::set_str(&obj165, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj165, PropertyIndex(3777), data(137));
+                helpers::set_str(&obj165, PropertyIndex(3778), data(138));
                 let obj166 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj166, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj166, PropertyIndex(3724), data(14), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj165, PropertyIndex(3722)), &obj166).expect("compiled frame");
+                helpers::add_item(&obj165, PropertyIndex(3722), uno_props::Value::Object(obj166));
                 helpers::timeline(&obj164, &obj165);
                 let obj167 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj167, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj167, PropertyIndex(3778), data(140));
+                helpers::set_str(&obj167, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj167, PropertyIndex(3778), data(139));
                 let obj168 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj168, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj168, PropertyIndex(3724), data(27), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj167, PropertyIndex(3722)), &obj168).expect("compiled frame");
+                helpers::add_item(&obj167, PropertyIndex(3722), uno_props::Value::Object(obj168));
                 helpers::timeline(&obj164, &obj167);
                 let obj169 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj169, PropertyIndex(3777), data(134));
-                helpers::set_str(&obj169, PropertyIndex(3778), data(141));
+                helpers::set_str(&obj169, PropertyIndex(3777), data(133));
+                helpers::set_str(&obj169, PropertyIndex(3778), data(140));
                 let obj170 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj170, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj170, PropertyIndex(3724), data(39), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj169, PropertyIndex(3722)), &obj170).expect("compiled frame");
+                helpers::add_item(&obj169, PropertyIndex(3722), uno_props::Value::Object(obj170));
                 helpers::timeline(&obj164, &obj169);
                 let obj171 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj171, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj171, PropertyIndex(3778), data(143));
+                helpers::set_str(&obj171, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj171, PropertyIndex(3778), data(142));
                 let obj172 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj172, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj172, PropertyIndex(3724), data(56), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj171, PropertyIndex(3722)), &obj172).expect("compiled frame");
+                helpers::add_item(&obj171, PropertyIndex(3722), uno_props::Value::Object(obj172));
                 helpers::timeline(&obj164, &obj171);
                 let obj173 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj173, PropertyIndex(3777), data(142));
-                helpers::set_str(&obj173, PropertyIndex(3778), data(144));
+                helpers::set_str(&obj173, PropertyIndex(3777), data(141));
+                helpers::set_str(&obj173, PropertyIndex(3778), data(143));
                 let obj174 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj174, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj174, PropertyIndex(3724), data(73), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj173, PropertyIndex(3722)), &obj174).expect("compiled frame");
+                helpers::add_item(&obj173, PropertyIndex(3722), uno_props::Value::Object(obj174));
                 helpers::timeline(&obj164, &obj173);
                 let obj175 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj175, PropertyIndex(3777), data(160));
-                helpers::set_str(&obj175, PropertyIndex(3778), data(161));
+                helpers::set_str(&obj175, PropertyIndex(3777), data(159));
+                helpers::set_str(&obj175, PropertyIndex(3778), data(160));
                 let obj176 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj176, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
-                helpers::assign(&obj176, PropertyIndex(3724), ctx.lookup_resource(&obj176, &uno_styling::ResourceKey::string(data(127))).expect("static resource"));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj175, PropertyIndex(3722)), &obj176).expect("compiled frame");
+                static_resource(&obj176, PropertyIndex(3724), data(127), ctx.resource_scope());
+                helpers::add_item(&obj175, PropertyIndex(3722), uno_props::Value::Object(obj176));
                 helpers::timeline(&obj164, &obj175);
                 let obj177 = helpers::activate(TypeIndex(728));
-                helpers::set_str(&obj177, PropertyIndex(3777), data(145));
-                helpers::set_str(&obj177, PropertyIndex(3778), data(139));
+                helpers::set_str(&obj177, PropertyIndex(3777), data(144));
+                helpers::set_str(&obj177, PropertyIndex(3778), data(138));
                 let obj178 = helpers::activate(TypeIndex(697));
                 helpers::set_struct(&obj178, PropertyIndex(3723), uno_props::StructValue::KeyTime(uno_types::KeyTime { time_span_ticks: 0 }));
                 helpers::theme_resource(&obj178, PropertyIndex(3724), data(88), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                uno_anim::key_frame_collection::add(&helpers::collection(&obj177, PropertyIndex(3722)), &obj178).expect("compiled frame");
+                helpers::add_item(&obj177, PropertyIndex(3722), uno_props::Value::Object(obj178));
                 helpers::timeline(&obj164, &obj177);
                 helpers::set_object(&obj163, PropertyIndex(4386), obj164);
                 let obj179 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj179, Some(uno_props::Value::Str(data(146).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj179, uno_props::Value::Str(data(162).into())).expect("setter value");
+                helpers::set_setter_target(&obj179, data(145));
+                helpers::set_setter_value(&obj179, uno_props::Value::Str(data(161).into()));
                 helpers::add_item(&obj163, PropertyIndex(4384), uno_props::Value::Object(obj179));
                 let obj180 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj180, Some(uno_props::Value::Str(data(163).into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj180, uno_props::Value::Str(data(164).into())).expect("setter value");
+                helpers::set_setter_target(&obj180, data(162));
+                helpers::set_setter_value(&obj180, uno_props::Value::Str(data(163).into()));
                 helpers::add_item(&obj163, PropertyIndex(4384), uno_props::Value::Object(obj180));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj163));
-                let obj181 = uno_element::DependencyObjectCollection::create();
-                helpers::append(&obj181, uno_props::Value::Object(obj2));
-                ctx.set_visual_state_groups(&obj1, uno_props::Value::Object(obj181)).expect("compiled groups");
+                helpers::set_visual_state_groups(&obj1, &[obj2]);
+                let obj181 = helpers::activate(TypeIndex(234));
+                helpers::set_struct(&obj181, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Auto }));
+                helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj181));
                 let obj182 = helpers::activate(TypeIndex(234));
-                helpers::set_struct(&obj182, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Auto }));
+                helpers::set_struct(&obj182, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Star }));
                 helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj182));
-                let obj183 = helpers::activate(TypeIndex(234));
-                helpers::set_struct(&obj183, PropertyIndex(1133), uno_props::StructValue::GridLength(uno_types::GridLength { value: 1.0, unit: uno_types::GridUnitType::Star }));
-                helpers::add_item(&obj1, PropertyIndex(43), uno_props::Value::Object(obj183));
-                let obj184 = helpers::activate(TypeIndex(6));
-                helpers::set_i32(&obj184, PropertyIndex(42), 0);
-                helpers::set_enum(&obj184, PropertyIndex(131), 1);
-                helpers::assign(&obj184, PropertyIndex(120), ctx.lookup_resource(&obj184, &uno_styling::ResourceKey::string(data(118))).expect("static resource"));
-                helpers::assign(&obj184, PropertyIndex(132), ctx.lookup_resource(&obj184, &uno_styling::ResourceKey::string(data(118))).expect("static resource"));
-                let obj185 = helpers::activate(TypeIndex(19));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj185.type_index(), data(133)) { let _ = obj185.set_value_internal(p, uno_props::Value::Str(data(142).into())); };
-                ctx.register_name(data(142), &obj185).expect("template name");
-                helpers::theme_resource(&obj185, PropertyIndex(151), data(58), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                helpers::theme_resource(&obj185, PropertyIndex(153), data(41), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                helpers::assign(&obj185, PropertyIndex(156), ctx.lookup_resource(&obj185, &uno_styling::ResourceKey::string(data(117))).expect("static resource"));
-                helpers::set_bool(&obj185, PropertyIndex(170), false);
-                helpers::assign(&obj185, PropertyIndex(120), ctx.lookup_resource(&obj185, &uno_styling::ResourceKey::string(data(118))).expect("static resource"));
-                helpers::assign(&obj185, PropertyIndex(132), ctx.lookup_resource(&obj185, &uno_styling::ResourceKey::string(data(118))).expect("static resource"));
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(170).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(171).into())], named: vec![(data(172).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(172).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(173).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 375 } })), (data(174).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(175).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(176).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 419 } }))], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 337 } }, ctx.resource_scope(), &obj185, Some(PropertyIndex(149))) { helpers::resources::assign(&obj185, PropertyIndex(149), value); };
-                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(170).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(171).into())], named: vec![(data(172).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(172).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(173).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 525 } })), (data(174).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(175).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(177).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 569 } }))], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 487 } }, ctx.resource_scope(), &obj185, Some(PropertyIndex(150))) { helpers::resources::assign(&obj185, PropertyIndex(150), value); };
-                helpers::add_item(&obj184, PropertyIndex(76), uno_props::Value::Object(obj185));
-                let obj186 = helpers::activate(TypeIndex(1120));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj186.type_index(), data(133)) { let _ = obj186.set_value_internal(p, uno_props::Value::Str(data(145).into())); };
-                ctx.register_name(data(145), &obj186).expect("template name");
-                helpers::theme_resource(&obj186, PropertyIndex(1470), data(75), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                helpers::set_str(&obj186, PropertyIndex(5403), data(151));
-                helpers::set_struct(&obj186, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 0.0, top: 1.0, right: 0.0, bottom: -1.0 }));
-                let obj187 = helpers::activate(TypeIndex(280));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj187.type_index(), data(133)) { let _ = obj187.set_value_internal(p, uno_props::Value::Str(data(160).into())); };
-                ctx.register_name(data(160), &obj187).expect("template name");
-                helpers::theme_resource(&obj187, PropertyIndex(1358), data(178), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
-                helpers::assign(&obj187, PropertyIndex(1362), ctx.lookup_resource(&obj187, &uno_styling::ResourceKey::string(data(125))).expect("static resource"));
-                helpers::assign(&obj187, PropertyIndex(1359), ctx.lookup_resource(&obj187, &uno_styling::ResourceKey::string(data(119))).expect("static resource"));
-                helpers::set_object(&obj186, PropertyIndex(5401), obj187);
-                helpers::add_item(&obj184, PropertyIndex(76), uno_props::Value::Object(obj186));
-                helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj184));
-                let obj188 = helpers::activate(TypeIndex(259));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj188.type_index(), data(133)) { let _ = obj188.set_value_internal(p, uno_props::Value::Str(data(138).into())); };
-                ctx.register_name(data(138), &obj188).expect("template name");
-                helpers::set_i32(&obj188, PropertyIndex(42), 1);
-                ctx.template_bind(&obj188, PropertyIndex(1248), PropertyIndex(11));
-                ctx.template_bind(&obj188, PropertyIndex(1250), PropertyIndex(1194));
-                ctx.template_bind(&obj188, PropertyIndex(1247), PropertyIndex(10));
-                ctx.template_bind(&obj188, PropertyIndex(1257), PropertyIndex(23));
-                ctx.template_bind(&obj188, PropertyIndex(122), PropertyIndex(26));
-                ctx.template_bind(&obj188, PropertyIndex(121), PropertyIndex(24));
-                ctx.template_bind(&obj188, PropertyIndex(131), PropertyIndex(29));
-                helpers::set_enum(&obj188, PropertyIndex(306), 0);
-                helpers::set_enum(&obj188, PropertyIndex(1266), 2);
-                helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj188));
+                let obj183 = helpers::activate(TypeIndex(6));
+                helpers::set_i32(&obj183, PropertyIndex(42), 0);
+                helpers::set_enum(&obj183, PropertyIndex(131), 1);
+                static_resource(&obj183, PropertyIndex(120), data(118), ctx.resource_scope());
+                static_resource(&obj183, PropertyIndex(132), data(118), ctx.resource_scope());
+                let obj184 = helpers::activate(TypeIndex(19));
+                template_name(ctx, data(141), &obj184);
+                helpers::theme_resource(&obj184, PropertyIndex(151), data(58), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
+                helpers::theme_resource(&obj184, PropertyIndex(153), data(41), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
+                static_resource(&obj184, PropertyIndex(156), data(117), ctx.resource_scope());
+                helpers::set_bool(&obj184, PropertyIndex(170), false);
+                static_resource(&obj184, PropertyIndex(120), data(118), ctx.resource_scope());
+                static_resource(&obj184, PropertyIndex(132), data(118), ctx.resource_scope());
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(169).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(170).into())], named: vec![(data(171).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(171).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(172).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 375 } })), (data(173).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(174).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(175).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 419 } }))], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 337 } }, ctx.resource_scope(), &obj184, Some(PropertyIndex(149))) { assign(&obj184, PropertyIndex(149), value); };
+                if let Some(value) = helpers::binding(uno_xaml::MarkupExtensionValue { name: data(169).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(170).into())], named: vec![(data(171).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(171).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(172).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 525 } })), (data(173).into(), uno_xaml::MarkupArgument::Extension(uno_xaml::MarkupExtensionValue { name: data(174).into(), positional: vec![uno_xaml::MarkupArgument::Text(data(176).into())], named: vec![], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 569 } }))], pos: uno_xaml::SourcePos { file: 0, line: 604, column: 487 } }, ctx.resource_scope(), &obj184, Some(PropertyIndex(150))) { assign(&obj184, PropertyIndex(150), value); };
+                helpers::add_item(&obj183, PropertyIndex(76), uno_props::Value::Object(obj184));
+                let obj185 = helpers::activate(TypeIndex(1120));
+                template_name(ctx, data(144), &obj185);
+                helpers::theme_resource(&obj185, PropertyIndex(1470), data(75), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
+                helpers::set_str(&obj185, PropertyIndex(5403), data(150));
+                helpers::set_struct(&obj185, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 0.0, top: 1.0, right: 0.0, bottom: -1.0 }));
+                let obj186 = helpers::activate(TypeIndex(280));
+                template_name(ctx, data(159), &obj186);
+                helpers::theme_resource(&obj186, PropertyIndex(1358), data(177), uno_props::BaseSource::Local, Some(ctx.resource_scope()));
+                static_resource(&obj186, PropertyIndex(1362), data(125), ctx.resource_scope());
+                static_resource(&obj186, PropertyIndex(1359), data(119), ctx.resource_scope());
+                helpers::set_object(&obj185, PropertyIndex(5401), obj186);
+                helpers::add_item(&obj183, PropertyIndex(76), uno_props::Value::Object(obj185));
+                helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj183));
+                let obj187 = helpers::activate(TypeIndex(259));
+                template_name(ctx, data(137), &obj187);
+                helpers::set_i32(&obj187, PropertyIndex(42), 1);
+                ctx.template_bind(&obj187, PropertyIndex(1248), PropertyIndex(11));
+                ctx.template_bind(&obj187, PropertyIndex(1250), PropertyIndex(1194));
+                ctx.template_bind(&obj187, PropertyIndex(1247), PropertyIndex(10));
+                ctx.template_bind(&obj187, PropertyIndex(1257), PropertyIndex(23));
+                ctx.template_bind(&obj187, PropertyIndex(122), PropertyIndex(26));
+                ctx.template_bind(&obj187, PropertyIndex(121), PropertyIndex(24));
+                ctx.template_bind(&obj187, PropertyIndex(131), PropertyIndex(29));
+                helpers::set_enum(&obj187, PropertyIndex(306), 0);
+                helpers::set_enum(&obj187, PropertyIndex(1266), 2);
+                helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj187));
                 obj1
             }
             let obj18 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(229)), uno_element::TemplateFactory::new(obj18_template), uno_styling::ResourceScope::clone(_scope));
-            uno_element::FrameworkTemplate::set_origin(&obj18, Some(uno_props::diagnostics::XamlPosition { file: data(179).into(), line: 298, column: 9 }));
-            uno_styling::Setter::set_value(&obj17, uno_props::Value::Object(obj18)).expect("setter value");
+            uno_element::FrameworkTemplate::set_origin(&obj18, Some(uno_props::diagnostics::XamlPosition { file: data(178).into(), line: 298, column: 9 }));
+            helpers::set_setter_value(&obj17, uno_props::Value::Object(obj18));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj17));
             uno_props::Value::Object(obj1)
         }

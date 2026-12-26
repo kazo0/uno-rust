@@ -1,0 +1,20 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <!-- The key of the same name in the next scope out, which only Fluent's Slider defines. -->
+        <StaticResource x:Key="SliderVerticalWidth" ResourceKey="SliderVerticalWidth"/>
+    </Page.Resources>
+    <StackPanel>
+        <Border x:Name="Accent">
+            <Border.Background>
+                <SolidColorBrush Color="{ThemeResource SystemAccentColor}"/>
+            </Border.Background>
+        </Border>
+        <Border x:Name="BaseHigh">
+            <Border.Background>
+                <SolidColorBrush Color="{StaticResource SystemBaseHighColor}"/>
+            </Border.Background>
+        </Border>
+        <Border x:Name="Foreground" Background="{ThemeResource ApplicationForegroundThemeBrush}"/>
+        <Border x:Name="Aliased" Width="{StaticResource SliderVerticalWidth}"/>
+    </StackPanel>
+</Page>

@@ -18,11 +18,31 @@ pub fn property(owner: &str, name: &str) -> PropertyIndex {
     property_by_name(type_named(owner), name).expect("registered property")
 }
 
-pub fn register_name(page: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+/// Records a step that `obj` refused, and the page goes on. The handlers of the app run while a page
+/// is built and can change any object before the generated code is done with it, and the activation
+/// of a page cannot return an error.
+pub fn report<E: std::fmt::Display>(result: Result<(), E>, obj: &DependencyObject, step: std::fmt::Arguments) {
+    if let Err(error) = result {
+        refused(&error, obj, step);
+    }
+}
+
+#[cold]
+fn refused(error: &dyn std::fmt::Display, obj: &DependencyObject, step: std::fmt::Arguments) {
+    let ty = uno_meta::metadata_api::type_info(obj.type_index());
+    let ty = ty.as_ref().map_or("?", |t| t.name());
+    uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot {step} '{ty}': {error}"));
+}
+
+pub fn set_name(obj: &DependencyObject, name: &str) {
     if let Some(prop) = property_by_name(obj.type_index(), "Name") {
         let _ = obj.set_value_internal(prop, Value::Str(name.into()));
     }
-    uno_props::namescope::register_name(page, name, obj).expect("compiled name");
+}
+
+pub fn register_name(scope: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+    set_name(obj, name);
+    report(uno_props::namescope::register_name(scope, name, obj), obj, format_args!("give the x:Name '{name}' to"));
 }
 
 pub fn run(text: &str) -> Strong<DependencyObject> {
@@ -32,7 +52,11 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    obj.set_value(prop, value).expect("compiled property");
+    if let Err(error) = obj.set_value(prop, value) {
+        let info = uno_meta::metadata_api::property_info(prop);
+        let name = info.as_ref().map_or("?", |p| p.name());
+        refused(&error, obj, format_args!("set '{name}' on"));
+    }
 }
 
 pub fn set_null(obj: &DependencyObject, prop: PropertyIndex) {
@@ -58,80 +82,227 @@ setter!(set_enum, i64, Enum);
 setter!(set_struct, StructValue, Struct);
 setter!(set_object, Strong<DependencyObject>, Object);
 
-pub fn collection(obj: &DependencyObject, prop: PropertyIndex) -> Strong<DependencyObject> {
-    let Value::Object(collection) = obj.get_value(prop) else {
-        unreachable!("compiled collection property")
-    };
-    collection
-}
-
+// The build asked the same functions about new objects of the same types.
 pub fn add_item(obj: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) {
-    use uno_meta::tables::*;
-    use uno_element::{VisualState, VisualStateGroup};
-    let child = || match &item {
-        Value::Object(c) => c.clone(),
-        _ => unreachable!("expected an object item"),
-    };
-    match prop.0 {
-        PROP_VISUALSTATEGROUP_STATES => VisualStateGroup::add_state(obj, &child()).expect("state"),
-        PROP_VISUALSTATEGROUP_TRANSITIONS => VisualStateGroup::add_transition(obj, &child()).expect("transition"),
-        PROP_VISUALSTATE_SETTERS => VisualState::add_setter(obj, &child()).expect("setter"),
-        PROP_VISUALSTATE_STATETRIGGERS => VisualState::add_state_trigger(obj, &child()),
-        PROP_STYLE_SETTERS => uno_styling::SetterBaseCollection::add(&uno_styling::Style::setters(obj), &child()).expect("setter"),
-        PROP_UIELEMENT_KEYBOARDACCELERATORS => uno_element::KeyboardAcceleratorCollection::add(
-            &uno_element::UIElement::keyboard_accelerators(obj), &child()).expect("accelerator"),
-        _ => append(&collection(obj, prop), item),
-    }
+    report(uno_xaml::front_end::add_item(obj, prop, item), obj, format_args!("add an item to"));
 }
 
 pub fn append(collection: &Strong<DependencyObject>, item: Value) {
-    use uno_element::{ColumnDefinitionCollection, DependencyObjectCollection, GradientStopCollection,
-        InlineCollection, ItemCollection, RowDefinitionCollection, TransformCollection, UIElementCollection};
-    use uno_meta::tables::*;
-    let is = |base| uno_meta::metadata_api::is_assignable_from(TypeIndex(base), collection.type_index());
-    if is(TYPE_UIELEMENTCOLLECTION) {
-        UIElementCollection::append(collection, item).expect("child");
-    } else if is(TYPE_ROWDEFINITIONCOLLECTION) {
-        RowDefinitionCollection::append(collection, item).expect("row");
-    } else if is(TYPE_COLUMNDEFINITIONCOLLECTION) {
-        ColumnDefinitionCollection::append(collection, item).expect("column");
-    } else if is(TYPE_INLINECOLLECTION) {
-        InlineCollection::append(collection, item).expect("inline");
-    } else if is(TYPE_GRADIENTSTOPCOLLECTION) {
-        GradientStopCollection::append(collection, item).expect("gradient stop");
-    } else if is(TYPE_TRANSFORMCOLLECTION) {
-        TransformCollection::append(collection, item).expect("transform");
-    } else if is(TYPE_DEPENDENCYOBJECTCOLLECTION) {
-        DependencyObjectCollection::append(collection, item).expect("dependency object");
-    } else if is(TYPE_ITEMCOLLECTION) {
-        ItemCollection::append(collection, item);
-    } else if is(TYPE_SETTERBASECOLLECTION) {
-        let Value::Object(setter) = item else { unreachable!("expected setter") };
-        uno_styling::SetterBaseCollection::add(collection, &setter).expect("setter");
-    } else {
-        unreachable!("unsupported collection")
-    }
+    report(uno_xaml::front_end::append(collection, &item), collection, format_args!("add an item to"));
+}
+
+pub fn set_visual_state_groups(obj: &DependencyObject, groups: &[Strong<DependencyObject>]) {
+    report(uno_element::VisualStateManager::set_visual_state_groups(obj, groups), obj, format_args!("set the visual state groups of"));
+}
+
+// The first use of a Style seals it and its setters.
+pub fn set_target_type(style: &DependencyObject, ty: TypeIndex) {
+    report(uno_styling::Style::set_target_type(style, Some(ty)), style, format_args!("set 'TargetType' on"));
+}
+
+pub fn set_setter_property(setter: &DependencyObject, prop: PropertyIndex) {
+    report(uno_styling::Setter::set_property(setter, Some(prop)), setter, format_args!("set 'Property' on"));
+}
+
+pub fn set_setter_target(setter: &DependencyObject, target: &str) {
+    report(uno_styling::Setter::set_target(setter, Some(Value::Str(target.into()))), setter, format_args!("set 'Target' on"));
+}
+
+pub fn set_setter_value(setter: &DependencyObject, value: Value) {
+    report(uno_styling::Setter::set_value(setter, value), setter, format_args!("set 'Value' on"));
+}
+
+pub fn add_theme_dictionary(dict: &DependencyObject, key: &str, theme: Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::add_theme_dictionary(dict, key, theme), dict, format_args!("add the theme '{key}' to"));
+}
+
+pub fn merge(dict: &DependencyObject, merged: &Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::merge(dict, merged), dict, format_args!("merge a dictionary into"));
 }
 
 pub mod resources {
     use super::*;
     use uno_base::Weak;
-    use uno_styling::{LazyContext, ResourceKey, ResourceScope, framework_theming};
+    use uno_props::MarkupExtensionError;
+    use uno_props::diagnostics::{self, DiagnosticKind, XamlPosition};
+    use uno_styling::{LazyContext, ResourceDictionary, ResourceKey, ResourceScope, framework_theming};
 
-    pub fn source(dict: &Strong<DependencyObject>, file: &str, source: &str) {
-        use uno_styling::ResourceDictionary;
-        let base = uno_types::Uri::parse(&format!("ms-resource:///Files/{file}")).expect("compiled path");
-        let uri = if source.starts_with('/') {
-            format!("ms-resource:///Files/{}", source.trim_start_matches('/'))
-        } else {
-            base.combine(source).expect("dictionary URI").to_string()
-        };
-        ResourceDictionary::set_source(dict, &uri).expect("package URI");
-        ResourceDictionary::load_source(dict).expect("compiled dictionary");
+    type Loaded = Result<Value, uno_styling::ResourceDictionaryError>;
+
+    /// Loads a dictionary of the compile set. A Source from a markup extension is not checked at
+    /// build time, so a file that was not compiled is reported here and never parsed.
+    pub fn source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        load(dict, "ms-resource:///Files/", source, ResourceDictionary::load_compiled_source, file, line, column);
     }
 
-    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-        super::set(obj, prop, value);
+    /// Loads a dictionary marked xamlc:Compile="False", through the runtime loader if need be.
+    pub fn load_source(dict: &Strong<DependencyObject>, source: &str, file: &str, line: u32, column: u32) {
+        uno_xaml::install_styling_loader();
+        load(dict, "ms-appx:///", source, ResourceDictionary::load_source, file, line, column);
+    }
+
+    fn load(dict: &Strong<DependencyObject>, package: &str, source: &str, read: fn(&DependencyObject) -> Loaded,
+        file: &str, line: u32, column: u32) {
+        let base = uno_types::Uri::parse(&format!("{package}{file}")).expect("compiled path");
+        let uri = match source.strip_prefix('/') {
+            Some(path) => Ok(format!("{package}{}", path.trim_start_matches('/'))),
+            None => base.combine(source).map(|uri| uri.to_string()).map_err(|e| e.to_string()),
+        };
+        let loaded = uri.and_then(|uri| ResourceDictionary::set_source(dict, &uri)
+            .and_then(|_| read(dict)).map_err(|e| e.to_string()));
+        if let Err(error) = loaded {
+            uno_xaml::report_deferred_error(file, line, column, format!("Source '{source}': {error}"));
+        }
+    }
+
+    // The activation of a compiled page cannot return an error. The functions below record a
+    // failure at its place in the XAML and leave the property as it was.
+
+    /// Runs the statements of a member that a failure must skip as a whole.
+    pub fn attempt(member: impl FnOnce() -> Option<()>) {
+        let _ = member();
+    }
+
+    pub fn checked<T>(result: Result<T, String>, file: &str, line: u32, column: u32) -> Option<T> {
+        result.map_err(|error| uno_xaml::report_deferred_error(file, line, column, error)).ok()
+    }
+
+    fn invalid(message: String) -> String {
+        MarkupExtensionError::InvalidArgument(message).to_string()
+    }
+
+    fn missing(obj: &DependencyObject, prop: Option<PropertyIndex>, key: &str, file: &str, line: u32, column: u32) {
+        let error = MarkupExtensionError::UnresolvedResource(key.into()).to_string();
+        diagnostics::record_positioned(DiagnosticKind::ResourceUnresolved, obj, prop, key, &error, position(file, line, column));
+        uno_xaml::report_deferred_error(file, line, column, error);
+    }
+
+    // Only strict mode reads the position.
+    fn position(file: &str, line: u32, column: u32) -> Option<XamlPosition> {
+        diagnostics::strict().then(|| XamlPosition { file: file.into(), line, column })
+    }
+
+    // Resources and extensions can supply strings to typed properties (for example
+    // KeySpline and KeyTime). Apply the same conversion as member_value_at.
+    fn convert(prop: PropertyIndex, value: Value) -> Result<Value, String> {
+        match value {
+            Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None),
+            value => Ok(value),
+        }
+    }
+
+    pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        if let Some(value) = checked(convert(prop, value), file, line, column) {
+            store(obj, prop, value, file, line, column);
+        }
+    }
+
+    pub fn store(obj: &DependencyObject, prop: PropertyIndex, value: Value, file: &str, line: u32, column: u32) {
+        let result = if prop.0 == uno_meta::tables::PROP_SETTER_VALUE {
+            uno_styling::Setter::set_value(obj, value).map_err(|e| format!("{e:?}"))
+        } else {
+            obj.set_value(prop, value).map_err(|e| format!("{e:?}"))
+        };
+        checked(result.map_err(|error| {
+            let name = uno_meta::metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+            format!("{name}: {error}")
+        }), file, line, column);
+    }
+
+    pub fn static_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) {
+        match lookup(obj, key, scope) {
+            Some(value) => assign(obj, prop, value, file, line, column),
+            None => missing(obj, Some(prop), key, file, line, column),
+        }
+    }
+
+    /// The property that an item is for, and its name in the XAML. `None`: the object is the
+    /// collection itself.
+    type Member<'a> = Option<(PropertyIndex, &'a str)>;
+
+    /// Adds an item that the build could not check.
+    pub fn add(obj: &Strong<DependencyObject>, member: Member, item: Value, file: &str, line: u32, column: u32) {
+        let result = match member {
+            Some((prop, name)) => uno_xaml::front_end::add_item(obj, prop, item).map_err(|e| format!("{name}: {e}")),
+            None => uno_xaml::front_end::append(obj, &item),
+        };
+        checked(result, file, line, column);
+    }
+
+    /// A `<StaticResource/>` element among the items of a collection.
+    pub fn static_item(obj: &Strong<DependencyObject>, member: Member, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) {
+        let prop = member.map(|(prop, _)| prop);
+        let Some(value) = lookup(obj, key, scope) else {
+            return missing(obj, prop, key, file, line, column);
+        };
+        let value = prop.map_or(Ok(value.clone()), |prop| convert(prop, value));
+        if let Some(value) = checked(value, file, line, column) {
+            add(obj, member, value, file, line, column);
+        }
+    }
+
+    pub fn resolve(obj: &DependencyObject, key: &str, scope: &ResourceScope, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = lookup(obj, key, scope);
+        if value.is_none() {
+            missing(obj, None, key, file, line, column);
+        }
+        value
+    }
+
+    pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, scope: &ResourceScope,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        // The strict record comes from the lookup itself.
+        let found = diagnostics::with_position(position(file, line, column), || {
+            uno_styling::set_theme_resource_with_scope(obj, prop, key, uno_props::BaseSource::Local, Some(scope))
+        });
+        if !found {
+            uno_styling::clear_theme_resource(obj, prop);
+            let error = MarkupExtensionError::UnresolvedResource(key.into());
+            uno_xaml::report_deferred_error(file, line, column, error.to_string());
+        }
+        found.then_some(())
+    }
+
+    /// Sets a property of a Binding or a markup extension.
+    pub fn argument(obj: &DependencyObject, prop: PropertyIndex, value: Value, name: &str,
+        file: &str, line: u32, column: u32) -> Option<()> {
+        let result = convert(prop, value)
+            .and_then(|value| obj.set_value(prop, value).map_err(|e| format!("{e:?}")))
+            .map_err(|error| invalid(format!("{name}: {error}")));
+        checked(result, file, line, column)
+    }
+
+    type Provided = Result<Option<Value>, MarkupExtensionError>;
+
+    pub fn provided(value: Provided, file: &str, line: u32, column: u32) -> Option<Value> {
+        checked(value.map_err(|error| error.to_string()), file, line, column)?
+    }
+
+    /// The value of a nested extension. An argument cannot do without one.
+    pub fn required(value: Provided, name: &str, file: &str, line: u32, column: u32) -> Option<Value> {
+        let value = value.map_err(|error| error.to_string())
+            .and_then(|value| value.ok_or_else(|| invalid(format!("{name} provides no value"))));
+        checked(value, file, line, column)
+    }
+
+    /// `x:Name` in a template. Its scope refuses a name that the markup repeats, or that a handler
+    /// has taken by building the same template again.
+    pub fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>,
+        file: &str, line: u32, column: u32) {
+        set_name(obj, name);
+        checked(ctx.register_name(name, obj).map_err(|error| format!("x:Name '{name}': {error:?}")), file, line, column);
+    }
+
+    /// The source of a TemplateBinding in a template without a TargetType.
+    pub fn template_source(ctx: &uno_element::TemplateContext, name: &str, file: &str, line: u32, column: u32) -> Option<PropertyIndex> {
+        let source = match ctx.templated_parent() {
+            Some(parent) => uno_xaml::type_registry::resolve_property(parent.type_index(), name)
+                .ok_or_else(|| invalid(format!("TemplateBinding: unknown property '{name}'"))),
+            None => Err(MarkupExtensionError::NotInTemplate.to_string()),
+        };
+        checked(source, file, line, column)
     }
 
     pub fn lookup(obj: &DependencyObject, key: &str, scope: &ResourceScope) -> Option<Value> {
@@ -146,15 +317,17 @@ pub mod resources {
         ResourceScope::from_dictionaries(std::iter::once(dict.clone()).chain(outer.dictionaries().iter().cloned()).collect())
     }
 
-    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str) -> Value {
-        use uno_styling::ResourceDictionary;
+    pub fn alias(ctx: &LazyContext, scope: &ResourceScope, name: &str, file: &str, line: u32, column: u32) -> Value {
         let key = ResourceKey::string(name);
         let lookup = |dict: &Strong<DependencyObject>| ResourceDictionary::lookup(dict, &key, ctx.theme(), ctx.high_contrast());
         framework_theming::system_resource(name)
             .or_else(|| scope.dictionaries().iter().skip(usize::from(&key == ctx.key())).find_map(lookup))
             .or_else(|| uno_styling::application_resources().as_ref().and_then(lookup))
             .or_else(|| framework_theming::built_in_system_resource(name, ctx.theme(), ctx.high_contrast()))
-            .unwrap_or(Value::Null)
+            .unwrap_or_else(|| {
+                missing(ctx.dictionary(), None, name, file, line, column);
+                Value::Null
+            })
     }
 
     type Create = fn(&LazyContext, &ResourceScope) -> Value;
@@ -240,21 +413,34 @@ macro_rules! unit_data {
 }
 pub(super) use unit_data;
 
-// Static resources can supply strings to typed properties (for example
-// KeySpline and KeyTime). Apply the same conversion as member_value_at.
-pub fn assign(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    let value = match value {
-        Value::Str(text) => uno_xaml::front_end::convert_attribute(prop, &text, None).expect("resource conversion"),
-        value => value,
+// The corpus is fixed and its keys are tested, so a report names the key and the file only.
+macro_rules! unit_reports {
+    ($path:literal) => {
+        #[allow(dead_code)]
+        fn assign(obj: &DependencyObject, prop: uno_meta::metadata_api::PropertyIndex, value: uno_props::Value) {
+            helpers::resources::assign(obj, prop, value, $path, 0, 0);
+        }
+        #[allow(dead_code)]
+        fn static_resource(obj: &DependencyObject, prop: uno_meta::metadata_api::PropertyIndex, key: &str, scope: &uno_styling::ResourceScope) {
+            helpers::resources::static_resource(obj, prop, key, scope, $path, 0, 0);
+        }
+        #[allow(dead_code)]
+        fn alias(ctx: &uno_styling::LazyContext, scope: &uno_styling::ResourceScope, key: &str) -> uno_props::Value {
+            helpers::resources::alias(ctx, scope, key, $path, 0, 0)
+        }
+        #[allow(dead_code)]
+        fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>) {
+            helpers::resources::template_name(ctx, name, obj, $path, 0, 0);
+        }
     };
-    set(obj, prop, value);
 }
+pub(super) use unit_reports;
 
 pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
     // Some projected theme animations have no timing state yet. The writer
     // cannot attach those objects to a storyboard either.
     if uno_anim::timeline::is_timeline(child) {
-        uno_element::Storyboard::add_child(parent, child).expect("compiled timeline");
+        report(uno_element::Storyboard::add_child(parent, child), parent, format_args!("add a timeline to"));
     }
 }
 
@@ -262,7 +448,6 @@ pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObje
 // the live expression must still be attached so a later setting can resolve it.
 pub fn theme_resource(obj: &DependencyObject, prop: PropertyIndex, key: &str, base: uno_props::BaseSource, scope: Option<&uno_styling::ResourceScope>) {
     uno_styling::set_theme_resource_with_scope(obj, prop, key, base, scope);
-    assert!(obj.expression(prop).is_some(), "theme expression");
 }
 
 pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::ResourceScope, target: &Strong<DependencyObject>, property: Option<PropertyIndex>) -> Option<Value> {
@@ -271,7 +456,10 @@ pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::R
     match uno_xaml::resolve_markup_extension(&extension, &mut context) {
         Ok(value) => value,
         Err(uno_props::MarkupExtensionError::UnresolvedResource(_)) => None,
-        Err(error) => panic!("compiled Binding: {error:?}"),
+        Err(error) => {
+            report(Err(error), target, format_args!("resolve a Binding for"));
+            None
+        }
     }
 }
 
@@ -279,7 +467,7 @@ fn theme(root: &Strong<DependencyObject>, key: &str) -> Strong<DependencyObject>
     use uno_styling::ResourceDictionary;
     ResourceDictionary::theme_dictionary(root, key).unwrap_or_else(|| {
         let dict = ResourceDictionary::create();
-        ResourceDictionary::add_theme_dictionary(root, key, dict.clone()).expect("theme dictionary");
+        add_theme_dictionary(root, key, dict.clone());
         dict
     })
 }

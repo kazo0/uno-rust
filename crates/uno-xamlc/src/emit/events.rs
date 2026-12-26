@@ -11,7 +11,7 @@ use super::{
 use crate::CompileError;
 use uno_meta::{
     metadata_api::{TypeIndex, TypeRef, type_info},
-    tables::EventInfo,
+    tables::{EVENT_FRAMEWORKELEMENT_LOADING, EventInfo},
 };
 use uno_xaml::{
     SchemaContext,
@@ -30,6 +30,11 @@ fn resolve(mut ty: TypeIndex, name: &str) -> Option<&'static EventInfo> {
     }
 }
 
+/// Whether `member` is an event attribute of `ty`, as in the loader's `member_event`.
+pub(super) fn is_event(ty: TypeIndex, member: &MemberNode) -> bool {
+    member.prop.is_none() && !member.implicit && resolve(ty, &member.name).is_some()
+}
+
 impl Graph<'_> {
     // Forward the definition owner through nested recipes, even when a different
     // presenter eventually instantiates the template.
@@ -39,7 +44,7 @@ impl Graph<'_> {
             return "_recipe.handlers.as_ref().expect(\"deferred handlers\").clone()";
         }
         match self.context {
-            Context::Page => "self.__handlers.clone()",
+            Context::Page => "handlers.clone()",
             Context::Template => "ctx.ctx().expect(\"template handlers\").clone()",
             Context::Entry => "helpers::resources::owner(_ctx)",
         }
@@ -65,7 +70,8 @@ impl Graph<'_> {
         let mut instance = String::from("owner");
         let mut signatures = &methods.methods;
         let mut pos = member.pos;
-        let method = if crate::bind::is_binding(handler) {
+        let bound = crate::bind::is_binding(handler);
+        let method = if bound {
             if self.context == Context::Template {
                 return Err(error(
                     "x:Bind event methods require a page or UserControl, not a template item"
@@ -175,28 +181,19 @@ impl Graph<'_> {
         }}
 "#
         );
-        let register = |target: &str, owner: &str| {
-            format!(
-                "uno_element::UIElement::add_handler(&{target}, uno_props::EventIndex({id}), {hook}, helpers::events::insert({owner}), Some(helpers::events::release), false)"
-            )
-        };
-        if self.context == Context::Page {
-            self.fields
-                .push_str(&format!("    {hook}: Option<Weak<DependencyObject>>,\n"));
-            self.init.push_str(&format!("        {hook}: None,\n"));
-            self.line(format!("self.{hook} = Some({var}.downgrade())"));
-            let add = register(
-                "element",
-                "std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>",
-            );
-            self.connect.push_str(&format!("{trampoline}        if let Some(element) = this.{hook}.as_ref().and_then(Weak::upgrade) {{\n            {add};\n        }}\n"));
+        let owner = if self.context == Context::Page {
+            "std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>".to_owned()
         } else {
-            let handlers = self.handlers();
-            self.body.push_str(trampoline.trim_start_matches('\n'));
-            self.line(register(
-                var,
-                &format!("helpers::events::component(&{handlers})"),
-            ));
+            format!("helpers::events::component(&{})", self.handlers())
+        };
+        let code = format!(
+            "{}        uno_element::UIElement::add_handler(&{var}, uno_props::EventIndex({id}), {hook}, helpers::events::insert({owner}), Some(helpers::events::release), false);\n",
+            trampoline.trim_start_matches('\n')
+        );
+        if bound && var == "page" && id == EVENT_FRAMEWORKELEMENT_LOADING {
+            self.bound_loading = code;
+        } else {
+            self.body.push_str(&code);
         }
         Ok(true)
     }

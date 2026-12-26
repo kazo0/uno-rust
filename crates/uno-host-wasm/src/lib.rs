@@ -981,7 +981,10 @@ pub mod browser {
 #[cfg(test)]
 mod tests {
     use uno_anim::{DoubleAnimation, Storyboard};
-    use uno_element::{Border, Canvas, Panel, Popup, RectangleGeometry, UIElement, UIElementCollection};
+    use uno_element::{
+        Border, Canvas, FrameworkElement, Panel, Popup, RectangleGeometry, RoutedEventArgs, UIElement,
+        UIElementCollection,
+    };
     use uno_meta::metadata_api::PropertyIndex;
     use uno_meta::tables::{
         PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDTRANSITION, PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO,
@@ -1227,6 +1230,56 @@ mod tests {
         assert!((opacity(&border) - 0.2).abs() < 0.001, "it continues in phase");
         assert!(frame_asks_again(&mut host, 316.0));
         assert!((opacity(&border) - 0.3).abs() < 0.001);
+    }
+
+    thread_local! {
+        static EVENTS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn on_loading(_: *mut std::ffi::c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        EVENTS.with(|events| events.borrow_mut().push("Loading"));
+    }
+
+    extern "C" fn on_loaded(_: *mut std::ffi::c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        EVENTS.with(|events| events.borrow_mut().push("Loaded"));
+    }
+
+    /// The page drains before its first frame. Loaded waits for that frame's layout (D-22).
+    #[test]
+    fn an_element_gets_loading_then_loaded_and_the_page_goes_idle() {
+        let mut host = BrowserHost::new(32.0, 32.0, 1.0).expect("host");
+        let border = Border::create();
+        let null = std::ptr::null_mut();
+        UIElement::add_handler(&border, FrameworkElement::LOADING, on_loading, null, None, false);
+        UIElement::add_handler(&border, FrameworkElement::LOADED, on_loaded, null, None, false);
+        host.set_content(border).expect("content");
+        host.drain(0.0).expect("drain");
+        assert!(EVENTS.take().is_empty(), "not laid out yet");
+        host.frame(0.0).expect("frame");
+        assert_eq!(EVENTS.take(), ["Loading", "Loaded"]);
+
+        host.drain(16.0).expect("drain");
+        assert!(!frame_asks_again(&mut host, 16.0), "settled");
+        assert_eq!(host.drain(16.0).expect("drain").delay_ms, -1.0);
+        assert!(EVENTS.take().is_empty(), "each once");
+    }
+
+    extern "C" fn begin_fade(_: *mut std::ffi::c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        Storyboard::begin(&fade(sender, 0.25, 1.0, 1000).0).expect("begin");
+    }
+
+    /// WinUI ticks the new timelines again after layout, so that a fade-in does not flash
+    /// (xcpcore.cpp:6247-6270).
+    #[test]
+    fn a_storyboard_begun_by_a_loaded_handler_starts_in_that_frame() {
+        let mut host = BrowserHost::new(32.0, 32.0, 1.0).expect("host");
+        let border = Border::create();
+        UIElement::add_handler(&border, FrameworkElement::LOADED, begin_fade, std::ptr::null_mut(), None, false);
+        host.set_content(border.clone()).expect("content");
+        assert!(frame_asks_again(&mut host, 16.0), "the fade is scheduled");
+        assert_eq!(opacity(&border), 0.25);
+        assert!(frame_asks_again(&mut host, 32.0));
+        assert!((opacity(&border) - 0.262).abs() < 1e-6);
     }
 
     #[test]

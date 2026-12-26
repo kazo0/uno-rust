@@ -3,7 +3,8 @@
 //!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/DataTypeAssignment.cs
 //!   winui@14364e6c src/src/XamlCompiler/BuildTasks/Microsoft/Xaml/XamlCompiler/PhaseAssignment.cs
 use super::{
-    Mode, lost_focus, optional, parse_binding, parser::BindPathError, position, transfer, validate,
+    Mode, lost_focus, optional, parse_binding, parser::BindPathError, place, position, transfer,
+    validate,
 };
 use crate::{
     CompileError,
@@ -73,6 +74,7 @@ pub(crate) fn emit(
         let resolved = scope.resolve(&binding, item.prop).map_err(&error)?;
         let focus = lost_focus(&binding, &item).map_err(&error)?;
         let transfer = transfer(&binding, &item, schema, source)?;
+        let place = place(&binding, &item);
         let target = item.target;
         let prop =
             property(item.prop).ok_or_else(|| schema.error(item.pos, "unknown binding target"))?;
@@ -88,7 +90,7 @@ pub(crate) fn emit(
             }
             let (kind, id) = (resolved.kind, resolved.ty);
             format!(
-                "Some(|page, target| {{ let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {id}) else {{ return }}; {write} }})"
+                "Some(|page, target| {{ let Some(value) = {transfer}.reverse(target, {prop}, {kind}, {id}) else {{ return false }}; {write} }})"
             )
         } else {
             "None".into()
@@ -108,7 +110,7 @@ pub(crate) fn emit(
                 phase: {phase}, target: {target}, property: {prop}, tracked: {tracked}, focus: {focus},
                 read: |page, {link}| {read},
                 transfer: |{target_param}| {transfer},
-                write: {write},
+                write: {write}, place: {place},
             }},"#
         ));
     }
@@ -136,7 +138,8 @@ pub struct TemplateAssignment {
     pub focus: bool,
     pub read: fn(&Object, &Link) -> Option<Value>,
     pub transfer: fn(&Object) -> Transfer,
-    pub write: Option<fn(&Object, &Object)>,
+    pub write: Option<fn(&Object, &Object) -> bool>,
+    pub place: Place,
 }
 
 struct Active {
@@ -153,15 +156,16 @@ impl Active {
             let raw = self.source.as_ref().and_then(WeakObject::upgrade)
                 .and_then(|page| (a.read)(&page, &self.link));
             let value = (a.transfer)(&target).forward(&target, a.property, raw);
-            target.set_value(a.property, value).expect("compiled template binding");
+            a.place.set(&target, a.property, value);
         });
     }
 
-    fn write(&self) {
+    fn write(&self) -> bool {
         let a = &self.assignment;
         if let (Some(write), Some(source), Some(target)) = (a.write, self.source.as_ref().and_then(WeakObject::upgrade), a.target.upgrade()) {
-            self.link.write(|| write(&source, &target));
+            return self.link.write(|| write(&source, &target));
         }
+        false
     }
 }
 
@@ -216,7 +220,8 @@ impl TemplateBindings {
 
     fn set_source(&self, item: &Value) {
         self.generation.set(self.generation.get().wrapping_add(1));
-        self.active.borrow_mut().clear();
+        // An entry can be refreshing, and must not run again for the old item.
+        for active in self.active.take() { active.link.stop(None); }
         *self.source.borrow_mut() = match item {
             Value::Object(obj) if uno_meta::metadata_api::is_assignable_from(self.ty, obj.type_index()) => Some(obj.downgrade()),
             _ => None,

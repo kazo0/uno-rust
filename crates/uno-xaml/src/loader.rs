@@ -20,7 +20,7 @@ use std::cell::RefCell;
 use std::fmt;
 
 use uno_base::Strong;
-use uno_props::{DependencyObject, MarkupExtensionError};
+use uno_props::{DependencyObject, EventIndex, MarkupExtensionError};
 use uno_styling::ResourceDictionary;
 use uno_styling::resource_dictionary::{XamlLoadError, install_xaml_loader};
 
@@ -97,6 +97,19 @@ impl std::error::Error for XamlError {}
 /// The file name errors report for a document with no URI.
 const STRING_DOCUMENT: &str = "<string>";
 
+/// Connects one event attribute of the document being loaded into `component`: adds the app's
+/// handler named `handler` for `event` to `target`, or returns `false` when it has none. The
+/// loader never resolves a handler name itself, so markup reaches only what this function
+/// matches; `false` is a positioned load error (WinUI's `IComponentConnector.Connect`).
+///
+/// A handler context must not hold a strong reference to `target` or `component`.
+pub type EventConnector = fn(
+    component: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: &str,
+) -> bool;
+
 /// Entry points for `Microsoft.UI.Xaml.Markup.XamlReader`.
 pub struct XamlReader;
 
@@ -125,9 +138,31 @@ impl XamlReader {
         options: &ParseOptions,
         into: Option<&Strong<DependencyObject>>,
     ) -> Result<Strong<DependencyObject>, XamlError> {
+        Self::load_text(text, base_uri, options, into, None)
+    }
+
+    /// As `load_into_with_options` for an existing `component`, connecting the document's event
+    /// attributes through `connector`.
+    pub fn load_into_with_events(
+        text: &str,
+        base_uri: Option<&str>,
+        options: &ParseOptions,
+        component: &Strong<DependencyObject>,
+        connector: EventConnector,
+    ) -> Result<(), XamlError> {
+        Self::load_text(text, base_uri, options, Some(component), Some(connector)).map(drop)
+    }
+
+    fn load_text(
+        text: &str,
+        base_uri: Option<&str>,
+        options: &ParseOptions,
+        into: Option<&Strong<DependencyObject>>,
+        connector: Option<EventConnector>,
+    ) -> Result<Strong<DependencyObject>, XamlError> {
         install_styling_loader();
         let folded = Self::parse_for_load(text, base_uri, options)?;
-        object_writer::write_document_with(folded, base_uri, into, options.drop_unresolved_entries)
+        object_writer::write_document(folded, base_uri, into, options.drop_unresolved_entries, connector)
     }
 
     /// The IR [`XamlReader::load_with_options`] builds from: exactly its call into the shared
@@ -144,8 +179,19 @@ impl XamlReader {
     /// Loads the XAML file at `uri` (`ms-appx:///...`) from the registered package provider.
     pub fn load_from_uri(uri: &str) -> Result<Strong<DependencyObject>, XamlError> {
         install_styling_loader();
-        load_uri_into(uri, None)
+        load_uri_into(uri, None, None)
     }
+}
+
+/// `Application.LoadComponent(component, uri)` for a page with event attributes: each one is
+/// connected through `connector`, now and in every later template instance and lazy resource.
+pub fn load_component_with_events(
+    component: &Strong<DependencyObject>,
+    uri: &str,
+    connector: EventConnector,
+) -> Result<(), XamlError> {
+    install_styling_loader();
+    load_uri_into(uri, Some(component), Some(connector)).map(drop)
 }
 
 /// `ResourceDictionary` from XAML text: the root element must be a `ResourceDictionary`.
@@ -161,7 +207,7 @@ pub fn load_dictionary_from_string(
 /// `ResourceDictionary` from the package file at `uri`.
 pub fn load_dictionary_from_uri(uri: &str) -> Result<Strong<DependencyObject>, XamlError> {
     install_styling_loader();
-    let root = load_uri_into(uri, None)?;
+    let root = load_uri_into(uri, None, None)?;
     expect_dictionary(root, uri)
 }
 
@@ -193,7 +239,7 @@ fn load_uri_entry(
     uri: &str,
     into: Option<&Strong<DependencyObject>>,
 ) -> Result<Strong<DependencyObject>, XamlLoadError> {
-    load_uri_into(uri, into).map_err(|error| {
+    load_uri_into(uri, into, None).map_err(|error| {
         let at = error.position();
         XamlLoadError {
             file: at.file.clone(),
@@ -208,6 +254,7 @@ fn load_uri_entry(
 pub(crate) fn load_uri_into(
     uri: &str,
     into: Option<&Strong<DependencyObject>>,
+    connector: Option<EventConnector>,
 ) -> Result<Strong<DependencyObject>, XamlError> {
     let text = package_text(uri)?;
     let folded = parse_and_fold(text, uri, &ParseOptions::untrusted())?;
@@ -223,7 +270,7 @@ pub(crate) fn load_uri_into(
     if reentered {
         return Err(XamlError::at(uri, SourcePos::default(), format!("'{uri}' is already being loaded (Source cycle)")));
     }
-    let result = object_writer::write_document(folded, Some(uri), into);
+    let result = object_writer::write_document(folded, Some(uri), into, false, connector);
     LOADING.with(|loading| loading.borrow_mut().pop());
     result
 }

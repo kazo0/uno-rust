@@ -546,6 +546,8 @@ fn browser_host_case_matches_headless_capture() {
         "catalog-textinput-light-ts100-focused-100",
         "catalog-toggles-highcontrast-ts100-checked-100",
         "catalog-lists-dark-ts200-100",
+        // The indeterminate bar never settles: both hosts must capture it at the same time.
+        "catalog-rangeprogress-light-ts100-pointerover-100",
     ] {
         let case = capture::find(key).unwrap_or_else(|| panic!("no case {key}"));
         let headless = capture(case).pixels();

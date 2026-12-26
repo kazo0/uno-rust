@@ -526,7 +526,9 @@ impl DependencyObject {
 
     /// Validation shared by every base-level write (T-02-22). Returns the value repackaged for
     /// the property's storage type (`ValueBuffer::RepackageValue`), which is what gets stored.
-    fn check_writable(&self, property: PropertyIndex, value: Value) -> Result<Value, PropertyError> {
+    /// Nothing is stored here, so the XAML compiler can ask a new object at build time whether a
+    /// set would be refused.
+    pub fn check_writable(&self, property: PropertyIndex, value: Value) -> Result<Value, PropertyError> {
         let info = self.resolve(property)?;
         if info.flags & PROP_FLAG_READ_ONLY != 0 {
             return Err(PropertyError::ReadOnly);

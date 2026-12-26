@@ -15,11 +15,11 @@
 use uno_binding::default_value_converter;
 use uno_element::{FontFamily, PathGeometry, SymbolIcon};
 use uno_imaging::{BitmapImage, ImageSource};
-use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
     PROP_SYMBOLICON_SYMBOL, TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_ICONELEMENT,
     TYPE_IMAGESOURCE, TYPE_KEYSPLINE, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
-    VALUE_KIND_STRING,
+    VALUE_KIND_STRING, EventInfo,
 };
 use uno_props::{SolidColorBrush, Value};
 use uno_types::Uri;
@@ -83,6 +83,14 @@ pub fn resolve_member(ns: XamlNamespace<'_>, owner: Option<TypeIndex>, name: &st
             .and_then(|ty| resolve_property(ty, member)),
         None => owner.and_then(|ty| resolve_property(ty, name)),
     }
+}
+
+/// Resolves an event name on a type or any of its bases.
+pub fn resolve_event(owner: TypeIndex, name: &str) -> Option<&'static EventInfo> {
+    std::iter::once(owner).chain(metadata_api::bases(owner)).find_map(|ty| match metadata_api::type_info(ty)? {
+        TypeRef::Static(info) => info.events.iter().find(|event| event.name == name),
+        _ => None,
+    })
 }
 
 /// The content property of a type, declared on it or inherited (`[ContentProperty]`).

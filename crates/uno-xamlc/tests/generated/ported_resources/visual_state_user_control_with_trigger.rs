@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct VisualStateUserControlWithTrigger {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub btn: Strong<DependencyObject>,
     pub message_text: Strong<DependencyObject>,
     pub trigger_text: Strong<DependencyObject>,
@@ -20,8 +21,10 @@ pub struct VisualStateUserControlWithTrigger {
 }
 
 impl VisualStateUserControlWithTrigger {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/VisualStateUserControlWithTrigger.xaml#L1:2");
         let obj1 = self.btn.clone();
         helpers::register_name(&page, "BTN", &obj1);
@@ -53,41 +56,44 @@ impl VisualStateUserControlWithTrigger {
         helpers::set_f64(&obj9, PropertyIndex(196), 1.0);
         helpers::add_item(&obj8, PropertyIndex(4385), uno_props::Value::Object(obj9));
         let obj10 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj10, Some(uno_props::Value::Str("TriggerText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj10, uno_props::Value::Str("Visible".into())).expect("setter value");
+        helpers::set_setter_target(&obj10, "TriggerText.Visibility");
+        helpers::set_setter_value(&obj10, uno_props::Value::Str("Visible".into()));
         helpers::add_item(&obj8, PropertyIndex(4384), uno_props::Value::Object(obj10));
         let obj11 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj11, Some(uno_props::Value::Str("MessageText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj11, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj11, "MessageText.Visibility");
+        helpers::set_setter_value(&obj11, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj8, PropertyIndex(4384), uno_props::Value::Object(obj11));
         let obj12 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj12, Some(uno_props::Value::Str("TaskText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj12, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj12, "TaskText.Visibility");
+        helpers::set_setter_value(&obj12, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj8, PropertyIndex(4384), uno_props::Value::Object(obj12));
         helpers::add_item(&obj6, PropertyIndex(4392), uno_props::Value::Object(obj8));
         let obj13 = self.task_mode.clone();
         helpers::register_name(&page, "TaskMode", &obj13);
         let obj14 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj14, Some(uno_props::Value::Str("MessageText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj14, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj14, "MessageText.Visibility");
+        helpers::set_setter_value(&obj14, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj13, PropertyIndex(4384), uno_props::Value::Object(obj14));
         let obj15 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj15, Some(uno_props::Value::Str("TriggerText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj15, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj15, "TriggerText.Visibility");
+        helpers::set_setter_value(&obj15, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj13, PropertyIndex(4384), uno_props::Value::Object(obj15));
         let obj16 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj16, Some(uno_props::Value::Str("TaskText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj16, uno_props::Value::Str("Visible".into())).expect("setter value");
+        helpers::set_setter_target(&obj16, "TaskText.Visibility");
+        helpers::set_setter_value(&obj16, uno_props::Value::Str("Visible".into()));
         helpers::add_item(&obj13, PropertyIndex(4384), uno_props::Value::Object(obj16));
         helpers::add_item(&obj6, PropertyIndex(4392), uno_props::Value::Object(obj13));
-        uno_element::VisualStateManager::set_visual_state_groups(&obj1, &[obj6]).expect("compiled groups");
+        helpers::set_visual_state_groups(&obj1, &[obj6]);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = VisualStateUserControlWithTrigger {
+    let component = std::rc::Rc::new(VisualStateUserControlWithTrigger {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         btn: helpers::activate(TypeIndex(3)),
         message_text: helpers::activate(TypeIndex(13)),
         trigger_text: helpers::activate(TypeIndex(13)),
@@ -97,9 +103,9 @@ fn init(page: &Strong<DependencyObject>) {
         trigger_mode: helpers::activate(TypeIndex(910)),
         window_size_trigger: helpers::activate(TypeIndex(31)),
         task_mode: helpers::activate(TypeIndex(910)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

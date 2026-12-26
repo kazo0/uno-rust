@@ -4,14 +4,14 @@ use std::process::ExitCode;
 use uno_xaml::namespace::PlatformProfile;
 use uno_xamlc::Job;
 
-fn jobs(root: &Path) -> [Job; 14] {
+fn jobs(root: &Path) -> [Job; 15] {
     let tests = root.join("crates/uno-xamlc/tests");
     [
         Job {
             xaml_dir: root.join("apps/catalog/pages"),
             out_dir: root.join("apps/catalog/src/generated"),
             profile: PlatformProfile::SkiaDesktop,
-            code_behind_dir: None,
+            code_behind_dir: Some(root.join("apps/catalog/pages")),
             types_file: None,
             theme: Some(Default::default()),
             class_less_name: Some("catalog.{Stem}Page".into()),
@@ -57,12 +57,23 @@ fn jobs(root: &Path) -> [Job; 14] {
             class_less_name: None,
             rust_types_file: None,
         },
+        // Theme selection and code-behind together, as the CLI runs them.
+        Job {
+            xaml_dir: tests.join("fixtures/parity"),
+            out_dir: tests.join("generated/parity"),
+            profile: PlatformProfile::SkiaDesktop,
+            code_behind_dir: Some(tests.join("fixtures/parity")),
+            types_file: None,
+            theme: Some(Default::default()),
+            class_less_name: None,
+            rust_types_file: None,
+        },
         Job {
             xaml_dir: tests.join("fixtures/build_modes"),
             out_dir: tests.join("generated/build_modes"),
             profile: PlatformProfile::SkiaDesktop,
             code_behind_dir: None,
-            types_file: None,
+            types_file: Some(tests.join("fixtures/build_modes/xamlc-types.json")),
             theme: None,
             class_less_name: None,
             rust_types_file: None,

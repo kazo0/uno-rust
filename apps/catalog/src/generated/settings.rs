@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct SettingsPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub theme_light: Strong<DependencyObject>,
     pub theme_dark: Strong<DependencyObject>,
     pub theme_high_contrast: Strong<DependencyObject>,
@@ -17,8 +18,10 @@ pub struct SettingsPage {
 }
 
 impl SettingsPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let obj1 = helpers::activate(TypeIndex(428));
         let obj2 = helpers::activate(TypeIndex(12));
         helpers::set_struct(&obj2, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
@@ -30,16 +33,31 @@ impl SettingsPage {
         helpers::set_f64(&obj4, PropertyIndex(90), 4.0);
         let obj5 = self.theme_light.clone();
         helpers::register_name(&page, "ThemeLight", &obj5);
+        extern "C" fn hook_obj5_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj5, uno_props::EventIndex(2081), hook_obj5_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj5, PropertyIndex(10), "Light");
         helpers::set_str(&obj5, PropertyIndex(2095), "Theme");
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj5));
         let obj6 = self.theme_dark.clone();
         helpers::register_name(&page, "ThemeDark", &obj6);
+        extern "C" fn hook_obj6_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj6, uno_props::EventIndex(2081), hook_obj6_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj6, PropertyIndex(10), "Dark");
         helpers::set_str(&obj6, PropertyIndex(2095), "Theme");
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj6));
         let obj7 = self.theme_high_contrast.clone();
         helpers::register_name(&page, "ThemeHighContrast", &obj7);
+        extern "C" fn hook_obj7_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj7, uno_props::EventIndex(2081), hook_obj7_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj7, PropertyIndex(10), "HighContrast");
         helpers::set_str(&obj7, PropertyIndex(2095), "Theme");
         helpers::add_item(&obj4, PropertyIndex(76), uno_props::Value::Object(obj7));
@@ -51,16 +69,31 @@ impl SettingsPage {
         helpers::set_f64(&obj9, PropertyIndex(90), 4.0);
         let obj10 = self.text_scale100.clone();
         helpers::register_name(&page, "TextScale100", &obj10);
+        extern "C" fn hook_obj10_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj10, uno_props::EventIndex(2081), hook_obj10_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj10, PropertyIndex(10), "100%");
         helpers::set_str(&obj10, PropertyIndex(2095), "TextScale");
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj10));
         let obj11 = self.text_scale150.clone();
         helpers::register_name(&page, "TextScale150", &obj11);
+        extern "C" fn hook_obj11_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj11, uno_props::EventIndex(2081), hook_obj11_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj11, PropertyIndex(10), "150%");
         helpers::set_str(&obj11, PropertyIndex(2095), "TextScale");
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj11));
         let obj12 = self.text_scale200.clone();
         helpers::register_name(&page, "TextScale200", &obj12);
+        extern "C" fn hook_obj12_2081(ctx: *mut std::ffi::c_void, _sender: &DependencyObject, _args: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<SettingsPage>(ctx as usize) else { return };
+            owner.on_choice_checked(_sender, _args);
+        }
+        uno_element::UIElement::add_handler(&obj12, uno_props::EventIndex(2081), hook_obj12_2081, helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>), Some(helpers::events::release), false);
         helpers::set_str(&obj12, PropertyIndex(10), "200%");
         helpers::set_str(&obj12, PropertyIndex(2095), "TextScale");
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj12));
@@ -70,18 +103,21 @@ impl SettingsPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = SettingsPage {
+    let component = std::rc::Rc::new(SettingsPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         theme_light: helpers::activate(TypeIndex(412)),
         theme_dark: helpers::activate(TypeIndex(412)),
         theme_high_contrast: helpers::activate(TypeIndex(412)),
         text_scale100: helpers::activate(TypeIndex(412)),
         text_scale150: helpers::activate(TypeIndex(412)),
         text_scale200: helpers::activate(TypeIndex(412)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

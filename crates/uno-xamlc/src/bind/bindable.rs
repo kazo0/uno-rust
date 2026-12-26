@@ -136,9 +136,15 @@ pub(crate) fn emit(
     }}
 "#));
     let value = if set.is_empty() { "_value" } else { "value" };
+    // A page whose fields are all typed only has the `_` arms.
+    let lint = if get.is_empty() || set.is_empty() {
+        "#[allow(clippy::match_single_binding)]\n"
+    } else {
+        ""
+    };
     let implementation = format!(
         r#"
-impl uno_binding::BindableObject for {class} {{
+{lint}impl uno_binding::BindableObject for {class} {{
     fn get(&self, name: &str) -> Result<Option<uno_props::Value>, uno_binding::SourceError> {{
         Ok(match name {{
 {get}            _ => None,
@@ -270,17 +276,55 @@ use std::{any::Any, cell::{Cell, OnceCell, RefCell}, ffi::c_void, rc::{Rc, Weak}
 struct Dispatch {
     owner: Weak<dyn Any>,
     refresh: fn(&dyn Any),
-    write: Option<fn(&dyn Any)>,
+    write: Option<fn(&dyn Any) -> bool>,
+    /// The target has or had the focus, and its LostFocus was not raised yet.
+    owed: Cell<bool>,
+    /// The edit was written when the target left the tree, and the target has not changed since.
+    /// If it comes back at once, its LostFocus is still raised and has nothing left to write.
+    written: Cell<bool>,
+    /// Set for a binding that writes on LostFocus.
+    target: OnceCell<uno_base::Weak<DependencyObject>>,
 }
 
 impl Dispatch {
     fn run(ctx: *mut c_void, reverse: bool) {
-        let Some(link) = events::owner::<Self>(ctx as usize) else { return };
-        let Some(component) = link.owner.upgrade() else { return };
+        if let Some(link) = events::owner::<Self>(ctx as usize) { link.call(reverse); }
+    }
+
+    /// Returns whether the source got the value. A write that starts inside another one does nothing.
+    fn call(&self, reverse: bool) -> bool {
+        let Some(component) = self.owner.upgrade() else { return false };
         if reverse {
-            if let Some(write) = link.write { write(component.as_ref()); }
-        } else {
-            (link.refresh)(component.as_ref());
+            return self.write.is_some_and(|write| write(component.as_ref()));
+        }
+        (self.refresh)(component.as_ref());
+        false
+    }
+
+    fn target(&self) -> Option<Strong<DependencyObject>> {
+        self.target.get()?.upgrade()
+    }
+
+    /// A focus that has left again is still owed its LostFocus, so this only sets the mark.
+    fn note_focus(&self) {
+        if self.target().is_some_and(|target| target.get_value(FOCUS_STATE) != Value::Enum(0)) {
+            self.owed.set(true);
+            self.written.set(false);
+        }
+    }
+}
+
+/// Stays on the target property of a binding that writes on LostFocus.
+impl uno_props::PropertyExpression for Dispatch {
+    fn can_set_value(&self) -> bool { true }
+
+    // WinUI still raises the LostFocus of a control that leaves the tree (Control.cpp:372-396,
+    // eventmgr.cpp:1083-1107). The port drops it, so the edit is written now.
+    fn on_leave(&self) {
+        if self.owed.take() {
+            // Set first, because the setter can change the target again.
+            self.written.set(true);
+            if !self.call(true) { self.written.set(false); }
         }
     }
 }
@@ -297,8 +341,26 @@ extern "C" fn target_changed(ctx: *mut c_void, _: *const DependencyObject, _: *c
     Dispatch::run(ctx, true);
 }
 
+extern "C" fn edited(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) { link.written.set(false); }
+}
+
+const FOCUS_STATE: PropertyIndex = PropertyIndex(uno_meta::tables::PROP_UIELEMENT_FOCUSSTATE);
+
+extern "C" fn focus_changed(ctx: *mut c_void, _: *const DependencyObject, _: *const uno_props::PropertyChange) {
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) { link.note_focus(); }
+}
+
+extern "C" fn got_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+    // Also from an element inside the target, whose own FocusState does not change then.
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) { link.owed.set(true); }
+}
+
 extern "C" fn lost_focus(ctx: *mut c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-    Dispatch::run(ctx, true);
+    if let Some(link) = events::owner::<Dispatch>(ctx as usize) {
+        link.owed.set(false);
+        if !link.written.take() { link.call(true); }
+    }
 }
 
 struct Watch(uno_base::Weak<DependencyObject>, PropertyIndex, u64);
@@ -321,26 +383,49 @@ impl Drop for Watch {
 pub struct Link {
     ctx: Cell<*mut c_void>,
     dispatch: OnceCell<Rc<Dispatch>>,
+    fields: RefCell<Vec<(&'static str, u64)>>,
     sources: RefCell<Vec<Watch>>,
     target: OnceCell<Watch>,
-    focus: OnceCell<(uno_base::Weak<DependencyObject>, uno_element::HandlerToken)>,
+    edits: OnceCell<Watch>,
+    focus: OnceCell<(PropertyIndex, [uno_element::HandlerToken; 2])>,
     refreshing: Cell<bool>,
     pending: Cell<bool>,
+    stopped: Cell<bool>,
     writing: Cell<bool>,
 }
 
 impl Link {
-    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any)>) {
-        let dispatch = self.dispatch.get_or_init(|| Rc::new(Dispatch { owner, refresh, write }));
+    pub fn connect(&self, owner: Weak<dyn Any>, refresh: fn(&dyn Any), write: Option<fn(&dyn Any) -> bool>) {
+        let dispatch = self.dispatch.get_or_init(|| Rc::new(Dispatch {
+            owner, refresh, write, owed: Cell::default(), written: Cell::default(), target: OnceCell::new(),
+        }));
         self.ctx.set(events::insert(Rc::downgrade(dispatch) as Weak<dyn Any>));
     }
 
-    pub fn observe(&self, owner: &dyn uno_binding::BindableObject, field: &str) {
-        // The component owns both the list and the link. They expire together.
-        owner.subscribe(field, changed, self.ctx.get());
+    /// Subscribes once to a field of the component, which also owns this link.
+    pub fn observe(&self, owner: &dyn uno_binding::BindableObject, field: &'static str) {
+        if self.fields.borrow().iter().all(|(name, _)| *name != field) {
+            let token = owner.subscribe(field, changed, self.ctx.get());
+            self.fields.borrow_mut().push((field, token));
+        }
+    }
+
+    /// Releases every source. The next refresh reads the path and observes it again. One that is
+    /// running ends after its current write and observes nothing more.
+    pub fn stop(&self, owner: Option<&dyn uno_binding::BindableObject>) {
+        self.pending.set(false);
+        self.stopped.set(true);
+        let fields = self.fields.take();
+        if let Some(owner) = owner {
+            for (field, token) in fields {
+                owner.unsubscribe(field, token);
+            }
+        }
+        self.sources.take();
     }
 
     pub fn read(&self, source: &Strong<DependencyObject>, prop: PropertyIndex) -> Value {
+        if self.stopped.get() { return source.get_value(prop); }
         let mut sources = self.sources.borrow_mut();
         if !sources.iter().any(|w| w.1 == prop && w.0.upgrade().is_some_and(|s| s.ptr_eq(source))) {
             sources.push(Watch::new(source, prop, source_changed, self.ctx.get()));
@@ -350,18 +435,28 @@ impl Link {
     }
 
     pub fn watch_target(&self, target: &Strong<DependencyObject>, prop: PropertyIndex, focus: bool) {
-        if focus {
+        let ctx = self.ctx.get();
+        if focus && let Some(dispatch) = self.dispatch.get() {
             self.focus.get_or_init(|| {
-                let event = uno_props::EventIndex(uno_meta::tables::EVENT_UIELEMENT_LOSTFOCUS);
-                let token = uno_element::UIElement::add_handler(target, event, lost_focus, self.ctx.get(), None, false);
-                (target.downgrade(), token)
+                let _ = dispatch.target.set(target.downgrade());
+                dispatch.note_focus();
+                target.set_expression(prop, dispatch.clone());
+                let add = |event, handler| uno_element::UIElement::add_handler(
+                    target, uno_props::EventIndex(event), handler, ctx, None, true);
+                (prop, [
+                    add(uno_meta::tables::EVENT_UIELEMENT_GOTFOCUS, got_focus),
+                    add(uno_meta::tables::EVENT_UIELEMENT_LOSTFOCUS, lost_focus),
+                ])
             });
+            self.target.get_or_init(|| Watch::new(target, FOCUS_STATE, focus_changed, ctx));
+            self.edits.get_or_init(|| Watch::new(target, prop, edited, ctx));
         } else {
-            self.target.get_or_init(|| Watch::new(target, prop, target_changed, self.ctx.get()));
+            self.target.get_or_init(|| Watch::new(target, prop, target_changed, ctx));
         }
     }
 
     pub fn refresh(&self, apply: impl Fn()) {
+        self.stopped.set(false);
         if self.refreshing.replace(true) {
             // An app callback invalidated the source during a target write.
             // Finish that write before reading the latest value.
@@ -377,10 +472,11 @@ impl Link {
         }
     }
 
-    pub fn write(&self, apply: impl FnOnce()) {
-        if self.refreshing.get() || self.writing.replace(true) { return; }
+    /// Returns whether `apply` ran and wrote the value.
+    pub fn write(&self, apply: impl FnOnce() -> bool) -> bool {
+        if self.refreshing.get() || self.writing.replace(true) { return false; }
         let _reset = Reset(&self.writing);
-        apply();
+        apply()
     }
 }
 
@@ -392,9 +488,14 @@ impl Drop for Reset<'_> {
 
 impl Drop for Link {
     fn drop(&mut self) {
-        if let Some((weak, token)) = self.focus.take()
-            && let Some(target) = weak.upgrade() {
-            uno_element::UIElement::remove_handler(&target, token);
+        if let Some((prop, tokens)) = self.focus.take()
+            && let Some(dispatch) = self.dispatch.get()
+            && let Some(target) = dispatch.target() {
+            for token in tokens { uno_element::UIElement::remove_handler(&target, token); }
+            // A style or the app can have put another expression there since.
+            if target.expression(prop).is_some_and(|e| std::ptr::addr_eq(Rc::as_ptr(&e), Rc::as_ptr(dispatch))) {
+                target.take_expression(prop);
+            }
         }
         events::release(self.ctx.get());
     }

@@ -18,8 +18,11 @@ use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT;
-use uno_props::{DependencyObject, Value, namescope};
+use uno_meta::tables::{
+    EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_UIELEMENT_FOCUSSTATE,
+};
+use uno_props::diagnostics::{DiagnosticKind, take_records};
+use uno_props::{DependencyObject, EventIndex, RoutedEventArgs, Value, events, namescope};
 
 use uno_binding::{
     Binding, BindingMode, BindingOperations, ExternalObjectReference, RelativeSource,
@@ -244,10 +247,23 @@ fn two_way_property_changed_trigger_updates_source() {
     assert!(!element.has_expression(target));
 }
 
+/// Uno and WinUI `FocusState.Unfocused` / `FocusState.Programmatic`.
+const UNFOCUSED: i64 = 0;
+const PROGRAMMATIC: i64 = 3;
+
+fn set_focus_state(element: &DependencyObject, state: i64) {
+    element
+        .set_value_internal(PropertyIndex(PROP_UIELEMENT_FOCUSSTATE), Value::Enum(state))
+        .unwrap();
+}
+
+fn raise_lost_focus(element: &DependencyObject) {
+    let event = EventIndex(EVENT_UIELEMENT_LOSTFOCUS);
+    events::raise_direct_event(element, event, &mut RoutedEventArgs::new());
+}
+
 #[test]
-fn two_way_lost_focus_behaves_as_default_until_phase5() {
-    // awaiting:phase5:focus: LostFocus needs focus (Phase 5); until then it transfers like
-    // Default (PropertyChanged).
+fn two_way_lost_focus_waits_while_the_target_has_focus() {
     let (element, ty) = framework_element("Uno.Binding.Tests.TwoWay.LostFocus");
     let target = string_property(ty, "Text");
     let vm = ViewModel::new();
@@ -257,8 +273,92 @@ fn two_way_lost_focus_behaves_as_default_until_phase5() {
     Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
     Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
     set_binding(&element, target, &binding);
+    // The target is not the focused element, so the change is written at once
+    // (BindingExpression_Partial.cpp:1596-1611).
     element.set_value(target, text("b")).unwrap();
     assert_eq!(vm.field("Name"), Some(text("b")));
+    assert_eq!(vm.set_count.get(), 1);
+    // That write cleared the dirty mark (1497-1503).
+    raise_lost_focus(&element);
+    assert_eq!(vm.set_count.get(), 1, "nothing is pending");
+
+    set_focus_state(&element, PROGRAMMATIC);
+    element.set_value(target, text("c")).unwrap();
+    element.set_value(target, text("d")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("b")), "a focused target waits");
+    set_focus_state(&element, UNFOCUSED);
+    assert_eq!(vm.set_count.get(), 1, "the event writes, not the FocusState");
+    raise_lost_focus(&element);
+    assert_eq!(vm.field("Name"), Some(text("d")));
+    assert_eq!(vm.set_count.get(), 2, "only the last value is written");
+    raise_lost_focus(&element);
+    assert_eq!(vm.set_count.get(), 2, "an unchanged value is not written (1634-1640)");
+
+    // Detaching removes the handler (404-432).
+    element.clear_value(target).unwrap();
+    assert!(!events::has_handler(&element, EventIndex(EVENT_UIELEMENT_LOSTFOCUS)));
+}
+
+#[test]
+fn two_way_default_trigger_ignores_focus_unless_the_target_is_text_box_text() {
+    let (element, ty) = framework_element("Uno.Binding.Tests.TwoWay.DefaultFocused");
+    let target = string_property(ty, "Text");
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    element.set_value(data_context(), vm.wrap()).unwrap();
+    let binding = Binding::with_path("Name");
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    set_binding(&element, target, &binding);
+
+    element.set_value(target, text("b")).unwrap();
+    assert_eq!(vm.set_count.get(), 1);
+    set_focus_state(&element, PROGRAMMATIC);
+    element.set_value(target, text("c")).unwrap();
+    element.set_value(target, text("d")).unwrap();
+    assert_eq!(vm.field("Name"), Some(text("d")));
+    assert_eq!(vm.set_count.get(), 3);
+    set_focus_state(&element, UNFOCUSED);
+    raise_lost_focus(&element);
+    assert_eq!(vm.set_count.get(), 3);
+}
+
+/// WinUI fails to attach the binding (BindingExpression_Partial.cpp:375-378, 184-190).
+#[test]
+fn two_way_lost_focus_needs_a_ui_element() {
+    let ty = dependency_object_type("Uno.Binding.Tests.TwoWay.NotAnElement");
+    let target = string_property(ty, "Text");
+    let object = instance(ty);
+    object.set_value(target, text("own")).unwrap();
+    let vm = ViewModel::new();
+    vm.set_field("Name", text("a"));
+    let binding = Binding::with_path("Name");
+    Binding::set_source(&binding, vm.wrap()).unwrap();
+    Binding::set_mode(&binding, BindingMode::TwoWay).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
+    let _ = take_records();
+    set_binding(&object, target, &binding);
+
+    let records = take_records();
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].kind, DiagnosticKind::BindingSetterFailed);
+    assert_eq!(
+        records[0].reason,
+        "The Target of a two-way Binding using UpdateSourceTrigger.LostFocus must be derived from \
+         UIElement."
+    );
+    assert!(!object.has_expression(target));
+    assert_eq!(object.get_value(target), text("own"));
+    object.set_value(target, text("local")).unwrap();
+    assert_eq!(object.get_value(target), text("local"));
+    assert_eq!(vm.set_count.get(), 0);
+
+    // Only a TwoWay binding listens.
+    let binding = Binding::with_path("Name");
+    Binding::set_source(&binding, vm.wrap()).unwrap();
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::LostFocus).unwrap();
+    set_binding(&object, target, &binding);
+    assert!(take_records().is_empty());
+    assert_eq!(object.get_value(target), text("a"));
 }
 
 #[test]

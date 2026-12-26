@@ -12,10 +12,11 @@
 //!
 //! `frame` is synchronous and reads no clock: the host supplies `now_ns`, which ticks the
 //! animation time manager first (`CCoreServices::Tick` ticks the time manager before layout
-//! and drawing), and drives the pass. Elements that are render-dirty re-record their own
-//! content through the class `record` slot into their visual's `content` record; the
-//! `Compositor` then records only visuals whose content or transform changed and flattens the
-//! tree into a `Send` snapshot.
+//! and drawing), and drives the pass. A storyboard that begins later in the frame is ticked after
+//! the last layout, so the frame already shows its first value (xcpcore.cpp:6247-6270). Elements
+//! that are render-dirty re-record their own content through the class `record` slot into their
+//! visual's `content` record; the `Compositor` then records only visuals whose content or
+//! transform changed and flattens the tree into a `Send` snapshot.
 //!
 //! The visual sync and the record walk visit only the elements marked since the last frame and
 //! their ancestors (`uno_props::visual_sync` owns the marks and says who sets them), so a frame
@@ -24,6 +25,7 @@
 //! (`sync_check`) and panics on one that was missed.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use uno_base::Strong;
 use uno_composition::{CompositionObject, Compositor, ContainerVisual, FrameSnapshot, Visual};
@@ -34,8 +36,8 @@ use uno_props::visual_sync::{
     mark_self, peek, request_frame, take,
 };
 
-use crate::content_root::ContentRoot;
-use crate::layout_manager::{LayoutError, update_layout};
+use crate::content_root::{ContentRoot, ContentRootState};
+use crate::layout_manager::{LayoutError, layout_pass};
 use crate::live_tree::{children_of, is_live};
 use crate::ui_element::{UIElement, container_children};
 
@@ -138,8 +140,10 @@ pub(crate) fn shared_compositor() -> Compositor {
     SHARED_COMPOSITOR.with(Clone::clone)
 }
 
-/// Runs the tick, layout and composition-tree sync part of a frame on `root`:
-/// time manager tick -> `update_layout` -> visual sync.
+/// Runs the tick, layout and composition-tree sync part of a frame on `root`: time manager
+/// tick -> Unloaded -> layout -> Loaded -> layout -> Rendering -> layout -> phased work -> layout
+/// -> first tick of the new timelines -> visual sync. Each layout after the first one runs only if
+/// a handler or phased work ran before it.
 ///
 /// Returns whether another frame is needed: an animation that is running or waits for a later
 /// time (`next_tick_ns`; not one that is paused, holds its end value or is suspended off the live
@@ -156,13 +160,22 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     // Background brush transitions advance with the frame (WinUI WUC brush animations).
-    let brush_transitions_running = crate::simple_transitions::tick_background_transitions(now_ns);
-    update_layout(root)?;
+    crate::simple_transitions::tick_background_transitions(now_ns);
+    // WinUI's `Tick` runs the event queue, which holds Unloaded, before `NWDrawTree`. A host may
+    // draw before it pumps, and a moved element gets Unloaded before Loaded.
+    crate::event_manager::raise_unloaded_events();
+    layout_pass(root)?;
+    // Loaded after layout, "so any templates will have been applied", and before rendering, "to
+    // prevent flashing if the Loaded handlers modify the tree"; then lay out again
+    // (xcpcore.cpp:6166-6177). A layout error above leaves the entries for a later frame.
+    if crate::event_manager::raise_loaded_events(&mut |owner| Rc::ptr_eq(owner, root.state())) {
+        layout_pass(root)?;
+    }
     // Rendering runs after layout with the time manager's last tick time (`GetLastTickTime`,
     // which `tick` just set to `now_ns`). "User could have changed layout in the callback":
     // lay out again when a handler ran.
     if raise_rendering(now_ns) {
-        update_layout(root)?;
+        layout_pass(root)?;
     }
     // Uno `CoreServices`: the undisplayed images now due are released once the pass is laid out.
     uno_imaging::pending_image_releases::on_layout_pass_completed();
@@ -170,13 +183,17 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // framework could have changed layout in the callback", so lay out again when any ran.
     let (phased_ran, phased_work_remains) = perform_phased_work(now_ns);
     if phased_ran {
-        update_layout(root)?;
+        layout_pass(root)?;
     }
     // KeyTip popups are created and positioned after layout (plan 05-23).
     let key_tips_changed = crate::key_tip_manager::update_key_tips(root);
     // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)
     // and attached above the content visual.
     let focus_overlay = crate::focus_rect::update_overlay(root);
+    // "Tick only the newly added storyboards - this is necessary for animated values to get set in
+    // this frame" (xcpcore.cpp:6247-6270). No layout follows it, so an animated layout property
+    // is laid out in the next frame.
+    uno_anim::time_manager::tick_new_timelines();
     let container = root.composition_root();
     let popup_root = root.state().popup_root();
     let (counts, sync_remains) = if let Some(content) = root.root_visual() {
@@ -207,15 +224,14 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     }
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
     Ok(frame_requested()
-        || brush_transitions_running
+        || crate::simple_transitions::has_active_brush_transitions()
         || uno_anim::time_manager::next_tick_ns().is_some()
         || !layout_is_clean(root)
         || has_rendering_handlers())
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
-/// time manager tick -> `update_layout` -> visual sync -> record render-dirty elements ->
-/// `Compositor::commit`.
+/// [`prepare_frame`] -> record render-dirty elements -> `Compositor::commit`.
 ///
 /// `now_ns` is the host-supplied time; the pipeline reads no clock (D-18). Returns
 /// [`LayoutError::Cycle`] when the layout pass cannot settle.
@@ -255,9 +271,15 @@ pub fn frame(
 /// Whether the content root's tree has no pending layout work (`CLayoutManager::UpdateLayout`
 /// would return without laying out).
 pub fn layout_is_clean(root: &ContentRoot) -> bool {
-    root.root_visual()
+    state_layout_is_clean(root.state())
+}
+
+/// [`layout_is_clean`] on the shared state (a temporary `ContentRoot` would tear its tree down).
+pub(crate) fn state_layout_is_clean(state: &ContentRootState) -> bool {
+    state
+        .root_visual()
         .is_none_or(|content| !UIElement::requires_layout(&content))
-        && !crate::popup_root::popups_require_layout(root)
+        && !crate::popup_root::popups_require_layout(state)
 }
 
 /// Synchronises every element's visual with layout and makes each container visual's children

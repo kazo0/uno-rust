@@ -12,10 +12,12 @@
 //! loader's load-time checks, and [`convert_attribute`] is the loader's own string conversion.
 //! The object writer's walk state (`Env`) and `DocumentInfo` stay private to this crate.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
+use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_props::Value;
+use uno_props::{DependencyObject, Value};
 
 use crate::context::ParseOptions;
 use crate::loader::XamlError;
@@ -80,6 +82,41 @@ pub fn validate(root: &ObjectNode, schema: &SchemaContext) -> Result<(), XamlErr
 /// (a `Setter.Target` setter) the text is kept as a string.
 pub fn convert_attribute(prop: PropertyIndex, text: &str, setter_target: Option<PropertyIndex>) -> Result<Value, String> {
     object_writer::convert_attribute(prop, text, setter_target)
+}
+
+/// Adds `item` to the collection property `prop` of `object`, as the loader does. The compiler
+/// asks this about new objects at build time, and compiled pages add their items with it.
+pub fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) -> Result<(), String> {
+    object_writer::add_item(object, prop, item)
+}
+
+/// [`add_item`] for an item of the collection object itself.
+pub fn append(collection: &Strong<DependencyObject>, item: &Value) -> Result<(), String> {
+    object_writer::add_to_collection(collection, item)
+}
+
+/// Whether an attribute literal is an `ms-resource:` URI. A malformed one is an error.
+pub fn is_ms_resource(text: &str) -> Result<bool, String> {
+    crate::xuid::ms_resource_uri(text).map(|uri| uri.is_some())
+}
+
+/// The text of an attribute of `object`, with an `ms-resource:` URI replaced by the localized
+/// string or package file it names. Compiled pages call this when they run, because the
+/// language can change after the build.
+pub fn ms_resource_text<'a>(object: &DependencyObject, text: &'a str) -> Result<Cow<'a, str>, String> {
+    object_writer::attribute_text(object, text)
+}
+
+/// [`ms_resource_text`] converted to the value `prop` of `object` takes, as the loader does.
+/// `Setter.Value` converts against the setter's own `Property`.
+pub fn ms_resource_value(object: &DependencyObject, prop: PropertyIndex, text: &str) -> Result<Value, String> {
+    object_writer::literal_value(object, prop, &ms_resource_text(object, text)?)
+}
+
+/// The loader's check of `ms-appx:` families in a `FontFamily` literal. A URI that names no
+/// file passes: the app package is only known at run time.
+pub fn check_font_uri(prop: PropertyIndex, text: &str) -> Result<(), String> {
+    crate::xuid::check_font_uri(None, prop, text)
 }
 
 /// The root-element rule (WMC0913): `x:Load` cannot be on a document, template or

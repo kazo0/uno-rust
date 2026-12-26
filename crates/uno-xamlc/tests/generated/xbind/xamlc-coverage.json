@@ -14,9 +14,65 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.ConverterPage",
+    "conditional": [],
+    "file": "ConverterPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.EditChild",
+    "conditional": [],
+    "file": "EditChild.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.EditPage",
+    "conditional": [],
+    "file": "EditPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.HandlerPage",
+    "conditional": [],
+    "file": "HandlerPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.LoadingChild",
+    "conditional": [],
+    "file": "LoadingChild.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.LoadingPage",
+    "conditional": [],
+    "file": "LoadingPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.OneWayPage",
     "conditional": [],
     "file": "OneWayPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RefusedPage",
+    "conditional": [],
+    "file": "RefusedPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.RetryPage",
+    "conditional": [],
+    "file": "RetryPage.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
   }

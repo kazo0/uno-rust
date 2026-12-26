@@ -6,6 +6,12 @@ pub use decorations::TextDecorationsBindingCode;
 pub mod generated;
 #[path = "fixtures/xbind_templates/UserControl_WriteOnlyProperty_UserControl.xaml.rs"]
 mod write_only;
+#[path = "fixtures/xbind_templates/TextBox_XBind_TwoWay_Null_ViewModel.xaml.rs"]
+mod null_view_model;
+pub use null_view_model::TextBoxXBindTwoWayNullViewModelCode;
+#[path = "fixtures/xbind_templates/When_TwoWay_Text_Binding.xaml.rs"]
+mod two_way_text;
+pub use two_way_text::{Vm, WhenTwoWayTextBindingCode};
 
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
@@ -360,4 +366,230 @@ fn unknown_item_property() {
         "Absent",
         "unknown member",
     );
+}
+
+struct Strict;
+impl uno_binding::ValueConverter for Strict {
+    fn convert(
+        &self,
+        value: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        parameter: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        if *parameter == Value::Str("refuse".into()) {
+            return Err("refused".into());
+        }
+        Ok(Some(value.clone()))
+    }
+    fn convert_back(
+        &self,
+        _: &Value,
+        _: uno_meta::metadata_api::TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        panic!("no two-way binding uses this converter")
+    }
+}
+
+/// WR-08 in a DataTemplate.
+#[test]
+fn a_broken_converter_is_recorded_with_its_key_and_position() {
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    let _q = queue();
+    diagnostics::set_strict(true);
+    uno_styling::ResourceDictionary::insert(
+        &uno_styling::Application::resources(),
+        "Strict".into(),
+        Value::Object(uno_binding::ValueConverterObject::wrap(std::rc::Rc::new(
+            Strict,
+        ))),
+    );
+    let page = activate_type(generated::converter_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Item")).unwrap();
+    // The lookup starts at the target, so the page's resources need the live tree.
+    page.set_value(
+        PropertyIndex(PROP_USERCONTROL_CONTENT),
+        Value::Object(root.clone()),
+    )
+    .unwrap();
+    let _window = load(&page);
+    assert_eq!(diagnostics::take_records().len(), 0);
+    root.set_value(
+        PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+        Value::Object(item("text")),
+    )
+    .unwrap();
+    let source = include_str!("fixtures/xbind_templates/ConverterTemplate.xaml");
+    let records: Vec<_> = diagnostics::take_records()
+        .iter()
+        .map(|r| {
+            assert_eq!(r.kind, DiagnosticKind::BindingConvertFailed, "{r}");
+            let at = r.position.as_ref().expect("position");
+            (r.key_or_path.clone(), at.file.clone(), at.line, at.column)
+        })
+        .collect();
+    // The second, third and fourth TextBlock.
+    let expected: Vec<_> = source
+        .lines()
+        .zip(1..)
+        .filter(|(line, _)| line.contains("Converter="))
+        .zip(["", "NoSuch", "Brush", "Strict"])
+        .skip(1)
+        .map(|((line, number), key)| {
+            let column = line.find("Converter=").unwrap() as u32 + 1;
+            let file = "ConverterTemplate.xaml".to_owned();
+            (key.to_owned(), file, number, column)
+        })
+        .collect();
+    assert_eq!(records, expected);
+    assert_eq!(text(&root, 0), Value::Str("text".into()));
+    assert_eq!(text(&root, 1), Value::Str("fallback".into()));
+    assert_eq!(text(&root, 2), Value::Null);
+    assert_eq!(text(&root, 3), Value::Str("fallback".into()));
+}
+
+const DATA_CONTEXT: PropertyIndex = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+/// T-9-65 in a DataTemplate.
+#[test]
+fn a_value_that_a_target_refuses_is_reported() {
+    use uno_props::diagnostics::{self, DiagnosticKind};
+    let _q = queue();
+    let page = activate_type(generated::refused_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Delayed")).unwrap();
+    let delay = PropertyIndex(PROP_REPEATBUTTON_DELAY);
+    let button = child(&root, 0);
+    let model = |wait: i32| {
+        let obj = activate("fixtures.DelayModel").unwrap();
+        let set = |name, value| {
+            obj.set_value(property_by_name(obj.type_index(), name).unwrap(), value)
+                .unwrap();
+        };
+        set("Name", Value::Str(format!("wait {wait}").into()));
+        set("Wait", Value::I32(wait));
+        obj
+    };
+    let set_wait = |obj: &Object, wait| {
+        let property = property_by_name(obj.type_index(), "Wait").unwrap();
+        obj.set_value(property, Value::I32(wait)).unwrap();
+    };
+    let refused = || -> Vec<String> {
+        diagnostics::take_records()
+            .iter()
+            .map(|r| {
+                assert_eq!(r.kind, DiagnosticKind::BindingSetterFailed, "{r}");
+                format!("{} at {}", r.key_or_path, r.position.as_ref().unwrap())
+            })
+            .collect()
+    };
+    let place = ["Wait at RefusedTemplate.xaml:7:31"];
+    assert!(!diagnostics::strict());
+    diagnostics::take_records();
+
+    // Refused at the first evaluation. The next binding is evaluated.
+    let first = model(-1);
+    root.set_value(DATA_CONTEXT, Value::Object(first.clone()))
+        .unwrap();
+    assert_eq!(button.get_value(delay), button.default_value_for(delay));
+    assert_eq!(text(&root, 1), Value::Str("wait -1".into()));
+    assert_eq!(refused(), place);
+    // Refused after a valid value.
+    set_wait(&first, 7);
+    set_wait(&first, -1);
+    assert_eq!(button.get_value(delay), Value::I32(7));
+    assert_eq!(refused(), place);
+    set_wait(&first, 9);
+    assert_eq!(button.get_value(delay), Value::I32(9));
+    // Refused from a new DataContext.
+    root.set_value(DATA_CONTEXT, Value::Object(model(-2)))
+        .unwrap();
+    assert_eq!(button.get_value(delay), Value::I32(9));
+    assert_eq!(text(&root, 1), Value::Str("wait -2".into()));
+    assert_eq!(refused(), place);
+}
+
+/// WR-06 in a DataTemplate: the binding of the old item does not run again.
+#[test]
+fn a_replaced_item_does_not_write_its_target_again() {
+    use std::cell::RefCell;
+    thread_local! {
+        static NEXT: RefCell<Option<(Object, Object, Object)>> = const { RefCell::new(None) };
+    }
+    extern "C" fn replace(
+        _: *mut std::ffi::c_void,
+        _: *const DependencyObject,
+        _: *const uno_props::PropertyChange,
+    ) {
+        if let Some((root, old, new)) = NEXT.take() {
+            let name = property_by_name(old.type_index(), "Name").unwrap();
+            old.set_value(name, Value::Str("old again".into())).unwrap();
+            root.set_value(DATA_CONTEXT, Value::Object(new)).unwrap();
+        }
+    }
+    let _q = queue();
+    let page = activate_type(generated::refused_template::register()).unwrap();
+    let root = DataTemplate::load_content(&host(&page, "Delayed")).unwrap();
+    let old = activate("fixtures.DelayModel").unwrap();
+    let new = activate("fixtures.DelayModel").unwrap();
+    let name = property_by_name(old.type_index(), "Name").unwrap();
+    new.set_value(name, Value::Str("new".into())).unwrap();
+    root.set_value(DATA_CONTEXT, Value::Object(old.clone()))
+        .unwrap();
+    assert_eq!(old.property_changed_callback_count(name), 1);
+    child(&root, 1).register_property_changed_callback(
+        PropertyIndex(PROP_TEXTBLOCK_TEXT),
+        replace,
+        std::ptr::null_mut(),
+    );
+    NEXT.set(Some((root.clone(), old.clone(), new)));
+    old.set_value(name, Value::Str("old".into())).unwrap();
+    assert_eq!(text(&root, 1), Value::Str("new".into()));
+    assert_eq!(old.property_changed_callback_count(name), 0);
+}
+
+/// As `an_edit_is_written_when_the_root_visual_is_removed` in xbind.rs, in a DataTemplate.
+#[test]
+fn an_edit_in_a_template_is_written_when_its_page_leaves() {
+    use uno_element::{FocusState, UIElement, text_editing::TextBox};
+    let q = queue();
+    let page = activate_type(generated::edit_template::register()).unwrap();
+    let control = host(&page, "Host");
+    let model = |text: &str| {
+        let obj = activate("fixtures.DelayModel").unwrap();
+        let name = property_by_name(obj.type_index(), "Name").unwrap();
+        obj.set_value(name, Value::Str(text.into())).unwrap();
+        obj
+    };
+    let name = |obj: &Object| obj.get_value(property_by_name(obj.type_index(), "Name").unwrap());
+    let str = |text: &str| Value::Str(text.into());
+    let (old, new) = (model("old"), model("new"));
+    ContentControl::set_content(&control, Value::Object(old.clone())).unwrap();
+    let window = load(&page);
+    q.pump(0).unwrap();
+    let editor = ContentControl::content_template_root(&control).unwrap();
+    let edit = |text: &str| {
+        assert!(UIElement::focus(&editor, FocusState::Programmatic));
+        q.pump(0).unwrap();
+        TextBox::set_text(&editor, text).unwrap();
+    };
+    edit("typed");
+    assert_eq!(name(&old), str("old"));
+    window.set_root_visual(None).unwrap();
+    assert_eq!(name(&old), str("typed"));
+
+    window.set_root_visual(Some(page.clone())).unwrap();
+    uno_element::update_layout(&window).unwrap();
+    q.pump(0).unwrap();
+    // The TextBox has the focus already when the binding of the new item is made.
+    edit("dropped");
+    ContentControl::set_content(&control, Value::Object(new.clone())).unwrap();
+    q.pump(0).unwrap();
+    assert_eq!(TextBox::text(&editor), "new");
+    TextBox::set_text(&editor, "second").unwrap();
+    window.set_root_visual(None).unwrap();
+    q.pump(0).unwrap();
+    assert_eq!(name(&new), str("second"));
+    assert_eq!(name(&old), str("typed"));
 }

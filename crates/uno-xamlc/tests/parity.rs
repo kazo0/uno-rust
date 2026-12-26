@@ -1,0 +1,722 @@
+//! One compile job with theme selection and code-behind both on, as the CLI runs it. Each page
+//! is loaded through the runtime loader and the compiled build, and the results are compared.
+#[path = "fixtures/parity/CallPage.xaml.rs"]
+mod code;
+pub use code::CallPageCode;
+#[path = "fixtures/parity/EventOrder.xaml.rs"]
+mod event_order;
+#[path = "generated/parity/mod.rs"]
+mod generated;
+
+use std::{rc::Rc, sync::Arc};
+use uno_base::Strong;
+use uno_binding::{ValueConverter, ValueConverterObject};
+use uno_element::{
+    BitmapIcon, BitmapIconSource, DataTemplate, FrameworkElement, Panel, UIElementCollection,
+    VisualTreeHelper, activate_type, buttons::HyperlinkButton,
+};
+use uno_imaging::BitmapImage;
+use uno_meta::{
+    metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info},
+    tables::*,
+};
+use uno_props::{
+    DependencyObject, SolidColorBrush, Theme, Value,
+    diagnostics::{self, DiagnosticKind},
+};
+use uno_styling::{
+    Application, ResourceDictionary, Setter, SetterBaseCollection, Style,
+    framework_theming::{FixedSystemSettings, install_system_settings},
+    resource_resolver::set_custom_resource_loader,
+};
+use uno_types::Color;
+use uno_xaml::{ParseOptions, XamlReader};
+
+type Element = Strong<DependencyObject>;
+
+const STRINGS: &str = r#"<root>
+  <data name="Greeting"><value>Hi</value></data>
+  <data name="Width"><value>120</value></data>
+  <data name="Logo"><value>Assets/logo.png</value></data>
+</root>"#;
+
+struct Upper;
+
+impl ValueConverter for Upper {
+    fn convert(
+        &self,
+        value: &Value,
+        _: TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        Ok(match value {
+            Value::Str(text) => Some(Value::Str(text.to_uppercase().into())),
+            _ => None,
+        })
+    }
+
+    fn convert_back(
+        &self,
+        value: &Value,
+        _: TypeIndex,
+        _: &Value,
+        _: &str,
+    ) -> Result<Option<Value>, String> {
+        Ok(Some(value.clone()))
+    }
+}
+
+/// Reads the page of fixture `file` in both builds and returns the loader's result, after
+/// checking that the compiled one is equal. The registries and resources are thread-local.
+fn both<T: PartialEq + std::fmt::Debug + Send + 'static>(
+    file: &'static str,
+    page: fn() -> Element,
+    read: fn(&Element) -> T,
+) -> T {
+    let run = move |compiled: bool| {
+        std::thread::spawn(move || {
+            install_system_settings(Arc::new(FixedSystemSettings::light()));
+            uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+                (path.as_str() == "Strings/Resources.resw").then_some(STRINGS)
+            });
+            diagnostics::set_strict(true);
+            set_custom_resource_loader(Some(|key, _, _| {
+                Some(match key {
+                    "Upper" => Value::Object(ValueConverterObject::wrap(Rc::new(Upper))),
+                    "Width" => Value::Str("50".into()),
+                    _ => panic!("unexpected key {key}"),
+                })
+            }));
+            let theme = if compiled {
+                generated::theme::install()
+            } else {
+                uno_theme_fluent::install().unwrap()
+            };
+            ResourceDictionary::merge(&Application::resources(), &theme).unwrap();
+            read(&if compiled {
+                generated::register_all();
+                page()
+            } else {
+                let path = format!(
+                    "{}/tests/fixtures/parity/{file}",
+                    env!("CARGO_MANIFEST_DIR")
+                );
+                let text = std::fs::read_to_string(path).unwrap();
+                XamlReader::load_with_options(&text, None, &ParseOptions::untrusted()).unwrap()
+            })
+        })
+        .join()
+        .unwrap()
+    };
+    let loader = run(false);
+    assert_eq!(
+        run(true),
+        loader,
+        "{file}: compiled differs from the loader"
+    );
+    loader
+}
+
+fn named(page: &Element, name: &str) -> Element {
+    FrameworkElement::find_name(page, name).unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// A property value in a form that two threads can compare.
+fn show(obj: &Element, property: &str) -> String {
+    match obj.get_value(property_by_name(obj.type_index(), property).unwrap()) {
+        Value::Object(value) => match SolidColorBrush::color(&value) {
+            Some(color) => format!("{color:?}"),
+            None => type_info(value.type_index()).unwrap().name().to_owned(),
+        },
+        value => format!("{value:?}"),
+    }
+}
+
+fn resource(page: &Element, key: &str) -> Element {
+    let Value::Object(resources) = page.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+    else {
+        panic!("no resources")
+    };
+    match ResourceDictionary::lookup(&resources, &key.into(), Theme::Light, false) {
+        Some(Value::Object(value)) => value,
+        other => panic!("{key}: {other:?}"),
+    }
+}
+
+fn child(panel: &Element, index: u32) -> Element {
+    match UIElementCollection::get_at(&Panel::children(panel).unwrap(), index) {
+        Ok(Value::Object(child)) => child,
+        other => panic!("child {index}: {other:?}"),
+    }
+}
+
+/// Bindings start when their target enters the tree.
+fn enter(obj: &Element) {
+    uno_props::expression::on_enter_all(obj);
+}
+
+#[test]
+fn tracer_binding_elements_match_the_loader() {
+    let shown = both(
+        "BindingElement.xaml",
+        || activate_type(generated::binding_element::register()).unwrap(),
+        |page| {
+            let mut shown = Vec::new();
+            let mut add = |name: &str, value: String| shown.push(format!("{name}={value}"));
+            let targets = [
+                ("Typed", "Text"),
+                ("Converted", "Text"),
+                ("Fallback", "Text"),
+                ("TwoWay", "Text"),
+                ("Tagged", "Tag"),
+                ("Content", "Content"),
+                ("Implicit", "Content"),
+            ];
+            for (name, _) in targets {
+                enter(&named(page, name));
+            }
+            let text = PropertyIndex(PROP_TEXTBLOCK_TEXT);
+            // The last step writes through the TwoWay target.
+            for (changed, value) in [("Source", "one"), ("TwoWay", "two")] {
+                named(page, changed)
+                    .set_value(text, Value::Str(value.into()))
+                    .unwrap();
+                for (name, property) in targets {
+                    add(name, show(&named(page, name), property));
+                }
+            }
+            add("Source", show(&named(page, "Source"), "Text"));
+
+            let setters = Style::setters(&resource(page, "TagStyle"));
+            let Value::Object(value) =
+                Setter::value(&SetterBaseCollection::get_at(&setters, 0).unwrap())
+            else {
+                panic!("Setter.Value is not an object")
+            };
+            add("Setter", show(&value, "Path"));
+
+            let entry = resource(page, "Entry");
+            enter(&entry);
+            add("Entry", show(&entry, "Tag"));
+
+            let root = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            root.set_value(
+                PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+                Value::Str("item".into()),
+            )
+            .unwrap();
+            for index in 0..2 {
+                enter(&child(&root, index));
+                add("Template", show(&child(&root, index), "Text"));
+            }
+            shown
+        },
+    );
+    assert_eq!(
+        shown,
+        [
+            "Typed=Str(\"one\")",
+            "Converted=Str(\"ONE\")",
+            "Fallback=Str(\"fallback\")",
+            "TwoWay=Str(\"one\")",
+            "Tagged=Str(\"one\")",
+            "Content=Str(\"one\")",
+            "Implicit=Str(\"one\")",
+            "Typed=Str(\"two\")",
+            "Converted=Str(\"TWO\")",
+            "Fallback=Str(\"fallback\")",
+            "TwoWay=Str(\"two\")",
+            "Tagged=Str(\"two\")",
+            "Content=Str(\"two\")",
+            "Implicit=Str(\"two\")",
+            "Source=Str(\"two\")",
+            "Setter=Str(\"Text\")",
+            "Entry=Str(\"entry fallback\")",
+            "Template=Str(\"ITEM\")",
+            "Template=Str(\"template fallback\")",
+        ]
+    );
+}
+
+/// The text of every TextBlock in a panel.
+fn texts(panel: &Element) -> Vec<String> {
+    let children = Panel::children(panel).unwrap();
+    (0..UIElementCollection::size(&children))
+        .map(|index| show(&child(panel, index), "Text"))
+        .collect()
+}
+
+/// The colours of the gradient that is the background of `border`.
+fn stops(border: &Element) -> Vec<String> {
+    let Value::Object(brush) = border.get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) else {
+        panic!("no background")
+    };
+    let stops = uno_element::GradientBrush::gradient_stops(&brush).unwrap();
+    uno_element::GradientStopCollection::items(&stops)
+        .iter()
+        .map(|stop| show(stop, "Color"))
+        .collect()
+}
+
+#[test]
+fn static_resources_in_collections_match_the_loader() {
+    let shown = both(
+        "CollectionItems.xaml",
+        || activate_type(generated::collection_items::register()).unwrap(),
+        |page| {
+            let template = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            [
+                texts(&named(page, "Items")),
+                texts(&named(page, "Themed")),
+                texts(&resource(page, "Entry")),
+                texts(&template),
+                stops(&named(page, "Stops")),
+                stops(&named(page, "Collection")),
+            ]
+        },
+    );
+    let color = |r, b| {
+        let color = uno_props::StructValue::Color(Color { a: 255, r, g: 0, b });
+        format!("{:?}", Value::Struct(color))
+    };
+    let three = ["first", "shared", "last"].map(|text| format!("Str({text:?})"));
+    let two = [&three[0], &three[2]].map(String::clone);
+    let gradient = vec![color(255, 0), color(0, 255)];
+    assert_eq!(
+        shown,
+        [
+            three.to_vec(),
+            two.to_vec(),
+            three.to_vec(),
+            three.to_vec(),
+            gradient.clone(),
+            gradient,
+        ]
+    );
+}
+
+/// The elements below `element`, one on each line.
+fn tree(element: &Element, depth: usize, out: &mut String) {
+    let info = type_info(element.type_index()).unwrap();
+    let name = info.name().rsplit('.').next().unwrap();
+    out.push_str(&format!("{:depth$}{name}", ""));
+    if element.type_index().0 == TYPE_TEXTBLOCK {
+        out.push_str(&format!(" {}", show(element, "Text")));
+    }
+    out.push('\n');
+    for index in 0..VisualTreeHelper::get_children_count(element) {
+        let child = VisualTreeHelper::get_child(element, index as i32).unwrap();
+        tree(&child, depth + 1, out);
+    }
+}
+
+#[test]
+fn an_items_control_matches_the_loader() {
+    let shown = both(
+        "PlainItemsControl.xaml",
+        || activate_type(generated::plain_items_control::register()).unwrap(),
+        |page| {
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let _queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(uno_element::ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 200.0,
+                height: 100.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            uno_element::update_layout(&root).unwrap();
+            let Value::Object(panel) = uno_element::UserControl::content(page) else {
+                panic!("no content")
+            };
+            let mut shown = String::new();
+            tree(&panel, 0, &mut shown);
+            shown
+        },
+    );
+    for text in ["first", "second", "inner"] {
+        assert!(shown.contains(&format!("TextBlock Str({text:?})")), "{shown}");
+    }
+    assert_eq!(shown.matches("ItemsPresenter\n").count(), 2, "{shown}");
+}
+
+const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
+
+/// Line, column and message of an error. The two builds name the file differently.
+fn located(error: &uno_xaml::XamlError) -> (u32, u32, String) {
+    let at = error.position();
+    (at.line, at.column, error.message().to_owned())
+}
+
+/// Pages that `xaml-gen` would stop at, so they are not fixture files.
+#[test]
+fn items_that_a_property_cannot_take_stop_the_build() {
+    let job = uno_xamlc::Job {
+        xaml_dir: "in-memory".into(),
+        out_dir: "in-memory".into(),
+        profile: Default::default(),
+        code_behind_dir: None,
+        types_file: None,
+        theme: Some(Default::default()),
+        rust_types_file: None,
+        class_less_name: None,
+    };
+    for (body, message) in [
+        (
+            "<NavigationViewItem><NavigationViewItem.MenuItems>\n<NavigationViewItem/></NavigationViewItem.MenuItems></NavigationViewItem>",
+            "NavigationViewItem.MenuItems: the property has no collection to add to",
+        ),
+        (
+            "<StackPanel><TextBlock/>\n<SolidColorBrush/></StackPanel>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<StackPanel>\n<x:String>text</x:String></StackPanel>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<StackPanel><StackPanel.Children>\n<x:Double>4</x:Double></StackPanel.Children></StackPanel>",
+            "StackPanel.Children: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Background><LinearGradientBrush><LinearGradientBrush.GradientStops><GradientStopCollection>\n<Border/></GradientStopCollection></LinearGradientBrush.GradientStops></LinearGradientBrush></Border.Background></Border>",
+            "TypeMismatch",
+        ),
+        (
+            "<StackPanel><StackPanel.ChildrenTransitions><TransitionCollection>\n<EntranceThemeTransition/></TransitionCollection></StackPanel.ChildrenTransitions></StackPanel>",
+            "'Microsoft.UI.Xaml.Media.Animation.TransitionCollection' is not a collection",
+        ),
+        (
+            "<Border><Border.Resources><Storyboard x:Key=\"S\">\n<Border/></Storyboard></Border.Resources></Border>",
+            "Children: InvalidArgument",
+        ),
+        (
+            "<Border><Border.Resources><Storyboard x:Key=\"S\"><DoubleAnimationUsingKeyFrames>\n<x:String>text</x:String></DoubleAnimationUsingKeyFrames></Storyboard></Border.Resources></Border>",
+            "KeyFrames: expected a key frame",
+        ),
+        (
+            "<Border><Border.Child>\n<SolidColorBrush/></Border.Child></Border>",
+            "Border.Child: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
+            "Border.Style: TypeMismatch",
+        ),
+    ] {
+        let text = format!("<Page {XMLNS}>{body}</Page>");
+        // The loader builds an entry of a dictionary when it is read.
+        let loader = match XamlReader::load(&text, None) {
+            Err(error) => error,
+            Ok(page) => {
+                let Value::Object(border) = uno_element::UserControl::content(&page) else {
+                    panic!("no content: {body}")
+                };
+                let Value::Object(resources) =
+                    border.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_RESOURCES))
+                else {
+                    panic!("no resources: {body}")
+                };
+                ResourceDictionary::lookup(&resources, &"S".into(), Theme::Light, false);
+                // The theme can record errors of its own before that.
+                uno_xaml::take_deferred_errors().pop().expect(body)
+            }
+        };
+        let error = uno_xamlc::compile(&job, &[("Page.xaml".into(), text)].into())
+            .err()
+            .unwrap_or_else(|| panic!("compiled: {body}"));
+        assert_eq!(located(&error), located(&loader), "{body}");
+        assert_eq!((error.position().line, error.message()), (2, message));
+    }
+}
+
+const FAILING_ITEMS: &str = include_str!("fixtures/parity/FailingItems.xaml");
+
+#[test]
+fn a_static_resource_item_that_fails_is_recorded() {
+    uno_xaml::install_styling_loader();
+    uno_imaging::install_package_provider(std::ptr::null_mut(), |_, path| {
+        (path.as_str() == "Skins/Empty.xaml").then_some(
+            r#"<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"/>"#,
+        )
+    });
+    generated::register_all();
+    let page = activate_type(generated::failing_items::register()).unwrap();
+    assert_eq!(
+        texts(&named(&page, "Items")),
+        ["first", "shared", "last"].map(|text| format!("Str({text:?})"))
+    );
+    let recorded = uno_xaml::take_deferred_errors();
+    assert!(recorded.iter().all(|e| e.position().file == "FailingItems.xaml"));
+    const FAILURES: [&str; 3] = ["wrong type", "unknown key", "second use"];
+    // The loader stops at the first failure, so it reads the page once for each of them.
+    let expected = FAILURES.map(|failure| {
+        let text: Vec<_> = FAILING_ITEMS
+            .lines()
+            .map(|line| {
+                let other = FAILURES.iter().any(|f| line.contains(f)) && !line.contains(failure);
+                if other { "" } else { line }
+            })
+            .collect();
+        located(&XamlReader::load(&text.join("\n"), None).err().expect(failure))
+    });
+    assert_eq!(recorded.iter().map(located).collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn string_resources_convert_to_the_property_type_as_in_the_loader() {
+    let shown = both(
+        "StringResources.xaml",
+        || activate_type(generated::string_resources::register()).unwrap(),
+        |page| {
+            let mut shown: Vec<_> = [
+                ("Typed", "Width"),
+                ("Typed", "Margin"),
+                ("Typed", "Background"),
+                ("Typed", "HorizontalAlignment"),
+                ("Typed", "Tag"),
+                ("Text", "Text"),
+                ("Element", "Width"),
+                ("Custom", "Width"),
+            ]
+            .map(|(name, property)| show(&named(page, name), property))
+            .into();
+            let root = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            shown.push(show(&root, "Width"));
+            shown
+        },
+    );
+    assert_eq!(
+        shown,
+        [
+            "F64(100)",
+            "Struct(Thickness(Thickness { left: 1.0, top: 2.0, right: 3.0, bottom: 4.0 }))",
+            "Color { a: 255, r: 255, g: 0, b: 0 }",
+            "Enum(2)",
+            "Str(\"100\")",
+            "Str(\"100\")",
+            "F64(100)",
+            "F64(50)",
+            "F64(100)",
+        ]
+    );
+}
+
+#[test]
+fn system_keys_and_a_self_named_alias_match_the_loader() {
+    let (colors, width) = both(
+        "SystemKeys.xaml",
+        || activate_type(generated::system_keys::register()).unwrap(),
+        |page| {
+            let color =
+                |name| match named(page, name).get_value(PropertyIndex(PROP_BORDER_BACKGROUND)) {
+                    Value::Object(brush) => SolidColorBrush::color(&brush).unwrap(),
+                    other => panic!("{name}: {other:?}"),
+                };
+            let Value::F64(width) =
+                named(page, "Aliased").get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH))
+            else {
+                panic!("no width")
+            };
+            (["Accent", "BaseHigh", "Foreground"].map(color), width)
+        },
+    );
+    let argb = |a, r, g, b| Color { a, r, g, b };
+    assert_eq!(
+        colors,
+        [
+            argb(0xFF, 0x00, 0x78, 0xD7),
+            argb(0xFF, 0, 0, 0),
+            argb(0xDE, 0, 0, 0)
+        ]
+    );
+    assert_eq!(width, 32.0);
+    // Nothing else on the page needs this unit.
+    assert!(generated::theme::BY_USE_UNITS.contains(&"PriorityDefault/Slider_themeresources.xaml"));
+}
+
+/// The loader has no x:Bind, so this page has no loader result.
+#[test]
+fn x_bind_calls_compile_with_theme_selection_on() {
+    generated::register_all();
+    let page = activate_type(generated::call_page::register()).unwrap();
+    uno_element::Page::component(&page)
+        .unwrap()
+        .downcast::<generated::call_page::CallPage>()
+        .unwrap()
+        .update_bindings();
+    for (name, expected) in [("LastLiteral", "Titlex"), ("Brace", "Title}{")] {
+        let Value::Str(text) = uno_element::TextBlock::text(&named(&page, name)) else {
+            panic!("{name} has no text")
+        };
+        assert_eq!(&*text, expected, "{name}");
+    }
+}
+
+/// Only attribute values resolve, plus the text of the three bitmap URI properties.
+#[test]
+fn ms_resource_attributes_show_the_localized_value_as_in_the_loader() {
+    let shown = both(
+        "MsResource.xaml",
+        || activate_type(generated::ms_resource::register()).unwrap(),
+        |page| {
+            let mut shown: Vec<_> = ["Text", "Spaced", "Missing", "Node", "InlineNode"]
+                .map(|name| show(&named(page, name), "Text"))
+                .into();
+            for name in ["Typed", "Styled"] {
+                shown.push(show(&named(page, name), "Width"));
+            }
+            let setters = Style::setters(&resource(page, "Localized"));
+            let setter = SetterBaseCollection::get_at(&setters, 0).unwrap();
+            shown.push(format!("{:?}", Setter::value(&setter)));
+            let Value::Object(image) =
+                named(page, "Image").get_value(PropertyIndex(PROP_IMAGE_SOURCE))
+            else {
+                panic!("no Image.Source")
+            };
+            for uri in [
+                HyperlinkButton::navigate_uri(&named(page, "Link")),
+                BitmapImage::uri_source(&image),
+                BitmapImage::uri_source(&resource(page, "Bitmap")),
+                BitmapImage::uri_source(&resource(page, "BitmapFile")),
+                BitmapImage::uri_source(&resource(page, "BitmapNode")),
+                BitmapIcon::uri_source(&named(page, "Icon")),
+                BitmapIcon::uri_source(&named(page, "IconFile")),
+                BitmapIconSource::uri_source(&resource(page, "IconSource")),
+            ] {
+                shown.push(uri.unwrap().to_string());
+            }
+            let root = DataTemplate::load_content(&resource(page, "Template")).unwrap();
+            shown.push(show(&root, "Text"));
+            for record in diagnostics::take_records() {
+                if record.kind == DiagnosticKind::ResourceUnresolved {
+                    shown.push(format!("unresolved {}", record.key_or_path));
+                }
+            }
+            shown
+        },
+    );
+    let logo = "ms-appx:///Assets/logo.png";
+    assert_eq!(
+        shown,
+        [
+            "Str(\"Hi\")",
+            "Str(\"Hi\")",
+            "Str(\"\")",
+            "Str(\"ms-resource:Greeting\")",
+            "Str(\"ms-resource:Greeting\")",
+            "F64(120)",
+            "F64(120)",
+            "F64(120)",
+            "ms-resource:Greeting",
+            logo,
+            logo,
+            logo,
+            logo,
+            logo,
+            logo,
+            logo,
+            "Str(\"Hi\")",
+            "unresolved ms-resource:Nope",
+        ]
+    );
+}
+
+thread_local! {
+    /// The handlers that ran, with the IsChecked that each one saw.
+    static CHECKED: std::cell::RefCell<Vec<(&'static str, Option<bool>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn log_checked(name: &'static str, sender: &DependencyObject) {
+    let checked = uno_element::buttons::ToggleButton::is_checked(sender);
+    CHECKED.with_borrow_mut(|log| log.push((name, checked)));
+}
+
+/// The loader's connector for the handlers of EventOrder.xaml.
+fn connect_event(
+    _: &Element,
+    target: &Element,
+    event: uno_props::EventIndex,
+    handler: &str,
+) -> bool {
+    const NAMES: [&str; 5] = [
+        "OnTemplate",
+        "OnEntry",
+        "OnPropertyFirst",
+        "OnEventFirst",
+        "OnLazy",
+    ];
+    extern "C" fn checked(
+        ctx: *mut std::ffi::c_void,
+        sender: &DependencyObject,
+        _: &mut uno_props::RoutedEventArgs,
+    ) {
+        log_checked(NAMES[ctx as usize], sender);
+    }
+    let Some(index) = NAMES.iter().position(|name| *name == handler) else {
+        return false;
+    };
+    let ctx = index as *mut std::ffi::c_void;
+    uno_element::UIElement::add_handler(target, event, checked, ctx, None, false);
+    true
+}
+
+/// What the handlers of EventOrder.xaml see while the page is created, and after that.
+fn event_order(compiled: bool) -> Vec<(&'static str, Option<bool>)> {
+    use uno_element::buttons::ToggleButton;
+    std::thread::spawn(move || {
+        let page = if compiled {
+            generated::register_all();
+            activate_type(generated::event_order::register()).unwrap()
+        } else {
+            let page = uno_element::Page::create();
+            let text = include_str!("fixtures/parity/EventOrder.xaml");
+            let options = ParseOptions::untrusted();
+            XamlReader::load_into_with_events(text, None, &options, &page, connect_event).unwrap();
+            page
+        };
+        let template = resource(&page, "Template");
+        let mut boxes = vec![
+            named(&page, "PropertyFirst"),
+            named(&page, "EventFirst"),
+            DataTemplate::load_content(&template).unwrap(),
+            DataTemplate::load_content(&template).unwrap(),
+            resource(&page, "Entry"),
+            // The lookup builds the deferred element.
+            named(&page, "Lazy"),
+        ];
+        CHECKED.with_borrow_mut(|log| log.push(("created", None)));
+        for element in boxes.drain(..) {
+            ToggleButton::set_is_checked(&element, Some(false)).unwrap();
+            ToggleButton::set_is_checked(&element, Some(true)).unwrap();
+        }
+        CHECKED.take()
+    })
+    .join()
+    .unwrap()
+}
+
+/// WinUI's scanner gives the events of an element before its properties (XamlScanner.cpp:408-416,
+/// XamlSortedAttributes.h:19-39), so a value set in markup raises them.
+#[test]
+fn events_connect_before_properties_as_in_the_loader() {
+    let once = [
+        "OnPropertyFirst",
+        "OnEventFirst",
+        "OnTemplate",
+        "OnTemplate",
+        "OnEntry",
+        "OnLazy",
+    ];
+    // Each handler runs once for the value in the markup and once for the later change.
+    let mut expected: Vec<_> = once.iter().map(|name| (*name, Some(true))).collect();
+    expected.push(("created", None));
+    expected.extend(once.iter().map(|name| (*name, Some(true))));
+    assert_eq!(event_order(false), expected, "loader");
+    assert_eq!(event_order(true), expected, "compiled");
+}

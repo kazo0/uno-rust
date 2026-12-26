@@ -12,6 +12,10 @@ use uno_meta::{
 };
 use uno_xaml::{DirectiveKind, SchemaContext, object_writer::ObjectNode};
 
+/// The bindings are evaluated when the page loads, before a deferred element exists.
+pub(super) const NO_BIND: &str = "x:Bind is not supported inside a deferred subtree (x:Load or \
+                                  x:DeferLoadStrategy)";
+
 pub(super) fn is_deferred(node: &ObjectNode, schema: &SchemaContext) -> Result<bool, CompileError> {
     let mut lazy = false;
     for (kind, text, pos) in &node.directives {
@@ -63,7 +67,7 @@ impl Graph<'_> {
     ) -> Result<Literal, CompileError> {
         let var = self.variable();
         let function = format!("{var}_deferred");
-        let mut recipe = Graph::new(self.file);
+        let mut recipe = self.nested();
         recipe.replay = true;
         recipe.component = self.component;
         recipe.setters = self.setters;
@@ -118,32 +122,38 @@ impl Graph<'_> {
                 let root = self.root.as_ref().unwrap_or(&var);
                 self.line(format!("helpers::register_name(&{root}, {name:?}, &{var})"));
             } else {
-                self.recipe_name(name, &var);
+                self.recipe_name(name, node.pos, &var);
             }
         }
         if let Some((_, text, pos)) = node.directives.iter().find(|(kind, text, _)| {
             *kind == DirectiveKind::Load && crate::bind::is_binding(text.trim())
         }) {
+            if self.replay {
+                return Err(schema.error(*pos, NO_BIND));
+            }
             if self.context != Context::Page || self.component.is_none() {
                 return Err(schema.error(*pos, "x:Bind on x:Load requires a Page or UserControl"));
             }
             // Materialization removes the stub from the tree. Retain it so a
-            // later false can put it back in exactly the same parent slot.
+            // later false can put it back in exactly the same parent slot. The slot is empty
+            // until the stub exists, because a handler can evaluate the bindings before that.
             let slot = format!("__load_{var}");
             if !self.names.insert(slot.clone()) {
                 return Err(schema.error(*pos, "duplicate x:Load field"));
             }
-            self.fields
-                .push_str(&format!("    {slot}: Option<Strong<DependencyObject>>,\n"));
-            self.init.push_str(&format!("        {slot}: None,\n"));
-            self.line(format!("self.{slot} = Some({var}.clone())"));
+            self.fields.push_str(&format!(
+                "    {slot}: std::cell::OnceCell<Strong<DependencyObject>>,\n"
+            ));
+            self.init
+                .push_str(&format!("        {slot}: Default::default(),\n"));
+            self.line(format!("let _ = self.{slot}.set({var}.clone())"));
             self.bindings.push(crate::bind::Assignment {
                 phase: 0,
                 text: text.trim().into(),
                 pos: *pos,
                 prop: metadata_api::PropertyIndex(uno_meta::tables::PROP_ELEMENTSTUB_LOAD),
-                target: format!("component.{slot}.as_ref().expect(\"bound stub\")"),
-                weak: false,
+                target: format!("component.{slot}.get().cloned()"),
+                weak: true,
                 target_type: TypeIndex(uno_meta::tables::TYPE_ELEMENTSTUB),
                 load_names: recipe.replay_names,
             });

@@ -1,0 +1,14 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:xamlc="urn:uno-rust:xamlc" mc:Ignorable="xamlc">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Not in this directory: the test supplies the file when the page runs. -->
+                <ResourceDictionary Source="Skins/Runtime.xaml" xamlc:Compile="False"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+    <Border x:Name="Card" Background="{StaticResource RuntimeBrush}"/>
+</Page>

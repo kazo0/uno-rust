@@ -1,0 +1,72 @@
+[
+  {
+    "class": "fixtures.BindingElement",
+    "conditional": [],
+    "file": "BindingElement.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.CallPage",
+    "conditional": [],
+    "file": "CallPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.CollectionItems",
+    "conditional": [],
+    "file": "CollectionItems.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.EventOrder",
+    "conditional": [],
+    "file": "EventOrder.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.FailingItems",
+    "conditional": [],
+    "dictionaries": [
+      {
+        "column": 37,
+        "line": 8,
+        "source": "ms-appx:///Skins/Empty.xaml"
+      }
+    ],
+    "file": "FailingItems.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.MsResource",
+    "conditional": [],
+    "file": "MsResource.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.PlainItemsControl",
+    "conditional": [],
+    "file": "PlainItemsControl.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.StringResources",
+    "conditional": [],
+    "file": "StringResources.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "SystemKeysPage",
+    "conditional": [],
+    "file": "SystemKeys.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  }
+]

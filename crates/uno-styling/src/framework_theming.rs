@@ -531,6 +531,17 @@ pub fn built_in_system_resource(key: &str, theme: Theme, high_contrast: bool) ->
     Some(Value::Struct(StructValue::Color(color)))
 }
 
+/// Whether the framework itself can supply `key`, from the tables that [`system_resource`] and
+/// [`built_in_system_resource`] read. It needs no installed provider, so the XAML compiler can
+/// ask at build time.
+pub fn is_system_key(key: &str) -> bool {
+    color_key_for(key).is_some()
+        || BUILT_IN_SYSTEM_COLORS.iter().any(|(name, ..)| *name == key)
+        || BUILT_IN_SYSTEM_BRUSHES.iter().any(|(name, ..)| *name == key)
+        || BUILT_IN_BRUSH_ALIASES.iter().any(|(name, ..)| *name == key)
+        || generic_value(key).is_some()
+}
+
 type SystemBrushDefinition = (&'static str, (&'static str, f64), (&'static str, f64), (&'static str, f64));
 
 /// The framework's built-in `SystemControl*Brush` resources the Fluent theme dictionaries refer

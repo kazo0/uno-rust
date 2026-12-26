@@ -1,0 +1,19 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:fixtures"
+      x:Class="fixtures.EditPage">
+    <StackPanel x:Name="Panel">
+        <TextBox x:Name="Editor" Text="{x:Bind Show(Title), Mode=TwoWay, BindBack=SaveTitle}" />
+        <Button x:Name="Other" />
+        <local:EditChild x:Name="Child" />
+        <TextBox x:Name="Live" Text="{x:Bind Show(Title), Mode=TwoWay, BindBack=SaveLive, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBox x:Name="Manual" Text="{x:Bind Title, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+        <ComboBox x:Name="Combo" IsEditable="True" Text="{x:Bind Show(Choice), Mode=TwoWay, BindBack=SaveChoice, UpdateSourceTrigger=LostFocus}">
+            <ComboBox.Template>
+                <ControlTemplate TargetType="ComboBox">
+                    <TextBox x:Name="EditableText" />
+                </ControlTemplate>
+            </ComboBox.Template>
+        </ComboBox>
+    </StackPanel>
+</Page>
