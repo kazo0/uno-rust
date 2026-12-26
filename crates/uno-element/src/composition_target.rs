@@ -12,10 +12,11 @@
 //!
 //! `frame` is synchronous and reads no clock: the host supplies `now_ns`, which ticks the
 //! animation time manager first (`CCoreServices::Tick` ticks the time manager before layout
-//! and drawing), and drives the pass. Elements that are render-dirty re-record their own
-//! content through the class `record` slot into their visual's `content` record; the
-//! `Compositor` then records only visuals whose content or transform changed and flattens the
-//! tree into a `Send` snapshot.
+//! and drawing), and drives the pass. A storyboard that begins later in the frame is ticked after
+//! the last layout, so the frame already shows its first value (xcpcore.cpp:6247-6270). Elements
+//! that are render-dirty re-record their own content through the class `record` slot into their
+//! visual's `content` record; the `Compositor` then records only visuals whose content or
+//! transform changed and flattens the tree into a `Send` snapshot.
 //!
 //! The visual sync and the record walk visit only the elements marked since the last frame and
 //! their ancestors (`uno_props::visual_sync` owns the marks and says who sets them), so a frame
@@ -140,7 +141,9 @@ pub(crate) fn shared_compositor() -> Compositor {
 }
 
 /// Runs the tick, layout and composition-tree sync part of a frame on `root`: time manager
-/// tick -> Unloaded -> `update_layout` -> Loaded -> `update_layout` -> visual sync.
+/// tick -> Unloaded -> layout -> Loaded -> layout -> Rendering -> layout -> phased work -> layout
+/// -> first tick of the new timelines -> visual sync. Each layout after the first one runs only if
+/// a handler or phased work ran before it.
 ///
 /// Returns whether another frame is needed: an animation that is running or waits for a later
 /// time (`next_tick_ns`; not one that is paused, holds its end value or is suspended off the live
@@ -157,7 +160,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // Animations write their values before layout reads them (xcpcore.cpp Tick order).
     uno_anim::time_manager::tick(now_ns);
     // Background brush transitions advance with the frame (WinUI WUC brush animations).
-    let brush_transitions_running = crate::simple_transitions::tick_background_transitions(now_ns);
+    crate::simple_transitions::tick_background_transitions(now_ns);
     // WinUI's `Tick` runs the event queue, which holds Unloaded, before `NWDrawTree`. A host may
     // draw before it pumps, and a moved element gets Unloaded before Loaded.
     crate::event_manager::raise_unloaded_events();
@@ -187,6 +190,10 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // The focus-visual overlay is rebuilt from the focused element after layout (plan 05-15)
     // and attached above the content visual.
     let focus_overlay = crate::focus_rect::update_overlay(root);
+    // "Tick only the newly added storyboards - this is necessary for animated values to get set in
+    // this frame" (xcpcore.cpp:6247-6270). No layout follows it, so an animated layout property
+    // is laid out in the next frame.
+    uno_anim::time_manager::tick_new_timelines();
     let container = root.composition_root();
     let popup_root = root.state().popup_root();
     let (counts, sync_remains) = if let Some(content) = root.root_visual() {
@@ -217,7 +224,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     }
     // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
     Ok(frame_requested()
-        || brush_transitions_running
+        || crate::simple_transitions::has_active_brush_transitions()
         || uno_anim::time_manager::next_tick_ns().is_some()
         || !layout_is_clean(root)
         || has_rendering_handlers())
