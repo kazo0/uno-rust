@@ -44,7 +44,7 @@ use uno_meta::metadata_api::{
 };
 use uno_meta::tables::{
     EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_TEXTBOX_TEXT,
-    PROP_UIELEMENT_FOCUSSTATE, TYPE_FRAMEWORKELEMENT, VALUE_KIND_OBJECT,
+    PROP_UIELEMENT_FOCUSSTATE, TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT, VALUE_KIND_OBJECT,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{
@@ -58,6 +58,10 @@ use crate::binding::{Binding, BindingMode, UpdateSourceTrigger};
 use crate::dynamic_value_converter;
 use crate::property_path_listener::PropertyPathListener;
 use crate::relative_source::{RelativeSource, RelativeSourceMode};
+
+/// `AG_E_LOSTFOCUS_BINDING_REQUIRES_UIELEMENT` (CommonErrors.rc:178).
+const LOST_FOCUS_REQUIRES_UI_ELEMENT: &str = "The Target of a two-way Binding using \
+    UpdateSourceTrigger.LostFocus must be derived from UIElement.";
 
 /// WinUI `BEState`: which direction the expression is currently transferring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,7 +252,12 @@ impl BindingExpression {
             return;
         };
         self.attached.set(true);
-        self.connect_to_target(&target);
+        if !self.connect_to_target(&target) {
+            // A failed attach detaches (184-190). The app's `BindingFailed` handler runs last.
+            target.detach_expression(self.property);
+            self.trace(&target, DiagnosticKind::BindingSetterFailed, LOST_FOCUS_REQUIRES_UI_ELEMENT);
+            return;
+        }
         let path = Binding::path(&self.binding);
         let path = path.trim();
         if path.is_empty() || path == "." {
@@ -274,14 +283,15 @@ impl BindingExpression {
     }
 
     /// `ConnectToTarget`: a TwoWay binding whose trigger is not Explicit observes its target
-    /// property, and its `LostFocus` when the trigger is LostFocus (334-374).
-    fn connect_to_target(&self, target: &Strong<DependencyObject>) {
+    /// property, and its `LostFocus` when the trigger is LostFocus (334-374). Returns `false`
+    /// when that target is no `UIElement` (375-378).
+    fn connect_to_target(&self, target: &Strong<DependencyObject>) -> bool {
         let trigger = Binding::update_source_trigger(&self.binding);
         if self.mode() != BindingMode::TwoWay
             || trigger == UpdateSourceTrigger::Explicit
             || self.target_token.get() != 0
         {
-            return;
+            return true;
         }
         let token = target.register_property_changed_callback(
             self.property,
@@ -293,6 +303,9 @@ impl BindingExpression {
             || (trigger == UpdateSourceTrigger::Default
                 && self.property == PropertyIndex(PROP_TEXTBOX_TEXT))
         {
+            if !is_assignable_from(TypeIndex(TYPE_UIELEMENT), target.type_index()) {
+                return false;
+            }
             // `handled_events_too`: WinUI's LostFocus args have no `Handled`.
             self.lost_focus_token.set(Some(events::add_handler_record(
                 target,
@@ -303,6 +316,7 @@ impl BindingExpression {
                 true,
             )));
         }
+        true
     }
 
     /// `CalculateEffectiveSource` + `ConnectToEffectiveSource`: explicit `Source`, then
@@ -715,6 +729,10 @@ impl PropertyExpression for BindingExpression {
     }
 
     fn on_leave(&self) {
+        // WinUI still delivers the LostFocus of a focused control that leaves the tree
+        // (Control.cpp:372-396, eventmgr.cpp:1083-1107). Here a queued LostFocus is dropped with
+        // the live flag, so the edit is written now, while the source is still connected.
+        self.write_pending_edit();
         // Disconnect Self/TemplatedParent sources while the element is out of the tree;
         // `on_enter` resolves them again. The target keeps its last value. This is not what
         // releases the source: it is held weakly, and a target that is no element never leaves.
