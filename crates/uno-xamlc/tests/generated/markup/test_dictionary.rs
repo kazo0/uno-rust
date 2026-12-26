@@ -19,7 +19,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj1 = uno_styling::ResourceDictionary::create();
     helpers::resources::source(&obj1, "Test_Dictionary_Inner.xaml", FILE, 5, 23);
-    uno_styling::ResourceDictionary::merge(&dictionary, &obj1).expect("merged dictionary");
+    helpers::merge(&dictionary, &obj1);
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj2 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj2, "App/Xaml/Test_Dictionary.xaml#L8:4");
@@ -49,10 +49,10 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Struct(uno_props::StructValue::Color(uno_types::Color { a: 255, r: 255, g: 127, b: 80 }))
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj2, uno_styling::ResourceKey::string("LexicallyForwardColor"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj7_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj2).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj2);
     let obj8 = uno_styling::ResourceDictionary::create();
     helpers::resources::source(&obj8, "Test_Dictionary_Theme.xaml", FILE, 19, 8);
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", obj8).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Dark", obj8);
     fn obj9_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         uno_props::Value::Str("11.22, 33".into())
     }
@@ -67,13 +67,13 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&dictionary, uno_styling::ResourceKey::string("GlobalCoordinates3"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj11_entry));
     fn obj12_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(3));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(21))).expect("setter property");
+        helpers::set_setter_property(&obj2, PropertyIndex(21));
         helpers::resources::static_resource(&obj2, PropertyIndex(147), "GoodSize", _scope, FILE, 28, 5);
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         let obj3 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(18))).expect("setter property");
+        helpers::set_setter_property(&obj3, PropertyIndex(18));
         helpers::resources::static_resource(&obj3, PropertyIndex(147), "thicc", _scope, FILE, 30, 5);
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
         uno_props::Value::Object(obj1)
@@ -97,13 +97,13 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&dictionary, uno_styling::ResourceKey::string("DatePickerLightDismissOverlayBackground"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj15_entry));
     fn obj16_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(229))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(229));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(23))).expect("setter property");
-        uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(uno_props::SolidColorBrush::from_string("LightGoldenrodYellow").expect("compiled brush"))).expect("setter value");
+        helpers::set_setter_property(&obj2, PropertyIndex(23));
+        helpers::set_setter_value(&obj2, uno_props::Value::Object(uno_props::SolidColorBrush::from_string("LightGoldenrodYellow").expect("compiled brush")));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         let obj3 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(132))).expect("setter property");
+        helpers::set_setter_property(&obj3, PropertyIndex(132));
         helpers::resources::static_resource(&obj3, PropertyIndex(147), "DoubleOrNothing", _scope, FILE, 42, 5);
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
         uno_props::Value::Object(obj1)

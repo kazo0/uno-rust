@@ -23,10 +23,10 @@ impl ComputedSourcePage {
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = uno_styling::ResourceDictionary::create();
         if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("Compiled", &obj2, Some(PropertyIndex(4151))) { helpers::resources::source(&obj2, &uri, FILE, 6, 37); };
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         let obj3 = uno_styling::ResourceDictionary::create();
         if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("Uncompiled", &obj3, Some(PropertyIndex(4151))) { helpers::resources::source(&obj3, &uri, FILE, 7, 37); };
-        uno_styling::ResourceDictionary::merge(&obj1, &obj3).expect("merged dictionary");
+        helpers::merge(&obj1, &obj3);
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj4 = self.card.clone();

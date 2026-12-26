@@ -80,13 +80,11 @@ impl DeferredPage {
                 let _recipe = _context.downcast_ref::<helpers::Deferred>().expect("deferred recipe");
                 _recipe.unregister(ctx, "Nested");
                 let obj1 = helpers::activate(TypeIndex(2));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("Nested".into())); };
-                ctx.register_name("Nested", &obj1).expect("template name");
+                helpers::resources::template_name(ctx, "Nested", &obj1, FILE, 19, 25);
                 obj1
             }
             let obj2 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj2_deferred, std::rc::Rc::new(helpers::Deferred { owner: None, scope: uno_styling::ResourceScope::clone(ctx.resource_scope()), handlers: None })));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("Nested".into())); };
-            ctx.register_name("Nested", &obj2).expect("template name");
+            helpers::resources::template_name(ctx, "Nested", &obj2, FILE, 19, 25);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
             obj1
         }

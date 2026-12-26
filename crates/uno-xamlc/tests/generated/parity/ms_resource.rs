@@ -56,9 +56,9 @@ impl MsResource {
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("IconSource"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj5_entry));
         fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(2))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(2));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(132))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(132));
             if let Some(value) = helpers::resources::checked(uno_xaml::front_end::ms_resource_value(&obj2, PropertyIndex(147), "ms-resource:Width"), FILE, 10, 38) { helpers::resources::store(&obj2, PropertyIndex(147), value, FILE, 10, 38); };
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)

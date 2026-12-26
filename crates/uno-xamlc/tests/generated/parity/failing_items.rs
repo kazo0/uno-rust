@@ -24,7 +24,7 @@ impl FailingItems {
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = uno_styling::ResourceDictionary::create();
         helpers::resources::load_source(&obj2, "ms-appx:///Skins/Empty.xaml", FILE, 8, 37);
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(13));
             helpers::set_str(&obj1, PropertyIndex(98), "shared");

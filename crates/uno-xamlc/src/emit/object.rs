@@ -493,14 +493,14 @@ impl<'a> Graph<'a> {
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
-                self.recipe_name(name, var);
+                self.recipe_name(name, node.pos, var);
             }
         } else if let Some(name) = explicit.or(plain) {
             let field = self.reserve_name(node, schema, name)?;
             if let Some(scope) = &self.inline_scope
                 && scope != var
             {
-                self.line(format!("uno_props::namescope::register_name(&{scope}, {name:?}, &{var}).expect(\"inline name\")"));
+                self.line(format!("helpers::register_name(&{scope}, {name:?}, &{var})"));
             }
             if explicit.is_some() {
                 let source = if var == "page" {
@@ -547,7 +547,8 @@ impl<'a> Graph<'a> {
                         .setters
                         .and_then(|map| map.get(&(owner.name().to_owned(), field.clone())))
                 {
-                    self.line(format!("uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).expect(\"compiled UserControl\").set_{field}({value:?})"));
+                    // The app can put another component on the control.
+                    self.line(format!("helpers::report(uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).map(|c| c.set_{field}({value:?})).ok_or(\"the control has another component\"), &{var}, format_args!(\"set '{field}' on\"))"));
                     continue;
                 }
                 if member.implicit && type_registry::is_collection_type(ty) {
@@ -608,13 +609,20 @@ impl<'a> Graph<'a> {
                     let ValueNode::Object(group) = v else {
                         return Err(schema.error(member.pos, "expected a visual state group"));
                     };
-                    groups.push(
-                        self.child(group, schema)?.into_object().ok_or_else(|| {
-                            schema.error(group.pos, "expected a visual state group")
-                        })?,
-                    );
+                    let object = self.child(group, schema)?.into_object();
+                    if !group.ty.is_some_and(|ty| {
+                        metadata_api::is_assignable_from(TypeIndex(TYPE_VISUALSTATEGROUP), ty)
+                    }) {
+                        let error = uno_props::PropertyError::TypeMismatch;
+                        let message = format!("{}: {error:?}", member.name);
+                        return Err(schema.error(member.pos, message));
+                    }
+                    groups.extend(object);
                 }
-                self.visual_states(var, &groups);
+                self.line(format!(
+                    "helpers::set_visual_state_groups(&{var}, &[{}])",
+                    groups.join(", ")
+                ));
                 continue;
             }
             if !collection && member.values.len() > 1 {
@@ -818,11 +826,11 @@ impl<'a> Graph<'a> {
                 {
                     let member = Some((p.as_str(), member.name.as_str()));
                     self.unchecked_item(var, member, &lit.expression(), value_pos(v));
-                } else if collection && prop.0 == PROP_STORYBOARD_CHILDREN {
+                } else if self.unit && collection && prop.0 == PROP_STORYBOARD_CHILDREN {
                     let child = lit
                         .into_object()
                         .ok_or_else(|| schema.error(member.pos, "expected a timeline"))?;
-                    self.line(format!("uno_element::Storyboard::add_child(&{var}, &{child}).expect(\"compiled timeline\")"));
+                    self.line(format!("helpers::timeline(&{var}, &{child})"));
                 } else if collection {
                     self.line(format!("helpers::add_item({args}, {})", lit.expression()));
                 } else if let Some(error) = self.refusal(ty, prop, v, schema) {
@@ -848,7 +856,7 @@ impl<'a> Graph<'a> {
             if self.context == Context::Page {
                 self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
             } else {
-                self.recipe_name(name, var);
+                self.recipe_name(name, node.pos, var);
             }
         }
         if let Some(uid) = node.directive(DirectiveKind::Uid) {

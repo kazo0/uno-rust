@@ -27,7 +27,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             uno_props::Value::Str("The Cold".into())
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("NeverBotheredMeAnyway"), helpers::resources::build, helpers::resources::entry(&_page_scope, obj2_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&page, "Default", obj1).expect("theme dictionary");
+        helpers::add_theme_dictionary(&page, "Default", obj1);
         fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("Hakuna Matata".into())
         }
@@ -41,8 +41,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             fn obj1_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(229));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("TemplateRoot".into())); };
-                ctx.register_name("TemplateRoot", &obj1).expect("template name");
+                helpers::resources::template_name(ctx, "TemplateRoot", &obj1, FILE, 15, 3);
                 obj1
             }
             let obj1 = uno_element::DataTemplate::create_with_scope(uno_element::TemplateFactory::new(obj1_template), uno_styling::ResourceScope::clone(_scope));

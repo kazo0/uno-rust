@@ -568,19 +568,19 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(19))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(19));
             static_resource(&obj1, PropertyIndex(158), data(44), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(151))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_styling::theme_resource_value(data(4))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(151));
+            helpers::set_setter_value(&obj2, uno_styling::theme_resource_value(data(4)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(120))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_styling::theme_resource_value(data(40))).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(120));
+            helpers::set_setter_value(&obj3, uno_styling::theme_resource_value(data(40)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(132))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_styling::theme_resource_value(data(41))).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(132));
+            helpers::set_setter_value(&obj4, uno_styling::theme_resource_value(data(41)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             uno_props::Value::Object(obj1)
         }

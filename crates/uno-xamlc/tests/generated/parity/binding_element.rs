@@ -30,12 +30,12 @@ impl BindingElement {
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(13));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(130))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(130));
             let obj3 = helpers::activate(TypeIndex(478));
             helpers::set_str(&obj3, PropertyIndex(2760), "Text");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(obj3)).expect("setter value");
+            helpers::set_setter_value(&obj2, uno_props::Value::Object(obj3));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }

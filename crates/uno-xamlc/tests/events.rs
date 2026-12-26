@@ -211,7 +211,7 @@ fn an_item_that_a_handler_moves_away_is_reported() {
 
 /// Builds LateSteps while `early` runs before the members of its named elements are set, and
 /// returns its component and what was recorded. The page is whole behind the refused steps.
-fn late_steps(early: fn(&LateSteps)) -> (std::rc::Rc<LateSteps>, Vec<String>) {
+fn late_steps(early: code::late_steps::Early) -> (std::rc::Rc<LateSteps>, Vec<String>) {
     code::late_steps::EARLY.set(early);
     generated::register_all();
     let page = uno_element::activate_type(generated::late_steps::register()).unwrap();
@@ -236,7 +236,7 @@ fn assert_one(messages: &[String], parts: &[&str]) {
 
 #[test]
 fn a_page_that_no_handler_changes_records_nothing() {
-    let (c, messages) = late_steps(|_| ());
+    let (c, messages) = late_steps(|_, _| ());
     assert!(messages.is_empty(), "{messages:?}");
     let noted = Page::component(&c.noted).unwrap();
     let noted = noted
@@ -255,7 +255,7 @@ fn a_handler_that_builds_its_own_template_again_is_reported() {
     code::late_steps::IN_TEMPLATE.set(|page| {
         ContentPresenter::set_content(&page.host, Value::Str("second".into())).unwrap();
     });
-    let (c, messages) = late_steps(|_| ());
+    let (c, messages) = late_steps(|_, _| ());
     assert_one(&messages, &["Label", "DuplicateName"]);
     let root = VisualTreeHelper::get_child(&c.host, 0).unwrap();
     assert_eq!(VisualTreeHelper::get_children_count(&root), 3);
@@ -267,7 +267,7 @@ fn a_timeline_that_a_handler_takes_away_is_reported() {
     thread_local! {
         static OTHER: uno_base::Strong<uno_props::DependencyObject> = Storyboard::create();
     }
-    let (c, messages) = late_steps(|page| {
+    let (c, messages) = late_steps(|page, _| {
         OTHER.with(|other| Storyboard::add_child(other, &page.fade).unwrap());
     });
     assert_one(&messages, &["Microsoft.UI.Xaml.Media.Animation.Storyboard"]);
@@ -288,7 +288,7 @@ fn use_style(style: &uno_base::Strong<uno_props::DependencyObject>) {
 
 #[test]
 fn a_style_that_a_handler_uses_too_early_is_reported() {
-    let (c, messages) = late_steps(|page| use_style(&page.look));
+    let (c, messages) = late_steps(|page, _| use_style(&page.look));
     assert_one(&messages, &["Microsoft.UI.Xaml.Style", "sealed"]);
     assert_eq!(uno_styling::Style::target_type(&c.look), None);
 }
@@ -297,7 +297,7 @@ fn a_style_that_a_handler_uses_too_early_is_reported() {
 #[test]
 fn a_setter_that_a_handler_uses_too_early_is_reported() {
     use uno_styling::{Setter, SetterBaseCollection, Style};
-    let (c, messages) = late_steps(|page| {
+    let (c, messages) = late_steps(|page, _| {
         let style = Style::create();
         Setter::set_property(&page.paint, Some(uno_meta::metadata_api::PropertyIndex(
             uno_meta::tables::PROP_TEXTBLOCK_TEXT,
@@ -324,20 +324,20 @@ fn take_name(owner: &uno_base::Strong<uno_props::DependencyObject>, name: &str) 
 
 #[test]
 fn a_name_that_a_handler_takes_is_reported() {
-    let (_, messages) = late_steps(|page| take_name(&page.whole.upgrade().unwrap(), "After"));
+    let (_, messages) = late_steps(|_, whole| take_name(whole, "After"));
     assert_one(&messages, &["After", "Microsoft.UI.Xaml.Controls.TextBlock"]);
 }
 
 /// An inline UserControl has a scope of its own.
 #[test]
 fn a_name_that_a_handler_takes_in_an_inline_control_is_reported() {
-    let (_, messages) = late_steps(|page| take_name(&page.inner, "Inside"));
+    let (_, messages) = late_steps(|page, _| take_name(&page.inner, "Inside"));
     assert_one(&messages, &["Inside", "Microsoft.UI.Xaml.Controls.Border"]);
 }
 
 #[test]
 fn a_component_that_a_handler_replaces_is_reported() {
-    let (_, messages) = late_steps(|page| Page::set_component(&page.noted, std::rc::Rc::new(())));
+    let (_, messages) = late_steps(|page, _| Page::set_component(&page.noted, std::rc::Rc::new(())));
     assert_one(&messages, &["note", "fixtures.EventControl"]);
 }
 

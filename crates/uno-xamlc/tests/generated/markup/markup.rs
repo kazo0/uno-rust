@@ -72,9 +72,12 @@ impl Markup {
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         let obj13 = self.provided.clone();
         helpers::register_name(&page, "Provided", &obj13);
-        let obj14 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
-        obj14.set_value(helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Str("tail".into())).expect("literal argument");
-        if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj14, &obj13, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("a\"b".into())]), FILE, 13, 38) { helpers::resources::assign(&obj13, PropertyIndex(98), value, FILE, 13, 38); };
+        helpers::resources::attempt(|| {
+            let obj14 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
+            helpers::resources::argument(&obj14, helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Str("tail".into()), "local:Join.Suffix", FILE, 13, 38)?;
+            if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj14, &obj13, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("a\"b".into())]), FILE, 13, 38) { helpers::resources::assign(&obj13, PropertyIndex(98), value, FILE, 13, 38); };
+            Some(())
+        });
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj13));
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }

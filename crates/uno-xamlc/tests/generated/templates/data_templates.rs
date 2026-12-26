@@ -37,8 +37,7 @@ impl DataTemplates {
         fn obj5_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(12));
             let obj2 = helpers::activate(TypeIndex(13));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("Title".into())); };
-            ctx.register_name("Title", &obj2).expect("template name");
+            helpers::resources::template_name(ctx, "Title", &obj2, FILE, 14, 25);
             helpers::set_str(&obj2, PropertyIndex(98), "From template");
             helpers::resources::static_resource(&obj2, PropertyIndex(92), "TitleBrush", ctx.resource_scope(), FILE, 14, 72);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
@@ -52,8 +51,7 @@ impl DataTemplates {
         helpers::register_name(&page, "Items", &obj6);
         fn obj7_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(6));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("PanelRoot".into())); };
-            ctx.register_name("PanelRoot", &obj1).expect("template name");
+            helpers::resources::template_name(ctx, "PanelRoot", &obj1, FILE, 22, 21);
             obj1
         }
         let obj7 = uno_element::ItemsPanelTemplate::create(uno_element::TemplateFactory::new(obj7_template));

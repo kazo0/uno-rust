@@ -162,7 +162,7 @@ impl Unit {
                 code.push_str(&format!("use {import};\n"));
             }
         }
-        if ["alias(", "assign(", "static_resource("]
+        if ["alias(", "assign(", "static_resource(", "template_name("]
             .iter()
             .any(|call| self.body.contains(call))
         {

@@ -37,10 +37,10 @@ impl TestPage {
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"))).expect("style target");
+            helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag2"))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("FromLocalImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag2"));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("FromLocalImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -95,10 +95,10 @@ impl TestPage {
         helpers::register_name(&page, "testTextBlock", &obj11);
         helpers::set_str(&obj11, PropertyIndex(98), "Inline style");
         let obj12 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj12, Some(TypeIndex(13))).expect("style target");
+        helpers::set_target_type(&obj12, TypeIndex(13));
         let obj13 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj13, Some(PropertyIndex(91))).expect("setter property");
-        uno_styling::Setter::set_value(&obj13, uno_props::Value::F64(38.0)).expect("setter value");
+        helpers::set_setter_property(&obj13, PropertyIndex(91));
+        helpers::set_setter_value(&obj13, uno_props::Value::F64(38.0));
         helpers::add_item(&obj12, PropertyIndex(160), uno_props::Value::Object(obj13));
         helpers::set_object(&obj11, PropertyIndex(129), obj12);
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj11));
@@ -158,7 +158,7 @@ impl TestPage {
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
         let obj24 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj24, "Test_Dictionary_Isolated.xaml", FILE, 76, 27);
-        uno_styling::ResourceDictionary::merge(&obj23, &obj24).expect("merged dictionary");
+        helpers::merge(&obj23, &obj24);
         helpers::set_object(&obj22, PropertyIndex(3130), obj23.clone());
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
         let obj25 = self.test_progress_ring.clone();

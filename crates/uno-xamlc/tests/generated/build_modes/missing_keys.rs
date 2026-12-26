@@ -51,13 +51,13 @@ impl MissingKeysPage {
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Alias"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj4_entry));
         fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(2))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(2));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(120))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::F64(7.0)).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(120));
+            helpers::set_setter_value(&obj2, uno_props::Value::F64(7.0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(132))).expect("setter property");
+            helpers::set_setter_property(&obj3, PropertyIndex(132));
             helpers::resources::static_resource(&obj3, PropertyIndex(147), "NoSetterValue", _scope, FILE, 11, 21);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)

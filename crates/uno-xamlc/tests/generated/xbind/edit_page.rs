@@ -58,8 +58,7 @@ impl EditPage {
         helpers::set_bool(&obj7, PropertyIndex(1139), true);
         fn obj8_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
             let obj1 = helpers::activate(TypeIndex(451));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("EditableText".into())); };
-            ctx.register_name("EditableText", &obj1).expect("template name");
+            helpers::resources::template_name(ctx, "EditableText", &obj1, FILE, 14, 21);
             obj1
         }
         let obj8 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(236)), uno_element::TemplateFactory::new(obj8_template), uno_styling::ResourceScope::clone(&uno_styling::ResourceScope::empty()));

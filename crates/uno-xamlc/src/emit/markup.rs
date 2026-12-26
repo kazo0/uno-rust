@@ -303,8 +303,8 @@ impl Graph<'_> {
         Ok(b)
     }
 
-    /// Sets a property of a Binding or of a custom extension. `accepted`: the property is known
-    /// to take the value.
+    /// Sets a property of a Binding or of a custom extension. `accepted`: the property of a
+    /// Binding is known to take the value.
     fn set_argument(&mut self, object: &str, prop: &str, value: &str, name: &str, accepted: bool) {
         let line = if accepted {
             format!("{object}.set_value({prop}, {value}).expect(\"literal argument\")")
@@ -353,16 +353,17 @@ impl Graph<'_> {
         for (key, arg) in &e.named {
             let member = type_registry::resolve_property(ty, key)
                 .ok_or_else(|| invalid(format!("{name} has no property '{key}'")))?;
-            let (val, converted) = match arg {
+            let val = match arg {
                 Arg::Text(text) if type_registry::converter_for(member).is_some() => {
                     let value = value::attribute(member, text)
                         .map_err(|m| invalid(format!("{key}: {m}")))?;
-                    (value.expression(), true)
+                    value.expression()
                 }
-                _ => (self.argument(arg, schema, var)?, false),
+                _ => self.argument(arg, schema, var)?,
             };
             let member = property(member).expect("resolved member");
-            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"), converted);
+            // The extension is a class of the app, which can refuse any value.
+            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"), false);
         }
         let values = e
             .positional
@@ -399,7 +400,10 @@ impl uno_props::MarkupServiceProvider for Services<'_> {
 }
 
 pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Result<Option<Value>, uno_props::MarkupExtensionError> {
-    let slot = extension.class().find_provide_value().expect("registered markup extension");
+    let Some(slot) = extension.class().find_provide_value() else {
+        let ty = uno_meta::metadata_api::type_info(extension.type_index());
+        return Err(uno_props::MarkupExtensionError::NotAMarkupExtension(ty.map_or_else(String::new, |t| t.name().to_owned())));
+    };
     slot(extension, &mut Services { target, property, root, arguments })
 }
 "#;

@@ -42,15 +42,15 @@ impl VisualStateUserControlWithoutTrigger {
         let obj7 = self.task_mode.clone();
         helpers::register_name(&page, "TaskMode", &obj7);
         let obj8 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj8, Some(uno_props::Value::Str("MessageText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj8, uno_props::Value::Str("Collapsed".into())).expect("setter value");
+        helpers::set_setter_target(&obj8, "MessageText.Visibility");
+        helpers::set_setter_value(&obj8, uno_props::Value::Str("Collapsed".into()));
         helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj8));
         let obj9 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_target(&obj9, Some(uno_props::Value::Str("TaskText.Visibility".into()))).expect("setter target");
-        uno_styling::Setter::set_value(&obj9, uno_props::Value::Str("Visible".into())).expect("setter value");
+        helpers::set_setter_target(&obj9, "TaskText.Visibility");
+        helpers::set_setter_value(&obj9, uno_props::Value::Str("Visible".into()));
         helpers::add_item(&obj7, PropertyIndex(4384), uno_props::Value::Object(obj9));
         helpers::add_item(&obj5, PropertyIndex(4392), uno_props::Value::Object(obj7));
-        uno_element::VisualStateManager::set_visual_state_groups(&obj1, &[obj5]).expect("compiled groups");
+        helpers::set_visual_state_groups(&obj1, &[obj5]);
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }

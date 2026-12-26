@@ -24,13 +24,13 @@ impl ResourceDictionarySourceLocation {
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Xaml.SourceLocation_CodeDictionary"));
         uno_styling::resource_resolver::stamp_source(&obj2, "App/Xaml/ResourceDictionarySourceLocation.xaml#L8:6");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         let obj3 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Xaml.Subclassed_Dictionary"));
         uno_styling::resource_resolver::stamp_source(&obj3, "App/Xaml/ResourceDictionarySourceLocation.xaml#L9:6");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj3).expect("merged dictionary");
+        helpers::merge(&obj1, &obj3);
         let obj4 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj4, "Test_Dictionary.xaml", FILE, 10, 25);
-        uno_styling::ResourceDictionary::merge(&obj1, &obj4).expect("merged dictionary");
+        helpers::merge(&obj1, &obj4);
         fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("page".into())
         }

@@ -23,25 +23,22 @@ impl StyledPage {
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(3));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(16))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(uno_props::SolidColorBrush::from_string("Green").expect("compiled brush"))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(16));
+            helpers::set_setter_value(&obj2, uno_props::Value::Object(uno_props::SolidColorBrush::from_string("Green").expect("compiled brush")));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(28))).expect("setter property");
+            helpers::set_setter_property(&obj3, PropertyIndex(28));
             fn obj4_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(2));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("Root".into())); };
-                ctx.register_name("Root", &obj1).expect("template name");
+                helpers::resources::template_name(ctx, "Root", &obj1, FILE, 10, 25);
                 ctx.template_bind(&obj1, PropertyIndex(2), PropertyIndex(16));
                 helpers::resources::theme_resource(&obj1, PropertyIndex(4), "SystemControlBackgroundBaseLowBrush", ctx.resource_scope(), FILE, 11, 33);
                 let obj2 = helpers::activate(TypeIndex(912));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("CommonStates".into())); };
-                ctx.register_name("CommonStates", &obj2).expect("template name");
+                helpers::resources::template_name(ctx, "CommonStates", &obj2, FILE, 13, 33);
                 let obj3 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj3.type_index(), "Name") { let _ = obj3.set_value_internal(p, uno_props::Value::Str("Normal".into())); };
-                ctx.register_name("Normal", &obj3).expect("template name");
+                helpers::resources::template_name(ctx, "Normal", &obj3, FILE, 14, 37);
                 let obj4 = helpers::activate(TypeIndex(889));
                 helpers::set_bool(&obj4, PropertyIndex(4182), false);
                 helpers::add_item(&obj3, PropertyIndex(4385), uno_props::Value::Object(obj4));
@@ -49,34 +46,29 @@ impl StyledPage {
                 helpers::set_object(&obj3, PropertyIndex(4386), obj5);
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj3));
                 let obj6 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj6.type_index(), "Name") { let _ = obj6.set_value_internal(p, uno_props::Value::Str("PointerOver".into())); };
-                ctx.register_name("PointerOver", &obj6).expect("template name");
+                helpers::resources::template_name(ctx, "PointerOver", &obj6, FILE, 20, 37);
                 let obj7 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj7, Some(uno_props::Value::Str("Root.Background".into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj7, uno_styling::theme_resource_value("SystemControlHighlightBaseMediumBrush")).expect("setter value");
+                helpers::set_setter_target(&obj7, "Root.Background");
+                helpers::set_setter_value(&obj7, uno_styling::theme_resource_value("SystemControlHighlightBaseMediumBrush"));
                 helpers::add_item(&obj6, PropertyIndex(4384), uno_props::Value::Object(obj7));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj6));
                 let obj8 = helpers::activate(TypeIndex(910));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj8.type_index(), "Name") { let _ = obj8.set_value_internal(p, uno_props::Value::Str("Pressed".into())); };
-                ctx.register_name("Pressed", &obj8).expect("template name");
+                helpers::resources::template_name(ctx, "Pressed", &obj8, FILE, 25, 37);
                 let obj9 = helpers::activate(TypeIndex(17));
-                uno_styling::Setter::set_target(&obj9, Some(uno_props::Value::Str("Root.Background".into()))).expect("setter target");
-                uno_styling::Setter::set_value(&obj9, uno_styling::theme_resource_value("SystemControlBackgroundBaseLowBrush")).expect("setter value");
+                helpers::set_setter_target(&obj9, "Root.Background");
+                helpers::set_setter_value(&obj9, uno_styling::theme_resource_value("SystemControlBackgroundBaseLowBrush"));
                 helpers::add_item(&obj8, PropertyIndex(4384), uno_props::Value::Object(obj9));
                 helpers::add_item(&obj2, PropertyIndex(4392), uno_props::Value::Object(obj8));
-                let obj10 = uno_element::DependencyObjectCollection::create();
-                helpers::append(&obj10, uno_props::Value::Object(obj2));
-                ctx.set_visual_state_groups(&obj1, uno_props::Value::Object(obj10)).expect("compiled groups");
-                let obj11 = helpers::activate(TypeIndex(259));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj11.type_index(), "Name") { let _ = obj11.set_value_internal(p, uno_props::Value::Str("ContentPresenter".into())); };
-                ctx.register_name("ContentPresenter", &obj11).expect("template name");
-                helpers::resources::static_resource(&obj11, PropertyIndex(1241), "Accent", ctx.resource_scope(), FILE, 32, 73);
-                helpers::set_object(&obj1, PropertyIndex(6), obj11);
+                helpers::set_visual_state_groups(&obj1, &[obj2]);
+                let obj10 = helpers::activate(TypeIndex(259));
+                helpers::resources::template_name(ctx, "ContentPresenter", &obj10, FILE, 32, 29);
+                helpers::resources::static_resource(&obj10, PropertyIndex(1241), "Accent", ctx.resource_scope(), FILE, 32, 73);
+                helpers::set_object(&obj1, PropertyIndex(6), obj10);
                 obj1
             }
             let obj4 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(3)), uno_element::TemplateFactory::new(obj4_template), uno_styling::ResourceScope::clone(_scope));
             uno_element::FrameworkTemplate::set_origin(&obj4, Some(uno_props::diagnostics::XamlPosition { file: "StyledPage.xaml".into(), line: 9, column: 21 }));
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Object(obj4)).expect("setter value");
+            helpers::set_setter_value(&obj3, uno_props::Value::Object(obj4));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }

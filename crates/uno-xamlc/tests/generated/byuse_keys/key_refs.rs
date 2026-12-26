@@ -20,10 +20,10 @@ impl KeyRefsPage {
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(3));
             helpers::resources::static_resource(&obj1, PropertyIndex(158), "DefaultButtonStyle", _scope, FILE, 3, 58);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(132))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(132));
             helpers::resources::static_resource(&obj2, PropertyIndex(147), "SliderVerticalWidth", _scope, FILE, 4, 38);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)

@@ -55,6 +55,10 @@ macro_rules! unit_reports {
         fn alias(ctx: &uno_styling::LazyContext, scope: &uno_styling::ResourceScope, key: &str) -> uno_props::Value {
             helpers::resources::alias(ctx, scope, key, $path, 0, 0)
         }
+        #[allow(dead_code)]
+        fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>) {
+            helpers::resources::template_name(ctx, name, obj, $path, 0, 0);
+        }
     };
 }
 pub(super) use unit_reports;
@@ -63,7 +67,7 @@ pub fn timeline(parent: &Strong<DependencyObject>, child: &Strong<DependencyObje
     // Some projected theme animations have no timing state yet. The writer
     // cannot attach those objects to a storyboard either.
     if uno_anim::timeline::is_timeline(child) {
-        uno_element::Storyboard::add_child(parent, child).expect("compiled timeline");
+        report(uno_element::Storyboard::add_child(parent, child), parent, format_args!("add a timeline to"));
     }
 }
 
@@ -80,7 +84,10 @@ pub fn binding(extension: uno_xaml::MarkupExtensionValue, scope: &uno_styling::R
     match uno_xaml::resolve_markup_extension(&extension, &mut context) {
         Ok(value) => value,
         Err(uno_props::MarkupExtensionError::UnresolvedResource(_)) => None,
-        Err(error) => panic!("compiled Binding: {error:?}"),
+        Err(error) => {
+            report(Err(error), target, format_args!("resolve a Binding for"));
+            None
+        }
     }
 }
 
@@ -88,7 +95,7 @@ fn theme(root: &Strong<DependencyObject>, key: &str) -> Strong<DependencyObject>
     use uno_styling::ResourceDictionary;
     ResourceDictionary::theme_dictionary(root, key).unwrap_or_else(|| {
         let dict = ResourceDictionary::create();
-        ResourceDictionary::add_theme_dictionary(root, key, dict.clone()).expect("theme dictionary");
+        add_theme_dictionary(root, key, dict.clone());
         dict
     })
 }
@@ -180,12 +187,6 @@ pub fn insert(root: &Strong<DependencyObject>, variant: Option<&str>, key: uno_s
             {
                 self.body.push_str(indent);
                 self.body.push_str(expr.trim_end_matches(';'));
-            } else if let Some(args) = code
-                .strip_prefix("uno_element::Storyboard::add_child(")
-                .and_then(|s| s.strip_suffix(").expect(\"compiled timeline\");"))
-            {
-                self.body
-                    .push_str(&format!("{indent}helpers::timeline({args});"));
             } else {
                 self.body.push_str(line);
             }
@@ -591,25 +592,25 @@ impl Graph<'_> {
             Some(PROP_STYLE_TARGETTYPE) => {
                 let ty = type_name(text, schema, member.pos)?;
                 self.target = Some(ty);
-                self.line(format!("uno_styling::Style::set_target_type(&{var}, Some({})).expect(\"style target\")",type_expr(ty)));
+                self.line(format!("helpers::set_target_type(&{var}, {})", type_expr(ty)));
             }
             Some(PROP_SETTER_PROPERTY) => {
                 let prop = self.resolve(schema, text).ok_or_else(|| {
                     schema.error(member.pos, format!("Setter.Property: unknown property '{text}'"))
                 })?;
-                self.line(format!("uno_styling::Setter::set_property(&{var}, Some({})).expect(\"setter property\")",property(prop).expect("resolved property")));
+                self.line(format!(
+                    "helpers::set_setter_property(&{var}, {})",
+                    property(prop).expect("resolved property")
+                ));
                 return Ok(Some(prop));
             }
-            _ => self.line(format!("uno_styling::Setter::set_target(&{var}, Some(uno_props::Value::Str({text:?}.into()))).expect(\"setter target\")")),
+            _ => self.line(format!("helpers::set_setter_target(&{var}, {text:?})")),
         }
         Ok(None)
     }
 
-    /// A new setter takes any value, so a literal cannot be refused.
     pub(super) fn setter_value(&mut self, var: &str, value: &str) {
-        self.line(format!(
-            "uno_styling::Setter::set_value(&{var}, {value}).expect(\"setter value\")"
-        ));
+        self.line(format!("helpers::set_setter_value(&{var}, {value})"));
     }
 
     pub(super) fn scope_expr(&self) -> String {
@@ -761,9 +762,9 @@ impl Graph<'_> {
                             let key = child.directive(DirectiveKind::Key).ok_or_else(|| {
                                 schema.error(child.pos, "a theme dictionary needs an x:Key")
                             })?;
-                            self.line(format!("uno_styling::ResourceDictionary::add_theme_dictionary(&{dict}, {key:?}, {nested}).expect(\"theme dictionary\")"));
+                            self.line(format!("helpers::add_theme_dictionary(&{dict}, {key:?}, {nested})"));
                         } else {
-                            self.line(format!("uno_styling::ResourceDictionary::merge(&{dict}, &{nested}).expect(\"merged dictionary\")"));
+                            self.line(format!("helpers::merge(&{dict}, &{nested})"));
                         }
                     }
                     self.scope = old;
@@ -1086,6 +1087,14 @@ pub mod resources {
         let value = value.map_err(|error| error.to_string())
             .and_then(|value| value.ok_or_else(|| invalid(format!("{name} provides no value"))));
         checked(value, file, line, column)
+    }
+
+    /// `x:Name` in a template. Its scope refuses a name that the markup repeats, or that a handler
+    /// has taken by building the same template again.
+    pub fn template_name(ctx: &mut uno_element::TemplateContext, name: &str, obj: &Strong<DependencyObject>,
+        file: &str, line: u32, column: u32) {
+        set_name(obj, name);
+        checked(ctx.register_name(name, obj).map_err(|error| format!("x:Name '{name}': {error:?}")), file, line, column);
     }
 
     /// The source of a TemplateBinding in a template without a TargetType.
