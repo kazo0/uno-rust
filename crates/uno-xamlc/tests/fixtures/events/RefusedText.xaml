@@ -1,0 +1,8 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.RefusedText">
+    <StackPanel>
+        <TextBox x:Name="Editor" Text="abc" BeforeTextChanging="OnBeforeTextChanging" />
+        <TextBlock x:Name="After" Text="after" />
+    </StackPanel>
+</Page>

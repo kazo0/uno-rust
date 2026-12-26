@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct DropdownsPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub combo_selected: Strong<DependencyObject>,
     pub combo_empty: Strong<DependencyObject>,
     pub combo_disabled: Strong<DependencyObject>,
@@ -15,8 +16,10 @@ pub struct DropdownsPage {
 }
 
 impl DropdownsPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let obj1 = helpers::activate(TypeIndex(428));
         let obj2 = helpers::activate(TypeIndex(12));
         helpers::set_struct(&obj2, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 24.0, top: 24.0, right: 24.0, bottom: 24.0 }));
@@ -77,16 +80,19 @@ impl DropdownsPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = DropdownsPage {
+    let component = std::rc::Rc::new(DropdownsPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         combo_selected: helpers::activate(TypeIndex(236)),
         combo_empty: helpers::activate(TypeIndex(236)),
         combo_disabled: helpers::activate(TypeIndex(236)),
         suggest_query: helpers::activate(TypeIndex(209)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

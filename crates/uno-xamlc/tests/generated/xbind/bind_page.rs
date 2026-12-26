@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct BindPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub panel: Strong<DependencyObject>,
     pub headline: Strong<DependencyObject>,
     pub copy: Strong<DependencyObject>,
@@ -18,7 +19,7 @@ pub struct BindPage {
     pub formatted: Strong<DependencyObject>,
     pub action: Strong<DependencyObject>,
     pub mirror: Strong<DependencyObject>,
-    __target_7: Option<Weak<DependencyObject>>,
+    __target_7: std::cell::OnceCell<Weak<DependencyObject>>,
     pub converted: Strong<DependencyObject>,
     pub from_child: Strong<DependencyObject>,
     pub from_call: Strong<DependencyObject>,
@@ -30,8 +31,10 @@ pub struct BindPage {
 }
 
 impl BindPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "BindPage.xaml#L1:2");
         let obj1 = self.panel.clone();
         helpers::register_name(&page, "Panel", &obj1);
@@ -70,7 +73,7 @@ impl BindPage {
         helpers::register_name(&page, "Mirror", &obj11);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj11));
         let obj12 = helpers::activate(TypeIndex(13));
-        self.__target_7 = Some(obj12.downgrade());
+        let _ = self.__target_7.set(obj12.downgrade());
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         let obj13 = self.converted.clone();
         helpers::register_name(&page, "Converted", &obj13);
@@ -88,6 +91,13 @@ impl BindPage {
         helpers::register_name(&page, "Literal", &obj17);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj17));
         helpers::set_object(&page, PropertyIndex(107), obj1);
+        self.__initialized.set(false);
+        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
+            let Some(owner) = helpers::events::owner::<BindPage>(ctx as usize) else { return };
+            if !owner.__initialized.get() { owner.update_bindings(); }
+        }
+        let owner = helpers::events::insert(std::rc::Rc::downgrade(self) as std::rc::Weak<dyn std::any::Any>);
+        uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
     }
 
     pub fn get_count(&self) -> i32 {
@@ -160,79 +170,68 @@ impl BindPage {
         {
             let target = &component.headline;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 8, 38).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.copy;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(component.box_.clone().get_value(PropertyIndex(2639))));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Box.Text", FILE, 9, 34).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.nested;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_model().name.into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Model.Name", FILE, 11, 36).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.indexed;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str({ let Some(item) = component.get_items().into_iter().nth(2) else { break 'binding None }; item }.name.into())) });
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Items[2].Name", FILE, 12, 37).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.formatted;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), " 'ok', ", 2.5).into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Format(Title, ' ^'ok^', ', 2.5)", FILE, 13, 39).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.mirror;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let obj = component.action.clone(); if !uno_meta::metadata_api::is_assignable_from(TypeIndex(3), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(10))) });
-            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+            helpers::Place("((Button)Action).Content", FILE, 15, 33).set(target, PropertyIndex(10), value);
         }
         {
             let target = &component.mirror;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(47), Some(component.box_.clone().get_value(PropertyIndex(47))));
-            target.set_value(PropertyIndex(47), value).expect("compiled x:Bind");
+            helpers::Place("Box.(Grid.Row)", FILE, 15, 77).set(target, PropertyIndex(47), value);
         }
-        if let Some(ref target) = component.__target_7.as_ref().and_then(Weak::upgrade) {
+        if let Some(ref target) = component.__target_7.get().and_then(Weak::upgrade) {
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.get_title().into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Title", FILE, 16, 20).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.converted;
             let value = (helpers::Transfer { converter: Some(helpers::Converter::find(target, PropertyIndex(98), "FormatNumber", helpers::resources::lookup(target, "FormatNumber", &uno_styling::ResourceScope::empty()), FILE, 17, 60)), parameter: uno_props::Value::Str("items".into()), language: "en", fallback: None, null: None }).forward(target, PropertyIndex(98), Some(uno_props::Value::I32(component.get_count())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Count", FILE, 17, 39).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.from_child;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some({ let obj = { let value = { let collection = { let value = component.panel.clone().get_value(PropertyIndex(76)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Ok(item) = uno_element::UIElementCollection::get_at(&collection, 2) else { break 'binding None }; item }; let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; if !uno_meta::metadata_api::is_assignable_from(TypeIndex(451), obj.type_index()) { break 'binding None } obj }.get_value(PropertyIndex(2639))) });
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("((TextBox)Panel.Children[2]).Text", FILE, 18, 39).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.from_call;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), 'binding: { Some(uno_props::Value::Str(component.format({ let value = component.box_.clone().get_value(PropertyIndex(2639)); let uno_props::Value::Str(v) = value else { break 'binding None }; v }.to_string(), &component.get_title(), 3.0).into())) });
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Format(Box.Text, Title, 3)", FILE, 19, 38).set(target, PropertyIndex(98), value);
         }
         {
             let target = &component.lookup;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(10), 'binding: { Some({ let dictionary = { let value = component.panel.clone().get_value(PropertyIndex(3130)); let uno_props::Value::Object(obj) = value else { break 'binding None }; obj }; let Some(item) = uno_styling::ResourceDictionary::lookup_own(&dictionary, &uno_styling::ResourceKey::string("With,comma")) else { break 'binding None }; item }) });
-            target.set_value(PropertyIndex(10), value).expect("compiled x:Bind");
+            helpers::Place("Panel.Resources['With,comma']", FILE, 20, 33).set(target, PropertyIndex(10), value);
         }
         {
             let target = &component.literal;
             let value = helpers::Transfer::PLAIN.forward(target, PropertyIndex(98), Some(uno_props::Value::Str(component.format(component.get_title(), "\"); println!(\"quoted\"); //", -3.0).into())));
-            target.set_value(PropertyIndex(98), value).expect("compiled x:Bind");
+            helpers::Place("Format(Title, '\"); println!(\"quoted\"); //', -3)", FILE, 21, 37).set(target, PropertyIndex(98), value);
         }
         self.__initialized.set(true);
-    }
-
-    fn connect(this: &std::rc::Rc<Self>) {
-        extern "C" fn loading(ctx: *mut std::ffi::c_void, _: &DependencyObject, _: &mut uno_props::RoutedEventArgs) {
-            let Some(owner) = helpers::events::owner::<BindPage>(ctx as usize) else { return };
-            if !owner.__initialized.get() { owner.update_bindings(); }
-        }
-        if let Some(page) = this.page.upgrade() {
-            let owner = helpers::events::insert(std::rc::Rc::downgrade(this) as std::rc::Weak<dyn std::any::Any>);
-            uno_element::UIElement::add_handler(&page, uno_element::FrameworkElement::LOADING, loading, owner, Some(helpers::events::release), false);
-        }
     }
 }
 
@@ -262,9 +261,12 @@ impl uno_binding::BindableObject for BindPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = BindPage {
+    let component = std::rc::Rc::new(BindPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         panel: helpers::activate(TypeIndex(12)),
         headline: helpers::activate(TypeIndex(13)),
         copy: helpers::activate(TypeIndex(13)),
@@ -274,7 +276,7 @@ fn init(page: &Strong<DependencyObject>) {
         formatted: helpers::activate(TypeIndex(13)),
         action: helpers::activate(TypeIndex(3)),
         mirror: helpers::activate(TypeIndex(3)),
-        __target_7: None,
+        __target_7: Default::default(),
         converted: helpers::activate(TypeIndex(13)),
         from_child: helpers::activate(TypeIndex(13)),
         from_call: helpers::activate(TypeIndex(13)),
@@ -283,11 +285,9 @@ fn init(page: &Strong<DependencyObject>) {
         code: std::cell::RefCell::default(),
         __changes: helpers::Changes::default(),
         __initialized: std::cell::Cell::new(false),
-    };
-    component.initialize_component();
-    let component = std::rc::Rc::new(component);
+    });
     uno_element::Page::set_component(page, component.clone());
-    BindPage::connect(&component);
+    component.initialize_component();
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

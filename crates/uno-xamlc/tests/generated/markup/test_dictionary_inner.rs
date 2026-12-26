@@ -24,7 +24,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("MediocreColorBrush"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj2_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Default", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Default", obj1);
     fn obj3_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(840));
         helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 220, g: 220, b: 220 }));

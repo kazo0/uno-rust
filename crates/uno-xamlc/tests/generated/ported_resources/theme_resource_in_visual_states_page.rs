@@ -9,12 +9,15 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ThemeResourceInVisualStatesPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub visual_states_test_control: Strong<DependencyObject>,
 }
 
 impl ThemeResourceInVisualStatesPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Windows_UI_Xaml/Controls/ThemeResource_In_Visual_States_Page.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj1, "ThemeResource_In_Visual_States.xaml", FILE, 11, 23);
@@ -25,7 +28,7 @@ impl ThemeResourceInVisualStatesPage {
         let obj3 = self.visual_states_test_control.clone();
         helpers::register_name(&page, "VisualStatesTestControl", &obj3);
         helpers::resources::static_resource(&obj3, PropertyIndex(129), "VisualStatesTestStyle", &_obj1_scope, FILE, 17, 10);
-        helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj3));
+        helpers::resources::add(&obj2, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj3), FILE, 15, 3);
         let obj4 = helpers::activate(TypeIndex(13));
         helpers::set_str(&obj4, PropertyIndex(98), "ThemeResource_In_Visual_States");
         helpers::add_item(&obj2, PropertyIndex(76), uno_props::Value::Object(obj4));
@@ -33,13 +36,16 @@ impl ThemeResourceInVisualStatesPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ThemeResourceInVisualStatesPage {
+    let component = std::rc::Rc::new(ThemeResourceInVisualStatesPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         visual_states_test_control: helpers::activate(helpers::type_named("Uno.UI.Tests.App.Views.StylesTestControl")),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

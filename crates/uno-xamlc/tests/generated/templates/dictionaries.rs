@@ -24,7 +24,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("Surface"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj2_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Default", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Default", obj1);
     let obj3 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj3, "Dictionaries.xaml#L7:10");
     fn obj4_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -33,7 +33,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj3, uno_styling::ResourceKey::string("Surface"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj4_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj3).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj3);
     let obj5 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj5, "Dictionaries.xaml#L10:10");
     fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -42,35 +42,35 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj5, uno_styling::ResourceKey::string("Surface"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj6_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "HighContrast", obj5).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "HighContrast", obj5);
     let _dictionary_scope = helpers::resources::nested(&dictionary, &uno_styling::ResourceScope::empty());
     let obj7 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj7, "Dictionaries.xaml#L15:10");
     fn obj8_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(3));
         helpers::resources::static_resource(&obj1, PropertyIndex(158), "Base", _scope, FILE, 16, 55);
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj7, uno_styling::ResourceKey::string("Merged"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj8_entry));
-    uno_styling::ResourceDictionary::merge(&dictionary, &obj7).expect("merged dictionary");
+    helpers::merge(&dictionary, &obj7);
     fn obj9_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(3));
         helpers::resources::static_resource(&obj1, PropertyIndex(158), "Base", _scope, FILE, 19, 32);
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(120))).expect("setter property");
-        uno_styling::Setter::set_value(&obj2, uno_props::Value::F64(42.0)).expect("setter value");
+        helpers::set_setter_property(&obj2, PropertyIndex(120));
+        helpers::set_setter_value(&obj2, uno_props::Value::F64(42.0));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&dictionary, uno_styling::ResourceKey::type_key(TypeIndex(3)), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj9_entry));
     fn obj10_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+        helpers::set_target_type(&obj1, TypeIndex(3));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(26))).expect("setter property");
-        uno_styling::Setter::set_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 8.0, top: 8.0, right: 8.0, bottom: 8.0 }))).expect("setter value");
+        helpers::set_setter_property(&obj2, PropertyIndex(26));
+        helpers::set_setter_value(&obj2, uno_props::Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 8.0, top: 8.0, right: 8.0, bottom: 8.0 })));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         uno_props::Value::Object(obj1)
     }

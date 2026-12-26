@@ -1,0 +1,15 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.EventOrder">
+    <Page.Resources>
+        <DataTemplate x:Key="Template">
+            <CheckBox IsChecked="True" Checked="OnTemplate"/>
+        </DataTemplate>
+        <CheckBox x:Key="Entry" IsChecked="True" Checked="OnEntry"/>
+    </Page.Resources>
+    <StackPanel>
+        <CheckBox x:Name="PropertyFirst" IsChecked="True" Checked="OnPropertyFirst"/>
+        <CheckBox x:Name="EventFirst" Checked="OnEventFirst" IsChecked="True"/>
+        <CheckBox x:Name="Lazy" x:Load="False" IsChecked="True" Checked="OnLazy"/>
+    </StackPanel>
+</Page>

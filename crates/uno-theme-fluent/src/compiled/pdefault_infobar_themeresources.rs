@@ -545,23 +545,23 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(3))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(3));
             static_resource(&obj1, PropertyIndex(158), data(69), _scope);
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(132))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(132));
             static_resource(&obj2, PropertyIndex(147), data(43), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(120))).expect("setter property");
+            helpers::set_setter_property(&obj3, PropertyIndex(120));
             static_resource(&obj3, PropertyIndex(147), data(43), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(131))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(131));
+            helpers::set_setter_value(&obj4, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj5, Some(PropertyIndex(122))).expect("setter property");
-            uno_styling::Setter::set_value(&obj5, uno_props::Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 5.0, top: 5.0, right: 5.0, bottom: 5.0 }))).expect("setter value");
+            helpers::set_setter_property(&obj5, PropertyIndex(122));
+            helpers::set_setter_value(&obj5, uno_props::Value::Struct(uno_props::StructValue::Thickness(uno_types::Thickness { left: 5.0, top: 5.0, right: 5.0, bottom: 5.0 })));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj5));
             uno_props::Value::Object(obj1)
         }

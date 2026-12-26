@@ -210,8 +210,8 @@ impl Scope<'_> {
                 param,
                 &name,
                 "component",
-                "return",
-            ))
+                "return false",
+            ) + " true")
         } else if binding.mode == super::Mode::TwoWay {
             self.tracking = false;
             Some(self.write_path(&binding.path, leaf.as_deref(), offset)?)
@@ -250,13 +250,13 @@ impl Scope<'_> {
                     ty,
                     &setter,
                     "component",
-                    "return",
-                ));
+                    "return false",
+                ) + " true");
             }
-            let unbox = super::bindable::unbox(ty, "return");
+            let unbox = super::bindable::unbox(ty, "return false");
             let tail = path.join(".");
             return Ok(format!(
-                "let v = {unbox}; let mut root = component.get_{field}(); root.{tail} = v; component.{setter}(root);"
+                "let v = {unbox}; let mut root = component.get_{field}(); root.{tail} = v; component.{setter}(root); true"
             ));
         }
         let (object, ty) = self.path(prefix)?.into_object().ok_or_else(invalid)?;
@@ -276,7 +276,7 @@ impl Scope<'_> {
         let prop = property(p).ok_or_else(invalid)?;
         let object = super::optional(&object);
         Ok(format!(
-            "if let Some(source) = {object} {{ let _ = source.set_value({prop}, value); }}"
+            "({object}).is_some_and(|source| source.set_value({prop}, value).is_ok())"
         ))
     }
 

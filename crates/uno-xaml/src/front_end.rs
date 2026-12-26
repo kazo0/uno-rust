@@ -15,6 +15,7 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
+use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_props::{DependencyObject, Value};
 
@@ -81,6 +82,17 @@ pub fn validate(root: &ObjectNode, schema: &SchemaContext) -> Result<(), XamlErr
 /// (a `Setter.Target` setter) the text is kept as a string.
 pub fn convert_attribute(prop: PropertyIndex, text: &str, setter_target: Option<PropertyIndex>) -> Result<Value, String> {
     object_writer::convert_attribute(prop, text, setter_target)
+}
+
+/// Adds `item` to the collection property `prop` of `object`, as the loader does. The compiler
+/// asks this about new objects at build time, and compiled pages add their items with it.
+pub fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) -> Result<(), String> {
+    object_writer::add_item(object, prop, item)
+}
+
+/// [`add_item`] for an item of the collection object itself.
+pub fn append(collection: &Strong<DependencyObject>, item: &Value) -> Result<(), String> {
+    object_writer::add_to_collection(collection, item)
 }
 
 /// Whether an attribute literal is an `ms-resource:` URI. A malformed one is an error.

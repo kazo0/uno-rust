@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct Markup {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub box_: Strong<DependencyObject>,
     pub mirror: Strong<DependencyObject>,
     pub converted: Strong<DependencyObject>,
@@ -20,8 +21,10 @@ pub struct Markup {
 }
 
 impl Markup {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Markup.xaml#L1:2");
         let obj1 = helpers::activate(TypeIndex(12));
         let obj2 = self.box_.clone();
@@ -69,17 +72,23 @@ impl Markup {
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj12));
         let obj13 = self.provided.clone();
         helpers::register_name(&page, "Provided", &obj13);
-        let obj14 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
-        obj14.set_value(helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Str("tail".into())).expect("literal argument");
-        if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj14, &obj13, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("a\"b".into())]), FILE, 13, 38) { helpers::resources::assign(&obj13, PropertyIndex(98), value, FILE, 13, 38); };
+        helpers::resources::attempt(|| {
+            let obj14 = helpers::activate(helpers::type_named("fixtures.JoinExtension"));
+            helpers::resources::argument(&obj14, helpers::property("fixtures.JoinExtension", "Suffix"), uno_props::Value::Str("tail".into()), "local:Join.Suffix", FILE, 13, 38)?;
+            if let Some(value) = helpers::resources::provided(helpers::provide_value(&obj14, &obj13, Some(PropertyIndex(98)), &page, &[uno_props::Value::Str("a\"b".into())]), FILE, 13, 38) { helpers::resources::assign(&obj13, PropertyIndex(98), value, FILE, 13, 38); };
+            Some(())
+        });
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj13));
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = Markup {
+    let component = std::rc::Rc::new(Markup {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         box_: helpers::activate(TypeIndex(13)),
         mirror: helpers::activate(TypeIndex(13)),
         converted: helpers::activate(TypeIndex(13)),
@@ -88,9 +97,9 @@ fn init(page: &Strong<DependencyObject>) {
         kind: helpers::activate(TypeIndex(2)),
         custom: helpers::activate(TypeIndex(13)),
         provided: helpers::activate(TypeIndex(13)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

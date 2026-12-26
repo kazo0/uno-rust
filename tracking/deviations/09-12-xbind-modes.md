@@ -12,6 +12,12 @@ In the same pinned compiler directory, `BindAssignment.cs` lines 205–222 selec
 
 Forward conversion, fallback on an unresolved step or conversion failure, final-null substitution and reverse conversion follow `crates/uno-binding/src/binding_expression.rs` lines 411–519. The link owns weak dependency-property and focus registrations. Its callback context indexes the generated event table. The page owns the link and subscribers. When wrapping the component as a strong external DataContext, clear that context before teardown to detach the runtime binding.
 
+A binding with the LostFocus trigger also writes when its target leaves the live tree while a LostFocus is owed to it. WinUI raises that event after the leave; `09-26-binding-lost-focus.md` lists what differs. After `stop_tracking()` nothing is written.
+
+A value that the target property refuses does not stop the page. `Place::set` in `crates/uno-xamlc/src/bind/mod.rs` records a `BindingSetterFailed` diagnostic with the path and the place in the XAML, as `{Binding}` does, the target keeps its value, and the next binding is evaluated. In WinUI the setter throws out of the generated code.
+
+`stop_tracking()` can be called while a binding is refreshed, from a callback of the target or from a method of the path. That refresh ends after its current write and observes nothing more. Called inside `update_bindings()`, it does not end that call: the bindings that follow are evaluated and observed, and the page counts as initialised at the end. WinUI's `Update` sets its flag at the end in the same way (`CSharpPagePass2.tt` 879-895).
+
 ## Timing
 
 The rules below are those of winui@14364e6c, `CodeGenerators/CSharpPagePass2.tt` in the same pinned compiler directory. The tests are in `crates/uno-xamlc/tests/xbind.rs`.
@@ -26,6 +32,8 @@ The rules below are those of winui@14364e6c, `CodeGenerators/CSharpPagePass2.tt`
 | A target change writes nothing back before the page is initialised. | 1400-1428 | `nothing_moves_between_source_and_target_before_loading` |
 
 A `Loading="..."` attribute on the root is the exception to the handler order. WinUI connects the plain event attributes of the root before the bindings object (`binaryformatobjectwriter.cpp:597-660`), so such a handler runs before the bindings. A `Loading="{x:Bind ...}"` handler is connected by the bindings and runs after them. The generated code connects them in the same order.
+
+All other events, plain and `{x:Bind}`, are connected before the properties of their element are set, as in WinUI (`binaryformatobjectwriter.cpp:597-660`). A handler can therefore run while its page is half built, and it can use the component. An `update_bindings()` from such a handler skips the targets that do not exist yet, where WinUI throws. It does not count as the initialisation of the page: `Loading` evaluates every binding, also a OneTime one (`a_handler_during_the_load_can_use_the_component`).
 
 Write-back and refresh open at different moments. Write-back waits for the end of `update_bindings()`. A tracked binding observes its source when it is evaluated, so a later getter that changes an earlier source refreshes that target within the same pass (`a_getter_that_changes_an_earlier_source_refreshes_its_target`).
 

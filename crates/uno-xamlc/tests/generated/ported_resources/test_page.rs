@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct TestPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub my_ext_control: Strong<DependencyObject>,
     pub test_text_block: Strong<DependencyObject>,
     pub test_border: Strong<DependencyObject>,
@@ -28,16 +29,18 @@ pub struct TestPage {
 }
 
 impl TestPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "App/Xaml/Test_Page.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"))).expect("style target");
+            helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag2"))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("FromLocalImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag2"));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("FromLocalImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -87,15 +90,15 @@ impl TestPage {
         let obj9 = helpers::activate(TypeIndex(6));
         let obj10 = self.my_ext_control.clone();
         helpers::register_name(&page, "myExtControl", &obj10);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj10));
+        helpers::resources::add(&obj9, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj10), FILE, 40, 3);
         let obj11 = self.test_text_block.clone();
         helpers::register_name(&page, "testTextBlock", &obj11);
         helpers::set_str(&obj11, PropertyIndex(98), "Inline style");
         let obj12 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj12, Some(TypeIndex(13))).expect("style target");
+        helpers::set_target_type(&obj12, TypeIndex(13));
         let obj13 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj13, Some(PropertyIndex(91))).expect("setter property");
-        uno_styling::Setter::set_value(&obj13, uno_props::Value::F64(38.0)).expect("setter value");
+        helpers::set_setter_property(&obj13, PropertyIndex(91));
+        helpers::set_setter_value(&obj13, uno_props::Value::F64(38.0));
         helpers::add_item(&obj12, PropertyIndex(160), uno_props::Value::Object(obj13));
         helpers::set_object(&obj11, PropertyIndex(129), obj12);
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj11));
@@ -155,7 +158,7 @@ impl TestPage {
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
         let obj24 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj24, "Test_Dictionary_Isolated.xaml", FILE, 76, 27);
-        uno_styling::ResourceDictionary::merge(&obj23, &obj24).expect("merged dictionary");
+        helpers::merge(&obj23, &obj24);
         helpers::set_object(&obj22, PropertyIndex(3130), obj23.clone());
         let _obj23_scope = helpers::resources::nested(&obj23, &_obj1_scope);
         let obj25 = self.test_progress_ring.clone();
@@ -212,14 +215,17 @@ impl TestPage {
         helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj38));
         let obj39 = self.my_ext_text_box.clone();
         helpers::register_name(&page, "myExtTextBox", &obj39);
-        helpers::add_item(&obj9, PropertyIndex(76), uno_props::Value::Object(obj39));
+        helpers::resources::add(&obj9, Some((PropertyIndex(76), "Children")), uno_props::Value::Object(obj39), FILE, 112, 3);
         helpers::set_object(&page, PropertyIndex(107), obj9);
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = TestPage {
+    let component = std::rc::Rc::new(TestPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         my_ext_control: helpers::activate(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl")),
         test_text_block: helpers::activate(TypeIndex(13)),
         test_border: helpers::activate(TypeIndex(2)),
@@ -236,9 +242,9 @@ fn init(page: &Strong<DependencyObject>) {
         test_conditional_text_block3: helpers::activate(TypeIndex(13)),
         test_subclassed_dictionary_text_block: helpers::activate(TypeIndex(13)),
         my_ext_text_box: helpers::activate(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyTextBox")),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

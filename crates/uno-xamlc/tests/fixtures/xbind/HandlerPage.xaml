@@ -1,0 +1,13 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.HandlerPage" x:Name="Root">
+    <StackPanel x:Name="Panel">
+        <CheckBox x:Name="Bound" IsChecked="True" Checked="{x:Bind OnBound}" />
+        <CheckBox IsChecked="True" Checked="OnChecked" />
+        <TextBlock Text="{x:Bind Title}" />
+        <TextBlock Text="{x:Bind Title, Mode=OneWay}" />
+        <Border x:Name="Extra" x:Load="{x:Bind ShowExtra, Mode=OneWay}" Height="20" />
+        <TextBox x:Name="Later" Text="{x:Bind Title, Mode=TwoWay}" />
+        <CheckBox IsChecked="True" Checked="OnChecked" />
+    </StackPanel>
+</Page>

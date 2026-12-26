@@ -13,8 +13,8 @@ pub fn build(root: &Strong<DependencyObject>) {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(306))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(306));
+            helpers::set_setter_value(&obj2, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }

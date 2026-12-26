@@ -1,0 +1,15 @@
+<Page x:Class="fixtures.PlainItemsControl" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <ItemsControl>
+            <TextBlock Text="first"/>
+            <x:String>second</x:String>
+        </ItemsControl>
+        <ContentControl Content="item">
+            <ContentControl.ContentTemplate>
+                <DataTemplate>
+                    <ItemsControl><TextBlock Text="inner"/></ItemsControl>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+    </StackPanel>
+</Page>

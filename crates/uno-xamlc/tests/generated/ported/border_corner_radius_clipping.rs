@@ -8,6 +8,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct BorderCornerRadiusClipping {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub main_border: Strong<DependencyObject>,
     pub top_left_target: Strong<DependencyObject>,
     pub top_right_target: Strong<DependencyObject>,
@@ -16,8 +17,10 @@ pub struct BorderCornerRadiusClipping {
 }
 
 impl BorderCornerRadiusClipping {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Border_CornerRadius_Clipping.xaml#L2:2");
         let obj1 = helpers::activate(TypeIndex(6));
         helpers::set_struct(&obj1, PropertyIndex(122), uno_props::StructValue::Thickness(uno_types::Thickness { left: 50.0, top: 50.0, right: 50.0, bottom: 50.0 }));
@@ -99,17 +102,20 @@ impl BorderCornerRadiusClipping {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = BorderCornerRadiusClipping {
+    let component = std::rc::Rc::new(BorderCornerRadiusClipping {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         main_border: helpers::activate(TypeIndex(2)),
         top_left_target: helpers::activate(TypeIndex(2)),
         top_right_target: helpers::activate(TypeIndex(2)),
         bottom_left_target: helpers::activate(TypeIndex(2)),
         bottom_right_target: helpers::activate(TypeIndex(2)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

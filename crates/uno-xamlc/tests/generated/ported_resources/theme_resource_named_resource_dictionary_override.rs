@@ -9,21 +9,24 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct ThemeResourceNamedResourceDictionaryOverride {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub border01: Strong<DependencyObject>,
     pub border02: Strong<DependencyObject>,
     pub border03: Strong<DependencyObject>,
 }
 
 impl ThemeResourceNamedResourceDictionaryOverride {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj1, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L10:4");
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom"));
         uno_styling::resource_resolver::stamp_source(&obj2, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L12:6");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         helpers::set_object(&page, PropertyIndex(3130), obj1.clone());
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         helpers::resources::theme_resource(&page, PropertyIndex(16), "ApplicationPageBackgroundThemeBrush", &_obj1_scope, FILE, 8, 4);
@@ -70,7 +73,7 @@ impl ThemeResourceNamedResourceDictionaryOverride {
         let _obj12_scope = helpers::resources::nested(&obj12, &_obj1_scope);
         let obj13 = helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml.Controls.ThemeResource_Named_ResourceDictionary_Override_Custom"));
         uno_styling::resource_resolver::stamp_source(&obj13, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override.xaml#L51:8");
-        uno_styling::ResourceDictionary::merge(&obj12, &obj13).expect("merged dictionary");
+        helpers::merge(&obj12, &obj13);
         helpers::set_object(&obj11, PropertyIndex(3130), obj12.clone());
         let _obj12_scope = helpers::resources::nested(&obj12, &_obj1_scope);
         let obj14 = self.border03.clone();
@@ -89,15 +92,18 @@ impl ThemeResourceNamedResourceDictionaryOverride {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = ThemeResourceNamedResourceDictionaryOverride {
+    let component = std::rc::Rc::new(ThemeResourceNamedResourceDictionaryOverride {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         border01: helpers::activate(TypeIndex(2)),
         border02: helpers::activate(TypeIndex(2)),
         border03: helpers::activate(TypeIndex(2)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

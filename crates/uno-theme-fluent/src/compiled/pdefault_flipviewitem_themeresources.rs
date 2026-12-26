@@ -39,7 +39,7 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(274))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(274));
             static_resource(&obj1, PropertyIndex(158), data(6), _scope);
             uno_props::Value::Object(obj1)
         }
@@ -48,29 +48,29 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(274))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(274));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(16))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_styling::theme_resource_value(data(2))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(16));
+            helpers::set_setter_value(&obj2, uno_styling::theme_resource_value(data(2)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(24))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::Enum(3)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(24));
+            helpers::set_setter_value(&obj3, uno_props::Value::Enum(3));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             let obj4 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj4, Some(PropertyIndex(29))).expect("setter property");
-            uno_styling::Setter::set_value(&obj4, uno_props::Value::Enum(3)).expect("setter value");
+            helpers::set_setter_property(&obj4, PropertyIndex(29));
+            helpers::set_setter_value(&obj4, uno_props::Value::Enum(3));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
             let obj5 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj5, Some(PropertyIndex(27))).expect("setter property");
-            uno_styling::Setter::set_value(&obj5, uno_props::Value::Enum(0)).expect("setter value");
+            helpers::set_setter_property(&obj5, PropertyIndex(27));
+            helpers::set_setter_value(&obj5, uno_props::Value::Enum(0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj5));
             let obj6 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj6, Some(PropertyIndex(4291))).expect("setter property");
+            helpers::set_setter_property(&obj6, PropertyIndex(4291));
             static_resource(&obj6, PropertyIndex(147), data(7), _scope);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj6));
             let obj7 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj7, Some(PropertyIndex(28))).expect("setter property");
+            helpers::set_setter_property(&obj7, PropertyIndex(28));
             fn obj8_template(ctx: &mut uno_element::TemplateContext) -> Strong<DependencyObject> {
                 let obj1 = helpers::activate(TypeIndex(259));
                 ctx.template_bind(&obj1, PropertyIndex(1247), PropertyIndex(10));
@@ -87,7 +87,7 @@ pub fn build(root: &Strong<DependencyObject>) {
             }
             let obj8 = uno_element::ControlTemplate::create_with_scope(Some(TypeIndex(274)), uno_element::TemplateFactory::new(obj8_template), uno_styling::ResourceScope::clone(_scope));
             uno_element::FrameworkTemplate::set_origin(&obj8, Some(uno_props::diagnostics::XamlPosition { file: data(8).into(), line: 23, column: 9 }));
-            uno_styling::Setter::set_value(&obj7, uno_props::Value::Object(obj8)).expect("setter value");
+            helpers::set_setter_value(&obj7, uno_props::Value::Object(obj8));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj7));
             uno_props::Value::Object(obj1)
         }

@@ -216,14 +216,14 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(20))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(20));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(153))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_styling::theme_resource_value(data(13))).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(153));
+            helpers::set_setter_value(&obj2, uno_styling::theme_resource_value(data(13)));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(156))).expect("setter property");
-            uno_styling::Setter::set_value(&obj3, uno_props::Value::F64(2.0)).expect("setter value");
+            helpers::set_setter_property(&obj3, PropertyIndex(156));
+            helpers::set_setter_value(&obj3, uno_props::Value::F64(2.0));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
         }

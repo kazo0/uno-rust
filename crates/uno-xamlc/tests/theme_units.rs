@@ -383,7 +383,7 @@ fn element_type_based_on_and_theme_reference_seed_distinct_units() {
 fn missing_xaml_control_unit_has_element_position() {
     let error = compile(
         &job(),
-        &[("NoStyle.xaml".into(), page("<ItemsControl/>"))].into(),
+        &[("NoStyle.xaml".into(), page("<AppBar/>"))].into(),
     )
     .unwrap_err();
     assert_eq!(error.position().file, "NoStyle.xaml");
@@ -391,7 +391,7 @@ fn missing_xaml_control_unit_has_element_position() {
     assert!(
         error
             .to_string()
-            .contains("no Fluent style unit for ItemsControl"),
+            .contains("no Fluent style unit for AppBar"),
         "{error}"
     );
 }
@@ -401,7 +401,7 @@ fn rust_type_errors_identify_list_and_entry() {
     let mut job = job();
     let path = std::env::temp_dir().join(format!("uno-xamlc-types-{}.json", std::process::id()));
     job.rust_types_file = Some(path.clone());
-    for name in ["ItemsControl", "Control", "NoSuchControl"] {
+    for name in ["AppBar", "Control", "NoSuchControl"] {
         std::fs::write(&path, format!(r#"["Button","{name}"]"#)).unwrap();
         let error = compile(&job, &[("Example.xaml".into(), page("<Grid/>"))].into()).unwrap_err();
         assert_eq!(error.position().file, path.to_string_lossy());
@@ -664,6 +664,89 @@ fn an_opted_out_dictionary_may_define_any_key() {
         r#"<Border.Resources><ResourceDictionary Source="Skins/Runtime.xaml" xmlns:xamlc="urn:uno-rust:xamlc" xamlc:Compile="False"/></Border.Resources>"#
     ));
     assert!(error.to_string().contains("'RuntimeBrush'"), "{error}");
+}
+
+/// An extension can name any dictionary of the job, so the build cannot know the keys.
+#[test]
+fn a_computed_source_may_define_any_key() {
+    const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
+    const COMPUTED: &str = r#"<ResourceDictionary Source="{CustomResource Which}"/>"#;
+    const USE: &str = r#"<Border Background="{StaticResource PalBrush}"/>"#;
+    let dictionary = |entries: &str| format!("<ResourceDictionary {XMLNS}>{entries}</ResourceDictionary>");
+    let merged = |entries: &str| {
+        format!("<ResourceDictionary.MergedDictionaries>{entries}</ResourceDictionary.MergedDictionaries>")
+    };
+    let resources = |entries: &str| {
+        format!("<Page.Resources><ResourceDictionary>{entries}</ResourceDictionary></Page.Resources>")
+    };
+    let themed = |name: &str, entries: &str| {
+        format!(
+            r#"<ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="{name}">{entries}</ResourceDictionary></ResourceDictionary.ThemeDictionaries>"#
+        )
+    };
+    let build = |body: &str, file: Option<(&str, String)>| {
+        let pal = dictionary(r#"<SolidColorBrush x:Key="PalBrush" Color="Lime"/>"#);
+        let sources = [("A.xaml", page(body)), ("Pal.xaml", pal)]
+            .into_iter()
+            .chain(file)
+            .map(|(name, text)| (name.to_owned(), text))
+            .collect();
+        compile(&job(), &sources).map(|mut files| files.remove("theme.rs").unwrap())
+    };
+    let app = format!(
+        r#"<Application {XMLNS} x:Class="fixtures.App"><Application.Resources><ResourceDictionary>{}</ResourceDictionary></Application.Resources></Application>"#,
+        merged(COMPUTED)
+    );
+    for (place, body, file) in [
+        ("page", resources(&merged(COMPUTED)) + USE, None),
+        ("app", USE.into(), Some(("App.xaml", app))),
+        (
+            "theme dictionary",
+            resources(&themed("Default", &merged(COMPUTED))) + USE,
+            None,
+        ),
+        (
+            "file",
+            resources(&merged(r#"<ResourceDictionary Source="Skin.xaml"/>"#)) + USE,
+            Some(("Skin.xaml", dictionary(&merged(COMPUTED)))),
+        ),
+    ] {
+        build(&body, file).unwrap_or_else(|e| panic!("{place}: {e}"));
+    }
+    // It still selects the Fluent unit of a key that Fluent defines.
+    let slider = r#"<Border Width="{StaticResource SliderVerticalWidth}"/>"#;
+    let theme = build(&(resources(&merged(COMPUTED)) + slider), None).unwrap();
+    assert!(theme.contains("Slider_themeresources.xaml"));
+    // Outside its scope the key is still unknown, and so it is for the other themes.
+    let error = build(
+        &format!("<StackPanel><Border><Border.Resources>{COMPUTED}</Border.Resources></Border>{USE}</StackPanel>"),
+        None,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("'PalBrush'"), "{error}");
+    let light = resources(&themed("Light", &merged(COMPUTED))) + USE;
+    let error = build(&light, None).unwrap_err().to_string();
+    assert!(error.contains("'PalBrush' for Dark, HighContrast"), "{error}");
+}
+
+/// Only ItemsControl itself has a presenter without a style.
+#[test]
+fn an_app_type_derived_from_items_control_needs_a_unit() {
+    let mut job = job();
+    let path = std::env::temp_dir().join(format!("uno-xamlc-items-{}.json", std::process::id()));
+    job.types_file = Some(path.clone());
+    std::fs::write(
+        &path,
+        r#"[{"name":"fixtures.MyItems","base":"Microsoft.UI.Xaml.Controls.ItemsControl","properties":[]}]"#,
+    )
+    .unwrap();
+    let body = page(r#"<local:MyItems xmlns:local="using:fixtures"/>"#);
+    let error = compile(&job, &[("A.xaml".into(), body)].into()).unwrap_err();
+    std::fs::remove_file(path).unwrap();
+    assert!(
+        error.to_string().contains("no Fluent style unit for MyItems"),
+        "{error}"
+    );
 }
 
 #[test]

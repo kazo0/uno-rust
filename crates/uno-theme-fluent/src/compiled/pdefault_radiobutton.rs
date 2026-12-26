@@ -13,7 +13,7 @@ pub fn build(root: &Strong<DependencyObject>) {
     {
         fn obj1_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(412))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(412));
             static_resource(&obj1, PropertyIndex(158), data(0), _scope);
             uno_props::Value::Object(obj1)
         }

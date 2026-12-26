@@ -25,7 +25,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("MyBrush"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj2_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj1);
     let obj3 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj3, "Windows_UI_Xaml/Controls/ThemeResource_Named_ResourceDictionary_Override_MyBrush.xaml#L8:4");
     fn obj4_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -34,5 +34,5 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj3, uno_styling::ResourceKey::string("MyBrush"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj4_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Default", obj3).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Default", obj3);
 }

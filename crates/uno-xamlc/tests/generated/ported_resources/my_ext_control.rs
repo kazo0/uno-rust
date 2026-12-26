@@ -23,27 +23,27 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Str("ExtLight".into())
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("ThemedStringExtControl1"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj2_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj1);
     let obj3 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj3, "Uno.UI.Tests.ViewLibrary/Themes/MyExtControl.xaml#L9:4");
     fn obj4_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         uno_props::Value::Str("ExtDark".into())
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj3, uno_styling::ResourceKey::string("ThemedStringExtControl1"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj4_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", obj3).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Dark", obj3);
     fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"))).expect("style target");
+        helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"));
         let obj2 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag"))).expect("setter property");
-        uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("FromDefaultStyle".into())).expect("setter value");
+        helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTag"));
+        helpers::set_setter_value(&obj2, uno_props::Value::Str("FromDefaultStyle".into()));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
         let obj3 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj3, Some(helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTagThemed1"))).expect("setter property");
-        uno_styling::Setter::set_value(&obj3, uno_styling::theme_resource_value("ThemedStringExtControl1")).expect("setter value");
+        helpers::set_setter_property(&obj3, helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTagThemed1"));
+        helpers::set_setter_value(&obj3, uno_styling::theme_resource_value("ThemedStringExtControl1"));
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
         let obj4 = helpers::activate(TypeIndex(17));
-        uno_styling::Setter::set_property(&obj4, Some(helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTagThemed2"))).expect("setter property");
+        helpers::set_setter_property(&obj4, helpers::property("Uno.UI.Tests.ViewLibrary.MyExtControl", "MyTagThemed2"));
         helpers::resources::static_resource(&obj4, PropertyIndex(147), "ThemedStringExtControl1", _scope, FILE, 20, 5);
         helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj4));
         uno_props::Value::Object(obj1)
@@ -51,7 +51,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
     uno_styling::ResourceDictionary::insert_lazy_with_context(&dictionary, uno_styling::ResourceKey::string("DefaultMyExtControlStyle"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj5_entry));
     fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
         let obj1 = helpers::activate(TypeIndex(21));
-        uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"))).expect("style target");
+        helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.ViewLibrary.MyExtControl"));
         helpers::resources::static_resource(&obj1, PropertyIndex(158), "DefaultMyExtControlStyle", _scope, FILE, 23, 6);
         uno_props::Value::Object(obj1)
     }

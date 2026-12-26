@@ -31,7 +31,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("ThemedLazyResource"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj3_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Light", obj1).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Light", obj1);
     let obj4 = uno_styling::ResourceDictionary::create();
     uno_styling::resource_resolver::stamp_source(&obj4, "App/Xaml/Test_Dictionary_Lazy.xaml#L11:4");
     fn obj5_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -46,7 +46,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_props::Value::Object(obj1)
     }
     uno_styling::ResourceDictionary::insert_lazy_with_context(&obj4, uno_styling::ResourceKey::string("ThemedLazyResource"), helpers::resources::build, helpers::resources::entry(&_dictionary_scope, obj6_entry));
-    uno_styling::ResourceDictionary::add_theme_dictionary(&dictionary, "Dark", obj4).expect("theme dictionary");
+    helpers::add_theme_dictionary(&dictionary, "Dark", obj4);
     fn obj7_theme(_: &uno_styling::LazyContext) -> uno_props::Value {
         let obj7 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Views.MustNeverBeCreatedResourceDictionary"));
         uno_styling::resource_resolver::stamp_source(&obj7, "App/Xaml/Test_Dictionary_Lazy.xaml#L17:4");

@@ -10,6 +10,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct BindingElement {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub source: Strong<DependencyObject>,
     pub typed: Strong<DependencyObject>,
     pub converted: Strong<DependencyObject>,
@@ -21,18 +22,20 @@ pub struct BindingElement {
 }
 
 impl BindingElement {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "BindingElement.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(13))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(13));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(130))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(130));
             let obj3 = helpers::activate(TypeIndex(478));
             helpers::set_str(&obj3, PropertyIndex(2760), "Text");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Object(obj3)).expect("setter value");
+            helpers::set_setter_value(&obj2, uno_props::Value::Object(obj3));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
@@ -129,9 +132,12 @@ impl BindingElement {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = BindingElement {
+    let component = std::rc::Rc::new(BindingElement {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         source: helpers::activate(TypeIndex(13)),
         typed: helpers::activate(TypeIndex(13)),
         converted: helpers::activate(TypeIndex(13)),
@@ -140,9 +146,9 @@ fn init(page: &Strong<DependencyObject>) {
         tagged: helpers::activate(TypeIndex(2)),
         content: helpers::activate(TypeIndex(4)),
         implicit: helpers::activate(TypeIndex(4)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

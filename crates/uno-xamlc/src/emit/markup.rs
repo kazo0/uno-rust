@@ -28,6 +28,13 @@ fn kind(e: &Ext, schema: &SchemaContext) -> Option<Builtin> {
     builtin(e, schema.namespace(e.prefix()))
 }
 
+/// The argument of the helpers that add an item.
+pub(super) fn item_member(member: Option<(&str, &str)>) -> String {
+    member.map_or("None".into(), |(prop, name)| {
+        format!("Some(({prop}, {name:?}))")
+    })
+}
+
 impl Graph<'_> {
     pub(super) fn extension(
         &mut self,
@@ -44,6 +51,31 @@ impl Graph<'_> {
             at: e.error(self.file, &error),
             error,
         })
+    }
+
+    /// Adds the resource that a `<StaticResource/>` element names to a collection: to the
+    /// property `member` of `var` (an expression and the name in the XAML), or to `var` itself.
+    pub(super) fn resource_item(
+        &mut self,
+        e: &Ext,
+        var: &str,
+        member: Option<(&str, &str)>,
+    ) -> Result<(), CompileError> {
+        self.pos = e.pos;
+        let key = self
+            .built_key(e)
+            .map_err(|error| CompileError::MarkupExtension {
+                at: e.error(self.file, &error),
+                error,
+            })?;
+        let args = format!(
+            "&{var}, {}, {key:?}, {}",
+            item_member(member),
+            self.scope_expr()
+        );
+        let call = self.call("static_item", &args);
+        self.line(call);
+        Ok(())
     }
 
     fn apply_extension(
@@ -251,9 +283,9 @@ impl Graph<'_> {
                         _ => PROP_BINDING_TARGETNULLVALUE,
                     };
                     let value = self.argument(arg, schema, var)?;
-                    // RelativeSource is the only one of these properties with a type of its own.
+                    // RelativeSource and Converter have a type of their own and take no text.
                     let accepted = match arg {
-                        Arg::Text(_) => key != "RelativeSource",
+                        Arg::Text(_) => !matches!(key, "RelativeSource" | "Converter"),
                         Arg::Extension(e) => {
                             key == "RelativeSource"
                                 && kind(e, schema) == Some(Builtin::RelativeSource)
@@ -271,8 +303,8 @@ impl Graph<'_> {
         Ok(b)
     }
 
-    /// Sets a property of a Binding or of a custom extension. `accepted`: the property is known
-    /// to take the value.
+    /// Sets a property of a Binding or of a custom extension. `accepted`: the property of a
+    /// Binding is known to take the value.
     fn set_argument(&mut self, object: &str, prop: &str, value: &str, name: &str, accepted: bool) {
         let line = if accepted {
             format!("{object}.set_value({prop}, {value}).expect(\"literal argument\")")
@@ -321,16 +353,17 @@ impl Graph<'_> {
         for (key, arg) in &e.named {
             let member = type_registry::resolve_property(ty, key)
                 .ok_or_else(|| invalid(format!("{name} has no property '{key}'")))?;
-            let (val, converted) = match arg {
+            let val = match arg {
                 Arg::Text(text) if type_registry::converter_for(member).is_some() => {
                     let value = value::attribute(member, text)
                         .map_err(|m| invalid(format!("{key}: {m}")))?;
-                    (value.expression(), true)
+                    value.expression()
                 }
-                _ => (self.argument(arg, schema, var)?, false),
+                _ => self.argument(arg, schema, var)?,
             };
             let member = property(member).expect("resolved member");
-            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"), converted);
+            // The extension is a class of the app, which can refuse any value.
+            self.set_argument(&obj, &member, &val, &format!("{name}.{key}"), false);
         }
         let values = e
             .positional
@@ -367,7 +400,10 @@ impl uno_props::MarkupServiceProvider for Services<'_> {
 }
 
 pub fn provide_value(extension: &DependencyObject, target: &Strong<DependencyObject>, property: Option<PropertyIndex>, root: &Strong<DependencyObject>, arguments: &[Value]) -> Result<Option<Value>, uno_props::MarkupExtensionError> {
-    let slot = extension.class().find_provide_value().expect("registered markup extension");
+    let Some(slot) = extension.class().find_provide_value() else {
+        let ty = uno_meta::metadata_api::type_info(extension.type_index());
+        return Err(uno_props::MarkupExtensionError::NotAMarkupExtension(ty.map_or_else(String::new, |t| t.name().to_owned())));
+    };
     slot(extension, &mut Services { target, property, root, arguments })
 }
 "#;

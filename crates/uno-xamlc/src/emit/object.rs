@@ -1,19 +1,21 @@
 //! Emit the folded member walk. A named child is activated into the component field
 //! and then populated in document order, so field and namescope share one instance.
 use super::{
-    ident, resources,
+    ident, markup, resources,
     value::{self, Literal},
 };
 use crate::CompileError;
 use std::collections::BTreeSet;
+use uno_base::Strong;
 use uno_meta::{
     dynamic_metadata::DYNAMIC_BASE,
     metadata_api::{self, PropertyIndex, TypeIndex},
     tables::*,
 };
+use uno_props::{DependencyObject, Value};
 use uno_xaml::{
     DirectiveKind, SchemaContext,
-    markup_extensions::parse_markup_extension,
+    markup_extensions::{MarkupArgument, MarkupExtensionValue, parse_markup_extension},
     SourcePos,
     object_writer::{ObjectNode, ValueNode},
     type_registry,
@@ -152,9 +154,12 @@ pub struct Graph<'a> {
     pub(crate) item_type: Option<TypeIndex>,
     pub(crate) bindings: Vec<crate::bind::Assignment>,
     pub(crate) elements: std::collections::BTreeMap<String, (TypeIndex, String, SourcePos)>,
+    /// Connects the links of the bindings. Runs before the first element is built.
     pub(crate) connect: String,
-    /// Handlers set with x:Bind. WinUI adds them after its own Loading handler.
-    pub(super) connect_bound: String,
+    /// Runs after the content is built.
+    pub(crate) finish: String,
+    /// A `Loading="{x:Bind ...}"` handler of the root, which runs after the bindings.
+    pub(super) bound_loading: String,
     pub(super) needs_handlers: bool,
     pub(super) replay: bool,
     // Only names registered against the outer page by a deferred builder.
@@ -180,6 +185,60 @@ pub(crate) fn property(prop: PropertyIndex) -> Option<String> {
         owner.name(),
         info.name()
     ))
+}
+
+/// A new object of type `ty`, to ask the runtime about at build time. The nearest static base
+/// stands for a type of the compile set. `None` when it cannot be created.
+fn sample(ty: TypeIndex) -> Option<Strong<DependencyObject>> {
+    let ty = std::iter::once(ty)
+        .chain(metadata_api::bases(ty))
+        .find(|ty| ty.0 < DYNAMIC_BASE)?;
+    uno_element::activate_type(ty).ok()
+}
+
+/// What `value` gives the property `prop`, or a collection without one, for the same purpose.
+fn sample_value(value: &ValueNode, prop: Option<PropertyIndex>) -> Option<Value> {
+    match (value, prop) {
+        (ValueNode::Object(child), _) => match value::element_value(child) {
+            Ok(Some(value)) => Some(value),
+            _ => sample(child.ty?).map(Value::Object),
+        },
+        (ValueNode::Attribute(text, _) | ValueNode::Text(text, _), None) => {
+            Some(Value::Str(text.as_str().into()))
+        }
+        (ValueNode::Attribute(text, _), Some(prop)) if text.starts_with("{}") => {
+            uno_xaml::front_end::convert_attribute(prop, &text[2..], None).ok()
+        }
+        (ValueNode::Attribute(text, _) | ValueNode::Text(text, _), Some(prop)) => {
+            if metadata_api::property_info(prop)?.value_type() == TYPE_INLINECOLLECTION {
+                return Some(Value::Object(uno_element::Run::create()));
+            }
+            uno_xaml::front_end::convert_attribute(prop, text, None).ok()
+        }
+    }
+}
+
+fn value_pos(value: &ValueNode) -> SourcePos {
+    match value {
+        ValueNode::Attribute(_, pos) | ValueNode::Text(_, pos) => *pos,
+        ValueNode::Object(node) => node.pos,
+    }
+}
+
+/// `<StaticResource/>` and `<ThemeResource/>` as the markup extension they stand for.
+fn resource_element(
+    node: &ObjectNode,
+    schema: &SchemaContext,
+) -> Result<MarkupExtensionValue, CompileError> {
+    let key = node.attribute("ResourceKey").ok_or_else(|| {
+        schema.error(node.pos, format!("{} needs a ResourceKey", node.name))
+    })?;
+    Ok(MarkupExtensionValue {
+        name: node.name.clone(),
+        pos: node.pos,
+        positional: vec![MarkupArgument::Text(key.into())],
+        named: Vec::new(),
+    })
 }
 
 impl<'a> Graph<'a> {
@@ -339,6 +398,72 @@ impl<'a> Graph<'a> {
         Ok(field)
     }
 
+    /// Asks a new object of type `ty` whether it takes the item `value` for its property `member`,
+    /// or as a collection. A refusal is a build error where the loader reports it. Returns
+    /// whether the object could be asked. Theme units leave out what the loader leaves out of
+    /// the embedded theme, so they are not asked.
+    fn check_item(
+        &self,
+        ty: TypeIndex,
+        member: Option<(PropertyIndex, &str)>,
+        value: &ValueNode,
+        schema: &SchemaContext,
+    ) -> Result<bool, CompileError> {
+        if self.unit {
+            return Ok(true);
+        }
+        // Only the class itself knows what a property of a type in the compile set starts with.
+        if member.is_some_and(|(prop, _)| prop.0 >= DYNAMIC_BASE) {
+            return Ok(false);
+        }
+        let prop = member.map(|(prop, _)| prop);
+        let (Some(object), Some(item)) = (sample(ty), sample_value(value, prop)) else {
+            return Ok(false);
+        };
+        let result = match member {
+            Some((prop, name)) => uno_xaml::front_end::add_item(&object, prop, item)
+                .map_err(|error| format!("{name}: {error}")),
+            None => uno_xaml::front_end::append(&object, &item),
+        };
+        result
+            .map(|()| true)
+            .map_err(|error| schema.error(value_pos(value), error))
+    }
+
+    /// The error of a new object of type `ty` that refuses `value` for `prop`. `None` when it
+    /// takes the value, or when it cannot be asked, as in [`Graph::check_item`].
+    fn refusal(
+        &self,
+        ty: TypeIndex,
+        prop: PropertyIndex,
+        value: &ValueNode,
+        schema: &SchemaContext,
+    ) -> Option<String> {
+        if self.unit || prop.0 >= DYNAMIC_BASE {
+            return None;
+        }
+        let sample_value = sample_value(value, Some(prop))?;
+        // An element compares the target of a Style with its own type, which `sample` can replace.
+        if let (ValueNode::Object(node), Value::Object(style)) = (value, &sample_value)
+            && node.ty == Some(TypeIndex(TYPE_STYLE))
+            && let Some(target) = node.attribute("TargetType")
+            && let Ok(target) = resources::type_name(target, schema, node.pos)
+            && !metadata_api::is_assignable_from(target, ty)
+        {
+            uno_styling::Style::set_target_type(style, Some(target)).ok()?;
+        }
+        let error = sample(ty)?.check_writable(prop, sample_value).err()?;
+        Some(format!("{error:?}"))
+    }
+
+    /// Adds an item that [`Graph::check_item`] could not ask about.
+    fn unchecked_item(&mut self, var: &str, member: Option<(&str, &str)>, item: &str, pos: SourcePos) {
+        self.pos = pos;
+        let args = format!("&{var}, {}, {item}", markup::item_member(member));
+        let call = self.call("add", &args);
+        self.line(call);
+    }
+
     pub fn populate(
         &mut self,
         node: &ObjectNode,
@@ -368,14 +493,14 @@ impl<'a> Graph<'a> {
         }
         if self.context != Context::Page {
             if let Some(name) = explicit {
-                self.recipe_name(name, var);
+                self.recipe_name(name, node.pos, var);
             }
         } else if let Some(name) = explicit.or(plain) {
             let field = self.reserve_name(node, schema, name)?;
             if let Some(scope) = &self.inline_scope
                 && scope != var
             {
-                self.line(format!("uno_props::namescope::register_name(&{scope}, {name:?}, &{var}).expect(\"inline name\")"));
+                self.line(format!("helpers::register_name(&{scope}, {name:?}, &{var})"));
             }
             if explicit.is_some() {
                 let source = if var == "page" {
@@ -401,7 +526,10 @@ impl<'a> Graph<'a> {
         }
         let mut setter_property = None;
         let mut members: Vec<_> = node.members.iter().collect();
-        members.sort_by_key(|member| !resources::first(member));
+        // The order of `member_rank` in the loader's object_writer.rs.
+        members.sort_by_key(|member| {
+            !(resources::first(member) || super::events::is_event(ty, member))
+        });
         for member in members {
             let Some(prop) = member.prop else {
                 if !member.implicit && self.event(ty, member, schema, var)? {
@@ -419,18 +547,30 @@ impl<'a> Graph<'a> {
                         .setters
                         .and_then(|map| map.get(&(owner.name().to_owned(), field.clone())))
                 {
-                    self.line(format!("uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).expect(\"compiled UserControl\").set_{field}({value:?})"));
+                    // The app can put another component on the control.
+                    self.line(format!("helpers::report(uno_element::Page::component(&{var}).and_then(|c| c.downcast::<{class}>().ok()).map(|c| c.set_{field}({value:?})).ok_or(\"the control has another component\"), &{var}, format_args!(\"set '{field}' on\"))"));
                     continue;
                 }
                 if member.implicit && type_registry::is_collection_type(ty) {
                     for v in &member.values {
+                        if let ValueNode::Object(child) = v
+                            && let Some(TypeIndex(TYPE_STATICRESOURCE | TYPE_THEMERESOURCE)) =
+                                child.ty
+                        {
+                            self.resource_item(&resource_element(child, schema)?, var, None)?;
+                            continue;
+                        }
                         let item = match v {
                             ValueNode::Object(child) => self.child(child, schema)?.expression(),
                             ValueNode::Text(t, _) | ValueNode::Attribute(t, _) => {
                                 format!("uno_props::Value::Str({t:?}.into())")
                             }
                         };
-                        self.line(format!("helpers::append(&{var}, {item})"));
+                        if self.check_item(ty, None, v, schema)? {
+                            self.line(format!("helpers::append(&{var}, {item})"));
+                        } else {
+                            self.unchecked_item(var, None, &item, value_pos(v));
+                        }
                     }
                     continue;
                 }
@@ -469,13 +609,20 @@ impl<'a> Graph<'a> {
                     let ValueNode::Object(group) = v else {
                         return Err(schema.error(member.pos, "expected a visual state group"));
                     };
-                    groups.push(
-                        self.child(group, schema)?.into_object().ok_or_else(|| {
-                            schema.error(group.pos, "expected a visual state group")
-                        })?,
-                    );
+                    let object = self.child(group, schema)?.into_object();
+                    if !group.ty.is_some_and(|ty| {
+                        metadata_api::is_assignable_from(TypeIndex(TYPE_VISUALSTATEGROUP), ty)
+                    }) {
+                        let error = uno_props::PropertyError::TypeMismatch;
+                        let message = format!("{}: {error:?}", member.name);
+                        return Err(schema.error(member.pos, message));
+                    }
+                    groups.extend(object);
                 }
-                self.visual_states(var, &groups);
+                self.line(format!(
+                    "helpers::set_visual_state_groups(&{var}, &[{}])",
+                    groups.join(", ")
+                ));
                 continue;
             }
             if !collection && member.values.len() > 1 {
@@ -492,17 +639,12 @@ impl<'a> Graph<'a> {
                             Some(TypeIndex(TYPE_STATICRESOURCE | TYPE_THEMERESOURCE))
                         ) =>
                     {
-                        let key = child
-                            .attribute("ResourceKey")
-                            .ok_or_else(|| schema.error(child.pos, "missing ResourceKey"))?;
-                        let ext = uno_xaml::markup_extensions::MarkupExtensionValue {
-                            name: child.name.clone(),
-                            pos: child.pos,
-                            positional: vec![uno_xaml::markup_extensions::MarkupArgument::Text(
-                                key.into(),
-                            )],
-                            named: Vec::new(),
-                        };
+                        let ext = resource_element(child, schema)?;
+                        // As in the loader, a ThemeResource applies itself to the property.
+                        if collection && child.ty == Some(TypeIndex(TYPE_STATICRESOURCE)) {
+                            self.resource_item(&ext, var, Some((&p, &member.name)))?;
+                            continue;
+                        }
                         self.extension(&ext, schema, var, prop, &args)?;
                         continue;
                     }
@@ -576,11 +718,12 @@ impl<'a> Graph<'a> {
                                         ));
                                     }
                                     self.fields.push_str(&format!(
-                                        "    {slot}: Option<Weak<DependencyObject>>,\n"
+                                        "    {slot}: std::cell::OnceCell<Weak<DependencyObject>>,\n"
                                     ));
-                                    self.init.push_str(&format!("        {slot}: None,\n"));
-                                    self.line(format!("self.{slot} = Some({var}.downgrade())"));
-                                    format!("component.{slot}.as_ref().and_then(Weak::upgrade)")
+                                    self.init
+                                        .push_str(&format!("        {slot}: Default::default(),\n"));
+                                    self.line(format!("let _ = self.{slot}.set({var}.downgrade())"));
+                                    format!("component.{slot}.get().and_then(Weak::upgrade)")
                                 };
                                 self.bindings.push(crate::bind::Assignment {
                                     phase: 0,
@@ -678,25 +821,30 @@ impl<'a> Graph<'a> {
                 };
                 if prop.0 == PROP_SETTER_VALUE {
                     self.setter_value(var, &lit.expression());
-                } else if prop.0 == PROP_STORYBOARD_CHILDREN {
+                } else if collection
+                    && !self.check_item(ty, Some((prop, &member.name)), v, schema)?
+                {
+                    let member = Some((p.as_str(), member.name.as_str()));
+                    self.unchecked_item(var, member, &lit.expression(), value_pos(v));
+                } else if self.unit && collection && prop.0 == PROP_STORYBOARD_CHILDREN {
                     let child = lit
                         .into_object()
                         .ok_or_else(|| schema.error(member.pos, "expected a timeline"))?;
-                    self.line(format!("uno_element::Storyboard::add_child(&{var}, &{child}).expect(\"compiled timeline\")"));
-                } else if matches!(
-                    target,
-                    TYPE_DOUBLEKEYFRAMECOLLECTION
-                        | TYPE_COLORKEYFRAMECOLLECTION
-                        | TYPE_POINTKEYFRAMECOLLECTION
-                        | TYPE_OBJECTKEYFRAMECOLLECTION
-                ) && collection
-                {
-                    let child = lit
-                        .into_object()
-                        .ok_or_else(|| schema.error(member.pos, "expected a key frame"))?;
-                    self.line(format!("uno_anim::key_frame_collection::add(&helpers::collection(&{var}, {p}), &{child}).expect(\"compiled frame\")"));
+                    self.line(format!("helpers::timeline(&{var}, &{child})"));
                 } else if collection {
                     self.line(format!("helpers::add_item({args}, {})", lit.expression()));
+                } else if let Some(error) = self.refusal(ty, prop, v, schema) {
+                    if let ValueNode::Object(child) = v
+                        && !matches!(value::element_value(child), Ok(Some(_)))
+                    {
+                        let message = format!("{}: {error}", member.name);
+                        return Err(schema.error(child.pos, message));
+                    }
+                    // The answer for a literal can differ at run time: a Popup opens when the
+                    // app has a root by then.
+                    self.pos = value_pos(v);
+                    let call = self.call("store", &format!("{args}, {}", lit.expression()));
+                    self.line(call);
                 } else {
                     self.line(format!("helpers::{}", lit.set(&args)));
                 }
@@ -708,7 +856,7 @@ impl<'a> Graph<'a> {
             if self.context == Context::Page {
                 self.line(format!("helpers::register_name(&page, {name:?}, &{var})"));
             } else {
-                self.recipe_name(name, var);
+                self.recipe_name(name, node.pos, var);
             }
         }
         if let Some(uid) = node.directive(DirectiveKind::Uid) {

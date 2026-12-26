@@ -8,14 +8,17 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct FlyoutsDialogsPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub flyout_button: Strong<DependencyObject>,
     pub menu_button: Strong<DependencyObject>,
     pub sample_dialog: Strong<DependencyObject>,
 }
 
 impl FlyoutsDialogsPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(12));
@@ -101,15 +104,18 @@ impl FlyoutsDialogsPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = FlyoutsDialogsPage {
+    let component = std::rc::Rc::new(FlyoutsDialogsPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         flyout_button: helpers::activate(TypeIndex(3)),
         menu_button: helpers::activate(TypeIndex(3)),
         sample_dialog: helpers::activate(TypeIndex(249)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

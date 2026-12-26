@@ -143,6 +143,21 @@ fn image(text: &str) -> String {
 
 /// Value elements have initialization text instead of a content property.
 pub fn element(node: &ObjectNode) -> Result<Option<Literal>, String> {
+    let Some(value) = element_value(node)? else {
+        return Ok(None);
+    };
+    if !matches!(value, Value::Object(_)) {
+        return literal(&value).map(Some);
+    }
+    let text = node.text_content().unwrap_or("");
+    Ok(Some(Literal::object(match node.ty.map(|ty| ty.0) {
+        Some(TYPE_FONTFAMILY) => format!("uno_element::FontFamily::create({text:?})"),
+        _ => image(text),
+    })))
+}
+
+/// The value of such an element, as the loader builds it.
+pub fn element_value(node: &ObjectNode) -> Result<Option<Value>, String> {
     let text = node.text_content().unwrap_or("");
     let bad = || format!("'{text}' is not a valid {}", node.name);
     let Some(ty) = node.ty else {
@@ -159,23 +174,20 @@ pub fn element(node: &ObjectNode) -> Result<Option<Literal>, String> {
             ),
             _ => return Err(format!("unknown type '{}'", node.name)),
         };
-        return literal(&value).map(Some);
+        return Ok(Some(value));
     };
     if ty.0 == TYPE_FONTFAMILY && node.text_content().is_some() {
-        return Ok(Some(Literal::object(format!(
-            "uno_element::FontFamily::create({text:?})"
-        ))));
+        return Ok(Some(Value::Object(uno_element::FontFamily::create(text))));
     }
     if ty.0 == TYPE_IMAGESOURCE && node.text_content().is_some() {
-        type_registry::convert_image_source(text)?;
-        return Ok(Some(Literal::object(image(text))));
+        return type_registry::convert_image_source(text).map(Some);
     }
     let kind = match type_info(ty).map(|info| info.kind()) {
         Some(TypeKind::Struct) => VALUE_KIND_STRUCT,
         Some(TypeKind::Enum) => VALUE_KIND_ENUM,
         _ => return Ok(None),
     };
-    let value = uno_binding::default_value_converter::convert(&Value::Str(text.into()), kind, ty.0)
-        .map_err(|_| bad())?;
-    literal(&value).map(Some)
+    uno_binding::default_value_converter::convert(&Value::Str(text.into()), kind, ty.0)
+        .map(Some)
+        .map_err(|_| bad())
 }

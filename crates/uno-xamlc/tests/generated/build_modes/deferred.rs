@@ -9,13 +9,16 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct DeferredPage {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub host: Strong<DependencyObject>,
     pub now: Strong<DependencyObject>,
 }
 
 impl DeferredPage {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));
@@ -77,13 +80,11 @@ impl DeferredPage {
                 let _recipe = _context.downcast_ref::<helpers::Deferred>().expect("deferred recipe");
                 _recipe.unregister(ctx, "Nested");
                 let obj1 = helpers::activate(TypeIndex(2));
-                if let Some(p) = uno_meta::metadata_api::property_by_name(obj1.type_index(), "Name") { let _ = obj1.set_value_internal(p, uno_props::Value::Str("Nested".into())); };
-                ctx.register_name("Nested", &obj1).expect("template name");
+                helpers::resources::template_name(ctx, "Nested", &obj1, FILE, 19, 25);
                 obj1
             }
             let obj2 = uno_element::element_stub::ElementStub::create_with_builder(uno_element::TemplateFactory::with_context(obj2_deferred, std::rc::Rc::new(helpers::Deferred { owner: None, scope: uno_styling::ResourceScope::clone(ctx.resource_scope()), handlers: None })));
-            if let Some(p) = uno_meta::metadata_api::property_by_name(obj2.type_index(), "Name") { let _ = obj2.set_value_internal(p, uno_props::Value::Str("Nested".into())); };
-            ctx.register_name("Nested", &obj2).expect("template name");
+            helpers::resources::template_name(ctx, "Nested", &obj2, FILE, 19, 25);
             helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj2));
             obj1
         }
@@ -95,14 +96,17 @@ impl DeferredPage {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = DeferredPage {
+    let component = std::rc::Rc::new(DeferredPage {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         host: helpers::activate(TypeIndex(12)),
         now: helpers::activate(TypeIndex(2)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

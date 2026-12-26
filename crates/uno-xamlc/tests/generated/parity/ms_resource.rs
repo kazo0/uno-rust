@@ -9,6 +9,7 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct MsResource {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub text: Strong<DependencyObject>,
     pub spaced: Strong<DependencyObject>,
     pub missing: Strong<DependencyObject>,
@@ -23,8 +24,10 @@ pub struct MsResource {
 }
 
 impl MsResource {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "MsResource.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         fn obj2_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
@@ -53,9 +56,9 @@ impl MsResource {
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("IconSource"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj5_entry));
         fn obj6_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(2))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(2));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(132))).expect("setter property");
+            helpers::set_setter_property(&obj2, PropertyIndex(132));
             if let Some(value) = helpers::resources::checked(uno_xaml::front_end::ms_resource_value(&obj2, PropertyIndex(147), "ms-resource:Width"), FILE, 10, 38) { helpers::resources::store(&obj2, PropertyIndex(147), value, FILE, 10, 38); };
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
@@ -123,9 +126,12 @@ impl MsResource {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = MsResource {
+    let component = std::rc::Rc::new(MsResource {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         text: helpers::activate(TypeIndex(13)),
         spaced: helpers::activate(TypeIndex(13)),
         missing: helpers::activate(TypeIndex(13)),
@@ -137,9 +143,9 @@ fn init(page: &Strong<DependencyObject>) {
         image: helpers::activate(TypeIndex(7)),
         icon: helpers::activate(TypeIndex(215)),
         icon_file: helpers::activate(TypeIndex(215)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

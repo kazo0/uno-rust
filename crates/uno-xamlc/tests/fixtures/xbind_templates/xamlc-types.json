@@ -7,6 +7,14 @@
     ]
   },
   {
+    "name": "fixtures.DelayModel",
+    "base": "Microsoft.UI.Xaml.DependencyObject",
+    "properties": [
+      { "name": "Wait", "type": "Int32", "default": 0 },
+      { "name": "Name", "type": "String", "default": "" }
+    ]
+  },
+  {
     "name": "fixtures.MyDP",
     "base": "Microsoft.UI.Xaml.DependencyObject",
     "properties": [

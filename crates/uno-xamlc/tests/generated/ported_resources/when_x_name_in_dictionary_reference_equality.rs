@@ -9,13 +9,16 @@ use uno_props::{ClassVTable, DependencyObject};
 
 pub struct WhenXNameInDictionaryReferenceEquality {
     page: Weak<DependencyObject>,
+    __content_loaded: std::cell::Cell<bool>,
     pub mutable_brush: Strong<DependencyObject>,
     pub test_border: Strong<DependencyObject>,
 }
 
 impl WhenXNameInDictionaryReferenceEquality {
-    pub fn initialize_component(&mut self) {
-        let Some(page) = self.page.upgrade().filter(|p| uno_element::Page::component(p).is_none()) else { return };
+    /// Builds the content. Does nothing the second time (CSharpPagePass1.tt:60-63).
+    pub fn initialize_component(self: &std::rc::Rc<Self>) {
+        if self.__content_loaded.replace(true) { return; }
+        let Some(page) = self.page.upgrade() else { return };
         uno_styling::resource_resolver::stamp_source(&page, "Windows_UI_Xaml/Controls/When_xName_In_Dictionary_Reference_Equality.xaml#L1:2");
         let obj1 = uno_styling::ResourceDictionary::create();
         let obj2 = self.mutable_brush.clone();
@@ -35,14 +38,17 @@ impl WhenXNameInDictionaryReferenceEquality {
     }
 }
 
+// The component is stored before its content exists, because the handlers of the content can run
+// while it is built.
 fn init(page: &Strong<DependencyObject>) {
-    let mut component = WhenXNameInDictionaryReferenceEquality {
+    let component = std::rc::Rc::new(WhenXNameInDictionaryReferenceEquality {
         page: page.downgrade(),
+        __content_loaded: std::cell::Cell::new(false),
         mutable_brush: helpers::activate(TypeIndex(840)),
         test_border: helpers::activate(TypeIndex(2)),
-    };
+    });
+    uno_element::Page::set_component(page, component.clone());
     component.initialize_component();
-    uno_element::Page::set_component(page, std::rc::Rc::new(component));
 }
 
 static OVERRIDES: PageOverrides = PageOverrides {

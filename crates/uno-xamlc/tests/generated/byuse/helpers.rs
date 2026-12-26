@@ -18,11 +18,31 @@ pub fn property(owner: &str, name: &str) -> PropertyIndex {
     property_by_name(type_named(owner), name).expect("registered property")
 }
 
-pub fn register_name(page: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+/// Records a step that `obj` refused, and the page goes on. The handlers of the app run while a page
+/// is built and can change any object before the generated code is done with it, and the activation
+/// of a page cannot return an error.
+pub fn report<E: std::fmt::Display>(result: Result<(), E>, obj: &DependencyObject, step: std::fmt::Arguments) {
+    if let Err(error) = result {
+        refused(&error, obj, step);
+    }
+}
+
+#[cold]
+fn refused(error: &dyn std::fmt::Display, obj: &DependencyObject, step: std::fmt::Arguments) {
+    let ty = uno_meta::metadata_api::type_info(obj.type_index());
+    let ty = ty.as_ref().map_or("?", |t| t.name());
+    uno_xaml::report_deferred_error("<unknown>", 0, 0, format!("cannot {step} '{ty}': {error}"));
+}
+
+pub fn set_name(obj: &DependencyObject, name: &str) {
     if let Some(prop) = property_by_name(obj.type_index(), "Name") {
         let _ = obj.set_value_internal(prop, Value::Str(name.into()));
     }
-    uno_props::namescope::register_name(page, name, obj).expect("compiled name");
+}
+
+pub fn register_name(scope: &Strong<DependencyObject>, name: &str, obj: &Strong<DependencyObject>) {
+    set_name(obj, name);
+    report(uno_props::namescope::register_name(scope, name, obj), obj, format_args!("give the x:Name '{name}' to"));
 }
 
 pub fn run(text: &str) -> Strong<DependencyObject> {
@@ -32,7 +52,11 @@ pub fn run(text: &str) -> Strong<DependencyObject> {
 }
 
 fn set(obj: &DependencyObject, prop: PropertyIndex, value: Value) {
-    obj.set_value(prop, value).expect("compiled property");
+    if let Err(error) = obj.set_value(prop, value) {
+        let info = uno_meta::metadata_api::property_info(prop);
+        let name = info.as_ref().map_or("?", |p| p.name());
+        refused(&error, obj, format_args!("set '{name}' on"));
+    }
 }
 
 pub fn set_null(obj: &DependencyObject, prop: PropertyIndex) {
@@ -58,57 +82,40 @@ setter!(set_enum, i64, Enum);
 setter!(set_struct, StructValue, Struct);
 setter!(set_object, Strong<DependencyObject>, Object);
 
-pub fn collection(obj: &DependencyObject, prop: PropertyIndex) -> Strong<DependencyObject> {
-    let Value::Object(collection) = obj.get_value(prop) else {
-        unreachable!("compiled collection property")
-    };
-    collection
-}
-
+// The build asked the same functions about new objects of the same types.
 pub fn add_item(obj: &Strong<DependencyObject>, prop: PropertyIndex, item: Value) {
-    use uno_meta::tables::*;
-    use uno_element::{VisualState, VisualStateGroup};
-    let child = || match &item {
-        Value::Object(c) => c.clone(),
-        _ => unreachable!("expected an object item"),
-    };
-    match prop.0 {
-        PROP_VISUALSTATEGROUP_STATES => VisualStateGroup::add_state(obj, &child()).expect("state"),
-        PROP_VISUALSTATEGROUP_TRANSITIONS => VisualStateGroup::add_transition(obj, &child()).expect("transition"),
-        PROP_VISUALSTATE_SETTERS => VisualState::add_setter(obj, &child()).expect("setter"),
-        PROP_VISUALSTATE_STATETRIGGERS => VisualState::add_state_trigger(obj, &child()),
-        PROP_STYLE_SETTERS => uno_styling::SetterBaseCollection::add(&uno_styling::Style::setters(obj), &child()).expect("setter"),
-        PROP_UIELEMENT_KEYBOARDACCELERATORS => uno_element::KeyboardAcceleratorCollection::add(
-            &uno_element::UIElement::keyboard_accelerators(obj), &child()).expect("accelerator"),
-        _ => append(&collection(obj, prop), item),
-    }
+    report(uno_xaml::front_end::add_item(obj, prop, item), obj, format_args!("add an item to"));
 }
 
 pub fn append(collection: &Strong<DependencyObject>, item: Value) {
-    use uno_element::{ColumnDefinitionCollection, DependencyObjectCollection, GradientStopCollection,
-        InlineCollection, ItemCollection, RowDefinitionCollection, TransformCollection, UIElementCollection};
-    use uno_meta::tables::*;
-    let is = |base| uno_meta::metadata_api::is_assignable_from(TypeIndex(base), collection.type_index());
-    if is(TYPE_UIELEMENTCOLLECTION) {
-        UIElementCollection::append(collection, item).expect("child");
-    } else if is(TYPE_ROWDEFINITIONCOLLECTION) {
-        RowDefinitionCollection::append(collection, item).expect("row");
-    } else if is(TYPE_COLUMNDEFINITIONCOLLECTION) {
-        ColumnDefinitionCollection::append(collection, item).expect("column");
-    } else if is(TYPE_INLINECOLLECTION) {
-        InlineCollection::append(collection, item).expect("inline");
-    } else if is(TYPE_GRADIENTSTOPCOLLECTION) {
-        GradientStopCollection::append(collection, item).expect("gradient stop");
-    } else if is(TYPE_TRANSFORMCOLLECTION) {
-        TransformCollection::append(collection, item).expect("transform");
-    } else if is(TYPE_DEPENDENCYOBJECTCOLLECTION) {
-        DependencyObjectCollection::append(collection, item).expect("dependency object");
-    } else if is(TYPE_ITEMCOLLECTION) {
-        ItemCollection::append(collection, item);
-    } else if is(TYPE_SETTERBASECOLLECTION) {
-        let Value::Object(setter) = item else { unreachable!("expected setter") };
-        uno_styling::SetterBaseCollection::add(collection, &setter).expect("setter");
-    } else {
-        unreachable!("unsupported collection")
-    }
+    report(uno_xaml::front_end::append(collection, &item), collection, format_args!("add an item to"));
+}
+
+pub fn set_visual_state_groups(obj: &DependencyObject, groups: &[Strong<DependencyObject>]) {
+    report(uno_element::VisualStateManager::set_visual_state_groups(obj, groups), obj, format_args!("set the visual state groups of"));
+}
+
+// The first use of a Style seals it and its setters.
+pub fn set_target_type(style: &DependencyObject, ty: TypeIndex) {
+    report(uno_styling::Style::set_target_type(style, Some(ty)), style, format_args!("set 'TargetType' on"));
+}
+
+pub fn set_setter_property(setter: &DependencyObject, prop: PropertyIndex) {
+    report(uno_styling::Setter::set_property(setter, Some(prop)), setter, format_args!("set 'Property' on"));
+}
+
+pub fn set_setter_target(setter: &DependencyObject, target: &str) {
+    report(uno_styling::Setter::set_target(setter, Some(Value::Str(target.into()))), setter, format_args!("set 'Target' on"));
+}
+
+pub fn set_setter_value(setter: &DependencyObject, value: Value) {
+    report(uno_styling::Setter::set_value(setter, value), setter, format_args!("set 'Value' on"));
+}
+
+pub fn add_theme_dictionary(dict: &DependencyObject, key: &str, theme: Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::add_theme_dictionary(dict, key, theme), dict, format_args!("add the theme '{key}' to"));
+}
+
+pub fn merge(dict: &DependencyObject, merged: &Strong<DependencyObject>) {
+    report(uno_styling::ResourceDictionary::merge(dict, merged), dict, format_args!("merge a dictionary into"));
 }

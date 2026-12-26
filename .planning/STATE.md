@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 current_phase: 10
 status: completed
-stopped_at: Phase 10 complete — all phases complete
-last_updated: "2026-12-25T18:07:44.387Z"
-last_activity: 2026-12-25
-last_activity_desc: Phase 10 complete
-state_head: a389c4691544c65791ab54304748ad49f0f7a495
+stopped_at: Phase 9 re-verified and closed; all phases complete
+last_updated: "2026-12-26T18:41:57.000Z"
+last_activity: 2026-12-26
+last_activity_desc: Phase 9 gaps closed
+state_head: 96390b3c604246be7ab3566ca3b2e270f3acbe62
 progress:
   total_phases: 10
   completed_phases: 10
-  total_plans: 262
-  completed_plans: 262
+  total_plans: 275
+  completed_plans: 275
   percent: 100
 ---
 
@@ -22,21 +22,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Close milestone one: verify Phase 9, then audit the milestone
+**Current focus:** Audit and close milestone one, then plan the platform hosts
 
 ## Current Position
 
 Phase: 10 (WebAssembly Host) — COMPLETE
 Plan: 13 of 13
 Status: All phases executed; the milestone audit has not run
-Last activity: 2026-12-25 — Phase 10 complete
+Last activity: 2026-12-26 — Phase 9 gaps closed and re-verified
 
-Progress: 262/262 plans ([██████████] 100%). Phase 9 has no verification report.
+Progress: 275/275 plans ([██████████] 100%).
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 262
+- Total plans completed: 275
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -128,7 +128,6 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Milestone]: Phase 9 was never verified (no 09-VERIFICATION.md). BIND-03, XAML-05 and XAML-06 stay Pending in REQUIREMENTS.md until it is. Settle this before the milestone audit.
 - [Phase 10]: Known limits are listed in `phases/10-webassembly-host/deferred-items.md`. They include the empty TextBox context menu, the IME caret position and the secret exposure in `baseline/run.ps1`.
 - [Phase 2]: API model is generated from XamlOM at `1.6-stable` `14364e6c` (source-of-truth question closed); the WinUI pin vs FerroUI's newer `winui3/main` must still be chosen per control as controls are ported.
 - [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.

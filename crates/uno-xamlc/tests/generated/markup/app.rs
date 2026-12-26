@@ -25,13 +25,13 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj2 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj2, "Xaml/Test_Dictionary.xaml", FILE, 14, 33);
-        uno_styling::ResourceDictionary::merge(&obj1, &obj2).expect("merged dictionary");
+        helpers::merge(&obj1, &obj2);
         let obj3 = uno_styling::ResourceDictionary::create();
         helpers::resources::source(&obj3, "Xaml/Test_styles.xaml", FILE, 15, 33);
-        uno_styling::ResourceDictionary::merge(&obj1, &obj3).expect("merged dictionary");
+        helpers::merge(&obj1, &obj3);
         let obj4 = uno_styling::ResourceDictionary::create();
         if let Some(uno_props::Value::Str(uri)) = uno_styling::resource_resolver::custom_resource("ThisKeyJustReturnsNull", &obj4, Some(PropertyIndex(4151))) { helpers::resources::source(&obj4, &uri, FILE, 18, 25); };
-        uno_styling::ResourceDictionary::merge(&obj1, &obj4).expect("merged dictionary");
+        helpers::merge(&obj1, &obj4);
         let obj5 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj5, "App/App.xaml#L19:6");
         let _obj5_scope = helpers::resources::nested(&obj5, &_obj1_scope);
@@ -43,7 +43,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj6, uno_styling::ResourceKey::string("HangingOutInRecursiveMergedColorBrush"), helpers::resources::build, helpers::resources::entry(&_obj5_scope, obj7_entry));
-        uno_styling::ResourceDictionary::merge(&obj5, &obj6).expect("merged dictionary");
+        helpers::merge(&obj5, &obj6);
         fn obj8_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(840));
             helpers::set_struct(&obj1, PropertyIndex(4025), uno_props::StructValue::Color(uno_types::Color { a: 255, r: 128, g: 0, b: 0 }));
@@ -63,17 +63,17 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj5, uno_styling::ResourceKey::string("CadetColorBrush"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj10_entry));
-        uno_styling::ResourceDictionary::merge(&obj1, &obj5).expect("merged dictionary");
+        helpers::merge(&obj1, &obj5);
         let obj11 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Xaml.Subclassed_Dictionary"));
         uno_styling::resource_resolver::stamp_source(&obj11, "App/App.xaml#L33:6");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj11).expect("merged dictionary");
+        helpers::merge(&obj1, &obj11);
         let obj12 = helpers::activate(helpers::type_named("Uno.UI.Tests.App.Xaml.Subclassed_Dictionary_With_Property"));
         uno_styling::resource_resolver::stamp_source(&obj12, "App/App.xaml#L34:6");
         helpers::set_str(&obj12, helpers::property("Uno.UI.Tests.App.Xaml.Subclassed_Dictionary_With_Property", "Test"), "Test123");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj12).expect("merged dictionary");
+        helpers::merge(&obj1, &obj12);
         let obj13 = helpers::activate(helpers::type_named("Uno.UI.Tests.Windows_UI_Xaml_Data.xBindTests.Controls.XBind_ResourceDictionary"));
         uno_styling::resource_resolver::stamp_source(&obj13, "App/App.xaml#L35:18");
-        uno_styling::ResourceDictionary::merge(&obj1, &obj13).expect("merged dictionary");
+        helpers::merge(&obj1, &obj13);
         let _obj1_scope = helpers::resources::nested(&obj1, &uno_styling::ResourceScope::empty());
         let obj14 = uno_styling::ResourceDictionary::create();
         uno_styling::resource_resolver::stamp_source(&obj14, "App/App.xaml#L38:6");
@@ -87,7 +87,7 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
             uno_props::Value::Str("ApplicationLevelLight".into())
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj14, uno_styling::ResourceKey::string("ThemedString1"), helpers::resources::build, helpers::resources::entry(&_obj1_scope, obj16_entry));
-        uno_styling::ResourceDictionary::add_theme_dictionary(&obj1, "Light", obj14).expect("theme dictionary");
+        helpers::add_theme_dictionary(&obj1, "Light", obj14);
         fn obj17_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             uno_props::Value::Str("ApplicationLevel".into())
         }
@@ -98,23 +98,23 @@ pub(super) fn populate(target: &Strong<DependencyObject>) {
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::string("MultilevelString2"), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj18_entry));
         fn obj19_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"))).expect("style target");
+            helpers::set_target_type(&obj1, helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl"));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("AppLevelImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, helpers::property("Uno.UI.Tests.App.Views.ResourceTestControl", "MyStringDP"));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("AppLevelImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             uno_props::Value::Object(obj1)
         }
         uno_styling::ResourceDictionary::insert_lazy_with_context(&obj1, uno_styling::ResourceKey::type_key(helpers::type_named("Uno.UI.Tests.App.Views.ResourceTestControl")), helpers::resources::build, helpers::resources::entry(&uno_styling::ResourceScope::empty(), obj19_entry));
         fn obj20_entry(_ctx: &uno_styling::LazyContext, _scope: &uno_styling::ResourceScope) -> uno_props::Value {
             let obj1 = helpers::activate(TypeIndex(21));
-            uno_styling::Style::set_target_type(&obj1, Some(TypeIndex(412))).expect("style target");
+            helpers::set_target_type(&obj1, TypeIndex(412));
             let obj2 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj2, Some(PropertyIndex(130))).expect("setter property");
-            uno_styling::Setter::set_value(&obj2, uno_props::Value::Str("AppLevelImplicit".into())).expect("setter value");
+            helpers::set_setter_property(&obj2, PropertyIndex(130));
+            helpers::set_setter_value(&obj2, uno_props::Value::Str("AppLevelImplicit".into()));
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj2));
             let obj3 = helpers::activate(TypeIndex(17));
-            uno_styling::Setter::set_property(&obj3, Some(PropertyIndex(16))).expect("setter property");
+            helpers::set_setter_property(&obj3, PropertyIndex(16));
             helpers::resources::static_resource(&obj3, PropertyIndex(147), "RedoubtableColorBrush", _scope, FILE, 59, 7);
             helpers::add_item(&obj1, PropertyIndex(160), uno_props::Value::Object(obj3));
             uno_props::Value::Object(obj1)
