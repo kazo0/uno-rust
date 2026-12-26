@@ -160,7 +160,8 @@ None. The plan's tests are additions. `events/mod.rs` and `parity.rs` got one `m
 | "binding property", "resolved …", "registered …", "compiled type", "compiled class" | Metadata that the compiler has looked up. |
 | "literal argument", "binding argument", "setter …", "style target", "compiled URI", "compiled timeline", brushes, geometry, transitions | Literals that are checked at compile time. No app value reaches them. |
 | "compiled name" | Fails only if app code registers the same x:Name for another element in the same scope. The bound `x:Load` path removes the name before it adds it. |
-| "child" and the other items in `add_item` and `append` | **Not certain, see Open items.** |
+| "child" in `append` | **Does not hold.** See Deviations. |
+| The other items in `add_item` and `append`, the two `unreachable!` for collection kinds, and in `emit/resources.rs` "theme expression" and `panic!("compiled Binding")` | Read, not tested: the item or extension comes from the markup, and the compiler has checked its type. Both places belong to 09-27. |
 
 Writes to a source ignore an error and do not panic.
 
@@ -170,17 +171,19 @@ Writes to a source ignore an error and do not panic.
 2. `520eb670` feat: connect events before the properties of an element (Task 1)
 3. `47526e40` test: refused values and stop_tracking inside a refresh
 4. `669061fd` fix: report refused values and stop tracking inside a refresh (Task 2)
-5. `0d4814a9` test: an x:Bind edit is lost when its page leaves the tree
+5. `0d4814a9` test: an x:Bind edit is lost when its page leaves the tree (its message says "the other five"; it is four)
 6. `3ee0a917` feat: write an x:Bind edit when its target leaves the tree (Task 3)
 
 ## Deviations from Plan
 
+- **One `expect` that does not hold is not fixed.** The plan asks to fix those, but the function belongs to 09-27. Since Task 1 a handler runs while the page is built. If it puts a named element that is not placed yet under another parent, the page's own `UIElementCollection::append` returns `AlreadyParented`, and `append` in `emit/helpers.rs.in` panics with "child". The process ends if the page is created from an event handler, because that is an `extern "C"` function. So T-9-66 is mitigated except for this case. Found by reading, no test. The fix is to report the error as `set` does.
 - **`stop_tracking` inside `update_bindings()`:** the plan calls it final at every moment. Here it ends the refresh of the binding that is running, but the bindings after it are still evaluated and observed, and the page counts as initialised. WinUI's `Update` does the same (`CSharpPagePass2.tt` 879-895), so I recorded it in 09-12 and did not change it.
 - **[Rule 2] `stop_tracking` from a bound method:** clearing the mark alone was not enough, because the running evaluation went on to observe what it read next. The link now remembers that it was stopped. One extra test.
 
 ## Open items
 
-- **A handler can move an element that is not placed yet.** Handlers now run while the page is built. If one puts a named element under another parent before the page does, `add_item` or `append` panics with "child". The functions belong to 09-27, so I did not change them. No test covers it.
+- **The "child" panic in `append`,** first item under Deviations. It needs an owner after 09-27 is merged.
+- **An edit can be written twice.** A focused target that is removed and added again within one dispatcher pass, for example moved to another panel, writes during the leave and again on its LostFocus. The value is the current text both times. WinUI writes once. Skipping the second write could lose a change made in between.
 - **What still differs from WinUI on leaving** is in `tracking/deviations/09-26-binding-lost-focus.md`, items 3 and 4. NumberBox does not commit a typed value when it leaves, and an edit inside a control that is focused, edited and removed within one dispatcher pass is not written. These follow from the code and have no test.
 - **A cancelled BeforeTextChanging** is an error for the setter. New entry in `deferred-items.md`.
 - **Theme size:** `baseline/theme-size-09.json` is not measured here, as planned.

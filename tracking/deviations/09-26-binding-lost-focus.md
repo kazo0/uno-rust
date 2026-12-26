@@ -1,5 +1,5 @@
 kind: behaviour
-files: crates/uno-binding/src/binding_expression.rs, crates/uno-xamlc/src/bind/bindable.rs (TRACKING)
+files: crates/uno-binding/src/binding_expression.rs, crates/uno-xamlc/src/bind/bindable.rs
 upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:184-190, 334-378, 1567-1643
 upstream: winui@14364e6c src/dxaml/xcp/win/agcore.debug/CommonErrors.rc:178
 upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/Control.cpp:372-396
