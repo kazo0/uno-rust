@@ -34,6 +34,10 @@ Both builds do the same here. `<ThemeResource ResourceKey="K"/>` among the items
 
 WinUI has the property as a collection (`winui@14364e6c src/controls/dev/NavigationView/NavigationView.idl` 355). In the port it has no collection, so the loader refuses children and the compiler stops the build. `parity.rs` runs both. Nested navigation items need the property.
 
+## 09-27 — a failed `<StaticResource/>` item in a template
+
+The loader records errors in a template per member (`apply_members` in `crates/uno-xaml/src/object_writer.rs`), so a `<StaticResource/>` item that fails makes it skip the items after it. The compiled template records the error and adds the others. Both report the failure. This was read in the code and not run in a template; `a_static_resource_item_that_fails_is_recorded` runs a page only.
+
 ## 09-26 — an x:Bind edit is lost when its page leaves the tree
 
 If a page leaves the tree while its TextBox has focus, a two-way `x:Bind` on `Text` does not write the pending edit. `{Binding}` does since 09-26. The generated code writes only in its LostFocus handler, and the port drops a queued LostFocus once the element is no longer live. WinUI still delivers that event. See item 3 of `tracking/deviations/09-26-binding-lost-focus.md`. The owner has to schedule this.

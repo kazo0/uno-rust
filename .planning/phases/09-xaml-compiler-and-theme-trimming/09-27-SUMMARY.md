@@ -179,9 +179,9 @@ Not run: the full workspace suite, image-diff and size-report. The orchestrator 
 
 ## Open
 
-- `helpers::set` still panics when it is given a refused value. The compiler does not check object values and literals for properties of a type of the compile set, so such a value still panics the page. Plan 09-28 owns `set`.
-- When a `<StaticResource/>` item fails inside a template, the loader skips the rest of that member. The compiled page keeps the other items.
-- New in `deferred-items.md`: tooltips that are set as a property register no owner (with WR-01 and WR-02), resource elements that are lost or refused as items, and `NavigationViewItem.MenuItems`. The 09-21 entry about `<StaticResource/>` in a collection is removed.
+- **A refused value can still panic the page in a few cases**, because `helpers::set` panics on a refusal. The compiler does not check a value when the property belongs to a type of the compile set, when it cannot create the element or its nearest static base (`Width="-5"` on an app type derived from the abstract `Control`), or in a theme unit. Items in the first two cases are recorded, but values are not. Plan 09-28 owns `set` and changes it to record an error without a position. Until it is merged, the truth "does not panic the page" holds only for values that the compiler can check.
+- When a `<StaticResource/>` item fails inside a template, the loader skips the rest of that member. The compiled page keeps the other items. This was read in the code and not run.
+- New in `deferred-items.md`: tooltips that are set as a property register no owner (with WR-01 and WR-02), resource elements that are lost or refused as items, `NavigationViewItem.MenuItems`, and the template difference above. The 09-21 entry about `<StaticResource/>` in a collection is removed.
 
 XAML-05 is left out of `requirements-completed`, because 09-28 also carries it.
 
