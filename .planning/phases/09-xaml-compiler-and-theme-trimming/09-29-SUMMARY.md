@@ -17,9 +17,9 @@ affects: ["10"]
 actuals:
   tokens: 1622782   # whole diff; 18161 without generated files
   tasks: 2
-  commits: 4
+  commits: 6   # with the first commit of this summary
   plan_head_before: 039d199cb4cae6c2d642240977208d434485a990
-  plan_head_after: 3e1414010d79543c9767c60c6749234af0abe3b6
+  plan_head_after: 0e10fbd558760ebc5f42f1a5a3b929de798cfacc
 tech-stack:
   added: []
   patterns:
@@ -58,7 +58,28 @@ coverage:
     requirement: XAML-05
     verification:
       - kind: integration
-        ref: "crates/uno-xamlc/tests/events.rs (the eight tests of the test-first record)"
+        ref: "crates/uno-xamlc/tests/events.rs#a_handler_that_builds_its_own_template_again_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_timeline_that_a_handler_takes_away_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_style_that_a_handler_uses_too_early_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_setter_that_a_handler_uses_too_early_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_name_that_a_handler_takes_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_name_that_a_handler_takes_in_an_inline_control_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_component_that_a_handler_replaces_is_reported"
+        status: pass
+      - kind: integration
+        ref: "crates/uno-xamlc/tests/events.rs#a_repeated_name_in_a_template_is_reported_as_in_the_loader"
         status: pass
     human_judgment: false
   - id: D2
@@ -141,8 +162,7 @@ A search of `apps/catalog/src/generated`, `uno-theme-fluent/src/compiled` and `u
 | "component type", "app type", "app base", "app property", "app extension" | Registration, once per thread. The build registers the same names, so a repeated one stops the build. Not covered: an app that registers one of these names by hand before it calls the generated code. |
 | "binding owner", "template link", "entry owner", "compiled entry", "template handlers", "deferred context", "deferred recipe", "deferred handlers" | Downcasts of contexts that the compiler writes on both sides and that app code never gets. |
 | "observer overflow" | More than 2^64 subscriptions. |
-| `assert!(…, "theme expression")` | `set_theme_resource_with_scope` sets the value first, which can run handlers, and the expression after it. No app code runs between that and the check. Generated code only passes `Local`, the function skips the expression for `Default` and `Inherited`. |
-| `assert!(add_theme_dictionary_lazy(…))` | False only if the object is no ResourceDictionary, and the compiler creates it. |
+| `assert!(add_theme_dictionary_lazy(…))` | False only if the object is no ResourceDictionary (`set_theme_slot`; a key that exists is replaced), and the compiler creates it. |
 | Borrows of the generated `RefCell`s | Released before a callback runs. For the app's own borrow, see Open items. |
 
 The `expect` calls in the emitter itself run at build time and are not in this list.
@@ -153,11 +173,14 @@ The `expect` calls in the emitter itself run at build time and are not in this l
 2. `3a7fdb39` fix: report every generated step that app code can make fail (Task 1)
 3. `b7704c5e` test: a moved x:Bind target writes the same edit twice
 4. `3e141401` fix: write an edit once when an x:Bind target moves (Task 2, with the records)
+5. `0e10fbd5` fix: do not assert that a theme expression is still attached (Task 1, found in the last review)
 
 ## Deviations from Plan
 
 - **[Rule 1] More steps of the same class.** Not named in the plan and fixed the same way: `compiled name`, `compiled UserControl` (a handler replaces the component of a control), the arguments of a custom markup extension, an extension without a ProvideValue function, and the panic for a theme Binding. Only the first two have tests of their own.
 - **More files than the plan lists.** `emit/deferred.rs`, `emit/markup.rs`, `theme/mod.rs`, `bind/mod.rs`, `bind/phase.rs` and `bind/validate.rs`. The first three hold calls of the same class; the last three because the write functions return a result.
+- **The `"theme expression"` assert is deleted.** Attaching a theme expression detaches the one before it. If a handler had put a Binding there, that calls the `unsubscribe` of its source, which can be app code and can clear the property. Found by reading, no test. The page did not need the check.
+- **`lost_focus` has its own flag.** The plan writes only if the owed mark is set. That mark can be missing although an edit is there, for example when an inner write was skipped because the setter was still running, or when the write during the leave failed. So every LostFocus still writes, except the one after a leave that has written.
 - **A sealed Setter gives more than one record,** one for each part that the page sets.
 - The GSD check for RED evidence does not read the output of cargo test, so the table above is the record.
 
