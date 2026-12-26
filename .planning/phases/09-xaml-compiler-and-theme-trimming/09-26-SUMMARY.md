@@ -118,7 +118,7 @@ An x:Bind edit is lost when its page leaves the tree while the TextBox has focus
 
 - `when_two_way_text_binding` stops at its first failing row, so the red run did not reach the `{Binding}` LostFocus row. 09-22 recorded the same failure for it.
 - The last four, and the UIElement test, failed with Task 1 in place.
-- These passed as soon as they were written, after Task 1: the other seven new tests in `uno-element/tests/binding.rs` and the loader test.
+- These passed as soon as they were written, after Task 1: the other eight new tests in `uno-element/tests/binding.rs` and the loader test.
 - `two_way_default_trigger_ignores_focus_unless_the_target_is_text_box_text` passed before any change. It guards the default of other properties.
 
 ## Existing tests changed
