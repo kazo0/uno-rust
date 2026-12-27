@@ -66,7 +66,7 @@ extern "C" fn noop(_: *mut c_void) {}
 
 /// A window of `[first, page [before, editor], other]`.
 struct Window {
-    root: Option<ContentRoot>,
+    root: Option<Rc<ContentRoot>>,
     queue: DispatcherQueue,
     panel: Element,
     page: Element,
@@ -93,7 +93,7 @@ fn window(editor: &Element) -> Window {
     let root = ContentRoot::new();
     root.set_size(SizeF { width: 400.0, height: 400.0 });
     root.set_root_visual(Some(panel.clone())).expect("root visual");
-    let window = Window { root: Some(root), queue, panel, page, before, editor: editor.clone(), other };
+    let window = Window { root: Some(Rc::new(root)), queue, panel, page, before, editor: editor.clone(), other };
     window.idle();
     window
 }
@@ -1761,7 +1761,13 @@ fn a_handler_may_set_the_items_panel_while_the_old_one_leaves() {
 /// The repeater takes each property that a handler sets while the elements of the old source leave.
 #[test]
 fn a_handler_may_change_the_repeater_while_its_elements_leave() {
-    for (what, live) in [("ItemsSource", [false, true, false]), ("Layout", [false, false, true]), ("ItemTemplate", [false; 3])] {
+    let cases = [
+        ("ItemsSource", [false, true, false]),
+        ("Layout", [false, false, true]),
+        ("ItemTemplate", [false; 3]),
+        ("a layout pass", [false, false, true]),
+    ];
+    for (what, live) in cases {
         let window = window(&Button::create());
         let repeater = ItemsRepeater::create();
         let source = |items: &[&Element]| {
@@ -1776,11 +1782,15 @@ fn a_handler_may_change_the_repeater_while_its_elements_leave() {
         window.edit(&input_of(&number), "7");
         let (target, next) = (repeater.clone(), source(&[&others[1]]));
         let layout = StackLayout::create();
-        let set_layout = layout.clone();
+        let (set_layout, root) = (layout.clone(), window.root.clone());
         once(move |_| {
             let _ = match what {
                 "ItemsSource" => ItemsRepeater::set_items_source(&target, next.clone()),
                 "Layout" => ItemsRepeater::set_layout(&target, Some(&set_layout)),
+                "a layout pass" => {
+                    let _ = uno_element::update_layout(root.as_ref().expect("the window is open"));
+                    Ok(())
+                }
                 _ => {
                     let template = DataTemplate::create(TemplateFactory::new(grid_panel));
                     ItemsRepeater::set_item_template(&target, Some(&template))
@@ -1803,4 +1813,100 @@ fn a_handler_may_change_the_repeater_while_its_elements_leave() {
         window.idle();
         assert!(ItemsRepeater::try_get_element(&repeater, 1).is_some_and(|element| is_live(&element)), "{what}: later");
     }
+}
+
+// ---- Hosts with a state of their own that goes on after the old elements have left -------------
+
+/// `NotifyNavigation` refuses a navigation inside another one (Frame_Partial.cpp:243-247), so a
+/// handler of the page that leaves does not move the frame to a page that its history lacks.
+#[test]
+fn a_handler_may_navigate_while_the_old_page_leaves() {
+    for back in [false, true] {
+        let frame = Frame::create();
+        let window = window(&frame);
+        let page_type = TypeIndex(TYPE_PAGE);
+        for _ in 0..2 {
+            assert_eq!(Frame::navigate(&frame, page_type, None), Ok(true));
+        }
+        let Value::Object(page) = Frame::content(&frame) else { panic!("a page") };
+        let number = number_box(1.0);
+        page.set_value(PropertyIndex(PROP_USERCONTROL_CONTENT), Value::Object(number.clone())).expect("Content");
+        window.idle();
+        window.edit(&input_of(&number), "7");
+        let (target, result) = (frame.clone(), Rc::new(Cell::new(None)));
+        let seen = Rc::clone(&result);
+        once(move |_| {
+            seen.set(Some(if back {
+                Frame::go_back(&target).is_ok()
+            } else {
+                Frame::navigate(&target, page_type, None).is_ok()
+            }));
+        });
+        assert_eq!(Frame::navigate(&frame, page_type, None), Ok(true));
+        assert!(result.get().is_some(), "{back}: the handler ran");
+        window.idle();
+        let Value::Object(shown) = Frame::content(&frame) else { panic!("a page") };
+        assert!(is_live(&shown) && !shown.ptr_eq(&page) && !is_live(&page));
+        assert_eq!(Frame::back_stack_depth(&frame), 2);
+        for depth in [1, 0] {
+            assert_eq!(Frame::go_back(&frame), Ok(()));
+            window.idle();
+            assert_eq!(Frame::back_stack_depth(&frame), depth);
+        }
+    }
+}
+
+/// The panel has the containers of the items, in order, whatever the handler does with `Items`.
+#[test]
+fn a_handler_may_change_the_items_while_a_container_leaves() {
+    type Handler = fn(&Element, &[Element; 4]);
+    let handlers: [(&str, Handler); 5] = [
+        ("append", |items, all| { ItemCollection::append(items, Value::Object(all[3].clone())); }),
+        ("remove the first", |items, all| { ItemCollection::remove(items, &Value::Object(all[0].clone())); }),
+        ("remove the last", |items, all| { ItemCollection::remove(items, &Value::Object(all[2].clone())); }),
+        ("put back", |items, all| { ItemCollection::append(items, Value::Object(all[1].clone())); }),
+        ("clear", |items, _| ItemCollection::clear(items)),
+    ];
+    let mut failures = Vec::new();
+    for clear in [false, true] {
+        for (case, handler) in handlers {
+            let window = window(&Button::create());
+            let control = ItemsControl::create();
+            let items = ItemsControl::items(&control);
+            let number = number_box(1.0);
+            let all = [Button::create(), number.clone(), Button::create(), Button::create()];
+            for item in &all[..3] {
+                ItemCollection::append(&items, Value::Object(item.clone()));
+            }
+            support::append_child(&window.page, &control);
+            window.idle();
+            window.edit(&input_of(&number), "7");
+            let (target, handled) = (items.clone(), all.clone());
+            once(move |_| handler(&target, &handled));
+            if clear {
+                ItemCollection::clear(&items);
+            } else {
+                ItemCollection::remove(&items, &Value::Object(number.clone()));
+            }
+            let ran = ACTION.take().is_none();
+            window.idle();
+            let presenter = ItemsControl::items_presenter(&control).expect("ItemsPresenter");
+            let panel = ItemsPresenter::items_panel(&presenter).expect("the panel");
+            let children = Panel::children(&panel).expect("children");
+            let index = |value: &Value| all.iter().position(|item| Value::Object(item.clone()) == *value);
+            let shown: Vec<_> = (0..UIElementCollection::size(&children))
+                .map(|at| index(&UIElementCollection::get_at(&children, at).unwrap()))
+                .collect();
+            let expected: Vec<_> = (0..ItemCollection::size(&items))
+                .map(|at| index(&ItemCollection::get_at(&items, at).unwrap()))
+                .collect();
+            let live: Vec<_> = (0..4).filter(|at| is_live(&all[*at])).collect();
+            let mut sorted: Vec<_> = expected.iter().flatten().copied().collect();
+            sorted.sort();
+            if !ran || shown != expected || live != sorted {
+                failures.push(format!("{case}, clear {clear}: ran {ran}, items {expected:?}, shown {shown:?}, live {live:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -949,12 +949,19 @@ fn items_repeater_bring_into_view_requested(repeater: &Strong<DependencyObject>,
     viewport_manager::on_bring_into_view_requested(repeater, args);
 }
 
+/// The layout measures or arranges, or it takes a change and clears elements, where app code may
+/// run a layout pass. The change invalidates the measure at its end.
+fn is_layout_busy(repeater: &DependencyObject) -> bool {
+    with_repeater_data(repeater, |data| data.is_layout_in_progress || data.processing_change.is_some())
+        .unwrap_or(false)
+}
+
 /// `ItemsRepeater::MeasureOverride` (ItemsRepeater.cpp:72-156).
 fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     let Some(repeater) = Weak::from_ref(element).upgrade() else {
         return SizeF::default();
     };
-    if with_repeater_data(element, |data| data.is_layout_in_progress).unwrap_or(false) {
+    if is_layout_busy(element) {
         // WinUI throws E_FAIL ("Reentrancy detected during layout.", :76-79); the port returns
         // the previous desired size instead.
         return with_repeater_data(element, |data| data.last_desired).unwrap_or_default();
@@ -1021,7 +1028,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     let Some(repeater) = Weak::from_ref(element).upgrade() else {
         return size;
     };
-    if with_repeater_data(element, |data| data.is_layout_in_progress).unwrap_or(false) {
+    if is_layout_busy(element) {
         return size;
     }
     with_repeater_data(element, |data| data.is_layout_in_progress = true);

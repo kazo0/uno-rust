@@ -2554,3 +2554,32 @@ fn a_flyout_whose_popup_is_closed_in_popup_opened_can_be_shown_again() {
         assert_eq!(targets.each_ref().map(|target| handler_count(target)), handlers, "{show_again}: handlers");
     }
 }
+
+/// A flyout that was open when its window went away, or when its root visual was replaced, opens in
+/// another window like the first time.
+#[test]
+fn a_flyout_of_a_window_that_is_gone_opens_in_another_window() {
+    for replace in [false, true] {
+        reset_log();
+        install_presenter_style(&[]);
+        let targets = [0, 1].map(|_| fixed_border(150.0, 200.0, 100.0, 30.0));
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+        attach_events(&flyout);
+        let root = target_tree(&targets[0]);
+        show_and_layout(&root, &flyout, &targets[0]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}");
+        if replace {
+            root.set_content(&Grid::create());
+        } else {
+            drop(root);
+        }
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}");
+        let root = target_tree(&targets[1]);
+        EVENT_LOG.with(|log| log.borrow_mut().clear());
+        show_and_layout(&root, &flyout, &targets[1]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}: again");
+        assert_eq!(open_popups(&root).len(), 1, "{replace}");
+        FlyoutBase::hide(&flyout);
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}: hidden");
+    }
+}
