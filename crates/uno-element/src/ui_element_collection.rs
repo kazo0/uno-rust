@@ -44,9 +44,10 @@ fn check_live_owner(owner: Option<&Strong<DependencyObject>>) -> Result<(), Coll
     Ok(())
 }
 
-/// A child was added under `owner`: enter it when the owner is live.
+/// A child was added under `owner`: enter it when the owner is live. App code that ran since then
+/// may have removed it again, for example while the child that it replaces left.
 fn child_added(owner: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
-    if is_live(owner) {
+    if is_live(owner) && child.parent().is_some_and(|parent| parent.ptr_eq(owner)) {
         live_tree::enter(child);
         // `check_live_owner` ran before the mutation, so a queue exists.
         let _ = request_raise_loaded_on_next_tick();
@@ -256,10 +257,12 @@ impl UIElementCollection {
         value: Value,
     ) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
-        let old = vector.get_at(index)?;
+        vector.get_at(index)?;
         let (owner, child) = Self::check_child(collection, &value)?;
         check_live_owner(Some(&owner))?;
         crate::transition_target::TransitionTarget::cancel_leave(&child);
+        // App code may have changed the collection if `child` was still leaving.
+        let old = vector.get_at(index)?;
         child.set_parent(Some(&owner));
         vector.set_at(index, value)?;
         if let Value::Object(old_child) = old

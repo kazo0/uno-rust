@@ -27,9 +27,11 @@ use uno_element::text_editing::number_box::{
 use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
-    Border, Button, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, FocusState,
+    AddDeleteThemeTransition, Border, Button, CollectionError, ContentPresenter, ContentRoot, Control, ControlTemplate,
+    EventIndex, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
-    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, VisualTreeHelper, is_live,
+    StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
+    VisualTreeHelper, is_live,
     window_input,
 };
 use uno_gfx::DrawingFactory;
@@ -41,6 +43,7 @@ use uno_meta::tables::{
     EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
     PROP_COMBOBOX_TEXT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
+    PROP_PANEL_CHILDRENTRANSITIONS,
     PROP_SELECTOR_SELECTEDITEM, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_NUMBERBOX, TYPE_PAGE,
 };
 use uno_props::events::add_handler_record;
@@ -1320,5 +1323,80 @@ fn a_handler_may_take_a_new_child_of_a_replacement() {
         assert!(has_child(&target, &first) && is_live(&first));
         let expected: &[&Element] = if elsewhere { &[&second] } else { &[&first, &second] };
         assert_children(&window, &window.page, expected, &[&second, &number], &format!("elsewhere: {elsewhere}"));
+    }
+}
+
+/// The handler of the child that is replaced takes the new child out again.
+#[test]
+fn a_handler_may_remove_the_child_that_replaces_its_own() {
+    struct Replaced {
+        panel: Element,
+        page: Element,
+        new: Element,
+    }
+    type Handler = fn(&Replaced);
+    let cases: [(&str, Handler, bool); 3] = [
+        ("cleared", |w| UIElementCollection::clear(&Panel::children(&w.page).unwrap()).unwrap(), false),
+        ("moved", |w| {
+            remove(&w.page, &w.new);
+            support::append_child(&w.panel, &w.new);
+        }, true),
+        ("replaced again", |w| {
+            let children = Panel::children(&w.page).unwrap();
+            UIElementCollection::set_at(&children, 1, Value::Object(Button::create())).unwrap();
+        }, false),
+    ];
+    for (case, handler, live) in cases {
+        let (window, number, source) = number_window();
+        window.edit(&input_of(&number), "7");
+        let new = Button::create();
+        let handled = Replaced { panel: window.panel.clone(), page: window.page.clone(), new: new.clone() };
+        once(move |_| handler(&handled));
+        let children = Panel::children(&window.page).unwrap();
+        UIElementCollection::set_at(&children, 1, Value::Object(new.clone())).unwrap();
+        assert_eq!(is_live(&new), live, "{case}: live");
+        assert_eq!(has_child(&window.panel, &new), live, "{case}: in the other panel");
+        assert_eq!(new.parent().is_some(), live, "{case}: a parent");
+        assert!(!has_child(&window.page, &new), "{case}");
+        assert!(!is_live(&number) && number.parent().is_none(), "{case}: the old child");
+        assert_eq!(source.writes(), [Value::F64(7.0)], "{case}");
+        window.idle();
+    }
+}
+
+/// The new child is still fading out of the panel. `set_at` ends that first, and the edit that this
+/// commits changes the panel.
+#[test]
+fn a_handler_may_change_the_panel_before_the_child_is_replaced() {
+    for cleared in [false, true] {
+        let (window, number, _source) = number_window();
+        let transitions = TransitionCollection::create();
+        TransitionCollection::add(&transitions, &AddDeleteThemeTransition::create()).unwrap();
+        window.page.set_value(PropertyIndex(PROP_PANEL_CHILDRENTRANSITIONS), Value::Object(transitions)).unwrap();
+        window.edit(&input_of(&number), "7");
+        remove(&window.page, &number);
+        assert!(is_live(&number), "it fades out");
+        let (page, first) = (window.page.clone(), Button::create());
+        let added = first.clone();
+        once(move |_| {
+            let children = Panel::children(&page).unwrap();
+            if cleared {
+                UIElementCollection::clear(&children).unwrap();
+            } else {
+                UIElementCollection::insert_at(&children, 0, Value::Object(added.clone())).unwrap();
+            }
+        });
+        let children = Panel::children(&window.page).unwrap();
+        let result = UIElementCollection::set_at(&children, 0, Value::Object(number.clone()));
+        assert!(ACTION.with_borrow(Option::is_none), "the handler ran");
+        if cleared {
+            assert_eq!(result, Err(CollectionError::OutOfRange));
+            assert_eq!(UIElementCollection::size(&children), 0);
+            assert!(!is_live(&number) && number.parent().is_none());
+        } else {
+            result.unwrap();
+            assert_children(&window, &window.page, &[&number, &window.before], &[&number, &window.before, &first], "");
+        }
+        TransitionTarget::release_all();
     }
 }
