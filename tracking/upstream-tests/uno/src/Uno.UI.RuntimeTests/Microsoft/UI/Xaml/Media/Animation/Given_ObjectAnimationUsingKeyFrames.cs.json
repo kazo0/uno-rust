@@ -37,7 +37,7 @@
       "name": "When_Stop"
     },
     {
-      "disposition": "n/a:requires-live-theme-and-controls",
+      "disposition": "ported",
       "name": "When_Theme_Changed_Animated_Value"
     }
   ]

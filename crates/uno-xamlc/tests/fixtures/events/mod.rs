@@ -1,5 +1,7 @@
 #[path = "ClickPage.xaml.rs"]
 mod click;
+#[path = "ColorAnimationPage.xaml.rs"]
+mod color_animation;
 #[path = "EventControl.xaml.rs"]
 mod control;
 #[path = "FrameworkElement_ControlTemplate_Event.xaml.rs"]

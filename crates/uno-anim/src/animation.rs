@@ -23,11 +23,11 @@ use uno_meta::tables::{
     PROP_POINTANIMATION_ENABLEDEPENDENTANIMATION,
     PROP_POINTANIMATIONUSINGKEYFRAMES_ENABLEDEPENDENTANIMATION, PROP_STORYBOARD_TARGETNAME,
     PROP_STORYBOARD_TARGETPROPERTY, TYPE_COLOR, TYPE_DOUBLEANIMATION,
-    TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_POINT, TYPE_UIELEMENT, VALUE_KIND_F64,
-    VALUE_KIND_STRUCT,
+    TYPE_OBJECTANIMATIONUSINGKEYFRAMES, TYPE_POINT, TYPE_SOLIDCOLORBRUSH, TYPE_UIELEMENT,
+    VALUE_KIND_F64, VALUE_KIND_STRUCT,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
-use uno_props::{DependencyObject, StructValue, Value, namescope};
+use uno_props::{DependencyObject, LocalValue, StructValue, Value, namescope};
 use uno_types::Duration;
 
 use crate::color_animation;
@@ -115,6 +115,17 @@ pub(crate) fn target(
     })
 }
 
+/// The element whose private brush copy the animation targets, while it is alive, and the property
+/// that holds the copy.
+pub(crate) fn brush_owner(
+    animation: &DependencyObject,
+) -> Option<(Strong<DependencyObject>, PropertyIndex)> {
+    with_state(animation, |s| {
+        let (owner, property) = s.animation.brush_owner.as_ref()?;
+        Some((owner.upgrade()?, *property))
+    })
+}
+
 /// The animation's target object and property for a lookup outside a Begin (the VSM transition
 /// generator's `TimelineLookupList`): the resolved target of a running animation, else the
 /// manual target or `TargetName`/`TargetProperty` resolved now. `None` when it does not resolve.
@@ -158,6 +169,7 @@ fn resolve_local_target(animation: &Strong<DependencyObject>) -> Result<(), Stor
     with_state(animation, |s| {
         s.target = None;
         s.target_property = None;
+        s.animation.brush_owner = None;
     });
     let (mut target, mut property) = with_state(animation, |s| {
         (
@@ -222,9 +234,13 @@ fn resolve_local_target(animation: &Strong<DependencyObject>) -> Result<(), Stor
             }
         }
     }
+    let brush_owner = target
+        .class_data(|copy: &BrushClone| copy.0)
+        .and_then(|property| Some((target.parent()?.downgrade(), property)));
     with_state(animation, |s| {
         s.target = Some(target.downgrade());
         s.target_property = property;
+        s.animation.brush_owner = brush_owner;
     });
     Ok(())
 }
@@ -268,6 +284,9 @@ fn resolve_step(object: &DependencyObject, step: &str) -> Option<PropertyIndex> 
         .and_then(|ty| metadata_api::property_by_name(ty, name))
 }
 
+/// Marks the private copy of a brush and names the property of its parent that holds it.
+struct BrushClone(PropertyIndex);
+
 /// `CCoreServices::ParsePropertyPath` (winui@14364e6c xcpcore.cpp:2299-2354)
 /// substitutes a private copy on the first step. Resolving the path again must
 /// find that same copy so subsequent animations can take over the property.
@@ -278,18 +297,17 @@ fn isolate_solid_brush(
 ) -> Option<Strong<DependencyObject>> {
     use uno_meta::tables::{
         PROP_BRUSH_OPACITY, PROP_BRUSH_RELATIVETRANSFORM, PROP_BRUSH_TRANSFORM,
-        PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH,
+        PROP_SOLIDCOLORBRUSH_COLOR,
     };
-    use uno_props::{BaseSource, LocalValue, SolidColorBrush};
+    use uno_props::{BaseSource, SolidColorBrush};
 
-    struct BrushClone;
     if brush.type_index().0 != TYPE_SOLIDCOLORBRUSH
         || brush.class_data::<BrushClone, _>(|_| ()).is_some()
     {
         return Some(brush);
     }
     let copy = SolidColorBrush::create();
-    copy.set_class_data(BrushClone);
+    copy.set_class_data(BrushClone(property));
     // The private brush has one consumer. ColorAnimation walks this weak link
     // to determine whether the animation can run independently.
     copy.set_parent(Some(owner));
@@ -518,6 +536,48 @@ fn initialize_from_to(animation: &Strong<DependencyObject>) {
     }
 }
 
+/// After a theme change the theme or template expression of a property writes a new brush over the
+/// private copy that this animation targets. The animation then goes on with a copy of the new
+/// brush, so it keeps its color (Timeline.cpp:654-700, animation.cpp:1030-1050). WinUI never gets
+/// here: its copy cleared the theme reference (tracking/deviations/08-36-theme-walk.md).
+///
+/// This runs in the tick and not in the theme walk, whose order decides whether the property or
+/// the storyboard hears of the new theme first. A brush set by the app is a plain local value and
+/// stays.
+fn follow_replaced_brush(animation: &Strong<DependencyObject>) {
+    let (pending, has_control, target_property) = with_state(animation, |s| {
+        (s.pending_theme_change, s.animation.has_control_of_target, s.target_property)
+    });
+    let (true, true, Some(target_property)) = (pending, has_control, target_property) else {
+        return;
+    };
+    let Some((owner, property)) = brush_owner(animation) else {
+        return;
+    };
+    let Value::Object(brush) = owner.get_value(property) else {
+        return;
+    };
+    let old = target(animation).map(|(old, _)| old);
+    let set_by_the_app = matches!(owner.read_local_value(property), LocalValue::Value(_))
+        && !owner.has_expression(property);
+    if brush.type_index().0 != TYPE_SOLIDCOLORBRUSH
+        || old.as_ref().is_some_and(|old| old.ptr_eq(&brush))
+        || set_by_the_app
+    {
+        return;
+    }
+    let Some(copy) = isolate_solid_brush(&owner, property, brush) else {
+        return;
+    };
+    time_manager::clear_animation_for_dead_target(target_property, animation);
+    if let Some(old) = old {
+        let _ = old.clear_animated_value(target_property);
+    }
+    with_state(animation, |s| s.target = Some(copy.downgrade()));
+    read_base_values_from_target_or_handoff(animation, &copy, target_property, None, None);
+    time_manager::set_animation_on_property(&copy, target_property, animation);
+}
+
 /// `CAnimation::UpdateAnimation`: writes the interpolated value while active or filling,
 /// fires Completed and finalizes on stop, and schedules the next frame.
 pub(crate) fn update_animation(
@@ -529,13 +589,17 @@ pub(crate) fn update_animation(
     duration_value: f32,
     expiration: Option<f64>,
 ) {
+    follow_replaced_brush(animation);
     let has_target = with_state(animation, |s| s.target.is_some());
     if !has_target {
         return;
     }
     let Some((object, property)) = target(animation) else {
         // The target died: drop our entry and the target.
-        let stale = with_state(animation, |s| (s.target.take(), s.target_property.take()));
+        let stale = with_state(animation, |s| {
+            s.animation.brush_owner = None;
+            (s.target.take(), s.target_property.take())
+        });
         if let (Some(_), Some(property)) = stale {
             time_manager::clear_animation_for_dead_target(property, animation);
         }

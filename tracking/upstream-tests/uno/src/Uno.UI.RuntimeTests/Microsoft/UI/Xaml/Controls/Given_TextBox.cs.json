@@ -122,7 +122,7 @@
     },
     {
       "name": "When_TB_Fluent_And_Theme_Changed",
-      "disposition": "n/a:theme-change brush re-resolution is covered by the template contract and Given_ElementTheme rows"
+      "disposition": "ported"
     },
     {
       "name": "When_Template_Recycled",
