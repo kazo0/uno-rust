@@ -3,18 +3,42 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 
-use uno_base::Strong;
+use uno_base::{Strong, Weak};
+use uno_dispatch::DispatcherQueue;
 use uno_element::buttons::ToggleButton;
-use uno_element::{DataTemplate, FrameworkElement, Page, UIElement};
+use uno_element::control::DependencyPropertyChangedEventArgs;
+use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
+use uno_element::framework_element::DataContextChangedEventArgs;
+use uno_element::selectors::selector;
+use uno_element::text_editing::text_event_args::{
+    PasswordBoxPasswordChangingEventArgs, TextCompositionChangedEventArgs, TextCompositionEndedEventArgs,
+    TextCompositionStartedEventArgs,
+};
+use uno_element::text_editing::{PasswordBox, TextBox};
+use uno_element::{
+    Border, ContentRoot, ContextRequestedEventArgs, Control, DataTemplate, FocusState, FrameworkElement, Page,
+    UIElement,
+};
+use uno_host::HostCallbacks;
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
+};
 use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_TOGGLEBUTTON_CHECKED, PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_BUTTON,
+    EVENT_BUTTONBASE_CLICK, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_CONTROL_ISENABLEDCHANGED,
+    EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED, EVENT_PASSWORDBOX_PASSWORDCHANGING,
+    EVENT_TEXTBOX_TEXTCOMPOSITIONCHANGED, EVENT_TEXTBOX_TEXTCOMPOSITIONENDED,
+    EVENT_TEXTBOX_TEXTCOMPOSITIONSTARTED, EVENT_TOGGLEBUTTON_CHECKED, EVENT_UIELEMENT_CONTEXTREQUESTED,
+    PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_RESOURCES, TYPE_BUTTON,
 };
 use uno_props::{DependencyObject, EventIndex, RoutedEventArgs, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
+use uno_types::SizeF;
 use uno_xaml::{
     ParseOptions, XamlError, XamlReader, load_component_with_events, take_deferred_errors, type_registry,
 };
@@ -257,4 +281,194 @@ fn template_that_outlives_its_page_does_not_call_the_connector() {
     assert_eq!(take_deferred_errors(), []);
     ToggleButton::set_is_checked(&button, Some(true)).expect("checks");
     assert_eq!(RAISED.get(), 0);
+}
+
+// ---- the typed events of Phase 11, on the page that uno-xamlc's events.rs compiles ----
+
+const TYPED_PAGE: &str = include_str!("../../uno-xamlc/tests/fixtures/events/TypedEvents.xaml");
+const VK_ENTER: u32 = 13;
+
+thread_local! {
+    static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn heard() -> Vec<String> {
+    HEARD.take()
+}
+
+extern "C" fn typed(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let entry = match ctx as usize as u32 {
+        EVENT_CONTROL_ISENABLEDCHANGED => {
+            let args = args.payload_mut::<DependencyPropertyChangedEventArgs>().expect("payload");
+            format!("enabled {:?} to {:?}", args.old_value(), args.new_value())
+        }
+        EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED => {
+            let args = args.payload_mut::<DataContextChangedEventArgs>().expect("payload");
+            format!("context {:?}", args.new_value())
+        }
+        EVENT_COMBOBOX_TEXTSUBMITTED => {
+            let args = args.payload_mut::<ComboBoxTextSubmittedEventArgs>().expect("payload");
+            args.set_handled(args.text() == "No");
+            format!("submitted {}", args.text())
+        }
+        EVENT_PASSWORDBOX_PASSWORDCHANGING => {
+            let args = args.payload_mut::<PasswordBoxPasswordChangingEventArgs>().expect("payload");
+            format!("password {}", args.is_content_changing())
+        }
+        EVENT_TEXTBOX_TEXTCOMPOSITIONSTARTED => {
+            let args = args.payload_mut::<TextCompositionStartedEventArgs>().expect("payload");
+            format!("started {} {}", args.start_index(), args.length())
+        }
+        EVENT_TEXTBOX_TEXTCOMPOSITIONCHANGED => {
+            let args = args.payload_mut::<TextCompositionChangedEventArgs>().expect("payload");
+            format!("composed {} {}", args.start_index(), args.length())
+        }
+        EVENT_TEXTBOX_TEXTCOMPOSITIONENDED => {
+            let args = args.payload_mut::<TextCompositionEndedEventArgs>().expect("payload");
+            format!("ended {} {}", args.start_index(), args.length())
+        }
+        EVENT_UIELEMENT_CONTEXTREQUESTED => {
+            let args = args.payload_mut::<ContextRequestedEventArgs>().expect("payload");
+            let sender = Weak::from_ref(sender).upgrade();
+            let point = args.try_get_position(sender.as_ref()).expect("a pointer request has a point");
+            format!("requested {} {}", point.x, point.y)
+        }
+        event => panic!("event {event}"),
+    };
+    HEARD.with_borrow_mut(|heard| heard.push(entry));
+}
+
+/// Connects each handler of the page, if the attribute names the event that belongs to it.
+fn connect_typed(
+    _: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    event: EventIndex,
+    handler: &str,
+) -> bool {
+    let expected = match handler {
+        "OnIsEnabledChanged" => EVENT_CONTROL_ISENABLEDCHANGED,
+        "OnDataContextChanged" => EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED,
+        "OnTextSubmitted" => EVENT_COMBOBOX_TEXTSUBMITTED,
+        "OnPasswordChanging" => EVENT_PASSWORDBOX_PASSWORDCHANGING,
+        "OnCompositionStarted" => EVENT_TEXTBOX_TEXTCOMPOSITIONSTARTED,
+        "OnCompositionChanged" => EVENT_TEXTBOX_TEXTCOMPOSITIONCHANGED,
+        "OnCompositionEnded" => EVENT_TEXTBOX_TEXTCOMPOSITIONENDED,
+        "OnContextRequested" => EVENT_UIELEMENT_CONTEXTREQUESTED,
+        _ => return false,
+    };
+    assert_eq!(event, EventIndex(expected), "{handler}");
+    UIElement::add_handler(target, event, typed, expected as usize as *mut c_void, None, false);
+    true
+}
+
+struct Window {
+    queue: DispatcherQueue,
+    root: Rc<ContentRoot>,
+}
+
+impl Window {
+    fn new(content: &Strong<DependencyObject>) -> Self {
+        extern "C" fn noop(_: *mut c_void) {}
+        let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+            ctx: std::ptr::null_mut(),
+            wake: noop,
+            request_frame: noop,
+        });
+        let root = Rc::new(ContentRoot::new());
+        root.set_size(SizeF { width: 400.0, height: 300.0 });
+        root.set_root_visual(Some(content.clone())).expect("root");
+        let window = Self { queue, root };
+        window.idle();
+        window
+    }
+
+    fn idle(&self) {
+        for _ in 0..3 {
+            uno_element::update_layout(&self.root).expect("layout");
+            self.queue.pump(0).expect("pump");
+        }
+    }
+
+    fn send(&self, event: &InputEvent<'_>) {
+        uno_element::window_input(&self.root, event).expect("input");
+        self.idle();
+    }
+
+    fn focus(&self, element: &Strong<DependencyObject>) {
+        assert!(UIElement::focus(element, FocusState::Programmatic), "takes focus");
+        self.idle();
+    }
+
+    fn submit(&self, text: &str) {
+        self.send(&InputEvent::new(InputKind::Character, 1).with_text(text));
+        for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+            self.send(&InputEvent::new(kind, 1).with_key(VK_ENTER, 0x1C, 1));
+        }
+    }
+}
+
+#[test]
+fn typed_event_attributes_run_their_handlers_with_their_arguments() {
+    let page = Page::create();
+    XamlReader::load_into_with_events(TYPED_PAGE, Some(FILE), &ParseOptions::untrusted(), &page, connect_typed)
+        .expect("loads");
+    let named = |name| FrameworkElement::find_name(&page, name).expect(name);
+    let context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+    // The page gets its data context from the element that it enters.
+    let host = Border::create();
+    host.set_value(context, Value::Str("first".into())).expect("DataContext");
+    Border::set_child(&host, Some(&page)).expect("child");
+    assert!(heard().is_empty(), "loading raises nothing");
+    let window = Window::new(&host);
+    assert_eq!(heard(), [r#"context Str("first")"#]);
+    host.set_value(context, Value::Str("second".into())).expect("DataContext");
+    window.idle();
+    assert_eq!(heard(), [r#"context Str("second")"#]);
+
+    let editor = named("Editor");
+    window.focus(&editor);
+    window.send(&InputEvent::new(InputKind::Character, 1).with_text("ab"));
+    assert!(heard().is_empty(), "typing is no composition");
+    window.send(&InputEvent::new(InputKind::CompositionStart, 1));
+    window.send(&InputEvent::new(InputKind::CompositionUpdate, 1).with_text("xyz").with_caret(3, 0));
+    window.send(&InputEvent::new(InputKind::CompositionCommit, 1).with_text("xyz"));
+    assert_eq!(heard(), ["started 2 0", "composed 2 3", "ended 2 3"]);
+    assert_eq!(TextBox::text(&editor), "abxyz");
+
+    editor.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+    window.idle();
+    assert_eq!(heard(), ["enabled Bool(true) to Bool(false)"]);
+
+    let secret = named("Secret");
+    window.focus(&secret);
+    window.send(&InputEvent::new(InputKind::Character, 1).with_text("p"));
+    assert_eq!(heard(), ["password true"]);
+    PasswordBox::set_password(&secret, "other").expect("Password");
+    window.idle();
+    assert_eq!(heard(), ["password true"]);
+
+    let choice = named("Choice");
+    let text_box = Control::get_template_child(&choice, "EditableText").expect("EditableText");
+    window.focus(&text_box);
+    window.submit("Yes");
+    assert_eq!(heard(), ["submitted Yes"]);
+    assert_eq!(selector::selected_item(&choice), Value::Str("Yes".into()), "the ComboBox takes the text");
+    TextBox::select_all(&text_box);
+    window.submit("No");
+    assert_eq!(heard(), ["submitted No"]);
+    assert_eq!(selector::selected_item(&choice), Value::Str("Yes".into()), "the handler set Handled");
+
+    // Area is 40 high below three controls of 40.
+    for (kind, flags) in [
+        (InputKind::PointerDown, UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON),
+        (InputKind::PointerUp, 0),
+    ] {
+        window.send(
+            &InputEvent::new(kind, 1)
+                .with_pointer(1, PointerDeviceKind::Mouse, 30.0, 135.0)
+                .with_flags(flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY),
+        );
+    }
+    assert_eq!(heard(), ["requested 30 15"]);
 }
