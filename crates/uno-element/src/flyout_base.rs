@@ -1063,7 +1063,10 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
     // (`FindParentFlyoutFromElement`, :3653-3730).
     if let Some(presenter) = presenter(flyout) {
         for child in snapshot_open_flyouts() {
-            if target(&child).is_some_and(|target| is_self_or_ancestor(&target, &presenter)) {
+            if !child.ptr_eq(flyout)
+                && is_open(&child)
+                && target(&child).is_some_and(|target| is_self_or_ancestor(&target, &presenter))
+            {
                 hide_internal(&child);
             }
         }
