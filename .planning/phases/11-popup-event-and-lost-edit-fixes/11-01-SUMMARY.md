@@ -133,7 +133,7 @@ Run against the code before each fix:
 | flyouts `first_sub_menu_open_near_an_edge_lies_inside_the_window_beside_its_item` | x 390-480 in a 400 px window |
 | flyouts `an_item_added_to_an_open_sub_menu_places_it_again` | first open outside the window |
 
-These passed before the change too and guard it: `reopen_at_the_same_size_uses_the_present_target_and_window`, `hiding_from_size_changed_or_opened_is_safe`. `a_full_flyout_shown_at_a_point_keeps_its_own_size` was written after its fix and was not run against the code without it.
+These passed before the change too and guard it: `reopen_at_the_same_size_uses_the_present_target_and_window`, `hiding_from_size_changed_or_opened_is_safe`. `a_full_flyout_shown_at_a_point_keeps_its_own_size` was written with its fix; with the fix taken out it fails with a size of 1x1 instead of 80x40.
 
 No existing test was changed.
 
@@ -162,9 +162,9 @@ After the last test run only the line breaks of one doc comment changed. `Cargo.
 - **Issue:** a placement before the open cannot know the size. If new content has the size of the old one, no SizeChanged corrects it.
 - **Fix:** place in `on_popup_opened`, before focus and `Opened`.
 
-**3. [Rule 1 - Bug] Full at a point does not start at 1x1**
-- **Issue:** a placement at a point does not size the presenter, so WinUI's 1x1 would stay and the flyout would be invisible.
-- **Fix:** Full at a point keeps its own size, as before this plan.
+**3. Full at a point does not start at 1x1 (differs from WinUI, see Left open)**
+- **Issue:** WinUI sets 1x1 for Full (`FlyoutBase_partial.cpp:1288-1296`), and a placement at a point gives back the size it was given (:3616-3621). Read literally, the flyout stays 1x1.
+- **Choice:** Full at a point keeps its own size, as before this plan and as in Uno, whose `PopupPanel.PlacementArrangeOverride` passes the desired size to `UpdateTargetPosition` and never forces a size at a point (`FlyoutBase.cs:996`).
 
 **4. [Rule 3 - Blocking] One file outside the plan: `menu_flyout_presenter.rs`**
 - **Issue:** the size handler needs the presenter's owner item, and there was a setter but no getter.
@@ -178,6 +178,11 @@ After the last test run only the line breaks of one doc comment changed. `Cargo.
 - **Sub-menus:** WinUI overlaps the item by 4 px, limits the presenter's MaxWidth and MaxHeight to the window, and aligns the bottom edges when there is no room below (`CascadingMenuHelper.cpp:962-1110`). The port does none of this, so a sub-menu taller than the window still runs over its bottom edge.
 - **Right-to-left targets and placement by default:** WinUI swaps Left and Right for a right-to-left target and calls `AutoAdjustPlacement` when Placement is not set (`FlyoutBase_partial.cpp:1803-1818`). `perform_placement` did neither before and does not now.
 
+## Left open
+
+- **For the owner:** whether Full shown at a point follows Uno (its own size, what the port does) or a literal reading of WinUI (1x1). D-02 names Uno for edge cases, so Uno was taken.
+- The differences from WinUI above: the sub-menu limits, right-to-left placement and `AutoAdjustPlacement`.
+
 ## Issues Encountered
 
 None.
@@ -189,3 +194,7 @@ None.
 ## Next Phase Readiness
 
 11-04 and 11-14 can extend `popup_lifecycle.rs`. The orchestrator still has to run the full workspace suite and `port-status --check`.
+
+## Self-Check: PASSED
+
+The six files exist, and the five task commits are ancestors of HEAD.
