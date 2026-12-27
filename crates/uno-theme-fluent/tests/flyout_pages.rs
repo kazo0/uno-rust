@@ -315,6 +315,58 @@ fn when_shared_context_flyout_opened_in_second_window() {
     }
 }
 
+#[test]
+fn when_button_context_flyout_xaml_root() {
+    let flyout = Flyout::create();
+    let button = button("Asd");
+    set(&button, PROP_UIELEMENT_CONTEXTFLYOUT, Value::Object(flyout.clone()));
+    let _host = window(&button);
+    let expected = UIElement::xaml_root(&button);
+    assert!(expected.is_some(), "the button is in the window");
+    assert!(FlyoutBase::xaml_root(&flyout) == expected);
+}
+
+/// The owner of a `ContextFlyout` follows the property as the one of `Button.Flyout` does: a
+/// replaced or cleared flyout has none, a shared one has the element that was set last, and the
+/// link keeps neither side alive.
+#[test]
+fn a_context_flyout_has_the_xaml_root_of_its_last_owner_only() {
+    let page = StackPanel::create();
+    let (first, second) = (Border::create(), Border::create());
+    append_child(&page, &first);
+    append_child(&page, &second);
+    let _host = window(&page);
+    let root = UIElement::xaml_root(&page);
+    assert!(root.is_some());
+    let flyout = |element: &Element, flyout: &Element| {
+        set(element, PROP_UIELEMENT_CONTEXTFLYOUT, Value::Object(flyout.clone()));
+    };
+
+    let (old, new) = (Flyout::create(), Flyout::create());
+    flyout(&first, &old);
+    assert!(FlyoutBase::xaml_root(&old) == root);
+    flyout(&first, &new);
+    assert!(FlyoutBase::xaml_root(&old).is_none(), "replaced");
+    assert!(FlyoutBase::xaml_root(&new) == root);
+    first.clear_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)).expect("ClearValue");
+    assert!(FlyoutBase::xaml_root(&new).is_none(), "cleared");
+
+    let detached = Border::create();
+    flyout(&detached, &new);
+    assert!(FlyoutBase::xaml_root(&new).is_none(), "its owner is in no window");
+    flyout(&second, &new);
+    assert!(FlyoutBase::xaml_root(&new) == root, "shared: the last owner");
+
+    let weak_owner = detached.downgrade();
+    flyout(&detached, &old);
+    drop(detached);
+    assert!(weak_owner.upgrade().is_none(), "the flyout keeps its owner alive");
+    assert!(FlyoutBase::xaml_root(&old).is_none());
+    let weak_flyout = old.downgrade();
+    drop(old);
+    assert!(weak_flyout.upgrade().is_none(), "the link keeps the flyout alive");
+}
+
 // ---- Given_Flyout: placement ----
 
 fn on_screen(element: &Element) -> (f64, f64, f64, f64) {
