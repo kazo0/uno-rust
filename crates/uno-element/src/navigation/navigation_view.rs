@@ -1321,12 +1321,11 @@ fn arrange_top_nav_items(nav: &DependencyObject, available: f32) {
     }
 }
 
-/// `SetOverflowButtonVisibility` (:3658-3664).
+/// `SetOverflowButtonVisibility` (:3655-3661). The template binds the button to it.
 fn set_overflow_button_visibility(nav: &DependencyObject, visibility: i64) {
     if let Some(settings) = template_settings(nav) {
         let _ = NavigationViewTemplateSettings::set_overflow_button_visibility(&settings, visibility);
     }
-    set_part(part(nav, |p| p.top_nav_overflow_button.clone()), PROP_UIELEMENT_VISIBILITY, Some(Value::Enum(visibility)));
 }
 
 /// `ShrinkTopNavigationSize` (:3822-3853).
