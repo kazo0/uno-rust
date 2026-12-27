@@ -44,5 +44,5 @@ Out-of-scope findings logged by executors (not fixed by the plan that found them
 
 - **ViewManager focus pinning not ported** (`UpdateFocusedElement`, `MoveFocusFromClearedIndex`, `FindFocusCandidate`) — 6 upstream rows re-tagged `awaiting:phase8` (UAT item 3, owner decision 2026-12-19).
 - **EffectiveViewport does not divide by ScrollViewer visual zoom** — 2 rows parked `awaiting:phase8`.
-- **`FrameworkElement.DataContextChanged` is not raised** — 1 row re-tagged `awaiting:phase8` (UAT item 3, owner decision 2026-12-19).
+- **`FrameworkElement.DataContextChanged`** — resolved by 11-07: the event is raised (`crates/uno-element/tests/property_events.rs`), and the row that waited for it is ported. It was tagged `awaiting:phase8` (UAT item 3, owner decision 2026-12-19).
 - TLS teardown-order fix was applied to DataTemplate/RecyclePool/phasing tables by 07-30 (resolves the 07-31 recycle-pool note above).
