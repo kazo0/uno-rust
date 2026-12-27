@@ -421,6 +421,13 @@ impl ContentRoot {
             unregister_root(old);
             uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);
+            // App code that ran there set another root visual, which stays.
+            let current = self.state.root_visual();
+            if current.as_ref().map(|current| std::ptr::from_ref(&**current))
+                != root.as_ref().map(|root| std::ptr::from_ref(&**root))
+            {
+                return Ok(());
+            }
         }
         if let Some(root) = &root {
             register_root(root, &self.state);

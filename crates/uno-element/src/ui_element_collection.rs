@@ -53,31 +53,41 @@ fn child_added(owner: &Strong<DependencyObject>, child: &Strong<DependencyObject
     }
 }
 
-/// A child is being removed: leave it when it is live.
-fn child_removing(child: &Strong<DependencyObject>) {
+/// A child of `owner` is being removed: leaves it when it is live and clears its parent link.
+/// Returns false when app code that ran while it left has put it into a live tree again.
+fn child_removing(owner: &DependencyObject, child: &Strong<DependencyObject>) -> bool {
     if is_live(child) {
         live_tree::leave(child);
+        if is_live(child) {
+            return false;
+        }
     }
+    if child.parent().is_some_and(|parent| std::ptr::eq(&*parent, owner)) {
+        child.set_parent(None);
+    }
+    true
 }
 
 /// Detaches a removed child: leaves it when live and clears its parent link only when that
 /// link names `owner` (a stolen child keeps its other parent). A child removed from a live
 /// container that declares an `AddDeleteThemeTransition` is handed to a `TransitionTarget`
 /// instead (the layout manager owns its leave sequence until the out-animation completes).
-fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) {
-    let Some(owner) = owner else {
-        return;
+/// Returns false when the child is in a live tree again, see [`child_removing`].
+fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) -> bool {
+    let (Some(owner), Value::Object(child)) = (owner, value) else {
+        return true;
     };
-    let Value::Object(child) = value else {
-        return;
-    };
-    if child.parent().is_some_and(|parent| parent.ptr_eq(owner)) {
-        if crate::layout_manager::begin_delete_transition(owner, child) {
-            return;
-        }
-        child_removing(child);
-        child.set_parent(None);
+    if !child.parent().is_some_and(|parent| parent.ptr_eq(owner))
+        || crate::layout_manager::begin_delete_transition(owner, child)
+    {
+        return true;
     }
+    child_removing(owner, child)
+}
+
+/// Every item. App code that runs while one leaves may change the vector.
+fn items_of(vector: &ObservableVector) -> Vec<Value> {
+    (0..vector.size()).filter_map(|index| vector.get_at(index).ok()).collect()
 }
 
 struct UIElementCollectionData {
@@ -231,8 +241,7 @@ impl UIElementCollection {
         if let Value::Object(old_child) = old
             && old_child.parent().is_some_and(|parent| parent.ptr_eq(&owner))
         {
-            child_removing(&old_child);
-            old_child.set_parent(None);
+            child_removing(&owner, &old_child);
         }
         UIElement::invalidate_measure(&owner);
         child_added(&owner, &child);
@@ -257,7 +266,18 @@ impl UIElementCollection {
         let value = vector.get_at(index)?;
         let owner = Self::owner(collection);
         check_live_owner(owner.as_ref())?;
-        detach_child(owner.as_ref(), &value);
+        if !detach_child(owner.as_ref(), &value) {
+            return Ok(());
+        }
+        // App code that ran while the child left may have moved or removed it.
+        let index = if vector.get_at(index).as_ref() == Ok(&value) {
+            index
+        } else {
+            match vector.index_of(&value) {
+                index if index >= 0 => index as u32,
+                _ => return Ok(()),
+            }
+        };
         let result = vector.remove_at(index);
         if result.is_ok()
             && let Some(owner) = owner.as_ref()
@@ -271,21 +291,10 @@ impl UIElementCollection {
     /// Removes the last child and clears its parent link when the collection owns it.
     pub fn remove_at_end(collection: &DependencyObject) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
-        let size = vector.size();
-        let Some(index) = size.checked_sub(1) else {
+        let Some(index) = vector.size().checked_sub(1) else {
             return Err(CollectionError::OutOfRange);
         };
-        let value = vector.get_at(index)?;
-        let owner = Self::owner(collection);
-        check_live_owner(owner.as_ref())?;
-        detach_child(owner.as_ref(), &value);
-        let result = vector.remove_at_end();
-        if result.is_ok()
-            && let Some(owner) = owner.as_ref()
-        {
-            UIElement::invalidate_measure(owner);
-        }
-        result
+        Self::remove_at(collection, index)
     }
 
     /// Removes the first child equal to `value`, returning whether one was found.
@@ -302,11 +311,8 @@ impl UIElementCollection {
         let vector = Self::vector(collection);
         let owner = Self::owner(collection);
         check_live_owner(owner.as_ref())?;
-        let size = vector.size();
-        for index in 0..size {
-            if let Ok(value) = vector.get_at(index) {
-                detach_child(owner.as_ref(), &value);
-            }
+        for value in items_of(&vector) {
+            detach_child(owner.as_ref(), &value);
         }
         vector.clear();
         if let Some(owner) = owner.as_ref() {
@@ -340,11 +346,8 @@ impl UIElementCollection {
             crate::transition_target::TransitionTarget::cancel_leave(child);
         }
         let vector = Self::vector(collection);
-        let size = vector.size();
-        for index in 0..size {
-            if let Ok(value) = vector.get_at(index) {
-                detach_child(Some(&owner), &value);
-            }
+        for value in items_of(&vector) {
+            detach_child(Some(&owner), &value);
         }
         for child in &checked {
             child.set_parent(Some(&owner));

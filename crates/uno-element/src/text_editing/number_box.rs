@@ -36,7 +36,8 @@
 //! - Visual states: `SpinButtonStates` (on the NumberBox and the TextBox),
 //!   `UpSpinButtonEnabledStates`/`DownSpinButtonEnabledStates` and `CommonStates`.
 //! - Focus: GotFocus selects all and opens the `UpDownPopup` in `Compact` mode; LostFocus
-//!   validates and closes it.
+//!   validates and closes it. A NumberBox that leaves the live tree gets no LostFocus here, so
+//!   [`on_element_leaving`] does the same when the text was edited.
 //!
 //! `NumberFormatter` is modelled as a [`NumberBoxFormatter`] of function pointers set with
 //! [`NumberBox::set_number_formatter`] (WinRT `INumberFormatter2`/`INumberParser` objects do not
@@ -49,7 +50,7 @@
 use std::ffi::c_void;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_NUMBERBOX_VALUECHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_KEYUP, EVENT_UIELEMENT_LOSTFOCUS, PROP_CONTROL_ISENABLED, PROP_NUMBERBOX_ACCEPTSEXPRESSION,
@@ -139,6 +140,8 @@ struct NumberBoxData {
     /// `NumberFormatter` (as a parse/format function pair).
     formatter: &'static NumberBoxFormatter,
     input_state: NumberBoxInputState,
+    /// The TextBox text after the control wrote it last. Another text is an edit.
+    written_text: String,
 }
 
 impl Default for NumberBoxData {
@@ -151,6 +154,7 @@ impl Default for NumberBoxData {
             text_updating: false,
             formatter: &DECIMAL_FORMATTER,
             input_state: NumberBoxInputState::Unvalidated,
+            written_text: String::new(),
         }
     }
 }
@@ -338,7 +342,7 @@ fn number_box_on_apply_template(number_box: &Strong<DependencyObject>) {
         }
     }
     let text_box = Control::get_template_child(number_box, "InputBox")
-        .filter(|part| uno_meta::metadata_api::is_assignable_from(TypeIndex(TYPE_TEXTBOX), part.type_index()));
+        .filter(|part| is_assignable_from(TypeIndex(TYPE_TEXTBOX), part.type_index()));
     if let Some(text_box) = &text_box {
         let down = add_handler_record(text_box, EventIndex(EVENT_UIELEMENT_KEYDOWN), on_text_box_key_down, std::ptr::null_mut(), None, true);
         let up = add_handler_record(text_box, EventIndex(EVENT_UIELEMENT_KEYUP), on_text_box_key_up, std::ptr::null_mut(), None, false);
@@ -475,11 +479,17 @@ fn coerce_value(number_box: &Strong<DependencyObject>) {
     }
 }
 
+/// Shows `text`. The handlers of the TextBox may refuse or change it, so the text is read back.
+fn write_text(number_box: &DependencyObject, text_box: &Strong<DependencyObject>, text: &str) {
+    let _ = TextBox::set_text(text_box, text);
+    let written = TextBox::text(text_box);
+    with_data(number_box, |data| data.written_text = written);
+}
+
 /// `UpdateValueToText`: pushes `Text` into the TextBox and validates it.
 fn update_value_to_text(number_box: &Strong<DependencyObject>) {
     if let Some(text_box) = text_box_of(number_box) {
-        let text = NumberBox::text(number_box);
-        let _ = TextBox::set_text(&text_box, &text);
+        write_text(number_box, &text_box, &NumberBox::text(number_box));
         validate_input(number_box);
     }
 }
@@ -497,7 +507,7 @@ fn update_text_to_value(number_box: &Strong<DependencyObject>) {
     } else {
         (formatter.format_double)(number_box_parser::round_for_display(value))
     };
-    let _ = TextBox::set_text(&text_box, &new_text);
+    write_text(number_box, &text_box, &new_text);
     with_data(number_box, |data| data.text_updating = true);
     let _ = number_box.set_value(PropertyIndex(PROP_NUMBERBOX_TEXT), Value::Str(new_text.into()));
     with_data(number_box, |data| data.text_updating = false);
@@ -640,12 +650,30 @@ extern "C" fn on_got_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: 
 
 /// `OnNumberBoxLostFocus`: validates and closes the popup.
 extern "C" fn on_lost_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    let Some(number_box) = Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    validate_input(&number_box);
-    if let Some(popup) = with_data(&number_box, |data| data.popup.as_ref().and_then(Weak::upgrade)).flatten() {
+    if let Some(number_box) = Weak::from_ref(sender).upgrade() {
+        validate_and_close_popup(&number_box);
+    }
+}
+
+fn validate_and_close_popup(number_box: &Strong<DependencyObject>) {
+    validate_input(number_box);
+    if let Some(popup) = with_data(number_box, |data| data.popup.as_ref().and_then(Weak::upgrade)).flatten() {
         let _ = Popup::set_is_open(&popup, false);
+    }
+}
+
+/// `element` leaves the live tree. WinUI raises its LostFocus one dispatcher pass later
+/// (Control.cpp:372-396, eventmgr.cpp:1083-1107), which commits the text. The port drops that
+/// event, so an edit is committed now, before the bindings of the NumberBox let go of their
+/// sources. Without an edit nothing is: the shown text is rounded, and `Value` would change.
+pub(crate) fn on_element_leaving(element: &Strong<DependencyObject>) {
+    if !is_assignable_from(TypeIndex(TYPE_NUMBERBOX), element.type_index()) {
+        return;
+    }
+    let Some(text_box) = text_box_of(element) else { return };
+    let text = TextBox::text(&text_box);
+    if with_data(element, |data| data.written_text != text) == Some(true) {
+        validate_and_close_popup(element);
     }
 }
 
