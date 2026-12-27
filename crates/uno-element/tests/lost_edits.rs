@@ -2155,8 +2155,10 @@ fn a_handler_may_change_the_collection_while_the_layout_changes() {
         return;
     }
     let mut child = std::process::Command::new(std::env::current_exe().expect("the test executable"))
-        .args(["--exact", "a_handler_may_change_the_collection_while_the_layout_changes"])
+        .args(["--exact", "a_handler_may_change_the_collection_while_the_layout_changes", "--nocapture"])
         .env(CHILD, "1")
+        // Its result lines do not belong in the log of this run. A panic goes to stderr.
+        .stdout(std::process::Stdio::null())
         .spawn()
         .expect("the child process");
     for _ in 0..600 {
