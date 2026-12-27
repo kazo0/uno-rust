@@ -34,18 +34,18 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **TREE-01**: Logical and visual trees with `VisualTreeHelper`, `Parent`, and WinUI's Loaded/Unloaded/enter/leave ordering.
 - [x] **TREE-02**: Name scopes (`x:Name`, `FindName`, per-template and per-UserControl scopes).
-- [x] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
+- [ ] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
 - [x] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [x] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
 - [x] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
 - [x] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
-- [x] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
+- [ ] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
 - [x] **TREE-09**: Text input / IME on Win32 (IMM32).
 
 ### Layout (LAYT)
 
 - [x] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
-- [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `WrapGrid`/`VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
+- [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
 - [x] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
 - [x] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
 - [x] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
@@ -67,7 +67,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **RES-02**: `StaticResource` (parse-time) and live `ThemeResource` re-resolution on theme and `RequestedTheme` change.
 - [x] **RES-03**: `Style` — `TargetType`, `BasedOn`, setters with `ThemeResource`/`Binding`/`TemplateBinding` values, implicit type-keyed styles, sealing, precedence.
 - [x] **RES-04**: `DefaultStyleKey` + per-library `Themes/Generic.xaml` lookup.
-- [x] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
+- [ ] **RES-05**: App theming — `Application.RequestedTheme`, `FrameworkElement.RequestedTheme`, `ActualTheme`/`ActualThemeChanged`, high contrast, system accent.
 - [x] **RES-06**: The Fluent control theme consumed as XAML data (`generic.xaml`, `*_themeresources.xaml`, density styles, tokens).
 - [x] **RES-07**: Resource loading — `ms-appx:///`, `ms-resource:`, `x:Uid`/`.resw`, asset qualifiers, embedded fonts.
 
@@ -99,10 +99,10 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Controls (CTRL)
 
-- [x] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
-- [x] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
+- [ ] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
+- [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
 - [x] **CTRL-03**: NavigationView and TabView.
-- [x] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
+- [ ] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
 
 ### Animation (ANIM)
 
@@ -114,7 +114,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Accessibility (A11Y)
 
 - [x] **A11Y-01**: `AutomationPeer` tree with control patterns (Invoke, Toggle, Selection, Value, RangeValue, ExpandCollapse, Scroll, Grid, Window, Text) and `AutomationProperties` attached DPs.
-- [x] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
+- [ ] **A11Y-02**: High-contrast themes, keyboard-only operability, focus visuals, text scaling.
 
 ### Application, Hosts, Non-UI (APP)
 
@@ -122,13 +122,13 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
 - [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
 - [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
-- [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types.
+- [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types. (The browser host services: APP-13.)
 - [x] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
 
 ### Projection Readiness (ABI)
 
 - [x] **ABI-01**: Stable language-neutral C ABI — opaque handles, stable IDs, API model JSON with fingerprint, generated bindings.
-- [x] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/input/property-changed.
+- [x] **ABI-02**: Subclassable bases (Control, ContentControl, Panel, FrameworkElement, UserControl, Page, ItemsControl, Selector, DependencyObject) with native-to-host callbacks for measure/arrange/template/property-changed. (Input callbacks: ABI-06.)
 - [x] **ABI-03**: Host-defined custom dependency properties of arbitrary value type; an extensible boxed `Value` that can hold host objects.
 - [x] **ABI-04**: Metadata provider for host types — property lookup by name, `x:Type` resolution, activation.
 - [x] **ABI-05**: Pump-driven host contract — `core_init`, `core_pump(now)`, `core_next_wake`, `core_post`, per-window input/frame calls, `HostServices` vtable. The core never owns a loop, blocks, or spawns threads.
@@ -153,6 +153,10 @@ Deferred to a later release. Tracked but not in the current roadmap.
 - **TREE-11**: IME beyond Win32/browser (Linux, Android, iOS).
 - **TREE-12**: TSF text store on Win32 (reconversion, surrounding-text queries).
 
+### Layout
+
+- **LAYT-11**: `WrapGrid`, the `OrientedVirtualizingPanel` items host. Moved from LAYT-02 by the owner on 2026-12-26; `ItemsWrapGrid` and `VariableSizedWrapGrid` ship in v1.
+
 ### Rendering and Animation
 
 - **ANIM-05**: Compositor-thread animation and implicit Composition animations (`ExpressionAnimation`, `KeyFrameAnimation`).
@@ -168,9 +172,11 @@ Deferred to a later release. Tracked but not in the current roadmap.
 - **APP-10**: Native element hosting on Skia (WebView2, media, platform controls).
 - **APP-11**: RichEditBox/RichTextBlock depth, MapControl, InkCanvas.
 - **APP-12**: The `Windows.*` long tail (sensors, Bluetooth, geolocation, contacts, …), feature-gated.
+- **APP-13**: Browser host services: launcher, app data, display information, system theme, high contrast and text scale, and a copy outside a clipboard event. For the platform-host milestone, by the owner on 2026-12-26.
 
 ### Projection
 
+- **ABI-06**: Input callbacks for host subclasses, and event callbacks that carry their arguments. Moved from ABI-02 to the C# milestone by the owner on 2026-12-26.
 - **PROJ-01**: C# projection over the core, allowing C# apps on all five platforms (milestone two). Parity bar decided at milestone two.
 
 ## Out of Scope
@@ -220,12 +226,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBJM-09 | Phase 2 | Complete |
 | TREE-01 | Phase 2 | Complete |
 | TREE-02 | Phase 2 | Complete |
-| TREE-03 | Phase 2 | Complete |
+| TREE-03 | Phase 11 | In Progress |
 | TREE-04 | Phase 5 | Complete |
 | TREE-05 | Phase 5 | Complete |
 | TREE-06 | Phase 5 | Complete |
 | TREE-07 | Phase 5 | Complete |
-| TREE-08 | Phase 5 | Complete |
+| TREE-08 | Phase 11 | In Progress |
 | TREE-09 | Phase 5 | Complete |
 | LAYT-01 | Phase 3 | Complete |
 | LAYT-02 | Phase 3 | Complete |
@@ -244,7 +250,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | RES-02 | Phase 4 | Complete |
 | RES-03 | Phase 4 | Complete |
 | RES-04 | Phase 4 | Complete |
-| RES-05 | Phase 4 | Complete |
+| RES-05 | Phase 11 | In Progress |
 | RES-06 | Phase 6 | Complete |
 | RES-07 | Phase 6 | Complete |
 | TMPL-01 | Phase 4 | Complete |
@@ -264,16 +270,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | XAML-05 | Phase 9 | Complete |
 | XAML-06 | Phase 9 | Complete |
 | XAML-07 | Phase 6 | Complete |
-| CTRL-01 | Phase 7 | Complete |
-| CTRL-02 | Phase 8 | Complete |
+| CTRL-01 | Phase 11 | In Progress |
+| CTRL-02 | Phase 11 | In Progress |
 | CTRL-03 | Phase 8 | Complete |
-| CTRL-04 | Phase 7 | Complete |
+| CTRL-04 | Phase 11 | In Progress |
 | ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Complete |
 | ANIM-03 | Phase 4 | Complete |
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Complete |
-| A11Y-02 | Phase 8 | Complete |
+| A11Y-02 | Phase 11 | In Progress |
 | APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Complete |
 | APP-03 | Phase 3 | Complete |
@@ -300,17 +306,19 @@ Which phases cover which requirements. Updated during roadmap creation.
 | Phase | Requirements |
 |-------|--------------|
 | Phase 1 | 11 |
-| Phase 2 | 16 |
+| Phase 2 | 15 |
 | Phase 3 | 12 |
-| Phase 4 | 17 |
-| Phase 5 | 7 |
+| Phase 4 | 16 |
+| Phase 5 | 6 |
 | Phase 6 | 12 |
-| Phase 7 | 7 |
-| Phase 8 | 3 |
+| Phase 7 | 5 |
+| Phase 8 | 1 |
 | Phase 9 | 3 |
 | Phase 10 | 2 |
+| Phase 11 | 7 |
 
 **Mapping notes:**
+- The milestone audit of 2026-12-26 reopened seven requirements and moved them to Phase 11. Their earlier work stays in the phases that built it.
 - A requirement is mapped to the phase where it becomes fully true. TOOL-03 closes in Phase 10 (its Desktop leg is built in Phase 8), and XAML-06 closes in Phase 9 (the IR is designed in Phase 6, the second backend arrives in Phase 9).
 - TOOL-01, TOOL-02 and CTRL-04 are method gates. They are mapped to the phase that establishes them (Phase 2 and Phase 7) and stay as success conditions in every later phase.
 - LAYT-07 and LAYT-09 (shape and image semantics) land in Phase 3; CTRL-01 in Phase 7 adds the peers, parts and tests for the same classes.

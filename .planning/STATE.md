@@ -1,18 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 10
-status: completed
-stopped_at: Phase 9 re-verified and closed; all phases complete
-last_updated: "2026-12-26T18:41:57.000Z"
+current_phase: 11
+current_phase_name: Popup, Event and Lost-Edit Fixes
+status: Phase 11 added from the milestone audit; not planned yet
+stopped_at: Phase 11 context written
+last_updated: "2026-12-27T04:14:31.277Z"
 last_activity: 2026-12-26
-last_activity_desc: Phase 9 gaps closed
-state_head: 96390b3c604246be7ab3566ca3b2e270f3acbe62
+last_activity_desc: Phase 11 added to close the milestone audit gaps
+state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
-  total_phases: 10
+  total_phases: 11
   completed_phases: 10
   total_plans: 275
   completed_plans: 275
-  percent: 100
+  percent: 91
 ---
 
 # Project State
@@ -26,12 +27,12 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 
 ## Current Position
 
-Phase: 10 (WebAssembly Host) — COMPLETE
-Plan: 13 of 13
-Status: All phases executed; the milestone audit found gaps (v1.0-MILESTONE-AUDIT.md)
-Last activity: 2026-12-26 — Milestone one audited: 79/90 requirements, 4 gaps to close
+Phase: 11 (Popup, Event and Lost-Edit Fixes) — not planned
+Plan: 0 of 0
+Status: Phase 11 added from the milestone audit; not planned yet
+Last activity: 2026-12-26 — Phase 11 added to close the milestone audit gaps
 
-Progress: 275/275 plans ([██████████] 100%).
+Progress: 275/275 plans ([█████████░] 91%).
 
 ## Performance Metrics
 
@@ -186,6 +187,10 @@ None yet.
 | 261224-q86 | Fix the tooling findings of the Phase 10 review | 2026-12-24 | 838616e0 | [261224-q86-fix-the-wasm-tooling-review-findings](./quick/261224-q86-fix-the-wasm-tooling-review-findings/) |
 | 261224-q85 | Fix the browser host findings of the Phase 10 review | 2026-12-24 | ffb42bde | [261224-q85-fix-the-browser-host-review-findings](./quick/261224-q85-fix-the-browser-host-review-findings/) |
 | 261225-eeu | Build the upstream apps only in CI | 2026-12-25 | 87169613 | [261225-eeu-build-the-upstream-apps-only-in-ci](./quick/261225-eeu-build-the-upstream-apps-only-in-ci/) |
+
+### Roadmap Evolution
+
+- Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
 
 ## Deferred Items
 
