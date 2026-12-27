@@ -680,6 +680,15 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
         let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
         let _ = Popup::set_child(popup, Some(tooltip));
         forward_owner_theme_to_tool_tip(tooltip);
+        // The `Closed` handler of the other tooltip, or a handler of the theme, may have closed this
+        // one, or closed it and opened it again.
+        if !is_open(tooltip) {
+            let _ = Popup::set_child(popup, None);
+            return;
+        }
+        if popup::is_open(popup) {
+            return;
+        }
         follow_owner_theme(tooltip);
         let _ = Popup::set_is_open(popup, true);
         // A handler that ran while the tooltip entered the tree may have closed it.
