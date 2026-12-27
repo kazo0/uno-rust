@@ -1,0 +1,28 @@
+{
+  "blob": "3f9aa9611fbc8d9ff81847ebab06433e7e68e708",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.ContextFlyoutParentChain.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Child_Has_ContextFlyout_Child_Flyout_Shows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Child_Has_No_ContextFlyout_Parent_Flyout_Shows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Grandparent_Has_ContextFlyout_It_Shows"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Handler_Sets_Handled_ContextFlyout_Not_Shown"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_No_ContextFlyout_In_Tree_Event_Not_Handled"
+    }
+  ]
+}

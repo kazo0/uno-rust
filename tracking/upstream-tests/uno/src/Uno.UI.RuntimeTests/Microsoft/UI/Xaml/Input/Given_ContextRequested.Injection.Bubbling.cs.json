@@ -1,0 +1,28 @@
+{
+  "blob": "73dc09c20ef91b2b4e7a59cc5bd42ea902b5d390",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_ContextRequested.Injection.Bubbling.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_RightClick_Child_Border_In_Border_Only_Child_Opens"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightClick_Child_In_ScrollViewer_Only_Child_Opens"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightClick_Child_Through_Intermediate_Panel_Only_Child_Opens"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_RightClick_ListViewItem_With_Flyout_ListView_Flyout_Not_Shown"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_TouchHold_Child_In_Parent_Only_Child_Opens"
+    }
+  ]
+}

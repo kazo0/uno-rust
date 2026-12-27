@@ -37,19 +37,19 @@
       "name": "When_Command_Never_Stops"
     },
     {
-      "disposition": "n/a:UIElement.ContextFlyout is not ported",
+      "disposition": "ported",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Held_Until_Delayed_Flyout_Opens"
     },
     {
-      "disposition": "n/a:UIElement.ContextFlyout is not ported",
+      "disposition": "ported",
       "name": "When_ContextFlyout_In_ScrollViewer_Touch_Released_Before_Delayed_Flyout"
     },
     {
-      "disposition": "n/a:UIElement.ContextFlyout is not ported",
+      "disposition": "ported",
       "name": "When_ContextFlyout_RightClick_Opens_Flyout_Without_Click"
     },
     {
-      "disposition": "n/a:UIElement.ContextFlyout is not ported",
+      "disposition": "ported",
       "name": "When_ContextFlyout_Touch_LongPress_Opens_Flyout_Without_Click"
     },
     {

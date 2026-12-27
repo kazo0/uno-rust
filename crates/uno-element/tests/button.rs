@@ -16,22 +16,24 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, Button, ButtonBase, Control, ControlTemplate, EventIndex, FocusState, Grid, RoutedEventArgs,
-    TemplateContext, TemplateFactory, UIElement, VisualState, VisualStateGroup, VisualStateManager,
-    activate, window_input,
+    Border, Button, ButtonBase, ContentControl, Control, ControlTemplate, EventIndex, FlyoutBase, FocusState, Grid,
+    HoldingRoutedEventArgs, HoldingState, ItemCollection, MenuFlyout, MenuFlyoutItem, RoutedEventArgs,
+    ScrollContentPresenter, TemplateContext, TemplateFactory, UIElement, VisualState, VisualStateGroup,
+    VisualStateManager, activate, window_input,
 };
 use uno_element::buttons::ICommandFns;
+use uno_element::scrolling::ScrollViewer;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
-    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND,
+    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_HOLDING, PROP_BORDER_BACKGROUND, PROP_BUTTONBASE_CLICKMODE, PROP_BUTTONBASE_COMMAND,
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_USERCONTROL_CONTENT, TYPE_XAMLUICOMMAND,
     PROP_FRAMEWORKELEMENT_FOCUSVISUALMARGIN, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_STYLE, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_BUTTON,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_USESYSTEMFOCUSVISUALS, TYPE_BUTTON,
 };
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_styling::{Setter, SetterBaseCollection, Style};
@@ -344,4 +346,145 @@ fn when_moved_then_can_execute_false_button_stays_disabled() {
         root.layout().expect("layout");
         assert!(!is_enabled(&button), "Button whose command can't execute, after the move ({move_parent_panel})");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// ContextFlyout: the menu of a Button opens instead of a click
+
+thread_local! {
+    static FLYOUT_OPENED: Cell<usize> = const { Cell::new(0) };
+    static HOLDS: Cell<usize> = const { Cell::new(0) };
+}
+
+extern "C" fn count_opened(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    FLYOUT_OPENED.set(FLYOUT_OPENED.get() + 1);
+}
+
+extern "C" fn count_hold(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let holding = args.payload::<HoldingRoutedEventArgs>().expect("Holding args");
+    if holding.holding_state() == HoldingState::Started {
+        HOLDS.set(HOLDS.get() + 1);
+    }
+}
+
+/// `new ScrollViewer { Content = content, Width = 300, Height = 200 }` with a minimal template.
+fn scroll_viewer(content: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+    fn recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = Border::create();
+        let presenter = ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter).expect("name");
+        Border::set_child(&root, Some(&presenter)).expect("presenter");
+        root
+    }
+    let viewer = ScrollViewer::create();
+    let template = ControlTemplate::create_for_target(viewer.type_index(), TemplateFactory::new(recipe));
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    ContentControl::set_content(&viewer, Value::Object(content.clone())).expect("Content");
+    support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_WIDTH, 300.0);
+    support::set_f64(&viewer, PROP_FRAMEWORKELEMENT_HEIGHT, 200.0);
+    viewer
+}
+
+/// A 200x50 Button with a MenuFlyout as `ContextFlyout`, and the centre of the Button.
+fn context_flyout_button(in_scroll_viewer: bool) -> (support::TestRoot, (f64, f64)) {
+    let item = MenuFlyoutItem::create();
+    MenuFlyoutItem::set_text(&item, "Item").expect("Text");
+    let flyout = MenuFlyout::create();
+    ItemCollection::append(&MenuFlyout::items(&flyout), Value::Object(item));
+    FlyoutBase::add_opened_handler(&flyout, count_opened, std::ptr::null_mut(), None);
+
+    let button = Button::create();
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_BUTTON), TemplateFactory::new(button_template_root));
+    Control::set_template(&button, Some(&template)).expect("Template");
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    button.set_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT), Value::Object(flyout)).expect("ContextFlyout");
+    UIElement::add_handler(&button, EventIndex(EVENT_BUTTONBASE_CLICK), count_click, std::ptr::null_mut(), None, false);
+    UIElement::add_handler(&button, EventIndex(EVENT_UIELEMENT_HOLDING), count_hold, std::ptr::null_mut(), None, false);
+
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    root.set_content(&if in_scroll_viewer { scroll_viewer(&button) } else { button.clone() });
+    root.layout().expect("layout");
+    let matrix = UIElement::transform_to_visual(&button, None);
+    (root, (matrix.offset_x + 100.0, matrix.offset_y + 25.0))
+}
+
+/// Presses or releases a finger, `at` milliseconds after the start of the test.
+fn finger(root: &support::TestRoot, kind: InputKind, (x, y): (f64, f64), at: u64) {
+    pump_to(root, at);
+    let mut event = support::pointer_event(kind, 7, PointerDeviceKind::Touch, x, y, at * TS);
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    if kind == InputKind::PointerDown {
+        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+        event = event.with_pressure(1.0);
+    }
+    send(root, event.with_flags(flags));
+    support::drain_posted_work();
+}
+
+/// Runs the timers and the work that are due at `at` milliseconds.
+fn pump_to(root: &support::TestRoot, at: u64) {
+    root.pump_at(at * TS);
+    support::drain_posted_work();
+}
+
+/// Port of uno@2644c82a6f Given_Button.When_ContextFlyout_Touch_LongPress_Opens_Flyout_Without_Click.
+#[test]
+fn when_context_flyout_touch_long_press_opens_flyout_without_click() {
+    let (root, center) = context_flyout_button(false);
+    finger(&root, InputKind::PointerDown, center, 1000);
+    pump_to(&root, 1800);
+    assert_eq!(FLYOUT_OPENED.get(), 1, "the flyout opens from the hold, before the release");
+    assert_eq!(HOLDS.get(), 1, "the hold is recognised before the release");
+
+    finger(&root, InputKind::PointerUp, center, 1900);
+    pump_to(&root, 2050);
+    assert_eq!(FLYOUT_OPENED.get(), 1);
+    assert_eq!(clicks(), 0, "releasing a hold that opened the flyout must not click");
+}
+
+/// Port of uno@2644c82a6f Given_Button.When_ContextFlyout_In_ScrollViewer_Touch_Released_Before_Delayed_Flyout:
+/// the menu waits 500 ms more in a ScrollViewer, and a release in that time is a plain click.
+#[test]
+fn when_context_flyout_in_scroll_viewer_touch_released_before_delayed_flyout() {
+    let (root, center) = context_flyout_button(true);
+    finger(&root, InputKind::PointerDown, center, 1000);
+    pump_to(&root, 1800);
+    assert_eq!(HOLDS.get(), 1, "the hold is recognised before the release");
+    assert_eq!(FLYOUT_OPENED.get(), 0, "delayed on a pannable element");
+
+    finger(&root, InputKind::PointerUp, center, 1850);
+    pump_to(&root, 2300);
+    pump_to(&root, 2650);
+    assert_eq!(FLYOUT_OPENED.get(), 0, "it must not open after the release");
+    assert_eq!(clicks(), 1, "a hold released before the flyout opened is a click");
+}
+
+/// Port of uno@2644c82a6f Given_Button.When_ContextFlyout_In_ScrollViewer_Touch_Held_Until_Delayed_Flyout_Opens.
+#[test]
+fn when_context_flyout_in_scroll_viewer_touch_held_until_delayed_flyout_opens() {
+    let (root, center) = context_flyout_button(true);
+    finger(&root, InputKind::PointerDown, center, 1000);
+    pump_to(&root, 1800);
+    pump_to(&root, 2300);
+    assert_eq!(FLYOUT_OPENED.get(), 1, "opens while still holding");
+
+    finger(&root, InputKind::PointerUp, center, 2400);
+    pump_to(&root, 2550);
+    assert_eq!(FLYOUT_OPENED.get(), 1);
+    assert_eq!(clicks(), 0, "releasing a hold that opened the flyout must not click");
+}
+
+/// Port of uno@2644c82a6f Given_Button.When_ContextFlyout_RightClick_Opens_Flyout_Without_Click.
+#[test]
+fn when_context_flyout_right_click_opens_flyout_without_click() {
+    let (root, (x, y)) = context_flyout_button(false);
+    let pressed = UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON;
+    for (kind, flags) in [(InputKind::PointerDown, pressed), (InputKind::PointerUp, 0)] {
+        let flags = flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        send(&root, support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags));
+    }
+    support::drain_posted_work();
+    assert_eq!(FLYOUT_OPENED.get(), 1, "the flyout opens from the right click");
+    assert_eq!(clicks(), 0, "a right click must not click the button");
 }

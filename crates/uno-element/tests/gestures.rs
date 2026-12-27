@@ -13,22 +13,28 @@ use std::ffi::c_void;
 
 use uno_base::Strong;
 use uno_element::{
-    Border, EventIndex, HoldingRoutedEventArgs, HoldingState, PointerRoutedEventArgs,
-    RightTappedRoutedEventArgs, RoutedEventArgs, TappedRoutedEventArgs, UIElement, window_input,
+    Border, Button, ContentControl, ContextRequestedEventArgs, Control, ControlTemplate,
+    EventIndex, FocusManager, FocusState, HoldingRoutedEventArgs, HoldingState,
+    PointerRoutedEventArgs, RightTappedRoutedEventArgs, RoutedEventArgs, ScrollContentPresenter,
+    StackPanel, TappedRoutedEventArgs, TemplateContext, TemplateFactory, UIElement, window_input,
 };
+use uno_element::scrolling::ScrollViewer;
+use uno_element::text_editing::TextBox;
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
     UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_DOUBLETAPPED, EVENT_UIELEMENT_HOLDING, EVENT_UIELEMENT_POINTERCAPTURELOST,
-    EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
-    EVENT_UIELEMENT_RIGHTTAPPED, EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND,
+    EVENT_UIELEMENT_CONTEXTREQUESTED, EVENT_UIELEMENT_DOUBLETAPPED, EVENT_UIELEMENT_HOLDING,
+    EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTEREXITED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_RIGHTTAPPED,
+    EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_ISDOUBLETAPENABLED,
-    PROP_UIELEMENT_ISHOLDINGENABLED, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTAPENABLED,
+    PROP_UIELEMENT_ISHOLDINGENABLED, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
+    PROP_UIELEMENT_ISTAPENABLED, TYPE_TEXTBOX,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::SizeF;
@@ -41,6 +47,7 @@ const TAPPED: EventIndex = EventIndex(EVENT_UIELEMENT_TAPPED);
 const DOUBLE_TAPPED: EventIndex = EventIndex(EVENT_UIELEMENT_DOUBLETAPPED);
 const RIGHT_TAPPED: EventIndex = EventIndex(EVENT_UIELEMENT_RIGHTTAPPED);
 const HOLDING: EventIndex = EventIndex(EVENT_UIELEMENT_HOLDING);
+const CONTEXT_REQUESTED: EventIndex = EventIndex(EVENT_UIELEMENT_CONTEXTREQUESTED);
 
 const MS: u64 = 1_000_000;
 
@@ -49,7 +56,7 @@ thread_local! {
     static SOURCES: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
     static HOLDING_STATES: RefCell<Vec<HoldingState>> = const { RefCell::new(Vec::new()) };
     static CAPTURE_TARGET: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
-    static HANDLED: RefCell<bool> = const { RefCell::new(false) };
+    static FOCUS_TARGET: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
 }
 
 fn take_log() -> Vec<(&'static str, usize)> {
@@ -60,7 +67,6 @@ fn clear_state() {
     let _ = take_log();
     SOURCES.with(|s| s.borrow_mut().clear());
     HOLDING_STATES.with(|s| s.borrow_mut().clear());
-    HANDLED.with(|h| *h.borrow_mut() = false);
 }
 
 fn record(name: &'static str, ctx: *mut c_void) {
@@ -126,6 +132,29 @@ extern "C" fn on_right_tapped(
     record("right_tapped", ctx);
 }
 
+extern "C" fn on_context_requested(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    assert!(
+        args.payload::<ContextRequestedEventArgs>().is_some(),
+        "ContextRequested args payload"
+    );
+    record("context_requested", ctx);
+}
+
+/// Takes the element under the pointer out of its Border.
+extern "C" fn on_context_requested_remove_hit(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    record("context_requested", ctx);
+    let hit = args.original_source().expect("the hit element");
+    Border::set_child(&hit.parent().expect("its Border"), None).expect("remove the child");
+}
+
 extern "C" fn on_holding(ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let holding = args
         .payload::<HoldingRoutedEventArgs>()
@@ -183,13 +212,18 @@ extern "C" fn on_pressed_capture(
     }
 }
 
-extern "C" fn on_tapped_set_flag(
+/// Moves the focus, and logs whether a TextBox had it before.
+extern "C" fn on_tapped_focus_target(
     ctx: *mut c_void,
     _sender: &DependencyObject,
     _args: &mut RoutedEventArgs,
 ) {
-    record("tapped", ctx);
-    HANDLED.with(|h| *h.borrow_mut() = true);
+    let target = FOCUS_TARGET.with(|t| t.borrow().clone()).expect("focus target");
+    let xaml_root = UIElement::xaml_root(&target).expect("XamlRoot");
+    let focused = FocusManager::get_focused_element(&xaml_root);
+    let in_field = focused.is_some_and(|element| element.type_index() == TypeIndex(TYPE_TEXTBOX));
+    record(if in_field { "tapped_with_field_focused" } else { "tapped" }, ctx);
+    assert!(UIElement::focus(&target, FocusState::Programmatic), "focus");
 }
 
 // ---- trees and input ----
@@ -280,10 +314,33 @@ fn outer_owner_inner() -> (
     (root, outer, owner, inner)
 }
 
+fn hit_recipe(_: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    set_background(&root);
+    root
+}
+
+fn scroll_viewer_recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    let presenter = ScrollContentPresenter::create();
+    cx.register_name("ScrollContentPresenter", &presenter).expect("name");
+    Border::set_child(&root, Some(&presenter)).expect("presenter");
+    root
+}
+
+fn templated(
+    control: Strong<DependencyObject>,
+    recipe: fn(&mut TemplateContext) -> Strong<DependencyObject>,
+) -> Strong<DependencyObject> {
+    let template = ControlTemplate::create_for_target(control.type_index(), TemplateFactory::new(recipe));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    control
+}
+
 fn touch(kind: InputKind, x: f64, y: f64, ts_ns: u64) -> InputEvent<'static> {
     let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
     if kind == InputKind::PointerDown || kind == InputKind::PointerMove {
-        flags |= UNO_INPUT_FLAG_IN_CONTACT;
+        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
     }
     let event = InputEvent::new(kind, ts_ns)
         .with_pointer(42, PointerDeviceKind::Touch, x, y)
@@ -736,15 +793,14 @@ fn when_tapped_ancestor_is_not_tapped_twice() {
     );
 }
 
-/// Uno `Given_UIElement.GestureEventOrder.When_RightTapped_Ancestor_Is_Not_RightTapped_Twice`
-/// (the `ContextRequested` count is not modelled in Phase 5; a second RightTapped would request
-/// a second context menu, so the duplicate RightTapped is what this asserts).
+/// Uno `Given_UIElement.GestureEventOrder.When_RightTapped_Ancestor_Is_Not_RightTapped_Twice`.
 #[test]
 fn when_right_tapped_ancestor_is_not_right_tapped_twice() {
     clear_state();
     let (root, outer, owner, _inner) = outer_owner_inner();
     UIElement::add_handler(&owner, RIGHT_TAPPED, on_right_tapped, label(1), None, false);
     UIElement::add_handler(&outer, RIGHT_TAPPED, on_right_tapped, label(2), None, false);
+    UIElement::add_handler(&outer, CONTEXT_REQUESTED, on_context_requested, label(2), None, false);
 
     send(&root, &mouse_right(InputKind::PointerDown, 100.0, 100.0, 0));
     send(&root, &mouse_right(InputKind::PointerUp, 100.0, 100.0, MS));
@@ -760,10 +816,14 @@ fn when_right_tapped_ancestor_is_not_right_tapped_twice() {
         1,
         "outer receives the bubbled RightTapped once"
     );
+    assert_eq!(
+        log.iter().filter(|(e, l)| *e == "context_requested" && *l == 2).count(),
+        1,
+        "a second RightTapped would request a second context menu"
+    );
 }
 
-/// Uno `Given_UIElement.GestureEventOrder.When_RightTapped_Then_Raised_After_PointerReleased_Bubbled_And_Before_ContextRequested`
-/// (`ContextRequested` is not modelled in Phase 5).
+/// Uno `Given_UIElement.GestureEventOrder.When_RightTapped_Then_Raised_After_PointerReleased_Bubbled_And_Before_ContextRequested`.
 #[test]
 fn when_right_tapped_then_raised_after_pointer_released_bubbled_and_before_context_requested() {
     clear_state();
@@ -771,14 +831,15 @@ fn when_right_tapped_then_raised_after_pointer_released_bubbled_and_before_conte
     UIElement::add_handler(&owner, POINTER_RELEASED, on_released, label(1), None, true);
     UIElement::add_handler(&outer, POINTER_RELEASED, on_released, label(2), None, true);
     UIElement::add_handler(&owner, RIGHT_TAPPED, on_right_tapped, label(3), None, false);
+    UIElement::add_handler(&owner, CONTEXT_REQUESTED, on_context_requested, label(4), None, false);
 
     send(&root, &mouse_right(InputKind::PointerDown, 100.0, 100.0, 0));
     send(&root, &mouse_right(InputKind::PointerUp, 100.0, 100.0, MS));
 
     assert_eq!(
         take_log(),
-        vec![("released", 1), ("released", 2), ("right_tapped", 3)],
-        "RightTapped must be raised after PointerReleased has bubbled"
+        vec![("released", 1), ("released", 2), ("right_tapped", 3), ("context_requested", 4)],
+        "RightTapped must be raised after PointerReleased has bubbled, then ContextRequested"
     );
 }
 
@@ -803,47 +864,82 @@ fn when_touch_held_then_right_tapped_raised_after_pointer_released_bubbled() {
 }
 
 /// Uno `Given_UIElement.GestureEventOrder.When_ContextRequested_Handler_Throws_Then_Release_Completes`.
-/// `ContextRequested` is not modelled in Phase 5; the invariant ported here is that the capture
-/// is still released after the right-tap gesture handler ran.
+/// A Rust handler cannot throw across the callback, so it takes the element under the pointer out
+/// of the tree instead.
 #[test]
 fn when_context_requested_handler_throws_then_release_completes() {
     clear_state();
-    let (root, _outer, _owner, inner) = outer_owner_inner();
+    let (root, _outer, owner, inner) = outer_owner_inner();
+    let hit = border_at(0.0, 0.0, 160.0, 160.0);
+    Border::set_child(&inner, Some(&hit)).expect("hit");
+    root.layout().expect("layout");
     CAPTURE_TARGET.with(|t| *t.borrow_mut() = Some(inner.clone()));
     UIElement::add_handler(&inner, POINTER_PRESSED, on_pressed_capture, std::ptr::null_mut(), None, false);
     UIElement::add_handler(&inner, POINTER_CAPTURE_LOST, on_capture_lost, label(1), None, false);
-    UIElement::add_handler(&inner, RIGHT_TAPPED, on_right_tapped, label(2), None, false);
+    UIElement::add_handler(&owner, CONTEXT_REQUESTED, on_context_requested_remove_hit, label(2), None, false);
 
     send(&root, &mouse_right(InputKind::PointerDown, 100.0, 100.0, 0));
     send(&root, &mouse_right(InputKind::PointerUp, 100.0, 100.0, MS));
 
     assert_eq!(
         take_log(),
-        vec![("right_tapped", 2), ("capture_lost", 1)],
-        "the capture must still be released after the right-tap handler"
+        vec![("context_requested", 2), ("capture_lost", 1)],
+        "the capture must still be released after the ContextRequested handler"
     );
     assert!(UIElement::pointer_captures(&inner).is_empty(), "capture released");
     CAPTURE_TARGET.with(|t| *t.borrow_mut() = None);
 }
 
 /// Uno `Given_UIElement.GestureEventOrder.When_Tapped_Handler_Moves_Focus_Outside_ScrollViewer_ScrollViewer_Does_Not_Steal_It`.
-/// The ScrollViewer/FocusManager pieces await the Phase 7/8 control pass (see
-/// `tracking/deviations/05-10-gesture-order-adaptations.md`); this asserts the gesture-delivery
-/// portion: the Tapped handler runs after release and its state change sticks.
+/// The ScrollViewer takes the focus on the release and gives it to its first field. That must
+/// come before the Tapped handler, or it takes the focus that the handler has just set.
 #[test]
 fn when_tapped_handler_moves_focus_outside_scroll_viewer_scroll_viewer_does_not_steal_it() {
-    clear_state();
-    let (root, _parent, child) = parent_with_child();
-    UIElement::add_handler(&child, POINTER_RELEASED, on_released, label(1), None, false);
-    UIElement::add_handler(&child, TAPPED, on_tapped_set_flag, label(2), None, false);
+    for tap in [mouse_tap, touch_tap] {
+        clear_state();
+        let first_field = templated(TextBox::create(), hit_recipe);
+        let tappable_inner = full_border();
+        support::set_f64(&tappable_inner, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+        let tappable = Border::create();
+        Border::set_child(&tappable, Some(&tappable_inner)).expect("tappable");
+        let form = StackPanel::create();
+        let page = StackPanel::create();
+        let scroll_viewer = templated(ScrollViewer::create(), scroll_viewer_recipe);
+        // The default style does this (ScrollViewer_themeresources.xaml).
+        set_bool(&scroll_viewer, PROP_UIELEMENT_ISTABSTOP, false);
+        ContentControl::set_content(&scroll_viewer, Value::Object(form.clone())).expect("content");
+        let initial_focus = templated(Button::create(), hit_recipe);
+        let focus_target = templated(Button::create(), hit_recipe);
+        for control in [&first_field, &initial_focus, &focus_target] {
+            support::set_f64(control, PROP_FRAMEWORKELEMENT_HEIGHT, 30.0);
+        }
+        support::append_child(&form, &first_field);
+        support::append_child(&form, &tappable);
+        for child in [&initial_focus, &focus_target, &scroll_viewer] {
+            support::append_child(&page, child);
+        }
+        FOCUS_TARGET.with(|t| *t.borrow_mut() = Some(focus_target.clone()));
+        UIElement::add_handler(&tappable, TAPPED, on_tapped_focus_target, label(1), None, false);
+        let root = root_of(&page);
+        let focused = || FocusManager::get_focused_element(&root.content_root().xaml_root());
 
-    touch_tap(&root, 70.0, 70.0, 0);
+        assert!(UIElement::focus(&initial_focus, FocusState::Programmatic));
+        assert!(focused().is_some_and(|element| element.ptr_eq(&initial_focus)));
 
-    assert_eq!(take_log(), vec![("released", 1), ("tapped", 2)]);
-    assert!(
-        HANDLED.with(|h| *h.borrow()),
-        "the Tapped handler's state change must stick after the gesture"
-    );
+        // Two 30 px Buttons and the 30 px field are above the tappable element.
+        tap(&root, 100.0, 120.0, 0);
+        support::drain_posted_work();
+        assert_eq!(
+            take_log(),
+            vec![("tapped_with_field_focused", 1)],
+            "the ScrollViewer has moved the focus to its first field before the handler runs"
+        );
+        assert!(
+            focused().is_some_and(|element| element.ptr_eq(&focus_target)),
+            "the focus set by the Tapped handler must win over the ScrollViewer"
+        );
+        FOCUS_TARGET.with(|t| *t.borrow_mut() = None);
+    }
 }
 
 /// Uno `Given_Border.Nested_Element_Tapped` (Button translated to a code-built Border, D-17).
