@@ -158,7 +158,7 @@ No expectation changed. `created_controls.rs` got a wider scan (see Deviations),
 | Theme units of the catalog | 59 | 59 | 0 |
 | Theme units of the parity test job | 32 | 33 | ToolTip |
 
-- "Before" is this branch with the two navigation files at their base version. The rest of the diff does not reach these binaries.
+- "Before" is this branch with the two navigation files at their base version. It is not a build of the base commit, but the rest of the diff does not reach these binaries. Only the Windows budget was checked, not the Linux one.
 - `cargo xtask xaml-gen` wrote nothing for the theme or the catalog. In the test jobs it changed only the parity job.
 - An app that gains the ToolTip unit pays 968 bytes of data and 5519 of code (`baseline/theme-size-09.json`). The catalog had it already.
 
@@ -168,13 +168,14 @@ No expectation changed. `created_controls.rs` got a wider scan (see Deviations),
 |---------|--------|
 | `cargo test -p uno-element` | 3225 passed, 0 failed, 1 ignored |
 | `cargo test -p uno-xamlc` | 322 passed, 0 failed |
-| `cargo test -p uno-theme-fluent` (after Task 1) | passed |
-| `cargo test -p uno-theme-fluent --features compiled --test compiled_theme` | 4 passed |
-| catalog, compiled: `compiled_popups`, `compiled_theme_flip`, `popup_lifecycle` | 4, 2 and 9 passed |
-| catalog, compiled: `compiled_reachability`, `goldens_catalog`, `catalog_a11y` | 5, 14 and 11 passed |
-| catalog, loader (after Task 1): `goldens_catalog`, `catalog_pages`, `catalog_a11y`, `catalog_focus`, `popup_lifecycle` | 14, 26, 11, 7 and 9 passed |
+| `cargo test -p uno-theme-fluent` | 185 passed, 0 failed |
+| `cargo test -p uno-theme-fluent --features compiled --test compiled_theme` (after Task 2) | 4 passed |
+| `cargo test -p catalog` (loader) | 82 passed, 0 failed |
+| `cargo test -p catalog --features compiled` | 93 passed, 0 failed |
 | `cargo clippy -p <crate> --all-targets -- -D warnings` for uno-element, uno-xamlc and catalog (also `--features compiled`) | clean |
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check`, `size`, `size-report --check` | exit 0 |
+
+All ran at `22135a33` or later, except where noted; Task 3 changed only tests of uno-xamlc.
 
 `Cargo.lock` is unchanged. Not run: the workspace suite, workspace clippy and `port-status` (the orchestrator's).
 
@@ -190,9 +191,11 @@ No expectation changed. `created_controls.rs` got a wider scan (see Deviations),
 
 **5. The parity job did not link the ToolTip style before.** The plan says another page of the job has a Slider. The unit came with `ToolTips.xaml`, so the test shows both the registration and the style.
 
-**6. The parity test has no fonts.** `uno-text` is not a dependency of `uno-xamlc`, and none was added. The bounds it compares are those of a tooltip without glyphs; `compiled_popups.rs` compares tooltips with real text.
+**6. The bounds in the parity test are weak evidence.** `uno-text` is not a dependency of `uno-xamlc`, and none was added, so the test has no fonts and every tooltip is 20x16, its padding. Equal bounds prove the same position of an empty-sized tooltip. `compiled_popups.rs` compares tooltips with real text, but none that comes from markup or `x:Uid`.
 
-**7. Clippy ran per crate**, as the orchestrator asked.
+**7. Task 2 has no separate red commit.** Its tests ran red first (see the table), but they are in `1d5a612d` together with the fix.
+
+**8. Clippy ran per crate**, as the orchestrator asked.
 
 ## Issues Encountered
 
