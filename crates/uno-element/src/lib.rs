@@ -53,6 +53,7 @@ pub mod flyout;
 pub mod flyout_base;
 pub mod flyout_base_placement;
 pub mod flyout_presenter;
+pub mod flyout_presenter_automation_peer;
 pub mod flyout_show_options;
 pub mod font_family;
 pub mod framework_element;
@@ -234,6 +235,7 @@ pub use focus_properties::{
 pub use flyout::Flyout;
 pub use flyout_base::{FlyoutBase, FlyoutBaseClosingEventArgs};
 pub use flyout_presenter::FlyoutPresenter;
+pub use flyout_presenter_automation_peer::FlyoutPresenterAutomationPeer;
 pub use flyout_show_options::FlyoutShowOptions;
 pub use font_family::FontFamily;
 pub use menu_flyout::MenuFlyout;
