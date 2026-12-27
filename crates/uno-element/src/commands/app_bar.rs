@@ -27,7 +27,8 @@
 //! `OnKeyDown` (:1119-1189, Escape closes a non-sticky inline bar), `ContainsElement`,
 //! `OnExpandButtonClick` (:1215-1229), `OnDisplayModesStateChanged` (:1231-1255: `Opened`/
 //! `Closed` are raised when the `DisplayModeStates` group changes state, or at once when the
-//! template has no such group), `UpdateTemplateSettings` (:1257-1298), `GetShouldOpenUp` /
+//! template has no such group), `OnContentRootSizeChanged` (:790-803), `UpdateTemplateSettings`
+//! (:1257-1377), `GetShouldOpenUp` /
 //! `HasSpaceForAppBarToOpenDown` (:1383-1457, against the root bounds), `TryDismissInlineAppBar`
 //! (:1459-1489) and `RefreshContentHeight` (:1566-1589). The expand button's tool tip and
 //! automation name (`SetExpandButtonToolTip`/`SetExpandButtonAutomationName`, localized strings)

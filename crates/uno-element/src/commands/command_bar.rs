@@ -18,8 +18,9 @@
 //! default label position to the elements.
 //!
 //! **Open/close.** The AppBar virtuals: `OnOpeningImpl` (:1247-1396) expands the primary
-//! commands (`SetCompactMode(false)`), opens `OverflowPopup` and focuses the first overflow item
-//! when the More button opened the bar; `OnClosingImpl` (:1398-1431) runs the base;
+//! commands (`SetCompactMode(false)`), opens `OverflowPopup`, gives the overflow items the input
+//! mode of the device that opened the bar (`UpdateInputDeviceTypeUsedToOpen`, :1536-1549) and
+//! focuses the first of them when the More button opened the bar; `OnClosingImpl` (:1398-1431) runs the base;
 //! `OnClosedImpl` (:1433-1453) compacts the commands and closes the popup. `OnUnloaded`
 //! (:1816-1836) closes the popup and compacts a closed bar. A command in the bar closes it
 //! (`OnCommandExecutionStatic`, :2074-2086). An outside press or Escape/GamepadB in the overflow
@@ -39,7 +40,8 @@
 //!
 //! **States and template settings.** `ChangeVisualState` (:573-603: `BothCommands`/
 //! `PrimaryCommandsOnly`/`SecondaryCommandsOnly`, `DynamicOverflowEnabled`/`Disabled`) and
-//! `UpdateTemplateSettings` (:2181-2435: the overflow size limits and
+//! `UpdateTemplateSettings` (:2181-2435: the size limits, the clip and the translations of the
+//! overflow menu, its horizontal offset (`CalculateOverflowContentHorizontalOffset`, :2626-2688),
 //! `EffectiveOverflowButtonVisibility`, which the template binds the More button's `Visibility`
 //! to, and each overflow button's accelerator-text column width).
 //!
@@ -49,9 +51,9 @@
 //! Not ported (see `tracking/deviations/08-13-command-bar.md`): the cascading sub-menu closing
 //! (`CloseSubMenus`, `IMenu`), access keys on the More button, the Tab/arrow focus wrapping
 //! between the bar and its overflow (`ProcessTabStopOverride`, `HandleTabKeyPressedInOverflow`,
-//! `OnLeftRightKeyDown`), the overflow horizontal-offset and windowed-popup measurements
-//! (`CalculateOverflowContentHorizontalOffset`, monitor bounds), focus store/restore across
-//! dynamic-overflow moves, the drop-shadow/elevation effects and `PositionInSet`/`SizeOfSet`.
+//! `OnLeftRightKeyDown`), the measurements for a windowed popup (monitor bounds), focus
+//! store/restore across dynamic-overflow moves, the drop-shadow/elevation effects and
+//! `PositionInSet`/`SizeOfSet`.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
