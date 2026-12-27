@@ -60,6 +60,7 @@ use uno_input::manipulation_types::{ManipulationDelta, ManipulationVelocities};
 use uno_input::pointer_sample::{DeviceType, PointerSample};
 
 use crate::content_root::{ContentRootState, root_state_for_element};
+use crate::context_menu_processor;
 use crate::event_manager::raise_routed_event;
 use crate::gesture_events::{
     DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, ManipulationCompletedRoutedEventArgs,
@@ -815,13 +816,23 @@ fn raise_one(
     raise_routed_event(owner, event_index, &mut args);
     // InputServices.cpp:2472-2475: an unhandled RightTapped raises RightTappedUnhandled.
     if event_index == EventIndex(EVENT_UIELEMENT_RIGHTTAPPED)
-        && !args.handled()
         && let Some(payload) = args.payload::<RightTappedRoutedEventArgs>().copied()
     {
-        let mut unhandled = RoutedEventArgs::new();
-        unhandled.set_original_source(Some(owner.clone()));
-        unhandled.set_payload(payload);
-        crate::control::raise_right_tapped_unhandled(owner, &mut unhandled);
+        if !args.handled() {
+            let mut unhandled = RoutedEventArgs::new();
+            unhandled.set_original_source(Some(owner.clone()));
+            unhandled.set_payload(payload);
+            crate::control::raise_right_tapped_unhandled(owner, &mut unhandled);
+        }
+        // InputServices.cpp:2476-2490: then the context request of the mouse and the pen, also
+        // when RightTapped was handled. A touch asks with a hold.
+        if payload.pointer_device_type() != PointerDeviceType::Touch {
+            context_menu_processor::raise_context_requested(
+                owner,
+                args.original_source().cloned(),
+                Some(payload.get_position(None)),
+            );
+        }
     }
     if let Some(delta_args) = args.payload_mut::<ManipulationDeltaRoutedEventArgs>()
         && delta_args.take_complete_request()
