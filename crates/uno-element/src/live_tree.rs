@@ -22,12 +22,18 @@
 //! (`tracking/deviations/02-13-iterative-enter-leave.md`). As in WinUI's
 //! `IsProcessingEnterLeave` guard, a subtree already live is not entered twice, and only live
 //! elements are left.
+//!
+//! `FrameworkElement::OnTreeParentUpdated` (FrameworkElement_partial.cpp:836-857) raises
+//! `DataContextChanged` on the elements of a subtree that gets a live parent. Here the walk notes
+//! the elements that listen, and the event is raised when the outermost walk has ended: the
+//! bindings have their values by then, and a handler may change the tree.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use uno_base::{ObjFlags, Strong};
-use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::TYPE_FRAMEWORKELEMENT;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT};
 use uno_props::DependencyObject;
 
 use crate::event_manager;
@@ -68,6 +74,53 @@ thread_local! {
     static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
     /// The roots whose [`enter`] walk runs now, by address, outermost first.
     static ENTERING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// The id of the last outermost [`enter`] walk.
+    static LAST_WALK: Cell<u64> = const { Cell::new(0) };
+    /// Elements that wait for the `DataContextChanged` of their entry, parents first, with the id
+    /// of the walk.
+    static DATA_CONTEXT_WAITING: RefCell<VecDeque<(u64, Strong<DependencyObject>)>> =
+        const { RefCell::new(VecDeque::new()) };
+}
+
+/// Takes the waiting elements that `matches` accepts out of the queue. At thread exit the queue
+/// may be gone already.
+fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
+    let mut removed = Vec::new();
+    let _ = DATA_CONTEXT_WAITING.try_with(|waiting| {
+        waiting.borrow_mut().retain(|(_, element)| {
+            let remove = matches(element);
+            if remove {
+                removed.push(element.clone());
+            }
+            !remove
+        });
+    });
+    // The references drop here, after the borrow.
+}
+
+/// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.
+pub(crate) fn data_context_heard(element: &DependencyObject) {
+    stop_waiting(|waiting| std::ptr::eq(&**waiting, element));
+}
+
+/// `element` handled its `DataContextChanged`: the elements below it do not hear their entry.
+pub(crate) fn data_context_handled(element: &DependencyObject) {
+    stop_waiting(|waiting| {
+        std::iter::successors(waiting.parent(), |node| node.parent())
+            .any(|ancestor| std::ptr::eq(&*ancestor, element))
+    });
+}
+
+/// Raises `DataContextChanged` on the elements that `walk` noted. No borrow is held while a
+/// handler runs.
+fn raise_data_context_of_entry(walk: u64) {
+    while let Some(element) = DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+        let index = waiting.iter().position(|(id, _)| *id == walk)?;
+        waiting.remove(index).map(|(_, element)| element)
+    }) {
+        let value = element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
+        let _ = crate::framework_element::raise_data_context_changed(&element, &value);
+    }
 }
 
 /// Whether `element` is in a subtree whose [`enter`] walk has not ended. WinUI's event manager
@@ -151,6 +204,11 @@ pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyOb
 pub(crate) fn enter(root: &Strong<DependencyObject>) {
     // The subtree may have been out of the tree while an ancestor or the scale changed.
     uno_props::visual_sync::mark_force(root);
+    let nested = ENTERING.with_borrow(|roots| !roots.is_empty());
+    if !nested {
+        LAST_WALK.set(LAST_WALK.get() + 1);
+    }
+    let walk = LAST_WALK.get();
     let entering = Entering::begin(root);
     // (element, children done)
     let mut stack: Vec<(Strong<DependencyObject>, bool)> = vec![(root.clone(), false)];
@@ -172,6 +230,8 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         }
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
+        // Its bindings and template below may enter children first, which hear the event later.
+        let place = DATA_CONTEXT_WAITING.with_borrow(VecDeque::len);
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
         // with an established theme takes that theme synchronously. A root visual with no
         // parent takes the application base theme (WinUI `RequestedThemeForSubTree`).
@@ -202,11 +262,19 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         // `CUIElement::EnterImpl` anchor registration: an element that can be a scroll anchor
         // registers with its nearest IScrollAnchorProvider ancestor.
         crate::repeater::viewport_manager_with_platform_features::on_element_entering_live_tree(&element);
+        if crate::framework_element::hears_data_context(&element) {
+            DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+                waiting.insert(place.min(waiting.len()), (walk, element.clone()));
+            });
+        }
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
     }
     drop(entering);
+    if !nested {
+        raise_data_context_of_entry(walk);
+    }
 }
 
 /// Leaves `root` and its live subtree, in pre-order: Unloaded is queued (FrameworkElements
@@ -246,6 +314,7 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         crate::pointer_capture::release_all_for_leaving(&element);
         // A leaving element drops its gesture recogniser so timers and inertia stop (T-05-25).
         crate::gesture_input::on_element_left_tree(&element);
+        data_context_heard(&element);
         uno_props::expression::on_leave_all(&element);
         // `CFrameworkElement::LeaveImpl`: a leaving element unapplies the implicit style it
         // picked up from its parent (the explicit and built-in styles stay applied).

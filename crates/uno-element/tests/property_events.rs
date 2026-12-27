@@ -652,7 +652,8 @@ mod data_context_changed {
 
         handled.set(false);
         set(&tree.top, "c");
-        assert_eq!(heard(), all(["top", "first", "first_leaf", "bound", "last"], "c"));
+        // A bound DataContext is evaluated right after its parent's event, before the siblings.
+        assert_eq!(heard(), all(["top", "first", "bound", "first_leaf", "last"], "c"));
         assert_eq!(tree.first_leaf.get_value(TAG), text("c"));
         assert_eq!(data_context(&bound), text("c"));
         assert_eq!(data_context(&tool_tip), text("c"));
@@ -745,7 +746,7 @@ mod data_context_changed {
             Popup::set_is_open(&popup, false).expect("close");
             assert_eq!(heard(), []);
             set(&page, "a");
-            assert_eq!(heard(), all(["popup", "content", "leaf"], "a"), "while closed");
+            assert_eq!(heard(), all(["popup"], "a"), "closed content hears the value when it opens");
         }
 
         let to_close = popup.downgrade();

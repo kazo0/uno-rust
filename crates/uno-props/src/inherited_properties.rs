@@ -26,16 +26,24 @@
 //! (T-02-33), and it calls out through the one change path with no borrow held (T-02-34). A
 //! parent-link change runs the same comparison for the inherited properties any ancestor sets,
 //! so attaching a child to a tree notifies it of the values it now inherits.
+//!
+//! `DataContext` has one more step (`FrameworkElement::NotifyOfDataContextChange`,
+//! FrameworkElement_partial.cpp:434-515): after the callouts of an element, the class's
+//! [`DataContextHook`] raises `DataContextChanged`, and an element that handled it keeps the change
+//! from the bindings of its children and from its descendants. Only a set and its propagation do
+//! this; a new parent does not (:836-857).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{
     PropRef, PropertyIndex, TypeIndex, declaring_type, is_assignable_from, property_info,
 };
-use uno_meta::tables::{PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS};
+use uno_meta::tables::{PROP_FLAG_ATTACHED, PROP_FLAG_INHERITS, PROP_FRAMEWORKELEMENT_DATACONTEXT};
 
 use crate::dependency_object::DependencyObject;
+use crate::dependency_property::PropertyChange;
 use crate::text_formatting;
 use crate::value::Value;
 
@@ -43,6 +51,100 @@ thread_local! {
     /// Counts property mutations; a propagation that sees it change knows a callback mutated
     /// the tree and falls back to re-reading each descendant's effective value (T-02-34).
     static MUTATION_EPOCH: Cell<u64> = const { Cell::new(0) };
+}
+
+const DATA_CONTEXT: PropertyIndex = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+/// Observers of this pseudo-property on an element run after the observers of its `DataContext`,
+/// unless the element's `DataContextChanged` was handled. A binding on a child's `DataContext`
+/// reads the value of its parent through it.
+pub const CHILD_DATA_CONTEXT: PropertyIndex = PropertyIndex(u32::MAX - 1);
+
+/// The class's step for a new `DataContext`, on the `overrides` slot of `FrameworkElement`: raises
+/// `DataContextChanged` with the value and returns whether it was handled.
+pub struct DataContextHook(pub fn(&DependencyObject, &Value) -> bool);
+
+/// The running `DataContext` changes. A callout of one may start another, which then tells
+/// elements that the first one has not reached.
+#[derive(Default)]
+struct DataContextChanges {
+    running: u32,
+    last_id: u64,
+    /// Elements that a nested change dealt with, by address, and the id of the last such change.
+    /// The snapshots of the running changes keep them alive.
+    told: BTreeMap<usize, u64>,
+}
+
+thread_local! {
+    static DATA_CONTEXT_CHANGES: RefCell<DataContextChanges> =
+        const { RefCell::new(DataContextChanges { running: 0, last_id: 0, told: BTreeMap::new() }) };
+}
+
+/// Runs `f` on the running changes. At thread exit they may be gone already.
+fn with_changes<R: Default>(f: impl FnOnce(&mut DataContextChanges) -> R) -> R {
+    DATA_CONTEXT_CHANGES.try_with(|changes| f(&mut changes.borrow_mut())).unwrap_or_default()
+}
+
+/// Notes that a change starts now that deals with `nodes`, and returns its id.
+fn told_by_nested_change<'a>(nodes: impl Iterator<Item = &'a DependencyObject>) -> u64 {
+    with_changes(|changes| {
+        changes.last_id += 1;
+        let id = changes.last_id;
+        if changes.running > 0 {
+            changes.told.extend(nodes.map(|node| (std::ptr::from_ref(node).addr(), id)));
+        }
+        id
+    })
+}
+
+/// A set of `DataContext` that is being passed on.
+pub(crate) struct DataContextChange {
+    id: u64,
+}
+
+impl DataContextChange {
+    /// Starts the change of `property` on `root`; `None` for another property.
+    pub(crate) fn begin(
+        root: &DependencyObject,
+        property: PropertyIndex,
+        snapshot: &[DescendantChange],
+    ) -> Option<DataContextChange> {
+        if property != DATA_CONTEXT {
+            return None;
+        }
+        let id = told_by_nested_change(std::iter::once(root).chain(snapshot.iter().map(|change| &*change.node)));
+        with_changes(|changes| changes.running += 1);
+        Some(DataContextChange { id })
+    }
+
+    /// Whether a change that started later dealt with `node`: it heard that value, or a handler
+    /// removed it.
+    fn is_superseded_for(&self, node: &DependencyObject) -> bool {
+        with_changes(|changes| {
+            changes.told.get(&std::ptr::from_ref(node).addr()).is_some_and(|&id| id > self.id)
+        })
+    }
+
+    /// The step after the callouts of `object`. Returns whether the change goes on below it.
+    pub(crate) fn notify(&self, object: &DependencyObject, change: &PropertyChange) -> bool {
+        let hook = object.class().overrides_chain::<DataContextHook>().next();
+        if hook.is_some_and(|hook| (hook.0)(object, &change.new_value)) {
+            return false;
+        }
+        object.notify_observers(CHILD_DATA_CONTEXT, change);
+        true
+    }
+}
+
+impl Drop for DataContextChange {
+    fn drop(&mut self) {
+        with_changes(|changes| {
+            changes.running -= 1;
+            if changes.running == 0 {
+                changes.told.clear();
+            }
+        });
+    }
 }
 
 /// Records that a property store mutation is about to happen.
@@ -172,6 +274,9 @@ pub(crate) struct DescendantChange {
     pub(crate) node: Strong<DependencyObject>,
     pub(crate) property: PropertyIndex,
     pub(crate) old_value: Value,
+    /// The distance from the root of the snapshot. The entries after this one with a greater depth
+    /// are below it.
+    depth: usize,
 }
 
 /// Records the effective value of `property` (or the descendant's corresponding family
@@ -186,20 +291,20 @@ pub(crate) fn snapshot_descendants(
     root_value: &Value,
 ) -> Vec<DescendantChange> {
     let mut out = Vec::new();
-    // (node, inherited value from the nearest ancestor that sets the property, shadowed)
-    let mut stack: Vec<(Strong<DependencyObject>, Value, bool)> = children_of(root)
+    // (node, inherited value from the nearest ancestor that sets the property, shadowed, depth)
+    let mut stack: Vec<(Strong<DependencyObject>, Value, bool, usize)> = children_of(root)
         .into_iter()
         .rev()
-        .map(|child| (child, root_value.clone(), false))
+        .map(|child| (child, root_value.clone(), false, 1))
         .collect();
-    while let Some((node, inherited, shadowed)) = stack.pop() {
+    while let Some((node, inherited, shadowed, depth)) = stack.pop() {
         let children = children_of(&node);
         if shadowed {
             stack.extend(
                 children
                     .into_iter()
                     .rev()
-                    .map(|child| (child, inherited.clone(), true)),
+                    .map(|child| (child, inherited.clone(), true, depth + 1)),
             );
             continue;
         }
@@ -208,7 +313,7 @@ pub(crate) fn snapshot_descendants(
                 children
                     .into_iter()
                     .rev()
-                    .map(|child| (child, inherited.clone(), false)),
+                    .map(|child| (child, inherited.clone(), false, depth + 1)),
             );
             continue;
         };
@@ -218,7 +323,7 @@ pub(crate) fn snapshot_descendants(
                 children
                     .into_iter()
                     .rev()
-                    .map(|child| (child, inherited.clone(), true)),
+                    .map(|child| (child, inherited.clone(), true, depth + 1)),
             );
             continue;
         }
@@ -226,12 +331,13 @@ pub(crate) fn snapshot_descendants(
             node: node.clone(),
             property: target,
             old_value: inherited.clone(),
+            depth,
         });
         stack.extend(
             children
                 .into_iter()
                 .rev()
-                .map(|child| (child, inherited.clone(), false)),
+                .map(|child| (child, inherited.clone(), false, depth + 1)),
         );
     }
     out
@@ -241,9 +347,23 @@ pub(crate) fn snapshot_descendants(
 /// pre-order, after the ancestor's own callouts have run. No borrow is held across a callback,
 /// so a callback may change an ancestor or a descendant (T-02-34); when that happens the
 /// remaining descendants re-read their effective value instead of using `new_value`.
-pub(crate) fn propagate_change(snapshot: Vec<DescendantChange>, new_value: &Value) {
+/// `data_context` is the change when the property is `DataContext`.
+pub(crate) fn propagate_change(
+    snapshot: Vec<DescendantChange>,
+    new_value: &Value,
+    data_context: Option<&DataContextChange>,
+) {
     let epoch = mutation_epoch();
+    // The depth of an element that handled the change, while the walk is below it.
+    let mut handled_at = usize::MAX;
     for change in snapshot {
+        if change.depth > handled_at {
+            continue;
+        }
+        handled_at = usize::MAX;
+        if data_context.is_some_and(|data_context| data_context.is_superseded_for(&change.node)) {
+            continue;
+        }
         // A callback earlier in the walk may have set a local value on this node.
         if has_own_value(&change.node, change.property) {
             continue;
@@ -254,9 +374,13 @@ pub(crate) fn propagate_change(snapshot: Vec<DescendantChange>, new_value: &Valu
             change.node.get_value(change.property)
         };
         if current != change.old_value {
-            change
-                .node
-                .dispatch_change(change.property, change.old_value, current);
+            let depth = change.depth;
+            let node = change.node;
+            let change = PropertyChange { property: change.property, old_value: change.old_value, new_value: current };
+            node.dispatch_change(&change);
+            if data_context.is_some_and(|data_context| !data_context.notify(&node, &change)) {
+                handled_at = depth;
+            }
         }
     }
 }
@@ -321,6 +445,7 @@ pub(crate) fn snapshot_parent_change(
                 node: node.clone(),
                 property,
                 old_value,
+                depth: 0,
             });
         }
         let children = children_of(&node);
@@ -335,18 +460,24 @@ pub(crate) fn snapshot_parent_change(
 /// Fires the change callouts of `root` and its descendants whose effective inherited value
 /// changed because `root`'s parent link moved.
 pub(crate) fn apply_parent_change(root: &DependencyObject, snapshot: ParentChangeSnapshot) {
+    let descendants = snapshot.descendants.iter().filter(|change| change.property == DATA_CONTEXT);
+    let _ = told_by_nested_change(std::iter::once(root).chain(descendants.map(|change| &*change.node)));
     for (property, old_value) in snapshot.self_entries {
-        let new_value = root.get_value(property);
-        if new_value != old_value {
-            root.dispatch_change(property, old_value, new_value);
-        }
+        dispatch_parent_change(root, property, old_value);
     }
     for change in snapshot.descendants {
-        let new_value = change.node.get_value(change.property);
-        if new_value != change.old_value {
-            change
-                .node
-                .dispatch_change(change.property, change.old_value, new_value);
-        }
+        dispatch_parent_change(&change.node, change.property, change.old_value);
+    }
+}
+
+fn dispatch_parent_change(node: &DependencyObject, property: PropertyIndex, old_value: Value) {
+    let new_value = node.get_value(property);
+    if new_value == old_value {
+        return;
+    }
+    let change = PropertyChange { property, old_value, new_value };
+    node.dispatch_change(&change);
+    if property == DATA_CONTEXT {
+        node.notify_observers(CHILD_DATA_CONTEXT, &change);
     }
 }

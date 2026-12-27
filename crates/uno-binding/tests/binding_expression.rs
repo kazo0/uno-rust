@@ -22,6 +22,7 @@ use uno_meta::tables::{
     EVENT_UIELEMENT_LOSTFOCUS, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_UIELEMENT_FOCUSSTATE,
 };
 use uno_props::diagnostics::{DiagnosticKind, take_records};
+use uno_props::inherited_properties::CHILD_DATA_CONTEXT;
 use uno_props::{DependencyObject, EventIndex, RoutedEventArgs, Value, events, namescope};
 
 use uno_binding::{
@@ -642,7 +643,7 @@ fn data_context_binding_drop_unregisters_parent_observer() {
     let parent = panel("Uno.Binding.Tests.Drop.Parent");
     let (child, _) = framework_element("Uno.Binding.Tests.Drop.Child");
     child.set_parent(Some(&parent));
-    let before = parent.property_changed_callback_count(data_context());
+    let before = parent.property_changed_callback_count(CHILD_DATA_CONTEXT);
 
     let vm = ViewModel::new();
     vm.set_field("Name", text("Ada"));
@@ -650,11 +651,11 @@ fn data_context_binding_drop_unregisters_parent_observer() {
         .set_value(data_context(), Value::Object(ExternalObjectReference::wrap(vm.clone())))
         .unwrap();
     set_binding(&child, data_context(), &Binding::with_path("Name"));
-    assert_eq!(parent.property_changed_callback_count(data_context()), before + 1);
+    assert_eq!(parent.property_changed_callback_count(CHILD_DATA_CONTEXT), before + 1);
 
     child.set_parent(None);
     drop(child);
-    assert_eq!(parent.property_changed_callback_count(data_context()), before);
+    assert_eq!(parent.property_changed_callback_count(CHILD_DATA_CONTEXT), before);
 }
 
 #[test]
