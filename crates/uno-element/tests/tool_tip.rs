@@ -2759,3 +2759,77 @@ mod size_changes {
         }
     }
 }
+
+mod closed_while_it_opens {
+    use uno_meta::tables::{EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME};
+
+    use super::*;
+
+    thread_local! {
+        /// The tooltip, and the values of `IsOpen` that the next handler sets on it.
+        static ACTION: RefCell<Option<(Strong<DependencyObject>, &'static [bool])>> = const { RefCell::new(None) };
+    }
+
+    extern "C" fn act(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        if let Some((tooltip, values)) = ACTION.take() {
+            for value in values {
+                ToolTip::set_is_open(&tooltip, *value).expect("IsOpen");
+            }
+        }
+    }
+
+    /// The `Closed` handler of the tooltip that was open, or a handler of the theme that the
+    /// tooltip takes from its owner, closes the tooltip before its popup is open.
+    #[test]
+    fn a_tool_tip_that_a_handler_closes_while_it_opens_leaves_no_popup() {
+        for (by_theme, values) in [(false, &[false][..]), (false, &[false, true]), (true, &[false])] {
+            let case = format!("theme: {by_theme}, {values:?}");
+            let page = Grid::create();
+            let owners = [50.0, 200.0].map(|x| fixed_border(x, 50.0, 50.0, 50.0));
+            let [first, second] = owners.each_ref().map(|owner| {
+                support::append_child(&page, owner);
+                let tooltip = ToolTip::create();
+                set_tool_tip(owner, Value::Object(tooltip.clone())).expect("ToolTip");
+                tooltip
+            });
+            let root = window(400.0, 300.0);
+            root.set_content(&page);
+            root.layout().expect("layout");
+            let handlers = handler_count(&owners[1]);
+
+            if by_theme {
+                // The tooltip keeps the dark theme of its first open until it opens again.
+                support::set_enum(&owners[1], PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 2);
+                for open in [true, false] {
+                    ToolTip::set_is_open(&second, open).expect("IsOpen");
+                }
+                support::set_enum(&owners[1], PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, 0);
+                let event = EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
+                uno_props::events::add_handler_record(&second, event, act, std::ptr::null_mut(), None, false);
+            } else {
+                ToolTip::add_closed_handler(&first, act, std::ptr::null_mut(), None);
+                ToolTip::set_is_open(&first, true).expect("IsOpen");
+            }
+            ACTION.set(Some((second.clone(), values)));
+            reset_events();
+            watch_tooltip(&second);
+            ToolTip::set_is_open(&second, true).expect("IsOpen");
+            assert!(ACTION.take().is_none(), "{case}: the handler ran");
+
+            let open = *values.last().unwrap();
+            assert_eq!(ToolTip::is_open(&second), open, "{case}");
+            assert_eq!(open_popups(&root).len(), usize::from(open), "{case}: the popups");
+            assert_eq!(uno_element::is_live(&second), open, "{case}: live");
+            assert_eq!(second.parent().is_some(), open, "{case}: the popup lets it go");
+            assert_eq!(handler_count(&owners[1]), handlers + usize::from(open), "{case}: the theme handler");
+            assert_eq!((opened_count(), closed_count()), (u32::from(open), 1), "{case}: Opened and Closed");
+
+            // It works as before.
+            for open in [true, false] {
+                ToolTip::set_is_open(&second, open).expect("IsOpen");
+                assert_eq!(open_popups(&root).len(), usize::from(open), "{case}: {open}");
+                assert_eq!(handler_count(&owners[1]), handlers + usize::from(open), "{case}: {open}");
+            }
+        }
+    }
+}

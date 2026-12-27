@@ -197,6 +197,8 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) items_source_view_changed: Option<u64>,
     /// `m_processingItemsSourceChange`: the collection change being processed.
     pub(crate) processing_change: Option<NotifyCollectionChangedArgs>,
+    /// The properties that changed while `processing_change` was set, with their value before.
+    pub(crate) deferred_properties: Vec<(PropertyIndex, Value)>,
     /// Collection changes raised during layout or during another change, replayed in order.
     pub(crate) deferred_changes: VecDeque<(Strong<DependencyObject>, NotifyCollectionChangedArgs)>,
     /// The reused `ElementPrepared` / `ElementClearing` / `ElementIndexChanged` args.
@@ -272,6 +274,7 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         view: ViewManagerState::default(),
         items_source_view_changed: None,
         processing_change: None,
+        deferred_properties: Vec::new(),
         deferred_changes: VecDeque::new(),
         element_prepared_args: None,
         element_clearing_args: None,
@@ -404,6 +407,10 @@ fn items_repeater_drain_class_data(
         out.push(data.children.clone());
         out.extend(data.view.records.drain(..).map(|record| record.element));
         out.extend(data.deferred_changes.drain(..).map(|(view, _)| view));
+        out.extend(data.deferred_properties.drain(..).filter_map(|(_, old_value)| match old_value {
+            Value::Object(object) => Some(object),
+            _ => None,
+        }));
         for slot in [
             data.layout_context.take(),
             data.items_source_view.take(),
@@ -479,14 +486,19 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
         return;
     };
     match change.property.0 {
-        PROP_ITEMSREPEATER_LAYOUT => {
-            on_layout_changed(&repeater, &change.old_value, &change.new_value);
-        }
-        PROP_ITEMSREPEATER_ITEMSSOURCE => {
-            on_items_source_changed(&repeater, &change.new_value);
-        }
-        PROP_ITEMSREPEATER_ITEMTEMPLATE => {
-            on_item_template_changed(&repeater, &change.old_value, &change.new_value);
+        PROP_ITEMSREPEATER_LAYOUT | PROP_ITEMSREPEATER_ITEMSSOURCE | PROP_ITEMSREPEATER_ITEMTEMPLATE => {
+            // App code that runs while the elements are cleared may come here. The layout is still
+            // busy with them, so the change follows, see `flush_deferred_changes`.
+            let deferred = with_repeater_data(&repeater, |data| {
+                let deferred = &mut data.deferred_properties;
+                if data.processing_change.is_some() && deferred.iter().all(|entry| entry.0 != change.property) {
+                    deferred.push((change.property, change.old_value.clone()));
+                }
+                data.processing_change.is_some()
+            });
+            if !deferred.unwrap_or(false) {
+                on_items_property_changed(&repeater, change.property, &change.old_value, &change.new_value);
+            }
         }
         PROP_ITEMSREPEATER_ITEMTRANSITIONPROVIDER => {
             on_transition_provider_changed(&repeater, &change.new_value);
@@ -502,6 +514,19 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
             }
         }
         _ => {}
+    }
+}
+
+fn on_items_property_changed(
+    repeater: &Strong<DependencyObject>,
+    property: PropertyIndex,
+    old_value: &Value,
+    new_value: &Value,
+) {
+    match property.0 {
+        PROP_ITEMSREPEATER_LAYOUT => on_layout_changed(repeater, old_value, new_value),
+        PROP_ITEMSREPEATER_ITEMSSOURCE => on_items_source_changed(repeater, new_value),
+        _ => on_item_template_changed(repeater, old_value, new_value),
     }
 }
 
@@ -718,10 +743,19 @@ extern "C" fn on_items_source_view_changed(
     flush_deferred_changes(&repeater);
 }
 
-/// Replays the deferred collection changes, in order, unless a layout pass or another change
-/// is in progress.
+/// Replays the deferred property changes, then the collection changes, in order, unless a layout
+/// pass or another change is in progress.
 fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
     loop {
+        let property = with_repeater_data(repeater, |data| {
+            let idle = !data.is_layout_in_progress && data.processing_change.is_none();
+            (idle && !data.deferred_properties.is_empty()).then(|| data.deferred_properties.remove(0))
+        })
+        .flatten();
+        if let Some((property, old_value)) = property {
+            on_items_property_changed(repeater, property, &old_value, &repeater.get_value(property));
+            continue;
+        }
         let next = with_repeater_data(repeater, |data| {
             if data.is_layout_in_progress || data.processing_change.is_some() {
                 None
@@ -915,12 +949,19 @@ fn items_repeater_bring_into_view_requested(repeater: &Strong<DependencyObject>,
     viewport_manager::on_bring_into_view_requested(repeater, args);
 }
 
+/// The layout measures or arranges, or it takes a change and clears elements, where app code may
+/// run a layout pass. The change invalidates the measure at its end.
+fn is_layout_busy(repeater: &DependencyObject) -> bool {
+    with_repeater_data(repeater, |data| data.is_layout_in_progress || data.processing_change.is_some())
+        .unwrap_or(false)
+}
+
 /// `ItemsRepeater::MeasureOverride` (ItemsRepeater.cpp:72-156).
 fn items_repeater_measure(element: &DependencyObject, available: SizeF) -> SizeF {
     let Some(repeater) = Weak::from_ref(element).upgrade() else {
         return SizeF::default();
     };
-    if with_repeater_data(element, |data| data.is_layout_in_progress).unwrap_or(false) {
+    if is_layout_busy(element) {
         // WinUI throws E_FAIL ("Reentrancy detected during layout.", :76-79); the port returns
         // the previous desired size instead.
         return with_repeater_data(element, |data| data.last_desired).unwrap_or_default();
@@ -987,7 +1028,7 @@ fn items_repeater_arrange(element: &DependencyObject, final_size: RectF) -> Size
     let Some(repeater) = Weak::from_ref(element).upgrade() else {
         return size;
     };
-    if with_repeater_data(element, |data| data.is_layout_in_progress).unwrap_or(false) {
+    if is_layout_busy(element) {
         return size;
     }
     with_repeater_data(element, |data| data.is_layout_in_progress = true);

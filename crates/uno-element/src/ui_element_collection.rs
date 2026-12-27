@@ -44,9 +44,10 @@ fn check_live_owner(owner: Option<&Strong<DependencyObject>>) -> Result<(), Coll
     Ok(())
 }
 
-/// A child was added under `owner`: enter it when the owner is live.
+/// A child was added under `owner`: enter it when the owner is live. App code that ran since then
+/// may have removed it again, for example while the child that it replaces left.
 fn child_added(owner: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
-    if is_live(owner) {
+    if is_live(owner) && child.parent().is_some_and(|parent| parent.ptr_eq(owner)) {
         live_tree::enter(child);
         // `check_live_owner` ran before the mutation, so a queue exists.
         let _ = request_raise_loaded_on_next_tick();
@@ -88,6 +89,30 @@ fn detach_child(owner: Option<&Strong<DependencyObject>>, value: &Value) -> bool
 /// Every item. App code that runs while one leaves may change the vector.
 fn items_of(vector: &ObservableVector) -> Vec<Value> {
     (0..vector.size()).filter_map(|index| vector.get_at(index).ok()).collect()
+}
+
+/// Detaches every child, and returns those that the collection still has: the ones that app code
+/// added or put back while the others left. A child that it added again before its first entry was
+/// taken out is in the vector twice; the last entry counts.
+fn detach_children(owner: Option<&Strong<DependencyObject>>, vector: &ObservableVector) -> Vec<Value> {
+    for value in items_of(vector) {
+        detach_child(owner, &value);
+    }
+    let items = items_of(vector);
+    let stays = |index: usize, value: &Value| {
+        let (Some(owner), Value::Object(child)) = (owner, value) else {
+            return false;
+        };
+        child.parent().is_some_and(|parent| parent.ptr_eq(owner))
+            && !crate::transition_target::TransitionTarget::is_leaving(child)
+            && !items[index + 1..].contains(value)
+    };
+    items
+        .iter()
+        .enumerate()
+        .filter(|(index, value)| stays(*index, value))
+        .map(|(_, value)| value.clone())
+        .collect()
 }
 
 struct UIElementCollectionData {
@@ -232,10 +257,12 @@ impl UIElementCollection {
         value: Value,
     ) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
-        let old = vector.get_at(index)?;
+        vector.get_at(index)?;
         let (owner, child) = Self::check_child(collection, &value)?;
         check_live_owner(Some(&owner))?;
         crate::transition_target::TransitionTarget::cancel_leave(&child);
+        // App code may have changed the collection if `child` was still leaving.
+        let old = vector.get_at(index)?;
         child.set_parent(Some(&owner));
         vector.set_at(index, value)?;
         if let Value::Object(old_child) = old
@@ -306,15 +333,14 @@ impl UIElementCollection {
         Self::remove_at(collection, index as u32).is_ok()
     }
 
-    /// Removes every child and clears the parent links it owns, raising `Reset(0)`.
+    /// Removes every child and clears the parent links it owns, raising `Reset(0)`. A child that
+    /// app code adds while the others leave stays.
     pub fn clear(collection: &DependencyObject) -> Result<(), CollectionError> {
         let vector = Self::vector(collection);
         let owner = Self::owner(collection);
         check_live_owner(owner.as_ref())?;
-        for value in items_of(&vector) {
-            detach_child(owner.as_ref(), &value);
-        }
-        vector.clear();
+        let added = detach_children(owner.as_ref(), &vector);
+        vector.replace_all(added);
         if let Some(owner) = owner.as_ref() {
             UIElement::invalidate_measure(owner);
         }
@@ -325,7 +351,8 @@ impl UIElementCollection {
         Self::vector(collection).index_of(value)
     }
 
-    /// Replaces every child; every value is validated before any existing parent is cleared.
+    /// Replaces every child; every value is validated before any existing parent is cleared. A
+    /// child that app code adds while the old ones leave comes after the new ones.
     pub fn replace_all(
         collection: &DependencyObject,
         items: Vec<Value>,
@@ -346,11 +373,17 @@ impl UIElementCollection {
             crate::transition_target::TransitionTarget::cancel_leave(child);
         }
         let vector = Self::vector(collection);
-        for value in items_of(&vector) {
-            detach_child(Some(&owner), &value);
-        }
+        let added = detach_children(Some(&owner), &vector);
+        // App code may have given a new child to another element, or added it here itself.
+        checked.retain(|child| child.parent().is_none_or(|parent| parent.ptr_eq(&owner)));
         for child in &checked {
             child.set_parent(Some(&owner));
+        }
+        let mut items: Vec<Value> = checked.iter().cloned().map(Value::Object).collect();
+        for value in added {
+            if !items.contains(&value) {
+                items.push(value);
+            }
         }
         vector.replace_all(items);
         UIElement::invalidate_measure(&owner);

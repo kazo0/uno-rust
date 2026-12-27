@@ -23,7 +23,7 @@ use uno_element::{
 use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_UIELEMENT_GOTFOCUS,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_POPUP_OPENED, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND, PROP_BORDER_PADDING,
     PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_TEMPLATE,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
@@ -31,9 +31,10 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
+    PROP_POPUP_ISOPEN, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
     TYPE_CONTENTCONTROL, TYPE_FLYOUTPRESENTER, TYPE_MENUFLYOUTPRESENTER,
 };
+use uno_props::events::EventList;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
 use uno_types::{PointF, RectF, SizeF, Thickness};
@@ -2484,4 +2485,101 @@ fn hiding_from_size_changed_or_opened_is_safe() {
     drop(flyout);
     support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
     root.layout().expect("a dropped flyout is ignored");
+}
+
+// ---- a `Popup.Opened` handler that closes the popup of the flyout ----
+
+/// Closes the popup, once, and shows the flyout of the slot again when there is one.
+extern "C" fn close_popup_once(_: *mut c_void, popup: &DependencyObject, _: &mut RoutedEventArgs) {
+    if REENTRANT_ACTION.with(|action| action.replace(0)) == 0 {
+        return;
+    }
+    let _ = popup.set_value(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(false));
+    let flyout = FLYOUT_SLOT.with(|slot| slot.borrow().clone());
+    let target = TARGET_SLOT.with(|slot| slot.borrow().clone());
+    if let (Some(flyout), Some(target)) = (flyout, target) {
+        let _ = FlyoutBase::show_at(&flyout, &target);
+    }
+}
+
+fn handler_count(owner: &DependencyObject) -> usize {
+    owner
+        .event_list::<EventList, _>(|list| list.records.len())
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_flyout_whose_popup_is_closed_in_popup_opened_can_be_shown_again() {
+    for show_again in [false, true] {
+        reset_log();
+        install_presenter_style(&[]);
+        let grid = Grid::create();
+        let targets = [50.0, 250.0].map(|x| fixed_border(x, 200.0, 50.0, 30.0));
+        let [first, second] = &targets;
+        support::append_child(&grid, first);
+        support::append_child(&grid, second);
+        let root = window(400.0, 300.0);
+        root.set_content(&grid);
+        root.layout().expect("layout");
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+
+        // The first show gives the app the popup of the flyout.
+        show_and_layout(&root, &flyout, first);
+        let popup = open_popups(&root).remove(0);
+        FlyoutBase::hide(&flyout);
+        let handlers = targets.each_ref().map(|target| handler_count(target));
+        let event = EventIndex(EVENT_POPUP_OPENED);
+        UIElement::add_handler(&popup, event, close_popup_once, std::ptr::null_mut(), None, false);
+        attach_events(&flyout);
+        if show_again {
+            FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+            TARGET_SLOT.with(|slot| *slot.borrow_mut() = Some(second.clone()));
+        }
+
+        REENTRANT_ACTION.with(|action| action.set(1));
+        show_and_layout(&root, &flyout, first);
+        assert_eq!(REENTRANT_ACTION.with(Cell::get), 0, "{show_again}: the handler ran");
+        assert_eq!(FlyoutBase::is_open(&flyout), show_again, "{show_again}: the flyout");
+        assert_eq!(open_popups(&root).len(), usize::from(show_again), "{show_again}: the popups");
+        let expected: &[u32] = if show_again { &[OPENING, CLOSED, OPENING, OPENED] } else { &[OPENING, CLOSED] };
+        assert_eq!(event_log(), expected, "{show_again}");
+
+        FlyoutBase::hide(&flyout);
+        for target in [first, second, first] {
+            show_and_layout(&root, &flyout, target);
+            assert!(FlyoutBase::is_open(&flyout) && open_popups(&root).len() == 1, "{show_again}: shown");
+            FlyoutBase::hide(&flyout);
+            assert!(!FlyoutBase::is_open(&flyout) && open_popups(&root).is_empty(), "{show_again}: hidden");
+        }
+        assert_eq!(targets.each_ref().map(|target| handler_count(target)), handlers, "{show_again}: handlers");
+    }
+}
+
+/// A flyout that was open when its window went away, or when its root visual was replaced, opens in
+/// another window like the first time.
+#[test]
+fn a_flyout_of_a_window_that_is_gone_opens_in_another_window() {
+    for replace in [false, true] {
+        reset_log();
+        install_presenter_style(&[]);
+        let targets = [0, 1].map(|_| fixed_border(150.0, 200.0, 100.0, 30.0));
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+        attach_events(&flyout);
+        let root = target_tree(&targets[0]);
+        show_and_layout(&root, &flyout, &targets[0]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}");
+        if replace {
+            root.set_content(&Grid::create());
+        } else {
+            drop(root);
+        }
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}");
+        let root = target_tree(&targets[1]);
+        EVENT_LOG.with(|log| log.borrow_mut().clear());
+        show_and_layout(&root, &flyout, &targets[1]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}: again");
+        assert_eq!(open_popups(&root).len(), 1, "{replace}");
+        FlyoutBase::hide(&flyout);
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}: hidden");
+    }
 }

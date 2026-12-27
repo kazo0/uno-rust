@@ -934,35 +934,28 @@ pub(crate) fn update_tab_content(tab_view: &Strong<DependencyObject>) {
         return;
     };
     let selected = selected_item(tab_view);
-    if selected == Value::Null {
-        let _ = ContentPresenter::set_content(&presenter, Value::Null);
-        let _ = ContentPresenter::set_content_template(&presenter, None);
-        let _ = ContentPresenter::set_content_template_selector(&presenter, None);
-        return;
-    }
     let container = container_from_item(tab_view, &selected).or_else(|| match &selected {
         Value::Object(object) if is_tab_view_item_type(object) => Some(object.clone()),
         _ => None,
     });
-    match container {
+    let (content, template, selector) = match container {
         Some(tab_item) => {
             let content = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT));
             let template = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATE));
             let selector = tab_item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR));
             release_logical_content(&tab_item, &content);
-            let _ = ContentPresenter::set_content(&presenter, content);
-            let _ = presenter.set_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE), template);
-            let _ = presenter.set_value(
-                PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR),
-                selector,
-            );
+            (content, template, selector)
         }
-        None => {
-            let _ = ContentPresenter::set_content(&presenter, selected);
-            let _ = ContentPresenter::set_content_template(&presenter, None);
-            let _ = ContentPresenter::set_content_template_selector(&presenter, None);
-        }
+        None => (selected.clone(), Value::Null, Value::Null),
+    };
+    let _ = ContentPresenter::set_content(&presenter, content);
+    // App code that runs while the old content leaves may have selected another tab, which is
+    // presented already.
+    if selected_item(tab_view) != selected {
+        return;
     }
+    let _ = presenter.set_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE), template);
+    let _ = presenter.set_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATESELECTOR), selector);
 }
 
 /// The selected `TabViewItem`'s UIElement `Content` is presented by `TabContentPresenter`, not by
