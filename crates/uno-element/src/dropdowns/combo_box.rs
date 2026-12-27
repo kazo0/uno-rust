@@ -1563,7 +1563,8 @@ extern "C" fn on_got_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: 
     }
 }
 
-fn last_input_device(control: &DependencyObject) -> FocusInputDeviceKind {
+/// `InputManager::GetLastInputDeviceType` of the root of `control`.
+pub(crate) fn last_input_device(control: &DependencyObject) -> FocusInputDeviceKind {
     crate::content_root::root_state_for_element(control)
         .map(|root| root.input_state().borrow().last_input_device)
         .unwrap_or_default()

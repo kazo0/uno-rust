@@ -48,7 +48,7 @@
 //!   `DialogShowingStates.CurrentStateChanged` event.
 //! - `SizeAndPositionContentInPopup` (:1197-1312) offsets an RTL parentless popup by the window
 //!   width because WinUI mirrors its child around the offset; the port's popup root does not
-//!   mirror, so the offset stays 0 for `EntireControlInPopup`.
+//!   mirror a popup without a parent, so the offset stays 0 for `EntireControlInPopup`.
 //! - `SetButtonPropertiesFromCommand` (:2143-2210) binds `XamlUICommand` label/accelerator/
 //!   access-key/description properties; `XamlUICommand` is not in this port yet (`button.rs`).
 //! - Back-button integration, element sounds, elevation shadows and the input-pane adjustment

@@ -136,7 +136,10 @@ impl ThemeResourceRef {
     /// lookup failure) must not leave the previous theme's value in place: the value written at
     /// the reference's base source is cleared, so the property falls back to its next base level
     /// or default, and the reference stays attached to resolve again on a later theme.
-    fn apply(&self, target: &DependencyObject, theme: Theme) {
+    ///
+    /// With `only_changes` a value that is the base value already is not written again: a local
+    /// write is newer than the animated value and would displace it.
+    fn apply(&self, target: &DependencyObject, theme: Theme, only_changes: bool) {
         let resolved = self.resolve(target, theme, true);
         if resolved.is_none() {
             record_unresolved(target, Some(self.property), &self.key, theme);
@@ -149,7 +152,15 @@ impl ThemeResourceRef {
                 self.property,
                 &self.key,
                 value,
-                |value| target.set_value_with_source(self.property, value, self.base_source),
+                |value| {
+                    if only_changes
+                        && target.base_value_source(self.property) == self.base_source
+                        && target.get_animation_base_value(self.property) == value
+                    {
+                        return Ok(());
+                    }
+                    target.set_value_with_source(self.property, value, self.base_source)
+                },
                 clear,
             ),
             None => {
@@ -161,18 +172,25 @@ impl ThemeResourceRef {
 }
 
 impl PropertyExpression for ThemeResourceRef {
+    /// The value of the current visual state stays when the resource is still the same: no theme
+    /// walk follows that applies the state again.
     fn on_enter(&self) {
         if let Some(target) = self.target.upgrade()
             && uno_props::namescope::templated_parent(&target).is_some()
         {
-            self.on_theme_changed(resolution_theme(&target));
+            let theme = resolution_theme(&target);
+            let shadowed = self.shadowed.borrow().clone();
+            self.apply(&target, theme, true);
+            if let Some(shadowed) = shadowed {
+                shadowed.on_theme_changed(theme);
+            }
         }
     }
 
     fn on_theme_changed(&self, theme: Theme) {
         let shadowed = self.shadowed.borrow().clone();
         if let Some(target) = self.target.upgrade() {
-            self.apply(&target, theme);
+            self.apply(&target, theme, false);
         }
         if let Some(shadowed) = shadowed {
             shadowed.on_theme_changed(theme);

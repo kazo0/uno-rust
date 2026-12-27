@@ -150,6 +150,23 @@ fn finger_tap_produces_entered_pressed_released_exited_in_order() {
     );
 }
 
+extern "C" fn record_left_button(ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let point = args.payload::<uno_element::PointerRoutedEventArgs>().expect("pointer args").current_point();
+    record(if point.properties.is_left_button_pressed { "left" } else { "not left" }, ctx);
+}
+
+/// Uno `Finger.GetPress` and `Pen.GetPress` inject `FirstButton`, and the Win32 and browser hosts
+/// report it for a contact. ButtonBase ignores a press without it.
+#[test]
+fn a_contact_of_every_device_presses_the_left_button() {
+    let (mut host, col1, _) = two_columns_scene();
+    UIElement::add_handler(&col1, POINTER_PRESSED, record_left_button, label(1), None, false);
+    for mut pointer in [host.mouse(), host.finger(), host.pen()] {
+        pointer.tap(&mut host, 50.0, 100.0).expect("tap");
+        assert_eq!(take_log(), vec![("left", 1)]);
+    }
+}
+
 #[test]
 fn mouse_move_to_across_two_borders_produces_enter_exit_pair() {
     let (mut host, col1, col2) = two_columns_scene();

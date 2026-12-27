@@ -19,7 +19,14 @@ use uno_meta::tables::{
     PROP_APPBARTEMPLATESETTINGS_NEGATIVECOMPACTVERTICALDELTA, PROP_APPBARTEMPLATESETTINGS_NEGATIVEHIDDENVERTICALDELTA,
     PROP_APPBARTEMPLATESETTINGS_NEGATIVEMINIMALVERTICALDELTA, PROP_COMMANDBARTEMPLATESETTINGS_CONTENTHEIGHT,
     PROP_COMMANDBARTEMPLATESETTINGS_EFFECTIVEOVERFLOWBUTTONVISIBILITY,
+    PROP_COMMANDBARTEMPLATESETTINGS_NEGATIVEOVERFLOWCONTENTHEIGHT,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCLIPRECT,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCOMPACTYTRANSLATION,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHEIGHT,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHIDDENYTRANSLATION,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHORIZONTALOFFSET,
     PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMAXHEIGHT, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMAXWIDTH,
+    PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMINIMALYTRANSLATION,
     PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMINWIDTH, TYPE_APPBARTEMPLATESETTINGS,
     TYPE_COMMANDBARTEMPLATESETTINGS,
 };
@@ -163,5 +170,71 @@ impl CommandBarTemplateSettings {
 
     pub(crate) fn set_overflow_content_max_height(settings: &DependencyObject, value: f64) {
         set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMAXHEIGHT, Value::F64(value));
+    }
+
+    /// `OverflowContentClipRect`.
+    pub fn overflow_content_clip_rect(settings: &DependencyObject) -> Rect {
+        match settings.get_value(PropertyIndex(PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCLIPRECT)) {
+            Value::Struct(StructValue::Rect(rect)) => rect,
+            _ => Rect::default(),
+        }
+    }
+
+    pub(crate) fn set_overflow_content_clip_rect(settings: &DependencyObject, value: Rect) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCLIPRECT, Value::Struct(StructValue::Rect(value)));
+    }
+
+    /// `OverflowContentCompactYTranslation`.
+    pub fn overflow_content_compact_y_translation(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCOMPACTYTRANSLATION)
+    }
+
+    pub(crate) fn set_overflow_content_compact_y_translation(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTCOMPACTYTRANSLATION, Value::F64(value));
+    }
+
+    /// `OverflowContentMinimalYTranslation`.
+    pub fn overflow_content_minimal_y_translation(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMINIMALYTRANSLATION)
+    }
+
+    pub(crate) fn set_overflow_content_minimal_y_translation(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTMINIMALYTRANSLATION, Value::F64(value));
+    }
+
+    /// `OverflowContentHiddenYTranslation`.
+    pub fn overflow_content_hidden_y_translation(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHIDDENYTRANSLATION)
+    }
+
+    pub(crate) fn set_overflow_content_hidden_y_translation(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHIDDENYTRANSLATION, Value::F64(value));
+    }
+
+    /// `OverflowContentHeight`.
+    pub fn overflow_content_height(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHEIGHT)
+    }
+
+    pub(crate) fn set_overflow_content_height(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHEIGHT, Value::F64(value));
+    }
+
+    /// `NegativeOverflowContentHeight`.
+    pub fn negative_overflow_content_height(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_NEGATIVEOVERFLOWCONTENTHEIGHT)
+    }
+
+    pub(crate) fn set_negative_overflow_content_height(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_NEGATIVEOVERFLOWCONTENTHEIGHT, Value::F64(value));
+    }
+
+    /// `OverflowContentHorizontalOffset`.
+    pub fn overflow_content_horizontal_offset(settings: &DependencyObject) -> f64 {
+        f64_value(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHORIZONTALOFFSET)
+    }
+
+    pub(crate) fn set_overflow_content_horizontal_offset(settings: &DependencyObject, value: f64) {
+        set_internal(settings, PROP_COMMANDBARTEMPLATESETTINGS_OVERFLOWCONTENTHORIZONTALOFFSET, Value::F64(value));
     }
 }

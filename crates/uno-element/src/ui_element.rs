@@ -188,11 +188,14 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         {
             crate::transform::unregister_transform_owner(old, object);
         }
-        // The new transform's weak owner is registered by the visual sync, where the element's
-        // `Strong` is available; clearing the marker makes the next sync register it.
         object.render_state_mut::<ElementRenderState, _>(|state| {
             state.registered_transform = None;
         });
+        // At once, and not only by the visual sync: a storyboard that skips to its end before the
+        // first frame looks for the element of the transform (a CommandBar that is loaded open).
+        if let Some(element) = Weak::from_ref(object).upgrade() {
+            sync_render_transform_owner(&element);
+        }
         UIElement::on_render_transform_changed(object);
     }
     if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN) {
@@ -210,11 +213,24 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     crate::simple_transitions::on_scalar_property_changed(object, change);
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
-    if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)
-        && let Some(visual) = UIElement::existing_visual(object)
-    {
-        let key = element_clip(object).map(|geometry| clip_key(&geometry));
-        apply_element_clip(object, &visual, key);
+    if change.property == PropertyIndex(PROP_UIELEMENT_CLIP) {
+        if let Value::Object(old) = &change.old_value
+            && old.parent().is_some_and(|parent| address(&parent) == address(object))
+        {
+            old.set_parent(None);
+        }
+        // Parented like a transform (`register_transform_owner`), for an animation of the
+        // geometry's own transform.
+        if let Some(clip) = element_clip(object)
+            && clip.parent().is_none()
+            && let Some(element) = Weak::from_ref(object).upgrade()
+        {
+            clip.set_parent(Some(&element));
+        }
+        if let Some(visual) = UIElement::existing_visual(object) {
+            let key = element_clip(object).map(|geometry| clip_key(&geometry));
+            apply_element_clip(object, &visual, key);
+        }
     }
     if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
         || change.property == PropertyIndex(PROP_CANVAS_TOP))
@@ -860,10 +876,18 @@ impl UIElement {
     /// Recomputes `element`'s visual transform matrix in place after its `RenderTransform`, its
     /// `RenderTransformOrigin` or a property of its transform changed (`CTransform::NWSetRenderDirty`
     /// -> `UIElement::NWSetTransformDirty`). Touches only the visual transform: no layout pass and
-    /// no content re-record.
+    /// no content re-record. Only the child of an open popup is arranged again.
     pub(crate) fn on_render_transform_changed(element: &DependencyObject) {
-        let linear_changed = Self::existing_visual(element)
-            .is_some_and(|visual| set_element_matrix(&visual, &element_transform_matrix(element)));
+        let visual = Self::existing_visual(element);
+        let matrix = element_transform_matrix(element);
+        // The child of a popup is no part of the popup's visual, so a popup that moves passes it
+        // on by an arrange of the child.
+        if crate::popup::is_popup(element)
+            && visual.as_ref().map(Visual::transform_matrix) != Some(mat4x4_from_3x2(&matrix))
+        {
+            crate::popup_root::on_popup_transform_changed(element);
+        }
+        let linear_changed = visual.is_some_and(|visual| set_element_matrix(&visual, &matrix));
         if linear_changed {
             visual_sync::mark_force(element);
         } else {
@@ -1549,6 +1573,8 @@ fn to_matrix(m: &[f32; 6]) -> Matrix {
 /// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` lays its own text out in
 /// its effective FlowDirection and never mirrors its Visual matrix, however many FlowDirection
 /// layers sit above it (`Given_TextBlock.When_Layered_FlowDirection`, uno#21264).
+/// The layout of a popup child is in root coordinates, without the matrix of the popup, so the
+/// child also takes over the mirror of a popup in the tree.
 /// Whether the element's FlowDirection transform is non-identity (it is mirrored about its
 /// render width), so the layout clip moves to the mirrored side.
 pub(crate) fn should_mirror_flow_direction(element: &DependencyObject) -> bool {
@@ -1583,7 +1609,8 @@ fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
             Value::Enum(1)
         )
     };
-    if is_rtl(element) == is_rtl(&parent) {
+    let is_popup_mirrored = crate::popup::is_popup(&parent) && crate::popup_root::is_mirrored(&parent);
+    if (is_rtl(element) != is_rtl(&parent)) == is_popup_mirrored {
         return IDENTITY_3X2;
     }
     let width = UIElement::render_size(element).width;
@@ -1607,14 +1634,6 @@ fn sync_render_transform_owner(element: &Strong<DependencyObject>) {
         .unwrap_or(false);
     if already {
         return;
-    }
-    // WinUI parents a property-held transform to the element that sets it
-    // (`CDependencyObject::SetEffectiveValue` -> `AddParent`); `CAnimation::
-    // CheckElementUsingAnimatedTarget` walks that link to find the element a
-    // `(UIElement.RenderTransform).(CompositeTransform.TranslateX)` animation runs on. One parent
-    // per object here, so a transform shared by several elements keeps its first.
-    if transform.parent().is_none() {
-        transform.set_parent(Some(element));
     }
     crate::transform::register_transform_owner(&transform, element.downgrade());
     element.with_render_state::<ElementRenderState, _>(|state| {

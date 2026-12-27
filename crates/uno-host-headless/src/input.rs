@@ -178,10 +178,9 @@ impl InjectedPointer {
     fn flags(&self) -> u32 {
         let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
         if self.pressed {
-            flags |= UNO_INPUT_FLAG_IN_CONTACT;
-            if self.device == PointerDeviceKind::Mouse {
-                flags |= UNO_INPUT_FLAG_LEFT_BUTTON;
-            }
+            // A contact of a finger or a pen is the first button too (Uno `Finger.GetPress` and
+            // `Pen.GetPress`: `InjectedInputPointerOptions.FirstButton`), as in the real hosts.
+            flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
         }
         flags
     }
