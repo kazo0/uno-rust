@@ -780,6 +780,9 @@ fn process_host_capture_lost(
     event: &InputEvent<'_>,
 ) -> InputResult {
     let point = pointer_point_from_event(event);
+    let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
+    // The finger is gone, so its hold and the context request of it end (:430-438).
+    feed_and_raise(root, hit.as_slice(), crate::gesture_input::FeedKind::Cancel, event, &point);
     let handled = release_capture(state, root.host_window(), event.pointer_id, point).unwrap_or(false);
     let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
     update_cursor(root, state, event, None, hit.as_ref());

@@ -832,6 +832,41 @@ fn shift_f10_opens_the_menu_of_a_text_control_once() {
     text_menus_open_once("Shift+F10");
 }
 
+/// The host took the finger away before the hold started (`WM_POINTERCAPTURECHANGED`).
+#[test]
+fn a_finger_that_the_host_takes_away_does_not_hold() {
+    let (root, _, child) = parent_and_child();
+    watch(&child, "context");
+    let at = (60.0, 60.0);
+    touch(&root, InputKind::PointerDown, 1, at, 1000);
+    touch(&root, InputKind::PointerCaptureLost, 1, at, 1400);
+    pump_to(&root, 2000);
+    assert_eq!(requests().len(), 0);
+}
+
+/// A pen that is held without its button asks once, with the RightTapped of its release.
+#[test]
+fn a_pen_hold_asks_once() {
+    let (root, _, child) = parent_and_child();
+    let flyout = give_flyout(&child);
+    watch(&child, "context");
+    let pen = |kind, flags, at| {
+        support::pointer_event(kind, 7, PointerDeviceKind::Pen, 60.0, 60.0, at * MS)
+            .with_flags(flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY)
+            .with_pressure(1.0)
+    };
+    pump_to(&root, 1000);
+    send(
+        &root,
+        &pen(InputKind::PointerDown, UNO_INPUT_FLAG_IN_CONTACT, 1000),
+    );
+    pump_to(&root, 1900);
+    send(&root, &pen(InputKind::PointerUp, 0, 1900));
+    assert_eq!(requests().len(), 1);
+    assert_eq!(take_opened(), [addr(&flyout)]);
+    assert_target(&flyout, &child);
+}
+
 #[test]
 fn a_hold_opens_the_menu_of_a_text_control_once() {
     text_menus_open_once("hold");
@@ -1070,6 +1105,7 @@ fn the_delayed_request_stops_when_the_hold_ends() {
     for case in [
         "release",
         "cancel",
+        "capture lost",
         "second finger",
         "second finger elsewhere",
         "pan",
@@ -1082,6 +1118,7 @@ fn the_delayed_request_stops_when_the_hold_ends() {
         match case {
             "release" => touch(&root, InputKind::PointerUp, 1, at, 1900),
             "cancel" => touch(&root, InputKind::PointerCancel, 1, at, 1900),
+            "capture lost" => touch(&root, InputKind::PointerCaptureLost, 1, at, 1900),
             "second finger" => touch(&root, InputKind::PointerDown, 2, (61.0, 70.0), 1900),
             "second finger elsewhere" => {
                 touch(&root, InputKind::PointerDown, 2, (300.0, 300.0), 1900);
