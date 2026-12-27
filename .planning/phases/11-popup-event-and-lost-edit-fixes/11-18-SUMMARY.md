@@ -1,28 +1,29 @@
 ---
 phase: 11-popup-event-and-lost-edit-fixes
 plan: 18
-status: blocked
+status: complete
 subsystem: scrolling
 tags: [scrollviewer, scrollbar, mouse, visual-states, theme-resource, measure]
 requires: [11-15, 11-16, 11-17]
 provides:
+  - scroll bars that the mouse can use with the default auto-hiding setting, on a page and in a long menu
+  - strings behind ThemeResource that become the type of the property, in the loader and the compiled build
   - replayed pointer moves that carry is_generated
-  - a ScrollViewer that enters the indicator and separator states of its template; touch works
   - an idle measurement that opens TextInput again, with a test for its click point
-affects: [every ScrollViewer with the default auto-hiding setting]
-blocked-by: a ThemeResource string is not converted to KeyTime, Duration or TimeSpan (crates/uno-styling/src/theme_resource.rs, outside files_modified)
+affects: [every ScrollViewer with the default auto-hiding setting, every ThemeResource that names a string]
 actuals:
-  tokens: 14988
-  tasks: 2
-  commits: 7
+  tokens: 24535
+  tasks: 4
+  commits: 15
   plan_head_before: 4acf3c1f0b2b5403c189f947a09691bdb8bb3d10
-  plan_head_after: 7e251bfd0b5459c6a2f7b633635c4b4b3e3b5df2
+  plan_head_after: ff47f91cc57d9d3e8f163a6318cb923bccbeba1c
 tech-stack:
   added: []
-  patterns: ["the hide delay is in the template; the control has no timer"]
+  patterns: ["the hide delay is in the template; the control has no timer", "the XAML string converter reaches uno-styling as an installed function pointer"]
 key-files:
   created:
     - crates/uno-theme-fluent/tests/scroll_indicators.rs
+    - crates/uno-theme-fluent/tests/theme_resource_strings.rs
     - tracking/deviations/11-18-scroll-indicators.md
     - .planning/phases/11-popup-event-and-lost-edit-fixes/deferred-items.md
   modified:
@@ -31,61 +32,83 @@ key-files:
     - crates/uno-element/src/scrolling/scroll_viewer.rs
     - crates/uno-element/src/scrolling/scroll_bar.rs
     - crates/uno-element/src/scrolling/scroll_content_presenter_managed.rs
-    - crates/uno-element/tests/scroll_viewer.rs
-    - crates/uno-theme-fluent/tests/flyout_mouse.rs
-    - apps/catalog/tests/catalog_pages.rs
+    - crates/uno-styling/src/theme_resource.rs
+    - crates/uno-styling/src/lib.rs
+    - crates/uno-xaml/src/loader.rs
+    - crates/uno-theme-fluent/src/lib.rs
+    - crates/uno-xamlc/src/emit/mod.rs
+    - crates/uno-theme-fluent/tests/template_contract.rs
+    - crates/uno-theme-fluent/tests/contract/ScrollViewer.json
     - tools/wasm/scenarios/measure.mjs
 key-decisions:
-  - The ScrollViewer code is committed although the mouse cases fail, because it breaks no existing test or golden and touch works with it.
+  - A string behind ThemeResource goes through uno_xaml::type_registry::convert_string, the function that StaticResource already uses in both builds, and not through the smaller converter in uno-binding.
+  - The converter is installed at three places, because no single one runs before the first resource in every build.
 requirements-completed: []
 completed: 2026-12-27
 ---
 
 # Phase 11 Plan 18: Scroll bars that the mouse can use Summary
 
-**The goal is not reached: with the default setting the mouse still cannot use a scroll bar.** Tasks 1 and 3 are done. In Task 2 the ScrollViewer now enters the indicator states of its template, but the 2 s delay of the template is 0 s in the port, so the bar hides in the call that shows it. The cause is in `uno-styling`, a file that this plan may not change. **19 new tests fail in each build.** CTRL-01 and CTRL-02 stay open.
+**With the default setting and the unmodified Fluent theme, the mouse can now drag the thumb and press the arrows of a scroll bar, on a page and in a long menu, with the loader and with the compiled theme.** The bar hides 2 s after the last move, touch shows only the touch indicator, and an app at rest asks for no frames. All tests pass, and no golden candidate changed.
 
-## The blocker
-
-The transitions to `NoIndicator` are written as `<DiscreteObjectKeyFrame KeyTime="{ThemeResource ScrollViewerSeparatorContractDelay}">`, and the resource is an `x:String` with the value `00:00:02`.
-
-- `set_theme_resource_with_scope` in `crates/uno-styling/src/theme_resource.rs` resolves the key and writes the string as it is (line 258). The property does not accept a string, and `let _ =` drops the error. The function reports success. `ThemeResourceRef::apply` (139) and the two animated paths (369, 405) do the same.
-- A temporary probe, since deleted, read the storyboards in both builds. The key time was 0 with base source `Default`, and the transitions from the two mouse states lasted 0 s. `Duration` and `BeginTime` of the separator animations stayed `Automatic` and 0. A literal `KeyTime="0:0:0.5"` (touch) and `{StaticResource}` strings (ScrollBar template) were right.
-- Smallest case, run as a temporary test in both builds: a `DoubleAnimation` in `Page.Resources` with `Duration` and `BeginTime` from an `x:String` `00:00:02`. With `{StaticResource}` both are 2 s. With `{ThemeResource}` they are `Automatic` and 0. In strict mode no diagnostic is recorded, and writing the string with `set_value_with_source` returns `Err(TypeMismatch)`.
-- The plan has another way for a None right after a show: go to `NoIndicator` from `Completed` of the indicator storyboard. That does not help here. The hold is in the transition to `NoIndicator`, and that lasts 0 s, so the bar would still hide at once. A timer is forbidden.
-- `uno-styling` cannot call the converter: `default_value_converter::convert` and `type_registry::convert_string` are in `uno-binding` and `uno-xaml`, which depend on it. The loader already installs one converter as a function pointer (`install_string_object_converter`), so the same way would fit here. The compiled build must install it too. **This is not tried**, because the plan forbids a change to that file.
-
-**The ScrollViewer on a plain page needs nothing else; the menu path is not verified with a working delay.** In a temporary version of the test page the style came from a copy of the template file, with the 12 `{ThemeResource}` times replaced by their values as literals. All 23 tests of `scroll_indicators.rs` passed, loader and compiled. The two menu tests were not run that way.
-
-The unchanged goldens below show that the committed code does no harm. They do not show that the goldens hold with a working bar, because the mouse bar never stays visible now. The conversion also changes the separator animation. So the goldens must be rendered again after that fix.
+The plan first stopped at a blocker outside its files. The orchestrator then added Task 4, which removes it.
 
 ## Commits
 
 | Commit | What |
 | --- | --- |
-| `28793f3e` | test: replayed moves must be marked |
-| `f09d1d70` | fix: replayed moves are marked |
-| `ec892875` | test: the mouse and the scroll bar |
-| `69b3e0ad` | test: the click point of the idle measurement |
-| `90f3ed72` | fix: the click point, y 200 to 224 |
-| `d6a28e8d` | docs: `deferred-items.md` |
-| `7e251bfd` | fix: the indicator states, and the deviation record |
+| `28793f3e`, `f09d1d70` | Task 1: test and fix, replayed moves are marked as generated |
+| `ec892875`, `7e251bfd` | Task 2: test and fix, the indicator states and the deviation record |
+| `69b3e0ad`, `90f3ed72`, `d6a28e8d` | Task 3: test and fix of the click point (y 200 to 224), `deferred-items.md` |
+| `36f700ba`, `59b449b9` | docs: the summary of the stop |
+| `864b9abf` | docs: Task 4 in the plan |
+| `9d494f0d`, `add1b287` | Task 4: test and fix, strings behind ThemeResource |
+| `84f19319` | docs: the "Known defect" paragraph is gone |
+| `11a1d9fd` | test: the template contract runs the `BeginTime` of the separator states |
+| `ff47f91c` | docs: the failed conversion in the deviation record, the files of Task 4 in the plan |
+
+## Task 4: strings behind ThemeResource
+
+**Cause.** The Fluent template gives its delays as `KeyTime="{ThemeResource ScrollViewerSeparatorContractDelay}"`, an `x:String`. The four writes in `theme_resource.rs` handed the string to the property and dropped the `TypeMismatch`. The delay was 0 s, so the bar hid in the call that showed it.
+
+**WinUI.** `SetThemeResourceBinding` hands the resolved value to `SetValue` (`Theming.cpp:389-393`). `SetEffectiveValue` repackages it (`PropertySystem.cpp:1567`): a `CString` becomes its text (`ValueBuffer.cpp:97-100`) and goes through the type converter of the property (`RepackageValue_String`, 1110-1175), `Auto` for lengths included. A string that does not convert fails the call.
+
+**Fix.** One private function, `write`, does all four writes. A string goes through the installed converter, unless the property takes a string or `Object`. If the conversion or the property refuses the value, a `ThemeResourceUnresolved` record says why, and the property keeps its next base value.
+
+**Where the converter is installed.** It is `uno_xaml::type_registry::convert_string`, which `{StaticResource}` uses in both builds.
+
+| Build | Place |
+| --- | --- |
+| Loader | `install_styling_loader` in `uno-xaml/src/loader.rs`, which every load runs |
+| Compiled, Fluent theme | `install_compiled` in `uno-theme-fluent/src/lib.rs`, before the first unit is built |
+| Compiled, no Fluent theme | the generated `register_all` (`uno-xamlc/src/emit/mod.rs`; 15 generated `mod.rs` files got one line) |
+
+This is not the place that the task named, uno-element with the converter of uno-binding. That one does not know `Auto`, and in a compiled app it makes no `FontFamily`, `Geometry`, `ImageSource` or `IconElement` from a string. `{StaticResource}` does all of these. It would also have run only when a window exists, and resources can be made before that.
+
+**Object-typed targets** (brush, font, image, geometry, icon, key spline) convert in both builds, exactly as with `{StaticResource}`.
+
+**Diagnostics in the Fluent theme and the catalog: none.** A temporary test, since deleted, opened the 11 catalog pages in Light, Dark and HighContrast in strict mode, in both builds, and found no `ThemeResourceUnresolved` record. `cargo xtask xaml-strict` passes.
 
 ## Red results
 
 | Test | Before the fix | Now |
 | --- | --- | --- |
-| Task 1, both tests in `uno-element/tests/scroll_viewer.rs` | failed: `is_generated` was false for the replayed move | pass |
-| Task 2, `scroll_indicators.rs`, 22 tests, both builds | 17 failed, 5 passed | 23 tests: **17 fail**, 6 pass |
-| Task 2, `flyout_mouse.rs`, both builds | the 2 new ones failed: "scrolled to 0 of 910" | **the same 2 fail**, 10 pass |
-| Task 3, `the_idle_measurement_opens_text_input_and_leaves_the_pane_at_rest` | failed: the click opened `catalog.RangeProgressPage` | passes |
+| Task 1, 2 tests in `uno-element/tests/scroll_viewer.rs` | failed: `is_generated` was false for the replayed move | pass |
+| Task 2, `scroll_indicators.rs`, both builds | 17 of 22 failed: `IndicatorMode` 0 instead of 2, "the drag scrolled to 0" | 23 of 23 pass |
+| Task 2, 2 new tests in `flyout_mouse.rs`, both builds | failed: "scrolled to 0 of 910" | 12 of 12 pass |
+| Task 3, the idle click in `catalog_pages.rs` | failed: opened `catalog.RangeProgressPage` | passes |
+| Task 4, `theme_resource_strings.rs`, loader | 6 of 7 failed: `Duration` `Automatic`, `Padding` 0, `Width` NaN, no diagnostic | 7 of 7 pass |
+| Task 4, the same, compiled | 7 of 8 failed | 8 of 8 pass |
+| Task 4, `uno-xamlc/tests/emit_pages.rs`, no loader and no theme | failed: `Padding` 0 | passes |
+| Task 4, `uno-styling/tests/theme_resource.rs`, next base value | failed with the conversion switched off | passes |
 
-The tests that fail now, the same in both builds:
+A string on a string property (`Glyph`) passed before and after, as intended.
 
-- `scroll_indicators.rs`: `dragging_the_thumb_scrolls`, `pressing_the_arrow_scrolls`, `the_thumb_can_be_dragged_and_the_bar_hides_when_animations_are_off`, `a_move_shows_the_bar_for_two_seconds`, `the_bar_stays_without_a_gap_while_the_mouse_moves`, `the_bar_stays_under_the_pointer_and_hides_when_it_goes_to_the_content`, `the_bar_hides_when_the_pointer_leaves_the_scroll_viewer_across_it`, `the_bar_hides_when_the_pointer_leaves_the_window`, `the_bar_stays_while_its_thumb_is_held_outside_the_scroll_viewer`, `the_bar_stays_while_its_thumb_is_pressed_again_without_a_move`, `the_wheel_shows_the_mouse_indicator`, `a_hovering_pen_shows_the_mouse_indicator`, `disabling_a_scroll_viewer_hides_its_bar`, `the_separator_shows_while_the_pointer_is_on_one_of_two_bars`, `a_scroll_viewer_is_idle_while_the_pointer_rests_on_its_bar`, `the_wait_before_the_hide_is_one_deadline`, `an_unloaded_scroll_viewer_leaves_nothing_behind`
-- `flyout_mouse.rs`: `a_long_menu_scrolls_by_dragging_its_scroll_bar_that_hides_itself`, `a_long_menu_scrolls_by_holding_the_arrow_of_its_scroll_bar_that_hides_itself`
+## An existing test that changed
 
-`a_finger_pan_shows_the_touch_indicator_only` was red and passes now. No existing test changed its expectation.
+`contracts_loader_backend` and `contracts_compiled_backend` in `template_contract.rs` failed after Task 4: the states `ScrollBarSeparatorExpandedWithoutAnimation` and `ScrollBarSeparatorCollapsedWithoutAnimation` "changed no value". They compare the values in the moment of the state change. The template gives these animations a `BeginTime` of 0.4 s and 2 s, and they passed only because that was 0. In WinUI a timeline has not started before its `BeginTime` (`Timeline.cpp:922`), and the VSM only seeks a new storyboard to time zero (`VisualStateManagerActuator.cpp:596-602`). The test now runs the animations for up to 3 s before it says that a state changes nothing. Both states stay in the contract. The note in `ScrollViewer.json` is corrected.
+
+No other existing test changed its expectation.
 
 ## Checks
 
@@ -93,14 +116,16 @@ The tests that fail now, the same in both builds:
 | --- | --- | --- | --- |
 | uno-element, all | 3381 | 0 | 1 |
 | uno-host-headless, all | 32 | 0 | 0 |
-| uno-theme-fluent, all, loader | 250 | **19** | 0 |
-| uno-theme-fluent, all, compiled | 255 | **19** | 0 |
-| catalog: `catalog_pages`, `catalog_a11y`, `catalog_live_win32`, `popup_lifecycle` | 55 | 0 | 0 |
-| catalog compiled: `popup_lifecycle`, `compiled_popups`, `compiled_theme_flip`, `compiled_reachability` | 25 | 0 | 0 |
+| uno-theme-fluent, all, loader | 276 | 0 | 0 |
+| uno-theme-fluent, all, compiled | 282 | 0 | 0 |
+| uno-styling, uno-binding, uno-xaml, uno-xamlc | 796 | 0 | 0 |
+| catalog, the 4 targets of Task 3 | 55 | 0 | 0 |
+| catalog compiled, the 4 targets of Task 3 | 25 | 0 | 0 |
+| all other workspace packages, the whole catalog included | 1072 | 0 | 0 |
 
-- Goldens: all render tests pass, and `image-diff --all` gives 84 goldens, 0 failed. **No candidate changed**: all 84 of the loader and all 65 of the compiled build are byte-identical to the copies from before Task 1.
-- clippy, core-purity, stub-gate and xaml-check pass. Size is 6,897,152 bytes, 222,822 under the budget. `Cargo.lock` did not change.
-- Not run: the full workspace suite, `port-status` and the browser. The orchestrator or CI runs them.
+- **Goldens:** all render tests pass, `image-diff --all` gives 84 goldens, 0 failed, and the compiled candidates match those of the loader. **No candidate changed:** all 84 of the loader and all 65 of the compiled build are byte-identical to the copies from before Task 1. Nothing under `tests/golden*`, no policy and no budget changed.
+- clippy for the workspace, core-purity, stub-gate, xaml-check, xaml-strict and `template-contract --check` pass. Size is 6,899,200 bytes, 220,774 under the budget. `Cargo.lock` did not change.
+- Not run: `port-status` and the browser.
 
 ## Fixed coordinates in the catalog shell
 
@@ -116,20 +141,21 @@ No upstream test covers this. `Given_ScrollBar.When_Touch_Panned_Then_Thumb_Is_S
 
 ## Deviations from the plan
 
-1. **Stopped at the blocker.** The done condition of Task 2 is not met.
-2. **Order of the commits.** Task 3 was committed before the code of Task 2, because it does not depend on it.
-3. **One more test and rule:** a second press on the thumb without a move keeps the bar, as `OnScrollBarThumbDragStarted` does (ScrollViewer_Partial.cpp 5473-5490). It needs a handler for `PointerPressed`.
+1. **The converter of Task 4** is `convert_string` from uno-xaml, installed at three places, instead of the converter of uno-binding installed from uno-element. The reasons are above.
+2. **Files beyond the list of Task 4:** `uno-xaml/src/loader.rs`, `uno-theme-fluent/src/lib.rs` and `uno-xamlc/src/emit/mod.rs` with its generated files for the installation, and `template_contract.rs` with `contract/ScrollViewer.json` for the changed expectation. All are now in `files_modified`.
+3. **One more test and rule:** a second press on the thumb without a move keeps the bar, as `OnScrollBarThumbDragStarted` does (`ScrollViewer_Partial.cpp:5473-5490`). It needs a handler for `PointerPressed`.
 4. **The handlers for Moved, Exited and Pressed also get handled events**, because they are virtual methods in WinUI.
-5. **The unload test waits longer than first written.** It allowed 0.1 s. With the literal times, frames were still asked for until 0.2 s after the removal, and until 0.93 s after the page was replaced, when the ScrollViewer was already gone. From the times in the ScrollBar template these are its own storyboards; the owner was not identified directly. The longer waits passed only in the version with literal times. A delay of 2 s that stays behind would still fail the test.
-6. **Two more points in the deviation record:** `m_showingMouseIndicators` is not ported, and a panel that scrolls in logical units shows no bar for the wheel without a move.
+5. **The unload test waits longer than first written.** Finite storyboards run for up to 0.93 s after the page is replaced, when the ScrollViewer is already gone. From the times in the ScrollBar template they are its own; the owner was not identified directly. A delay of 2 s that stays behind would still fail the test.
+6. **More points in the deviation record:** `m_showingMouseIndicators` is not ported, a panel that scrolls in logical units shows no bar for the wheel without a move, and a string that does not convert is a diagnostic instead of a failed load.
+7. **Order of the commits.** Task 3 was committed before the code of Task 2. Between `add1b287` and `11a1d9fd` the template contract tests fail.
 
 ## Open points
 
-- The conversion in `theme_resource.rs`. After that fix: both builds of `scroll_indicators` and `flyout_mouse`, all goldens, and the "Known defect" paragraph in `tracking/deviations/11-18-scroll-indicators.md` must go.
-- The branch has 19 failing tests per build, so a merge now makes the suite red.
-- Browser checks for CI: `node tools/wasm/test.mjs catalog --case references`, and in the live case `visit.Buttons.idle`, `edit.focus` and `after.focus`.
+- **Browser checks for CI**, before CTRL-01 and CTRL-02 are ticked: `node tools/wasm/test.mjs catalog --case references`, and in the live case `visit.Buttons.idle`, `edit.focus` and `after.focus`.
+- `port-status --check` with the log of the full suite after the merge.
+- **Found on the way, not examined:** a VisualState setter with `Target="Box.Padding"` does not resolve when the state groups are on the content of a UserControl that is written inline in a Page. It fails with a literal value too, so it is not caused by this plan.
 - `deferred-items.md` has the ToolTip and CommandBar/AppBar nesting from 11-17.
 
 ## Self-Check: PASSED
 
-All seven commits are ancestors of HEAD and all files named above exist. The plan itself is blocked, see the top.
+All commits above are ancestors of HEAD and all files named above exist.
