@@ -29,8 +29,6 @@ pub const TAP_MAX_Y_DELTA: f64 = 10.0;
 pub const MULTI_TAP_MAX_DELAY_MICROSECONDS: u64 = 500_000;
 /// Delay, in microseconds, before a press becomes a hold.
 pub const HOLD_MIN_DELAY_MICROSECONDS: u64 = 800_000;
-/// Minimum contact pressure for a hold to start.
-pub const HOLD_MIN_PRESSURE: f32 = 0.75;
 /// Hold delay, in microseconds, before a touch press can start a drag.
 pub const DRAG_WITH_TOUCH_MIN_DELAY_MICROSECONDS: u64 = 300_000;
 
@@ -147,7 +145,6 @@ pub(crate) struct Gesture {
     is_completed: bool,
     has_moved_out_of_tap_range: bool,
     has_changed_pointer_identifier: bool,
-    has_exceed_min_hold_pressure: bool,
     settings: GestureSettings,
     holding_state: Option<HoldingState>,
     holding: Option<HoldingTimer>,
@@ -157,7 +154,6 @@ impl Gesture {
     pub(crate) fn new(state: &mut RecognizerState, down: PointerSample) -> Gesture {
         let settings = state.gesture_settings & GestureSettings::SUPPORTED_GESTURES;
         let pointer_type = down.device;
-        let has_exceed_min_hold_pressure = down.pressure >= HOLD_MIN_PRESSURE;
         let mut gesture = Gesture {
             pointer_type,
             recognizer_key: state.key,
@@ -166,7 +162,6 @@ impl Gesture {
             is_completed: false,
             has_moved_out_of_tap_range: false,
             has_changed_pointer_identifier: false,
-            has_exceed_min_hold_pressure,
             settings,
             holding_state: None,
             holding: None,
@@ -193,7 +188,6 @@ impl Gesture {
         self.has_moved_out_of_tap_range |= is_out_of_tap_range(self.down.position, point.position);
         self.has_changed_pointer_identifier |=
             identifier_with_buttons(&self.down) != identifier_with_buttons(point);
-        self.has_exceed_min_hold_pressure |= point.pressure >= HOLD_MIN_PRESSURE;
         self.try_update_holding(state, Some(point), false);
     }
 
@@ -357,7 +351,6 @@ impl Gesture {
                 || current.is_some_and(|point| {
                     GestureRecognizer::is_long_press(self.down.timestamp_us, point.timestamp_us)
                 }))
-            && self.meets_hold_pressure()
             && is_beginning_of_tap_gesture(
                 &self.down,
                 self.has_moved_out_of_tap_range,
@@ -406,14 +399,6 @@ impl Gesture {
         match self.pointer_type {
             DeviceType::Mouse => self.settings.has(GestureSettings::HOLD_WITH_MOUSE),
             _ => self.settings.has(GestureSettings::HOLD),
-        }
-    }
-
-    fn meets_hold_pressure(&self) -> bool {
-        match self.pointer_type {
-            // A mouse reports a fixed pressure; the threshold applies to touch and pen contacts.
-            DeviceType::Mouse => true,
-            _ => self.has_exceed_min_hold_pressure,
         }
     }
 

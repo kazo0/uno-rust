@@ -268,23 +268,28 @@ fn gesture_holding_touch_move_cancels_holding() {
     assert_eq!(drain(&mut sut), vec![holding(25.0, 25.0, HoldingState::Canceled)]);
 }
 
+/// Uno starts the hold without a look at the pressure (GestureRecognizer.Gesture.cs:225-228): a
+/// browser reports 0.5 for a finger, and many digitizers report nothing.
 #[test]
-fn gesture_holding_requires_min_pressure() {
-    let queue = test_dispatcher();
-    queue.pump(0).unwrap();
-    let mut sut = GestureRecognizer::new();
-    sut.set_gesture_settings(GestureSettings::HOLD);
+fn gesture_holding_starts_at_any_pressure() {
+    for pressure in [0.0, 0.5, 1.0] {
+        let queue = test_dispatcher();
+        queue.pump(0).unwrap();
+        let mut sut = GestureRecognizer::new();
+        sut.set_gesture_settings(GestureSettings::HOLD);
 
-    let mut low_pressure = touch(25.0, 25.0, 0);
-    low_pressure.pressure = 0.5;
-    sut.process_down_event(low_pressure);
+        let down = PointerSample { pressure, ..touch(25.0, 25.0, 0) };
+        sut.process_down_event(down);
+        queue.pump(799_999_999).unwrap();
+        assert!(drain(&mut sut).is_empty(), "pressure {pressure}: not before 800 ms");
+        queue.pump(800_000_000).unwrap();
+        assert_eq!(drain(&mut sut), vec![holding(25.0, 25.0, HoldingState::Started)], "pressure {pressure}");
+        queue.pump(900_000_000).unwrap();
+        assert!(drain(&mut sut).is_empty(), "pressure {pressure}: once");
 
-    queue.pump(800_000_000).unwrap();
-    queue.pump(900_000_000).unwrap();
-    assert!(drain(&mut sut).is_empty(), "pressure below 0.75 must not hold");
-
-    sut.process_up_event(PointerSample { timestamp_us: 900_000, ..low_pressure });
-    assert!(drain(&mut sut).is_empty());
+        sut.process_up_event(PointerSample { timestamp_us: 900_000, ..down });
+        assert_eq!(drain(&mut sut), vec![holding(25.0, 25.0, HoldingState::Completed)], "pressure {pressure}");
+    }
 }
 
 #[test]

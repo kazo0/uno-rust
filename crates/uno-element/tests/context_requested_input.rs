@@ -244,7 +244,19 @@ fn right_click(root: &support::TestRoot, element: &Element) {
 }
 
 /// Sends a touch event of the finger `id`, `at` milliseconds after the start of the test.
-fn finger(root: &support::TestRoot, kind: InputKind, id: u32, (x, y): (f64, f64), at: u64) {
+fn finger(root: &support::TestRoot, kind: InputKind, id: u32, position: (f64, f64), at: u64) {
+    finger_with_pressure(root, kind, id, position, at, 1.0);
+}
+
+/// `finger`, with the pressure that the device reports while the finger is down.
+fn finger_with_pressure(
+    root: &support::TestRoot,
+    kind: InputKind,
+    id: u32,
+    (x, y): (f64, f64),
+    at: u64,
+    pressure: f32,
+) {
     pump_to(root, at);
     let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
     let contact = kind != InputKind::PointerUp;
@@ -252,7 +264,7 @@ fn finger(root: &support::TestRoot, kind: InputKind, id: u32, (x, y): (f64, f64)
         flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
     }
     let event = support::pointer_event(kind, id, PointerDeviceKind::Touch, x, y, at * MS);
-    let pressure = if contact { 1.0 } else { 0.0 };
+    let pressure = if contact { pressure } else { 0.0 };
     send(root, &event.with_flags(flags).with_pressure(pressure));
     support::drain_posted_work();
 }
@@ -559,4 +571,58 @@ fn when_touch_hold_child_in_parent_only_child_opens() {
     assert_eq!(parent_count.get(), 0, "not when the child has one");
     FlyoutBase::hide(&child_flyout);
     FlyoutBase::hide(&parent_flyout);
+}
+
+// ---- The pressure of the finger ----
+
+/// Uno starts a hold without a look at the pressure (GestureRecognizer.Gesture.cs:225-228). A browser
+/// reports 0.5 for a finger, and many digitizers report nothing.
+#[test]
+fn a_touch_hold_opens_the_flyout_at_any_pressure() {
+    for pressure in [0.0, 0.5] {
+        let target = border(100.0, 100.0);
+        let (flyout, opened) = give_flyout(&target, "Item");
+        let root = load(&target);
+        let at = center(&target);
+        let send = |kind, time| finger_with_pressure(&root, kind, 1, at, time, pressure);
+
+        send(InputKind::PointerDown, 1000);
+        send(InputKind::PointerMove, 1400);
+        pump_to(&root, 1799);
+        assert_eq!(opened.get(), 0, "pressure {pressure}: before the hold");
+        pump_to(&root, 1800);
+        send(InputKind::PointerMove, 1900);
+        send(InputKind::PointerUp, 2200);
+        pump_to(&root, 3000);
+        assert_eq!(opened.get(), 1, "pressure {pressure}: opens once");
+        assert!(FlyoutBase::is_open(&flyout), "pressure {pressure}: stays open after the finger lifts");
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+#[test]
+fn a_finger_that_moves_or_lifts_early_opens_no_flyout_at_any_pressure() {
+    for pressure in [0.0, 0.5, 1.0] {
+        for moves in [false, true] {
+            let target = border(100.0, 100.0);
+            let (_, opened) = give_flyout(&target, "Item");
+            let holds = hold_sources(&target);
+            let root = load(&target);
+            let (x, y) = center(&target);
+            let send = |kind, at, time| finger_with_pressure(&root, kind, 1, at, time, pressure);
+
+            send(InputKind::PointerDown, (x, y), 1000);
+            if moves {
+                // The tap range ends at 10 pixels.
+                send(InputKind::PointerMove, (x + 11.0, y), 1100);
+                pump_to(&root, 1800);
+                send(InputKind::PointerUp, (x + 11.0, y), 2200);
+            } else {
+                send(InputKind::PointerUp, (x, y), 1700);
+            }
+            pump_to(&root, 3000);
+            assert_eq!(holds.borrow().len(), 0, "pressure {pressure}, moves: {moves}");
+            assert_eq!(opened.get(), 0, "pressure {pressure}, moves: {moves}");
+        }
+    }
 }
