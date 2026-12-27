@@ -31,7 +31,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
 - [x] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking (completed 2026-12-26)
 - [x] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads (completed 2026-12-25)
-- [ ] **Phase 11: Popup, Event and Lost-Edit Fixes** - Close the gaps from the milestone audit: flyout placement and theming, XAML tooltips, context menus, missing events and the NumberBox edit
+- [x] **Phase 11: Popup, Event and Lost-Edit Fixes** - Close the gaps from the milestone audit: flyout placement and theming, XAML tooltips, context menus, missing events and the NumberBox edit
 
 ## Phase Details
 
@@ -778,4 +778,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 29/29 | Complete    | 2026-12-26 |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
-| 11. Popup, Event and Lost-Edit Fixes | 18/18 | In Progress | - |
+| 11. Popup, Event and Lost-Edit Fixes | 18/18 | Complete | 2026-12-27 |
