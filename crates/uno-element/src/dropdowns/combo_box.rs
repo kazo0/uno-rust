@@ -992,6 +992,7 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
         return;
     }
     let mut open = open;
+    let mut reopened = false;
     loop {
         with_data_mut(control, |data| data.handling_open_change = true);
         if open {
@@ -1007,6 +1008,13 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
         }
         // A handler of `TextSubmitted`, `DropDownOpened` or `DropDownClosed` set the property again.
         if is_drop_down_open(control) == open {
+            break;
+        }
+        // Handlers that open and close the list in turn would never end, so it opens again once.
+        if !open && std::mem::replace(&mut reopened, true) {
+            with_data_mut(control, |data| data.handling_open_change = true);
+            let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
+            with_data_mut(control, |data| data.handling_open_change = false);
             break;
         }
         open = !open;
