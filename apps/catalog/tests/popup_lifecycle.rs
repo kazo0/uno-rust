@@ -15,12 +15,15 @@ mod shell;
 use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::activation::activate_type;
-use uno_element::{FlyoutBase, FrameworkElement, Popup, UIElement, VisualTreeHelper};
+use uno_element::{
+    FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Popup, UIElement,
+    VisualTreeHelper,
+};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::PROP_BUTTON_FLYOUT;
 use uno_props::{DependencyObject, Value};
-use uno_types::RectF;
+use uno_types::{PointF, RectF};
 
 type Element = Strong<DependencyObject>;
 
@@ -77,7 +80,7 @@ fn inside_window(rect: RectF) -> bool {
 fn topmost_bounds(host: &mut HeadlessHost) -> (RectF, RectF) {
     let read = |host: &HeadlessHost| {
         let popups = VisualTreeHelper::get_open_popups(host.content_root());
-        bounds(&Popup::child(popups.last().expect("an open popup")).expect("a child"))
+        bounds(&Popup::child(popups.first().expect("an open popup")).expect("a child"))
     };
     host.pump_frames(1).expect("first frame");
     let first = read(host);
@@ -130,5 +133,43 @@ fn an_open_flyout_does_not_cover_its_button() {
             "{name}: the flyout {first:?} covers its button {target:?}"
         );
         assert!(inside_window(first), "{name}: {first:?} is outside the window");
+    }
+}
+
+/// The "More" sub-menu, with the menu beside its button and in the window's bottom right corner,
+/// where the sub-menu has room only on the left.
+#[test]
+fn first_sub_menu_open_matches_the_second() {
+    for corner in [false, true] {
+        let (mut host, page) = flyouts_dialogs();
+        let button = named(&page, "MenuButton");
+        let menu = flyout_of(&button);
+        if corner {
+            let point = PointF { x: shell::WINDOW.0, y: shell::WINDOW.1 };
+            MenuFlyout::show_at_point(&menu, &button, point).expect("ShowAt");
+        } else {
+            FlyoutBase::show_at(&menu, &button).expect("ShowAt");
+        }
+        host.pump_frames(FRAMES).expect("the menu settles");
+        let items = MenuFlyout::items(&menu);
+        let Ok(Value::Object(more)) = ItemCollection::get_at(&items, ItemCollection::size(&items) - 1)
+        else {
+            panic!("no sub-item")
+        };
+        let item = bounds(&more);
+        let mut opens = Vec::new();
+        for _ in 0..2 {
+            MenuFlyoutSubItem::open(&more);
+            assert_open_popups(&host, 2);
+            opens.push(topmost_bounds(&mut host));
+            MenuFlyoutSubItem::close(&more);
+            host.pump_frames(FRAMES).expect("close");
+            assert_open_popups(&host, 1);
+        }
+        let ((first_frame, first), (_, second)) = (opens[0], opens[1]);
+        assert_eq!(first, second, "corner {corner}: first and second open");
+        assert_eq!(first_frame, first, "corner {corner}: the first drawn frame");
+        assert!(inside_window(first), "corner {corner}: {first:?} is outside the window");
+        assert!(!intersects(first, item), "corner {corner}: {first:?} covers {item:?}");
     }
 }

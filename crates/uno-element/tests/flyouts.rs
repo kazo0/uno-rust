@@ -31,12 +31,13 @@ use uno_element::item_collection::ItemCollection;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_CONTROL_TEMPLATE, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH, TYPE_MENUFLYOUTITEM,
     TYPE_MENUFLYOUTSUBITEM, TYPE_RADIOMENUFLYOUTITEM, TYPE_TOGGLEMENUFLYOUTITEM,
 };
 use uno_props::events::{add_handler_record, EventIndex};
 use uno_props::{DependencyObject, Value};
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
 use uno_types::SizeF;
 
 const TS: u64 = 1_000_000;
@@ -588,6 +589,115 @@ fn when_menu_flyout_sub_item_should_have_correct_placement() {
     );
     MenuFlyoutSubItem::close(&sub);
     FlyoutBase::hide(&menu);
+}
+
+/// A menu shown at a point in a 400x300 window.
+fn menu_at(
+    x: f32,
+    y: f32,
+    item: &Strong<DependencyObject>,
+) -> (TestRoot, Strong<DependencyObject>) {
+    let (root, target, menu) = menu_with_target();
+    add_item(&menu, item);
+    MenuFlyout::show_at_point(&menu, &target, uno_types::PointF { x, y }).expect("ShowAt");
+    root.layout().expect("layout");
+    (root, menu)
+}
+
+/// Default styles that give an item its template, and with it its size, once it is live.
+fn install_sized_item_styles() {
+    fn recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let root = item_template_recipe(cx);
+        support::set_f64(&root, PROP_FRAMEWORKELEMENT_WIDTH, 90.0);
+        support::set_f64(&root, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+        root
+    }
+    for item_type in [TYPE_MENUFLYOUTITEM, TYPE_MENUFLYOUTSUBITEM].map(TypeIndex) {
+        let template = ControlTemplate::create_for_target(item_type, TemplateFactory::new(recipe));
+        let style = Style::create_for_target(item_type);
+        let setter = Setter::create_with(
+            PropertyIndex(PROP_CONTROL_TEMPLATE),
+            Value::Object(template),
+        );
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("add setter");
+        ResourceDictionary::insert(
+            &uno_styling::framework_generic(),
+            ResourceKey::type_key(item_type),
+            Value::Object(style),
+        );
+    }
+}
+
+fn append(sub: &Strong<DependencyObject>, item: &Strong<DependencyObject>) {
+    ItemCollection::append(&MenuFlyoutSubItem::items(sub), Value::Object(item.clone()));
+}
+
+/// The sub-menu lies inside the window, beside its item.
+fn assert_sub_menu_beside(sub: &Strong<DependencyObject>, height: f32, label: &str) {
+    let (x, y, w, h) = root_rect(&MenuFlyoutSubItem::presenter(sub).expect("sub presenter"));
+    let (ix, _, iw, _) = root_rect(sub);
+    assert_eq!((w, h), (90.0, height), "{label}: size");
+    assert!(
+        x >= 0.0 && y >= 0.0 && x + w <= 400.0 && y + h <= 300.0,
+        "{label}: ({x}, {y}, {w}, {h}) is outside the window"
+    );
+    assert!(x + w <= ix || ix + iw <= x, "{label}: ({x}, {w}) covers the item ({ix}, {iw})");
+}
+
+#[test]
+fn first_sub_menu_open_near_an_edge_lies_inside_the_window_beside_its_item() {
+    install_sized_item_styles();
+    for (x, y) in [(300.0, 20.0), (300.0, 250.0), (0.0, 250.0), (220.0, 100.0)] {
+        let sub = MenuFlyoutSubItem::create();
+        append(&sub, &MenuFlyoutItem::create());
+        append(&sub, &MenuFlyoutItem::create());
+        let (root, _menu) = menu_at(x, y, &sub);
+        let mut opens = Vec::new();
+        for open in ["first", "second"] {
+            MenuFlyoutSubItem::open(&sub);
+            root.layout().expect("layout");
+            assert_sub_menu_beside(&sub, 80.0, &format!("{open} open at ({x}, {y})"));
+            opens.push(root_rect(&MenuFlyoutSubItem::presenter(&sub).expect("presenter")));
+            MenuFlyoutSubItem::close(&sub);
+            root.layout().expect("layout");
+        }
+        assert_eq!(opens[0], opens[1]);
+    }
+}
+
+#[test]
+fn an_item_added_to_an_open_sub_menu_places_it_again() {
+    install_sized_item_styles();
+    // One level, then a sub-menu of a sub-menu.
+    for nested in [false, true] {
+        let inner = MenuFlyoutSubItem::create();
+        append(&inner, &MenuFlyoutItem::create());
+        let outer = if nested {
+            let outer = MenuFlyoutSubItem::create();
+            append(&outer, &inner);
+            outer
+        } else {
+            inner.clone()
+        };
+        let (root, menu) = menu_at(300.0, 250.0, &outer);
+        MenuFlyoutSubItem::open(&outer);
+        root.layout().expect("layout");
+        if nested {
+            MenuFlyoutSubItem::open(&inner);
+            root.layout().expect("layout");
+        }
+        assert_sub_menu_beside(&inner, 40.0, "one item");
+        append(&inner, &MenuFlyoutItem::create());
+        root.layout().expect("layout");
+        assert_sub_menu_beside(&inner, 80.0, "two items");
+        assert_sub_menu_beside(&outer, if nested { 40.0 } else { 80.0 }, "the outer sub-menu");
+
+        // Closed, it does not come back by itself.
+        FlyoutBase::hide(&menu);
+        append(&inner, &MenuFlyoutItem::create());
+        root.layout().expect("layout");
+        assert!(open_popups(&root).is_empty());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
