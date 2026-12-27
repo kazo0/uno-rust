@@ -396,6 +396,9 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 .unwrap_or(false);
             if new_open {
                 open_popup(&popup);
+                if !is_open(&popup) {
+                    return;
+                }
                 if !suppress {
                     raise_popup_event(&popup, EVENT_POPUP_OPENED);
                 }
@@ -531,6 +534,10 @@ fn open_popup(popup: &Strong<DependencyObject>) {
     });
 
     crate::popup_root::add_popup(&root_state, popup);
+    // A handler of its theme walk may have closed the popup.
+    if !is_open(popup) {
+        return;
+    }
 
     if light_dismiss_enabled {
         if let Some(focused) = &focused {

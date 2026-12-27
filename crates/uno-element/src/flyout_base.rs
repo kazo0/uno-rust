@@ -662,6 +662,7 @@ fn perform_placement(flyout: &Strong<DependencyObject>, presenter_size: SizeF) {
     };
     let _ = Popup::set_horizontal_offset(&popup, f64::from(popup_offset.x));
     let _ = Popup::set_vertical_offset(&popup, f64::from(popup_offset.y));
+    crate::menu_flyout_sub_item::place_sub_menu_of(&presenter);
     let resized = rect.width != presenter_size.width || rect.height != presenter_size.height;
     if !resized {
         return;
