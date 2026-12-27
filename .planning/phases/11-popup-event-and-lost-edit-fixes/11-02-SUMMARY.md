@@ -64,12 +64,12 @@ No borrow is held while handlers or `show_at` run. The delayed request holds onl
 | Task | Failed before the code | Reason |
 | --- | --- | --- |
 | 1 | 11 of 13 | No event: `left: []` or `["released", "right_tapped"]`. The other two assert that nothing is raised. |
-| 2 | 7 of 12 new tests | No flyout opened, the point was `(0, 0)`, or the peer raised only `right_tapped`. |
-| 3, nothing ported | 8 of 13 | No request, no `ContextCanceled`, or the list was the flyout target instead of the item. |
+| 2 | 7 of 12 new tests | No flyout opened, the point was `(0, 0)`, or the peer raised only `right_tapped`. The menu of the text controls was not red: the old subscriptions still opened it, so those tests guard the move. |
+| 3, nothing ported | 7 of 13 | No request, no `ContextCanceled`, or the list was the flyout target instead of the item. An eighth, `a_hold_on_a_button_does_not_click_it`, failed on its own touch flags at that point, so it was never red for its reason. |
 | 3, request raised but never stopped | `the_delayed_request_stops_when_the_hold_ends`, `a_press_that_stops_a_fling_...`, `an_element_removed_during_the_delay_...` | The request came anyway (`left: 1, right: 0`). |
 | 3, without `direct_manipulation.rs` | The pan, fling and "in a scroller" cases of 4 tests | A pan and a press that stops a fling never reached the gestures. |
 
-Written after the code, so never red on their own: `a_hold_opens_the_menu_of_a_text_control_once`, and `a_drag_of_a_captured_finger_raises_no_context_canceled`. The second fails when the capture check is removed. `a_page_removed_during_the_delay_is_released_and_hears_nothing` passed from the first version, which already used weak references. Three tests that expect no event also passed at the start: the plain left click, plain F10, and the drag without an answered hold.
+Written after the code, so never red on their own: `a_hold_opens_the_menu_of_a_text_control_once`, and `a_drag_of_a_captured_finger_raises_no_context_canceled`. The second fails when the capture check is removed. `a_page_removed_during_the_delay_is_released_and_hears_nothing` passed from the first version, which already used weak references. Tests that only expect nothing passed at the start too, such as the plain left click, plain F10, and the drag without an answered hold.
 
 No existing test was changed.
 
