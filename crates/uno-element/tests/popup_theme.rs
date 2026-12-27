@@ -18,7 +18,9 @@ use std::sync::Arc;
 use support::TestRoot;
 use uno_base::Strong;
 use uno_element::{
-    Border, Button, Canvas, Flyout, FlyoutBase, FrameworkElement, Popup, RoutedEventArgs, TextBlock,
+    Border, Button, Canvas, Flyout, FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout,
+    MenuFlyoutItem, MenuFlyoutSubItem, Popup, RoutedEventArgs, TextBlock, ToolTip,
+    VisualTreeHelper, set_tool_tip,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -26,8 +28,9 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BORDER_CHILD, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME,
     PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FONTSIZE, TYPE_FLYOUTPRESENTER,
+    TYPE_MENUFLYOUTPRESENTER,
 };
-use uno_props::events::add_handler_record;
+use uno_props::events::{EventList, add_handler_record};
 use uno_props::theming::register_theme_changed_listener;
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Theme, Value};
 use uno_styling::framework_theming::{
@@ -38,6 +41,7 @@ use uno_types::{Color, SizeF};
 
 type Element = Strong<DependencyObject>;
 
+const DEFAULT: i64 = 0;
 const LIGHT: i64 = 1;
 const DARK: i64 = 2;
 
@@ -49,13 +53,22 @@ fn apply(settings: FixedSystemSettings) {
 }
 
 fn high_contrast() -> FixedSystemSettings {
-    FixedSystemSettings { high_contrast: true, ..FixedSystemSettings::dark() }
+    FixedSystemSettings {
+        high_contrast: true,
+        ..FixedSystemSettings::dark()
+    }
 }
 
 /// A 200x100 window in the Light theme with an empty `Canvas` as its content.
 fn window() -> (TestRoot, Element) {
     apply(FixedSystemSettings::light());
-    let root = TestRoot::new(SizeF { width: 200.0, height: 100.0 }, 1.0);
+    let root = TestRoot::new(
+        SizeF {
+            width: 200.0,
+            height: 100.0,
+        },
+        1.0,
+    );
     let page = Canvas::create();
     root.set_content(&page);
     root.layout().expect("layout");
@@ -65,7 +78,10 @@ fn window() -> (TestRoot, Element) {
 fn border_with(child: &Element) -> Element {
     let border = Border::create();
     border
-        .set_value(PropertyIndex(PROP_BORDER_CHILD), Value::Object(child.clone()))
+        .set_value(
+            PropertyIndex(PROP_BORDER_CHILD),
+            Value::Object(child.clone()),
+        )
         .expect("Border.Child");
     border
 }
@@ -95,7 +111,10 @@ fn button_with_flyout(parent: &Element, content: &Element) -> (Element, Element)
     let flyout = Flyout::create();
     Flyout::set_content(&flyout, Value::Object(content.clone())).expect("Flyout.Content");
     button
-        .set_value(PropertyIndex(PROP_BUTTON_FLYOUT), Value::Object(flyout.clone()))
+        .set_value(
+            PropertyIndex(PROP_BUTTON_FLYOUT),
+            Value::Object(flyout.clone()),
+        )
         .expect("Button.Flyout");
     (button, flyout)
 }
@@ -185,7 +204,11 @@ fn a_closed_popup_without_a_parent_takes_the_theme_when_it_opens() {
     apply(high_contrast());
     NOTIFIED.set(0);
     set_open(&popup, true);
-    assert_eq!(NOTIFIED.take(), 1, "high contrast refreshes the child when the popup opens");
+    assert_eq!(
+        NOTIFIED.take(),
+        1,
+        "high contrast refreshes the child when the popup opens"
+    );
 }
 
 #[test]
@@ -218,7 +241,11 @@ fn a_popup_with_a_parent_is_notified_once() {
     apply(FixedSystemSettings::dark());
     assert_eq!(theme_of(&child), DARK);
     assert_eq!(take_raised(), [DARK], "raised once");
-    assert_eq!(NOTIFIED.take(), 1, "only the parent's walk reaches the child");
+    assert_eq!(
+        NOTIFIED.take(),
+        1,
+        "only the parent's walk reaches the child"
+    );
 }
 
 #[test]
@@ -314,7 +341,11 @@ fn a_handler_may_close_and_open_popups_during_the_walk() {
         assert!(!Popup::is_open(close), "the handler closed it");
         assert!(Popup::is_open(&popups[2]), "the handler opened it");
         assert_eq!(theme_of(&children[1]), theme, "the walk goes on");
-        assert_eq!(theme_of(&children[2]), theme, "the opened popup has the new theme");
+        assert_eq!(
+            theme_of(&children[2]),
+            theme,
+            "the opened popup has the new theme"
+        );
         root.layout().expect("layout");
     }
 }
@@ -327,14 +358,17 @@ fn a_handler_may_close_the_popup_that_is_opening() {
     let (button, flyout) = button_with_flyout(&page, &content);
     root.layout().expect("layout");
     FlyoutBase::show_at(&flyout, &button).expect("ShowAt");
-    let popup = uno_element::VisualTreeHelper::get_open_popups(&root.content_root()).remove(0);
+    let popup = VisualTreeHelper::get_open_popups(&root.content_root()).remove(0);
     FlyoutBase::hide(&flyout);
     apply(FixedSystemSettings::dark());
     on_theme_changed(&popup, close_and_open);
     TO_CLOSE.set(Some(popup.clone()));
     FlyoutBase::show_at(&flyout, &button).expect("ShowAt");
     assert!(!Popup::is_open(&popup));
-    assert!(!FlyoutBase::is_open(&flyout), "the flyout does not think it is open");
+    assert!(
+        !FlyoutBase::is_open(&flyout),
+        "the flyout does not think it is open"
+    );
     root.layout().expect("layout");
     FlyoutBase::show_at(&flyout, &button).expect("ShowAt");
     assert!(FlyoutBase::is_open(&flyout));
@@ -345,7 +379,8 @@ fn a_handler_may_close_the_popup_that_is_opening() {
 /// The colours of the text drawn in a frame.
 fn drawn_colors(root: &TestRoot, factory: &SkiaDrawingFactory) -> Vec<[u8; 4]> {
     root.layout().expect("layout");
-    let snapshot = uno_element::composition_target::frame(&root.content_root(), factory, 0).unwrap();
+    let snapshot =
+        uno_element::composition_target::frame(&root.content_root(), factory, 0).unwrap();
     let (width, height) = snapshot.size_px;
     let mut target = factory.create_software_target(width, height).unwrap();
     uno_composition::frame_snapshot::replay(&snapshot, target.session());
@@ -390,12 +425,279 @@ fn text_in_a_reopened_popup_is_drawn_in_the_new_colour() {
     let red = [255, 0, 0, 255];
     let green = [0, 255, 0, 255];
     let colors = drawn_colors(&root, &factory);
-    assert!(colors.contains(&red) && !colors.contains(&green), "light: {colors:?}");
+    assert!(
+        colors.contains(&red) && !colors.contains(&green),
+        "light: {colors:?}"
+    );
 
     set_open(&popup, false);
     drawn_colors(&root, &factory);
     apply(FixedSystemSettings::dark());
     set_open(&popup, true);
     let colors = drawn_colors(&root, &factory);
-    assert!(colors.contains(&green) && !colors.contains(&red), "dark: {colors:?}");
+    assert!(
+        colors.contains(&green) && !colors.contains(&red),
+        "dark: {colors:?}"
+    );
+}
+
+// ---- the owner's theme ----
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    Flyout,
+    Menu,
+    ToolTip,
+}
+
+const KINDS: [Kind; 3] = [Kind::Flyout, Kind::Menu, Kind::ToolTip];
+
+impl Kind {
+    fn create(self) -> Element {
+        match self {
+            Kind::Flyout => {
+                let flyout = Flyout::create();
+                Flyout::set_content(&flyout, Value::Object(Border::create())).expect("Content");
+                flyout
+            }
+            Kind::Menu => {
+                let menu = MenuFlyout::create();
+                let item = Value::Object(MenuFlyoutItem::create());
+                ItemCollection::append(&MenuFlyout::items(&menu), item);
+                menu
+            }
+            Kind::ToolTip => ToolTip::create(),
+        }
+    }
+
+    /// Shows `object` for `target`; the presenter, or the tooltip itself.
+    fn show(self, root: &TestRoot, object: &Element, target: &Element) -> Element {
+        if self == Kind::ToolTip {
+            set_tool_tip(target, Value::Object(object.clone())).expect("SetToolTip");
+            ToolTip::set_is_open(object, true).expect("IsOpen");
+        } else {
+            FlyoutBase::show_at(object, target).expect("ShowAt");
+        }
+        root.layout().expect("layout");
+        let popups = VisualTreeHelper::get_open_popups(&root.content_root());
+        Popup::child(popups.first().expect("an open popup")).expect("a child")
+    }
+
+    fn hide(self, object: &Element) {
+        if self == Kind::ToolTip {
+            ToolTip::set_is_open(object, false).expect("IsOpen");
+        } else {
+            FlyoutBase::hide(object);
+        }
+    }
+
+    /// Lets the app set the theme of the presenter.
+    fn set_app_theme(self, object: &Element, theme: i64) {
+        match self {
+            Kind::Flyout => {
+                let style = presenter_style(TYPE_FLYOUTPRESENTER, theme);
+                Flyout::set_flyout_presenter_style(object, style).expect("style");
+            }
+            Kind::Menu => {
+                let style = presenter_style(TYPE_MENUFLYOUTPRESENTER, theme);
+                MenuFlyout::set_menu_flyout_presenter_style(object, style).expect("style");
+            }
+            Kind::ToolTip => set_requested(object, theme),
+        }
+    }
+}
+
+/// A `Canvas` with `theme` on `parent`, and a target on it.
+fn region(parent: &Element, theme: i64) -> (Element, Element) {
+    let region = Canvas::create();
+    set_requested(&region, theme);
+    support::append_child(parent, &region);
+    let target = Border::create();
+    support::append_child(&region, &target);
+    (region, target)
+}
+
+#[test]
+fn a_popup_takes_the_nearest_requested_theme_above_its_owner() {
+    for kind in KINDS {
+        let (root, page) = window();
+        let (dark, in_dark) = region(&page, DARK);
+        let (_light, in_light) = region(&dark, LIGHT);
+        let (_default, in_default) = region(&dark, DEFAULT);
+        let (_none, without) = region(&page, DEFAULT);
+        for (target, theme, label) in [
+            (&in_dark, DARK, "a Dark region"),
+            (&in_light, LIGHT, "Light inside Dark"),
+            (&in_default, DARK, "Default inside Dark"),
+            (&without, LIGHT, "no region"),
+        ] {
+            let object = kind.create();
+            let shown = kind.show(&root, &object, target);
+            assert_eq!(theme_of(&shown), theme, "{kind:?}: {label}");
+            kind.hide(&object);
+        }
+    }
+}
+
+#[test]
+fn an_open_popup_follows_the_requested_theme_above_its_owner() {
+    for kind in KINDS {
+        let (root, page) = window();
+        let (region, target) = region(&page, DEFAULT);
+        let object = kind.create();
+        let shown = kind.show(&root, &object, &target);
+        for theme in [DARK, LIGHT, DARK] {
+            set_requested(&region, theme);
+            assert_eq!(theme_of(&shown), theme, "{kind:?}");
+        }
+        set_requested(&region, DEFAULT);
+        assert_eq!(theme_of(&shown), LIGHT, "{kind:?}: the app theme again");
+        apply(FixedSystemSettings::dark());
+        assert_eq!(
+            theme_of(&shown),
+            DARK,
+            "{kind:?}: and it follows the app theme"
+        );
+    }
+}
+
+#[test]
+fn a_popup_shown_on_another_owner_drops_the_theme_of_the_first() {
+    for kind in KINDS {
+        let (root, page) = window();
+        let (_dark, in_dark) = region(&page, DARK);
+        let (_none, without) = region(&page, DEFAULT);
+        let object = kind.create();
+        let shown = kind.show(&root, &object, &in_dark);
+        assert_eq!(theme_of(&shown), DARK, "{kind:?}");
+        kind.hide(&object);
+        if kind == Kind::ToolTip {
+            set_tool_tip(&in_dark, Value::Null).expect("SetToolTip");
+        }
+        let shown = kind.show(&root, &object, &without);
+        assert_eq!(theme_of(&shown), LIGHT, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_theme_that_the_app_set_stays() {
+    for kind in KINDS {
+        let (root, page) = window();
+        let (region, target) = region(&page, DARK);
+        let object = kind.create();
+        kind.set_app_theme(&object, LIGHT);
+        for _ in 0..2 {
+            let shown = kind.show(&root, &object, &target);
+            assert_eq!(theme_of(&shown), LIGHT, "{kind:?}");
+            set_requested(&region, DEFAULT);
+            set_requested(&region, DARK);
+            assert_eq!(
+                theme_of(&shown),
+                LIGHT,
+                "{kind:?}: after a change above the owner"
+            );
+            kind.hide(&object);
+        }
+    }
+}
+
+#[test]
+fn a_popup_opened_from_a_flyout_takes_its_theme() {
+    for kind in KINDS {
+        let (root, page) = window();
+        let (region, target) = region(&page, DARK);
+        let inner_target = Border::create();
+        let outer = Flyout::create();
+        Flyout::set_content(&outer, Value::Object(inner_target.clone())).expect("Content");
+        FlyoutBase::show_at(&outer, &target).expect("ShowAt");
+        root.layout().expect("layout");
+        let object = kind.create();
+        let shown = kind.show(&root, &object, &inner_target);
+        assert_eq!(theme_of(&shown), DARK, "{kind:?}");
+        set_requested(&region, LIGHT);
+        assert_eq!(theme_of(&shown), LIGHT, "{kind:?}: follows");
+    }
+}
+
+#[test]
+fn a_sub_menu_has_the_theme_of_its_menu() {
+    let (root, page) = window();
+    let (region, target) = region(&page, DARK);
+    let menu = MenuFlyout::create();
+    let more = MenuFlyoutSubItem::create();
+    let nested = MenuFlyoutSubItem::create();
+    let item = Value::Object(MenuFlyoutItem::create());
+    ItemCollection::append(&MenuFlyoutSubItem::items(&nested), item);
+    ItemCollection::append(
+        &MenuFlyoutSubItem::items(&more),
+        Value::Object(nested.clone()),
+    );
+    ItemCollection::append(&MenuFlyout::items(&menu), Value::Object(more.clone()));
+    let mut shown = vec![Kind::Menu.show(&root, &menu, &target)];
+    for item in [&more, &nested] {
+        MenuFlyoutSubItem::open(item);
+        root.layout().expect("layout");
+        let popup = VisualTreeHelper::get_open_popups(&root.content_root()).remove(0);
+        shown.push(Popup::child(&popup).expect("a child"));
+    }
+    let themes = || shown.iter().map(theme_of).collect::<Vec<_>>();
+    assert_eq!(themes(), [DARK; 3]);
+    set_requested(&region, LIGHT);
+    assert_eq!(themes(), [LIGHT; 3], "open menus follow");
+    set_requested(&region, DARK);
+    set_requested(&region, DEFAULT);
+    assert_eq!(themes(), [LIGHT; 3], "the app theme again");
+}
+
+fn handler_count(element: &DependencyObject) -> usize {
+    element
+        .event_list::<EventList, _>(|list| list.records.len())
+        .unwrap_or(0)
+}
+
+/// T-11-10: the handler on the owner lives only while the popup is open.
+#[test]
+fn a_closed_popup_leaves_no_handler_and_everything_can_be_dropped() {
+    extern "C" fn hide_flyout(ctx: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        let _ = ctx;
+        if let Some(flyout) = TO_CLOSE.take() {
+            FlyoutBase::hide(&flyout);
+        }
+    }
+    for kind in KINDS {
+        let (root, page) = window();
+        let (region, target) = region(&page, DARK);
+        let object = kind.create();
+        if kind == Kind::ToolTip {
+            set_tool_tip(&target, Value::Object(object.clone())).expect("SetToolTip");
+        }
+        let before = handler_count(&target);
+        for _ in 0..2 {
+            kind.show(&root, &object, &target);
+            assert_eq!(handler_count(&target), before + 1, "{kind:?}: open");
+            kind.hide(&object);
+            assert_eq!(handler_count(&target), before, "{kind:?}: closed");
+        }
+        if kind != Kind::ToolTip {
+            // A flyout that a handler hides while it opens.
+            FlyoutBase::add_opening_handler(&object, hide_flyout, std::ptr::null_mut(), None);
+            TO_CLOSE.set(Some(object.clone()));
+            FlyoutBase::show_at(&object, &target).expect("ShowAt");
+            assert!(!FlyoutBase::is_open(&object));
+            assert_eq!(handler_count(&target), before, "{kind:?}: never opened");
+        }
+        // The owner leaves the tree while the popup is open.
+        kind.show(&root, &object, &target);
+        let children = uno_element::Panel::children(&page).expect("children");
+        uno_element::UIElementCollection::clear(&children).expect("clear");
+        root.layout().expect("layout");
+        root.pump();
+        assert_eq!(handler_count(&target), before, "{kind:?}: the owner left");
+        let weak = [object.downgrade(), target.downgrade(), region.downgrade()];
+        drop((object, target, region));
+        root.pump();
+        for (index, weak) in weak.iter().enumerate() {
+            assert!(weak.upgrade().is_none(), "{kind:?}: {index} is alive");
+        }
+    }
 }
