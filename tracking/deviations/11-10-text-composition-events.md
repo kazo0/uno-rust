@@ -4,7 +4,7 @@ upstream: uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/TextBoxCore/TextBoxCore.IME
 reason: the port shows an open composition in the box but writes it to `Text` only at the commit (08-04), and it raises `TextChanged` synchronously. Uno writes every update to `Text` and queues `TextChanged`. The parser of the port does not mark an element as owned while it sets its attributes.
 evidence: crates/uno-element/tests/text_events.rs; crates/uno-element/tests/text_input.rs (text_box_set_text_during_a_composition_restarts_the_ime)
 
-`TextCompositionStarted`, `TextCompositionChanged` and `TextCompositionEnded` follow Uno: the start index is the selection start when the composition begins, it stays there when the selection moves, all values are UTF-16 code units, and a read-only box raises nothing. A commit without a composition raises Started and Ended around the text, as Uno's hosts do (X11ImeTextBoxExtension.cs:127-138). Any other change of the text ends the composition and restarts the host's IME session.
+`TextCompositionStarted`, `TextCompositionChanged` and `TextCompositionEnded` follow Uno: the start index is the selection start when the composition begins, it stays there when the selection moves, all values are UTF-16 code units, and a read-only box raises nothing. A commit without a composition raises Started and Ended around the text, as Uno's hosts do (X11ImeTextBoxExtension.cs:127-138). Any other change of the text ends the composition; then the core turns the host's IME state off and on again (Uno `RestartSession`), and the next update starts a new composition.
 
 The port differs from Uno in these points:
 
@@ -15,5 +15,6 @@ The port differs from Uno in these points:
 5. A partial result, where the IME commits a prefix and goes on, raises Changed again with a new start index in Uno. The port raises Ended for the prefix, then Started and Changed for the rest.
 6. A box that becomes read-only during a composition drops the committed text and raises Ended with length 0.
 7. Key presses that reach the box during a composition are handled. Uno's TextBox swallows them; in the port the hosts keep the keys of the IME away.
+8. The hosts do not force the IME to drop a composition that the core has ended. Win32 disassociates the input context and associates it again; Uno also calls `ImmNotifyIME(CPS_COMPLETE)`. The browser host sees only the last IME state of a call, so its composition goes on. The next update or commit then starts a new composition at the caret. None of this has run against a real IME.
 
 `PasswordBox.PasswordChanging` follows WinUI: it comes right before every `PasswordChanged`, and its arguments do not carry the password. WinUI raises neither event while the parser sets `Password` from markup (PasswordBox.cpp:403). The port raises both.

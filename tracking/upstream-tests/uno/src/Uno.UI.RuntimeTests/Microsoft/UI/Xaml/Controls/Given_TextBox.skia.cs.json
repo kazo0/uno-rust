@@ -194,11 +194,11 @@
     },
     {
       "name": "When_CharacterReceived_On_KeyPress_Does_Not_Insert",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_Inserts",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_PasswordBox",
@@ -206,7 +206,7 @@
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_ReadOnly",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_Chunk_DoubleTapHeld",
