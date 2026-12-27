@@ -1721,6 +1721,33 @@ fn checked_check_box_survives_light_dark_light() {
     assert_eq!(normal_rectangle(&unchecked), UNCHECKED_LIGHT);
 }
 
+/// The parts of a template resolve their `ThemeResource` values again when they enter the tree. A
+/// resource that did not change is no new local value, so it does not displace the value of the
+/// current visual state. The commands in the menu of a CommandBar enter with every opening.
+#[test]
+fn a_visual_state_keeps_its_values_when_its_control_enters_the_tree_again() {
+    install_theme(Theme::Light);
+    let checked = check_box_with_template(Some(true));
+    let indeterminate = check_box_with_template(None);
+    let root = TestRoot::new(SizeF { width: 300.0, height: 300.0 }, 1.0);
+    let panel = StackPanel::create();
+    for check_box in [&checked, &indeterminate] {
+        support::append_child(&panel, check_box);
+    }
+    for round in 0..3 {
+        root.set_content(&panel);
+        root.layout().unwrap();
+        flip_and_tick(Theme::Light);
+        assert_eq!(normal_rectangle(&checked), CHECKED_LIGHT, "round {round}");
+        assert_eq!(normal_rectangle(&indeterminate), SETTER_COLOR, "round {round}");
+        root.set_content(&StackPanel::create());
+        root.layout().unwrap();
+        root.set_content(&panel);
+        assert_eq!(normal_rectangle(&checked), CHECKED_LIGHT, "round {round}, entered again");
+        assert_eq!(normal_rectangle(&indeterminate), SETTER_COLOR, "round {round}, entered again");
+    }
+}
+
 /// A `{ThemeResource}` set by the current VisualState's setter re-resolves to the new theme's
 /// value while the state stays current (WinUI `ThemeResource_In_Visual_States`), and the part's
 /// re-resolved base value does not displace it.

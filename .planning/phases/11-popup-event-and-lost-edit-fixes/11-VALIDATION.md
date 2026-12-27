@@ -1,7 +1,7 @@
 ---
 phase: 11
 slug: popup-event-and-lost-edit-fixes
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-12-26

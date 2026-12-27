@@ -44,7 +44,7 @@ use uno_element::{
 };
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
-    PROP_BITMAPICON_URISOURCE, PROP_BITMAPICONSOURCE_URISOURCE, PROP_BITMAPIMAGE_URISOURCE, PROP_HYPERLINK_NAVIGATEURI, PROP_HYPERLINKBUTTON_NAVIGATEURI, PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_BINDING, TYPE_BITMAPICON, TYPE_BITMAPICONSOURCE, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_FRAMEWORKELEMENT, TYPE_GRADIENTSTOPCOLLECTION, TYPE_IMAGESOURCE, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
+    PROP_BITMAPICON_URISOURCE, PROP_BITMAPICONSOURCE_URISOURCE, PROP_BITMAPIMAGE_URISOURCE, PROP_HYPERLINK_NAVIGATEURI, PROP_HYPERLINKBUTTON_NAVIGATEURI, PROP_RESOURCEDICTIONARY_MERGEDDICTIONARIES, PROP_RESOURCEDICTIONARY_SOURCE, PROP_RESOURCEDICTIONARY_THEMEDICTIONARIES, PROP_SETTER_PROPERTY, PROP_SETTER_TARGET, PROP_SETTER_VALUE, PROP_STORYBOARD_CHILDREN, PROP_STYLE_SETTERS, PROP_STYLE_TARGETTYPE, PROP_VISUALSTATE_SETTERS, PROP_VISUALSTATE_STATETRIGGERS, PROP_VISUALSTATEGROUP_STATES, PROP_VISUALSTATEGROUP_TRANSITIONS, PROP_VISUALSTATEMANAGER_VISUALSTATEGROUPS, TYPE_BINDING, TYPE_BITMAPICON, TYPE_BITMAPICONSOURCE, TYPE_COLUMNDEFINITIONCOLLECTION, TYPE_CONTROLTEMPLATE, TYPE_DATATEMPLATE, TYPE_DEPENDENCYOBJECTCOLLECTION, TYPE_FONTFAMILY, TYPE_FRAMEWORKELEMENT, TYPE_GRADIENTSTOPCOLLECTION, TYPE_IMAGESOURCE, TYPE_INLINECOLLECTION, TYPE_FLAG_ABSTRACT, TYPE_FLAG_STATIC, TYPE_ITEMCOLLECTION, TYPE_ITEMSPANELTEMPLATE, TYPE_RESOURCEDICTIONARY, TYPE_ROWDEFINITIONCOLLECTION, TYPE_STATICRESOURCE, TYPE_STORYBOARD, TYPE_THEMERESOURCE, TYPE_SETTERBASECOLLECTION, TYPE_STYLE, TYPE_TRANSFORMCOLLECTION, TYPE_UIELEMENTCOLLECTION, TypeKind, VALUE_KIND_ENUM, VALUE_KIND_STRUCT,
 };
 use uno_props::diagnostics::{self, XamlPosition};
 use uno_props::namescope;
@@ -424,6 +424,15 @@ fn build_object(
     let object = uno_element::activate_type(ty).map_err(|error| {
         env.doc.error(node.pos, format!("cannot create '{}': {error}", node.name))
     })?;
+    // `CTimeline::ResolveLocalTarget` (winui@14364e6c Timeline.cpp:417) looks a TargetName up from
+    // the timeline, and `find_name` walks `parent()` to the namescope. A storyboard has no place
+    // in the tree, so the root of its document is its parent, as on a compiled page.
+    if ty.0 == TYPE_STORYBOARD
+        && env.template.is_none()
+        && let Some(root) = &env.root
+    {
+        object.set_parent(Some(root));
+    }
     populate(&object, node, env)?;
     Ok(object)
 }
@@ -1283,6 +1292,8 @@ struct EntryRecipe {
     /// The dictionaries around the owning dictionary at load time, nearest last. Weak: an entry
     /// must not keep its own enclosing dictionaries alive (they own the entry).
     outer: Vec<Weak<DependencyObject>>,
+    /// For a storyboard outside a template: the root of its document, where its target names are.
+    root: Option<Weak<DependencyObject>>,
 }
 
 fn is_alias_element(node: &ObjectNode, ty: u32, local: &str) -> bool {
@@ -1370,11 +1381,15 @@ fn add_entry(
     let outer = env.scope[..env.scope.len().saturating_sub(1)].iter().map(Strong::downgrade).collect();
     let not_shared = matches!(kind, EntryKind::ThemeAlias(_))
         || node.directive(DirectiveKind::Shared).is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
+    let root = (node.ty.is_some_and(|ty| ty.0 == TYPE_STORYBOARD) && !env.template_mode())
+        .then(|| env.root.as_ref().map(Strong::downgrade))
+        .flatten();
     let recipe: Rc<dyn std::any::Any> = Rc::new(EntryRecipe {
         doc: env.doc.clone(),
         pos: node.pos,
         kind,
         outer,
+        root,
     });
     if not_shared {
         ResourceDictionary::insert_not_shared_with_context(dictionary, key, materialize_entry, recipe);
@@ -1487,7 +1502,16 @@ fn materialize_entry(ctx: &LazyContext) -> Value {
                 target_type: None,
                 template: None,
             };
-            build_value(node, &mut env)
+            let built = build_value(node, &mut env);
+            // The storyboard was built as the root of its own namescope, so that the names in it
+            // stay out of the page's: an unshared entry would register them twice.
+            if let Ok(Value::Object(storyboard)) = &built
+                && let Some(root) = recipe.root.as_ref().and_then(Weak::upgrade)
+            {
+                namescope::remove_name_scope(storyboard);
+                storyboard.set_parent(Some(&root));
+            }
+            built
         }
     };
     MATERIALIZING.with(|stack| stack.borrow_mut().retain(|entry| *entry != id));

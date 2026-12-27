@@ -7,6 +7,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation.TestPages.ColorAnimationPage",
+    "conditional": [],
+    "file": "ColorAnimationPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.DuplicateName",
     "conditional": [],
     "file": "DuplicateName.xaml",
@@ -73,6 +80,13 @@
     "class": "fixtures.RefusedText",
     "conditional": [],
     "file": "RefusedText.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ThemedFillPage",
+    "conditional": [],
+    "file": "ThemedFillPage.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
   },

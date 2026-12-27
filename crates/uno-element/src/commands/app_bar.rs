@@ -27,7 +27,8 @@
 //! `OnKeyDown` (:1119-1189, Escape closes a non-sticky inline bar), `ContainsElement`,
 //! `OnExpandButtonClick` (:1215-1229), `OnDisplayModesStateChanged` (:1231-1255: `Opened`/
 //! `Closed` are raised when the `DisplayModeStates` group changes state, or at once when the
-//! template has no such group), `UpdateTemplateSettings` (:1257-1298), `GetShouldOpenUp` /
+//! template has no such group), `OnContentRootSizeChanged` (:790-803), `UpdateTemplateSettings`
+//! (:1257-1377), `GetShouldOpenUp` /
 //! `HasSpaceForAppBarToOpenDown` (:1383-1457, against the root bounds), `TryDismissInlineAppBar`
 //! (:1459-1489) and `RefreshContentHeight` (:1566-1589). The expand button's tool tip and
 //! automation name (`SetExpandButtonToolTip`/`SetExpandButtonAutomationName`, localized strings)
@@ -138,7 +139,8 @@ pub(crate) static APP_BAR_VTABLE: ClassVTable = ClassVTable {
 #[derive(Default)]
 pub(crate) struct AppBarData {
     layout_root: Option<Weak<DependencyObject>>,
-    content_root: Option<Weak<DependencyObject>>,
+    /// `m_tpContentRoot` and its `SizeChanged` handler.
+    content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     expand_button: Option<(Weak<DependencyObject>, HandlerToken)>,
     display_modes_state_group: Option<(Weak<DependencyObject>, HandlerToken)>,
     /// `m_isChangingOpenedState`.
@@ -240,7 +242,7 @@ pub(crate) fn template_settings(bar: &DependencyObject) -> Option<Strong<Depende
 }
 
 pub(crate) fn content_root(bar: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    with_data(bar, |data| data.content_root.as_ref().and_then(Weak::upgrade)).flatten()
+    with_data(bar, |data| data.content_root.as_ref().and_then(|(root, _)| root.upgrade())).flatten()
 }
 
 pub(crate) fn expand_button(bar: &DependencyObject) -> Option<Strong<DependencyObject>> {
@@ -280,10 +282,23 @@ extern "C" fn on_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _arg
     update_template_settings(&bar);
 }
 
+/// `OnContentRootSizeChanged` (AppBar_Partial.cpp:790-803): the content of an open bar grows
+/// (labels below the icons), while the bar keeps its closed height.
+extern "C" fn on_content_root_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(bar) = namescope_templated_parent(sender).filter(|bar| is_app_bar(bar)) else { return };
+    if refresh_content_height(&bar) {
+        update_template_settings(&bar);
+    }
+}
+
 /// `RefreshContentHeight` (AppBar_Partial.cpp:1566-1589): the `ContentRoot` part's actual height.
 pub(crate) fn refresh_content_height(bar: &DependencyObject) -> bool {
     let Some(root) = content_root(bar) else { return false };
-    let height = UIElement::render_size(&root).height as f64;
+    set_content_height(bar, UIElement::render_size(&root).height as f64)
+}
+
+/// Returns whether the height changed.
+fn set_content_height(bar: &DependencyObject, height: f64) -> bool {
     with_data(bar, |data| std::mem::replace(&mut data.content_height, height) != height).unwrap_or(false)
 }
 
@@ -318,15 +333,15 @@ fn lookup_double(bar: &DependencyObject, key: &str) -> Option<f64> {
 }
 
 fn detach_template_handlers(bar: &DependencyObject) {
-    let Some((expand, group)) =
-        with_data(bar, |data| (data.expand_button.take(), data.display_modes_state_group.take()))
-    else {
+    let Some((content_root, expand, group)) = with_data(bar, |data| {
+        (data.content_root.take(), data.expand_button.take(), data.display_modes_state_group.take())
+    }) else {
         return;
     };
-    if let Some((button, token)) = expand
-        && let Some(button) = button.upgrade()
-    {
-        events::remove_handler_record(&button, token);
+    for (part, token) in [content_root, expand].into_iter().flatten() {
+        if let Some(part) = part.upgrade() {
+            events::remove_handler_record(&part, token);
+        }
     }
     if let Some((group, token)) = group
         && let Some(group) = group.upgrade()
@@ -339,7 +354,17 @@ fn detach_template_handlers(bar: &DependencyObject) {
 pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     detach_template_handlers(bar);
     let layout_root = Control::get_template_child(bar, "LayoutRoot");
-    let content_root = Control::get_template_child(bar, "ContentRoot");
+    let content_root = Control::get_template_child(bar, "ContentRoot").map(|root| {
+        let token = events::add_handler_record(
+            &root,
+            FrameworkElement::SIZE_CHANGED,
+            on_content_root_size_changed,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        (root.downgrade(), token)
+    });
     let expand_button = Control::get_template_child(bar, "ExpandButton")
         .or_else(|| Control::get_template_child(bar, "MoreButton"))
         .filter(|button| is_assignable_from(TypeIndex(uno_meta::tables::TYPE_BUTTONBASE), button.type_index()));
@@ -356,7 +381,7 @@ pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     });
     with_data(bar, |data| {
         data.layout_root = layout_root.as_ref().map(Strong::downgrade);
-        data.content_root = content_root.as_ref().map(Strong::downgrade);
+        data.content_root = content_root;
         data.expand_button = expand;
     });
     // The compact and minimal heights (Uno AppBar.Partial.cs:326-327 resolves the theme
@@ -554,6 +579,13 @@ pub(crate) fn on_closed_base(bar: &Strong<DependencyObject>, args: &mut RoutedEv
     raise(bar, EVENT_APPBAR_CLOSED, args);
 }
 
+/// The height that `ContentRoot` gets in the next layout, for a decision before it.
+pub(crate) fn measure_content_height(bar: &Strong<DependencyObject>) {
+    let Some(root) = content_root(bar) else { return };
+    UIElement::measure(&root, SizeF { width: UIElement::render_size(bar).width, height: f32::INFINITY });
+    set_content_height(bar, UIElement::desired_size(&root).height as f64);
+}
+
 /// `UpdateVisualState` -> the class's `ChangeVisualState`.
 pub(crate) fn update_visual_state(bar: &Strong<DependencyObject>, use_transitions: bool) {
     match overrides(bar, |table| table.change_visual_state) {
@@ -582,8 +614,9 @@ pub(crate) fn update_template_settings(bar: &Strong<DependencyObject>) {
     }
 }
 
-/// `UpdateTemplateSettings` (AppBar_Partial.cpp:1257-1298). The storyboard `SkipToFill` of the
-/// current display-mode state is not carried: this port's VSM re-evaluates bindings live.
+/// `UpdateTemplateSettings` (AppBar_Partial.cpp:1257-1377). From the second call on, the storyboard
+/// of the current display-mode state skips to its end again, because it holds the bound values it
+/// read when it ended.
 pub(crate) fn update_template_settings_base(bar: &Strong<DependencyObject>) {
     let Some(settings) = template_settings(bar) else { return };
     let width = UIElement::render_size(bar).width as f64;
@@ -593,24 +626,40 @@ pub(crate) fn update_template_settings_base(bar: &Strong<DependencyObject>) {
         return;
     };
     AppBarTemplateSettings::update(&settings, width, content, compact, minimal);
-    with_data(bar, |data| data.has_updated_template_settings = true);
+    if !with_data(bar, |data| std::mem::replace(&mut data.has_updated_template_settings, true)).unwrap_or(false) {
+        return;
+    }
+    try_query_display_modes_states_group(bar);
+    let storyboard = with_data(bar, |data| data.display_modes_state_group.as_ref().and_then(|(group, _)| group.upgrade()))
+        .flatten()
+        .and_then(|group| VisualStateGroup::current_state(&group))
+        .and_then(|state| crate::VisualState::storyboard(&state));
+    if let Some(storyboard) = storyboard {
+        let _ = uno_anim::Storyboard::skip_to_fill(&storyboard);
+    }
 }
 
 /// `GetShouldOpenUp`: the class's override, else `HasSpaceForAppBarToOpenDown`.
 pub(crate) fn get_should_open_up(bar: &Strong<DependencyObject>) -> bool {
     match overrides(bar, |table| table.get_should_open_up) {
         Some(hook) => hook(bar),
-        None => !has_space_to_open_down(bar, content_height(bar)),
+        None => !has_space_for_app_bar_to_open_down(bar),
     }
 }
 
 /// `HasSpaceForAppBarToOpenDown` (AppBar_Partial.cpp:1422-1457): the bottom of the expanded bar
-/// fits in the root's layout bounds.
-pub(crate) fn has_space_to_open_down(bar: &Strong<DependencyObject>, height: f64) -> bool {
+/// fits in the root's layout bounds. It may exceed them by one pixel, for the rounding.
+pub(crate) fn has_space_for_app_bar_to_open_down(bar: &Strong<DependencyObject>) -> bool {
+    has_space_to_open_down(bar, content_height(bar), 1.0)
+}
+
+/// Whether the point `height` below the top of the bar is at most `tolerance` below the root's
+/// layout bounds.
+pub(crate) fn has_space_to_open_down(bar: &Strong<DependencyObject>, height: f64, tolerance: f64) -> bool {
     let Some(root) = crate::content_root::root_state_for_element(bar) else { return true };
     let m = UIElement::transform_to_visual(bar, None);
     let bottom = m.m22 * height + m.offset_y;
-    bottom <= root.size().height as f64
+    bottom <= root.size().height as f64 + tolerance
 }
 
 /// `OnPointerPressed` (AppBar_Partial.cpp:872-906).

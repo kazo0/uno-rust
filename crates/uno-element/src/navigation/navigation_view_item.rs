@@ -424,6 +424,11 @@ fn item_property_changed(object: &DependencyObject, change: &PropertyChange) {
         PROP_CONTENTCONTROL_CONTENT => {
             suggested_tool_tip_changed(&item);
             update_visual_state(&item, false);
+            if !NavigationViewItem::is_on_left_nav(&item)
+                && let Some(nav) = NavigationViewItemBase::navigation_view(&item)
+            {
+                crate::navigation::navigation_view::top_navigation_view_item_content_changed(&nav);
+            }
         }
         PROP_CONTROL_ISENABLED => {
             if !is_enabled(&item) {

@@ -2,11 +2,11 @@
 gsd_state_version: "1.0"
 current_phase: 11
 current_phase_name: Popup, Event and Lost-Edit Fixes
-status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
-stopped_at: Phase 11 ready for its PR
+status: Phase 11 executed (18 plans) and verified 6/6; human checks open
+stopped_at: Phase 11 in PR 13 (CI green), its three older defects fixed in a follow-up PR
 last_updated: "2026-12-27T04:14:31.277Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 11 verified after the gap plans
+last_activity_desc: Three older defects fixed as quick tasks
 state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
   total_phases: 11
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 
 ## Current Position
 
-Phase: 11 (Popup, Event and Lost-Edit Fixes) — verified, not merged
+Phase: 11 (Popup, Event and Lost-Edit Fixes) — verified, CI green, in PR 13
 Plan: 18 of 18
-Status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
-Last activity: 2026-12-27 — Phase 11 verified after the gap plans
+Status: Phase 11 executed (18 plans) and verified 6/6; human checks open
+Last activity: 2026-12-27 — quick tasks 261227-f73, f74 and f75 fixed the three defects of 11-VERIFICATION.md
 
 Progress: 293/293 plans ([█████████░] 91%).
 
@@ -188,6 +188,9 @@ None yet.
 | 261224-q86 | Fix the tooling findings of the Phase 10 review | 2026-12-24 | 838616e0 | [261224-q86-fix-the-wasm-tooling-review-findings](./quick/261224-q86-fix-the-wasm-tooling-review-findings/) |
 | 261224-q85 | Fix the browser host findings of the Phase 10 review | 2026-12-24 | ffb42bde | [261224-q85-fix-the-browser-host-review-findings](./quick/261224-q85-fix-the-browser-host-review-findings/) |
 | 261225-eeu | Build the upstream apps only in CI | 2026-12-25 | 87169613 | [261225-eeu-build-the-upstream-apps-only-in-ci](./quick/261225-eeu-build-the-upstream-apps-only-in-ci/) |
+| 261227-f73 | Show the CommandBar overflow menu under Fluent, in the right place and size, also right to left | 2026-12-27 | d4c802d3 | [261227-f73-commandbar-overflow-menu](./quick/261227-f73-commandbar-overflow-menu/) |
+| 261227-f74 | Split the items of a top NavigationView in the measure pass, so the overflow menu is right on load | 2026-12-27 | b02894cf | [261227-f74-top-navigation-overflow-on-load](./quick/261227-f74-top-navigation-overflow-on-load/) |
+| 261227-f75 | Let storyboards on a loaded page find their targets, and keep animated brush colors in a theme change | 2026-12-27 | ce54632a | [261227-f75-brush-color-animation-in-visual-states](./quick/261227-f75-brush-color-animation-in-visual-states/) |
 
 ### Roadmap Evolution
 

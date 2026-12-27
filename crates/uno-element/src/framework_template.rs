@@ -410,21 +410,21 @@ pub(crate) fn mark_template_members(root: &Strong<DependencyObject>, owner: &Str
 }
 
 /// The key frames of the storyboards `element` owns outside the live tree (a visual state, or
-/// every state of a visual state group). Only the key frames are returned: the storyboard and its
+/// every state and transition of a visual state group: the Fluent CommandBar binds the end of its
+/// opening transitions to `CommandBarTemplateSettings`). Only the key frames are returned: the storyboard and its
 /// timelines take their templated parent when the state starts them (`start_storyboard`).
 fn animation_members(element: &DependencyObject) -> Vec<Strong<DependencyObject>> {
-    let states = if crate::VisualStateGroup::is_visual_state_group(element) {
-        crate::VisualStateGroup::states(element)
+    let mut timelines: Vec<_> = if crate::VisualStateGroup::is_visual_state_group(element) {
+        let states = crate::VisualStateGroup::states(element);
+        let transitions = crate::VisualStateGroup::transitions(element);
+        (states.iter().filter_map(|state| crate::VisualState::storyboard(state)))
+            .chain(transitions.iter().filter_map(|transition| crate::VisualTransition::storyboard(transition)))
+            .collect()
     } else if crate::VisualState::is_visual_state(element) {
-        return state_key_frames(element);
+        crate::VisualState::storyboard(element).into_iter().collect()
     } else {
         return Vec::new();
     };
-    states.iter().flat_map(|state| state_key_frames(state)).collect()
-}
-
-fn state_key_frames(state: &DependencyObject) -> Vec<Strong<DependencyObject>> {
-    let mut timelines: Vec<_> = crate::VisualState::storyboard(state).into_iter().collect();
     let mut frames = Vec::new();
     while let Some(timeline) = timelines.pop() {
         let collection = uno_anim::DoubleAnimationUsingKeyFrames::key_frames(&timeline)

@@ -18,8 +18,9 @@
 //! default label position to the elements.
 //!
 //! **Open/close.** The AppBar virtuals: `OnOpeningImpl` (:1247-1396) expands the primary
-//! commands (`SetCompactMode(false)`), opens `OverflowPopup` and focuses the first overflow item
-//! when the More button opened the bar; `OnClosingImpl` (:1398-1431) runs the base;
+//! commands (`SetCompactMode(false)`), opens `OverflowPopup`, gives the overflow items the input
+//! mode of the device that opened the bar (`UpdateInputDeviceTypeUsedToOpen`, :1536-1549) and
+//! focuses the first of them when the More button opened the bar; `OnClosingImpl` (:1398-1431) runs the base;
 //! `OnClosedImpl` (:1433-1453) compacts the commands and closes the popup. `OnUnloaded`
 //! (:1816-1836) closes the popup and compacts a closed bar. A command in the bar closes it
 //! (`OnCommandExecutionStatic`, :2074-2086). An outside press or Escape/GamepadB in the overflow
@@ -39,7 +40,8 @@
 //!
 //! **States and template settings.** `ChangeVisualState` (:573-603: `BothCommands`/
 //! `PrimaryCommandsOnly`/`SecondaryCommandsOnly`, `DynamicOverflowEnabled`/`Disabled`) and
-//! `UpdateTemplateSettings` (:2181-2435: the overflow size limits and
+//! `UpdateTemplateSettings` (:2181-2435: the size limits, the clip and the translations of the
+//! overflow menu, its horizontal offset (`CalculateOverflowContentHorizontalOffset`, :2626-2688),
 //! `EffectiveOverflowButtonVisibility`, which the template binds the More button's `Visibility`
 //! to, and each overflow button's accelerator-text column width).
 //!
@@ -49,9 +51,9 @@
 //! Not ported (see `tracking/deviations/08-13-command-bar.md`): the cascading sub-menu closing
 //! (`CloseSubMenus`, `IMenu`), access keys on the More button, the Tab/arrow focus wrapping
 //! between the bar and its overflow (`ProcessTabStopOverride`, `HandleTabKeyPressedInOverflow`,
-//! `OnLeftRightKeyDown`), the overflow horizontal-offset and windowed-popup measurements
-//! (`CalculateOverflowContentHorizontalOffset`, monitor bounds), focus store/restore across
-//! dynamic-overflow moves, the drop-shadow/elevation effects and `PositionInSet`/`SizeOfSet`.
+//! `OnLeftRightKeyDown`), the measurements for a windowed popup (monitor bounds), focus
+//! store/restore across dynamic-overflow moves, the drop-shadow/elevation effects and
+//! `PositionInSet`/`SizeOfSet`.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -63,12 +65,13 @@ use uno_meta::tables::{
     PROP_APPBAR_CLOSEDDISPLAYMODE,
     PROP_COMMANDBAR_COMMANDBARTEMPLATESETTINGS, PROP_COMMANDBAR_DEFAULTLABELPOSITION,
     PROP_COMMANDBAR_ISDYNAMICOVERFLOWENABLED, PROP_COMMANDBAR_OVERFLOWBUTTONVISIBILITY,
-    PROP_COMMANDBAR_PRIMARYCOMMANDS, PROP_COMMANDBAR_SECONDARYCOMMANDS, PROP_UIELEMENT_VISIBILITY, TYPE_COMMANDBAR,
+    PROP_COMMANDBAR_PRIMARYCOMMANDS, PROP_COMMANDBAR_SECONDARYCOMMANDS, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_UIELEMENT_VISIBILITY, TYPE_COMMANDBAR,
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use uno_props::{ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Theme, Value};
 use uno_styling::ResourceKey;
-use uno_types::{RectF, SizeF};
+use uno_types::{Rect, RectF, SizeF};
 
 use super::app_bar::{
     self, APP_BAR_VTABLE, AppBarOverrides, app_bar_arrange, app_bar_drain_class_data, app_bar_measure,
@@ -82,7 +85,8 @@ use super::{ElementKind, element_kind};
 use crate::content_control::{content_control_for_each_child, content_control_validate_set};
 use crate::control::Control;
 use crate::dependency_object_collection::DependencyObjectCollection;
-use crate::focus_events::{FocusNavigationDirection, FocusState};
+use crate::dropdowns::combo_box;
+use crate::focus_events::{FocusInputDeviceKind, FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
 use crate::framework_element::FrameworkElement;
 use crate::items_control::ItemsControl;
@@ -179,6 +183,8 @@ struct CommandBarData {
     dismiss_host: Option<Weak<DependencyObject>>,
     overflow_content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     overflow_key_down: Option<(Weak<DependencyObject>, HandlerToken)>,
+    /// `m_tpWindowedPopupPadding`.
+    windowed_popup_padding: Option<Weak<DependencyObject>>,
     /// Set when a measure pass moved commands between the bar and the overflow.
     needs_remeasure: bool,
 }
@@ -237,6 +243,7 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
         dismiss_host: None,
         overflow_content_root: None,
         overflow_key_down: None,
+        windowed_popup_padding: None,
         needs_remeasure: false,
     };
     let bar = create_app_bar_with(type_index, &COMMAND_BAR_VTABLE, Some(Box::new(data)));
@@ -697,6 +704,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         Control::get_template_child(bar, "SecondaryItemsControl").filter(|part| crate::items_control::is_items_control(part));
     let overflow_root = Control::get_template_child(bar, "OverflowContentRoot");
     let popup = Control::get_template_child(bar, "OverflowPopup").filter(|part| crate::popup::is_popup(part));
+    let padding = Control::get_template_child(bar, "WindowedPopupPadding");
     let root_handler = overflow_root.as_ref().map(|root| {
         let token = events::add_handler_record(
             root,
@@ -728,6 +736,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         data.overflow_popup = popup.as_ref().map(Strong::downgrade);
         data.overflow_content_root = root_handler;
         data.overflow_key_down = key_handler;
+        data.windowed_popup_padding = padding.as_ref().map(Strong::downgrade);
         data.overflow_content_min_width = min_width;
         data.overflow_content_touch_min_width = touch_min_width;
         data.overflow_content_max_width = max_width;
@@ -1284,14 +1293,30 @@ fn on_opening(bar: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
     app_bar::on_opening_base(bar, args);
     set_compact_mode(bar, false);
     set_popup_open(bar, true);
-    update_input_device_type_used_to_open(bar);
+    let device = combo_box::last_input_device(bar);
+    update_input_device_type_used_to_open(bar, device as i64);
+    // The visual state that follows needs the size of the open bar and of the menu, for its
+    // direction and for the values it animates to. WinUI updates the layout here. This measures
+    // only the two parts; the second call takes the new height of the padding part.
+    app_bar::measure_content_height(bar);
+    app_bar::update_template_settings_base(bar);
+    update_template_settings(bar);
+    // WinUI's layout raises SizeChanged of the menu with every opening, because an element loses
+    // its layout state when it leaves the tree. Here the size of a second opening is no change.
+    update_overflow_presenter_state(bar);
     let opened_with_expand_button = app_bar::with_data(bar, |data| data.opened_with_expand_button).unwrap_or(false);
     let has_secondary_part = data(bar, |data| data.secondary_items_control.is_some()).unwrap_or(false);
     if opened_with_expand_button && overflow_popup(bar).is_some() && has_secondary_part {
-        // Focus the first overflow item that accepts focus (the input manager's last device
-        // type is not tracked: keyboard focus).
+        // Focus the first overflow item that accepts focus, with the focus state of the device that
+        // pressed the expand button (`CFocusManager::GetFocusStateFromInputDeviceType`,
+        // focusmgr.cpp:3164-3182).
+        let state = match device {
+            FocusInputDeviceKind::None => FocusState::Programmatic,
+            FocusInputDeviceKind::Mouse | FocusInputDeviceKind::Touch | FocusInputDeviceKind::Pen => FocusState::Pointer,
+            FocusInputDeviceKind::Keyboard | FocusInputDeviceKind::GameController => FocusState::Keyboard,
+        };
         for item in dynamic_secondary(bar).map(|collection| elements(&collection)).unwrap_or_default() {
-            if UIElement::focus(&item, FocusState::Keyboard) {
+            if UIElement::focus(&item, state) {
                 break;
             }
         }
@@ -1319,27 +1344,63 @@ fn on_unloaded(bar: &Strong<DependencyObject>) {
     }
 }
 
-/// `UpdateInputDeviceTypeUsedToOpen` (CommandBar_Partial.cpp:1536-1549): the input manager's
-/// last device type is not tracked in this port, so the overflow opens in the default input
-/// mode.
-fn update_input_device_type_used_to_open(bar: &DependencyObject) {
-    data(bar, |data| data.input_device_type_used_to_open = helpers::INPUT_DEVICE_NONE);
+/// `UpdateInputDeviceTypeUsedToOpen` (CommandBar_Partial.cpp:1536-1549), with the input manager's
+/// last device type.
+fn update_input_device_type_used_to_open(bar: &DependencyObject, device: i64) {
+    data(bar, |data| data.input_device_type_used_to_open = device);
     let count = dynamic_secondary(bar).map_or(0, |collection| DependencyObjectCollection::size(&collection));
     for i in 0..count {
-        set_input_mode_on_secondary_command(bar, i, helpers::INPUT_DEVICE_NONE);
+        set_input_mode_on_secondary_command(bar, i, device);
     }
 }
 
 /// `GetShouldOpenUp` (CommandBar_Partial.cpp:2469-2496), inline: the bar (when it has primary
-/// commands) and the overflow must both fit below it.
+/// commands) and the overflow (`HasSpaceForOverflowPopupToOpenDown`, :2554-2604) must both fit
+/// below the top of the bar.
 fn get_should_open_up(bar: &Strong<DependencyObject>) -> bool {
     let has_primary = primary_commands(bar).is_some_and(|collection| DependencyObjectCollection::size(&collection) > 0)
         || dynamic_primary(bar).is_some_and(|collection| DependencyObjectCollection::size(&collection) > 0);
-    let content = app_bar::content_height(bar);
-    let bar_fits = !has_primary || app_bar::has_space_to_open_down(bar, content);
-    let overflow_height = overflow_content_root(bar).map_or(0.0, |root| UIElement::desired_size(&root).height as f64);
-    let overflow_fits = app_bar::has_space_to_open_down(bar, content + overflow_height);
+    let bar_fits = !has_primary || app_bar::has_space_for_app_bar_to_open_down(bar);
+    let overflow_height =
+        template_settings(bar).map_or(0.0, |settings| CommandBarTemplateSettings::overflow_content_height(&settings));
+    let overflow_fits = app_bar::has_space_to_open_down(bar, app_bar::content_height(bar) + overflow_height, 0.0);
     !bar_fits || !overflow_fits
+}
+
+/// `GetOverflowContentSize` (CommandBar_Partial.cpp:2606-2624): the desired size of the menu, or
+/// zero when it has no visible command.
+fn overflow_content_size(bar: &DependencyObject) -> SizeF {
+    let visible = dynamic_secondary(bar).is_some_and(|collection| has_visible_elements(&collection));
+    let Some(root) = overflow_content_root(bar).filter(|_| visible) else { return SizeF::default() };
+    UIElement::measure(&root, SizeF { width: f32::INFINITY, height: f32::INFINITY });
+    UIElement::desired_size(&root)
+}
+
+/// `CalculateOverflowContentHorizontalOffset` (CommandBar_Partial.cpp:2626-2688): the menu is
+/// aligned with the right edge of the bar. A menu wider than the bar that does not fit so is
+/// aligned with the left edge of the bar, or else with the edge of the window.
+fn overflow_content_horizontal_offset(bar: &Strong<DependencyObject>, menu_width: f64, visible_width: f64) -> f64 {
+    let offset = UIElement::render_size(bar).width as f64 - menu_width;
+    if offset >= 0.0 {
+        return offset;
+    }
+    let from_root = UIElement::transform_to_visual(bar, None).offset_x;
+    // The offset is in the space of the bar, which is mirrored in a right-to-left bar.
+    if matches!(bar.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)), Value::Enum(1)) {
+        if from_root - offset <= visible_width {
+            offset
+        } else if from_root - menu_width >= 0.0 {
+            0.0
+        } else {
+            from_root - visible_width
+        }
+    } else if from_root + offset >= 0.0 {
+        offset
+    } else if from_root + menu_width <= visible_width {
+        0.0
+    } else {
+        -from_root
+    }
 }
 
 /// `UpdateTemplateSettings` (CommandBar_Partial.cpp:2181-2435).
@@ -1356,7 +1417,10 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
             )
         })
         .unwrap_or((0.0, 0.0, 0.0, helpers::INPUT_DEVICE_NONE));
-        let visible_width = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().width as f64);
+        // Popups live in the window here, so the branches for a windowed popup, which take the
+        // bounds of the monitor, have no counterpart.
+        let visible = crate::content_root::root_state_for_element(bar).map_or_else(SizeF::default, |root| root.size());
+        let visible_width = visible.width as f64;
         let full_width = visible_width <= max_width;
         let (min, max) = if full_width {
             (visible_width, visible_width)
@@ -1367,8 +1431,47 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
         };
         CommandBarTemplateSettings::set_overflow_content_min_width(&settings, min);
         CommandBarTemplateSettings::set_overflow_content_max_width(&settings, max);
-        let visible_height = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().height as f64);
-        CommandBarTemplateSettings::set_overflow_content_max_height(&settings, visible_height * 0.5);
+        // The template adds this part below the menu, with the height of the content, as room for
+        // the animations of a windowed popup. It is no part of the menu.
+        let padding = data(bar, |data| data.windowed_popup_padding.as_ref().and_then(Weak::upgrade)).flatten();
+        let padding_height = padding.as_ref().map_or(0.0, |part| {
+            let arranged = UIElement::render_size(part).height;
+            // Before the first arrange, so that a long menu gets its height at once.
+            if arranged > 0.0 { arranged } else { UIElement::desired_size(part).height }
+        });
+        CommandBarTemplateSettings::set_overflow_content_max_height(
+            &settings,
+            visible.height as f64 * 0.5 + padding_height as f64,
+        );
+
+        let size = overflow_content_size(bar);
+        let (width, height) = (size.width as f64, size.height as f64);
+        let clipped = if padding.is_some() { app_bar::content_height(bar) } else { 0.0 };
+        CommandBarTemplateSettings::set_overflow_content_clip_rect(
+            &settings,
+            // Not negative: the menu can be measured before it has its padding.
+            Rect { x: 0.0, y: 0.0, width, height: (height - clipped).max(0.0) },
+        );
+        // The deltas of the previous call: the base updates them below, as in WinUI.
+        let delta = |get: fn(&DependencyObject) -> f64| app_bar::template_settings(bar).map_or(0.0, |base| get(&base));
+        CommandBarTemplateSettings::set_overflow_content_compact_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::compact_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_minimal_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::minimal_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_hidden_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::hidden_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_height(&settings, height);
+        CommandBarTemplateSettings::set_negative_overflow_content_height(&settings, -height);
+        CommandBarTemplateSettings::set_overflow_content_horizontal_offset(
+            &settings,
+            overflow_content_horizontal_offset(bar, width, visible_width),
+        );
     }
     app_bar::update_template_settings_base(bar);
 
@@ -1403,15 +1506,19 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
 /// `OnOverflowContentRootSizeChanged` (CommandBar_Partial.cpp:1968-1983).
 extern "C" fn on_overflow_content_root_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(bar) = uno_props::namescope::templated_parent(sender).filter(|bar| is_command_bar(bar)) else { return };
-    if let Some(presenter) = data(&bar, |data| data.secondary_items_control.as_ref().and_then(Weak::upgrade)).flatten()
+    update_overflow_presenter_state(&bar);
+    update_template_settings(&bar);
+}
+
+fn update_overflow_presenter_state(bar: &Strong<DependencyObject>) {
+    if let Some(presenter) = data(bar, |data| data.secondary_items_control.as_ref().and_then(Weak::upgrade)).flatten()
         && command_bar_overflow_presenter::is_command_bar_overflow_presenter(&presenter)
     {
-        let max_width = data(&bar, |data| data.overflow_content_max_width).unwrap_or(0.0);
-        let visible_width = crate::content_root::root_state_for_element(&bar).map_or(0.0, |root| root.size().width as f64);
-        let open_up = get_should_open_up(&bar);
+        let max_width = data(bar, |data| data.overflow_content_max_width).unwrap_or(0.0);
+        let visible_width = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().width as f64);
+        let open_up = get_should_open_up(bar);
         command_bar_overflow_presenter::set_display_mode_state(&presenter, visible_width <= max_width, open_up);
     }
-    update_template_settings(&bar);
 }
 
 fn is_ancestor_of(ancestor: &DependencyObject, element: &DependencyObject) -> bool {

@@ -1,8 +1,8 @@
 kind: behaviour
-files: crates/uno-props/src/theming.rs, crates/uno-element/src/popup.rs, crates/uno-element/src/popup_root.rs, crates/uno-element/src/flyout_base.rs, crates/uno-element/src/tool_tip.rs, crates/uno-element/src/text_block.rs, crates/uno-props/src/text_formatting.rs, crates/uno-props/src/inherited_properties.rs, crates/uno-props/src/class_vtable.rs, crates/uno-props/src/expression.rs, crates/uno-styling/src/framework_theming.rs, crates/uno-styling/src/theme_resource.rs, crates/uno-styling/src/style.rs, crates/uno-anim/src/storyboard.rs, crates/uno-anim/src/timeline.rs, crates/uno-anim/src/parallel_timeline.rs, crates/uno-element/src/framework_element.rs, crates/uno-element/src/visual_state_manager.rs, crates/uno-xaml/src/object_writer.rs, crates/uno-xaml/src/markup_extensions.rs, crates/uno-binding/src/binding_expression.rs, apps/catalog/tests/catalog_a11y.rs, apps/catalog/tests/catalog_pages.rs
+files: crates/uno-props/src/theming.rs, crates/uno-element/src/popup.rs, crates/uno-element/src/popup_root.rs, crates/uno-element/src/flyout_base.rs, crates/uno-element/src/tool_tip.rs, crates/uno-element/src/text_block.rs, crates/uno-props/src/text_formatting.rs, crates/uno-props/src/inherited_properties.rs, crates/uno-props/src/class_vtable.rs, crates/uno-props/src/expression.rs, crates/uno-styling/src/framework_theming.rs, crates/uno-styling/src/theme_resource.rs, crates/uno-styling/src/style.rs, crates/uno-anim/src/animation.rs, crates/uno-anim/src/storyboard.rs, crates/uno-anim/src/time_manager.rs, crates/uno-anim/src/timeline.rs, crates/uno-anim/src/parallel_timeline.rs, crates/uno-element/src/framework_element.rs, crates/uno-element/src/visual_state_manager.rs, crates/uno-xaml/src/object_writer.rs, crates/uno-xaml/src/markup_extensions.rs, crates/uno-binding/src/binding_expression.rs, apps/catalog/tests/catalog_a11y.rs, apps/catalog/tests/catalog_pages.rs
 upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/framework.cpp:3299-3520, src/dxaml/xcp/core/dll/xcpcore.cpp:7701-7805, src/dxaml/xcp/components/DependencyObject/Theming.cpp:165-399, src/dxaml/xcp/components/theming/ThemeResource.cpp:64-170, src/dxaml/xcp/core/animation/Timeline.cpp:654-700, src/dxaml/xcp/core/animation/animation.cpp:1030-1050, src/dxaml/xcp/components/vsm/CVisualStateManager2.cpp:433-446, src/dxaml/xcp/dxaml/themes/generic.xaml
 reason: 08-36 closes the engine half of verifier gap G4 (live HighContrast/Light/Dark switches left invisible text). Running the catalog accessibility pass without the blanket HighContrast KnownGap showed that the default text brush was only one of several causes; each cause found was ported where it lives instead of being worked around in the catalog.
-evidence: crates/uno-element/tests/theme_flip.rs (live_high_contrast_switch_updates_default_text_foreground, requested_theme_subtree_freezes_its_own_default_text_foreground, checked_check_box_survives_light_dark_light, visual_state_setter_theme_resource_reresolves, theme_walk_lookup_miss_clears_stale_value); crates/uno-styling/tests/high_contrast.rs (navigation_view_pane_background_leaves_high_contrast_value); crates/uno-styling/tests/theme_resource.rs (style_and_built_in_style_theme_resources_both_reresolve); apps/catalog/tests/catalog_a11y.rs (themes_leave_no_invisible_text_on_any_page, no HighContrast gap); apps/catalog/tests/catalog_pages.rs (high_contrast_page_background_is_window_color). For the popups: apps/catalog/tests/popup_lifecycle.rs (an_open_popup_follows_the_theme, a_reopened_popup_matches_a_fresh_one, a_page_without_a_popup_follows_the_theme), crates/uno-element/tests/popup_theme.rs, apps/catalog/tests/compiled_popups.rs (popups_reopen_and_recolour_like_the_loader).
+evidence: crates/uno-element/tests/theme_flip.rs (live_high_contrast_switch_updates_default_text_foreground, requested_theme_subtree_freezes_its_own_default_text_foreground, checked_check_box_survives_light_dark_light, visual_state_setter_theme_resource_reresolves, theme_walk_lookup_miss_clears_stale_value); crates/uno-styling/tests/high_contrast.rs (navigation_view_pane_background_leaves_high_contrast_value); crates/uno-styling/tests/theme_resource.rs (style_and_built_in_style_theme_resources_both_reresolve); apps/catalog/tests/catalog_a11y.rs (themes_leave_no_invisible_text_on_any_page, no HighContrast gap); apps/catalog/tests/catalog_pages.rs (high_contrast_page_background_is_window_color). For the popups: apps/catalog/tests/popup_lifecycle.rs (an_open_popup_follows_the_theme, a_reopened_popup_matches_a_fresh_one, a_page_without_a_popup_follows_the_theme), crates/uno-element/tests/popup_theme.rs, apps/catalog/tests/compiled_popups.rs (popups_reopen_and_recolour_like_the_loader). For the animated brushes: crates/uno-theme-fluent/tests/brush_animations.rs, crates/uno-xamlc/tests/ported_events.rs (an_animated_themed_fill_of_a_compiled_page_survives_a_theme_change).
 
 # 08-36 theme walk: what was ported and what changed from the plan
 
@@ -74,6 +74,30 @@ What differs from WinUI: a popup that was never notified and opens in a themed t
 `ActualThemeChanged` on its content once. A gap shared with WinUI: when the `RequestedTheme` of a
 region changes but its actual theme does not, an open popup in it hears nothing until it opens
 again.
+
+## Animated brushes (added by quick task 261227-f75)
+
+An animation of `(Shape.Fill).(SolidColorBrush.Color)` writes to a private copy of the brush. The
+copy sits on the property, and the property keeps its theme or template expression, which writes a
+new brush when the theme changes. The first tick after the change moves the animation to a copy of
+that new brush (`animation::follow_replaced_brush`), so the animated color stays, as in WinUI and
+Uno. A brush that the app sets is never replaced. What differs or is limited:
+
+- **After the state is left.** The property follows the theme, because the expression is kept. By
+  reading, WinUI's write of the copy clears the theme reference (`ClearThemeResource`,
+  PropertySystem.cpp), so there the property keeps the color of the old theme.
+- **`From` and `To`.** They are read again when the animation moves to the new brush. By reading,
+  WinUI reads them only at begin, so a `{ThemeResource}` in them stays at the old theme until the
+  next start. The Error and Paused states of ProgressBar would then keep the old theme's color.
+- **Only a SolidColorBrush is copied.** WinUI also copies the other brushes and a transform on the
+  first step of a path (xcpcore.cpp:2299-2354).
+- **Name lookup.** A storyboard from XAML outside a template has the root of its document as its
+  parent, on loaded and on compiled pages, and finds a `TargetName` there. One built in code has no
+  parent and needs `Storyboard.SetTarget`.
+- **A theme change that the storyboard does not hear.** When `RequestedTheme` changes on the
+  animated element itself, or on an element between it and the one with the state groups, the walk
+  does not reach the storyboard. The animated color is then lost until the state is entered again.
+  A temporary test showed it. By reading, WinUI keeps the color.
 
 ## Task 3: the HighContrast page background (plan premise corrected)
 

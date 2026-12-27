@@ -17,11 +17,11 @@
       "name": "When_IsOpen_True_LayoutCycle"
     },
     {
-      "disposition": "awaiting:v2:appbar-light-dismiss-overlay: the outside tap that closes the bar is AppBar's inline light-dismiss overlay (AppBar::SetupOverlayState, layout-transition elements), not ported by 08-13 (tracking/deviations/08-13-command-bar.md item 4)",
+      "disposition": "ported",
       "name": "When_LoadUnload_CommandBar_IsOpen_Resets_OnReload"
     },
     {
-      "disposition": "awaiting:v2:appbar-light-dismiss-overlay: the outside tap that closes the bar is AppBar's inline light-dismiss overlay (AppBar::SetupOverlayState, layout-transition elements), not ported by 08-13 (tracking/deviations/08-13-command-bar.md item 4)",
+      "disposition": "ported",
       "name": "When_Popup_Open_Then_Click_Outside"
     },
     {

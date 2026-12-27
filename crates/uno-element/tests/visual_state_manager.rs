@@ -1120,6 +1120,65 @@ fn transition_without_storyboard_generates_one_from_the_setters() {
     assert!(!root.is_animated(PropertyIndex(PROP_UIELEMENT_OPACITY)));
 }
 
+/// "Authored" sets Opacity 0.2. Its transition fades to 0.2 in 200 ms with a storyboard of its own
+/// and sets no GeneratedDuration, as in the Fluent SplitView. "Animated" fades with
+/// its own storyboard, and its transition has only a GeneratedDuration of 1 s.
+fn named_storyboards_root(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    cx.register_name("RootBorder", &root).expect("register");
+    let fade = |ms| storyboard_of(&[double_animation_to("RootBorder", "Opacity", 0.2, ms)]);
+    let group = VisualStateGroup::create();
+    let authored = VisualState::create_named("Authored");
+    VisualState::add_setter(&authored, &target_setter("RootBorder.Opacity", Value::F64(0.2))).expect("setter");
+    let animated = VisualState::create_named("Animated");
+    VisualState::set_storyboard(&animated, Some(&fade(0))).expect("Storyboard");
+    for state in [&VisualState::create_named("Normal"), &authored, &animated] {
+        VisualStateGroup::add_state(&group, state).expect("state");
+    }
+    let to_authored = VisualTransition::create_between(Some("Normal"), Some("Authored"));
+    VisualTransition::set_storyboard(&to_authored, Some(&fade(200))).expect("Storyboard");
+    let to_animated = VisualTransition::create_between(Some("Normal"), Some("Animated"));
+    VisualTransition::set_generated_duration(&to_animated, Duration::TimeSpan(1000 * 10_000)).expect("duration");
+    for transition in [&to_authored, &to_animated] {
+        VisualStateGroup::add_transition(&group, transition).expect("transition");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
+    root
+}
+
+/// The generator knows the properties of the storyboards from the first state change on. WinUI adds
+/// both storyboards to the tree before it generates (VisualStateManagerActuator.cpp:88-122).
+#[test]
+fn the_first_transition_does_not_generate_over_its_own_storyboard() {
+    let control = templated_control(named_storyboards_root);
+    let root = root_of(&control);
+    for round in 0..2u64 {
+        let start = round * 5000;
+        assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+        assert!(VisualStateManager::go_to_state(&control, "Authored", true));
+        tick_ms(start);
+        tick_ms(start + 100);
+        let opacity = f64_of(&root, PROP_UIELEMENT_OPACITY);
+        assert!((opacity - 0.6).abs() < 0.01, "round {round}: half of 200 ms, not a tenth of 1 s: {opacity}");
+        tick_ms(start + 216);
+        assert_eq!(f64_of(&root, PROP_UIELEMENT_OPACITY), 0.2, "round {round}: the end of the storyboard");
+        tick_ms(start + 1000);
+        tick_ms(start + 1016);
+    }
+}
+
+#[test]
+fn the_first_transition_generates_towards_the_storyboard_of_the_state() {
+    let control = templated_control(named_storyboards_root);
+    let root = root_of(&control);
+    assert!(VisualStateManager::go_to_state(&control, "Normal", false));
+    assert!(VisualStateManager::go_to_state(&control, "Animated", true));
+    tick_ms(0);
+    tick_ms(500);
+    let opacity = f64_of(&root, PROP_UIELEMENT_OPACITY);
+    assert!((opacity - 0.6).abs() < 0.01, "half of GeneratedDuration: {opacity}");
+}
+
 // ---- State triggers -------------------------------------------------------------------------
 
 fn window(width: f32, height: f32) -> SizeF {

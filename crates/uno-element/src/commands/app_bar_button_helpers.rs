@@ -53,7 +53,7 @@ const LABEL_POSITION_COLLAPSED: i64 = 1;
 /// `DirectUI::InputDeviceType` values the input-mode states read.
 pub(crate) const INPUT_DEVICE_NONE: i64 = 0;
 pub(crate) const INPUT_DEVICE_TOUCH: i64 = 2;
-pub(crate) const INPUT_DEVICE_GAMEPAD_OR_REMOTE: i64 = 4;
+pub(crate) const INPUT_DEVICE_GAMEPAD_OR_REMOTE: i64 = 5;
 
 /// The shared `AppBarButton` / `AppBarToggleButton` members.
 pub(crate) struct AppBarButtonData {

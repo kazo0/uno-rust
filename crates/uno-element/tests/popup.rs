@@ -2098,6 +2098,130 @@ fn when_popup_root_skips_parented_popups() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 261227-f73: the template of CommandBar moves its overflow menu with a `TransformGroup` on the
+// popup, which bindings and storyboards change while the popup is open.
+// ---------------------------------------------------------------------------------------------
+
+mod moving_popups {
+    use super::*;
+    use uno_anim::{DoubleAnimation, Storyboard};
+    use uno_element::composition_target::prepare_frame;
+    use uno_element::{TransformCollection, TransformGroup, TranslateTransform};
+    use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+    use uno_meta::tables::{
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION, TYPE_PANEL,
+    };
+    use uno_props::ClassVTable;
+    use uno_types::{Duration, RectF};
+
+    const FRAME: u64 = 16_666_667;
+
+    thread_local! {
+        /// How often the element beside the popup was measured or arranged.
+        static LAYOUTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    static COUNTING_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        measure_override: Some(count_measure),
+        arrange_override: Some(count_arrange),
+        ..ClassVTable::EMPTY
+    };
+
+    fn count_measure(_: &DependencyObject, _: SizeF) -> SizeF {
+        LAYOUTS.set(LAYOUTS.get() + 1);
+        SizeF::default()
+    }
+
+    fn count_arrange(_: &DependencyObject, slot: RectF) -> SizeF {
+        LAYOUTS.set(LAYOUTS.get() + 1);
+        SizeF { width: slot.width, height: slot.height }
+    }
+
+    struct Page {
+        root: support::TestRoot,
+        child: Strong<DependencyObject>,
+        /// The second transform of the group.
+        transform: Strong<DependencyObject>,
+    }
+
+    impl Page {
+        fn frame(&self, number: u64) {
+            prepare_frame(&self.root.content_root(), number * FRAME).expect("frame");
+        }
+    }
+
+    /// An open popup at (20, 15), moved by (10, 5) and (0, 0), beside a counting element.
+    fn page() -> Page {
+        let root = window(400.0, 400.0);
+        let grid = Grid::create();
+        let child = sized_border(100.0, 50.0);
+        let popup = popup_with_child(&child, 20.0, 15.0, false);
+        let group = TransformGroup::create();
+        let children = TransformGroup::children(&group).expect("Children");
+        let margin = TranslateTransform::create();
+        TranslateTransform::set_x(&margin, 10.0).expect("X");
+        TranslateTransform::set_y(&margin, 5.0).expect("Y");
+        let transform = TranslateTransform::create();
+        for part in [&margin, &transform] {
+            TransformCollection::append(&children, Value::Object(part.clone())).expect("append");
+        }
+        popup
+            .set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(group))
+            .expect("RenderTransform");
+        support::append_child(&grid, &popup);
+        support::append_child(&grid, &Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &COUNTING_VTABLE));
+        root.set_content(&grid);
+        Popup::set_is_open(&popup, true).expect("open");
+        let page = Page { root, child, transform };
+        page.frame(0);
+        assert_eq!(root_rect(&page.child), (30.0, 20.0, 100.0, 50.0));
+        page
+    }
+
+    #[test]
+    fn the_child_follows_a_render_transform_that_changes_while_the_popup_is_open() {
+        let page = page();
+        let before = LAYOUTS.get();
+        TranslateTransform::set_y(&page.transform, 64.0).expect("Y");
+        page.frame(1);
+        assert_eq!(root_rect(&page.child), (30.0, 84.0, 100.0, 50.0));
+        assert!(uno_element::composition_target::layout_is_clean(&page.root.content_root()));
+        assert_eq!(LAYOUTS.get(), before, "the page content is not measured or arranged again");
+    }
+
+    #[test]
+    fn the_child_follows_a_storyboard_on_the_render_transform() {
+        let page = page();
+        let before = LAYOUTS.get();
+        let animation = DoubleAnimation::create();
+        for (property, value) in [
+            (PROP_DOUBLEANIMATION_FROM, Value::F64(48.0)),
+            (PROP_DOUBLEANIMATION_TO, Value::F64(64.0)),
+            (PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(Duration::TimeSpan(1_000_000)))),
+        ] {
+            animation.set_value(PropertyIndex(property), value).expect("animation property");
+        }
+        Storyboard::set_target(&animation, &page.transform).expect("Target");
+        Storyboard::set_target_property(&animation, "Y").expect("TargetProperty");
+        let storyboard = Storyboard::create();
+        Storyboard::add_child(&storyboard, &animation).expect("child");
+        Storyboard::begin(&storyboard).expect("begin");
+        let mut last = 0.0;
+        // 100 ms, and a few frames more.
+        for number in 1..10 {
+            page.frame(number);
+            let top = root_rect(&page.child).1;
+            assert!(top >= last, "frame {number}: {top} after {last}");
+            last = top;
+        }
+        assert_eq!(last, 84.0, "the child is where the animation ended");
+        assert_eq!(LAYOUTS.get(), before, "the page content is not measured or arranged again");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // 07-09: PopupAutomationPeer / PopupRootAutomationPeer (WinUI PopupAutomationPeer_Partial.cpp,
 // PopupRootAutomationPeer_Partial.cpp, CUIElement::GetAPPopupChildren uielement.cpp:5169).
 // ---------------------------------------------------------------------------------------------
@@ -2243,5 +2367,117 @@ mod automation_peers {
         drop(popup);
         assert_eq!(window::is_modal(&provider), Err(AutomationError::ElementNotAvailable));
         assert_eq!(window::close(&provider), Err(AutomationError::ElementNotAvailable));
+    }
+}
+
+/// The child of a popup in a right-to-left tree (`CUIElement::GetShouldFlipRTL`, uielement.cpp:
+/// 2130-2168): it lies in the mirrored space of the popup.
+mod right_to_left {
+    use super::*;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT};
+
+    const LEFT_TO_RIGHT: i64 = 0;
+    const RIGHT_TO_LEFT: i64 = 1;
+    /// `HorizontalAlignment.Left`: the side where the reading starts.
+    const START: i64 = 0;
+
+    fn set_enum(element: &DependencyObject, property: u32, value: i64) {
+        element.set_value(PropertyIndex(property), Value::Enum(value)).expect("set");
+    }
+
+    /// The left and right edge in the window.
+    fn edges(element: &Strong<DependencyObject>) -> (f64, f64) {
+        let matrix = UIElement::transform_to_visual(element, None);
+        let far = matrix.offset_x + matrix.m11 * f64::from(UIElement::render_size(element).width);
+        (matrix.offset_x.min(far), matrix.offset_x.max(far))
+    }
+
+    /// The edges of the 100 wide child of a popup at (20, 15), and of the 30 wide start of its
+    /// content. The window is 400 wide. A direction of `None` is not set.
+    fn open(page: i64, popup: Option<i64>, child: Option<i64>, in_tree: bool) -> [(f64, f64); 2] {
+        let root = window(400.0, 400.0);
+        let grid = Grid::create();
+        set_enum(&grid, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, page);
+        // The root itself is never mirrored.
+        let content = Grid::create();
+        support::append_child(&content, &grid);
+        root.set_content(&content);
+        let border = sized_border(100.0, 50.0);
+        let start = sized_border(30.0, 10.0);
+        set_enum(&start, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, START);
+        Border::set_child(&border, Some(&start)).expect("child");
+        let owner = popup_with_child(&border, 20.0, 15.0, false);
+        for (element, direction) in [(&owner, popup), (&border, child)] {
+            if let Some(direction) = direction {
+                set_enum(element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, direction);
+            }
+        }
+        if in_tree {
+            support::append_child(&grid, &owner);
+        }
+        root.layout().expect("layout");
+        Popup::set_is_open(&owner, true).expect("open");
+        root.layout().expect("layout");
+        [edges(&border), edges(&start)]
+    }
+
+    #[test]
+    fn the_child_grows_to_the_left_and_is_mirrored_once() {
+        let mirrored = [(280.0, 380.0), (350.0, 380.0)];
+        assert_eq!(open(RIGHT_TO_LEFT, None, None, true), mirrored);
+        assert_eq!(open(RIGHT_TO_LEFT, None, Some(RIGHT_TO_LEFT), true), mirrored);
+        // Its own direction mirrors it back in the same place.
+        assert_eq!(open(RIGHT_TO_LEFT, None, Some(LEFT_TO_RIGHT), true), [(280.0, 380.0), (280.0, 310.0)]);
+    }
+
+    #[test]
+    fn the_child_of_a_popup_in_a_left_to_right_tree_stays_as_it_is() {
+        assert_eq!(open(LEFT_TO_RIGHT, None, None, true), [(20.0, 120.0), (20.0, 50.0)]);
+        assert_eq!(open(LEFT_TO_RIGHT, None, Some(RIGHT_TO_LEFT), true), [(20.0, 120.0), (90.0, 120.0)]);
+    }
+
+    #[test]
+    fn the_child_of_a_popup_without_a_parent_stays_as_it_is() {
+        for direction in [LEFT_TO_RIGHT, RIGHT_TO_LEFT] {
+            assert_eq!(open(direction, None, None, false), [(20.0, 120.0), (20.0, 50.0)]);
+            assert_eq!(open(direction, None, Some(RIGHT_TO_LEFT), false), [(20.0, 120.0), (90.0, 120.0)]);
+        }
+    }
+
+    /// The placement is calculated in the window, with the right corner of the child as its
+    /// position (Popup_Partial.cpp:1380-1384). The offset of the popup counts to the left.
+    /// The window is wide, because `FlipMajorPlacementAndJustificationIfOutOfBounds` adds the width
+    /// of the child to that right corner too.
+    #[test]
+    fn a_placement_target_positions_the_child_in_a_mirrored_tree() {
+        // The target is at 390..410, the child is 100 wide.
+        for (desired, offset, expected) in [
+            (Popup::PLACEMENT_BOTTOM, 0.0, (350.0, 450.0)),
+            (Popup::PLACEMENT_BOTTOM, 10.0, (340.0, 440.0)),
+            (Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT, 0.0, (310.0, 410.0)),
+            (Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT, 0.0, (390.0, 490.0)),
+            (Popup::PLACEMENT_LEFT, 0.0, (410.0, 510.0)),
+            (Popup::PLACEMENT_RIGHT, 0.0, (290.0, 390.0)),
+        ] {
+            let root = window(800.0, 400.0);
+            let grid = Grid::create();
+            set_enum(&grid, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, RIGHT_TO_LEFT);
+            let content = Grid::create();
+            support::append_child(&content, &grid);
+            root.set_content(&content);
+            let target = fixed_border(390.0, 190.0, 20.0, 20.0);
+            support::append_child(&grid, &target);
+            let child = sized_border(100.0, 60.0);
+            let popup = popup_with_child(&child, offset, 0.0, false);
+            Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+            Popup::set_desired_placement(&popup, desired).expect("DesiredPlacement");
+            support::append_child(&grid, &popup);
+            root.layout().expect("layout");
+            Popup::set_is_open(&popup, true).expect("open");
+            root.layout().expect("layout");
+            assert_eq!(edges(&target), (390.0, 410.0));
+            assert_eq!(edges(&child), expected, "placement {desired}, offset {offset}");
+        }
     }
 }

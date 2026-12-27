@@ -15,8 +15,8 @@ use uno_anim::{DoubleAnimation, Storyboard, time_manager};
 use uno_base::Strong;
 use uno_element::simple_transitions::{BrushTransition, effective_background_color};
 use uno_element::{
-    Border, Canvas, FrameworkElement, Panel, RoutedEventArgs, UIElement, UIElementCollection,
-    composition_target, prepare_frame,
+    Border, Canvas, FrameworkElement, Panel, RectangleGeometry, RoutedEventArgs, TransformCollection,
+    TransformGroup, TranslateTransform, UIElement, UIElementCollection, composition_target, prepare_frame,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_meta::metadata_api::PropertyIndex;
@@ -24,7 +24,8 @@ use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BACKGROUNDTRANSITION,
     PROP_DOUBLEANIMATION_ENABLEDEPENDENTANIMATION, PROP_DOUBLEANIMATION_FROM,
     PROP_DOUBLEANIMATION_TO, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TIMELINE_DURATION, PROP_UIELEMENT_OPACITY,
+    PROP_GEOMETRY_TRANSFORM, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TIMELINE_DURATION,
+    PROP_TRANSLATETRANSFORM_Y, PROP_UIELEMENT_CLIP, PROP_UIELEMENT_OPACITY,
 };
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
 use uno_types::{Color, Duration, SizeF};
@@ -265,4 +266,43 @@ fn an_idle_tree_asks_for_no_frame() {
     prepare_frame(&root.content_root(), 0).expect("frame");
     assert!(!prepare_frame(&root.content_root(), 16 * MS).expect("frame"));
     assert_eq!(time_manager::next_tick_ns(), None);
+}
+
+/// The transform of a `Clip` is independent (`CDoubleAnimation::
+/// FindIndependentAnimationTargetsRecursive`), also inside a group: the walk from the transform
+/// reaches the element over the group and the geometry. The Fluent CommandBar moves the clips of
+/// its bar and of its menu so.
+#[test]
+fn an_animation_of_a_clip_transform_inside_a_group_runs() {
+    let (root, border) = root_with_border();
+    let geometry = RectangleGeometry::create();
+    let transform = TranslateTransform::create();
+    let group = TransformGroup::create();
+    let children = TransformGroup::children(&group).expect("Children");
+    TransformCollection::append(&children, Value::Object(transform.clone())).expect("append");
+    geometry
+        .set_value(PropertyIndex(PROP_GEOMETRY_TRANSFORM), Value::Object(group))
+        .expect("Transform");
+    border.set_value(PropertyIndex(PROP_UIELEMENT_CLIP), Value::Object(geometry)).expect("Clip");
+    let frame = |ms: u64| prepare_frame(&root.content_root(), ms * 1_000_000).expect("frame");
+    frame(1);
+
+    let animation = DoubleAnimation::create();
+    for (property, value) in [
+        (PROP_DOUBLEANIMATION_TO, Value::F64(10.0)),
+        (PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(Duration::TimeSpan(1_000_000)))),
+    ] {
+        animation.set_value(PropertyIndex(property), value).expect("set");
+    }
+    Storyboard::set_target(&animation, &transform).expect("target");
+    Storyboard::set_target_property(&animation, "Y").expect("target property");
+    let storyboard = Storyboard::create();
+    Storyboard::add_child(&storyboard, &animation).expect("child");
+    Storyboard::begin(&storyboard).expect("begin");
+    frame(10);
+    frame(60);
+    let y = || transform.get_value(PropertyIndex(PROP_TRANSLATETRANSFORM_Y));
+    assert!(matches!(y(), Value::F64(y) if y > 0.0 && y < 10.0), "{:?}", y());
+    frame(200);
+    assert_eq!(y(), Value::F64(10.0));
 }

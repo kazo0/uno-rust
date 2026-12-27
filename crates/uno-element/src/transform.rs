@@ -104,13 +104,24 @@ pub(crate) fn install_transform_data(object: &DependencyObject) {
 
 /// Registers `owner` to be notified when `transform` changes (deduplicated by identity). The
 /// weak link never keeps `owner` alive: a shared transform outlives the elements using it.
+///
+/// The owner also becomes the transform's parent. WinUI parents a transform to the object that
+/// holds it (`CDependencyObject::SetEffectiveValue` and `CDOCollection::SetAssociation`, both
+/// through `AddParent`), and `CAnimation::CheckElementUsingAnimatedTarget` walks from an animated
+/// transform over its group or geometry to the element it moves: without the link the animation
+/// counts as dependent and never runs. One parent per object here, so a transform shared by
+/// several owners keeps its first.
 pub(crate) fn register_transform_owner(
     transform: &DependencyObject,
     owner: Weak<DependencyObject>,
 ) {
-    let Some(owner_ptr) = owner.upgrade().map(|strong| address(&strong)) else {
+    let Some(strong) = owner.upgrade() else {
         return;
     };
+    let owner_ptr = address(&strong);
+    if transform.parent().is_none() {
+        transform.set_parent(Some(&strong));
+    }
     transform.class_data_mut::<TransformData, _>(|data| {
         data.owners.retain(|weak| weak.upgrade().is_some());
         if data
@@ -124,9 +135,12 @@ pub(crate) fn register_transform_owner(
     });
 }
 
-/// Removes `owner` from `transform`'s notification list.
+/// Removes `owner` from `transform`'s notification list, and as its parent.
 pub(crate) fn unregister_transform_owner(transform: &DependencyObject, owner: &DependencyObject) {
     let owner_ptr = address(owner);
+    if transform.parent().is_some_and(|parent| address(&parent) == owner_ptr) {
+        transform.set_parent(None);
+    }
     transform.class_data_mut::<TransformData, _>(|data| {
         data.owners
             .retain(|weak| weak.upgrade().is_some_and(|current| address(&current) != owner_ptr));
