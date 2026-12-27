@@ -1158,3 +1158,86 @@ fn teardown_leaves_no_live_handles_or_objects() {
     assert_eq!(uno_live_handle_count(), 0);
     assert_eq!(uno_live_object_count(), objects_before);
 }
+
+thread_local! {
+    static REVEALED: std::cell::RefCell<Option<uno_base::Strong<DependencyObject>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn reveal(object: &DependencyObject, _: &PropertyChange) {
+    REVEALED.set(uno_base::Weak::from_ref(object).upgrade());
+}
+
+/// A C host has no other way to give an element a tooltip than ToolTipService.ToolTip (11-03).
+#[test]
+fn tool_tip_property_set_by_the_host_opens_the_tool_tip() {
+    use uno_element::{FocusState, ToolTip, UIElement, get_actual_tool_tip};
+    use uno_meta::tables::{TYPE_TOOLTIP, TYPE_TOOLTIPSERVICE};
+    init();
+    let property = prop(TYPE_TOOLTIPSERVICE, "ToolTip");
+    // The changed callback of a custom property gives the object behind a handle.
+    let probe = DependencyProperty::register(
+        TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT),
+        "ToolTipProbe",
+        VALUE_KIND_F64,
+        PropertyMetadata { default: Value::F64(0.0), changed: Some(reveal), create_default: None },
+        0,
+    )
+    .expect("probe property");
+    let object = |handle: u64| {
+        assert_eq!(uno_set_f64(handle, probe.0, 1.0), UNO_OK);
+        assert_eq!(uno_clear_value(handle, probe.0), UNO_OK);
+        REVEALED.take().expect("the object behind the handle")
+    };
+    let window = |content: u64| {
+        let mut window = 0u64;
+        // SAFETY: `window` is a valid out pointer.
+        assert_eq!(unsafe { uno_window_create(200.0, 100.0, 1.0, &mut window) }, UNO_OK);
+        assert_eq!(uno_window_set_content(window, content), UNO_OK);
+        let mut needs_frame = 0i32;
+        // SAFETY: `needs_frame` is a valid out pointer.
+        assert_eq!(unsafe { uno_window_frame(window, 0, &mut needs_frame) }, UNO_OK);
+        window
+    };
+    // SAFETY: a null out pointer is allowed.
+    let pump = |ms: u64| assert_eq!(unsafe { uno_pump(ms * 1_000_000, std::ptr::null_mut()) }, UNO_OK);
+    // The first round fills the framework caches of the thread.
+    let mut objects_before = 0;
+    for round in 0..3u64 {
+        let button = create(TYPE_BUTTON);
+        if round == 1 {
+            let tooltip = create(TYPE_TOOLTIP);
+            assert_eq!(uno_set_object(button, property, tooltip), UNO_OK);
+            let own = object(tooltip);
+            let actual = get_actual_tool_tip(&object(button));
+            assert!(actual.is_some_and(|actual| actual.ptr_eq(&own)), "the host's ToolTip");
+            assert_eq!(uno_release(tooltip), UNO_OK);
+        } else {
+            // SAFETY: the literal is valid for reads of its length.
+            assert_eq!(unsafe { uno_set_string(button, property, b"Save".as_ptr(), 4) }, UNO_OK);
+            assert_eq!(get_string(button, property), "Save");
+        }
+        let element = object(button);
+        let tooltip = get_actual_tool_tip(&element).expect("the property registers the Button");
+
+        let window = window(button);
+        let start = round * 10_000;
+        pump(start);
+        assert!(UIElement::focus(&element, FocusState::Keyboard), "keyboard focus");
+        pump(start);
+        pump(start + 799);
+        assert!(!ToolTip::is_open(&tooltip));
+        pump(start + 800);
+        assert!(ToolTip::is_open(&tooltip), "keyboard focus opens the tooltip");
+        drop((tooltip, element));
+
+        assert_eq!(uno_window_destroy(window), UNO_OK);
+        assert_eq!(uno_release(button), UNO_OK);
+        pump(start + 1000);
+        assert_eq!(uno_live_handle_count(), 0);
+        if round == 0 {
+            objects_before = uno_live_object_count();
+        }
+    }
+    assert_eq!(uno_live_object_count(), objects_before, "no object outlives its handles");
+}
