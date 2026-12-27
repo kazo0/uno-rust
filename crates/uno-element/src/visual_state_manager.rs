@@ -367,6 +367,12 @@ fn change_visual_state(
     let zero_duration = transition
         .as_ref()
         .is_none_or(|t| VisualTransition::is_zero_duration(t));
+    // Before the generator looks up which properties the storyboards animate: WinUI has added them
+    // to the tree by then (VisualStateManagerActuator.cpp:88-122). A target that does not resolve
+    // here gets a generated animation too, and that one runs over the authored one.
+    for storyboard in transition_storyboard.iter().chain(&destination_storyboard) {
+        set_storyboard_scope(storyboard, root);
+    }
     // Non-zero transition: generate the storyboard that moves every other property, and hold
     // the destination's setters and storyboard until the transition completes.
     let dynamic = (!zero_duration).then(|| {
@@ -774,9 +780,9 @@ pub(crate) fn clear_setters(previous: &[ResolvedSetter], kept: &[ResolvedSetter]
     }
 }
 
-/// `AttemptStartStoryboard`: the storyboard's timelines resolve `TargetName` through the
-/// template namescope of `root`'s templated parent, then it begins with its first frame applied.
-pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+/// Lets the timelines of `storyboard` resolve `TargetName` through the template namescope of
+/// `root`'s templated parent.
+fn set_storyboard_scope(storyboard: &Strong<DependencyObject>, root: &DependencyObject) {
     if let Some(owner) = namescope::templated_parent(root) {
         let mut stack = vec![storyboard.clone()];
         while let Some(timeline) = stack.pop() {
@@ -786,6 +792,11 @@ pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Str
             stack.extend(Storyboard::children(&timeline));
         }
     }
+}
+
+/// `AttemptStartStoryboard`: the storyboard begins with its first frame applied.
+pub(crate) fn start_storyboard(storyboard: &Strong<DependencyObject>, root: &Strong<DependencyObject>) {
+    set_storyboard_scope(storyboard, root);
     // A deferred (`x:Load` / `x:DeferLoadStrategy="Lazy"`) target is realized while the
     // timelines resolve, so the animation runs on the real element. WinUI's storyboard ignores
     // a timeline whose target element or property still does not resolve in the template
