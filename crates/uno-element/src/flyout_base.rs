@@ -25,9 +25,10 @@
 //!
 //! **Placement.** The presenter rectangle is computed by [`flyout_base_placement`] and written
 //! to the popup's `HorizontalOffset`/`VerticalOffset` in root coordinates; the available
-//! rectangle is always the root bounds (in-window only, D-10). The presenter is measured
-//! unconstrained before placement so the first layout pass already arranges it at its final
-//! position.
+//! rectangle is always the root bounds (in-window only, D-10). A presenter has its style and
+//! template only once it is live, so the flyout is placed right after the popup put it in the
+//! tree, and again when its size changes (`OnPresenterSizeChanged`). Both happen before the
+//! first frame is drawn.
 //!
 //! **Show modes** (`UpdateStateToShowMode`, FlyoutBase_partial.cpp:3903-3957): `Standard` takes
 //! focus into the presenter and light-dismisses on an outside press; `Transient` leaves focus
@@ -46,7 +47,8 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_CLOSING, EVENT_FLYOUTBASE_OPENED,
-    EVENT_FLYOUTBASE_OPENING, PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION,
+    EVENT_FLYOUTBASE_OPENING, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION,
     PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED,
     PROP_FLYOUTBASE_ATTACHEDFLYOUT, PROP_FLYOUTBASE_ISCONSTRAINEDTOROOTBOUNDS,
     PROP_FLYOUTBASE_LIGHTDISMISSOVERLAYMODE, PROP_FLYOUTBASE_OVERLAYINPUTPASSTHROUGHELEMENT,
@@ -115,10 +117,12 @@ pub(crate) struct FlyoutBaseState {
     presenter: Option<Strong<DependencyObject>>,
     /// `m_tpPlacementTarget`, held weakly so the flyout does not keep its target alive.
     target: Option<Weak<DependencyObject>>,
-    /// `m_majorPlacementMode` and `m_preferredJustification`.
+    /// `m_majorPlacementMode` and `m_preferredJustification`: what the app asked for. The side
+    /// a placement flips to is not stored, so the next placement starts from the request again.
     pub(crate) major_placement: MajorPlacementMode,
     pub(crate) preferred_justification: PreferredJustification,
-    /// `m_placementTargetBounds`: the target's root-space bounds captured at show time.
+    /// `m_placementTargetBounds`: the target's root-space bounds, read again by each placement
+    /// while the target is live.
     placement_target_bounds: RectF,
     /// `m_allowPlacementFallbacks`.
     pub(crate) allow_placement_fallbacks: bool,
@@ -141,6 +145,9 @@ pub(crate) struct FlyoutBaseState {
     opening_canceled: bool,
     /// `m_allowPresenterResizing`.
     pub(crate) allow_presenter_resizing: bool,
+    /// `m_presenterResized`: a placement of this open reduced the presenter, so the size change
+    /// that follows is its own and places nothing.
+    presenter_resized: bool,
     is_open: bool,
     /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
     pub(crate) input_device_type_used_to_open: i64,
@@ -180,6 +187,7 @@ impl Default for FlyoutBaseState {
             owns_overlay_pass_through_element: false,
             opening_canceled: false,
             allow_presenter_resizing: true,
+            presenter_resized: false,
             is_open: false,
             input_device_type_used_to_open: 0,
             xaml_root: None,
@@ -389,7 +397,7 @@ fn is_valid_target(target: &DependencyObject) -> bool {
 
 /// `CFrameworkElement::GetGlobalBoundsLogical(ignoreClipping = TRUE)`: the target's bounds
 /// transformed to the tree root.
-fn element_root_bounds(element: &Strong<DependencyObject>) -> RectF {
+pub(crate) fn element_root_bounds(element: &Strong<DependencyObject>) -> RectF {
     let render = UIElement::render_size(element);
     let desired = UIElement::desired_size(element);
     let width = if render.width > 0.0 {
@@ -441,6 +449,15 @@ fn ensure_popup_and_presenter(flyout: &Strong<DependencyObject>) -> Result<(), P
         .ok_or(PropertyError::NotOnType)?;
     let popup = Popup::create();
     let presenter = creator(flyout);
+    // `PreparePresenter` (FlyoutBase_partial.cpp:1907-1920).
+    events::add_handler_record(
+        &presenter,
+        EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+        on_presenter_size_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     Popup::set_child(&popup, Some(&presenter))?;
     popup::set_associated_flyout(&popup, Some(flyout));
     let constrain = should_constrain_to_root_bounds(flyout);
@@ -553,71 +570,60 @@ fn max_size_of(element: &DependencyObject) -> SizeF {
     }
 }
 
-/// `FlyoutBase::PerformPlacement` (FlyoutBase_partial.cpp:1754-1905): places the presenter
-/// against the target (or a show-options point) inside the root bounds. Returns the presenter
-/// rectangle and the popup offsets, both in root coordinates.
-fn perform_placement(
-    flyout: &Strong<DependencyObject>,
-    presenter_size: SizeF,
-    available: RectF,
-) -> (RectF, PointF) {
-    let (
-        mut major,
-        justification,
-        target_bounds,
-        allow_fallbacks,
-        allow_resizing,
-        is_positioned_at_point,
-        is_target_position_set,
-        target_position,
-        exclusion_rect,
-    ) = state(flyout, |state| {
-        (
-            state.major_placement,
-            state.preferred_justification,
-            state.placement_target_bounds,
-            state.allow_placement_fallbacks,
-            state.allow_presenter_resizing,
-            state.is_positioned_at_point,
-            state.is_target_position_set,
-            state.target_position,
-            state.exclusion_rect,
-        )
-    })
-    .unwrap_or((
-        MajorPlacementMode::Top,
-        PreferredJustification::Center,
-        RectF::default(),
-        false,
-        true,
-        false,
-        false,
-        PointF::default(),
-        RectF::default(),
-    ));
-    let presenter = state(flyout, |state| state.presenter.clone()).flatten();
-    let min_size = presenter.as_deref().map(min_size_of).unwrap_or_default();
-    let max_size = presenter.as_deref().map(max_size_of).unwrap_or(SizeF {
-        width: f32::NAN,
-        height: f32::NAN,
-    });
-    let rect = flyout_base_placement::calculate_placement(
-        &mut major,
-        justification,
-        allow_fallbacks,
-        allow_resizing,
-        target_bounds,
-        presenter_size,
-        min_size,
-        max_size,
-        available,
-        false,
+/// The size a presenter wants, without its margin: the `ActualWidth`/`ActualHeight` its next
+/// layout gives it, measured now. The presenter must be live, because its style and template
+/// apply when it enters the tree.
+pub(crate) fn natural_presenter_size(presenter: &Strong<DependencyObject>) -> SizeF {
+    UIElement::measure(
+        presenter,
+        SizeF {
+            width: f32::INFINITY,
+            height: f32::INFINITY,
+        },
     );
-    let placement = effective_placement(flyout);
-    let rtl = target_flow_direction_rtl(flyout);
-    let (presenter_rect, popup_offset) = if is_target_position_set {
+    let desired = UIElement::desired_size(presenter);
+    let (left, top, right, bottom) = crate::framework_element::margin(presenter);
+    SizeF {
+        width: (desired.width - left - right).max(0.0),
+        height: (desired.height - top - bottom).max(0.0),
+    }
+}
+
+/// `FlyoutBase::PerformPlacement` (FlyoutBase_partial.cpp:1754-1905): places the open flyout's
+/// presenter against the target (or a show-options point) inside the root bounds, and reduces
+/// it when it does not fit. No borrow of the state is held across a property change (D-08).
+fn perform_placement(flyout: &Strong<DependencyObject>, presenter_size: SizeF) {
+    let (popup, presenter) = state(flyout, |state| (state.popup.clone(), state.presenter.clone()))
+        .unwrap_or((None, None));
+    let (Some(popup), Some(presenter), Some(target)) = (popup, presenter, target(flyout)) else {
+        return;
+    };
+    let Some(root_state) = popup::registered_root_state(&popup) else {
+        return;
+    };
+    // The bounds of show time serve a target that has left the tree since (:1792-1800).
+    if live_tree::is_live(&target) {
+        let bounds = element_root_bounds(&target);
+        state_mut(flyout, |state| state.placement_target_bounds = bounds);
+    }
+    let root_size = root_state.size();
+    let available = RectF {
+        x: 0.0,
+        y: 0.0,
+        width: root_size.width,
+        height: root_size.height,
+    };
+    let is_target_position_set =
+        state(flyout, |state| state.is_target_position_set).unwrap_or(false);
+    let (rect, popup_offset) = if is_target_position_set {
+        let placement = effective_placement(flyout);
+        let rtl = prop_enum(&target, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0) == 1;
         let is_menu_flyout = is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index());
-        let (offsets, position_rect) = flyout_base_placement::update_target_position(
+        let (is_positioned_at_point, target_position, exclusion_rect) = state(flyout, |state| {
+            (state.is_positioned_at_point, state.target_position, state.exclusion_rect)
+        })
+        .unwrap_or_default();
+        let (offsets, rect) = flyout_base_placement::update_target_position(
             placement,
             rtl,
             is_positioned_at_point,
@@ -627,23 +633,79 @@ fn perform_placement(
             available,
             is_menu_flyout,
         );
-        (position_rect, offsets)
+        (rect, offsets)
     } else {
+        let (mut effective, justification, target_bounds, allow_fallbacks, allow_resizing) =
+            state(flyout, |state| {
+                (
+                    state.major_placement,
+                    state.preferred_justification,
+                    state.placement_target_bounds,
+                    state.allow_placement_fallbacks,
+                    state.allow_presenter_resizing,
+                )
+            })
+            .unwrap_or_default();
+        let rect = flyout_base_placement::calculate_placement(
+            &mut effective,
+            justification,
+            allow_fallbacks,
+            allow_resizing,
+            target_bounds,
+            presenter_size,
+            min_size_of(&presenter),
+            max_size_of(&presenter),
+            available,
+            false,
+        );
         (rect, PointF { x: rect.x, y: rect.y })
     };
-    state_mut(flyout, |state| state.major_placement = major);
-    (presenter_rect, popup_offset)
+    let _ = Popup::set_horizontal_offset(&popup, f64::from(popup_offset.x));
+    let _ = Popup::set_vertical_offset(&popup, f64::from(popup_offset.y));
+    let resized = rect.width != presenter_size.width || rect.height != presenter_size.height;
+    if !resized {
+        return;
+    }
+    // Marked before the size is set, which can lead back here.
+    state_mut(flyout, |state| state.presenter_resized = true);
+    for (property, natural, reduced) in [
+        (PROP_FRAMEWORKELEMENT_WIDTH, presenter_size.width, rect.width),
+        (PROP_FRAMEWORKELEMENT_HEIGHT, presenter_size.height, rect.height),
+    ] {
+        if natural != reduced {
+            let _ = presenter.set_value(PropertyIndex(property), Value::F64(f64::from(reduced)));
+        }
+    }
+    // The popup has no parent, so the presenter's new size does not reach the content. The
+    // layout that raised SizeChanged runs again only for dirty content.
+    if let Some(content) = root_state.root_visual() {
+        UIElement::invalidate_measure(&content);
+    }
 }
 
-fn target_flow_direction_rtl(flyout: &DependencyObject) -> bool {
-    state(flyout, |state| {
-        state
-            .target
-            .as_ref()
-            .and_then(Weak::upgrade)
-            .is_some_and(|target| prop_enum(&target, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 0) == 1)
-    })
-    .unwrap_or(false)
+/// `FlyoutBase::OnPresenterSizeChanged` (FlyoutBase_partial.cpp:2185-2204): places the flyout
+/// again, unless the placement itself resized the presenter. The presenter's parent is the
+/// popup, which knows its flyout weakly: a flyout that is gone or closed does nothing.
+extern "C" fn on_presenter_size_changed(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let Some(size) = args.size_changed().map(|args| args.new_size) else {
+        return;
+    };
+    let Some(flyout) = sender.parent().and_then(|popup| popup::associated_flyout(&popup)) else {
+        return;
+    };
+    if is_open(&flyout) && !state(&flyout, |state| state.presenter_resized).unwrap_or(true) {
+        perform_placement(
+            &flyout,
+            SizeF {
+                width: size.width as f32,
+                height: size.height as f32,
+            },
+        );
+    }
 }
 
 fn raise_flyout_event(flyout: &Strong<DependencyObject>, event: u32) {
@@ -906,45 +968,28 @@ fn open_flyout(
     let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
     popup::set_should_take_focus(&popup, should_take_focus);
 
+    // `Open` (FlyoutBase_partial.cpp:1284-1303): undo the size an earlier placement forced. As
+    // in Uno (`FlyoutBase.ResetPresenterSize`, FlyoutBase.cs:1114), the value is cleared and
+    // not set to NaN, so the Width or Height of a presenter style still applies. `Full` is
+    // sized by the placement, so its content is not measured without a limit first.
+    let is_full = state(flyout, |state| state.major_placement == MajorPlacementMode::Full)
+        .unwrap_or(false);
+    for property in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
+        let property = PropertyIndex(property);
+        let _ = if is_full {
+            presenter.set_value(property, Value::F64(1.0))
+        } else {
+            presenter.clear_value(property)
+        };
+    }
+    state_mut(flyout, |state| state.presenter_resized = false);
+
     // `Open` -> `OnOpening` (FlyoutBase_partial.cpp:1305-1310, 2144-2183).
     state_mut(flyout, |state| state.opening_canceled = false);
     raise_flyout_event(flyout, EVENT_FLYOUTBASE_OPENING);
     if state(flyout, |state| state.opening_canceled).unwrap_or(false) {
         return Ok(());
     }
-
-    // `PerformPlacement`: measure the presenter unconstrained, compute the presenter rect
-    // against the root bounds (in-window only, D-10), write the popup offsets.
-    let root_size = root_state.size();
-    let available = RectF {
-        x: 0.0,
-        y: 0.0,
-        width: root_size.width,
-        height: root_size.height,
-    };
-    UIElement::measure(
-        &presenter,
-        SizeF {
-            width: f32::INFINITY,
-            height: f32::INFINITY,
-        },
-    );
-    let presenter_size = UIElement::desired_size(&presenter);
-    let (presenter_rect, popup_offset) = perform_placement(flyout, presenter_size, available);
-    if presenter_rect.width != presenter_size.width {
-        let _ = presenter.set_value(
-            PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH),
-            Value::F64(f64::from(presenter_rect.width)),
-        );
-    }
-    if presenter_rect.height != presenter_size.height {
-        let _ = presenter.set_value(
-            PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT),
-            Value::F64(f64::from(presenter_rect.height)),
-        );
-    }
-    let _ = Popup::set_horizontal_offset(&popup, f64::from(popup_offset.x));
-    let _ = Popup::set_vertical_offset(&popup, f64::from(popup_offset.y));
 
     // `Open` gives the popup the placement target's visual tree before `put_IsOpen`
     // (`CPopup::SetVisualTree`, FlyoutBase_partial.cpp:1329-1337).
@@ -1093,11 +1138,18 @@ fn snapshot_open_flyouts() -> Vec<Strong<DependencyObject>> {
 }
 
 /// `FlyoutBase::OnPresenterLoaded` (FlyoutBase_partial.cpp:2206-2294): called after the popup
-/// opened; moves focus into the presenter's first focusable element in `Standard` mode, then
-/// raises `Opened`.
+/// opened; places the presenter, moves focus into its first focusable element in `Standard`
+/// mode, then raises `Opened`.
+///
+/// WinUI places on the first SizeChanged, which every open raises because an element's layout
+/// information is cleared when it enters the tree (uielement.cpp:1494). The port keeps the old
+/// size, and a reopen at that size raises nothing, so each open is placed here.
 pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
     state_mut(flyout, |state| state.is_open = true);
     add_open_flyout(flyout);
+    if let Some(presenter) = presenter(flyout) {
+        perform_placement(flyout, natural_presenter_size(&presenter));
+    }
     let should_take_focus = state(flyout, |state| state.should_take_focus).unwrap_or(true);
     if should_take_focus
         && let Some(presenter) = state(flyout, |state| state.presenter.clone()).flatten()
