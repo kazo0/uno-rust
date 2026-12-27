@@ -1,0 +1,48 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.TypedEvents"
+      DataContextChanged="OnDataContextChanged">
+    <StackPanel Width="200" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <TextBox x:Name="Editor" Height="40"
+                 IsEnabledChanged="OnIsEnabledChanged"
+                 TextCompositionStarted="OnCompositionStarted"
+                 TextCompositionChanged="OnCompositionChanged"
+                 TextCompositionEnded="OnCompositionEnded">
+            <TextBox.Template>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <ContentPresenter x:Name="ContentElement" />
+                    </Grid>
+                </ControlTemplate>
+            </TextBox.Template>
+        </TextBox>
+        <PasswordBox x:Name="Secret" Height="40" PasswordChanging="OnPasswordChanging">
+            <PasswordBox.Template>
+                <ControlTemplate TargetType="PasswordBox">
+                    <Grid>
+                        <ContentPresenter x:Name="ContentElement" />
+                    </Grid>
+                </ControlTemplate>
+            </PasswordBox.Template>
+        </PasswordBox>
+        <ComboBox x:Name="Choice" Height="40" IsEditable="True" TextSubmitted="OnTextSubmitted">
+            <ComboBox.Template>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ContentPresenter x:Name="ContentPresenter">
+                            <TextBlock x:Name="PlaceholderTextBlock" />
+                        </ContentPresenter>
+                        <Popup x:Name="Popup">
+                            <Border x:Name="PopupBorder">
+                                <ItemsPresenter />
+                            </Border>
+                        </Popup>
+                        <TextBox x:Name="EditableText" Visibility="Collapsed"
+                                 Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                </ControlTemplate>
+            </ComboBox.Template>
+        </ComboBox>
+        <Border x:Name="Area" Height="40" Background="Red" ContextRequested="OnContextRequested" />
+    </StackPanel>
+</Page>
