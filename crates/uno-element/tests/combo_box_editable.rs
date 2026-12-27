@@ -24,20 +24,21 @@ use uno_element::{
     Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex,
     FocusManager, FocusState, Grid, ItemCollection, ItemsControl, ItemsPresenter,
     Popup, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
-    window_input,
+    VisualState, VisualStateGroup, VisualStateManager, window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
-    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
-    PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_BORDER_BACKGROUND, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_CONTROL_ISENABLED,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_VISIBILITY,
     PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
 };
 use uno_props::events::add_handler_record;
-use uno_props::{DependencyObject, Value};
+use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::{Setter, SetterBaseCollection, Style};
 use uno_types::SizeF;
 
@@ -60,8 +61,27 @@ const VK_GAMEPAD_DPAD_DOWN: u32 = 204;
 
 type Element = Strong<DependencyObject>;
 
+const EDITABLE_MODE_STATES: [&str; 6] = [
+    "TextBoxUnfocused",
+    "TextBoxFocused",
+    "TextBoxOverlayPointerOver",
+    "TextBoxFocusedOverlayPointerOver",
+    "TextBoxOverlayPressed",
+    "TextBoxFocusedOverlayPressed",
+];
+/// The middle of `DropDownOverlay`.
+const ARROW: (f64, f64) = (185.0, 20.0);
+
 fn str_value(value: &str) -> Value {
     Value::Str(value.into())
+}
+
+/// A Border without a visible background that the hit test finds.
+fn transparent_border() -> Element {
+    let border = Border::create();
+    let transparent = Value::Object(SolidColorBrush::create());
+    border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), transparent).expect("Background");
+    border
 }
 
 /// The parts of the Fluent template that the editable mode uses, with its `Text` binding
@@ -85,6 +105,12 @@ fn combo_template(cx: &mut TemplateContext) -> Element {
 
     let editable = TextBox::create();
     support::set_visibility(&editable, false);
+    // Without a template the hit test finds no text box.
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_TEXTBOX),
+        TemplateFactory::new(|_| transparent_border()),
+    );
+    Control::set_template(&editable, Some(&template)).expect("template");
     let binding = Binding::with_path("Text");
     Binding::set_mode(&binding, BindingMode::TwoWay).expect("Mode");
     Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::PropertyChanged).expect("Trigger");
@@ -93,6 +119,19 @@ fn combo_template(cx: &mut TemplateContext) -> Element {
     uno_binding::set_binding(&editable, PropertyIndex(PROP_TEXTBOX_TEXT), &binding);
     cx.register_name("EditableText", &editable).expect("EditableText");
     support::append_child(&root, &editable);
+
+    // The arrow: 30 wide at the right, over the text box.
+    let overlay = transparent_border();
+    support::set_visibility(&overlay, false);
+    support::set_f64(&overlay, PROP_FRAMEWORKELEMENT_WIDTH, 30.0);
+    support::set_enum(&overlay, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 2);
+    cx.register_name("DropDownOverlay", &overlay).expect("DropDownOverlay");
+    support::append_child(&root, &overlay);
+    let group = VisualStateGroup::create_named("EditableModeStates");
+    for state in EDITABLE_MODE_STATES {
+        VisualStateGroup::add_state(&group, &VisualState::create_named(state)).expect("state");
+    }
+    VisualStateManager::set_visual_state_groups(&root, &[group]).expect("groups");
     root
 }
 
@@ -199,20 +238,37 @@ impl Page {
         assert!(ComboBox::is_drop_down_open(&self.combo));
     }
 
-    fn tap(&self, x: f64, y: f64) {
-        for (kind, pressed) in [
-            (InputKind::PointerMove, false),
-            (InputKind::PointerDown, true),
-            (InputKind::PointerUp, false),
-        ] {
-            let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
-            if pressed {
-                flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
-            }
-            let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
-            window_input(&self.root.content_root(), &event).expect("pointer");
+    fn mouse(&self, kind: InputKind, (x, y): (f64, f64)) {
+        let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        if kind == InputKind::PointerDown {
+            flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
         }
+        let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
+        window_input(&self.root.content_root(), &event).expect("pointer");
+    }
+
+    fn tap(&self, x: f64, y: f64) {
+        self.mouse(InputKind::PointerMove, (x, y));
+        self.click((x, y));
+    }
+
+    /// A click of a mouse that has not moved.
+    fn click(&self, at: (f64, f64)) {
+        self.mouse(InputKind::PointerDown, at);
         self.idle();
+        self.mouse(InputKind::PointerUp, at);
+        self.idle();
+    }
+
+    fn is_open(&self) -> bool {
+        ComboBox::is_drop_down_open(&self.combo)
+    }
+
+    /// The current state of `EditableModeStates`.
+    fn mode_state(&self) -> String {
+        let root = Control::template_root(&self.combo).expect("template root");
+        let groups = VisualStateManager::visual_state_groups(&root);
+        VisualStateGroup::current_state(&groups[0]).and_then(|state| VisualState::name(&state)).unwrap_or_default()
     }
 
     fn focus_button(&self) {
@@ -1049,6 +1105,7 @@ fn a_press_in_the_text_box_keeps_the_typed_text() {
     // goes on.
     let page = six_typed_in_the_open_list();
     page.tap(50.0, 20.0);
+    assert!(!page.is_open());
     assert!(submitted().is_empty());
     assert_eq!(page.box_text(), "Six");
     page.assert_selected(1);
@@ -1202,4 +1259,206 @@ fn a_committed_item_shows_its_own_content() {
     page.select(1);
     assert_eq!(page.shown(), Value::Object(picture));
     assert_eq!(page.box_text(), "");
+}
+
+// ---- The arrow (DropDownOverlay) ----------------------------------------------------------------
+
+/// `PerformPointerUpAction` (ComboBox_Partial.cpp:3524-3555). The press closes the open list
+/// already, because the popup of the port is light dismiss.
+#[test]
+fn a_click_on_the_arrow_opens_and_closes_the_list() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.mouse(InputKind::PointerMove, ARROW);
+    for open in [true, false, true, false] {
+        page.click(ARROW);
+        assert_eq!(page.is_open(), open);
+    }
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 0, 2));
+    assert!(page.focused_is(&page.text_box()), "the text box has the focus");
+}
+
+#[test]
+fn a_mouse_alone_can_choose_an_item() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.tap(ARROW.0, ARROW.1);
+    assert!(page.is_open());
+    page.tap(50.0, 90.0);
+    assert!(!page.is_open());
+    page.assert_selected(2);
+    assert_eq!(page.box_text(), "Three");
+    assert!(submitted().is_empty());
+}
+
+#[test]
+fn a_click_beside_the_arrow_does_not_open_the_list() {
+    let page = one_to_four();
+    page.tap(50.0, 20.0);
+    assert!(!page.is_open());
+    assert!(page.focused_is(&page.text_box()));
+    page.tap(50.0, 20.0);
+    assert!(!page.is_open(), "in the text box that shows now");
+}
+
+#[test]
+fn a_click_anywhere_opens_a_list_that_is_not_editable() {
+    for at in [(50.0, 20.0), ARROW] {
+        let page = page(&["One", "Two"].map(combo_item), false);
+        page.tap(at.0, at.1);
+        assert!(page.is_open());
+    }
+}
+
+/// `put_IsDropDownOpen(false)` of the arrow does not cancel (ComboBox_Partial.cpp:3551).
+#[test]
+fn closing_with_the_arrow_commits_the_typed_text() {
+    for moved in [false, true] {
+        SUBMITTED.with(|log| log.borrow_mut().clear());
+        let page = one_to_four();
+        watch(&page, |_, _| {});
+        let closed = closes();
+        page.mouse(InputKind::PointerMove, ARROW);
+        page.click(ARROW);
+        page.retype("Six");
+        assert!(page.is_open());
+        if moved {
+            page.mouse(InputKind::PointerMove, (ARROW.0 + 1.0, ARROW.1));
+        }
+        page.click(ARROW);
+        assert!(!page.is_open());
+        assert_eq!((submitted().len(), closes() - closed), (1, 1));
+        page.assert_custom("Six");
+        assert_eq!(page.box_text(), "Six");
+    }
+}
+
+#[test]
+fn opening_with_the_arrow_keeps_the_typed_text() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Six");
+    page.tap(ARROW.0, ARROW.1);
+    assert!(page.is_open());
+    assert_eq!(page.box_text(), "Six");
+    assert!(submitted().is_empty());
+    page.key(VK_ENTER);
+    page.assert_custom("Six");
+}
+
+/// The press closed the list and the release is not on the arrow: the next click opens again.
+#[test]
+fn a_release_beside_the_arrow_does_not_change_the_next_click() {
+    let page = one_to_four();
+    page.tap(ARROW.0, ARROW.1);
+    page.mouse(InputKind::PointerDown, ARROW);
+    page.idle();
+    assert!(!page.is_open());
+    page.mouse(InputKind::PointerMove, (300.0, 300.0));
+    page.mouse(InputKind::PointerUp, (300.0, 300.0));
+    page.idle();
+    page.tap(ARROW.0, ARROW.1);
+    assert!(page.is_open());
+}
+
+/// The same with a release in the text box, which stays inside the control.
+#[test]
+fn a_release_in_the_text_box_does_not_change_the_next_click() {
+    let page = one_to_four();
+    page.tap(ARROW.0, ARROW.1);
+    page.mouse(InputKind::PointerDown, ARROW);
+    page.idle();
+    assert!(!page.is_open());
+    page.mouse(InputKind::PointerMove, (50.0, 20.0));
+    page.mouse(InputKind::PointerUp, (50.0, 20.0));
+    page.idle();
+    page.tap(ARROW.0, ARROW.1);
+    assert!(page.is_open());
+}
+
+#[test]
+fn a_right_click_on_the_arrow_does_not_change_the_next_click() {
+    let page = one_to_four();
+    page.tap(ARROW.0, ARROW.1);
+    let flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    for (kind, button) in [
+        (InputKind::PointerDown, UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON),
+        (InputKind::PointerUp, 0),
+    ] {
+        let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, ARROW.0, ARROW.1, TS)
+            .with_flags(flags | button);
+        window_input(&page.root.content_root(), &event).expect("pointer");
+        page.idle();
+    }
+    assert!(!page.is_open(), "the press dismissed the list");
+    page.click(ARROW);
+    assert!(page.is_open());
+}
+
+/// As `a_press_in_the_text_box_keeps_the_typed_text`, with the mouse at rest since the last close.
+#[test]
+fn a_press_in_the_text_box_without_a_move_keeps_the_typed_text() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.tap(50.0, 20.0);
+    page.open();
+    page.key(VK_ESCAPE);
+    page.open();
+    page.retype("Six");
+    page.click((50.0, 20.0));
+    assert!(!page.is_open());
+    assert_eq!(page.box_text(), "Six");
+    assert!(submitted().is_empty());
+}
+
+/// `OnDropDownOverlayPointerEntered`/`Exited` and `ChangeVisualState` (ComboBox_Partial.cpp:3616-3632,
+/// 832-850), and the reset when the list closes (:1801).
+#[test]
+fn the_pointer_over_the_arrow_shows_its_state() {
+    let page = one_to_four();
+    assert_eq!(page.mode_state(), "TextBoxUnfocused");
+    page.mouse(InputKind::PointerMove, ARROW);
+    assert_eq!(page.mode_state(), "TextBoxOverlayPointerOver");
+    page.mouse(InputKind::PointerDown, ARROW);
+    assert_eq!(page.mode_state(), "TextBoxOverlayPressed");
+    page.mouse(InputKind::PointerUp, ARROW);
+    page.idle();
+    assert_eq!(page.mode_state(), "TextBoxFocusedOverlayPointerOver");
+    page.mouse(InputKind::PointerMove, (50.0, 20.0));
+    assert_eq!(page.mode_state(), "TextBoxFocused");
+    page.mouse(InputKind::PointerMove, ARROW);
+    page.click(ARROW);
+    assert_eq!(page.mode_state(), "TextBoxFocused", "closing the list resets the state");
+    page.mouse(InputKind::PointerMove, (50.0, 20.0));
+    page.mouse(InputKind::PointerMove, ARROW);
+    assert_eq!(page.mode_state(), "TextBoxFocusedOverlayPointerOver");
+
+    // `ClearStateFlags` (:1600-1610).
+    for (property, off, on) in [
+        (PROP_CONTROL_ISENABLED, Value::Bool(false), Value::Bool(true)),
+        (PROP_UIELEMENT_VISIBILITY, Value::Enum(1), Value::Enum(0)),
+    ] {
+        page.mouse(InputKind::PointerMove, ARROW);
+        assert!(page.mode_state().contains("Overlay"));
+        page.combo.set_value(PropertyIndex(property), off).expect("off");
+        page.mouse(InputKind::PointerMove, (300.0, 300.0));
+        page.combo.set_value(PropertyIndex(property), on).expect("on");
+        page.idle();
+        assert!(!page.mode_state().contains("Overlay"), "{}", page.mode_state());
+    }
+}
+
+#[test]
+fn a_combo_box_that_is_disabled_or_collapsed_with_the_open_list_commits() {
+    for (property, off) in [
+        (PROP_CONTROL_ISENABLED, Value::Bool(false)),
+        (PROP_UIELEMENT_VISIBILITY, Value::Enum(1)),
+    ] {
+        let page = six_typed_in_the_open_list();
+        page.combo.set_value(PropertyIndex(property), off).expect("off");
+        page.idle();
+        assert!(!page.is_open());
+        page.assert_custom("Six");
+    }
 }

@@ -279,10 +279,17 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
 
 /// Leaves `root` and its live subtree, in pre-order: Unloaded is queued (FrameworkElements
 /// only), `IN_LIVE_TREE` cleared and the element dropped from the pending Loaded list.
+///
+/// An edit that is written here runs app code, which may change the tree. An element that it put
+/// back into a live tree stays there, with everything below it.
 pub(crate) fn leave(root: &Strong<DependencyObject>) {
     let mut stack: Vec<Strong<DependencyObject>> = vec![root.clone()];
     while let Some(element) = stack.pop() {
         if !is_live(&element) {
+            continue;
+        }
+        // The parent left before its children, so a live one is in the tree again.
+        if !element.ptr_eq(root) && element.parent().is_some_and(|parent| is_live(&parent)) {
             continue;
         }
         if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index()) {
@@ -296,6 +303,14 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
         crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
+        // A number typed into a NumberBox goes to `Value` and a text typed into an editable
+        // ComboBox to `SelectedItem`, before the bindings let go of their sources
+        // (`on_leave_all`). This runs app code.
+        crate::text_editing::number_box::on_element_leaving(&element);
+        crate::dropdowns::combo_box::on_element_leaving(&element);
+        if is_live(&element) {
+            continue;
+        }
         // A focused element that leaves the tree hands focus to the next focusable element
         // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
         // raised on it (T-05-29).
@@ -316,6 +331,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         crate::gesture_input::on_element_left_tree(&element);
         data_context_heard(&element);
         uno_props::expression::on_leave_all(&element);
+        if is_live(&element) {
+            continue;
+        }
         // `CFrameworkElement::LeaveImpl`: a leaving element unapplies the implicit style it
         // picked up from its parent (the explicit and built-in styles stay applied).
         uno_styling::Style::on_leave_tree(&element);
@@ -331,6 +349,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         notify(&element, false);
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());
+    }
+    if is_live(root) {
+        return;
     }
     // A subtree leaving the live tree releases any transition targets inside it (T-04-33: a
     // root teardown must never strand a leaving element) and drops layout-transition

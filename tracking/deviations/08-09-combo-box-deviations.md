@@ -65,10 +65,12 @@ Plan 11-05 ported the commit of the typed text: `CommitRevertEditableSearch`, cu
 
 **The mouse, touch and gamepad**
 
-- A mouse click on the arrow (`DropDownOverlay`) does not open the list of an editable ComboBox.
-  F4, Alt+Down and `IsDropDownOpen` do. This is a gap, not a choice: `on_pointer_released` tells
-  `perform_pointer_up_action` that the pointer is never over the arrow.
-- Any mouse button outside the open list dismisses it. In WinUI only the left one does.
+- With the list open, the press on the arrow (`DropDownOverlay`) closes it and commits the typed
+  text, and the release does nothing more. WinUI does both at the release (:3524-3555), so a press
+  that leaves the arrow before the release closes nothing there. The reason is again the light
+  dismiss. Opening is at the release, as in WinUI.
+- Any mouse button outside the open list dismisses it, and one on the arrow closes it. In WinUI
+  only the left one does.
 - A touch that focuses the text box does not open the list (`m_openPopupOnTouch`), and the next
   touch does not select the whole text (`m_selectAllOnTouch`).
 - The gamepad does not treat a list that opened upwards differently (`m_openedUp`).

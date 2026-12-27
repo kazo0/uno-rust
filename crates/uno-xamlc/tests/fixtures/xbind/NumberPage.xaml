@@ -1,0 +1,14 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.NumberPage">
+    <Page.Resources>
+        <ControlTemplate x:Key="NumberTemplate" TargetType="NumberBox">
+            <TextBox x:Name="InputBox" />
+        </ControlTemplate>
+    </Page.Resources>
+    <StackPanel x:Name="Panel">
+        <NumberBox x:Name="Plain" Template="{StaticResource NumberTemplate}" Value="{x:Bind Count, Mode=TwoWay}" />
+        <NumberBox x:Name="Recorded" Template="{StaticResource NumberTemplate}" Value="{x:Bind Show(Amount), Mode=TwoWay, BindBack=SaveAmount}" />
+        <NumberBox x:Name="Late" Template="{StaticResource NumberTemplate}" Value="{x:Bind Show(Amount), Mode=TwoWay, BindBack=SaveLate, UpdateSourceTrigger=LostFocus}" />
+    </StackPanel>
+</Page>
