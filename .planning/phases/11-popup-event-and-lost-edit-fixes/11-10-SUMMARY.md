@@ -106,7 +106,7 @@ No expectation of an existing test changed.
 | `cargo test -p uno-host-wasm -p uno-host-headless` | 82 passed, on the PC, not in a browser |
 | `cargo clippy -p uno-element -p uno-host-win32 --all-targets -- -D warnings` | clean (run one crate at a time) |
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check` | exit 0 |
-| `port-status --check --test-log` with the log of uno-element only | fails for tests of other crates, as expected; no line about Given_TextBox.skia |
+| `port-status --check --test-log` with the log of uno-element only | fails, because the tests of the other crates are not in that log. text_box.rs has 75 of 77 ported rows passing; the other two (`When_TwoWay_Text_Binding`, `When_XBind_TwoWay_PropertyChanged_ViewModel_Nulled`) are not rows of this plan |
 
 Not run: the workspace clippy and the workspace suite (the orchestrator does), a real IME, a browser.
 
