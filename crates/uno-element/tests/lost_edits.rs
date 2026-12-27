@@ -21,7 +21,7 @@ use uno_dispatch::DispatcherQueue;
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
 use uno_element::layout_controls::split_view::SplitView;
-use uno_element::repeater::{ItemsRepeater, ItemsSourceView, StackLayout};
+use uno_element::repeater::{ItemsRepeater, ItemsRepeaterElementClearingEventArgs, ItemsSourceView, StackLayout};
 use uno_element::selectors::selector;
 use uno_element::text_editing::number_box::{
     NumberBoxValueChangedEventArgs, VALIDATION_MODE_DISABLED,
@@ -42,7 +42,7 @@ use uno_host::HostCallbacks;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
+    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
     PROP_BORDER_CHILD, PROP_COMBOBOX_TEXT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_FLYOUT_CONTENT,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
@@ -1813,6 +1813,227 @@ fn a_handler_may_change_the_repeater_while_its_elements_leave() {
         window.idle();
         assert!(ItemsRepeater::try_get_element(&repeater, 1).is_some_and(|element| is_live(&element)), "{what}: later");
     }
+}
+
+thread_local! {
+    /// The elements of `ItemsRepeater.ElementClearing`.
+    static CLEARED: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn on_element_clearing(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let element = ItemsRepeaterElementClearingEventArgs::element(args.payload::<Element>().expect("args")).expect("element");
+    CLEARED.with_borrow_mut(|log| log.push(element));
+}
+
+fn cleared(element: &Element) -> usize {
+    CLEARED.with_borrow(|log| log.iter().filter(|entry| entry.ptr_eq(element)).count())
+}
+
+/// Runs `act` in a handler and gives the message of its panic. A panic that leaves the handler ends the
+/// process.
+fn panic_of(act: impl FnOnce()) -> Option<String> {
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(act));
+    caught.err().map(|payload| match payload.downcast::<String>() {
+        Ok(message) => *message,
+        Err(payload) => payload.downcast::<&str>().map_or("a panic".into(), |message| message.to_string()),
+    })
+}
+
+/// What the commit handler does with the repeater while its `Layout` changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum InHandler {
+    ItemsSource,
+    Collection,
+    LayoutPass,
+    Layout,
+    ItemTemplate,
+}
+
+/// Changes `Layout` from a `StackLayout`, or from the default one, to a `StackLayout`. The new one finds
+/// the state of the old one, if app code comes in too early.
+fn change_the_layout_while_a_handler_acts(action: InHandler, from_default: bool) {
+    let case = format!("{action:?}, from the default layout: {from_default}");
+    let window = window(&Button::create());
+    let repeater = ItemsRepeater::create();
+    let source = |items: &[&Element]| {
+        let items_source = ItemCollection::create();
+        for item in items {
+            ItemCollection::append(&items_source, Value::Object((*item).clone()));
+        }
+        items_source
+    };
+    let number = number_box(1.0);
+    let others = [Button::create(), Button::create(), Button::create()];
+    let first = source(&[&others[0], &number]);
+    if !from_default {
+        ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    }
+    ItemsRepeater::set_items_source(&repeater, Value::Object(first.clone())).expect("ItemsSource");
+    add_handler_record(
+        &repeater,
+        EventIndex(EVENT_ITEMSREPEATER_ELEMENTCLEARING),
+        on_element_clearing,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    support::append_child(&window.page, &repeater);
+    window.idle();
+    // An element with the focus is pinned and stays, so the edit has none.
+    TextBox::set_text(&input_of(&number), "7").expect("Text");
+    CLEARED.take();
+
+    let layouts = [StackLayout::create(), StackLayout::create()];
+    let next = source(&[&others[1]]);
+    let panic = Rc::new(RefCell::new(None));
+    let (target, set_layout, root, result) =
+        (repeater.clone(), layouts[1].clone(), window.root.clone(), Rc::clone(&panic));
+    let (collection, added) = (first.clone(), others[1].clone());
+    once(move |_| {
+        result.replace(panic_of(|| match action {
+            InHandler::ItemsSource => {
+                ItemsRepeater::set_items_source(&target, Value::Object(next.clone())).expect("ItemsSource");
+            }
+            InHandler::Collection => {
+                ItemCollection::append(&collection, Value::Object(added.clone()));
+            }
+            InHandler::LayoutPass => {
+                let _ = uno_element::update_layout(root.as_ref().expect("the window is open"));
+            }
+            InHandler::Layout => ItemsRepeater::set_layout(&target, Some(&set_layout)).expect("Layout"),
+            InHandler::ItemTemplate => {
+                let template = DataTemplate::create(TemplateFactory::new(grid_panel));
+                ItemsRepeater::set_item_template(&target, Some(&template)).expect("ItemTemplate");
+            }
+        }));
+    });
+    ItemsRepeater::set_layout(&repeater, Some(&layouts[0])).expect("Layout");
+    assert!(ACTION.take().is_none(), "{case}: the handler ran");
+    assert_eq!(panic.take(), None, "{case}: the panic in the handler");
+    assert_eq!([&others[0], &number].map(cleared), [1, 1], "{case}: each element is cleared once");
+
+    let assert_shown = |expected: &[&Element], when: &str| {
+        window.idle();
+        for index in 0..expected.len().max(3) {
+            let shown = ItemsRepeater::try_get_element(&repeater, index as i32);
+            let right = match (&shown, expected.get(index)) {
+                (Some(shown), Some(expected)) => is_live(shown) && shown.ptr_eq(expected),
+                (None, None) => true,
+                _ => false,
+            };
+            assert!(right, "{case}, {when}: element {index}, shown: {}", shown.is_some());
+        }
+        for (index, element) in others.iter().chain([&number]).enumerate() {
+            let expected = expected.iter().any(|shown| shown.ptr_eq(element));
+            assert_eq!(is_live(element), expected, "{case}, {when}: {index} is live");
+        }
+    };
+    match action {
+        InHandler::ItemsSource => assert_shown(&[&others[1]], "after"),
+        InHandler::Collection => assert_shown(&[&others[0], &number, &others[1]], "after"),
+        InHandler::LayoutPass | InHandler::Layout => assert_shown(&[&others[0], &number], "after"),
+        InHandler::ItemTemplate => {
+            window.idle();
+            for index in 0..2 {
+                let shown = ItemsRepeater::try_get_element(&repeater, index).expect("an element");
+                assert!(is_live(&shown) && shown.type_index() == Grid::create().type_index(), "{case}: {index}");
+            }
+            ItemsRepeater::set_item_template(&repeater, None).expect("ItemTemplate");
+        }
+    }
+
+    // The repeater still hears of its properties, and of those of the layout that was set last.
+    let later = source(&[&others[0], &others[2]]);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(later.clone())).expect("ItemsSource");
+    assert_shown(&[&others[0], &others[2]], "another source");
+    ItemCollection::append(&later, Value::Object(number.clone()));
+    assert_shown(&[&others[0], &others[2], &number], "another item");
+    let last = &layouts[usize::from(action == InHandler::Layout)];
+    let top = || UIElement::transform_to_visual(&others[2], Some(&repeater)).offset_y;
+    let before = top();
+    StackLayout::set_spacing(last, 5.0).expect("Spacing");
+    window.idle();
+    assert_eq!(top() - before, 5.0, "{case}: the last layout has the elements");
+}
+
+/// Every action of an app that runs while the elements of the old layout are cleared.
+#[test]
+fn a_handler_may_change_the_repeater_while_its_layout_changes() {
+    for from_default in [false, true] {
+        for action in [InHandler::ItemsSource, InHandler::LayoutPass, InHandler::Layout, InHandler::ItemTemplate] {
+            change_the_layout_while_a_handler_acts(action, from_default);
+        }
+    }
+}
+
+/// The event of a collection comes through `extern "C"` functions, which turn a panic into an abort. So
+/// this test runs itself in a process of its own.
+#[test]
+fn a_handler_may_change_the_collection_while_the_layout_changes() {
+    const CHILD: &str = "UNO_LOST_EDITS_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        for from_default in [false, true] {
+            change_the_layout_while_a_handler_acts(InHandler::Collection, from_default);
+        }
+        return;
+    }
+    let mut child = std::process::Command::new(std::env::current_exe().expect("the test executable"))
+        .args(["--exact", "a_handler_may_change_the_collection_while_the_layout_changes"])
+        .env(CHILD, "1")
+        .spawn()
+        .expect("the child process");
+    for _ in 0..600 {
+        if let Some(status) = child.try_wait().expect("its status") {
+            assert!(status.success(), "the child ended with {status}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    child.kill().expect("the child ends");
+    panic!("the child did not end within a minute");
+}
+
+/// An element with the focus is pinned. It is not cleared with the others, keeps the focus, and the new
+/// layout takes it as it is.
+#[test]
+fn a_change_of_the_layout_keeps_the_pinned_element() {
+    let window = window(&Button::create());
+    let repeater = ItemsRepeater::create();
+    let (focused, number) = (Button::create(), number_box(1.0));
+    let values = [&number, &focused].map(|item| Value::Object(item.clone())).to_vec();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(values))).expect("ItemsSource");
+    add_handler_record(
+        &repeater,
+        EventIndex(EVENT_ITEMSREPEATER_ELEMENTCLEARING),
+        on_element_clearing,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    support::append_child(&window.page, &repeater);
+    window.idle();
+    TextBox::set_text(&input_of(&number), "7").expect("Text");
+    window.focus(&focused);
+    window.idle();
+    let pinned = || ItemsRepeater::virtualization_info(&repeater, &focused).expect("an element").is_pinned();
+    assert!(pinned(), "before");
+    CLEARED.take();
+    let panic = Rc::new(RefCell::new(None));
+    let (target, result) = (repeater.clone(), Rc::clone(&panic));
+    once(move |_| {
+        let set = || ItemsRepeater::set_layout(&target, Some(&StackLayout::create())).expect("Layout");
+        result.replace(panic_of(set));
+    });
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    assert!(ACTION.take().is_none(), "the handler ran");
+    assert_eq!(panic.take(), None, "the panic in the handler");
+    assert_eq!([&number, &focused].map(cleared), [1, 0]);
+    window.idle();
+    assert_eq!(cleared(&focused), 0);
+    assert!(pinned() && is_live(&focused) && is_live(&number), "after");
+    assert_eq!(UIElement::focus_state(&focused), FocusState::Keyboard);
+    let shown = ItemsRepeater::try_get_element(&repeater, 1).expect("an element");
+    assert!(shown.ptr_eq(&focused));
 }
 
 // ---- Hosts with a state of their own that goes on after the old elements have left -------------

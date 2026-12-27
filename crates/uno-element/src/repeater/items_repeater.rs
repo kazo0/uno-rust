@@ -197,7 +197,12 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) items_source_view_changed: Option<u64>,
     /// `m_processingItemsSourceChange`: the collection change being processed.
     pub(crate) processing_change: Option<NotifyCollectionChangedArgs>,
-    /// The properties that changed while `processing_change` was set, with their value before.
+    /// `on_layout_changed` runs. Not a `processing_change`: `clear_element_impl` would then unpin the
+    /// elements.
+    changing_layout: bool,
+    /// `flush_deferred_changes` runs.
+    flushing: bool,
+    /// The properties that changed while `is_changing`, with their value before.
     pub(crate) deferred_properties: Vec<(PropertyIndex, Value)>,
     /// Collection changes raised during layout or during another change, replayed in order.
     pub(crate) deferred_changes: VecDeque<(Strong<DependencyObject>, NotifyCollectionChangedArgs)>,
@@ -217,6 +222,19 @@ pub(crate) struct ItemsRepeaterData {
     pub(crate) unloaded_counter: u64,
     /// `ViewManager::m_phaser`: the pending x:Phase elements.
     pub(crate) phaser: phaser::PhaserState,
+}
+
+impl ItemsRepeaterData {
+    /// A layout takes a change or is replaced. It clears elements, and app code that runs then may
+    /// come back to the repeater, so every other change has to wait.
+    fn is_changing(&self) -> bool {
+        self.processing_change.is_some() || self.changing_layout
+    }
+
+    /// The layout measures or arranges, or it takes a change.
+    fn is_busy(&self) -> bool {
+        self.is_layout_in_progress || self.is_changing()
+    }
 }
 
 thread_local! {
@@ -274,6 +292,8 @@ fn create_items_repeater(type_index: TypeIndex) -> Strong<DependencyObject> {
         view: ViewManagerState::default(),
         items_source_view_changed: None,
         processing_change: None,
+        changing_layout: false,
+        flushing: false,
         deferred_properties: Vec::new(),
         deferred_changes: VecDeque::new(),
         element_prepared_args: None,
@@ -490,11 +510,12 @@ fn items_repeater_property_changed(object: &DependencyObject, change: &PropertyC
             // App code that runs while the elements are cleared may come here. The layout is still
             // busy with them, so the change follows, see `flush_deferred_changes`.
             let deferred = with_repeater_data(&repeater, |data| {
+                let is_changing = data.is_changing();
                 let deferred = &mut data.deferred_properties;
-                if data.processing_change.is_some() && deferred.iter().all(|entry| entry.0 != change.property) {
+                if is_changing && deferred.iter().all(|entry| entry.0 != change.property) {
                     deferred.push((change.property, change.old_value.clone()));
                 }
-                data.processing_change.is_some()
+                is_changing
             });
             if !deferred.unwrap_or(false) {
                 on_items_property_changed(&repeater, change.property, &change.old_value, &change.new_value);
@@ -554,6 +575,9 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         // change while the layout pass runs.
         return;
     }
+    // The elements are cleared below, and app code runs then. The new layout would find the state of
+    // the old one, which still holds its elements.
+    with_repeater_data(repeater, |data| data.changing_layout = true);
     view_manager::on_layout_changing(repeater);
     transition_manager::on_layout_changing(repeater);
     // A null layout is the default StackLayout (`:691-698`).
@@ -608,7 +632,9 @@ fn on_layout_changed(repeater: &Strong<DependencyObject>, old_value: &Value, new
         }
     }
     viewport_manager::on_layout_changed(repeater, is_virtualizing_layout);
+    with_repeater_data(repeater, |data| data.changing_layout = false);
     UIElement::invalidate_measure(repeater);
+    flush_deferred_changes(repeater);
 }
 
 /// `OnItemTemplateChanged` (ItemsRepeater.cpp:589-676).
@@ -744,12 +770,15 @@ extern "C" fn on_items_source_view_changed(
 }
 
 /// Replays the deferred property changes, then the collection changes, in order, unless a layout
-/// pass or another change is in progress.
+/// pass or another change is in progress. Each change ends with a call of this; the loop of the first
+/// call takes what is left.
 fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
+    if with_repeater_data(repeater, |data| std::mem::replace(&mut data.flushing, true)).unwrap_or(true) {
+        return;
+    }
     loop {
         let property = with_repeater_data(repeater, |data| {
-            let idle = !data.is_layout_in_progress && data.processing_change.is_none();
-            (idle && !data.deferred_properties.is_empty()).then(|| data.deferred_properties.remove(0))
+            (!data.is_busy() && !data.deferred_properties.is_empty()).then(|| data.deferred_properties.remove(0))
         })
         .flatten();
         if let Some((property, old_value)) = property {
@@ -757,7 +786,7 @@ fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
             continue;
         }
         let next = with_repeater_data(repeater, |data| {
-            if data.is_layout_in_progress || data.processing_change.is_some() {
+            if data.is_busy() {
                 None
             } else {
                 data.deferred_changes.pop_front()
@@ -765,10 +794,11 @@ fn flush_deferred_changes(repeater: &Strong<DependencyObject>) {
         })
         .flatten();
         let Some((sender, args)) = next else {
-            return;
+            break;
         };
         process_items_source_view_change(repeater, &sender, &args);
     }
+    with_repeater_data(repeater, |data| data.flushing = false);
 }
 
 fn process_items_source_view_change(
@@ -949,11 +979,10 @@ fn items_repeater_bring_into_view_requested(repeater: &Strong<DependencyObject>,
     viewport_manager::on_bring_into_view_requested(repeater, args);
 }
 
-/// The layout measures or arranges, or it takes a change and clears elements, where app code may
-/// run a layout pass. The change invalidates the measure at its end.
+/// App code may run a layout pass while the layout is busy. A change invalidates the measure at its
+/// end.
 fn is_layout_busy(repeater: &DependencyObject) -> bool {
-    with_repeater_data(repeater, |data| data.is_layout_in_progress || data.processing_change.is_some())
-        .unwrap_or(false)
+    with_repeater_data(repeater, |data| data.is_busy()).unwrap_or(false)
 }
 
 /// `ItemsRepeater::MeasureOverride` (ItemsRepeater.cpp:72-156).
