@@ -570,7 +570,14 @@ fn popup_child_changed(popup: &Strong<DependencyObject>, change: &PropertyChange
         if live_tree::is_live(old) {
             live_tree::leave(old);
         }
-        old.set_parent(None);
+        // App code that ran while it left may have set it again.
+        if popup_child(popup).is_none_or(|child| !child.ptr_eq(old)) {
+            old.set_parent(None);
+        }
+    }
+    // App code may have set another child since, which has its place already.
+    if popup.get_value(change.property) != change.new_value {
+        return;
     }
     if let Some(new) = &new
         && new.parent().is_none_or(|parent| parent.ptr_eq(popup))

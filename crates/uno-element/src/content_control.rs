@@ -110,10 +110,13 @@ pub(crate) fn validate_content(
         return Ok(());
     };
     // A template's ContentPresenter takes over the content its templated parent was hosting
-    // (the content is the presenter's visual child, the control's logical child).
+    // (the content is the presenter's visual child, the control's logical child). A content that
+    // is leaving a part of the host's template may come back: the part has another child already.
     if child.parent().is_some_and(|parent| {
         !parent.ptr_eq(&host)
             && !uno_props::namescope::templated_parent(&host).is_some_and(|tp| tp.ptr_eq(&parent))
+            && !(uno_props::namescope::templated_parent(&parent).is_some_and(|tp| tp.ptr_eq(&host))
+                && !live_tree::children_of(&parent).iter().any(|other| other.ptr_eq(child)))
     }) {
         return Err(PropertyError::AlreadyParented);
     }
@@ -157,7 +160,15 @@ pub(crate) fn sync_content_parent(
         if is_live(old) {
             live_tree::leave(old);
         }
-        old.set_parent(None);
+        // App code that ran while it left may have set it again.
+        if object.get_value(content_property) != change.old_value {
+            old.set_parent(None);
+        }
+    }
+    // App code may have set another content since, here or in a part of the host's template. That
+    // one has its parent already.
+    if object.get_value(content_property) != change.new_value {
+        return;
     }
     // A content the host's template presenter already took (the base hook pushed the
     // TemplateBinding first) keeps the presenter as its parent. The other way round, a template

@@ -20,6 +20,7 @@ use uno_binding::{
 use uno_dispatch::DispatcherQueue;
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
+use uno_element::layout_controls::split_view::SplitView;
 use uno_element::selectors::selector;
 use uno_element::text_editing::number_box::{
     NumberBoxValueChangedEventArgs, VALIDATION_MODE_DISABLED,
@@ -27,11 +28,11 @@ use uno_element::text_editing::number_box::{
 use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
-    AddDeleteThemeTransition, Border, Button, CollectionError, ContentPresenter, ContentRoot, Control, ControlTemplate,
+    AddDeleteThemeTransition, Border, Button, CollectionError, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate,
     EventIndex, Flyout, FlyoutBase, FlyoutShowOptions, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
     StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
-    VisualTreeHelper, is_live,
+    UserControl, Viewbox, VisualTreeHelper, is_live,
     window_input,
 };
 use uno_gfx::DrawingFactory;
@@ -41,9 +42,10 @@ use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
-    PROP_COMBOBOX_TEXT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_BORDER_CHILD, PROP_COMBOBOX_TEXT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
-    PROP_PANEL_CHILDRENTRANSITIONS,
+    PROP_PANEL_CHILDRENTRANSITIONS, PROP_POPUP_CHILD, PROP_SPLITVIEW_CONTENT, PROP_SPLITVIEW_PANE,
+    PROP_USERCONTROL_CONTENT, PROP_VIEWBOX_CHILD,
     PROP_SELECTOR_SELECTEDITEM, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_NUMBERBOX, TYPE_PAGE,
 };
 use uno_props::events::add_handler_record;
@@ -1552,4 +1554,112 @@ fn a_flyout_that_popup_closed_shows_again_opens_after_the_close() {
     FlyoutBase::hide(&flyout);
     window.assert_flyout(&flyout, &number, Some(&window.before), "Popup.Closed");
     assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"]);
+}
+
+// ---- Hosts of one child whose handlers set another child while the old one leaves ---------------
+
+fn content_template(cx: &mut TemplateContext) -> Element {
+    let root = Grid::create();
+    let presenter = ContentPresenter::create();
+    let content = PropertyIndex(PROP_CONTENTCONTROL_CONTENT);
+    cx.template_bind(&presenter, PropertyIndex(PROP_CONTENTPRESENTER_CONTENT), content);
+    support::append_child(&root, &presenter);
+    root
+}
+
+/// The two parts that `SplitView`'s template has for its content.
+fn split_view_template(cx: &mut TemplateContext) -> Element {
+    let root = StackPanel::create();
+    for property in [PROP_SPLITVIEW_PANE, PROP_SPLITVIEW_CONTENT] {
+        let border = Border::create();
+        cx.template_bind(&border, PropertyIndex(PROP_BORDER_CHILD), PropertyIndex(property));
+        support::append_child(&root, &border);
+    }
+    root
+}
+
+fn templated(control: Element, template: fn(&mut TemplateContext) -> Element) -> Element {
+    let template = ControlTemplate::create_for_target(control.type_index(), TemplateFactory::new(template));
+    Control::set_template(&control, Some(&template)).expect("Template");
+    control
+}
+
+/// The value that the handler sets last is the child, and no other child stays live or keeps a
+/// parent.
+#[test]
+fn a_handler_may_set_another_child_while_the_old_one_leaves() {
+    const OLD: Option<usize> = Some(0);
+    const NEW: Option<usize> = Some(1);
+    const OTHER: Option<usize> = Some(2);
+    let hosts: [(&str, fn() -> Element, u32); 11] = [
+        ("Border", Border::create, PROP_BORDER_CHILD),
+        ("Viewbox", Viewbox::create, PROP_VIEWBOX_CHILD),
+        ("UserControl", UserControl::create, PROP_USERCONTROL_CONTENT),
+        ("ContentControl", ContentControl::create, PROP_CONTENTCONTROL_CONTENT),
+        ("ContentControl with a template", || templated(ContentControl::create(), content_template), PROP_CONTENTCONTROL_CONTENT),
+        ("ContentPresenter", ContentPresenter::create, PROP_CONTENTPRESENTER_CONTENT),
+        ("Frame", Frame::create, PROP_CONTENTCONTROL_CONTENT),
+        ("SplitView.Pane", || templated(SplitView::create(), split_view_template), PROP_SPLITVIEW_PANE),
+        ("SplitView.Content", || templated(SplitView::create(), split_view_template), PROP_SPLITVIEW_CONTENT),
+        ("Popup", Popup::create, PROP_POPUP_CHILD),
+        ("a closed Popup", Popup::create, PROP_POPUP_CHILD),
+    ];
+    let handlers: [&[Option<usize>]; 6] =
+        [&[], &[OTHER], &[OLD], &[None], &[OTHER, NEW], &[OTHER, OLD]];
+    let mut failures = Vec::new();
+    for (name, create, property) in hosts {
+        for new in [NEW, None] {
+            for handler in handlers {
+                let case = format!("{name}: set {new:?}, the handler sets {handler:?}");
+                let window = window(&Button::create());
+                let host = create();
+                support::append_child(&window.page, &host);
+                let number = number_box(1.0);
+                let all = [number.clone(), Button::create(), Button::create()];
+                let set = {
+                    let (host, all) = (host.clone(), all.clone());
+                    move |child: Option<usize>| {
+                        let value = child.map_or(Value::Null, |child| Value::Object(all[child].clone()));
+                        host.set_value(PropertyIndex(property), value).is_ok()
+                    }
+                };
+                let mut check = |child: Option<usize>, when: &str| {
+                    window.idle();
+                    let shown = child.is_some() && name != "a closed Popup";
+                    let live = all.each_ref().map(|element| is_live(element));
+                    let parents = all.each_ref().map(|element| element.parent().is_some());
+                    let expected = [0, 1, 2].map(|index| Some(index) == child);
+                    if live != expected.map(|is_child| is_child && shown) || parents != expected {
+                        failures.push(format!("{case}, {when}: live {live:?}, parents {parents:?}"));
+                    }
+                };
+                assert!(set(OLD), "{case}");
+                if name == "Popup" {
+                    Popup::set_is_open(&host, true).expect("IsOpen");
+                }
+                check(OLD, "before");
+                if name != "a closed Popup" {
+                    window.edit(&input_of(&number), "7");
+                }
+                let (nested, ok) = (set.clone(), Rc::new(Cell::new(true)));
+                let result = Rc::clone(&ok);
+                once(move |_| {
+                    for child in handler {
+                        result.set(nested(*child) && result.get());
+                    }
+                });
+                assert!(set(new), "{case}");
+                let ran = ACTION.take().is_none();
+                assert_eq!(ran, name != "a closed Popup", "{case}: the handler ran");
+                let last = if ran { handler.last().copied().unwrap_or(new) } else { new };
+                check(last, if ok.get() { "after" } else { "after, refused" });
+                // The host works as before.
+                for child in [OTHER, OLD, NEW, None] {
+                    let when = if set(child) { "later" } else { "later, refused" };
+                    check(child, when);
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
