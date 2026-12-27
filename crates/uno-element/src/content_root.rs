@@ -421,11 +421,19 @@ impl ContentRoot {
             unregister_root(old);
             uno_styling::framework_theming::unregister_theme_root(old);
             live_tree::leave(old);
+            // App code that ran there set another root visual, which stays.
+            let current = self.state.root_visual();
+            if current.as_ref().map(|current| std::ptr::from_ref(&**current))
+                != root.as_ref().map(|root| std::ptr::from_ref(&**root))
+            {
+                return Ok(());
+            }
         }
         if let Some(root) = &root {
             register_root(root, &self.state);
             // A content root is a theme root: a provider/app theme flip walks it (D-02).
             uno_styling::framework_theming::register_theme_root(root);
+            uno_styling::framework_theming::install_theme_popups(crate::popup_root::theme_popups);
             // ... and a text-scale change re-measures its text (A11Y-02).
             uno_text::install_text_scale_changed_handler(crate::text_block::on_text_scale_changed);
             live_tree::enter(root);

@@ -18,3 +18,5 @@ mod moved_item;
 mod refused_text;
 #[path = "When_Transition_Modifies_Subproperty.xaml.rs"]
 mod transition;
+#[path = "TypedEvents.xaml.rs"]
+pub mod typed_events;

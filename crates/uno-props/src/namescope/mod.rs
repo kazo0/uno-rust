@@ -135,6 +135,14 @@ pub fn find_template_name(owner: &DependencyObject, name: &str) -> Option<Strong
     with_root(|root| root.get_named_object(owner, NameScopeType::TemplateNameScope, name))
 }
 
+/// The `x:Name` of `object`. In WinUI every `DependencyObject` stores it (`DependencyObject_Name`);
+/// here only a `FrameworkElement` and a few others have a `Name` property, so for the rest (a
+/// `FlyoutBase`) the namescope is the one place that knows it.
+// ponytail: searches every table; give DependencyObject a name slot if this gets a hot caller.
+pub fn name_of(object: &DependencyObject) -> Option<String> {
+    with_root(|root| root.name_of(object))
+}
+
 /// `CCoreServices::TryGetElementByName`: resolves `name` from `element`.
 pub fn find_name(
     element: &DependencyObject,

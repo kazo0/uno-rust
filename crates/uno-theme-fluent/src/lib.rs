@@ -61,6 +61,8 @@ pub fn install_compiled(units: &[fn(&Strong<DependencyObject>)]) -> Strong<Depen
             && previous.iter().zip(units).all(|(&left, &right)| std::ptr::fn_addr_eq(left, right)))
             .then(|| dictionary.clone())
     });
+    // `{ThemeResource}` converts strings as the helpers of the units do for `{StaticResource}`.
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     let dictionary = cached.unwrap_or_else(|| {
         let dictionary = ResourceDictionary::create();
         for build in units {

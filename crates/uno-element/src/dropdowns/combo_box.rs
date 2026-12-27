@@ -42,6 +42,15 @@
 //! characters searches the items (`IsTextSearchEnabled`, 1 s search-string timeout, dispatcher
 //! clock only, D-18). Losing focus while open closes the dropdown.
 //!
+//! **Editable mode.** Typing searches the items and completes the text. Enter, Tab, losing the
+//! focus and closing the list commit the text (`CommitRevertEditableSearch`): a matching item is
+//! selected, any other text raises `TextSubmitted` and, unless a handler sets `Handled`, becomes
+//! the `SelectedItem` with `SelectedIndex` -1. Escape, a press outside the open list and losing
+//! the focus with the list open revert instead. A ComboBox that leaves the live tree gets no
+//! LostFocus here, so [`on_element_leaving`] commits an edited text.
+//! A click on the arrow (`DropDownOverlay`) opens the list, or closes it with a commit; a click
+//! elsewhere goes to the text box.
+//!
 //! **Visual states.** `ChangeVisualState` ports `ComboBox::ChangeVisualState`
 //! (`ComboBox_Partial.cpp:800-960`): `EditableModeStates`, `CommonStates`
 //! (`Normal`/`PointerOver`/`Pressed`/`Disabled`), `FocusStates`
@@ -49,9 +58,9 @@
 //! (`Full`) and `DropDownStates` (`Opened`/`Closed`).
 //!
 //! Not ported: inline mode (`IsInline`, the template lacks the inline parts), the
-//! `CarouselPanel` items panel (deferred-v2; the port falls back to a `StackPanel`), the
-//! `DropDownGlyph` `AnimatedIcon` (deferred-v2 REND-05: the corpus template's unknown element is
-//! skipped by the loader), drag/scroll-into-view animation and the `Window` automation pattern.
+//! `CarouselPanel` items panel (deferred-v2; the port falls back to a `StackPanel`),
+//! drag/scroll-into-view animation and the `Window` automation pattern. The other differences are
+//! in `tracking/deviations/08-09-combo-box-deviations.md`.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -59,12 +68,13 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_DROPDOWNOPENED, EVENT_POPUP_CLOSED,
+    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_DROPDOWNOPENED, EVENT_COMBOBOX_TEXTSUBMITTED,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_POPUP_CLOSED,
     EVENT_SELECTOR_SELECTIONCHANGED, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
-    EVENT_UIELEMENT_POINTERWHEELCHANGED, PROP_COMBOBOX_HEADER, PROP_COMBOBOX_HEADERTEMPLATE,
+    EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_COMBOBOX_HEADER, PROP_COMBOBOX_HEADERTEMPLATE,
     PROP_COMBOBOX_ISDROPDOWNOPEN, PROP_COMBOBOX_ISEDITABLE,
     PROP_COMBOBOX_ISSELECTIONBOXHIGHLIGHTED, PROP_COMBOBOX_ISTEXTSEARCHENABLED,
     PROP_COMBOBOX_MAXDROPDOWNHEIGHT, PROP_COMBOBOX_PLACEHOLDERTEXT, PROP_COMBOBOX_SELECTIONBOXITEM,
@@ -74,9 +84,9 @@ use uno_meta::tables::{
     PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET,
     PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_ITEMSCONTROL_DISPLAYMEMBERPATH, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_POPUP_PLACEMENTTARGET, PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS,
-    PROP_SELECTORITEM_ISSELECTED, PROP_TEXTBOX_TEXT, PROP_UIELEMENT_VISIBILITY, TYPE_COMBOBOX,
+    PROP_SELECTORITEM_ISSELECTED, PROP_UIELEMENT_VISIBILITY, TYPE_COMBOBOX,
     TYPE_COMBOBOXITEM, TYPE_COMBOBOXTEMPLATESETTINGS, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
     TYPE_POPUP, TYPE_TEXTBOX,
 };
@@ -89,9 +99,10 @@ use crate::content_presenter::ContentPresenter;
 use crate::control::Control;
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::dropdowns::combo_box_automation_peer;
+pub use crate::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
 use crate::dropdowns::combo_box_item::ComboBoxItem;
 use crate::event_manager::{add_handler_record, raise_routed_event};
-use crate::focus_events::FocusState;
+use crate::focus_events::{FocusInputDeviceKind, FocusState};
 use crate::focus_manager::focus_state_of;
 use crate::items_control::{ItemsControl, ItemsControlOverrides};
 use crate::keyboard::{CharacterReceivedRoutedEventArgs, KeyRoutedEventArgs};
@@ -100,6 +111,7 @@ use crate::popup;
 use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
 use crate::selectors::selector_item;
+use crate::text_editing::TextBox;
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -110,6 +122,7 @@ const SELECTION_CHANGED_TRIGGER_ALWAYS: i64 = 1;
 /// The type-ahead search string timeout (1000 ms, `HasSearchStringTimedOut`).
 const SEARCH_TIMEOUT_NS: u64 = 1_000_000_000;
 
+const VK_BACK: u32 = 8;
 const VK_TAB: u32 = 9;
 const VK_ENTER: u32 = 13;
 const VK_ESCAPE: u32 = 27;
@@ -123,6 +136,12 @@ const VK_UP: u32 = 38;
 const VK_RIGHT: u32 = 39;
 const VK_DOWN: u32 = 40;
 const VK_F4: u32 = 115;
+const VK_GAMEPAD_A: u32 = 195;
+const VK_GAMEPAD_B: u32 = 196;
+const VK_GAMEPAD_DPAD_UP: u32 = 203;
+const VK_GAMEPAD_DPAD_DOWN: u32 = 204;
+const VK_GAMEPAD_LEFT_THUMBSTICK_UP: u32 = 211;
+const VK_GAMEPAD_LEFT_THUMBSTICK_DOWN: u32 = 212;
 
 /// Per-ComboBox state (`ComboBox` members, `ComboBox_Partial.h`).
 #[derive(Default)]
@@ -149,8 +168,22 @@ struct ComboBoxData {
     search_string: String,
     last_search_ns: u64,
     in_searching_mode: bool,
-    /// `m_searchResultIndex` (editable search) / `m_isSearchResultIndexSet`.
+    /// `m_searchResultIndex` (editable search), -1 when nothing matched. `None` is
+    /// `m_isSearchResultIndexSet == false`.
     search_result_index: Option<i32>,
+    /// `m_customValueRef`: the last custom value, kept after another item is selected so that a
+    /// revert can go back to it.
+    custom_value: Option<Value>,
+    /// The text of the text box that needs no commit. Another text is an edit.
+    committed_text: String,
+    /// The list closes because of a press in the text box: neither commit nor revert.
+    keep_edit_on_close: bool,
+    /// The press on the arrow closed the list, so its release does not open it again.
+    arrow_closed_list: bool,
+    /// `m_shouldMoveFocusToTextBox`.
+    should_move_focus_to_text_box: bool,
+    /// The app handled the key in a preview event, so the text box part's own keys do nothing.
+    preview_key_handled: bool,
     /// The index shown selected for keyboard navigation (`m_indexForcedToSelectedVisual`).
     forced_selected: Option<usize>,
     /// The index shown unselected while another item is forced selected.
@@ -219,6 +252,7 @@ fn create_combo_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_GOTFOCUS, on_got_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_SELECTOR_SELECTIONCHANGED, on_selection_changed as RoutedEventHandlerFn),
+        (EVENT_FRAMEWORKELEMENT_UNLOADED, on_unloaded as RoutedEventHandlerFn),
     ] {
         add_handler_record(
             &control,
@@ -332,6 +366,8 @@ fn combo_box_on_apply_template(control: &Strong<DependencyObject>) {
     if let Some(hook) = SELECTOR_VTABLE.on_apply_template {
         hook(control);
     }
+    // The old parts first (ComboBox_Partial.cpp:177-183): this drops a custom value.
+    disable_editable_mode(control);
     let popup = template_part(control, "Popup", TYPE_POPUP);
     let popup_border = template_part(control, "PopupBorder", TYPE_FRAMEWORKELEMENT_ANY);
     let scroll_viewer = Control::get_template_child(control, "ScrollViewer");
@@ -422,36 +458,84 @@ fn update_header_visibility(control: &DependencyObject) {
 /// `IsEditable` is true.
 fn update_editable_mode(control: &Strong<DependencyObject>) {
     if is_editable(control) {
-        let editable = with_data(control, |data| data.editable_text.clone()).flatten().or_else(|| {
+        let editable = editable_text(control).or_else(|| {
             let materialized = template_part(control, "EditableText", TYPE_TEXTBOX)?;
             with_data_mut(control, |data| data.editable_text = Some(materialized.clone()));
+            for (event, handler) in [
+                (EVENT_UIELEMENT_PREVIEWKEYDOWN, on_text_box_preview_key_down as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_KEYDOWN, on_text_box_key_down as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_CHARACTERRECEIVED, on_text_box_character_received as RoutedEventHandlerFn),
+            ] {
+                // The TextBox marks its own keys and characters handled.
+                add_handler_record(&materialized, EventIndex(event), handler, std::ptr::null_mut(), None, true);
+            }
             Some(materialized)
         });
         if let Some(editable) = &editable {
+            update_editable_text_box(control, &selector::selected_item(control), true);
             let _ = editable.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(0.0));
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(0.0));
-            sync_editable_text(control, editable);
+            selector::set_allow_custom_values(control, true);
+            // Without a selection the box shows `Text`, which its binding may bring later.
+            let text = match selector::selected_item(control) {
+                Value::Null => ComboBox::text(control),
+                _ => TextBox::text(editable),
+            };
+            with_data_mut(control, |data| data.committed_text = text);
         }
         let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten().or_else(|| {
             let materialized = template_part(control, "DropDownOverlay", TYPE_FRAMEWORKELEMENT_ANY)?;
             with_data_mut(control, |data| data.drop_down_overlay = Some(materialized.clone()));
+            for (event, handler) in [
+                (EVENT_UIELEMENT_POINTERENTERED, on_overlay_pointer_entered as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTEREXITED, on_overlay_pointer_exited as RoutedEventHandlerFn),
+            ] {
+                add_handler_record(&materialized, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+            }
             Some(materialized)
         });
         if let Some(overlay) = overlay {
             let _ = overlay.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
         }
+        reset_editable_search(control);
     } else {
-        let editable = with_data(control, |data| data.editable_text.clone()).flatten();
-        if let Some(editable) = editable {
-            let _ = editable.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1));
-            let _ = editable.set_value(PropertyIndex(PROP_TEXTBOX_TEXT), Value::Str("".into()));
-        }
-        let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten();
-        if let Some(overlay) = overlay {
-            let _ = overlay.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1));
-        }
+        disable_editable_mode(control);
     }
+}
+
+/// `ComboBox::DisableEditableMode` (ComboBox_Partial.cpp:422-484): a custom value cannot stay
+/// selected without the text box.
+fn disable_editable_mode(control: &Strong<DependencyObject>) {
+    let Some(editable) = editable_text(control) else {
+        return;
+    };
+    let _ = editable.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1));
+    if let Some(overlay) = with_data(control, |data| data.drop_down_overlay.clone()).flatten() {
+        let _ = overlay.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1));
+    }
+    reset_editable_search(control);
+    let custom = with_data_mut(control, |data| data.custom_value.take()).flatten();
+    if custom.is_some() {
+        let _ = selector::set_selected_item(control, Value::Null);
+    }
+    selector::set_allow_custom_values(control, false);
+    let _ = TextBox::set_text(&editable, "");
+    // The text box covered the presenter while it had the focus.
+    if let Some(presenter) = with_data(control, |data| data.content_presenter.clone()).flatten() {
+        let _ = presenter.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
+    }
+    update_content_presenter(control);
+}
+
+/// `ResetSearch`, `ResetSearchString` and the restore index (ComboBox_Partial.cpp:396-404).
+fn reset_editable_search(control: &DependencyObject) {
+    with_data_mut(control, |data| {
+        data.search_string.clear();
+        data.restore_index_set = false;
+        data.index_to_restore_on_cancel = -1;
+    });
+    set_search_result_index(control, None);
 }
 
 fn display_text(value: &Value) -> String {
@@ -473,6 +557,22 @@ fn display_text(value: &Value) -> String {
     }
 }
 
+/// `TryGetStringValue`: the text of an item, read through `DisplayMemberPath`.
+fn item_text(control: &DependencyObject, item: &Value) -> String {
+    let path = display_member_path(control);
+    if path.is_empty() || !matches!(item, Value::Object(_)) {
+        return display_text(item);
+    }
+    selector::resolve_path(item, &path).map_or_else(|| display_text(item), |value| display_text(&value))
+}
+
+fn display_member_path(control: &DependencyObject) -> String {
+    match control.get_value(PropertyIndex(PROP_ITEMSCONTROL_DISPLAYMEMBERPATH)) {
+        Value::Str(path) => path.to_string(),
+        _ => String::new(),
+    }
+}
+
 /// The selected item's content (`GetSelectionContent`: a `ComboBoxItem`'s `Content`, else the
 /// item itself).
 fn selection_content(item: &Value) -> Value {
@@ -486,14 +586,33 @@ fn selection_content(item: &Value) -> Value {
     }
 }
 
-fn sync_editable_text(control: &DependencyObject, editable: &DependencyObject) {
-    let selected = selector::selected_item(control);
-    let text = if selected == Value::Null {
-        String::new()
+/// `ComboBox::UpdateEditableTextBox` (ComboBox_Partial.cpp:1495-1555): shows `item` in the text
+/// box, with all of it selected, or only what the search added to the typed text. No item leaves
+/// the text alone, and so does a text that differs only in case.
+fn update_editable_text_box(control: &DependencyObject, item: &Value, select_all: bool) {
+    let Some(editable) = editable_text(control) else { return };
+    if *item == Value::Null {
+        return;
+    }
+    let text = item_text(control, item);
+    with_data_mut(control, |data| data.search_string = text.clone());
+    if eq_ignore_case(&text, &TextBox::text(&editable)) {
+        return;
+    }
+    let start = TextBox::selection_start(&editable);
+    // `BeforeTextChanging` may refuse the text.
+    let _ = TextBox::set_text(&editable, &text);
+    if select_all {
+        TextBox::select_all(&editable);
     } else {
-        display_text(&selection_content(&selected))
-    };
-    let _ = editable.set_value(PropertyIndex(PROP_TEXTBOX_TEXT), Value::Str(text.into()));
+        let length = text.encode_utf16().count() as i32;
+        let _ = TextBox::select(&editable, start.min(length), (length - start).max(0));
+    }
+}
+
+/// `AreStringsEqual` (`_wcsicmp`).
+fn eq_ignore_case(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
 }
 
 /// `ComboBox::SetContentPresenter` / `UpdateContentPresenter` (ComboBox.custom.cs:294-360): the
@@ -510,30 +629,205 @@ fn update_content_presenter(control: &DependencyObject) {
             let _ = ContentPresenter::set_content(&presenter, Value::Object(placeholder));
         }
         let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_SELECTIONBOXITEM), Value::Null);
-        let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_TEXT), Value::Str("".into()));
     } else {
         let content = selection_content(&selected);
-        let _ = ContentPresenter::set_content(&presenter, content.clone());
-        let text = display_text(&content);
-        let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_SELECTIONBOXITEM), content);
-        let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_TEXT), Value::Str(text.into()));
-        if is_editable(control)
-            && let Some(editable) = with_data(control, |data| data.editable_text.clone()).flatten()
-        {
-            sync_editable_text(control, &editable);
-        }
+        let text = Value::Str(item_text(control, &selected).into());
+        let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_SELECTIONBOXITEM), content.clone());
+        // Before the content, because the text of an editable ComboBox shows itself.
+        let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_TEXT), text.clone());
+        let shown = if display_member_path(control).is_empty() { content } else { text };
+        let _ = ContentPresenter::set_content(&presenter, shown);
     }
 }
 
 /// `ComboBox::OnSelectionChanged` (ComboBox.partial.mux.cs:744-805): update the content
-/// presenter, clear any forced-selected override and re-evaluate the visual states.
+/// presenter, clear any forced-selected override and re-evaluate the visual states. It runs
+/// before the app's handlers, which the constructor's subscription guarantees.
 extern "C" fn on_selection_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(control) = Weak::from_ref(sender).upgrade() else {
         return;
     };
     clear_selected_index_override(&control);
-    update_content_presenter(&control);
+    if is_editable(&control) && editable_text(&control).is_some() {
+        on_editable_selection_changed(&control);
+    } else {
+        update_content_presenter(&control);
+        if selector::selected_item(&control) == Value::Null {
+            let _ = control.set_value_internal(PropertyIndex(PROP_COMBOBOX_TEXT), Value::Str("".into()));
+        }
+    }
     change_visual_state(&control, false);
+}
+
+/// The `SelectedItem` change of an editable ComboBox (ComboBox_Partial.cpp:1326-1357), then the
+/// restore index of `OnSelectionChanged` (:1474-1483).
+fn on_editable_selection_changed(control: &Strong<DependencyObject>) {
+    let index = selector::selected_index(control);
+    let item = selector::selected_item(control);
+    set_search_result_index(control, Some(index));
+    if index == -1 && item != Value::Null {
+        with_data_mut(control, |data| data.custom_value = Some(item.clone()));
+    }
+    update_editable_text_box(control, &item, true);
+    if item != Value::Null {
+        note_committed_text(control);
+    }
+    if is_drop_down_open(control) {
+        // Closing the list commits.
+        return;
+    }
+    if index > -1 {
+        commit_revert_editable_search(control, false);
+    } else {
+        update_content_presenter(control);
+    }
+    let old_index = selector::old_selected_index(control);
+    with_data_mut(control, |data| {
+        if !data.restore_index_set {
+            data.restore_index_set = true;
+            data.index_to_restore_on_cancel = old_index;
+        }
+    });
+}
+
+/// `ComboBox::CommitRevertEditableSearch` (ComboBox_Partial.cpp:2441-2600): makes the text of the
+/// text box the selection, or goes back to the last value (`restore`). A text outside the items
+/// raises `TextSubmitted` and becomes a custom value unless a handler sets `Handled`.
+///
+/// It opens, closes and focuses nothing, so it is safe for a control that leaves the tree. The
+/// handlers may change the items, the selection, the mode or the tree: no borrow is held over a
+/// call, and everything is read again after the event.
+pub(crate) fn commit_revert_editable_search(control: &Strong<DependencyObject>, restore: bool) {
+    let Some(editable) = editable_text(control) else { return };
+    // A handler below may take the ComboBox out of the tree, which must not commit again.
+    note_committed_text(control);
+    if restore {
+        let (set, index, custom) = with_data(control, |data| {
+            (data.restore_index_set, data.index_to_restore_on_cancel, data.custom_value.clone())
+        })
+        .unwrap_or((false, -1, None));
+        if set {
+            let _ = match custom {
+                Some(custom) if index == -1 => selector::set_selected_item(control, custom),
+                _ => selector::set_selected_index(control, index),
+            };
+        }
+    } else {
+        let index = editable_search_result(control, &editable);
+        if index > -1 {
+            select_index_from_text(control, index);
+        } else {
+            commit_custom_text(control, &editable);
+        }
+        // A handler of `TextSubmitted` turned the mode off or replaced the template.
+        if !is_editable(control) || !editable_text(control).is_some_and(|part| part.ptr_eq(&editable)) {
+            return;
+        }
+    }
+
+    let item = selector::selected_item(control);
+    if item == Value::Null {
+        let _ = TextBox::set_text(&editable, "");
+        TextBox::select_all(&editable);
+    } else {
+        update_editable_text_box(control, &item, true);
+    }
+    // Last, because the new text shows itself in the presenter (`PROP_COMBOBOX_TEXT`).
+    update_content_presenter(control);
+    note_committed_text(control);
+    set_search_result_index(control, None);
+    with_data_mut(control, |data| {
+        data.restore_index_set = false;
+        data.index_to_restore_on_cancel = -1;
+    });
+}
+
+fn note_committed_text(control: &DependencyObject) {
+    if let Some(editable) = editable_text(control) {
+        let text = TextBox::text(&editable);
+        with_data_mut(control, |data| data.committed_text = text);
+    }
+}
+
+/// `element` leaves the live tree. WinUI raises its LostFocus one dispatcher pass later
+/// (Control.cpp:372-396, eventmgr.cpp:1083-1107), which commits the text (:2381-2395). The port
+/// drops that event, so an edited text is committed now, before the bindings of the ComboBox let
+/// go of their sources.
+pub(crate) fn on_element_leaving(element: &Strong<DependencyObject>) {
+    if !is_combo_box(element) || !is_editable(element) {
+        return;
+    }
+    let Some(editable) = editable_text(element) else { return };
+    let text = TextBox::text(&editable);
+    if with_data(element, |data| data.committed_text != text) == Some(true) {
+        commit_revert_editable_search(element, false);
+    }
+}
+
+fn select_index_from_text(control: &DependencyObject, index: i32) {
+    let _ = selector::set_selected_index(control, index);
+    with_data_mut(control, |data| data.custom_value = None);
+}
+
+/// The item that the text of the text box stands for, -1 when there is none. WinUI uses the last
+/// search and searches only when there is none. This also looks at the text, because an edit
+/// without a character event (Delete, Cut, Paste, IME) has not been searched: an exact match, so
+/// that a deleted completion does not come back.
+fn editable_search_result(control: &Strong<DependencyObject>, editable: &DependencyObject) -> i32 {
+    let text = TextBox::text(editable);
+    let (result, searched) = with_data(control, |data| {
+        (data.search_result_index, eq_ignore_case(&data.search_string, &text))
+    })
+    .unwrap_or((None, false));
+    if let Some(index) = result
+        && searched
+    {
+        return index;
+    }
+    // The unchanged text of the selected item. WinUI finds no search result here and raises
+    // `TextSubmitted` again.
+    let selected = selector::selected_index(control);
+    if selected > -1 && eq_ignore_case(&item_text(control, &selector::selected_item(control)), &text) {
+        return selected;
+    }
+    let key = if result.is_some() { VK_BACK as u8 as char } else { ' ' };
+    search_editable_text(control, editable, key);
+    with_data(control, |data| data.search_result_index).flatten().unwrap_or(-1)
+}
+
+/// The part of `CommitRevertEditableSearch` for a text outside the items (:2483-2562).
+fn commit_custom_text(control: &Strong<DependencyObject>, editable: &Strong<DependencyObject>) {
+    let text = TextBox::text(editable);
+    if text.trim_start_matches(' ').is_empty() {
+        return;
+    }
+    let value = Value::Str(text.as_str().into());
+    let current = with_data(control, |data| data.custom_value.clone()).flatten();
+    if current.is_some_and(|current| eq_ignore_case(&display_text(&current), &text)) {
+        // Still the custom value, unless another item was selected in between.
+        if selector::selected_index(control) != -1 {
+            let _ = selector::set_selected_item(control, value);
+        }
+        return;
+    }
+    let mut args = RoutedEventArgs::new();
+    args.set_original_source(Some(control.clone()));
+    args.set_payload(ComboBoxTextSubmittedEventArgs { text, handled: false });
+    raise_routed_event(control, EventIndex(EVENT_COMBOBOX_TEXTSUBMITTED), &mut args);
+    let handled = args
+        .payload::<ComboBoxTextSubmittedEventArgs>()
+        .is_some_and(ComboBoxTextSubmittedEventArgs::handled);
+    if handled || !is_editable(control) {
+        return;
+    }
+    // The handler may have added the item, or changed the text.
+    with_data_mut(control, |data| data.search_string = TextBox::text(editable));
+    match search_item_source_index(control, ' ', false, true) {
+        Some(index) => select_index_from_text(control, index as i32),
+        None => {
+            let _ = selector::set_selected_item(control, value);
+        }
+    }
 }
 
 /// `ComboBox::ChangeVisualState` (`ComboBox_Partial.cpp:800-960`).
@@ -648,11 +942,47 @@ fn combo_box_property_changed(object: &DependencyObject, change: &PropertyChange
             update_editable_mode(&control);
             change_visual_state(&control, true);
         }
-        PROP_CONTROL_ISENABLED => change_visual_state(&control, true),
+        // `UpdateEditableContentPresenterTextBlock` (ComboBox_Partial.cpp:1303-1311, 2418-2440):
+        // the closed box shows the text itself.
+        PROP_COMBOBOX_TEXT if is_editable(&control) && editable_text(&control).is_some() => {
+            let text = ComboBox::text(&control);
+            // The text box has a typed text before its binding brings it here, and a text from
+            // code after that.
+            if editable_text(&control).is_some_and(|editable| TextBox::text(&editable) != text) {
+                with_data_mut(&control, |data| data.committed_text = text.clone());
+            }
+            if let Some(presenter) = with_data(&control, |data| data.content_presenter.clone()).flatten()
+                && !text.is_empty()
+            {
+                let _ = ContentPresenter::set_content(&presenter, Value::Str(text.into()));
+            }
+        }
+        PROP_CONTROL_ISENABLED | PROP_UIELEMENT_VISIBILITY => {
+            if control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)) != Value::Bool(true)
+                || control.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)) != Value::Enum(0)
+            {
+                clear_state_flags(&control);
+            }
+            change_visual_state(&control, true);
+        }
         PROP_COMBOBOX_HEADER | PROP_COMBOBOX_HEADERTEMPLATE => update_header_visibility(&control),
         PROP_COMBOBOX_PLACEHOLDERTEXT => update_content_presenter(&control),
         _ => {}
     }
+}
+
+/// `ComboBox::ClearStateFlags` (ComboBox_Partial.cpp:1600-1610): a disabled or collapsed control gets
+/// no PointerExited.
+fn clear_state_flags(control: &Strong<DependencyObject>) {
+    if is_drop_down_open(control) {
+        let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
+    }
+    with_data_mut(control, |data| {
+        data.pointer_over_main = false;
+        data.pointer_over_popup = false;
+        data.pointer_over_overlay = false;
+        data.pressed = false;
+    });
 }
 
 /// `ComboBox::OnIsDropDownOpenChanged` (ComboBox.partial.mux.cs:615-743).
@@ -661,17 +991,33 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
     if busy {
         return;
     }
-    with_data_mut(control, |data| data.handling_open_change = true);
-    if open {
-        on_open(control);
-    } else {
-        on_close(control);
-    }
-    with_data_mut(control, |data| data.handling_open_change = false);
+    let mut open = open;
+    let mut reopened = false;
+    loop {
+        with_data_mut(control, |data| data.handling_open_change = true);
+        if open {
+            on_open(control);
+        } else {
+            on_close(control);
+        }
+        with_data_mut(control, |data| data.handling_open_change = false);
 
-    // Notify accessibility clients of the expand/collapse state change (Uno parity).
-    if let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(control) {
-        combo_box_automation_peer::raise_expand_collapse_automation_event(&peer, open);
+        // Notify accessibility clients of the expand/collapse state change (Uno parity).
+        if let Some(peer) = FrameworkElementAutomationPeer::create_peer_for_element(control) {
+            combo_box_automation_peer::raise_expand_collapse_automation_event(&peer, open);
+        }
+        // A handler of `TextSubmitted`, `DropDownOpened` or `DropDownClosed` set the property again.
+        if is_drop_down_open(control) == open {
+            break;
+        }
+        // Handlers that open and close the list in turn would never end, so it opens again once.
+        if !open && std::mem::replace(&mut reopened, true) {
+            with_data_mut(control, |data| data.handling_open_change = true);
+            let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
+            with_data_mut(control, |data| data.handling_open_change = false);
+            break;
+        }
+        open = !open;
     }
 }
 
@@ -725,7 +1071,10 @@ fn on_open(control: &Strong<DependencyObject>) {
             PropertyIndex(PROP_POPUP_ISLIGHTDISMISSENABLED),
             Value::Bool(true),
         );
-        popup::set_open(&popup, true);
+        popup::open_at_once(&popup);
+        // `SetupEditableMode` (ComboBox_Partial.cpp:407): the text box stays usable. A popup of this
+        // port forgets the element when it closes.
+        popup::set_overlay_input_pass_through_element(&popup, is_editable(control).then_some(control));
         // Force the popup content through measure so the items panel attaches and containers
         // realise before focus moves (`UpdateLayout()` in Uno's `OnOpen`).
         if let Some(child) = popup::popup_child(&popup) {
@@ -742,7 +1091,9 @@ fn on_open(control: &Strong<DependencyObject>) {
     // Focus the selected item, or the first item (selecting it when the trigger is Always).
     if is_editable(control) {
         if let Some(editable) = editable_text(control) {
-            let _ = UIElement::focus(&editable, FocusState::Programmatic);
+            if !editable_text_has_focus(control) {
+                let _ = UIElement::focus(&editable, FocusState::Programmatic);
+            }
         } else {
             let _ = UIElement::focus(control, FocusState::Programmatic);
         }
@@ -819,26 +1170,31 @@ fn focus_item(control: &Strong<DependencyObject>, index: usize) {
 
 /// `ComboBox::OnClose` + `FinishClosingDropDown` (ComboBox.partial.mux.cs:1034-1137).
 fn on_close(control: &Strong<DependencyObject>) {
-    let (closing_due_to_cancel, restore_index_set, index_to_restore) = with_data(control, |data| {
+    let (cancel, index_to_restore, keep_edit) = with_data_mut(control, |data| {
+        data.closing_drop_down = true;
         (
-            data.closing_due_to_cancel,
-            data.restore_index_set,
+            std::mem::take(&mut data.closing_due_to_cancel),
             data.index_to_restore_on_cancel,
+            std::mem::take(&mut data.keep_edit_on_close),
         )
     })
-    .unwrap_or((false, false, -1));
-    with_data_mut(control, |data| {
-        data.closing_drop_down = true;
-        data.restore_index_set = false;
-        data.index_to_restore_on_cancel = -1;
-        data.closing_due_to_cancel = false;
-    });
+    .unwrap_or((false, -1, false));
 
-    if !is_editable(control) && closing_due_to_cancel && restore_index_set && index_to_restore != -1 {
-        let _ = selector::set_selected_index(control, index_to_restore);
+    if is_editable(control) && editable_text(control).is_some() {
+        if !keep_edit {
+            commit_revert_editable_search(control, cancel);
+        }
+    } else {
+        with_data_mut(control, |data| {
+            data.restore_index_set = false;
+            data.index_to_restore_on_cancel = -1;
+        });
+        if cancel && index_to_restore != -1 {
+            let _ = selector::set_selected_index(control, index_to_restore);
+        }
+        update_content_presenter(control);
     }
     clear_selected_index_override(control);
-    update_content_presenter(control);
 
     if let Some(popup) = with_data(control, |data| data.popup.clone()).flatten()
         && popup::is_open(&popup)
@@ -851,6 +1207,7 @@ fn on_close(control: &Strong<DependencyObject>) {
         data.pointer_over_main = false;
         data.pointer_over_overlay = false;
         data.pressed = false;
+        data.should_move_focus_to_text_box = true;
     });
     change_visual_state(control, true);
     change_visual_state(control, false);
@@ -865,17 +1222,49 @@ fn on_close(control: &Strong<DependencyObject>) {
 /// A `Popup.Closed` raised from outside `ComboBox.IsDropDownOpen` (light dismiss, Escape, a
 /// direct `Popup.IsOpen = false`): sync `IsDropDownOpen` back to false, which raises
 /// `DropDownClosed` (`When_ComboBox_Popup_Dismissed`).
+///
+/// A press outside and Escape cancel (`OnElementOutsidePopupPointerPressed`,
+/// ComboBox_Partial.cpp:3738-3742). A closed or resized window does not (`OnPopupClosed`, :3748).
+/// In WinUI a press in the text box leaves the list open; here it closes the list and the edit
+/// goes on. A press on the arrow closes the list as its release does in WinUI: with a commit.
 extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let mut current = sender.parent();
     while let Some(parent) = current {
         if is_combo_box(&parent) {
             if is_drop_down_open(&parent) {
+                let dismissed_by = popup::focus_state_after_closing(sender);
+                let pressed = is_editable(&parent) && dismissed_by == FocusState::Pointer;
+                let overlay = with_data(&parent, |data| data.drop_down_overlay.clone()).flatten();
+                let on_arrow = pressed && overlay.is_some_and(|overlay| is_pressed_over(&overlay));
+                let on_control = pressed && is_pressed_over(&parent);
+                with_data_mut(&parent, |data| {
+                    data.arrow_closed_list = on_arrow;
+                    data.keep_edit_on_close = on_control && !on_arrow;
+                    data.closing_due_to_cancel = !on_control
+                        && matches!(dismissed_by, FocusState::Pointer | FocusState::Keyboard);
+                });
                 let _ = parent.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
             }
             return;
         }
         current = parent.parent();
     }
+}
+
+/// Whether a pressed pointer is over `element`. The flags of the pointer events do not tell it while
+/// the list closes: the last close reset them, and the mouse may not have moved since.
+fn is_pressed_over(element: &Strong<DependencyObject>) -> bool {
+    crate::content_root::root_state_for_element(element).is_some_and(|root| {
+        root.input_state().borrow().pointers.values().any(|pointer| {
+            pointer.pressed
+                && pointer.over_chain.iter().filter_map(Weak::upgrade).any(|over| over.ptr_eq(element))
+        })
+    })
+}
+
+/// `ComboBox::OnUnloaded` (ComboBox_Partial.cpp:2145): the popup closed with the tree, silently.
+extern "C" fn on_unloaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let _ = sender.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
 }
 
 fn raise_combo_box_event(control: &Strong<DependencyObject>, event: u32) {
@@ -932,6 +1321,13 @@ fn clear_selected_index_override(control: &DependencyObject) {
 /// `ComboBox::OnItemClicked` (ComboBox.custom.cs:287-291): a click selects and closes the
 /// dropdown.
 pub(crate) fn on_item_clicked(control: &Strong<DependencyObject>) {
+    // A click on the item that is selected already changes no selection, but it replaces the
+    // typed text.
+    let index = selector::selected_index(control);
+    if is_editable(control) && index > -1 {
+        update_editable_text_box(control, &selector::selected_item(control), true);
+        set_search_result_index(control, Some(index));
+    }
     let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
 }
 
@@ -1007,7 +1403,24 @@ extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _a
     with_data_mut(&control, |data| {
         data.pointer_over_main = false;
         data.pressed = false;
+        data.arrow_closed_list = false;
     });
+    change_visual_state(&control, true);
+}
+
+/// `ComboBox::OnDropDownOverlayPointerEntered` (ComboBox_Partial.cpp:3616-3623).
+extern "C" fn on_overlay_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over_overlay(sender, true);
+}
+
+/// `ComboBox::OnDropDownOverlayPointerExited` (ComboBox_Partial.cpp:3625-3632).
+extern "C" fn on_overlay_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over_overlay(sender, false);
+}
+
+fn set_pointer_over_overlay(overlay: &DependencyObject, over: bool) {
+    let Some(control) = editable_owner(overlay) else { return };
+    with_data_mut(&control, |data| data.pointer_over_overlay = over);
     change_visual_state(&control, true);
 }
 
@@ -1031,6 +1444,8 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
         return;
     }
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
+    let arrow_closed_list =
+        with_data_mut(&control, |data| std::mem::take(&mut data.arrow_closed_list)).unwrap_or(false);
     if !matches!(control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(true)) {
         return;
     }
@@ -1050,7 +1465,14 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
         return;
     }
     args.set_handled(true);
-    perform_pointer_up_action(&control, false);
+    let on_arrow = !arrow_closed_list && is_drop_down_overlay(&control, args);
+    perform_pointer_up_action(&control, on_arrow);
+}
+
+/// `ComboBox::IsDropDownOverlay` (ComboBox_Partial.cpp:4529-4550).
+fn is_drop_down_overlay(control: &DependencyObject, args: &RoutedEventArgs) -> bool {
+    let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten();
+    overlay.is_some_and(|overlay| args.original_source().is_some_and(|source| source.ptr_eq(&overlay)))
 }
 
 extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -1109,34 +1531,67 @@ fn perform_pointer_up_action(control: &Strong<DependencyObject>, is_drop_down_ov
     }
 }
 
+/// `ComboBox::OnGotFocus` (ComboBox_Partial.cpp:2301-2380).
 extern "C" fn on_got_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
     focus_changed(&control, has_focus(&control));
-    if is_editable(&control)
-        && let Some(editable) = editable_text(&control)
-    {
-        let editable_focused = crate::focus_manager::focused_element_for(&control)
-            .is_some_and(|focused| focused.ptr_eq(&editable));
-        if !editable_focused {
+    if !is_editable(&control) {
+        return;
+    }
+    let Some(editable) = editable_text(&control) else { return };
+    let device = last_input_device(&control);
+    if !editable_text_has_focus(&control) {
+        // With a gamepad the text box shows only while the list is open.
+        let hidden = [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT]
+            .iter()
+            .all(|size| editable.get_value(PropertyIndex(*size)) == Value::F64(0.0));
+        let move_focus =
+            hidden || with_data(&control, |data| data.should_move_focus_to_text_box).unwrap_or(false);
+        if device != FocusInputDeviceKind::GameController && move_focus {
             ensure_text_box_enabled(&control, &editable, true);
-        } else {
-            ensure_text_box_enabled(&control, &editable, false);
         }
+        return;
+    }
+    ensure_text_box_enabled(&control, &editable, false);
+    if device == FocusInputDeviceKind::Touch {
+        let end = TextBox::text(&editable).encode_utf16().count() as i32;
+        let _ = TextBox::set_selection_start(&editable, end);
+    } else {
+        TextBox::select_all(&editable);
+        // The text may have changed while the control had no focus.
+        process_search(&control, ' ');
     }
 }
 
+fn last_input_device(control: &DependencyObject) -> FocusInputDeviceKind {
+    crate::content_root::root_state_for_element(control)
+        .map(|root| root.input_state().borrow().last_input_device)
+        .unwrap_or_default()
+}
+
+fn editable_text_has_focus(control: &DependencyObject) -> bool {
+    editable_text(control).is_some_and(|editable| {
+        crate::focus_manager::focused_element_for(control).is_some_and(|focused| focused.ptr_eq(&editable))
+    })
+}
+
+/// `ComboBox::OnLostFocus` (ComboBox_Partial.cpp:2381-2412): leaving an editable ComboBox commits
+/// its text.
 extern "C" fn on_lost_focus(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
-    focus_changed(&control, has_focus(&control));
-    if is_editable(&control)
-        && !has_focus(&control)
-        && let Some(editable) = editable_text(&control)
-    {
+    let has_focus = has_focus(&control);
+    focus_changed(&control, has_focus);
+    if has_focus || !is_editable(&control) {
+        return;
+    }
+    commit_revert_editable_search(&control, false);
+    if let Some(editable) = editable_text(&control) {
         let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(0.0));
         let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(0.0));
         if let Some(presenter) = with_data(&control, |data| data.content_presenter.clone()).flatten() {
             let _ = presenter.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
         }
+        with_data_mut(&control, |data| data.should_move_focus_to_text_box = true);
     }
 }
 
@@ -1147,6 +1602,7 @@ fn ensure_text_box_enabled(control: &Strong<DependencyObject>, editable: &Strong
     if let Some(presenter) = with_data(control, |data| data.content_presenter.clone()).flatten() {
         let _ = presenter.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(1));
     }
+    with_data_mut(control, |data| data.should_move_focus_to_text_box = false);
     if move_focus {
         let _ = UIElement::focus(editable, FocusState::Programmatic);
     }
@@ -1168,19 +1624,74 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
         return;
     }
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
+    key_down(&control, args);
+}
+
+/// `ComboBox::OnKeyDownPrivate` (ComboBox_Partial.cpp:2648-2752).
+fn key_down(control: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
     if !matches!(control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(true)) {
         return;
     }
     let Some(key_args) = args.payload::<KeyRoutedEventArgs>() else { return };
     let key = key_args.key();
     let modifiers = key_args.modifiers();
-    let handled = if is_drop_down_open(&control) {
-        popup_key_down(&control, key, modifiers)
+    let handled = if is_drop_down_open(control) {
+        popup_key_down(control, key, modifiers)
     } else {
-        main_key_down(&control, key, modifiers)
+        main_key_down(control, key, modifiers)
     };
     if handled {
         args.set_handled(true);
+    }
+}
+
+/// The editable ComboBox that `text_box` is a part of.
+fn editable_owner(text_box: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let mut current = text_box.parent();
+    while let Some(parent) = current {
+        if is_combo_box(&parent) {
+            return Some(parent).filter(|control| is_editable(control));
+        }
+        current = parent.parent();
+    }
+    None
+}
+
+fn key_of(args: &RoutedEventArgs) -> u32 {
+    args.payload::<KeyRoutedEventArgs>().map_or(0, KeyRoutedEventArgs::key)
+}
+
+/// `ComboBox::OnTextBoxPreviewKeyDown`: the arrow keys belong to the list, not to the caret.
+extern "C" fn on_text_box_preview_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(control) = editable_owner(sender) else { return };
+    with_data_mut(&control, |data| data.preview_key_handled = args.handled());
+    if !args.handled() && matches!(key_of(args), VK_UP | VK_DOWN) {
+        key_down(&control, args);
+        args.set_handled(true);
+        with_data_mut(&control, |data| data.preview_key_handled = true);
+    }
+}
+
+/// The keys that the TextBox handles itself: Enter still commits, and Backspace searches the
+/// remaining text (WinUI gets a character for it). All other keys bubble to the ComboBox.
+extern "C" fn on_text_box_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(control) = editable_owner(sender) else { return };
+    if with_data(&control, |data| data.preview_key_handled).unwrap_or(false) {
+        return;
+    }
+    match key_of(args) {
+        VK_ENTER => key_down(&control, args),
+        VK_BACK if prop_bool(&control, PROP_COMBOBOX_ISTEXTSEARCHENABLED) => {
+            process_search(&control, VK_BACK as u8 as char);
+        }
+        _ => {}
+    }
+}
+
+/// The text box handles its characters, so the search listens here.
+extern "C" fn on_text_box_character_received(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if let Some(control) = editable_owner(sender) {
+        character_received(&control, args);
     }
 }
 
@@ -1188,9 +1699,17 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
 fn main_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -> bool {
     let alt = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_MENU != 0;
     match key {
-        VK_ESCAPE => false,
+        VK_ESCAPE => {
+            if is_editable(control) {
+                commit_revert_editable_search(control, true);
+                clear_selected_index_override(control);
+                return true;
+            }
+            false
+        }
         VK_ENTER => {
             if is_editable(control) {
+                commit_revert_editable_search(control, false);
                 return true;
             }
             if !is_in_searching_mode(control) {
@@ -1198,7 +1717,24 @@ fn main_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -
             }
             true
         }
-        VK_TAB => false,
+        VK_GAMEPAD_A => {
+            if let Some(editable) = editable_text(control).filter(|_| is_editable(control)) {
+                ensure_text_box_enabled(control, &editable, true);
+            }
+            let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(true));
+            true
+        }
+        // Leaves the text box for the ComboBox, so that the pad can move on.
+        VK_GAMEPAD_B if is_editable(control) && editable_text_has_focus(control) => {
+            let _ = UIElement::focus(control, FocusState::Programmatic);
+            true
+        }
+        VK_TAB => {
+            if is_editable(control) {
+                commit_revert_editable_search(control, false);
+            }
+            false
+        }
         VK_SPACE => {
             if is_editable(control) {
                 false
@@ -1232,6 +1768,8 @@ fn main_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -
             }
             true
         }
+        // The caret is at that end already.
+        VK_HOME | VK_END if editable_text_has_focus(control) => false,
         VK_HOME | VK_END => {
             let count = selector::item_values(control).len();
             if count == 0 {
@@ -1256,8 +1794,11 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
     let count = selector::item_values(control).len();
     let focused_index = focused_item_index(control);
     let mut new_focused_index: Option<usize> = None;
+    let gamepad = last_input_device(control) == FocusInputDeviceKind::GameController;
+    // The text box, or the gamepad on an item, moves the search result instead of the focus.
+    let moves_search = is_editable(control) && (gamepad || editable_text_has_focus(control));
 
-    match key {
+    match navigation_key(key) {
         VK_ESCAPE => {
             let _ = UIElement::focus(control, FocusState::Programmatic);
             with_data_mut(control, |data| data.closing_due_to_cancel = true);
@@ -1269,33 +1810,30 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
             return false;
         }
         VK_SPACE => {
-            if is_editable(control) || is_in_searching_mode(control) {
+            if !gamepad && (is_editable(control) || is_in_searching_mode(control)) {
                 return false;
             }
             return commit_focused_item(control, focused_index, ctrl);
         }
         VK_ENTER => {
-            if is_editable(control) {
-                let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
-                return true;
-            }
-            if let Some(index) = focused_index {
-                return commit_focused_item(control, Some(index), ctrl);
-            }
-            let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
-            return true;
+            // Also the text box: closing commits its text.
+            return commit_focused_item(control, focused_index, ctrl);
         }
         VK_UP | VK_DOWN => {
-            if is_editable(control) {
-                // Editable mode moves the search result index instead of focus.
-                let current = with_data(control, |data| data.search_result_index)
-                    .flatten()
+            let up = navigation_key(key) == VK_UP;
+            if moves_search {
+                let current = search_result_index(control)
                     .unwrap_or_else(|| selector::selected_index(control));
-                let next = if key == VK_UP { (current - 1).max(0) } else { current + 1 };
-                if count > 0 && next < count as i32 {
-                    set_search_result_index(control, Some(next));
-                    update_editable_search_text(control, next as usize);
-                    override_selected_index_for_visual_states(control, Some(next as usize));
+                let next = if up { current - 1 } else { current + 1 };
+                if gamepad
+                    && next == -1
+                    && let Some(editable) = editable_text(control)
+                {
+                    let _ = UIElement::focus(&editable, FocusState::Programmatic);
+                    return true;
+                }
+                if count > 0 {
+                    move_search_result(control, (next.max(0) as usize).min(count - 1), gamepad);
                 }
                 return true;
             }
@@ -1306,11 +1844,13 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
             let current = focused_index
                 .map(|index| index as i32)
                 .unwrap_or_else(|| selector::selected_index(control).max(0));
-            let next = if key == VK_UP { (current - 1).max(0) } else { current + 1 };
+            let next = if up { (current - 1).max(0) } else { current + 1 };
             if count > 0 && next < count as i32 {
                 new_focused_index = Some(next as usize);
             }
         }
+        // The caret is at that end already.
+        VK_HOME | VK_END if editable_text_has_focus(control) => return false,
         VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN => {
             if count == 0 {
                 return true;
@@ -1338,21 +1878,48 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
     }
 
     if let Some(index) = new_focused_index {
-        if is_editable(control) {
-            set_search_result_index(control, Some(index as i32));
-            update_editable_search_text(control, index);
-            override_selected_index_for_visual_states(control, Some(index));
+        if moves_search {
+            move_search_result(control, index, gamepad);
         } else {
             focus_item(control, index);
-            if selection_changed_trigger_always(control) {
-                let _ = selector::set_selected_index(control, index as i32);
-            } else {
-                override_selected_index_for_visual_states(control, Some(index));
-            }
+            show_or_select(control, index);
         }
         return true;
     }
     false
+}
+
+/// Moves the search result of an editable ComboBox to `index` and shows its text
+/// (ComboBox_Partial.cpp:2919-2967).
+fn move_search_result(control: &Strong<DependencyObject>, index: usize, gamepad: bool) {
+    set_search_result_index(control, Some(index as i32));
+    if let Some(item) = selector::item_values(control).get(index) {
+        update_editable_text_box(control, item, true);
+    }
+    if gamepad {
+        focus_item(control, index);
+    }
+    show_or_select(control, index);
+}
+
+/// Selects `index` with the trigger `Always`, else only shows it selected.
+fn show_or_select(control: &Strong<DependencyObject>, index: usize) {
+    if selection_changed_trigger_always(control) {
+        let _ = selector::set_selected_index(control, index as i32);
+    } else {
+        override_selected_index_for_visual_states(control, Some(index));
+    }
+}
+
+/// `KeyRoutedEventArgs.Key` of a gamepad key, which WinUI maps to a keyboard key.
+fn navigation_key(key: u32) -> u32 {
+    match key {
+        VK_GAMEPAD_A => VK_SPACE,
+        VK_GAMEPAD_B => VK_ESCAPE,
+        VK_GAMEPAD_DPAD_UP | VK_GAMEPAD_LEFT_THUMBSTICK_UP => VK_UP,
+        VK_GAMEPAD_DPAD_DOWN | VK_GAMEPAD_LEFT_THUMBSTICK_DOWN => VK_DOWN,
+        _ => key,
+    }
 }
 
 fn focused_item_index(control: &DependencyObject) -> Option<usize> {
@@ -1382,7 +1949,14 @@ fn commit_focused_item(control: &Strong<DependencyObject>, focused_index: Option
 
 extern "C" fn on_character_received(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
-    if !prop_bool(&control, PROP_COMBOBOX_ISTEXTSEARCHENABLED) {
+    // `on_text_box_character_received` did it.
+    if !(is_editable(&control) && editable_text_has_focus(&control)) {
+        character_received(&control, args);
+    }
+}
+
+fn character_received(control: &Strong<DependencyObject>, args: &RoutedEventArgs) {
+    if !prop_bool(control, PROP_COMBOBOX_ISTEXTSEARCHENABLED) {
         return;
     }
     let Some(char_args) = args.payload::<CharacterReceivedRoutedEventArgs>() else { return };
@@ -1390,7 +1964,7 @@ extern "C" fn on_character_received(_ctx: *mut c_void, sender: &DependencyObject
     if should_ignore_key_code(character) {
         return;
     }
-    process_search(&control, character);
+    process_search(control, character);
 }
 
 fn should_ignore_key_code(character: char) -> bool {
@@ -1435,32 +2009,11 @@ fn append_char_to_search_string(control: &DependencyObject, ch: char) -> bool {
 fn process_search(control: &Strong<DependencyObject>, key_code: char) {
     if is_editable(control) {
         let Some(editable) = editable_text(control) else { return };
-        let text = match editable.get_value(PropertyIndex(PROP_TEXTBOX_TEXT)) {
-            Value::Str(text) => text.to_string(),
-            _ => String::new(),
-        };
-        let same = with_data(control, |data| data.search_string == text).unwrap_or(false);
-        if same {
+        let text = TextBox::text(&editable);
+        if with_data(control, |data| eq_ignore_case(&data.search_string, &text)).unwrap_or(false) {
             return;
         }
-        with_data_mut(control, |data| data.search_string = text.clone());
-        let found = if text.is_empty() {
-            None
-        } else {
-            search_item_source_index(control, key_code, false, false)
-        };
-        set_search_result_index(control, found.map(|index| index as i32));
-        if selection_changed_trigger_always(control)
-            && let Some(index) = found
-        {
-            let _ = selector::set_selected_index(control, index as i32);
-        }
-        if is_drop_down_open(control) {
-            override_selected_index_for_visual_states(control, found);
-        }
-        if let Some(index) = found {
-            update_editable_search_text(control, index);
-        }
+        search_editable_text(control, &editable, key_code);
     } else {
         let found = search_item_source_index(control, key_code, true, false);
         if let Some(index) = found {
@@ -1470,6 +2023,33 @@ fn process_search(control: &Strong<DependencyObject>, key_code: char) {
                 override_selected_index_for_visual_states(control, Some(index));
             }
         }
+    }
+}
+
+/// The editable part of `ProcessSearch`: finds the text in the items and completes it. After a
+/// Backspace only a whole match counts, or the completion would undo the key.
+fn search_editable_text(control: &Strong<DependencyObject>, editable: &DependencyObject, key_code: char) {
+    let text = TextBox::text(editable);
+    let exact = key_code as u32 == VK_BACK;
+    with_data_mut(control, |data| data.search_string = text.clone());
+    let found = if text.is_empty() {
+        None
+    } else {
+        search_item_source_index(control, key_code, false, exact)
+    };
+    if let Some(index) = found
+        && !exact
+        && let Some(item) = selector::item_values(control).get(index)
+    {
+        update_editable_text_box(control, item, false);
+    }
+    let index = found.map_or(-1, |index| index as i32);
+    set_search_result_index(control, Some(index));
+    if selection_changed_trigger_always(control) && index > -1 {
+        let _ = selector::set_selected_index(control, index);
+    }
+    if is_drop_down_open(control) {
+        override_selected_index_for_visual_states(control, found);
     }
 }
 
@@ -1490,7 +2070,8 @@ fn search_item_source_index(
     } else {
         append_char_to_search_string(control, key_code)
     };
-    let search_string = with_data(control, |data| data.search_string.clone()).unwrap_or_default();
+    let search_string =
+        with_data(control, |data| data.search_string.to_lowercase()).unwrap_or_default();
     let mut search_index = if start_from_current {
         let current = selector::selected_index(control);
         if new_string_created {
@@ -1509,15 +2090,12 @@ fn search_item_source_index(
     };
 
     for _ in 0..item_count {
-        let text = display_text(&items[search_index]);
+        let text = item_text(control, &items[search_index]);
         let trimmed = text.trim_start_matches(' ');
         let matches = if exact_match {
-            trimmed.eq_ignore_ascii_case(&search_string)
+            eq_ignore_case(trimmed, &search_string)
         } else {
-            trimmed.len() >= search_string.len()
-                && trimmed
-                    .get(..search_string.len())
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&search_string))
+            trimmed.to_lowercase().starts_with(&search_string)
         };
         if matches {
             return Some(search_index);
@@ -1542,14 +2120,6 @@ fn refresh_item_visual_states(control: &DependencyObject) {
             selector_item::change_visual_state(&container, false);
         }
     }
-}
-
-fn update_editable_search_text(control: &DependencyObject, index: usize) {
-    let Some(editable) = editable_text(control) else { return };
-    let items = selector::item_values(control);
-    let Some(item) = items.get(index) else { return };
-    let text = display_text(item);
-    let _ = editable.set_value(PropertyIndex(PROP_TEXTBOX_TEXT), Value::Str(text.into()));
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.ComboBox`; instances are

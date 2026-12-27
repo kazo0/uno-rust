@@ -401,12 +401,11 @@ fn change_visual_state(
         });
     }
 
-    let scope = template_resource_scope(root);
     if let Some(storyboard) = &transition_storyboard {
         start_storyboard(storyboard, root);
     }
     if zero_duration {
-        apply_setters(&destination_setters, scope.as_ref());
+        apply_setters(root, &destination_setters);
         if let Some(storyboard) = &destination_storyboard {
             start_storyboard(storyboard, root);
         }
@@ -515,8 +514,9 @@ extern "C" fn on_transition_completed(
 fn finish_transition(group: &Strong<DependencyObject>, pending: PendingTransition) {
     release_pending(&pending);
     let root = pending.root.upgrade();
-    let scope = root.as_ref().and_then(|root| template_resource_scope(root));
-    apply_setters(&pending.setters, scope.as_ref());
+    if let Some(root) = &root {
+        apply_setters(root, &pending.setters);
+    }
     if let (Some(storyboard), Some(root)) = (&pending.storyboard, root) {
         start_storyboard(storyboard, &root);
     }
@@ -554,7 +554,7 @@ fn reevaluate_setters(
         if let Some(target) = setter.target.upgrade()
             && !uno_anim::has_animation_on_property(&target, setter.property)
         {
-            apply_setter(&target, setter, scope.as_ref());
+            apply_setter(root, &target, setter, scope.as_ref());
         }
     }
     with_data(group, |data| data.active_setters = setters);
@@ -615,16 +615,18 @@ fn template_resource_scope(root: &DependencyObject) -> Option<uno_styling::Resou
 }
 
 /// One state setter at animation precedence. A `{ThemeResource}` setter attaches a live theme
-/// binding so it re-resolves while the state is active; a plain setter clears any such binding
-/// on the property first and writes the value.
+/// binding so it re-resolves while the state is active, in the theme of `root`, the element
+/// holding the groups; a plain setter clears any such binding on the property first and writes
+/// the value.
 fn apply_setter(
+    root: &DependencyObject,
     target: &DependencyObject,
     setter: &ResolvedSetter,
     scope: Option<&uno_styling::ResourceScope>,
 ) {
     uno_anim::release_animation_on_property(target, setter.property);
     if let Some(key) = &setter.theme_key {
-        uno_styling::set_theme_resource_animated(target, setter.property, key.clone(), scope);
+        uno_styling::set_theme_resource_animated(target, root, setter.property, key.clone(), scope);
     } else {
         uno_styling::clear_theme_resource_animated(target, setter.property);
         let _ = target.set_animated_value(setter.property, setter.value.clone());
@@ -743,13 +745,11 @@ fn resolve_target_path(
 
 /// `PerformAnimatedValueOperation(Set)`: the animation on the property gives it up, then the
 /// setter's value goes in at animation precedence.
-pub(crate) fn apply_setters(
-    setters: &[ResolvedSetter],
-    scope: Option<&uno_styling::ResourceScope>,
-) {
+pub(crate) fn apply_setters(root: &DependencyObject, setters: &[ResolvedSetter]) {
+    let scope = template_resource_scope(root);
     for setter in setters {
         if let Some(target) = setter.target.upgrade() {
-            apply_setter(&target, setter, scope);
+            apply_setter(root, &target, setter, scope.as_ref());
         }
     }
 }

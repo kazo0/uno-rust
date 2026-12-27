@@ -357,3 +357,134 @@ fn a_repeated_name_in_a_template_is_reported_as_in_the_loader() {
     assert_eq!(show(&loader).len(), 1, "{loader:?}");
     assert_eq!(show(&compiled), show(&loader));
 }
+
+/// The page of uno-xaml's loader_events.rs, compiled: the same causes, the same arguments.
+mod typed_events {
+    use super::*;
+    use uno_base::Strong;
+    use uno_element::selectors::selector;
+    use uno_element::text_editing::{PasswordBox, TextBox};
+    use uno_element::{Border, ContentRoot, Control, FocusState, UIElement};
+    use uno_host::input_event::*;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_DATACONTEXT};
+    use uno_props::DependencyObject;
+    use uno_types::SizeF;
+
+    const VK_ENTER: u32 = 13;
+
+    struct Window {
+        queue: DispatcherQueue,
+        root: std::rc::Rc<ContentRoot>,
+    }
+
+    impl Window {
+        fn new(content: &Strong<DependencyObject>) -> Self {
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let queue = DispatcherQueue::create_on_current_thread(HostCallbacks {
+                ctx: std::ptr::null_mut(),
+                wake: noop,
+                request_frame: noop,
+            });
+            let root = std::rc::Rc::new(ContentRoot::new());
+            root.set_size(SizeF { width: 400.0, height: 300.0 });
+            root.set_root_visual(Some(content.clone())).expect("root");
+            let window = Self { queue, root };
+            window.idle();
+            window
+        }
+
+        fn idle(&self) {
+            for _ in 0..3 {
+                uno_element::update_layout(&self.root).expect("layout");
+                self.queue.pump(0).expect("pump");
+            }
+        }
+
+        fn send(&self, event: &InputEvent<'_>) {
+            uno_element::window_input(&self.root, event).expect("input");
+            self.idle();
+        }
+
+        fn focus(&self, element: &Strong<DependencyObject>) {
+            assert!(UIElement::focus(element, FocusState::Programmatic), "takes focus");
+            self.idle();
+        }
+
+        fn submit(&self, text: &str) {
+            self.send(&InputEvent::new(InputKind::Character, 1).with_text(text));
+            for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+                self.send(&InputEvent::new(kind, 1).with_key(VK_ENTER, 0x1C, 1));
+            }
+        }
+    }
+
+    #[test]
+    fn typed_event_handlers_get_their_arguments() {
+        generated::register_all();
+        let heard = || code::typed_events::HEARD.take();
+        let page = uno_element::activate_type(generated::typed_events::register()).expect("page");
+        let component = Page::component(&page)
+            .expect("component")
+            .downcast::<generated::typed_events::TypedEvents>()
+            .expect("TypedEvents");
+        let context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+        // The page gets its data context from the element that it enters.
+        let host = Border::create();
+        host.set_value(context, Value::Str("first".into())).expect("DataContext");
+        Border::set_child(&host, Some(&page)).expect("child");
+        assert!(heard().is_empty(), "loading raises nothing");
+        let window = Window::new(&host);
+        assert_eq!(heard(), [r#"context Str("first")"#]);
+        host.set_value(context, Value::Str("second".into())).expect("DataContext");
+        window.idle();
+        assert_eq!(heard(), [r#"context Str("second")"#]);
+
+        let editor = &component.editor;
+        window.focus(editor);
+        window.send(&InputEvent::new(InputKind::Character, 1).with_text("ab"));
+        assert!(heard().is_empty(), "typing is no composition");
+        window.send(&InputEvent::new(InputKind::CompositionStart, 1));
+        window.send(&InputEvent::new(InputKind::CompositionUpdate, 1).with_text("xyz").with_caret(3, 0));
+        window.send(&InputEvent::new(InputKind::CompositionCommit, 1).with_text("xyz"));
+        assert_eq!(heard(), ["started 2 0", "composed 2 3", "ended 2 3"]);
+        assert_eq!(TextBox::text(editor), "abxyz");
+
+        editor.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
+        window.idle();
+        assert_eq!(heard(), ["enabled Bool(true) to Bool(false)"]);
+
+        let secret = &component.secret;
+        window.focus(secret);
+        window.send(&InputEvent::new(InputKind::Character, 1).with_text("p"));
+        assert_eq!(heard(), ["password true"]);
+        PasswordBox::set_password(secret, "other").expect("Password");
+        window.idle();
+        assert_eq!(heard(), ["password true"]);
+
+        let choice = &component.choice;
+        let text_box = Control::get_template_child(choice, "EditableText").expect("EditableText");
+        window.focus(&text_box);
+        window.submit("Yes");
+        assert_eq!(heard(), ["submitted Yes"]);
+        assert_eq!(selector::selected_item(choice), Value::Str("Yes".into()), "the ComboBox takes the text");
+        TextBox::select_all(&text_box);
+        window.submit("No");
+        assert_eq!(heard(), ["submitted No"]);
+        assert_eq!(selector::selected_item(choice), Value::Str("Yes".into()), "the handler set Handled");
+
+        // Area is 40 high below three controls of 40.
+        for (kind, flags) in [
+            (InputKind::PointerDown, UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON),
+            (InputKind::PointerUp, 0),
+        ] {
+            window.send(
+                &InputEvent::new(kind, 1)
+                    .with_pointer(1, PointerDeviceKind::Mouse, 30.0, 135.0)
+                    .with_flags(flags | UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY),
+            );
+        }
+        assert_eq!(heard(), ["requested 30 15"]);
+    }
+}

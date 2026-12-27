@@ -1,0 +1,14 @@
+kind: behaviour
+files: crates/uno-element/src/popup.rs, crates/uno-element/src/flyout_base.rs, crates/uno-element/src/dropdowns/combo_box.rs
+upstream: winui@14364e6c src/dxaml/xcp/core/core/elements/Popup.cpp:207, 2987-2995; winui@14364e6c src/dxaml/xcp/dxaml/lib/FlyoutBase_partial.cpp:1193-1236, 2206-2350; winui@14364e6c src/dxaml/xcp/dxaml/lib/ComboBox_Partial.cpp:1370-1407, 1680, 1749-1795, 1811-1862
+reason: the port raises Opened, Closed, DropDownOpened and DropDownClosed in the call that makes the change. WinUI queues the events of a Popup, and raises those of a flyout from Loaded and Unloaded of its presenter, so one handler that opens and one that closes in turn go on for ever there, one step in each dispatcher pass, and the app stays alive. In the port they would nest until the stack overflows, or loop without an end. So each of the three controls opens again once.
+evidence: crates/uno-element/tests/lost_edits.rs (a_popup_that_popup_closed_opens_again, a_flyout_that_flyout_closed_shows_again, flyouts_that_are_shown_at_each_other_can_be_hidden, a_flyout_can_be_hidden_after_a_cancelled_closing); crates/uno-element/tests/combo_box_editable.rs (handlers_that_open_and_close_the_list_in_turn_leave_it_closed, a_handler_may_open_the_list_after_each_close)
+
+One handler alone works as in WinUI: a popup, flyout or list that its `Closed` handler opens is open again after every close. The limit counts for one change that comes from outside, and the next one starts again.
+
+The port differs from WinUI in these points:
+
+1. **Popup.** `IsOpen = true` in a `Closed` handler reads as true at once, but the popup opens after all handlers of `Closed` have run. If it closes while it opens for this reason and `Closed` asks once more, `IsOpen` goes back to false. The same rule for a request that comes while the child leaves is in record 09-26.
+2. **Flyout.** `ShowAt` in a `Closed` handler returns without an error and shows the flyout after all handlers of `Closed` have run. A second request during that show is dropped.
+3. **ComboBox.** WinUI raises both events in the call as well. Only the `Closed` storyboard of the template delays `DropDownClosed`; without it such handlers would nest in WinUI too. In the port the list opens again once, and a second request sets `IsDropDownOpen` back to false. The list also opens at once when the request comes inside `Popup.Closed` (light dismiss), because the ComboBox puts the focus into the list right after the call and has a limit of its own.
+4. **Hide.** A `Hide` of a flyout that is being hidden does nothing while `Closing` is raised and while its child flyouts are hidden. In WinUI `HideImpl` has no such mark: a `Closing` handler that hides the flyout calls itself without an end. Two flyouts that are each shown at an element of the other are possible after a cancelled `Closing`; without the mark they would hide each other for ever.

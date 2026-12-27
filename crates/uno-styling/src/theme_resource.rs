@@ -19,18 +19,25 @@
 //! expression. On a theme walk the expression re-resolves and re-applies at the same source.
 //! A key that does not resolve records `ThemeResourceUnresolved` in strict mode (D-06); the
 //! permissive default leaves the property untouched (WinUI-faithful default, D-06).
+//!
+//! A string resource on a property of another type goes through the property's type converter, as
+//! in WinUI, where `SetThemeResourceBinding` (Theming.cpp:389-393) hands the value to `SetValue`
+//! and `ValueBuffer::RepackageValue` (ValueBuffer.cpp:97-120, `RepackageValue_String` 1110-1175)
+//! converts it. The converters are above this crate, so [`install_string_converter`] brings them
+//! in. WinUI fails the call when the string does not convert; here that is a diagnostic, and the
+//! property keeps its next base value.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
-use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_THEMERESOURCE};
+use uno_meta::metadata_api::{PropRef, PropertyIndex, TypeIndex, property_info};
+use uno_meta::tables::{TYPE_DEPENDENCYOBJECT, TYPE_THEMERESOURCE, VALUE_KIND_OBJECT, VALUE_KIND_STRING};
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::expression::PropertyExpression;
 use uno_props::theming;
-use uno_props::{BaseSource, ClassVTable, DependencyObject, Theme, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyError, Theme, Value};
 
 use crate::framework_theming;
 use crate::resource_dictionary::ResourceKey;
@@ -134,13 +141,22 @@ impl ThemeResourceRef {
         if resolved.is_none() {
             record_unresolved(target, Some(self.property), &self.key, theme);
         }
+        let clear = || target.clear_value_with_source(self.property, self.base_source);
         self.own_write.set(true);
-        let result = match resolved {
-            Some(value) => target.set_value_with_source(self.property, value, self.base_source),
-            None => target.clear_value_with_source(self.property, self.base_source),
-        };
+        match resolved {
+            Some(value) => write(
+                target,
+                self.property,
+                &self.key,
+                value,
+                |value| target.set_value_with_source(self.property, value, self.base_source),
+                clear,
+            ),
+            None => {
+                let _ = clear();
+            }
+        }
         self.own_write.set(false);
-        let _ = result;
     }
 }
 
@@ -194,13 +210,47 @@ fn record_unresolved(
     key: &ResourceKey,
     theme: Theme,
 ) {
-    diagnostics::record(
-        DiagnosticKind::ThemeResourceUnresolved,
-        target,
-        property,
-        &key_name(key),
-        &format!("no resource found for key under {theme:?} theme"),
-    );
+    record(target, property, key, &format!("no resource found for key under {theme:?} theme"));
+}
+
+fn record(target: &DependencyObject, property: Option<PropertyIndex>, key: &ResourceKey, reason: &str) {
+    diagnostics::record(DiagnosticKind::ThemeResourceUnresolved, target, property, &key_name(key), reason);
+}
+
+/// Converts the text of a string resource to the value a property takes, or says why it cannot.
+pub type StringConverterFn = fn(PropertyIndex, &str) -> Result<Value, String>;
+
+thread_local! {
+    static STRING_CONVERTER: Cell<Option<StringConverterFn>> = const { Cell::new(None) };
+}
+
+/// Installs the conversion that `{StaticResource}` uses, for the strings behind `{ThemeResource}`.
+/// The XAML loader, the compiled Fluent theme and the generated `register_all` call it.
+pub fn install_string_converter(converter: StringConverterFn) {
+    STRING_CONVERTER.set(Some(converter));
+}
+
+/// Writes the resource `key` to `property` with `set`. A string is converted first, unless the
+/// property takes strings. A value the property refuses is recorded and `clear` runs instead.
+fn write(
+    target: &DependencyObject,
+    property: PropertyIndex,
+    key: &ResourceKey,
+    value: Value,
+    set: impl FnOnce(Value) -> Result<(), PropertyError>,
+    clear: impl FnOnce() -> Result<(), PropertyError>,
+) {
+    let takes_strings = |info: PropRef| {
+        info.value_kind() == VALUE_KIND_STRING || info.value_kind() == VALUE_KIND_OBJECT && info.value_type() == 0
+    };
+    let converted = match (&value, STRING_CONVERTER.get()) {
+        (Value::Str(text), Some(convert)) if !property_info(property).is_none_or(takes_strings) => convert(property, text),
+        _ => Ok(value),
+    };
+    if let Err(reason) = converted.and_then(|value| set(value).map_err(|error| error.to_string())) {
+        record(target, Some(property), key, &reason);
+        let _ = clear();
+    }
 }
 
 /// The theme a lookup on `object` uses: its effective theme, or the application base theme
@@ -253,10 +303,16 @@ pub fn set_theme_resource_with_scope(
         shadowed: RefCell::new(None),
     };
     let resolved = reference.resolve(object, theme, false);
-    match &resolved {
-        Some(value) => {
-            let _ = object.set_value_with_source(property, value.clone(), base_source);
-        }
+    let found = resolved.is_some();
+    match resolved {
+        Some(value) => write(
+            object,
+            property,
+            &reference.key,
+            value,
+            |value| object.set_value_with_source(property, value, base_source),
+            || object.clear_value_with_source(property, base_source),
+        ),
         None => record_unresolved(object, Some(property), &reference.key, theme),
     }
     // Another base level's reference on the property stays live under this one; a reference of
@@ -271,7 +327,7 @@ pub fn set_theme_resource_with_scope(
     });
     reference.shadowed.replace(shadowed);
     object.set_expression(property, Rc::new(reference));
-    resolved.is_some()
+    found
 }
 
 /// Removes the `ThemeResource` reference of one base level from `property`
@@ -322,11 +378,13 @@ pub fn clear_theme_resource_at(
 /// `{ThemeResource}` markup object, applied at animation precedence. The listener re-applies
 /// the resolved value at animation precedence whenever the target's effective theme changes,
 /// so the setter re-resolves while its state is active (WinUI `ThemeResource_In_Visual_States`).
+/// It resolves in the theme of `owner`, see [`set_theme_resource_animated`].
 struct AnimatedBinding {
     token: u64,
     /// Token returned by `theming::register_theme_changed_listener`; the one clear unregisters.
     listener_token: u64,
     target: Weak<DependencyObject>,
+    owner: Weak<DependencyObject>,
     property: PropertyIndex,
     key: ResourceKey,
     scope: Option<ResourceScope>,
@@ -352,23 +410,29 @@ fn animated_theme_changed(
     let entry = ANIMATED_BINDINGS.with(|bindings| {
         bindings.borrow().iter().find_map(|binding| {
             (binding.token == token).then(|| {
-                (binding.property, binding.key.clone(), binding.scope.clone())
+                (binding.property, binding.key.clone(), binding.scope.clone(), binding.owner.clone())
             })
         })
     });
-    let Some((property, key, scope)) = entry else {
+    let Some((property, key, scope, owner)) = entry else {
         return;
     };
+    let theme = owner.upgrade().map_or(new_theme, |owner| resolution_theme(&owner));
     let high_contrast = framework_theming::high_contrast();
-    match resource_resolver::lookup_visual_state_setter(sender, scope.as_ref(), &key, new_theme, high_contrast)
+    match resource_resolver::lookup_visual_state_setter(sender, scope.as_ref(), &key, theme, high_contrast)
     {
-        Some(value) => {
-            let _ = sender.set_animated_value(property, value);
-        }
+        Some(value) => write(
+            sender,
+            property,
+            &key,
+            value,
+            |value| sender.set_animated_value(property, value),
+            || sender.clear_animated_value(property),
+        ),
         // A key the new theme does not define clears the stale animated value, like a base
         // reference (`ThemeResourceRef::apply`); the binding stays for a later theme.
         None => {
-            record_unresolved(sender, Some(property), &key, new_theme);
+            record_unresolved(sender, Some(property), &key, theme);
             let _ = sender.clear_animated_value(property);
         }
     }
@@ -378,8 +442,15 @@ fn animated_theme_changed(
 /// written with `set_animated_value` and re-resolved on every theme change of `object` until
 /// [`clear_theme_resource_animated`] removes it (a VisualState setter, 04-14). `scope` is the
 /// template's definition scope when the setter belongs to a template.
+///
+/// The theme is that of `owner`, the element holding the visual state groups, and not of
+/// `object`: WinUI's setter holds the `ThemeResource` itself and is themed with the groups
+/// (`CSetter::NotifyThemeChangedCore`, Setter.cpp:202-209, `ResolveSetterAnimationTargets`,
+/// VisualStateSetterHelper.cpp:57-60). A state that also sets `RequestedTheme` on the target
+/// (the Focused state of `ComboBoxTextBoxStyle`) keeps its Foreground in the control's theme.
 pub fn set_theme_resource_animated(
     object: &DependencyObject,
+    owner: &DependencyObject,
     property: PropertyIndex,
     key: impl Into<ResourceKey>,
     scope: Option<&ResourceScope>,
@@ -387,13 +458,19 @@ pub fn set_theme_resource_animated(
     clear_theme_resource_animated(object, property);
     prune_animated_bindings();
     let key = key.into();
-    let theme = resolution_theme(object);
+    let theme = resolution_theme(owner);
     let high_contrast = framework_theming::high_contrast();
     let resolved = resource_resolver::lookup_visual_state_setter(object, scope, &key, theme, high_contrast);
-    match &resolved {
-        Some(value) => {
-            let _ = object.set_animated_value(property, value.clone());
-        }
+    let found = resolved.is_some();
+    match resolved {
+        Some(value) => write(
+            object,
+            property,
+            &key,
+            value,
+            |value| object.set_animated_value(property, value),
+            || object.clear_animated_value(property),
+        ),
         None => record_unresolved(object, Some(property), &key, theme),
     }
     // The listener context is a registry token so the callback finds its binding without
@@ -409,12 +486,13 @@ pub fn set_theme_resource_animated(
             token,
             listener_token,
             target: Weak::from_ref(object),
+            owner: Weak::from_ref(owner),
             property,
             key,
             scope: scope.cloned(),
         });
     });
-    resolved.is_some()
+    found
 }
 
 thread_local! {

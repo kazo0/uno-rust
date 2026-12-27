@@ -4,6 +4,7 @@ pub mod key_refs;
 pub mod theme;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     key_refs::register();
     uno_styling::resource_resolver::register_compiled_component("ms-appx:///KeyRefs.xaml", || uno_element::activate_type(key_refs::register()).expect("compiled component"));
 }

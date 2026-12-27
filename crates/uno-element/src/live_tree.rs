@@ -22,12 +22,18 @@
 //! (`tracking/deviations/02-13-iterative-enter-leave.md`). As in WinUI's
 //! `IsProcessingEnterLeave` guard, a subtree already live is not entered twice, and only live
 //! elements are left.
+//!
+//! `FrameworkElement::OnTreeParentUpdated` (FrameworkElement_partial.cpp:836-857) raises
+//! `DataContextChanged` on the elements of a subtree that gets a live parent. Here the walk notes
+//! the elements that listen, and the event is raised when the outermost walk has ended: the
+//! bindings have their values by then, and a handler may change the tree.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use uno_base::{ObjFlags, Strong};
-use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
-use uno_meta::tables::TYPE_FRAMEWORKELEMENT;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_DATACONTEXT, TYPE_FRAMEWORKELEMENT};
 use uno_props::DependencyObject;
 
 use crate::event_manager;
@@ -66,6 +72,84 @@ pub type LiveTreeObserverFn = fn(&DependencyObject, bool);
 
 thread_local! {
     static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
+    /// The roots whose [`enter`] walk runs now, by address, outermost first.
+    static ENTERING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// The id of the last outermost [`enter`] walk.
+    static LAST_WALK: Cell<u64> = const { Cell::new(0) };
+    /// Elements that wait for the `DataContextChanged` of their entry, parents first, with the id
+    /// of the walk.
+    static DATA_CONTEXT_WAITING: RefCell<VecDeque<(u64, Strong<DependencyObject>)>> =
+        const { RefCell::new(VecDeque::new()) };
+}
+
+/// Takes the waiting elements that `matches` accepts out of the queue. At thread exit the queue
+/// may be gone already.
+fn stop_waiting(matches: impl Fn(&Strong<DependencyObject>) -> bool) {
+    let mut removed = Vec::new();
+    let _ = DATA_CONTEXT_WAITING.try_with(|waiting| {
+        waiting.borrow_mut().retain(|(_, element)| {
+            let remove = matches(element);
+            if remove {
+                removed.push(element.clone());
+            }
+            !remove
+        });
+    });
+    // The references drop here, after the borrow.
+}
+
+/// `element` hears its current `DataContext` now, or leaves: its entry has nothing to add.
+pub(crate) fn data_context_heard(element: &DependencyObject) {
+    stop_waiting(|waiting| std::ptr::eq(&**waiting, element));
+}
+
+/// `element` handled its `DataContextChanged`: the elements below it do not hear their entry.
+pub(crate) fn data_context_handled(element: &DependencyObject) {
+    stop_waiting(|waiting| {
+        std::iter::successors(waiting.parent(), |node| node.parent())
+            .any(|ancestor| std::ptr::eq(&*ancestor, element))
+    });
+}
+
+/// Raises `DataContextChanged` on the elements that `walk` noted. No borrow is held while a
+/// handler runs.
+fn raise_data_context_of_entry(walk: u64) {
+    while let Some(element) = DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+        let index = waiting.iter().position(|(id, _)| *id == walk)?;
+        waiting.remove(index).map(|(_, element)| element)
+    }) {
+        let value = element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
+        let _ = crate::framework_element::raise_data_context_changed(&element, &value);
+    }
+}
+
+/// Whether `element` is in a subtree whose [`enter`] walk has not ended. WinUI's event manager
+/// takes the handlers of such an element at the end of its Enter (uielement.cpp:1418).
+pub(crate) fn is_entering(element: &DependencyObject) -> bool {
+    let entering = |node: &DependencyObject| {
+        ENTERING.with_borrow(|roots| roots.contains(&std::ptr::from_ref(node).addr()))
+    };
+    if ENTERING.with_borrow(Vec::is_empty) {
+        return false;
+    }
+    entering(element)
+        || std::iter::successors(element.parent(), |node| node.parent()).any(|node| entering(&node))
+}
+
+/// Marks a root as entering while it lives.
+struct Entering;
+
+impl Entering {
+    fn begin(root: &DependencyObject) -> Entering {
+        ENTERING.with_borrow_mut(|roots| roots.push(std::ptr::from_ref(root).addr()));
+        Entering
+    }
+}
+
+impl Drop for Entering {
+    fn drop(&mut self) {
+        ENTERING.with_borrow_mut(Vec::pop);
+    }
 }
 
 /// Installs (or clears) this thread's live-tree observer.
@@ -120,6 +204,12 @@ pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyOb
 pub(crate) fn enter(root: &Strong<DependencyObject>) {
     // The subtree may have been out of the tree while an ancestor or the scale changed.
     uno_props::visual_sync::mark_force(root);
+    let nested = ENTERING.with_borrow(|roots| !roots.is_empty());
+    if !nested {
+        LAST_WALK.set(LAST_WALK.get() + 1);
+    }
+    let walk = LAST_WALK.get();
+    let entering = Entering::begin(root);
     // (element, children done)
     let mut stack: Vec<(Strong<DependencyObject>, bool)> = vec![(root.clone(), false)];
     while let Some((element, children_done)) = stack.pop() {
@@ -140,6 +230,8 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         }
         element.header().set_flag(ObjFlags::IN_LIVE_TREE);
         notify(&element, true);
+        // Its bindings and template below may enter children first, which hear the event later.
+        let place = DATA_CONTEXT_WAITING.with_borrow(VecDeque::len);
         // `EnterImpl`'s theme block (depends.cpp:1039-1048): an element entering a subtree
         // with an established theme takes that theme synchronously. A root visual with no
         // parent takes the application base theme (WinUI `RequestedThemeForSubTree`).
@@ -170,30 +262,55 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         // `CUIElement::EnterImpl` anchor registration: an element that can be a scroll anchor
         // registers with its nearest IScrollAnchorProvider ancestor.
         crate::repeater::viewport_manager_with_platform_features::on_element_entering_live_tree(&element);
+        if crate::framework_element::hears_data_context(&element) {
+            DATA_CONTEXT_WAITING.with_borrow_mut(|waiting| {
+                waiting.insert(place.min(waiting.len()), (walk, element.clone()));
+            });
+        }
         let children = children_of(&element);
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
+    }
+    drop(entering);
+    if !nested {
+        raise_data_context_of_entry(walk);
     }
 }
 
 /// Leaves `root` and its live subtree, in pre-order: Unloaded is queued (FrameworkElements
 /// only), `IN_LIVE_TREE` cleared and the element dropped from the pending Loaded list.
+///
+/// An edit that is written here runs app code, which may change the tree. An element that it put
+/// back into a live tree stays there, with everything below it.
 pub(crate) fn leave(root: &Strong<DependencyObject>) {
     let mut stack: Vec<Strong<DependencyObject>> = vec![root.clone()];
     while let Some(element) = stack.pop() {
         if !is_live(&element) {
             continue;
         }
+        // The parent left before its children, so a live one is in the tree again.
+        if !element.ptr_eq(root) && element.parent().is_some_and(|parent| is_live(&parent)) {
+            continue;
+        }
         if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index()) {
             event_manager::queue_unloaded(&element);
         }
+        // `CUIElement::LeaveImpl` IsEnabled coercion (uielement.cpp:1628-1650), which raises
+        // IsEnabledChanged: the element's handlers are still known (:1838).
+        crate::ui_element::on_leave_coerce_is_enabled(&element, root);
         // `CDependencyObject::LeaveImpl` (depends.cpp:1300-1307): a leaving element leaves the
         // access-key scope while display mode is on. Runs while the live flag is still set so
         // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
         crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
-        // `CUIElement::LeaveImpl` IsEnabled coercion (uielement.cpp:1628-1650).
-        crate::ui_element::on_leave_coerce_is_enabled(&element, root);
+        // A number typed into a NumberBox goes to `Value` and a text typed into an editable
+        // ComboBox to `SelectedItem`, before the bindings let go of their sources
+        // (`on_leave_all`). This runs app code.
+        crate::text_editing::number_box::on_element_leaving(&element);
+        crate::dropdowns::combo_box::on_element_leaving(&element);
+        if is_live(&element) {
+            continue;
+        }
         // A focused element that leaves the tree hands focus to the next focusable element
         // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
         // raised on it (T-05-29).
@@ -204,15 +321,19 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         // A flyout whose placement target leaves the live tree closes
         // (`FlyoutBase::SetPlacementTarget` Unloaded handler, FlyoutBase_partial.cpp:2986-2990).
         crate::flyout_base::on_element_leaving(&element);
-        // A tooltip owner leaving the live tree cancels its timer, closes its tooltip and
-        // unregisters (Uno `OnOwnerUnloaded`, ToolTipService.cs:289-309; T-05-46).
+        // A tooltip owner leaving the live tree cancels its timer and closes its tooltip (Uno
+        // `OnOwnerUnloaded`, ToolTipService.cs:289-309). It stays registered (T-05-46).
         crate::tool_tip_service::on_element_leaving(&element);
         // A leaving element loses its pointer captures (T-05-13); no PointerCaptureLost is
         // raised on a dead element (WinUI CleanPointerElementObject, InputServices.cpp:371).
         crate::pointer_capture::release_all_for_leaving(&element);
         // A leaving element drops its gesture recogniser so timers and inertia stop (T-05-25).
         crate::gesture_input::on_element_left_tree(&element);
+        data_context_heard(&element);
         uno_props::expression::on_leave_all(&element);
+        if is_live(&element) {
+            continue;
+        }
         // `CFrameworkElement::LeaveImpl`: a leaving element unapplies the implicit style it
         // picked up from its parent (the explicit and built-in styles stay applied).
         uno_styling::Style::on_leave_tree(&element);
@@ -228,6 +349,9 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         notify(&element, false);
         let children = children_of(&element);
         stack.extend(children.into_iter().rev());
+    }
+    if is_live(root) {
+        return;
     }
     // A subtree leaving the live tree releases any transition targets inside it (T-04-33: a
     // root teardown must never strand a leaving element) and drops layout-transition

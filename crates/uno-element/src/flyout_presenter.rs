@@ -30,11 +30,21 @@ pub(crate) static FLYOUT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     // repeats `ContentControl`'s child walk; the control class data holds the template child.
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(control_drain_class_data),
+    on_create_automation_peer: Some(crate::flyout_presenter_automation_peer::on_create_automation_peer),
     ..ClassVTable::EMPTY
 };
 
 fn create_flyout_presenter(type_index: TypeIndex) -> Strong<DependencyObject> {
     create_control_with(type_index, &FLYOUT_PRESENTER_VTABLE)
+}
+
+/// `FlyoutPresenter::GetOwnerFlyout` (FlyoutPresenter_partial.cpp:149-162): the flyout whose popup
+/// holds the presenter, open or not. The popup links to it weakly, as `m_wrFlyout` does.
+pub(crate) fn owner_flyout(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    presenter
+        .parent()
+        .filter(|parent| crate::popup::is_popup(parent))
+        .and_then(|popup| crate::popup::associated_flyout(&popup))
 }
 
 /// The presenter's only hosted child: the template root when a template is applied, else the

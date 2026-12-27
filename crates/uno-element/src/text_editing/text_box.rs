@@ -33,7 +33,10 @@
 //! Delete, Ctrl+word/line/A/C/X/V, Shift-selection, Enter when `AcceptsReturn`); CharacterReceived
 //! inserts typed characters with surrogate pairing; the Phase 5 [`TextInputClient`] seam drives
 //! IME composition (`composition_started/updated/committed/cancelled`) and `notify_caret_changed`
-//! runs after every caret move with no class-data borrow held. Caret blink uses a
+//! runs after every caret move with no class-data borrow held. The composed text is on screen, but
+//! `Text` has it only after the commit. `TextCompositionStarted`, `TextCompositionChanged` and
+//! `TextCompositionEnded` come from the same four callbacks, and from any other change of the text
+//! (`tracking/deviations/11-10-text-composition-events.md`). Caret blink uses a
 //! `DispatcherTimer` on the dispatcher clock (never a clock read in core).
 //!
 //! **Clipboard.** Copy/cut/paste go through the Phase 6 `Clipboard`/`DataPackage` buffer with the
@@ -63,10 +66,12 @@ use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TEXTBOX_BEFORETEXTCHANGING,
     EVENT_TEXTBOX_COPYINGTOCLIPBOARD, EVENT_TEXTBOX_CUTTINGTOCLIPBOARD, EVENT_TEXTBOX_PASTE,
     EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_SELECTIONCHANGING, EVENT_TEXTBOX_TEXTCHANGED,
-    EVENT_TEXTBOX_TEXTCHANGING, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_CONTEXTREQUESTED,
+    EVENT_TEXTBOX_TEXTCHANGING, EVENT_TEXTBOX_TEXTCOMPOSITIONCHANGED,
+    EVENT_TEXTBOX_TEXTCOMPOSITIONENDED, EVENT_TEXTBOX_TEXTCOMPOSITIONSTARTED,
+    EVENT_UIELEMENT_CHARACTERRECEIVED,
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
-    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, EVENT_UIELEMENT_RIGHTTAPPED,
+    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
     PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
@@ -77,7 +82,7 @@ use uno_meta::tables::{
     PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
     PROP_TEXTBOX_TEXT, PROP_TEXTBOX_TEXTALIGNMENT, PROP_TEXTBOX_TEXTWRAPPING,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_UIELEMENT_CONTEXTFLYOUT,
-    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_FLYOUTBASE,
+    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
     TYPE_SCROLLVIEWER, TYPE_TEXTBOX,
 };
 use uno_props::events::raise_direct_event;
@@ -88,6 +93,9 @@ use uno_props::{
 use uno_types::Thickness;
 
 use super::text_box_automation_peer;
+use super::text_event_args::{
+    TextCompositionChangedEventArgs, TextCompositionEndedEventArgs, TextCompositionStartedEventArgs,
+};
 use super::TextEditModel;
 use crate::border::Border;
 use crate::content_control::ContentControl;
@@ -106,7 +114,8 @@ use crate::text_block::{
     self, TextBlock,
 };
 use crate::text_input::{
-    INPUT_SCOPE_DEFAULT, TextInputClient, notify_caret_changed, register_client, unregister_client,
+    INPUT_SCOPE_DEFAULT, TextInputClient, abandon_composition, notify_caret_changed, register_client,
+    unregister_client,
 };
 use crate::ui_element::UIElement;
 use crate::ui_element_collection::UIElementCollection;
@@ -555,12 +564,15 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             };
             let accepts = accepts_return(&text_box);
             let max = max_length(&text_box);
-            with_data(&text_box, |data| {
+            let composition = with_data(&text_box, |data| {
+                let composition = data.model.composition_range();
                 data.pointer_focus_range = None;
                 data.model.set_text(&new_text, accepts, max);
                 data.pending_high = None;
-            });
-            raise_text_events(&text_box, true, false);
+                composition
+            })
+            .flatten();
+            raise_text_events(&text_box, true, false, composition);
             text_box_automation_peer::raise_value_changed(&text_box, &change.old_value, &change.new_value);
             let _ = old_text;
             sync_selection_dps(&text_box);
@@ -677,9 +689,7 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
             EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
             on_process_keyboard_accelerators as RoutedEventHandlerFn,
         ),
-        (EVENT_UIELEMENT_RIGHTTAPPED, on_right_tapped as RoutedEventHandlerFn),
         (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_CONTEXTREQUESTED, on_right_tapped as RoutedEventHandlerFn),
     ] {
         add_handler_record(&text_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -719,16 +729,28 @@ fn raise_before_text_changing(text_box: &DependencyObject, new_text: &str) -> bo
         .is_some_and(TextBoxBeforeTextChangingEventArgs::cancel)
 }
 
+/// Raises `TextChanging` and `TextChanged`. `composition` is the range of the composition that this
+/// change ended: `TextCompositionEnded` comes between the two (Uno
+/// `CancelCompositionOnExternalChange`, TextBoxCore.IME.cs:381-413, called at
+/// TextBoxCore.Input.cs:1588).
 fn raise_text_events(
     text_box: &Strong<DependencyObject>,
     is_content_changing: bool,
     is_user_modifying_text: bool,
+    composition: Option<(u32, u32)>,
 ) {
+    if composition.is_some() {
+        abandon_composition(text_box);
+    }
     let mut args = RoutedEventArgs::new();
     args.set_payload(TextBoxTextChangingEventArgs {
         is_content_changing,
     });
     raise_direct_event(text_box, EventIndex(EVENT_TEXTBOX_TEXTCHANGING), &mut args);
+
+    if let Some((start, _)) = composition {
+        raise_composition_ended(text_box, start, 0);
+    }
 
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(text_box.clone()));
@@ -736,6 +758,15 @@ fn raise_text_events(
         is_user_modifying_text,
     });
     crate::event_manager::raise_routed_event(text_box, EventIndex(EVENT_TEXTBOX_TEXTCHANGED), &mut args);
+}
+
+fn raise_composition_ended(text_box: &DependencyObject, start: u32, length: u32) {
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(TextCompositionEndedEventArgs {
+        start_index: start as i32,
+        length: length as i32,
+    });
+    raise_direct_event(text_box, EventIndex(EVENT_TEXTBOX_TEXTCOMPOSITIONENDED), &mut args);
 }
 
 fn raise_selection_changing(text_box: &DependencyObject, start: u32, length: u32) -> bool {
@@ -822,11 +853,18 @@ fn apply_model_op(
     }
     let new_start = scratch.selection_start();
     let new_len = scratch.selection_length();
-    with_data(text_box, |data| {
+    let composition = with_data(text_box, |data| {
+        // Read here and not from the copy: a BeforeTextChanging handler may have ended it.
+        let composition = data.model.composition_range().filter(|_| text_changed);
+        if text_changed {
+            scratch.composition_cancelled();
+        }
         data.pointer_focus_range = None;
         data.model = scratch;
         data.pending_high = pending;
-    });
+        composition
+    })
+    .flatten();
     if text_changed {
         with_data(text_box, |data| data.syncing = true);
         let _ = text_box.set_value_internal(
@@ -834,7 +872,7 @@ fn apply_model_op(
             Value::Str(new_text.as_str().into()),
         );
         with_data(text_box, |data| data.syncing = false);
-        raise_text_events(text_box, true, true);
+        raise_text_events(text_box, true, true, composition);
         text_box_automation_peer::raise_value_changed(
             text_box,
             &Value::Str(old_text.as_str().into()),
@@ -945,6 +983,8 @@ fn display_text(text: &str, composition: &str, start: u32, length: u32) -> Strin
 struct UiSnapshot {
     text: String,
     composition: String,
+    /// The start and length of the text that the composition replaces on screen.
+    composition_range: (u32, u32),
     start: u32,
     length: u32,
     editor: Option<Strong<DependencyObject>>,
@@ -958,6 +998,7 @@ fn snapshot(text_box: &DependencyObject) -> Option<UiSnapshot> {
     with_data(text_box, |data| UiSnapshot {
         text: data.model.text().to_owned(),
         composition: data.model.composition().to_owned(),
+        composition_range: data.model.composition_range().unwrap_or_default(),
         start: data.model.selection_start(),
         length: data.model.selection_length(),
         editor: data.editor.as_ref().and_then(Weak::upgrade),
@@ -997,7 +1038,8 @@ fn sync_ui(text_box: &Strong<DependencyObject>) {
     let empty = snap.text.is_empty();
 
     if let Some(editor) = &snap.editor {
-        let display = display_text(&snap.text, &snap.composition, snap.start, snap.length);
+        let (start, length) = snap.composition_range;
+        let display = display_text(&snap.text, &snap.composition, start, length);
         let changed = data(text_box, |data| data.last_editor_text != display);
         if changed {
             with_data(text_box, |data| data.last_editor_text = display.clone());
@@ -1800,25 +1842,6 @@ fn paste_clipboard(text_box: &Strong<DependencyObject>) {
     });
 }
 
-extern "C" fn on_right_tapped(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    args: &mut RoutedEventArgs,
-) {
-    let Some(text_box) = Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    let Value::Object(flyout) = text_box.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)) else {
-        return;
-    };
-    if !is_assignable_from(TypeIndex(TYPE_FLYOUTBASE), flyout.type_index()) {
-        return;
-    }
-    if crate::flyout_base::show_at(&flyout, &text_box).is_ok() {
-        args.set_handled(true);
-    }
-}
-
 // ---------------------------------------------------------------------------------------------
 // IME seam (Phase 5 `TextInputClient`)
 
@@ -1826,8 +1849,24 @@ fn on_composition_started(ctx: *mut c_void) {
     let Some(text_box) = upgrade_ctx(ctx) else {
         return;
     };
-    with_data(&text_box, |data| data.model.composition_started());
+    if is_read_only(&text_box) {
+        return;
+    }
+    // A host may start again without an end.
+    end_composition(&text_box);
+    let Some(Some((start, length))) = with_data(&text_box, |data| {
+        data.model.composition_started();
+        data.model.composition_range()
+    }) else {
+        return;
+    };
     sync_ui(&text_box);
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(TextCompositionStartedEventArgs {
+        start_index: start as i32,
+        length: length as i32,
+    });
+    raise_direct_event(&text_box, EventIndex(EVENT_TEXTBOX_TEXTCOMPOSITIONSTARTED), &mut args);
 }
 
 fn on_composition_updated(
@@ -1840,29 +1879,64 @@ fn on_composition_updated(
     let Some(text_box) = upgrade_ctx(ctx) else {
         return;
     };
+    // Not composing: the box is, or was at the start, read-only.
+    let Some((start, _)) = data(&text_box, |data| data.model.composition_range()) else {
+        return;
+    };
+    if is_read_only(&text_box) {
+        return;
+    }
     with_data(&text_box, |data| data.model.composition_updated(text));
     sync_ui(&text_box);
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(TextCompositionChangedEventArgs {
+        start_index: start as i32,
+        length: super::utf16_len(text) as i32,
+    });
+    raise_direct_event(&text_box, EventIndex(EVENT_TEXTBOX_TEXTCOMPOSITIONCHANGED), &mut args);
 }
 
 fn on_composition_committed(ctx: *mut c_void, text: &str) {
     let Some(text_box) = upgrade_ctx(ctx) else {
         return;
     };
+    if is_read_only(&text_box) {
+        end_composition(&text_box);
+        return;
+    }
+    // A commit without a composition starts one first, as Uno's hosts do
+    // (uno@2644c82a6f X11ImeTextBoxExtension.cs:127-138).
+    if data(&text_box, |data| data.model.composition_range()).is_none() {
+        on_composition_started(ctx);
+    }
+    // The composition closes before the text changes, so that no handler of that change ends it a
+    // second time. It is `None` if a Started handler ended it; the text still goes in.
+    let range = with_data(&text_box, |data| data.model.composition_cancelled()).flatten();
     let committed = apply_model_op(&text_box, |model, _, accepts, max| {
+        model.composition_range = range;
         model.composition_committed(text, accepts, max)
     });
     if !committed {
-        with_data(&text_box, |data| data.model.composition_cancelled());
         sync_ui(&text_box);
+    }
+    if let Some((start, _)) = range {
+        raise_composition_ended(&text_box, start, super::utf16_len(text));
     }
 }
 
 fn on_composition_cancelled(ctx: *mut c_void) {
-    let Some(text_box) = upgrade_ctx(ctx) else {
-        return;
-    };
-    with_data(&text_box, |data| data.model.composition_cancelled());
-    sync_ui(&text_box);
+    if let Some(text_box) = upgrade_ctx(ctx) {
+        end_composition(&text_box);
+    }
+}
+
+/// Drops the open composition, if any, and raises `TextCompositionEnded` with length 0.
+fn end_composition(text_box: &Strong<DependencyObject>) {
+    let range = with_data(text_box, |data| data.model.composition_cancelled()).flatten();
+    if let Some((start, _)) = range {
+        sync_ui(text_box);
+        raise_composition_ended(text_box, start, 0);
+    }
 }
 
 fn on_caret_rect(ctx: *mut c_void) -> uno_types::RectF {

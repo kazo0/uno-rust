@@ -52,7 +52,7 @@ use uno_meta::tables::{
     PROP_TEXTELEMENT_ISTEXTSCALEFACTORENABLED, PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_FONTFAMILY,
     TYPE_INLINECOLLECTION, TYPE_TEXTBLOCK,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Value};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_text::{
     FlowDirection, LineStackingStrategy, ShapingCache, TextAlignment, TextHighlight, TextLineBounds,
     TextParagraphProperties, TextRunProperties, TextTrimming, TextWrapping, UnicodeText,
@@ -133,6 +133,8 @@ struct TextBlockData {
     /// block (the default `DefaultTextForegroundThemeBrush` resolved after load or in another
     /// theme), so the drawn colour is the one the property reads at draw time.
     baked_foreground: Option<Color>,
+    /// The high-contrast colours of the last recorded drawing.
+    drawn_high_contrast: Option<(Color, Color)>,
     /// The text scale factor the current layout was shaped at (`TextFormatting` font size).
     /// A retained block that re-enters the tree at a different scale re-measures from this.
     baked_text_scale: Option<f32>,
@@ -230,9 +232,30 @@ pub(crate) fn mark_foreground_stale(block: &DependencyObject) {
     block.class_data_mut::<TextBlockData, _>(|data| data.foreground_stale = true);
 }
 
+/// `CTextBlock::NotifyThemeChangedCore` (TextBlock.cpp:2069-2091): a theme walk can change the
+/// colours of the text without a change of `Foreground`: the default text brush, the colour of a
+/// Hyperlink and the high-contrast backplate. A walk that changes none of them draws nothing again.
+fn on_theme_changed(_ctx: *mut c_void, block: &DependencyObject, old: Theme, new: Theme) {
+    let (baked, drawn) = block
+        .class_data::<TextBlockData, _>(|data| (data.baked_foreground, data.drawn_high_contrast))
+        .unwrap_or_default();
+    if old != new
+        || baked != Some(foreground_color(block, PROP_TEXTBLOCK_FOREGROUND))
+        || drawn != high_contrast_text_colors(block)
+    {
+        mark_foreground_stale(block);
+        UIElement::invalidate_render(block);
+    }
+}
+
 fn create_text_block(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &TEXT_BLOCK_VTABLE);
     object.set_class_data(TextBlockData::default());
+    uno_props::theming::register_theme_changed_listener(
+        &object,
+        on_theme_changed,
+        std::ptr::null_mut(),
+    );
     let inlines =
         create_inline_collection_with_owner(TypeIndex(TYPE_INLINECOLLECTION), Some(&object));
     object
@@ -831,7 +854,15 @@ fn text_block_measure(element: &DependencyObject, available: SizeF) -> SizeF {
             f32::INFINITY
         },
     };
+    let baked_foreground =
+        || element.class_data::<TextBlockData, _>(|data| data.baked_foreground).flatten();
+    let old_foreground = baked_foreground();
     let calculated = layout_text_block(element, inner_available);
+    // The new layout has the new colour, so `text_block_record` can no longer see that the drawing
+    // has the old one (text without a Foreground in a popup that was closed when the theme changed).
+    if old_foreground.is_some() && old_foreground != baked_foreground() {
+        UIElement::invalidate_render(element);
+    }
     let mut desired = SizeF {
         width: calculated.width + left + right,
         height: calculated.height + top + bottom,
@@ -990,6 +1021,8 @@ fn text_block_record(
     let mut highlights = text_highlight_ranges(element);
     // `TextBlock.Draw`: the rendered selection is one more highlighter over the others.
     highlights.extend(crate::text_editing::text_selection::selection_highlight(element));
+    let high_contrast = high_contrast_text_colors(element);
+    element.class_data_mut::<TextBlockData, _>(|data| data.drawn_high_contrast = high_contrast);
     element.class_data::<TextBlockData, _>(|data| {
         if let Some(layout) = &data.layout {
             layout.draw_with_highlighters(
@@ -999,7 +1032,7 @@ fn text_block_record(
                     y: top,
                 },
                 &highlights,
-                high_contrast_text_colors(element),
+                high_contrast,
             );
         }
     });

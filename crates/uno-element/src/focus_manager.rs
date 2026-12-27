@@ -1299,6 +1299,9 @@ pub(crate) fn on_element_leaving(element: &DependencyObject) {
     if !std::ptr::eq(&*focused, element) && !focused_inline_left {
         return;
     }
+    if crate::popup::gives_focus_back(&focused) {
+        return;
+    }
     let focus_state = root_state.focus_state().borrow().real_focus_state;
     set_focus_on_next_focusable_element(&root_state, focus_state);
 }

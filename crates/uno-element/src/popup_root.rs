@@ -162,6 +162,11 @@ pub(crate) fn add_popup(state: &ContentRootState, popup: &Strong<DependencyObjec
         s.open_popups.push(popup.clone());
     });
     visual_sync::mark_self(&root);
+    notify_theme_of_opening_popup(popup);
+    // The walk raises ActualThemeChanged, whose handler may have closed the popup.
+    if !popup::is_open(popup) {
+        return;
+    }
     if let Some(child) = popup::popup_child(popup) {
         // It may already be live, and take its scale from another content root.
         visual_sync::mark_force(&child);
@@ -170,6 +175,29 @@ pub(crate) fn add_popup(state: &ContentRootState, popup: &Strong<DependencyObjec
             let _ = crate::event_manager::request_raise_loaded_on_next_tick();
         }
         UIElement::invalidate_measure(&child);
+    }
+}
+
+/// The open popups of every content root that a theme change notifies itself: those without a
+/// parent, the others hear it from their parent (`CPopup::ShouldPopupRootNotifyThemeChange`,
+/// Popup.cpp:3496-3508).
+pub(crate) fn theme_popups() -> Vec<Strong<DependencyObject>> {
+    crate::content_root::live_root_states()
+        .iter()
+        .flat_map(|state| open_popups(state))
+        .filter(|popup| popup.parent().is_none())
+        .collect()
+}
+
+/// Gives a popup that opens the current theme, once the theme has ever changed
+/// (`CompleteAdditionToOpenPopupList`, Popup.cpp:4243-4247). The walk is forced, because `Theme`
+/// does not carry high contrast, and also reaches a child that was set while the popup was closed.
+/// WinUI does this after the child entered the tree. Here it comes first, so that the child's
+/// content does not take the child's old theme for a moment, with an event for each change.
+fn notify_theme_of_opening_popup(popup: &Strong<DependencyObject>) {
+    if popup.parent().is_none() && uno_styling::framework_theming::theme_ever_changed() {
+        let theme = uno_styling::framework_theming::effective_base_theme();
+        uno_props::theming::notify_theme_changed_force_refresh(popup, theme);
     }
 }
 

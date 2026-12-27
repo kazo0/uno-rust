@@ -26,9 +26,9 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::ffi::c_void;
 
-use uno_base::{Strong, Weak};
-use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::PROP_FRAMEWORKELEMENT_REQUESTEDTHEME;
+use uno_base::{ObjFlags, Strong, Weak};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
+use uno_meta::tables::{PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, TYPE_UIELEMENT};
 
 use crate::dependency_object::DependencyObject;
 use crate::inherited_properties::children_of;
@@ -252,9 +252,15 @@ fn push_children(
     }
     // WinUI `NotifyThemeChangedCoreImpl` also visits object-valued sparse properties (a
     // `SolidColorBrush` held in a property is notified), skipping objects already pushed as
-    // tree children.
+    // tree children. A live UIElement hears the change from its own place in the tree, where its
+    // parent may have another theme (Theming.cpp:215-226, 246-252): the content of an open flyout
+    // is reached through `Button.Flyout` too.
+    let is_live_element = |value: &Strong<DependencyObject>| {
+        value.header().flags().contains(ObjFlags::IN_LIVE_TREE)
+            && is_assignable_from(TypeIndex(TYPE_UIELEMENT), value.type_index())
+    };
     for value in object.stored_object_values() {
-        if seen.insert(ptr_key(&value)) {
+        if !is_live_element(&value) && seen.insert(ptr_key(&value)) {
             children.push(value);
         }
     }

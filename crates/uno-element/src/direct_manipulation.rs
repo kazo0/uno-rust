@@ -59,6 +59,7 @@ use uno_types::Point;
 
 use crate::content_root::{ContentRoot, ContentRootState, root_state_for_element};
 use crate::event_manager::raise_routed_event;
+use crate::gesture_input::FeedKind;
 use crate::hit_test::top_most_element_at;
 use crate::input_manager::InputResult;
 use crate::pointer::{
@@ -774,6 +775,7 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
     let source = capture_owner.or_else(|| {
         top_most_element_at(root, point).filter(can_receive)
     });
+    let contact: Vec<_> = source.iter().cloned().collect();
     if let Some(source) = source
         && can_receive(&source)
     {
@@ -787,6 +789,9 @@ fn steal_pointer(root: &ContentRoot, event: &InputEvent<'_>) {
         args.set_original_source(Some(source.clone()));
         raise_routed_event(&source, EventIndex(EVENT_UIELEMENT_POINTERCANCELED), &mut args);
     }
+    // A hold ends here too: its context request must not follow the pan.
+    crate::gesture_input::feed_route(root_state, &contact, FeedKind::Cancel, &pointer, &current_point);
+    crate::gesture_input::raise_pending(root_state);
     crate::pointer_capture::release_for_pointer(
         root_state.input_state(),
         root_state.host_window(),
@@ -841,6 +846,10 @@ fn handle_down(root: &ContentRoot, event: &InputEvent<'_>) -> bool {
         if let Some(interrupt) = fns.on_inertia_interrupted {
             swallowed |= interrupt(*ctx, &contact);
         }
+    }
+    if swallowed {
+        // The press does not reach the gestures, where every other press stops the request.
+        crate::context_menu_processor::stop_delayed_request();
     }
     let mut claimed = Vec::new();
     let mut modes = MANIPULATION_MODE_NONE;

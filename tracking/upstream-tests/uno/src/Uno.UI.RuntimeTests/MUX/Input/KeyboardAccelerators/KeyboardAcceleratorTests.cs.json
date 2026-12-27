@@ -161,11 +161,11 @@
       "name": "VerifyAllVirtualKeysAccountedForInKeyboardAcceleratorStringRepresentations"
     },
     {
-      "disposition": "n/a:needs UIElement.ContextFlyout (not ported) and a XAML-loaded page",
+      "disposition": "ported",
       "name": "VerifyButtonContextFlyoutWithFlyoutCanInvokeAcceleratorDefinedOnFlyoutContent"
     },
     {
-      "disposition": "n/a:needs UIElement.ContextFlyout (not ported) and a XAML-loaded page",
+      "disposition": "ported",
       "name": "VerifyButtonContextFlyoutWithMenuFlyoutCanInvokeAcceleratorDefinedOnMenuFlyout"
     },
     {
@@ -185,11 +185,11 @@
       "name": "VerifyKeyboardAcceleratorCanOverrideControlAccelerator"
     },
     {
-      "disposition": "n/a:needs ListView.ContextFlyout (not ported) and a XAML-loaded page",
+      "disposition": "ported",
       "name": "VerifyListViewContextFlyoutCanInvokeHiddenAccelerator"
     },
     {
-      "disposition": "n/a:needs ListView.ContextFlyout (not ported) and a XAML-loaded page",
+      "disposition": "ported",
       "name": "VerifyListViewContextFlyoutCanNotInvokeHiddenLocallyScopedAccelerator"
     },
     {

@@ -44,14 +44,15 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     ENUM_LIGHTDISMISSOVERLAYMODE_ON, EVENT_POPUP_ACTUALPLACEMENTCHANGED, EVENT_POPUP_CLOSED,
-    EVENT_POPUP_OPENED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_POPUP_ACTUALPLACEMENT,
+    EVENT_POPUP_OPENED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_POPUP_ACTUALPLACEMENT,
     PROP_POPUP_CHILD, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_HORIZONTALOFFSET,
     PROP_POPUP_ISCONSTRAINEDTOROOTBOUNDS, PROP_POPUP_ISLIGHTDISMISSENABLED, PROP_POPUP_ISOPEN,
     PROP_POPUP_LIGHTDISMISSOVERLAYMODE, PROP_POPUP_PLACEMENTTARGET,
     PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS, PROP_POPUP_VERTICALOFFSET, TYPE_POPUP,
 };
 use uno_props::events::RoutedEventArgs;
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_control::validate_content;
@@ -99,6 +100,12 @@ pub(crate) struct PopupState {
     focus_state_after_closing: FocusState,
     /// `m_isClosing`: re-entrancy guard for `CPopup::Close`.
     closing: bool,
+    /// `Closed` is raised. The close is not complete before that.
+    raising_closed: bool,
+    /// App code set `IsOpen` to true while the popup closed: it opens when the close is complete.
+    reopen: bool,
+    /// The popup opens because of `reopen`.
+    reopening: bool,
     /// Tree-leave / root-reset close: no `Closed` event and no focus restore.
     suppress_events: bool,
     /// `m_placementAndJustificationCalculated` with `m_calculatedMajorPlacement` and
@@ -210,6 +217,54 @@ pub(crate) fn associated_tool_tip(popup: &DependencyObject) -> Option<Strong<Dep
         .flatten()
 }
 
+/// The `RequestedTheme` of the nearest element at or above `element` that has one, else
+/// `Default` (0). The parent of a popup's child is the popup, whose parent is the element it was
+/// put on, so the walk goes on where the popup is declared (FlyoutBase_partial.cpp:1556-1579).
+fn nearest_requested_theme(element: Option<Strong<DependencyObject>>) -> i64 {
+    std::iter::successors(element, |element| element.parent())
+        .map(|element| requested_theme(&element))
+        .find(|theme| *theme != 0)
+        .unwrap_or(0)
+}
+
+fn requested_theme(element: &DependencyObject) -> i64 {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)) {
+        Value::Enum(theme) => theme,
+        _ => 0,
+    }
+}
+
+/// Gives `child`, a flyout presenter or a tooltip, and its popup the theme of `owner`
+/// (`FlyoutBase::ForwardThemeToPresenter`, FlyoutBase_partial.cpp:1535-1593, and
+/// `ToolTip::ForwardOwnerThemePropertyToToolTip`, ToolTip_Partial.cpp:2510-2584). A theme that
+/// the app set on `child`, also through a style, stays. `overridden` says that the value on
+/// `child` comes from here; the result is its new value. An owner without a requested theme
+/// clears the value (WinUI sets `Default`), so that a style set since then applies.
+pub(crate) fn forward_requested_theme(
+    owner: Option<Strong<DependencyObject>>,
+    child: &DependencyObject,
+    popup: Option<&Strong<DependencyObject>>,
+    mut overridden: bool,
+) -> bool {
+    let property = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    if !overridden && child.base_value_source(property) != BaseSource::Default {
+        return false;
+    }
+    let theme = nearest_requested_theme(owner);
+    if theme != requested_theme(child) {
+        overridden = theme != 0;
+        let _ = if overridden {
+            child.set_value(property, Value::Enum(theme))
+        } else {
+            child.clear_value(property)
+        };
+    }
+    if let Some(popup) = popup {
+        let _ = popup.set_value(property, Value::Enum(theme));
+    }
+    overridden
+}
+
 /// `Popup.SetShouldTakeFocus`: whether the popup moves focus to itself when a light-dismiss
 /// popup opens. A flyout sets it from `m_shouldTakeFocus` (`UpdateStateToShowMode`).
 pub(crate) fn set_should_take_focus(popup: &DependencyObject, take: bool) {
@@ -281,6 +336,14 @@ pub(crate) fn is_open(popup: &DependencyObject) -> bool {
     prop_bool(popup, PROP_POPUP_ISOPEN)
 }
 
+/// Whether the popup's child is leaving the tree now (`m_isClosing`), or `Closed` is raised. `IsOpen`
+/// may be true already.
+pub(crate) fn is_closing(popup: &DependencyObject) -> bool {
+    popup
+        .class_data::<PopupState, _>(|state| state.closing || state.raising_closed)
+        .unwrap_or(false)
+}
+
 pub(crate) fn is_light_dismiss(popup: &DependencyObject) -> bool {
     popup
         .class_data::<PopupState, _>(|state| state.is_light_dismiss)
@@ -295,8 +358,23 @@ pub(crate) fn set_open(popup: &Strong<DependencyObject>, open: bool) {
     let _ = popup.set_value(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(open));
 }
 
+/// `set_open(popup, true)` that does not wait for the end of the popup's `Closed` event. For the
+/// ComboBox: it uses the list right after the call, and it limits the reopens itself.
+pub(crate) fn open_at_once(popup: &Strong<DependencyObject>) {
+    popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = false);
+    set_open(popup, true);
+}
+
 pub(crate) fn set_focus_state_after_closing(popup: &DependencyObject, state: FocusState) {
     popup.class_data_mut::<PopupState, _>(|s| s.focus_state_after_closing = state);
+}
+
+/// How the popup was closed: `Pointer` or `Keyboard` after a light dismiss, else `Unfocused`. It
+/// stays readable for `Closed` handlers until the popup opens again.
+pub(crate) fn focus_state_after_closing(popup: &DependencyObject) -> FocusState {
+    popup
+        .class_data::<PopupState, _>(|state| state.focus_state_after_closing)
+        .unwrap_or_default()
 }
 
 /// `CPopup::IsFocusable` (Popup.h:229-239): a light-dismiss popup is focusable without being in
@@ -394,14 +472,24 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
             let suppress = object
                 .class_data::<PopupState, _>(|state| state.suppress_events)
                 .unwrap_or(false);
+            // The child's edits are committed while it leaves, and WinUI raises their events after
+            // the close. So what a handler does with `IsOpen` waits for the end of the close, also in
+            // `Closed`, which WinUI raises later too: handlers of `Closed` and `Opened` that open and
+            // close the popup in turn would nest without an end.
+            let waits = object
+                .class_data_mut::<PopupState, _>(|state| {
+                    let waits = state.closing || state.raising_closed || state.reopen;
+                    if waits {
+                        state.reopen = new_open;
+                    }
+                    waits
+                })
+                .unwrap_or(false);
+            if waits {
+                return;
+            }
             if new_open {
-                open_popup(&popup);
-                if !suppress {
-                    raise_popup_event(&popup, EVENT_POPUP_OPENED);
-                }
-                if let Some(flyout) = associated_flyout(&popup) {
-                    crate::flyout_base::on_popup_opened(&flyout);
-                }
+                finish_open(&popup, suppress);
             } else {
                 close_popup(&popup, suppress);
                 if let Some(flyout) = associated_flyout(&popup) {
@@ -410,6 +498,7 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 if let Some(tooltip) = associated_tool_tip(&popup) {
                     crate::tool_tip::on_popup_closed(&tooltip);
                 }
+                reopen_after_close(&popup, suppress);
             }
         }
         PROP_POPUP_CHILD => popup_child_changed(&popup, change),
@@ -429,6 +518,46 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
         PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS => {}
         _ => {}
     }
+}
+
+/// Opens the popup after `IsOpen` became true.
+fn finish_open(popup: &Strong<DependencyObject>, suppress: bool) {
+    open_popup(popup);
+    if !is_open(popup) {
+        return;
+    }
+    if !suppress {
+        raise_popup_event(popup, EVENT_POPUP_OPENED);
+    }
+    // A handler may have closed the popup, and the flyout heard that already.
+    if is_open(popup)
+        && let Some(flyout) = associated_flyout(popup)
+    {
+        crate::flyout_base::on_popup_opened(&flyout);
+    }
+}
+
+/// Opens the popup when app code asked for it during the close that is complete now. `IsOpen` goes
+/// back to false when the popup left with its tree (`silent`), and when it closed while it opened
+/// for this reason, because handlers that open and close it in turn would never end.
+fn reopen_after_close(popup: &Strong<DependencyObject>, silent: bool) {
+    let (reopen, reopening) = popup
+        .class_data::<PopupState, _>(|state| (state.reopen, state.reopening))
+        .unwrap_or_default();
+    if !reopen {
+        return;
+    }
+    if silent || reopening || opening_root_state(popup).is_none() {
+        // `reopen` is still set, so this only clears it.
+        let _ = popup.set_value_internal(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(false));
+        return;
+    }
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.reopen = false;
+        state.reopening = true;
+    });
+    finish_open(popup, false);
+    popup.class_data_mut::<PopupState, _>(|state| state.reopening = false);
 }
 
 fn raise_popup_event(popup: &Strong<DependencyObject>, event: u32) {
@@ -453,14 +582,25 @@ fn popup_child_changed(popup: &Strong<DependencyObject>, change: &PropertyChange
         if live_tree::is_live(old) {
             live_tree::leave(old);
         }
-        old.set_parent(None);
+        // App code that ran while it left may have set it again.
+        if popup_child(popup).is_none_or(|child| !child.ptr_eq(old)) {
+            old.set_parent(None);
+        }
+    }
+    // App code may have set another child since, which has its place already.
+    if popup.get_value(change.property) != change.new_value {
+        return;
     }
     if let Some(new) = &new
         && new.parent().is_none_or(|parent| parent.ptr_eq(popup))
     {
         new.set_parent(Some(popup));
     }
-    if is_open(popup) {
+    // While it closes, `IsOpen` may be true for the time after the close.
+    let closed = popup
+        .class_data::<PopupState, _>(|state| state.closing || state.reopen)
+        .unwrap_or(false);
+    if is_open(popup) && !closed {
         if let Some(new) = &new
             && !live_tree::is_live(new)
         {
@@ -531,6 +671,10 @@ fn open_popup(popup: &Strong<DependencyObject>) {
     });
 
     crate::popup_root::add_popup(&root_state, popup);
+    // A handler of its theme walk may have closed the popup.
+    if !is_open(popup) {
+        return;
+    }
 
     if light_dismiss_enabled {
         if let Some(focused) = &focused {
@@ -615,7 +759,6 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
     }
 
     popup.class_data_mut::<PopupState, _>(|state| {
-        state.focus_state_after_closing = FocusState::Unfocused;
         state.saved_focus = None;
         state.saved_focus_state = FocusState::Unfocused;
         state.closing = false;
@@ -627,8 +770,24 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
     });
 
     if !silent {
+        popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = true);
         raise_popup_event(popup, EVENT_POPUP_CLOSED);
+        popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = false);
     }
+}
+
+/// Whether `element` is in a popup that is closing and gives the focus back itself. WinUI leaves
+/// the focus inside such a popup while its child leaves the tree, because the next focusable
+/// element is found in the popup too (focusmgr.cpp:2820-2825), so that `CPopup::Close` can still
+/// see that the focus was in the popup.
+pub(crate) fn gives_focus_back(element: &DependencyObject) -> bool {
+    std::iter::successors(element.parent(), |element| element.parent()).any(|element| {
+        element
+            .class_data::<PopupState, _>(|state| {
+                state.closing && state.is_light_dismiss && !state.suppress_events
+            })
+            .unwrap_or(false)
+    })
 }
 
 /// The focus-restore half of `CPopup::Close` (Popup.cpp:782-870).

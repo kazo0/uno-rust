@@ -44,6 +44,7 @@ pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
 pub mod text_command_bar_flyout;
+pub mod text_event_args;
 pub mod text_selection;
 
 pub(crate) use crate::text_input::utf16_floor;
@@ -282,6 +283,9 @@ pub struct TextEditModel {
     selection_start: u32,
     selection_length: u32,
     composition: String,
+    /// The start and length of the text that the open composition replaces; `None` when no
+    /// composition is open. The selection may move meanwhile (Uno `_compositionStartIndex`).
+    composition_range: Option<(u32, u32)>,
 }
 
 impl std::fmt::Debug for TextEditModel {
@@ -447,6 +451,12 @@ impl TextEditModel {
     /// The open IME composition text (empty when none).
     pub fn composition(&self) -> &str {
         &self.composition
+    }
+
+    /// The start and length of the text that the open composition replaces, `None` when no
+    /// composition is open.
+    pub(crate) fn composition_range(&self) -> Option<(u32, u32)> {
+        self.composition_range
     }
 
     /// The selected text as a Rust `String` (never splits a code point).
@@ -625,7 +635,7 @@ impl TextEditModel {
         self.text = normalized;
         self.selection_start = 0;
         self.selection_length = 0;
-        self.composition.clear();
+        self.composition_cancelled();
         changed
     }
 
@@ -698,9 +708,12 @@ impl TextEditModel {
         self.delete_range(start, target)
     }
 
-    /// IME composition started: the composition buffer is reset.
+    /// IME composition started: the composition buffer is reset, and the composition will replace
+    /// the selection of this moment.
     pub fn composition_started(&mut self) {
         self.composition.clear();
+        let (start, end) = self.selection_range();
+        self.composition_range = Some((start, end - start));
     }
 
     /// IME composition text changed.
@@ -709,20 +722,25 @@ impl TextEditModel {
         self.composition.push_str(text);
     }
 
-    /// IME composition committed: the composition replaces the selection as plain text.
+    /// IME composition committed: the composition replaces the range it started at (the selection
+    /// when no composition is open) as plain text.
     pub fn composition_committed(
         &mut self,
         text: &str,
         accepts_return: bool,
         max_length: i32,
     ) -> bool {
-        self.composition.clear();
+        if let Some((start, length)) = self.composition_cancelled() {
+            self.set_selection(start, length);
+        }
         self.insert_str(text, accepts_return, max_length)
     }
 
-    /// IME composition cancelled: the pre-composition text is untouched.
-    pub fn composition_cancelled(&mut self) {
+    /// IME composition cancelled: the pre-composition text is untouched. Returns the range of the
+    /// composition that was open.
+    pub fn composition_cancelled(&mut self) -> Option<(u32, u32)> {
         self.composition.clear();
+        self.composition_range.take()
     }
 
     /// Copies the selection to the core clipboard buffer (`Clipboard`/`DataPackage`); returns

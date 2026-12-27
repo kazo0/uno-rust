@@ -1,18 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 10
-status: completed
-stopped_at: Phase 9 re-verified and closed; all phases complete
-last_updated: "2026-12-26T18:41:57.000Z"
-last_activity: 2026-12-26
-last_activity_desc: Phase 9 gaps closed
-state_head: 96390b3c604246be7ab3566ca3b2e270f3acbe62
+current_phase: 11
+current_phase_name: Popup, Event and Lost-Edit Fixes
+status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
+stopped_at: Phase 11 ready for its PR
+last_updated: "2026-12-27T04:14:31.277Z"
+last_activity: 2026-12-27
+last_activity_desc: Phase 11 verified after the gap plans
+state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
-  total_phases: 10
+  total_phases: 11
   completed_phases: 10
-  total_plans: 275
-  completed_plans: 275
-  percent: 100
+  total_plans: 293
+  completed_plans: 293
+  percent: 91
 ---
 
 # Project State
@@ -22,21 +23,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Audit and close milestone one, then plan the platform hosts
+**Current focus:** Close the milestone audit gaps, then plan the platform hosts
 
 ## Current Position
 
-Phase: 10 (WebAssembly Host) — COMPLETE
-Plan: 13 of 13
-Status: All phases executed; the milestone audit has not run
-Last activity: 2026-12-26 — Phase 9 gaps closed and re-verified
+Phase: 11 (Popup, Event and Lost-Edit Fixes) — verified, not merged
+Plan: 18 of 18
+Status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
+Last activity: 2026-12-27 — Phase 11 verified after the gap plans
 
-Progress: 275/275 plans ([██████████] 100%).
+Progress: 293/293 plans ([█████████░] 91%).
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 275
+- Total plans completed: 293
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -54,6 +55,7 @@ Progress: 275/275 plans ([██████████] 100%).
 | 08 | 64 | - | - |
 | 09 | 16 | - | - |
 | 10 | 13 | - | - |
+| 11 | 18 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -186,6 +188,10 @@ None yet.
 | 261224-q86 | Fix the tooling findings of the Phase 10 review | 2026-12-24 | 838616e0 | [261224-q86-fix-the-wasm-tooling-review-findings](./quick/261224-q86-fix-the-wasm-tooling-review-findings/) |
 | 261224-q85 | Fix the browser host findings of the Phase 10 review | 2026-12-24 | ffb42bde | [261224-q85-fix-the-browser-host-review-findings](./quick/261224-q85-fix-the-browser-host-review-findings/) |
 | 261225-eeu | Build the upstream apps only in CI | 2026-12-25 | 87169613 | [261225-eeu-build-the-upstream-apps-only-in-ci](./quick/261225-eeu-build-the-upstream-apps-only-in-ci/) |
+
+### Roadmap Evolution
+
+- Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
 
 ## Deferred Items
 

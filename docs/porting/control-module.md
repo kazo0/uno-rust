@@ -83,6 +83,20 @@ blob.
 - Frame-driven behaviour (fling, wheel simulation, indicator timers) uses pump time
   (`prepare_frame(now_ns)`, `DispatcherQueue::now_ns`) — never a clock in core crates
   (`cargo xtask core-purity`).
+- **Events:** raise an event with typed arguments as the payload and no borrow held: a routed one
+  with `event_manager::raise_routed_event`, a direct one with `raise_direct_event` (example:
+  `text_editing/password_box.rs`, `PasswordChanging`), and one that WinUI raises asynchronously
+  with `event_manager::queue_event` (example: `control.rs`, `IsEnabledChanged`). Then delete its
+  line in `tracking/events-not-raised.txt`, the list of the events that nothing raises. An event
+  that you do not raise needs a line with the reason. `cargo test -p uno-element --test
+  event_inventory` compares the list with the sources.
+- **Tooltips:** set `ToolTipService.ToolTip`, directly or with `set_tool_tip`; the property change
+  registers the owner (example: `navigation/navigation_view_item.rs`). A tooltip that Rust code
+  creates needs a row in `crates/uno-xamlc/src/theme/created.rs`, or a compiled app shows it
+  without its style; `cargo test -p uno-xamlc --test created_controls` finds a missing row.
+- **Typed text:** a control that commits its text on `LostFocus` also commits it when it leaves
+  the tree, because the port raises no `LostFocus` there. `live_tree.rs` calls its
+  `on_element_leaving` (example: `text_editing/number_box.rs`, tests in `tests/lost_edits.rs`).
 
 ## 6. Template contract
 

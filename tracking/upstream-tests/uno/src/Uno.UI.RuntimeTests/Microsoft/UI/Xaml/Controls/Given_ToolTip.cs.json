@@ -165,7 +165,7 @@
       "name": "When_ToolTip_Dismissed_On_PointerCanceled"
     },
     {
-      "disposition": "n/a:uno-only (PlatformCondition excludes NativeWinUI): the owner-subtree theme override is Skia-only in Uno; WinUI resolves the tooltip against the app theme",
+      "disposition": "ported",
       "name": "When_ToolTip_Label_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {

@@ -25,6 +25,7 @@ pub mod canvas;
 pub mod commands;
 pub mod composite_transform;
 pub mod composition_target;
+mod context_menu_processor;
 pub mod content_root;
 pub mod content_control;
 pub mod content_presenter;
@@ -52,6 +53,7 @@ pub mod flyout;
 pub mod flyout_base;
 pub mod flyout_base_placement;
 pub mod flyout_presenter;
+pub mod flyout_presenter_automation_peer;
 pub mod flyout_show_options;
 pub mod font_family;
 pub mod framework_element;
@@ -90,6 +92,7 @@ pub mod menu_flyout;
 pub mod menu_flyout_item;
 pub mod menu_flyout_item_automation_peer;
 pub mod menu_flyout_presenter;
+pub mod menu_flyout_presenter_automation_peer;
 pub mod menu_flyout_separator;
 pub mod menu_flyout_sub_item;
 pub mod menu_flyout_sub_item_automation_peer;
@@ -233,12 +236,14 @@ pub use focus_properties::{
 pub use flyout::Flyout;
 pub use flyout_base::{FlyoutBase, FlyoutBaseClosingEventArgs};
 pub use flyout_presenter::FlyoutPresenter;
+pub use flyout_presenter_automation_peer::FlyoutPresenterAutomationPeer;
 pub use flyout_show_options::FlyoutShowOptions;
 pub use font_family::FontFamily;
 pub use menu_flyout::MenuFlyout;
 pub use menu_flyout_item::{MenuFlyoutItem, MenuFlyoutItemBase};
 pub use menu_flyout_item_automation_peer::MenuFlyoutItemAutomationPeer;
 pub use menu_flyout_presenter::MenuFlyoutPresenter;
+pub use menu_flyout_presenter_automation_peer::MenuFlyoutPresenterAutomationPeer;
 pub use menu_flyout_separator::MenuFlyoutSeparator;
 pub use menu_flyout_sub_item::MenuFlyoutSubItem;
 pub use menu_flyout_sub_item_automation_peer::MenuFlyoutSubItemAutomationPeer;
@@ -416,7 +421,7 @@ pub use pointer::{
 };
 pub use input_cursor::{InputCursor, InputSystemCursor, InputSystemCursorShape, resolve_cursor};
 pub use gesture_events::{
-    DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, HoldingState, ManipulationCompletedRoutedEventArgs,
+    ContextRequestedEventArgs, DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, HoldingState, ManipulationCompletedRoutedEventArgs,
     ManipulationDelta, ManipulationDeltaRoutedEventArgs, ManipulationInertiaStartingRoutedEventArgs,
     ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
     RightTappedRoutedEventArgs, TappedRoutedEventArgs,

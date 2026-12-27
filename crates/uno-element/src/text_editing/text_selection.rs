@@ -43,10 +43,10 @@ use uno_base::{Strong, Weak};
 use uno_gfx::Color;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    EVENT_TEXTBLOCK_SELECTIONCHANGED, EVENT_UIELEMENT_CONTEXTREQUESTED,
+    EVENT_TEXTBLOCK_SELECTIONCHANGED,
     EVENT_UIELEMENT_DOUBLETAPPED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST, EVENT_UIELEMENT_POINTERMOVED,
-    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_RIGHTTAPPED,
+    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
     EVENT_UIELEMENT_TAPPED, PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_TEXTBLOCK_SELECTEDTEXT,
     PROP_TEXTBLOCK_SELECTIONHIGHLIGHTCOLOR, PROP_UIELEMENT_CONTEXTFLYOUT,
 };
@@ -305,8 +305,6 @@ pub(crate) fn ensure_input_handlers(block: &DependencyObject) {
         (EVENT_UIELEMENT_GOTFOCUS, on_focus_changed as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_focus_changed as RoutedEventHandlerFn),
         (crate::FrameworkElement::UNLOADED.0, gripper::on_unloaded as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_RIGHTTAPPED, on_context_requested as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_CONTEXTREQUESTED, on_context_requested as RoutedEventHandlerFn),
     ] {
         add_handler_record(&block, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -546,14 +544,7 @@ extern "C" fn on_focus_changed(_ctx: *mut c_void, sender: &DependencyObject, _ar
 
 /// `OnRightTapped` / `OnContextRequestedCore` (TextSelectionManager.cpp:895-938): a
 /// selection-enabled block takes focus and shows its `ContextFlyout` at the pointer.
-extern "C" fn on_context_requested(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
-    if args.handled() {
-        return;
-    }
-    let Some(block) = upgrade(sender) else { return };
-    if !is_text_selection_enabled(&block) {
-        return;
-    }
+pub(crate) fn on_context_requested(block: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
     let Value::Object(flyout) = block.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)) else {
         return;
     };
@@ -562,13 +553,13 @@ extern "C" fn on_context_requested(_ctx: *mut c_void, sender: &DependencyObject,
     }
     // OnRightTapped focuses the block before the popup saves its focus target. On dismissal
     // focus then returns to the block, keeping the new selection visible.
-    if UIElement::focus_state(&block) == FocusState::Unfocused
+    if UIElement::focus_state(block) == FocusState::Unfocused
         && !crate::flyout_base::is_open(&flyout)
     {
-        UIElement::focus(&block, FocusState::Pointer);
+        UIElement::focus(block, FocusState::Pointer);
     }
-    if crate::flyout_base::show_at(&flyout, &block).is_ok() && crate::flyout_base::is_open(&flyout) {
-        set_force_focused(&block, true);
+    if crate::flyout_base::show_at(&flyout, block).is_ok() && crate::flyout_base::is_open(&flyout) {
+        set_force_focused(block, true);
         args.set_handled(true);
     }
 }

@@ -14,25 +14,29 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_binding::{Binding, set_binding};
 use uno_element::{
-    Border, ContentControl, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
+    Border, ContentControl, ContentPresenter, ControlTemplate, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
     FlyoutShowOptions, FocusManager, FocusState, Grid, KeyboardAccelerator,
     KeyboardAcceleratorCollection, MenuFlyout, Panel, Popup, ProcessKeyboardAcceleratorEventArgs,
-    RoutedEventArgs, StackPanel, TextBlock, UIElement, UIElementCollection, VisualTreeHelper,
+    RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection, VisualTreeHelper,
     is_live, window_input,
 };
 use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_POPUP_OPENED, EVENT_UIELEMENT_GOTFOCUS,
+    EVENT_UIELEMENT_POINTERPRESSED, PROP_BORDER_BACKGROUND, PROP_BORDER_PADDING,
+    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_TEMPLATE,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
-    TYPE_MENUFLYOUTPRESENTER,
+    PROP_POPUP_ISOPEN, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
+    TYPE_CONTENTCONTROL, TYPE_FLYOUTPRESENTER, TYPE_MENUFLYOUTPRESENTER,
 };
+use uno_props::events::EventList;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
-use uno_styling::{Setter, SetterBaseCollection, Style};
+use uno_styling::{ResourceDictionary, ResourceKey, Setter, SetterBaseCollection, Style};
 use uno_types::{PointF, RectF, SizeF, Thickness};
 
 const VK_ESCAPE: u32 = 27;
@@ -2070,4 +2074,512 @@ fn when_flyout_opened_from_rtl_target() {
         "mirrored layout puts the first child ({first_x}) right of the second ({second_x})"
     );
     FlyoutBase::hide(&flyout);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Placement with the presenter's real size (11-01): a presenter gets its default style and its
+// template when it enters the tree, and can change size while the flyout is open
+// (`FlyoutBase::OnPresenterSizeChanged`, FlyoutBase_partial.cpp:2185-2204).
+// ---------------------------------------------------------------------------------------------
+
+/// The presenter's template: 20 px of padding on each side of the content.
+fn padded_presenter_recipe(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = Border::create();
+    support::set_thickness(
+        &root,
+        PROP_BORDER_PADDING,
+        Thickness { left: 20.0, top: 20.0, right: 20.0, bottom: 20.0 },
+    );
+    let content = ContentPresenter::create();
+    cx.template_bind(
+        &content,
+        PropertyIndex(PROP_CONTENTPRESENTER_CONTENT),
+        PropertyIndex(PROP_CONTENTCONTROL_CONTENT),
+    );
+    Border::set_child(&root, Some(&content)).expect("child");
+    root
+}
+
+/// Registers the presenter's default style, which only applies once the presenter is live.
+fn install_presenter_style(extra: &[(u32, f64)]) {
+    let style = Style::create_for_target(TypeIndex(TYPE_FLYOUTPRESENTER));
+    let setters = Style::setters(&style);
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_FLYOUTPRESENTER),
+        TemplateFactory::new(padded_presenter_recipe),
+    );
+    let template = Setter::create_with(PropertyIndex(PROP_CONTROL_TEMPLATE), Value::Object(template));
+    SetterBaseCollection::add(&setters, &template).expect("add setter");
+    for (property, value) in extra {
+        let setter = Setter::create_with(PropertyIndex(*property), Value::F64(*value));
+        SetterBaseCollection::add(&setters, &setter).expect("add setter");
+    }
+    ResourceDictionary::insert(
+        &uno_styling::framework_generic(),
+        ResourceKey::type_key(TypeIndex(TYPE_FLYOUTPRESENTER)),
+        Value::Object(style),
+    );
+}
+
+fn move_to(element: &Strong<DependencyObject>, x: f64, y: f64) {
+    support::set_thickness(
+        element,
+        PROP_FRAMEWORKELEMENT_MARGIN,
+        Thickness { left: x, top: y, right: 0.0, bottom: 0.0 },
+    );
+}
+
+/// The open presenter lies inside a window of this size and does not cover `target`.
+fn assert_beside(
+    root: &support::TestRoot,
+    target: &Strong<DependencyObject>,
+    window: (f32, f32),
+    label: &str,
+) {
+    let (x, y, w, h) = root_rect(&presenter_of(root));
+    let (tx, ty, tw, th) = root_rect(target);
+    assert!(
+        x >= 0.0 && y >= 0.0 && x + w <= window.0 && y + h <= window.1,
+        "{label}: the presenter ({x}, {y}, {w}, {h}) is outside the window"
+    );
+    assert!(
+        x + w <= tx || tx + tw <= x || y + h <= ty || ty + th <= y,
+        "{label}: the presenter ({x}, {y}, {w}, {h}) covers the target ({tx}, {ty}, {tw}, {th})"
+    );
+}
+
+fn show_and_layout(
+    root: &support::TestRoot,
+    flyout: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+) {
+    FlyoutBase::show_at(flyout, target).expect("ShowAt");
+    root.layout().expect("layout");
+}
+
+#[test]
+fn first_open_is_placed_with_the_size_the_template_gives() {
+    reset_log();
+    install_presenter_style(&[]);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    // One layout pass, which is what the first drawn frame shows.
+    show_and_layout(&root, &flyout, &target);
+    let expected = rect(140.0, 116.0, 120.0, 80.0);
+    assert_root_rect(&root, expected, "first open");
+    FlyoutBase::hide(&flyout);
+    root.layout().expect("layout");
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, expected, "second open");
+}
+
+#[test]
+fn first_full_open_is_centred_with_the_maximum_size_of_the_style() {
+    reset_log();
+    install_presenter_style(&[
+        (PROP_FRAMEWORKELEMENT_MAXWIDTH, 200.0),
+        (PROP_FRAMEWORKELEMENT_MAXHEIGHT, 100.0),
+    ]);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_placement(&flyout, 4).expect("Placement Full");
+    for open in ["first", "second"] {
+        show_and_layout(&root, &flyout, &target);
+        assert_root_rect(&root, rect(100.0, 100.0, 200.0, 100.0), open);
+        FlyoutBase::hide(&flyout);
+        root.layout().expect("layout");
+    }
+}
+
+#[test]
+fn reopen_at_the_same_size_uses_the_present_target_and_window() {
+    reset_log();
+    install_presenter_style(&[]);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    show_and_layout(&root, &flyout, &target);
+    FlyoutBase::hide(&flyout);
+
+    move_to(&target, 60.0, 120.0);
+    root.layout().expect("layout");
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(50.0, 36.0, 120.0, 80.0), "the target moved");
+    FlyoutBase::hide(&flyout);
+
+    move_to(&target, 190.0, 0.0);
+    root.content_root().set_size(SizeF { width: 300.0, height: 200.0 });
+    root.layout().expect("layout");
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(180.0, 34.0, 120.0, 80.0), "the window shrank");
+}
+
+#[test]
+fn reopen_with_new_content_of_the_same_size_is_placed_beside_the_target() {
+    reset_log();
+    install_presenter_style(&[]);
+    // The content gets its size from a default style too, so it has none before it enters.
+    let content_type = uno_meta::dynamic_metadata::register_type(
+        "Uno.Element.FlyoutTests.StyledContent",
+        TypeIndex(TYPE_CONTENTCONTROL),
+    )
+    .expect("type");
+    let style = Style::create_for_target(content_type);
+    for (property, value) in [
+        (PROP_FRAMEWORKELEMENT_WIDTH, 80.0),
+        (PROP_FRAMEWORKELEMENT_HEIGHT, 40.0),
+    ] {
+        let setter = Setter::create_with(PropertyIndex(property), Value::F64(value));
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("add setter");
+    }
+    ResourceDictionary::insert(
+        &uno_styling::framework_generic(),
+        ResourceKey::type_key(content_type),
+        Value::Object(style),
+    );
+    let styled = || DependencyObject::with_type(content_type, ContentControl::class_vtable());
+
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&styled());
+    for open in ["first content", "second content"] {
+        show_and_layout(&root, &flyout, &target);
+        assert_root_rect(&root, rect(140.0, 116.0, 120.0, 80.0), open);
+        FlyoutBase::hide(&flyout);
+        root.layout().expect("layout");
+        Flyout::set_content(&flyout, Value::Object(styled())).expect("Content");
+    }
+}
+
+#[test]
+fn first_open_at_every_edge_and_corner_stays_inside_the_window() {
+    reset_log();
+    install_presenter_style(&[]);
+    let target = fixed_border(0.0, 0.0, 60.0, 30.0);
+    let root = target_tree(&target);
+    for y in [0.0, 135.0, 270.0] {
+        for x in [0.0, 170.0, 340.0] {
+            move_to(&target, x, y);
+            root.layout().expect("layout");
+            for mode in 0..=12 {
+                let flyout = flyout_with(&sized_border(80.0, 40.0));
+                FlyoutBase::set_placement(&flyout, mode).expect("Placement");
+                show_and_layout(&root, &flyout, &target);
+                let label = format!("placement {mode}, target at ({x}, {y})");
+                if mode == 4 {
+                    assert_root_rect(&root, rect(0.0, 0.0, 400.0, 300.0), &label);
+                } else {
+                    assert_beside(&root, &target, (400.0, 300.0), &label);
+                }
+                FlyoutBase::hide(&flyout);
+                root.layout().expect("layout");
+            }
+        }
+    }
+}
+
+#[test]
+fn content_that_grows_while_open_places_the_flyout_again() {
+    reset_log();
+    let target = fixed_border(150.0, 100.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(160.0, 56.0, 80.0, 40.0), "Top");
+
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 36.0, 80.0, 60.0), "Top, taller");
+
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 150.0);
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 134.0, 80.0, 150.0), "no room above: Bottom");
+
+    // A flipped side is not what the app asked for: with room above again, Top is used.
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(160.0, 56.0, 80.0, 40.0), "Top again");
+}
+
+#[test]
+fn a_size_change_follows_a_target_that_moved_but_keeps_a_point() {
+    reset_log();
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    show_and_layout(&root, &flyout, &target);
+    move_to(&target, 100.0, 150.0);
+    root.layout().expect("layout");
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(110.0, 96.0, 80.0, 50.0), "beside the moved target");
+    FlyoutBase::hide(&flyout);
+
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 10.0, y: 10.0 })).expect("Position");
+    FlyoutShowOptions::set_placement(&options, 5).expect("TopEdgeAlignedLeft");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(110.0, 120.0, 80.0, 40.0), "above the point");
+    move_to(&target, 0.0, 0.0);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(110.0, 100.0, 80.0, 60.0), "still above the point");
+}
+
+#[test]
+fn a_full_flyout_shown_at_a_point_keeps_its_own_size() {
+    reset_log();
+    let target = fixed_border(0.0, 0.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 50.0, y: 60.0 })).expect("Position");
+    FlyoutShowOptions::set_placement(&options, 4).expect("Full");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(50.0, 60.0, 80.0, 40.0), "at the point");
+}
+
+#[test]
+fn a_flyout_larger_than_the_window_is_reduced_and_gets_its_size_back() {
+    reset_log();
+    install_presenter_style(&[]);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(460.0, 460.0));
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(0.0, 0.0, 400.0, 200.0), "reduced to the window");
+    root.layout().expect("a second pass has nothing left to do");
+    FlyoutBase::hide(&flyout);
+
+    root.content_root().set_size(SizeF { width: 1000.0, height: 1000.0 });
+    move_to(&target, 450.0, 600.0);
+    root.layout().expect("layout");
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(250.0, 96.0, 500.0, 500.0), "its own size in a larger window");
+}
+
+/// The place stays the same and only the size is reduced, so nothing but the size asks for the
+/// second arrange of this frame.
+#[test]
+fn a_flyout_that_outgrows_the_window_is_reduced_in_the_same_layout() {
+    reset_log();
+    let target = fixed_border(150.0, 50.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let content = sized_border(80.0, 100.0);
+    let flyout = flyout_with(&content);
+    FlyoutBase::set_placement(&flyout, 1).expect("Placement Bottom");
+    show_and_layout(&root, &flyout, &target);
+    assert_root_rect(&root, rect(160.0, 84.0, 80.0, 100.0), "Bottom");
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 400.0);
+    root.layout().expect("layout");
+    let (x, y, w, h) = root_rect(&presenter_of(&root));
+    // `CalculatePlacementPrivate` reduces to the space beside the target (220) and then adds
+    // the 4 px margin (FlyoutBase_partial.cpp:2614-2645).
+    assert_eq!((x, y, w, h), (160.0, 84.0, 80.0, 220.0));
+}
+
+thread_local! {
+    static GOT_FOCUS: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn count_got_focus(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    GOT_FOCUS.with(|count| count.set(count.get() + 1));
+}
+
+#[test]
+fn opened_and_focus_come_once_however_often_the_flyout_is_placed() {
+    reset_log();
+    install_presenter_style(&[]);
+    GOT_FOCUS.with(|count| count.set(0));
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let first = focusable_at(0.0, 0.0, 80.0, 20.0);
+    let second = focusable_at(0.0, 0.0, 80.0, 20.0);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &first);
+    support::append_child(&panel, &second);
+    UIElement::add_handler(
+        &first,
+        EventIndex(EVENT_UIELEMENT_GOTFOCUS),
+        count_got_focus,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    let flyout = flyout_with(&panel);
+    attach_events(&flyout);
+    show_and_layout(&root, &flyout, &target);
+    support::drain_posted_work();
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&first)));
+    assert!(UIElement::focus(&second, FocusState::Programmatic));
+
+    support::set_f64(&second, PROP_FRAMEWORKELEMENT_HEIGHT, 50.0);
+    root.layout().expect("layout");
+    support::drain_posted_work();
+    assert_root_rect(&root, rect(140.0, 86.0, 120.0, 110.0), "placed again");
+    assert_eq!(event_log(), vec![OPENING, OPENED]);
+    assert_eq!(GOT_FOCUS.with(Cell::get), 1);
+    assert!(focused(&root).is_some_and(|current| current.ptr_eq(&second)));
+}
+
+extern "C" fn hide_the_slot(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    if let Some(flyout) = FLYOUT_SLOT.with(|slot| slot.borrow().clone()) {
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+#[test]
+fn hiding_from_size_changed_or_opened_is_safe() {
+    reset_log();
+    install_presenter_style(&[]);
+    let target = fixed_border(150.0, 200.0, 100.0, 30.0);
+    let root = target_tree(&target);
+
+    // SizeChanged of the content, on the first open and while open.
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    let hide_on_size_changed = |element: &Strong<DependencyObject>| {
+        UIElement::add_handler(
+            element,
+            EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+            hide_the_slot,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+    };
+    hide_on_size_changed(&content);
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    show_and_layout(&root, &flyout, &target);
+    assert!(!FlyoutBase::is_open(&flyout));
+    assert!(open_popups(&root).is_empty());
+
+    // SizeChanged of the presenter itself.
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    show_and_layout(&root, &flyout, &target);
+    hide_on_size_changed(&presenter_of(&root));
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 500.0);
+    root.layout().expect("layout");
+    assert!(!FlyoutBase::is_open(&flyout));
+
+    // Opened, and the flyout dropped with its last reference.
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::add_opened_handler(&flyout, hide_the_slot, std::ptr::null_mut(), None);
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+    show_and_layout(&root, &flyout, &target);
+    assert!(!FlyoutBase::is_open(&flyout));
+    FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = None);
+    let content = sized_border(80.0, 40.0);
+    let flyout = flyout_with(&content);
+    show_and_layout(&root, &flyout, &target);
+    drop(flyout);
+    support::set_f64(&content, PROP_FRAMEWORKELEMENT_HEIGHT, 60.0);
+    root.layout().expect("a dropped flyout is ignored");
+}
+
+// ---- a `Popup.Opened` handler that closes the popup of the flyout ----
+
+/// Closes the popup, once, and shows the flyout of the slot again when there is one.
+extern "C" fn close_popup_once(_: *mut c_void, popup: &DependencyObject, _: &mut RoutedEventArgs) {
+    if REENTRANT_ACTION.with(|action| action.replace(0)) == 0 {
+        return;
+    }
+    let _ = popup.set_value(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(false));
+    let flyout = FLYOUT_SLOT.with(|slot| slot.borrow().clone());
+    let target = TARGET_SLOT.with(|slot| slot.borrow().clone());
+    if let (Some(flyout), Some(target)) = (flyout, target) {
+        let _ = FlyoutBase::show_at(&flyout, &target);
+    }
+}
+
+fn handler_count(owner: &DependencyObject) -> usize {
+    owner
+        .event_list::<EventList, _>(|list| list.records.len())
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_flyout_whose_popup_is_closed_in_popup_opened_can_be_shown_again() {
+    for show_again in [false, true] {
+        reset_log();
+        install_presenter_style(&[]);
+        let grid = Grid::create();
+        let targets = [50.0, 250.0].map(|x| fixed_border(x, 200.0, 50.0, 30.0));
+        let [first, second] = &targets;
+        support::append_child(&grid, first);
+        support::append_child(&grid, second);
+        let root = window(400.0, 300.0);
+        root.set_content(&grid);
+        root.layout().expect("layout");
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+
+        // The first show gives the app the popup of the flyout.
+        show_and_layout(&root, &flyout, first);
+        let popup = open_popups(&root).remove(0);
+        FlyoutBase::hide(&flyout);
+        let handlers = targets.each_ref().map(|target| handler_count(target));
+        let event = EventIndex(EVENT_POPUP_OPENED);
+        UIElement::add_handler(&popup, event, close_popup_once, std::ptr::null_mut(), None, false);
+        attach_events(&flyout);
+        if show_again {
+            FLYOUT_SLOT.with(|slot| *slot.borrow_mut() = Some(flyout.clone()));
+            TARGET_SLOT.with(|slot| *slot.borrow_mut() = Some(second.clone()));
+        }
+
+        REENTRANT_ACTION.with(|action| action.set(1));
+        show_and_layout(&root, &flyout, first);
+        assert_eq!(REENTRANT_ACTION.with(Cell::get), 0, "{show_again}: the handler ran");
+        assert_eq!(FlyoutBase::is_open(&flyout), show_again, "{show_again}: the flyout");
+        assert_eq!(open_popups(&root).len(), usize::from(show_again), "{show_again}: the popups");
+        let expected: &[u32] = if show_again { &[OPENING, CLOSED, OPENING, OPENED] } else { &[OPENING, CLOSED] };
+        assert_eq!(event_log(), expected, "{show_again}");
+
+        FlyoutBase::hide(&flyout);
+        for target in [first, second, first] {
+            show_and_layout(&root, &flyout, target);
+            assert!(FlyoutBase::is_open(&flyout) && open_popups(&root).len() == 1, "{show_again}: shown");
+            FlyoutBase::hide(&flyout);
+            assert!(!FlyoutBase::is_open(&flyout) && open_popups(&root).is_empty(), "{show_again}: hidden");
+        }
+        assert_eq!(targets.each_ref().map(|target| handler_count(target)), handlers, "{show_again}: handlers");
+    }
+}
+
+/// A flyout that was open when its window went away, or when its root visual was replaced, opens in
+/// another window like the first time.
+#[test]
+fn a_flyout_of_a_window_that_is_gone_opens_in_another_window() {
+    for replace in [false, true] {
+        reset_log();
+        install_presenter_style(&[]);
+        let targets = [0, 1].map(|_| fixed_border(150.0, 200.0, 100.0, 30.0));
+        let flyout = flyout_with(&sized_border(80.0, 40.0));
+        attach_events(&flyout);
+        let root = target_tree(&targets[0]);
+        show_and_layout(&root, &flyout, &targets[0]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}");
+        if replace {
+            root.set_content(&Grid::create());
+        } else {
+            drop(root);
+        }
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}");
+        let root = target_tree(&targets[1]);
+        EVENT_LOG.with(|log| log.borrow_mut().clear());
+        show_and_layout(&root, &flyout, &targets[1]);
+        assert_eq!(event_log(), [OPENING, OPENED], "{replace}: again");
+        assert_eq!(open_popups(&root).len(), 1, "{replace}");
+        FlyoutBase::hide(&flyout);
+        assert!(!FlyoutBase::is_open(&flyout), "{replace}: hidden");
+    }
 }

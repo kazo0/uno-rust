@@ -93,6 +93,8 @@ pub(crate) struct ContentPresenterData {
     pub(crate) template: Option<Strong<DependencyObject>>,
     /// `OnApplyTemplate` has run for this presenter.
     pub(crate) applied: bool,
+    /// Counts the calls of `update_hosted_child`.
+    pub(crate) updates: u32,
     pub(crate) extra: Option<Box<dyn Any>>,
 }
 
@@ -173,6 +175,7 @@ pub(crate) fn create_content_presenter_with(
         child_is_generated: false,
         template: None,
         applied: false,
+        updates: 0,
         extra: None,
     });
     object
@@ -402,6 +405,9 @@ fn update_hosted_child(presenter: &DependencyObject) {
     else {
         return;
     };
+    let updates = || presenter.class_data::<ContentPresenterData, _>(|data| data.updates);
+    presenter.class_data_mut::<ContentPresenterData, _>(|data| data.updates = data.updates.wrapping_add(1));
+    let update = updates();
     let content = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENT));
     // Uno `ContentPresenter.OnContentChanged` (ContentPresenter.cs:737-745): a Content bound to
     // the inherited DataContext must not become the DataContext, or the binding re-evaluates
@@ -422,7 +428,9 @@ fn update_hosted_child(presenter: &DependencyObject) {
                 }
         })
         .unwrap_or(false);
-    if unchanged {
+    // App code may set another content here, and also while the old child leaves. The newer call
+    // has done everything then.
+    if unchanged || updates() != update {
         return;
     }
     let old = presenter
@@ -432,8 +440,14 @@ fn update_hosted_child(presenter: &DependencyObject) {
         if is_live(&old) {
             live_tree::leave(&old);
         }
-        if old.parent().is_some_and(|parent| parent.ptr_eq(&host)) {
+        let hosted = presenter.class_data::<ContentPresenterData, _>(|data| data.child.clone()).flatten();
+        if old.parent().is_some_and(|parent| parent.ptr_eq(&host))
+            && !hosted.is_some_and(|hosted| hosted.ptr_eq(&old))
+        {
             old.set_parent(None);
+        }
+        if updates() != update {
+            return;
         }
     }
 

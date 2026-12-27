@@ -5,11 +5,11 @@
   "sha": "2644c82a6f",
   "tests": [
     {
-      "disposition": "n/a:the Fluent NavigationBackButton style now loads (static AnimatedIcon landed); its 40x36 metrics and margin are covered by when_navigation_view_button_styles in the template contract suite, so no separate NavigationView-level metric row is ported",
+      "disposition": "ported",
       "name": "When_BackButtonVisible_Matches_WinUI_Metrics"
     },
     {
-      "disposition": "n/a:Fluent template layout clipping with NavigationViewContentMargin resources; not applicable to the code-built test template",
+      "disposition": "ported",
       "name": "When_BackButtonVisible_PaneToggleButton_Not_Clipped"
     },
     {

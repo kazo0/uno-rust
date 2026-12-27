@@ -34,6 +34,7 @@ pub const BY_USE_UNITS: &[&str] = &[
     "PriorityDefault/SplitButton_themeresources.xaml",
     "PriorityDefault/TimePicker_themeresources.xaml",
     "PriorityDefault/ToggleButton_themeresources.xaml",
+    "PriorityDefault/ToolTip_themeresources.xaml",
     "PriorityOverlay/UnoFluentOverlay.xaml",
 ];
 
@@ -71,6 +72,7 @@ pub fn install() -> Strong<DependencyObject> {
         uno_theme_fluent::compiled::pdefault_splitbutton_themeresources::build,
         uno_theme_fluent::compiled::pdefault_timepicker_themeresources::build,
         uno_theme_fluent::compiled::pdefault_togglebutton_themeresources::build,
+        uno_theme_fluent::compiled::pdefault_tooltip_themeresources::build,
         uno_theme_fluent::compiled::poverlay_unofluentoverlay::build,
     ])
 }

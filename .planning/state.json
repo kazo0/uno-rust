@@ -52,12 +52,17 @@
       "number": "10",
       "name": "WebAssembly Host",
       "status": "complete"
+    },
+    {
+      "number": "11",
+      "name": "Popup, Event and Lost-Edit Fixes",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete — start a new milestone"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-25T18:07:44.699Z"
+  "updated_at": "2026-12-27T04:13:57.654Z"
 }

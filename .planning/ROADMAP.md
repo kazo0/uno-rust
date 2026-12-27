@@ -16,7 +16,7 @@ The journey: Phase 1 settles the unproven assumptions (Skia binding, Rust in WAS
 ## Phases
 
 **Phase Numbering:**
-- Integer phases (1-10): Planned milestone work. Phase 1 is the spike and baseline gate.
+- Integer phases (1-11): Planned milestone work. Phase 1 is the spike and baseline gate.
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
 Decimal phases appear between their surrounding integers in numeric order.
@@ -31,6 +31,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 8: Controls Wave 2 - Interactive Controls and the Catalog** - Every Tier 2 control, NavigationView and TabView, accessibility pass, and the control catalog on Skia Desktop
 - [x] **Phase 9: XAML Compiler and Theme Trimming** - Build-time XAML-to-Rust compiler over the shared IR, `x:Bind`, and by-use theme linking (completed 2026-12-26)
 - [x] **Phase 10: WebAssembly Host** - Rust-owned browser host running the same core and catalog on one Skia and no threads (completed 2026-12-25)
+- [ ] **Phase 11: Popup, Event and Lost-Edit Fixes** - Close the gaps from the milestone audit: flyout placement and theming, XAML tooltips, context menus, missing events and the NumberBox edit
 
 ## Phase Details
 
@@ -713,10 +714,57 @@ Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
 - [x] 10-12-PLAN.md — GC-2: per-runner Linux browser reference set through the review path, dispatch-only generation, owner review (TOOL-03; no-op if references reproduce)
 - [x] 10-13-PLAN.md — GC-2 close: one main revision with image-diff, wasm-browser, wasm-measure, wasm-upstream and wasm-dotnet green; Linux IL-strip observation recorded (APP-06, TOOL-03)
 
+### Phase 11: Popup, Event and Lost-Edit Fixes
+**Goal**: The gaps that the milestone audit found between phases are closed, so flyouts, tooltips, context menus, events and edits behave as WinUI does in both the loader and the compiled build.
+**Depends on**: Phase 10
+**Requirements**: TREE-03, TREE-08, RES-05, CTRL-01, CTRL-02, CTRL-04, A11Y-02
+**Success Criteria** (what must be TRUE):
+  1. The first open of a Flyout and a MenuFlyout has the same position as the second, does not cover its target when there is room beside it, and stays inside the window at every edge. A presenter that changes size while open is placed again, as WinUI's `FlyoutBase::OnPresenterSizeChanged` does.
+  2. A change between Light, Dark and high contrast recolours an open Flyout, MenuFlyout and ToolTip, and a popup reopened after the change is pixel-identical to one first opened under the new theme. A flyout takes the theme of its placement target's nearest `RequestedTheme` boundary, and the upstream rows excluded for missing theme forwarding are ported.
+  3. A tooltip set as `ToolTipService.ToolTip` in loaded XAML, in a compiled page, through `x:Uid`, or by a C host through the property opens on hover and keyboard focus. The NavigationView pane buttons and the AppBarButton accelerator tooltip work the same way.
+  4. `ContextRequested` is raised for a right-click, a touch hold, Shift+F10 and the menu key, and opens the `ContextFlyout` of any element. TextBox and PasswordBox keep their current menus.
+  5. `IsEnabledChanged`, `DataContextChanged`, `ComboBox.TextSubmitted`, `PasswordBox.PasswordChanging` and the three `TextBox.TextComposition*` events are raised as in WinUI. A test lists every event in the API model that no code raises, with a reason for each, and fails when a new one appears.
+  6. A NumberBox commits its typed text when its page leaves the tree, and FlyoutPresenter and MenuFlyoutPresenter have their automation peers.
+**Plans**: 18 plans in 7 waves: 17 done, and 1 gap-closure plan from 11-15-SUMMARY.md. [Validation](phases/11-popup-event-and-lost-edit-fixes/11-VALIDATION.md)
+
+Plans:
+
+**Wave 1**
+- [x] 11-01-PLAN.md — Flyout, menu and sub-menu placement on the first open and on a size change (TREE-08, CTRL-02)
+- [x] 11-02-PLAN.md — ContextRequested from mouse, pen, touch and keys, and the ContextFlyout of any element (CTRL-01, CTRL-02)
+- [x] 11-03-PLAN.md — Tooltips registered on the property change, for XAML, x:Uid, styles and C hosts (CTRL-02, CTRL-04)
+
+**Wave 2** *(blocked on Wave 1)*
+- [x] 11-04-PLAN.md — Theme changes reach every popup; flyouts and tooltips take their owner's theme (TREE-08, RES-05, A11Y-02)
+- [x] 11-05-PLAN.md — Editable ComboBox commit, custom values and TextSubmitted (CTRL-02)
+- [x] 11-06-PLAN.md — Upstream ContextRequested and ContextFlyout tests (CTRL-01, CTRL-02)
+
+**Wave 3** *(blocked on Wave 2)*
+- [x] 11-07-PLAN.md — IsEnabledChanged and DataContextChanged (TREE-03, CTRL-01)
+- [x] 11-08-PLAN.md — NavigationView tooltips, and the ToolTip style in the trimmed compiled theme (CTRL-02, CTRL-04)
+- [x] 11-09-PLAN.md — Upstream theme, flyout, menu and tooltip rows that were excluded (RES-05, TREE-08, CTRL-02)
+
+**Wave 4** *(blocked on Wave 3)*
+- [x] 11-10-PLAN.md — PasswordChanging and the TextComposition events (CTRL-01, CTRL-02)
+- [x] 11-11-PLAN.md — NumberBox and editable ComboBox commit when their page leaves (CTRL-02, TREE-03)
+- [x] 11-12-PLAN.md — Automation peers of FlyoutPresenter and MenuFlyoutPresenter (CTRL-04, A11Y-02)
+
+**Wave 5** *(blocked on Wave 4)*
+- [x] 11-13-PLAN.md — Inventory test of events that nothing raises; the new events as XAML attributes (TREE-03, CTRL-04)
+
+**Wave 6** *(blocked on Wave 5)*
+- [x] 11-14-PLAN.md — Compiled and loader parity across reopen and theme change, records and traceability (all seven)
+
+**Wave 7 (gap closure)** *(blocked on Wave 6; the plans are independent and share no file)*
+- [x] 11-15-PLAN.md — Grid sizes of a spanning child, and the mouse inside Fluent flyouts and menus (CTRL-01, CTRL-02)
+- [x] 11-16-PLAN.md — NavigationView back, close and toggle buttons no longer overlap (CTRL-01, CTRL-02)
+- [x] 11-17-PLAN.md — Touch hold at any pressure, handlers that loop or panic, and the last ComboBox row (CTRL-01, CTRL-02, TREE-08, RES-05)
+- [x] 11-18-PLAN.md — Scroll bars that appear for the mouse and hide again, and the click point of the idle measurement (CTRL-01, CTRL-02)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Parallel lanes: Phase 4 and Phase 5 both depend only on Phase 3; Phase 9 and Phase 10 both depend only on Phase 8.
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11. Parallel lanes: Phase 4 and Phase 5 both depend only on Phase 3; Phase 9 and Phase 10 both depend only on Phase 8.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -730,3 +778,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 29/29 | Complete    | 2026-12-26 |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
+| 11. Popup, Event and Lost-Edit Fixes | 18/18 | In Progress | - |

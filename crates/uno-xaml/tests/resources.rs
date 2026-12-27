@@ -17,6 +17,7 @@ const NEUTRAL: &str = r#"<root>
   <data name="Title.Width"><value>120</value></data>
   <data name="Label.AutomationProperties.Name"><value>Accessible</value></data>
   <data name="Label.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"><value>Tip</value></data>
+  <data name="Hint.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"><value>From the resource</value></data>
   <data name="Greeting"><value>Hi</value></data>
 </root>"#;
 
@@ -347,3 +348,50 @@ const IMAGE_SOURCE_TARGET_NULL_VALUE: &str = r#"<Grid
 		</Grid>
 	</StackPanel>
 </Grid>"#;
+
+// ---- ToolTipService.ToolTip in markup and from x:Uid (11-03) ----
+
+/// Loads a Button with `markup`, gives it keyboard focus and returns the text of the tooltip that
+/// opens after the delay, with the tooltip.
+fn open_by_keyboard(markup: &str) -> (Value, uno_base::Strong<uno_props::DependencyObject>) {
+    let queue = DispatcherQueue::create_on_current_thread(HostCallbacks { ctx: std::ptr::null_mut(), wake: noop, request_frame: noop });
+    let button = load(markup);
+    let tooltip = uno_element::get_actual_tool_tip(&button).expect("the loaded value registers the Button");
+    let root = Rc::new(ContentRoot::new());
+    root.set_size(SizeF { width: 400.0, height: 300.0 });
+    root.set_root_visual(Some(button.clone())).expect("root visual");
+    uno_element::update_layout(&root).expect("layout");
+    assert!(UIElement::focus(&button, uno_element::FocusState::Keyboard), "keyboard focus");
+    for ms in [0, 799, 800] {
+        assert!(!uno_element::ToolTip::is_open(&tooltip), "closed before the delay");
+        queue.pump(ms * 1_000_000).expect("pump");
+    }
+    assert!(uno_element::ToolTip::is_open(&tooltip), "keyboard focus opens the tooltip");
+    let content = match uno_element::ContentControl::content(&tooltip) {
+        Value::Object(block) => TextBlock::text(&block),
+        content => content,
+    };
+    (content, tooltip)
+}
+
+#[test]
+fn tool_tip_attribute_opens_a_tool_tip() {
+    let (text, _) = open_by_keyboard(r#"<Button XMLNS ToolTipService.ToolTip="Save"/>"#);
+    assert_eq!(text, Value::Str("Save".into()));
+}
+
+#[test]
+fn tool_tip_property_element_opens_the_tool_tip_of_the_markup() {
+    let (text, tooltip) = open_by_keyboard(
+        r#"<Button XMLNS><ToolTipService.ToolTip><ToolTip Placement="Left" Content="Left tip"/></ToolTipService.ToolTip></Button>"#,
+    );
+    assert_eq!(text, Value::Str("Left tip".into()));
+    let left = 9; // PlacementMode.Left
+    assert_eq!(tooltip.get_value(PropertyIndex(uno_meta::tables::PROP_TOOLTIP_PLACEMENT)), Value::Enum(left));
+}
+
+#[test]
+fn tool_tip_from_xuid_opens_a_tool_tip() {
+    let (text, _) = open_by_keyboard(r#"<Button XMLNS x:Uid="Hint"/>"#);
+    assert_eq!(text, Value::Str("From the resource".into()));
+}

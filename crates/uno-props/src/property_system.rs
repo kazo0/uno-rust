@@ -486,9 +486,11 @@ impl DependencyObject {
         drop(displaced);
         let new_effective = self.get_value(property);
         if old_effective != new_effective {
-            self.dispatch_change(property, old_effective, new_effective.clone());
-            if inherited {
-                inherited_properties::propagate_change(snapshot, &new_effective);
+            let data_context = inherited_properties::DataContextChange::begin(self, property, &snapshot);
+            let change = PropertyChange { property, old_value: old_effective, new_value: new_effective };
+            self.dispatch_change(&change);
+            if inherited && data_context.as_ref().is_none_or(|data_context| data_context.notify(self, &change)) {
+                inherited_properties::propagate_change(snapshot, &change.new_value, data_context.as_ref());
             }
         }
     }
@@ -916,34 +918,33 @@ impl DependencyObject {
 
     /// Fires the property-changed callouts after the mutation is complete and no borrow is
     /// held: metadata callback, class vtable hook, then observers in registration order.
-    pub(crate) fn dispatch_change(
-        &self,
-        property: PropertyIndex,
-        old_value: Value,
-        new_value: Value,
-    ) {
-        let change = PropertyChange {
-            property,
-            old_value,
-            new_value,
-        };
-        crate::visual_sync::on_property_changed(self, &change);
+    pub(crate) fn dispatch_change(&self, change: &PropertyChange) {
+        let property = change.property;
+        crate::visual_sync::on_property_changed(self, change);
         if let Some(callback) = with_metadata(property, |m| m.changed).flatten() {
-            callback(self, &change);
+            callback(self, change);
         }
         if let Some(callback) = self.class.find_property_changed() {
-            callback(self, &change);
+            callback(self, change);
         }
         // `UpdateEffectiveValue` (PropertySystem.cpp:1897-1900) triggers the theme handling for
         // the new value; a `RequestedTheme` change starts the theme walk here (Theming.cpp).
         if property == PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME) {
             theming::on_requested_theme_changed(self);
         }
+        self.notify_observers(property, change);
+    }
+
+    /// Runs the observers registered for `property`, in registration order.
+    pub(crate) fn notify_observers(&self, property: PropertyIndex, change: &PropertyChange) {
         let snapshot: Vec<Observer> = self
             .observers
             .borrow()
             .iter()
-            .filter(|observer| observer.property == property || observer.property == ANY_PROPERTY)
+            .filter(|observer| {
+                observer.property == property
+                    || observer.property == ANY_PROPERTY && property == change.property
+            })
             .copied()
             .collect();
         let sender: *const DependencyObject = self;
@@ -956,7 +957,7 @@ impl DependencyObject {
                 .iter()
                 .any(|current| current.token == observer.token && current.property == observer.property);
             if still_registered {
-                (observer.callback)(observer.ctx, sender, &change);
+                (observer.callback)(observer.ctx, sender, change);
             }
         }
     }

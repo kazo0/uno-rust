@@ -1,0 +1,32 @@
+{
+  "blob": "c33cd9c861c8a3729a4d92199fb3bbc6848e7ba6",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.ContextRequested.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Bubbles_Up_Tree"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Event_Is_Raised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Handled_ContextFlyout_Still_Shown"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Keyboard_Invocation_TryGetPosition_Returns_False"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Not_Handled_ContextFlyout_Shown"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_TryGetPosition_Returns_Correct_Position"
+    }
+  ]
+}

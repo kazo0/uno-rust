@@ -1579,6 +1579,49 @@ fn data_template_item_template_realises_and_recycles_through_the_template_pool()
     assert_eq!(children_len(&repeater), 5, "no new element was created");
 }
 
+thread_local! {
+    /// `NewValue` of each `DataContextChanged`.
+    static OBSERVED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_data_context(
+    _ctx: *mut std::ffi::c_void,
+    _sender: &DependencyObject,
+    args: &mut uno_props::RoutedEventArgs,
+) {
+    let args = args
+        .payload::<uno_element::framework_element::DataContextChangedEventArgs>()
+        .expect("the arguments");
+    OBSERVED.with_borrow_mut(|observed| observed.push(args.new_value().clone()));
+}
+
+/// Given_ItemsRepeater.cs `When_Item_Removed_Then_Recycled_Element_Raises_DataContextChanged`.
+#[test]
+fn when_item_removed_then_recycled_element_raises_data_context_changed() {
+    let root = support::TestRoot::new(SizeF { width: 400.0, height: 300.0 }, 1.0);
+    let source = value_collection((0..4).map(|i| str_value(&format!("Item #{i}"))));
+    let repeater = ItemsRepeater::create();
+    ItemsRepeater::set_item_template(&repeater, Some(&bound_text_template())).expect("ItemTemplate");
+    ItemsRepeater::set_items_source(&repeater, Value::Object(source.clone())).expect("ItemsSource");
+    root.set_content(&repeater);
+    root.layout().expect("layout");
+    let recycled = ItemsRepeater::try_get_element(&repeater, 3).expect("item 3 realized");
+
+    UIElement::add_handler(
+        &recycled,
+        uno_element::EventIndex(uno_meta::tables::EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED),
+        record_data_context,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    ItemCollection::remove_at(&source, 3).expect("remove");
+    root.layout().expect("layout");
+    root.pump();
+
+    assert_eq!(OBSERVED.take(), [Value::Null], "recycling raises the event with a null DataContext");
+}
+
 // --- 07-34 Task 2: element factories, RecyclingElementFactory and the upstream rows ---------
 
 use uno_element::repeater::{

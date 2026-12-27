@@ -3318,3 +3318,117 @@ fn grid_relayouts_on_height_change_after_readd() {
     root.layout().expect("layout after height change");
     assert_rect(slot_of(&second), rect(0.0, 50.0, 100.0, 50.0), "row 1 child slot");
 }
+
+// --- A spanning child over Auto and star tracks (11-15) -------------------------------------
+//
+// `SortDefinitionsForSpanMaxSizeDistribution` (`Grid.cpp:1515-1556`) puts the non-Auto
+// definitions first, so a spanning child gives its size to the star tracks before the Auto ones.
+// Grids measured with infinite size take that branch: the star tracks then have no preferred
+// size, and no maximum of their own. The Fluent ScrollViewer template is such a Grid.
+
+const INFINITE: SizeF = SizeF {
+    width: f32::INFINITY,
+    height: f32::INFINITY,
+};
+
+fn unit(unit: GridUnitType) -> GridLength {
+    grid_length(1.0, unit)
+}
+
+/// A Grid with these tracks, a 96x65 child over all of them, and an empty child in one cell.
+/// Returns the slots of the two children.
+fn spanned_and_cell(
+    rows: &[GridUnitType],
+    columns: &[GridUnitType],
+    cell: (i32, i32),
+    available: SizeF,
+    final_size: SizeF,
+) -> (RectF, RectF) {
+    let grid = Grid::create();
+    rows.iter().for_each(|row| drop(add_row(&grid, unit(*row))));
+    columns.iter().for_each(|column| drop(add_column(&grid, unit(*column))));
+    let spanning = fixed_border(96.0, 65.0);
+    place(&spanning, 0, 0, rows.len().max(1) as i32, columns.len().max(1) as i32);
+    let empty = Border::create();
+    place(&empty, cell.0, cell.1, 1, 1);
+    support::append_child(&grid, &spanning);
+    support::append_child(&grid, &empty);
+    let desired = measure_arrange(
+        &grid,
+        available,
+        rect(0.0, 0.0, final_size.width, final_size.height),
+    );
+    assert_size(desired, size(96.0, 65.0), "the Grid is as large as the spanning child");
+    (slot_of(&spanning), slot_of(&empty))
+}
+
+#[test]
+fn a_spanning_child_leaves_the_auto_corner_empty() {
+    use GridUnitType::{Auto, Star};
+    let tracks = [Star, Auto];
+    let (spanning, corner) =
+        spanned_and_cell(&tracks, &tracks, (1, 1), INFINITE, size(96.0, 65.0));
+    assert_rect(corner, rect(96.0, 65.0, 0.0, 0.0), "corner cell");
+    assert_rect(spanning, rect(0.0, 0.0, 96.0, 65.0), "spanning child");
+}
+
+#[test]
+fn a_spanning_child_leaves_the_auto_row_empty() {
+    use GridUnitType::{Auto, Star};
+    let (_, last) = spanned_and_cell(&[Star, Auto], &[], (1, 0), INFINITE, size(96.0, 65.0));
+    assert_rect(last, rect(0.0, 65.0, 96.0, 0.0), "Auto row");
+}
+
+#[test]
+fn a_spanning_child_leaves_the_auto_column_empty() {
+    use GridUnitType::{Auto, Star};
+    let (_, last) = spanned_and_cell(&[], &[Star, Auto], (0, 1), INFINITE, size(96.0, 65.0));
+    assert_rect(last, rect(96.0, 0.0, 0.0, 65.0), "Auto column");
+}
+
+#[test]
+fn a_spanning_child_leaves_an_auto_track_before_the_star_empty() {
+    use GridUnitType::{Auto, Star};
+    let tracks = [Auto, Star];
+    let (_, corner) = spanned_and_cell(&tracks, &tracks, (0, 0), INFINITE, size(96.0, 65.0));
+    assert_rect(corner, rect(0.0, 0.0, 0.0, 0.0), "Auto cell");
+    let (_, star) = spanned_and_cell(&tracks, &tracks, (1, 1), INFINITE, size(96.0, 65.0));
+    assert_rect(star, rect(0.0, 0.0, 96.0, 65.0), "star cell");
+}
+
+/// With a finite size the star tracks have a preferred size, so the other sort is used.
+#[test]
+fn a_spanning_child_with_a_finite_measure_leaves_the_auto_corner_empty() {
+    use GridUnitType::{Auto, Star};
+    let tracks = [Star, Auto];
+    let finite = size(200.0, 100.0);
+    let (spanning, corner) = spanned_and_cell(&tracks, &tracks, (1, 1), finite, finite);
+    assert_rect(corner, rect(200.0, 100.0, 0.0, 0.0), "corner cell");
+    assert_rect(spanning, rect(0.0, 0.0, 200.0, 100.0), "spanning child");
+}
+
+/// The star track takes 50 of 96, its maximum. The Auto track with the smaller maximum comes
+/// next although it is the last one: min(46 / 2, 20) = 20. The other one gets the last 26.
+#[test]
+fn a_spanning_child_fills_the_auto_tracks_by_ascending_maximum() {
+    let grid = Grid::create();
+    let maxima = [50.0f32, 40.0, 20.0];
+    for (kind, maximum) in [GridUnitType::Star, GridUnitType::Auto, GridUnitType::Auto]
+        .into_iter()
+        .zip(maxima)
+    {
+        add_column_minmax(&grid, unit(kind), 0.0, maximum.into());
+    }
+    let spanning = fixed_border(96.0, 65.0);
+    place(&spanning, 0, 0, 1, 3);
+    support::append_child(&grid, &spanning);
+    let cells = [0, 1, 2].map(|column| {
+        let cell = Border::create();
+        place(&cell, 0, column, 1, 1);
+        support::append_child(&grid, &cell);
+        cell
+    });
+    measure_arrange(&grid, INFINITE, rect(0.0, 0.0, 96.0, 65.0));
+    let slots = cells.map(|cell| (slot_of(&cell).x, slot_of(&cell).width));
+    assert_eq!(slots, [(0.0, 50.0), (50.0, 26.0), (76.0, 20.0)]);
+}

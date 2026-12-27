@@ -6,7 +6,7 @@
 //!   (`OnBeginTransitionToState`/`OnCompleteTransitionToState`: the event arguments live for one
 //!   raise only)
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/BindingExpression_Partial.cpp:667-740 (a Self or
-//!   TemplatedParent source is held weakly, also by a binding on a keyframe or a Setter)
+//!     TemplatedParent source is held weakly, also by a binding on a keyframe or a Setter)
 
 use std::cell::RefCell;
 use std::ffi::c_void;

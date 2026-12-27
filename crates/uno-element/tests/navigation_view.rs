@@ -37,7 +37,8 @@ use uno_element::navigation::{
 };
 use uno_element::{
     Button, ButtonBase, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex,
-    FocusState, Grid, ItemCollection, MenuFlyout, MenuFlyoutItem, RoutedEventArgs, StackPanel,
+    FocusState, Grid, ItemCollection, MenuFlyout, MenuFlyoutItem, RoutedEventArgs, RowDefinition,
+    RowDefinitionCollection, StackPanel,
     TemplateContext, TemplateFactory, TextBlock, UIElement, VisualState, VisualStateGroup,
     VisualStateManager, activate, window_input,
 };
@@ -1105,6 +1106,53 @@ fn back_button_visibility_follows_display_mode_and_pane_state() {
     );
     NavigationView::set_is_pane_open(&nav, false).expect("close");
     assert_eq!(NavigationViewTemplateSettings::back_button_visibility(&settings), VISIBLE);
+}
+
+/// An old template: no back button, no TopNavGrid, a pane grid of two rows, and parts of the wrong
+/// type under the names of the definitions.
+fn old_nav_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let root = StackPanel::create();
+    let mut add = |name: &str, element: Strong<DependencyObject>| {
+        cx.register_name(name, &element).expect(name);
+        support::append_child(&root, &element);
+    };
+    add("TogglePaneButton", Button::create());
+    let pane = Grid::create();
+    for _ in 0..2 {
+        RowDefinitionCollection::append(&Grid::row_definitions(&pane), Value::Object(RowDefinition::create())).expect("row");
+    }
+    add("PaneContentGrid", pane);
+    add("PaneHeaderToggleButtonColumn", Button::create());
+    add("PaneHeaderContentBorderRow", Button::create());
+    root
+}
+
+/// `UpdateBackAndCloseButtonsVisibility` (NavigationView.cpp:4622-4650): without a back button the
+/// row holds the toggle button. A grid with one row, a part of another type and a button without
+/// a `Width` are left alone.
+#[test]
+fn pane_button_layout_accepts_templates_without_the_parts() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let template = ControlTemplate::create_for_target(TypeIndex(TYPE_NAVIGATIONVIEW), TemplateFactory::new(old_nav_template));
+    Control::set_template(&nav, Some(&template)).expect("template");
+    let _root = layout(&nav);
+    let rows = Grid::row_definitions(&part(&nav, "PaneContentGrid").expect("PaneContentGrid"));
+    let row = RowDefinitionCollection::get(&rows, 1).expect("row 1");
+    assert_eq!(RowDefinition::height(&row).value, 56.0);
+
+    RowDefinitionCollection::remove_at(&rows, 1).expect("one row");
+    let first = RowDefinitionCollection::get(&rows, 0).expect("row 0");
+    let height = RowDefinition::height(&first);
+    for open in [false, true] {
+        NavigationView::set_is_pane_open(&nav, open).expect("IsPaneOpen");
+    }
+    assert_eq!(RowDefinition::height(&first), height);
+
+    // The buttons of this template have no `Width`.
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT_MINIMAL);
+    let _root = layout(&nav);
+    NavigationView::set_is_pane_open(&nav, true).expect("IsPaneOpen");
+    assert!(NavigationView::is_pane_open(&nav));
 }
 
 // ---- top pane mode and overflow ----

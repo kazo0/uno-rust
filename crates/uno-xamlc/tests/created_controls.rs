@@ -113,7 +113,8 @@ fn tokens(text: &str) -> Vec<&str> {
 }
 
 /// The controls that `text` creates: `Type::create` as a call or a function path,
-/// `activate_type` of a TYPE_ constant, and references to [`HELPERS`].
+/// `activate_type` of a TYPE_ constant, references to [`HELPERS`], and a value for
+/// `ToolTipService.ToolTip`, which makes the service create a ToolTip.
 fn scan(file: &str, text: &str, sites: &mut Sites) {
     let tokens = tokens(text);
     // Every #[cfg(test)] in uno-element marks a test module, and those come last.
@@ -157,6 +158,11 @@ fn scan(file: &str, text: &str, sites: &mut Sites) {
                     .into_iter()
                     .for_each(&mut add);
             }
+        }
+        if *token == "set_value"
+            && code[i + 1..].iter().take(8).any(|t| *t == "PROP_TOOLTIPSERVICE_TOOLTIP")
+        {
+            add(TYPE_TOOLTIP);
         }
         // An unqualified or renamed path may be any helper of that name.
         let named = || HELPERS.iter().filter(|(_, name, _)| name == token);
@@ -294,6 +300,10 @@ fn every_form_of_creation_is_seen() {
             vec![(TYPE_TOOLTIP, 1)],
         ),
         (
+            "fn f() { b.set_value(PropertyIndex(tables::PROP_TOOLTIPSERVICE_TOOLTIP), v) }",
+            vec![(TYPE_TOOLTIP, 1)],
+        ),
+        (
             "static A: F = crate::text_editing::command_bar_flyout::create_presenter;",
             vec![(TYPE_FLYOUTPRESENTER, 1)],
         ),
@@ -314,6 +324,10 @@ fn every_form_of_creation_is_seen() {
             vec![(TYPE_BUTTON, 1)],
         ),
         // None of these creates a control.
+        (
+            "fn f() { b.clear_value(PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP)); b.get_value(PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP)) }",
+            vec![],
+        ),
         (
             "// Button::create()\n/* Button::create() */ /// Button::create",
             vec![],

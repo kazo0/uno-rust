@@ -11,8 +11,8 @@
 //! table (`RebuildColorAndBrushResources`) whenever they change. Here the seam is
 //! [`SystemSettingsProvider`]: a host installs one with [`install_system_settings`] (the
 //! `install_font_provider` pattern); the core never reads OS state itself (D-02). A provider
-//! change is announced with [`notify_system_settings_changed`], which walks every registered
-//! theme root so live `ThemeResource` references re-resolve.
+//! change is announced with [`notify_system_settings_changed`], which walks the open popups
+//! without a parent and every registered theme root, so live `ThemeResource` references re-resolve.
 //!
 //! `SystemColor*Color`, `SystemAccentColor` and the rest of WinUI's system-color key set are
 //! resolved from the provider before dictionary lookup (see [`system_resource`]). The
@@ -21,7 +21,7 @@
 //! updates existing HighContrast theme-dictionary entries in place (A11Y-02,
 //! [`notify_system_settings_changed`]).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
@@ -116,7 +116,14 @@ const DEFAULT_ACCENT_SHADES: [(&str, Color); 6] = [
 thread_local! {
     static PROVIDER: RefCell<Option<Arc<dyn SystemSettingsProvider>>> = const { RefCell::new(None) };
     static THEME_ROOTS: RefCell<Vec<Weak<DependencyObject>>> = const { RefCell::new(Vec::new()) };
+    /// Lists the open popups without a parent (installed by the element layer, which depends on
+    /// this crate).
+    static THEME_POPUPS: Cell<Option<ThemePopupsFn>> = const { Cell::new(None) };
+    static THEME_EVER_CHANGED: Cell<bool> = const { Cell::new(false) };
 }
+
+/// Lists the popups a theme change notifies besides the theme roots.
+pub type ThemePopupsFn = fn() -> Vec<Strong<DependencyObject>>;
 
 /// Installs the thread's system-settings provider (replacing any previous one). The core reads
 /// OS state only through this seam (D-02).
@@ -216,12 +223,35 @@ pub fn live_theme_roots() -> Vec<Strong<DependencyObject>> {
     })
 }
 
+/// Installs the function that lists the open popups no theme root reaches
+/// (`CPopupRoot::NotifyThemeChanged`, Popup.cpp:5284-5318).
+pub fn install_theme_popups(popups: ThemePopupsFn) {
+    THEME_POPUPS.set(Some(popups));
+}
+
+/// Whether the system or application theme ever changed on this thread
+/// (`CPopupRoot::m_hasThemeChanged`): a popup that opens may have missed a change then.
+pub fn theme_ever_changed() -> bool {
+    THEME_EVER_CHANGED.get()
+}
+
+/// Notifies the popups before the theme roots (xcpcore.cpp:7752-7757). The walk is forced, because
+/// `Theme` does not carry high contrast. It runs app code, which may open and close popups: the
+/// list is collected first, and a popup opened meanwhile takes the theme as it opens.
+fn notify_theme_popups(theme: Theme) {
+    THEME_EVER_CHANGED.set(true);
+    for popup in THEME_POPUPS.get().map(|popups| popups()).unwrap_or_default() {
+        uno_props::theming::notify_theme_changed_force_refresh(&popup, theme);
+    }
+}
+
 /// Notifies the core that the system settings changed (D-02 change notification): rebuilds the
 /// system color list and updates `Application.Resources`' HighContrast theme dictionaries in
 /// place (restoring their defaults when high contrast is off, Uno
-/// `ResourceResolver.UpdateSystemColorAndBrushResources`), then walks every registered theme root
-/// with the new effective base theme, which re-resolves every live `ThemeResource` reference and
-/// raises `ActualThemeChanged` on elements whose theme changed.
+/// `ResourceResolver.UpdateSystemColorAndBrushResources`), then walks the open popups without a
+/// parent and every registered theme root with the new effective base theme, which re-resolves
+/// every live `ThemeResource` reference and raises `ActualThemeChanged` on elements whose theme
+/// changed.
 pub fn notify_system_settings_changed() {
     if let Some(application) = crate::resource_resolver::application_resources() {
         let restore_defaults = !high_contrast();
@@ -248,6 +278,7 @@ pub fn notify_system_settings_changed() {
     // `CCoreServices::NotifyThemeChange` walks with fForceRefresh (xcpcore.cpp:7745-7786): a
     // high-contrast flip keeps the base theme, and must still re-resolve every reference.
     let theme = effective_base_theme();
+    notify_theme_popups(theme);
     for root in live_theme_roots() {
         notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed_force_refresh(&root, theme);
@@ -320,10 +351,12 @@ pub fn rebuild_color_and_brush_resources() -> Vec<ColorAndBrushResourceInfo> {
         .collect()
 }
 
-/// Walks every registered theme root with the current effective base theme. Called on a
-/// provider change and when `Application.RequestedTheme` is set at runtime (D-13).
+/// Walks every open popup without a parent and every registered theme root with the current
+/// effective base theme. Called on a provider change and when `Application.RequestedTheme` is set
+/// at runtime (D-13).
 pub fn notify_theme_changed_roots() {
     let theme = effective_base_theme();
+    notify_theme_popups(theme);
     for root in live_theme_roots() {
         notify_theme_changed_for_inherited_properties(&root, theme);
         uno_props::theming::notify_theme_changed(&root, theme);

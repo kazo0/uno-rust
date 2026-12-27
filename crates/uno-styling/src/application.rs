@@ -340,7 +340,7 @@ impl Application {
     }
 
     /// Sets `Application.RequestedTheme` at runtime (allowed per D-13, Uno behaviour) and walks
-    /// the theme roots with the new effective theme.
+    /// the open popups and the theme roots with the new effective theme.
     pub fn set_requested_theme(theme: i64) -> Result<(), PropertyError> {
         Self::current().set_value(
             PropertyIndex(PROP_APPLICATION_REQUESTEDTHEME),

@@ -28,6 +28,8 @@
 //! - Container sync (`PrepareContainerForItemOverride`, Selector.cs:505-517): a `SelectorItem`
 //!   container's `IsSelected` follows the selection; setting a container's `IsSelected` from
 //!   outside selects/deselects its item.
+//! - Custom values (`SetAllowCustomValues`, :4686): an editable `ComboBox` may hold a
+//!   `SelectedItem` that is not in `Items`, with `SelectedIndex` -1.
 //! - Multi-selection (`SelectedItems`, selection modes, ranges, keyboard) lives in `ListBox`
 //!   (08-07) and `ListViewBase` (08-07); the selection engine and its re-entrancy queue are here.
 //!
@@ -118,6 +120,8 @@ impl ItemClickEventArgs {
 #[derive(Clone, Debug)]
 enum Op {
     SetIndex(i32),
+    /// A `SelectedItem` that is not in `Items` (`m_customValuesAllowed`).
+    SetCustom(Value),
     Toggle(usize),
     Range { target: usize, clear: bool },
     SelectAll,
@@ -134,6 +138,12 @@ struct SelectorState {
     /// The selected items' values, parallel to `selected` (used to re-map the selection when
     /// the items collection changes).
     selected_values: Vec<Value>,
+    /// The selected value that is not in `Items`; `selected` is empty while it is set.
+    custom_value: Option<Value>,
+    /// `m_customValuesAllowed`.
+    custom_values_allowed: bool,
+    /// The `SelectedIndex` before the last change (`OnSelectionChanged`'s `oldSelectedIndex`).
+    old_index: i32,
     /// The extended-selection anchor index (`m_pAnchorIndex`), -1 when unset.
     anchor: i32,
     /// The focused item index (`m_iFocusedIndex`), -1 when none.
@@ -183,6 +193,9 @@ fn register(control: &Strong<DependencyObject>) -> u64 {
             weak: control.downgrade(),
             selected: Vec::new(),
             selected_values: Vec::new(),
+            custom_value: None,
+            custom_values_allowed: false,
+            old_index: -1,
             anchor: -1,
             focused_index: -1,
             pending_index: None,
@@ -370,7 +383,7 @@ fn selected_value_path(control: &DependencyObject) -> String {
     }
 }
 
-fn resolve_path(item: &Value, path: &str) -> Option<Value> {
+pub(crate) fn resolve_path(item: &Value, path: &str) -> Option<Value> {
     let mut current = item.clone();
     for segment in path.split('.').filter(|segment| !segment.is_empty()) {
         let source = uno_binding::BindingSource::from_value(&current)?;
@@ -446,6 +459,21 @@ pub fn set_selected_index(
     control.set_value(PropertyIndex(PROP_SELECTOR_SELECTEDINDEX), Value::I32(index))
 }
 
+/// The `SelectedIndex` before the change that `SelectionChanged` reports.
+pub(crate) fn old_selected_index(control: &DependencyObject) -> i32 {
+    with_state(control, |state| state.old_index).unwrap_or(-1)
+}
+
+/// `Selector::SetAllowCustomValues` (Selector_Partial.cpp:4686): `SelectedItem` may be a value
+/// outside `Items`. Only an editable `ComboBox` sets this.
+pub(crate) fn set_allow_custom_values(control: &DependencyObject, allow: bool) {
+    with_state(control, |state| state.custom_values_allowed = allow);
+}
+
+fn custom_values_allowed(control: &DependencyObject) -> bool {
+    with_state(control, |state| state.custom_values_allowed).unwrap_or(false)
+}
+
 /// Sets `SelectedItem` through the public property.
 pub fn set_selected_item(
     control: &DependencyObject,
@@ -515,6 +543,11 @@ fn on_selected_item_changed(control: &Strong<DependencyObject>, change: &Propert
         request(control, Op::SetIndex(index as i32));
         return;
     }
+    // A custom value is not undone (Selector_Partial.cpp:662-663).
+    if custom_values_allowed(control) {
+        request(control, Op::SetCustom(new_item));
+        return;
+    }
     if items.is_empty()
         && control.get_value(PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE)) == Value::Null
     {
@@ -564,6 +597,13 @@ fn selector_property_changed(object: &DependencyObject, change: &PropertyChange)
                 request(&control, Op::SetIndex(index as i32));
             }
         }
+        // `Selector::OnItemsSourceChanged` unselects everything. An item of the old source that is
+        // also in the new one stays selected in this port, but a custom value never does.
+        PROP_ITEMSCONTROL_ITEMSSOURCE
+            if with_state(object, |state| state.custom_value.is_some()).unwrap_or(false) =>
+        {
+            request(&control, Op::DeselectAll);
+        }
         _ => {}
     }
 }
@@ -611,6 +651,19 @@ fn perform(control: &Strong<DependencyObject>, op: Op) {
             let selected = if index < 0 { Vec::new() } else { vec![index as usize] };
             with_state(control, |state| state.anchor = index);
             apply_selection(control, selected, true);
+        }
+        Op::SetCustom(value) => {
+            with_state(control, |state| {
+                state.anchor = -1;
+                state.pending_index = None;
+                state.pending_selection = None;
+            });
+            // The mode can end while the request waits in the queue.
+            if custom_values_allowed(control) {
+                apply_selection_or_custom(control, Vec::new(), Some(value), true);
+            } else {
+                apply_selection(control, selected_indices(control), true);
+            }
         }
         Op::Toggle(index) => {
             if mode == SelectionModeKind::None || mode == SelectionModeKind::Single {
@@ -686,10 +739,24 @@ fn revalidate(control: &Strong<DependencyObject>) {
         with_state(control, |state| state.pending_selection = None);
         selected = vec![index];
     }
-    apply_selection(control, selected, true);
+    let custom = with_state(control, |state| state.custom_value.clone())
+        .flatten()
+        .filter(|_| selected.is_empty());
+    apply_selection_or_custom(control, selected, custom, true);
 }
 
 fn apply_selection(control: &Strong<DependencyObject>, new_selected: Vec<usize>, raise: bool) {
+    apply_selection_or_custom(control, new_selected, None, raise);
+}
+
+/// `Selector::SelectJustThisItemInternal` accepts index -1 with an item when custom values are
+/// allowed (Selector_Partial.cpp:2308). `custom` needs an empty `new_selected`.
+fn apply_selection_or_custom(
+    control: &Strong<DependencyObject>,
+    new_selected: Vec<usize>,
+    custom: Option<Value>,
+    raise: bool,
+) {
     let items = item_values(control);
     let mut selected: Vec<usize> = new_selected
         .into_iter()
@@ -701,26 +768,38 @@ fn apply_selection(control: &Strong<DependencyObject>, new_selected: Vec<usize>,
         .iter()
         .filter_map(|index| items.get(*index).cloned())
         .collect();
-    let old = with_state(control, |state| {
+    let (old, old_custom) = with_state(control, |state| {
         state.selected_values = selected_values;
-        std::mem::replace(&mut state.selected, selected.clone())
+        state.old_index = state.selected.first().map_or(-1, |index| *index as i32);
+        (
+            std::mem::replace(&mut state.selected, selected.clone()),
+            std::mem::replace(&mut state.custom_value, custom.clone()),
+        )
     })
     .unwrap_or_default();
 
-    let removed: Vec<Value> = old
+    let mut removed: Vec<Value> = old
         .iter()
         .filter(|index| !selected.contains(index))
         .filter_map(|index| items.get(*index).cloned())
         .collect();
-    let added: Vec<Value> = selected
+    let mut added: Vec<Value> = selected
         .iter()
         .filter(|index| !old.contains(index))
         .filter_map(|index| items.get(*index).cloned())
         .collect();
+    let custom_changed = old_custom != custom;
+    if custom_changed {
+        removed.extend(old_custom);
+        added.extend(custom.clone());
+    }
 
     let first = selected.first().copied();
     let selected_index = first.map_or(-1, |index| index as i32);
-    let selected_item = first.map_or(Value::Null, |index| items[index].clone());
+    let selected_item = first
+        .map(|index| items[index].clone())
+        .or(custom)
+        .unwrap_or(Value::Null);
     write_property(control, PROP_SELECTOR_SELECTEDINDEX, Value::I32(selected_index));
     write_property(control, PROP_SELECTOR_SELECTEDITEM, selected_item.clone());
     update_selected_value(control, &selected_item);
@@ -747,7 +826,7 @@ fn apply_selection(control: &Strong<DependencyObject>, new_selected: Vec<usize>,
     }
     with_state(control, |state| state.applying = false);
 
-    if raise && old != selected {
+    if raise && (old != selected || custom_changed) {
         raise_selection_changed(control, added, removed);
     }
 }

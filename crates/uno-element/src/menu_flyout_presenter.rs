@@ -24,8 +24,8 @@
 //! presenter leaves Escape to the popup so light dismiss closes the menu. `OnGotFocus`/
 //! `OnLoaded` move focus to the first focusable item (`SetInitialFocus`/`CycleFocus`).
 //!
-//! Not ported: `MenuFlyoutPresenterAutomationPeer`, placement entrance animations and the
-//! pointer-exit sub-menu delay (the sub-menu closes on Left/Escape, a click, or menu close).
+//! Not ported: placement entrance animations and the pointer-exit sub-menu delay (the sub-menu
+//! closes on Left/Escape, a click, or menu close).
 
 use std::cell::RefCell;
 
@@ -151,6 +151,9 @@ pub(crate) static MENU_FLYOUT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: ITEMS_CONTROL_VTABLE.for_each_child,
     overrides: Some(&PRESENTER_OVERRIDES),
     on_apply_template: Some(presenter_on_apply_template),
+    on_create_automation_peer: Some(
+        crate::menu_flyout_presenter_automation_peer::on_create_automation_peer,
+    ),
     ..ClassVTable::EMPTY
 };
 
@@ -502,11 +505,7 @@ pub(crate) fn close_sub_menu(presenter: &Strong<DependencyObject>) {
     if let Some(sub) = sub {
         close_sub_menu(&sub);
     }
-    let owner = with_data(presenter, |data| {
-        data.owner_sub_item.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten();
-    if let Some(owner) = owner {
+    if let Some(owner) = owner_sub_item(presenter) {
         crate::menu_flyout_sub_item::MenuFlyoutSubItem::close(&owner);
     }
     reset_focused_index(presenter);
@@ -596,6 +595,14 @@ pub(crate) fn set_sub_presenter(
     with_data_mut(presenter, |data| {
         data.sub_presenter = sub.map(|sub| sub.downgrade());
     });
+}
+
+/// The sub-item that owns this sub-menu presenter, while it is alive.
+pub(crate) fn owner_sub_item(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(presenter, |data| {
+        data.owner_sub_item.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten()
 }
 
 pub(crate) fn set_owner_sub_item(

@@ -498,6 +498,23 @@ fn value_signature(value: &Value) -> String {
     }
 }
 
+/// Runs the animations for at most 3 s, frame by frame, until one of `slots` is not as in `before`.
+fn run_until_changed(slots: &[Slot], before: &[String]) -> Vec<String> {
+    thread_local! {
+        static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let mut after = snapshot(slots);
+    for _ in 0..180 {
+        if after != before {
+            break;
+        }
+        uno_anim::time_manager::tick(NOW.get());
+        NOW.set(NOW.get() + 16_666_667);
+        after = snapshot(slots);
+    }
+    after
+}
+
 fn snapshot(slots: &[Slot]) -> Vec<String> {
     slots
         .iter()
@@ -711,7 +728,9 @@ fn check_contract(contract: &Contract, failures: &mut Vec<String>, backend: Back
                 fail(format!("GoToState(\"{name}\") returned false"));
                 continue;
             }
-            let after = snapshot(&slots);
+            // An animation with a BeginTime has not started at time zero (Timeline.cpp:922), also
+            // with transitions off: the VSM only seeks to zero (VisualStateManagerActuator.cpp:596).
+            let after = run_until_changed(&slots, &before);
             if before == after {
                 fail(format!(
                     "going to state \"{name}\" changed no setter or storyboard target value"
