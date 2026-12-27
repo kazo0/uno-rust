@@ -15,11 +15,11 @@
 //! The sub-item owns an `Items` collection (`PROP_MENUFLYOUTSUBITEM_ITEMS`; an `ItemCollection`
 //! of `MenuFlyoutItemBase`) and,
 //! lazily, an in-window `Popup` hosting a child `MenuFlyoutPresenter` (an `ItemsControl` with
-//! `ItemsSource = Items`, `IsSubPresenter = true`). `Open` measures the child presenter, places
-//! it beside the parent item — to its right, flipping to its left when it does not fit inside the
-//! root bounds — forwards the parent flyout's presenter style/theme/DataContext/FlowDirection,
-//! opens the popup and focuses its first focusable item. `Close` closes the child sub-menus,
-//! closes the popup and returns focus to the sub-item. Keyboard: Up/Down navigate the parent
+//! `ItemsSource = Items`, `IsSubPresenter = true`). `Open` forwards the parent flyout's
+//! presenter style/theme/DataContext/FlowDirection, opens the popup, places the child presenter
+//! beside the parent item — to its right, flipping to its left when it does not fit inside the
+//! root bounds — and focuses its first focusable item. The presenter is placed again when its
+//! size changes. `Close` closes the child sub-menus, closes the popup and returns focus to the sub-item. Keyboard: Up/Down navigate the parent
 //! presenter, Right/Enter/Space open the sub-menu, Left/Escape close it (handled by the parent
 //! presenter when the event bubbles). Pointer enter (non-touch) and release open it.
 //! `ChangeVisualState` drives CommonStates (including `SubMenuOpened`), the placeholder and
@@ -27,12 +27,12 @@
 //! is set on this sub-menu.
 
 use std::ffi::c_void;
-use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_KEYUP,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_UIELEMENT_KEYUP,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
     EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
@@ -43,10 +43,10 @@ use uno_props::events::{EventIndex, RoutedEventHandlerFn};
 use uno_props::{
     ClassVTable, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Value,
 };
-use uno_types::{RectF, SizeF};
+use uno_types::SizeF;
 
-use crate::content_root::ContentRootState;
 use crate::event_manager::add_handler_record;
+use crate::flyout_base::{element_root_bounds, natural_presenter_size};
 use crate::focus_events::FocusState;
 use crate::item_collection::ItemCollection;
 use crate::items_control::ItemsControl;
@@ -56,7 +56,7 @@ use crate::menu_flyout_item::{
     VK_SPACE, VK_UP, create_item_object, item_base_property_changed, item_for_each_child,
     item_is_enabled, parent_presenter, should_be_narrow, update_visual_state,
 };
-use crate::menu_flyout_presenter::MenuFlyoutPresenter;
+use crate::menu_flyout_presenter::{self, MenuFlyoutPresenter};
 use crate::menu_flyout_sub_item_automation_peer;
 use crate::pointer::PointerRoutedEventArgs;
 use crate::popup::{self, Popup};
@@ -157,37 +157,6 @@ fn sub_item_property_changed(object: &DependencyObject, change: &PropertyChange)
 // ---------------------------------------------------------------------------------------------
 // Open / close
 
-fn item_root_bounds(element: &Strong<DependencyObject>) -> RectF {
-    let render = UIElement::render_size(element);
-    let desired = UIElement::desired_size(element);
-    let width = if render.width > 0.0 { render.width } else { desired.width };
-    let height = if render.height > 0.0 { render.height } else { desired.height };
-    let matrix = UIElement::transform_to_visual(element, None);
-    let mut min_x = f64::INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for (px, py) in [
-        (0.0, 0.0),
-        (f64::from(width), 0.0),
-        (0.0, f64::from(height)),
-        (f64::from(width), f64::from(height)),
-    ] {
-        let x = matrix.m11 * px + matrix.m21 * py + matrix.offset_x;
-        let y = matrix.m12 * px + matrix.m22 * py + matrix.offset_y;
-        min_x = min_x.min(x);
-        min_y = min_y.min(y);
-        max_x = max_x.max(x);
-        max_y = max_y.max(y);
-    }
-    RectF {
-        x: min_x as f32,
-        y: min_y as f32,
-        width: (max_x - min_x) as f32,
-        height: (max_y - min_y) as f32,
-    }
-}
-
 /// `MenuFlyoutSubItem::EnsurePopupAndPresenter` (MenuFlyoutSubItem_Partial.cpp:464-531): creates
 /// the in-window popup and the child `MenuFlyoutPresenter` once.
 fn ensure_popup_and_presenter(item: &Strong<DependencyObject>) {
@@ -197,6 +166,15 @@ fn ensure_popup_and_presenter(item: &Strong<DependencyObject>) {
     let popup = Popup::create();
     let _ = Popup::set_is_light_dismiss_enabled(&popup, false);
     let presenter = MenuFlyoutPresenter::create();
+    // `m_epPresenterSizeChangedHandler` (MenuFlyoutSubItem_Partial.cpp:309-315).
+    add_handler_record(
+        &presenter,
+        EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+        on_presenter_size_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     MenuFlyoutPresenter::set_is_sub_presenter(&presenter, true);
     MenuFlyoutPresenter::set_owner_sub_item(&presenter, Some(item));
     let parent_depth = parent_presenter(item)
@@ -237,6 +215,42 @@ fn forward_presenter_properties(
     }
 }
 
+/// Places the open sub-menu for a presenter of this size: beside its item, on the left when the
+/// right has no room, and moved up when it would leave the window (`CascadingMenuHelper::
+/// GetPositionAndDirection`, CascadingMenuHelper.cpp:962-1110, without its 4 px overlap).
+fn place(item: &Strong<DependencyObject>, size: SizeF) {
+    let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() else {
+        return;
+    };
+    let Some(root_state) = popup::registered_root_state(&popup) else {
+        return;
+    };
+    let window = root_state.size();
+    let item_bounds = element_root_bounds(item);
+    let mut x = item_bounds.x + item_bounds.width;
+    if x + size.width > window.width {
+        x = item_bounds.x - size.width;
+    }
+    let y = item_bounds.y.min(window.height - size.height);
+    let _ = Popup::set_horizontal_offset(&popup, f64::from(x.max(0.0)));
+    let _ = Popup::set_vertical_offset(&popup, f64::from(y.max(0.0)));
+}
+
+/// `MenuFlyoutSubItem::OnPresenterSizeChanged` (MenuFlyoutSubItem_Partial.cpp:715-750): an open
+/// sub-menu whose presenter changes size is placed again. Only the offsets change, so this
+/// cannot lead to another size change.
+extern "C" fn on_presenter_size_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    let Some(size) = args.size_changed().map(|args| args.new_size) else { return };
+    let Some(item) = menu_flyout_presenter::owner_sub_item(sender) else { return };
+    if with_sub_data(&item, |data| data.is_open).unwrap_or(false) {
+        place(&item, SizeF { width: size.width as f32, height: size.height as f32 });
+    }
+}
+
 /// `MenuFlyoutSubItem::Open` / `CascadingMenuHelper::OpenSubMenu`: shows the sub-menu beside
 /// the parent item, flipping to the left when it does not fit.
 pub(crate) fn open(item: &Strong<DependencyObject>) {
@@ -261,37 +275,17 @@ pub(crate) fn open(item: &Strong<DependencyObject>) {
         MenuFlyoutPresenter::set_sub_presenter(parent, Some(&presenter));
         forward_presenter_properties(item, parent, &presenter);
     }
-    let root_state: Option<Rc<ContentRootState>> = crate::content_root::root_state_for_element(item);
-    UIElement::measure(
-        &presenter,
-        SizeF { width: f32::INFINITY, height: f32::INFINITY },
-    );
-    let size = UIElement::desired_size(&presenter);
-    let item_bounds = item_root_bounds(item);
-    let (root_width, root_height) = root_state
-        .as_ref()
-        .map(|state| (state.size().width, state.size().height))
-        .unwrap_or((f32::INFINITY, f32::INFINITY));
-    let mut x = item_bounds.x + item_bounds.width;
-    if x + size.width > root_width {
-        x = item_bounds.x - size.width;
-    }
-    let x = x.max(0.0);
-    let mut y = item_bounds.y;
-    if y + size.height > root_height {
-        y = root_height - size.height;
-    }
-    let y = y.max(0.0);
-    let _ = Popup::set_horizontal_offset(&popup, f64::from(x));
-    let _ = Popup::set_vertical_offset(&popup, f64::from(y));
-    if let Some(root_state) = &root_state {
-        popup::set_visual_tree_root(&popup, root_state);
+    if let Some(root_state) = crate::content_root::root_state_for_element(item) {
+        popup::set_visual_tree_root(&popup, &root_state);
     }
     with_sub_data_mut(item, |data| data.is_open = true);
     if Popup::set_is_open(&popup, true).is_err() {
         with_sub_data_mut(item, |data| data.is_open = false);
         return;
     }
+    // As in `flyout_base::on_popup_opened`: the presenter has its style and template now, and a
+    // reopen at the same size raises no SizeChanged.
+    place(item, natural_presenter_size(&presenter));
     let focus_target = crate::focus_properties::first_focusable_element(&presenter)
         .unwrap_or_else(|| presenter.clone());
     let _ = UIElement::focus(&focus_target, FocusState::Programmatic);

@@ -502,11 +502,7 @@ pub(crate) fn close_sub_menu(presenter: &Strong<DependencyObject>) {
     if let Some(sub) = sub {
         close_sub_menu(&sub);
     }
-    let owner = with_data(presenter, |data| {
-        data.owner_sub_item.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten();
-    if let Some(owner) = owner {
+    if let Some(owner) = owner_sub_item(presenter) {
         crate::menu_flyout_sub_item::MenuFlyoutSubItem::close(&owner);
     }
     reset_focused_index(presenter);
@@ -596,6 +592,14 @@ pub(crate) fn set_sub_presenter(
     with_data_mut(presenter, |data| {
         data.sub_presenter = sub.map(|sub| sub.downgrade());
     });
+}
+
+/// The sub-item that owns this sub-menu presenter, while it is alive.
+pub(crate) fn owner_sub_item(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(presenter, |data| {
+        data.owner_sub_item.as_ref().and_then(Weak::upgrade)
+    })
+    .flatten()
 }
 
 pub(crate) fn set_owner_sub_item(
