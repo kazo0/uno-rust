@@ -740,9 +740,9 @@ Plans:
 - [x] 11-06-PLAN.md — Upstream ContextRequested and ContextFlyout tests (CTRL-01, CTRL-02)
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] 11-07-PLAN.md — IsEnabledChanged and DataContextChanged (TREE-03, CTRL-01)
-- [ ] 11-08-PLAN.md — NavigationView tooltips, and the ToolTip style in the trimmed compiled theme (CTRL-02, CTRL-04)
-- [ ] 11-09-PLAN.md — Upstream theme, flyout, menu and tooltip rows that were excluded (RES-05, TREE-08, CTRL-02)
+- [x] 11-07-PLAN.md — IsEnabledChanged and DataContextChanged (TREE-03, CTRL-01)
+- [x] 11-08-PLAN.md — NavigationView tooltips, and the ToolTip style in the trimmed compiled theme (CTRL-02, CTRL-04)
+- [x] 11-09-PLAN.md — Upstream theme, flyout, menu and tooltip rows that were excluded (RES-05, TREE-08, CTRL-02)
 
 **Wave 4** *(blocked on Wave 3)*
 - [ ] 11-10-PLAN.md — PasswordChanging and the TextComposition events (CTRL-01, CTRL-02)
