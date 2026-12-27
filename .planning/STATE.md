@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 11
 current_phase_name: Popup, Event and Lost-Edit Fixes
-status: Phase 11 added from the milestone audit; not planned yet
-stopped_at: Phase 11 context written
+status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
+stopped_at: Phase 11 ready for its PR
 last_updated: "2026-12-27T04:14:31.277Z"
-last_activity: 2026-12-26
-last_activity_desc: Phase 11 added to close the milestone audit gaps
+last_activity: 2026-12-27
+last_activity_desc: Phase 11 verified after the gap plans
 state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
   total_phases: 11
   completed_phases: 10
-  total_plans: 275
-  completed_plans: 275
+  total_plans: 293
+  completed_plans: 293
   percent: 91
 ---
 
@@ -27,17 +27,17 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 
 ## Current Position
 
-Phase: 11 (Popup, Event and Lost-Edit Fixes) — not planned
-Plan: 0 of 0
-Status: Phase 11 added from the milestone audit; not planned yet
-Last activity: 2026-12-26 — Phase 11 added to close the milestone audit gaps
+Phase: 11 (Popup, Event and Lost-Edit Fixes) — verified, not merged
+Plan: 18 of 18
+Status: Phase 11 executed (18 plans) and verified 6/6; browser job and human checks open
+Last activity: 2026-12-27 — Phase 11 verified after the gap plans
 
-Progress: 275/275 plans ([█████████░] 91%).
+Progress: 293/293 plans ([█████████░] 91%).
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 275
+- Total plans completed: 293
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -55,6 +55,7 @@ Progress: 275/275 plans ([█████████░] 91%).
 | 08 | 64 | - | - |
 | 09 | 16 | - | - |
 | 10 | 13 | - | - |
+| 11 | 18 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
