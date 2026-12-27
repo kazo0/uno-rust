@@ -745,9 +745,9 @@ Plans:
 - [x] 11-09-PLAN.md — Upstream theme, flyout, menu and tooltip rows that were excluded (RES-05, TREE-08, CTRL-02)
 
 **Wave 4** *(blocked on Wave 3)*
-- [ ] 11-10-PLAN.md — PasswordChanging and the TextComposition events (CTRL-01, CTRL-02)
-- [ ] 11-11-PLAN.md — NumberBox and editable ComboBox commit when their page leaves (CTRL-02, TREE-03)
-- [ ] 11-12-PLAN.md — Automation peers of FlyoutPresenter and MenuFlyoutPresenter (CTRL-04, A11Y-02)
+- [x] 11-10-PLAN.md — PasswordChanging and the TextComposition events (CTRL-01, CTRL-02)
+- [x] 11-11-PLAN.md — NumberBox and editable ComboBox commit when their page leaves (CTRL-02, TREE-03)
+- [x] 11-12-PLAN.md — Automation peers of FlyoutPresenter and MenuFlyoutPresenter (CTRL-04, A11Y-02)
 
 **Wave 5** *(blocked on Wave 4)*
 - [ ] 11-13-PLAN.md — Inventory test of events that nothing raises; the new events as XAML attributes (TREE-03, CTRL-04)
