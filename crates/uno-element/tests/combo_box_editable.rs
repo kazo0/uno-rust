@@ -1329,6 +1329,21 @@ fn a_release_beside_the_arrow_does_not_change_the_next_click() {
     assert!(page.is_open());
 }
 
+/// The same with a release in the text box, which stays inside the control.
+#[test]
+fn a_release_in_the_text_box_does_not_change_the_next_click() {
+    let page = one_to_four();
+    page.tap(ARROW.0, ARROW.1);
+    page.mouse(InputKind::PointerDown, ARROW);
+    page.idle();
+    assert!(!page.is_open());
+    page.mouse(InputKind::PointerMove, (50.0, 20.0));
+    page.mouse(InputKind::PointerUp, (50.0, 20.0));
+    page.idle();
+    page.tap(ARROW.0, ARROW.1);
+    assert!(page.is_open());
+}
+
 #[test]
 fn a_right_click_on_the_arrow_does_not_change_the_next_click() {
     let page = one_to_four();
