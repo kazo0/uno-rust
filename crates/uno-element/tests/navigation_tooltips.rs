@@ -1,6 +1,7 @@
 //! The tooltips that NavigationView gives its buttons, its settings item and its items (CTRL-02,
-//! CTRL-04), opened through input. The template is built in code; `compiled_popups.rs` of the
-//! catalog covers the Fluent one.
+//! CTRL-04), opened through input. The template is built in code and puts the buttons in a stack, so
+//! it cannot show that one button covers another: `pane_buttons_show_their_own_tool_tips` of
+//! `uno-theme-fluent/tests/navigation_fluent.rs` hovers and focuses them in the Fluent template.
 //!
 //! Written from:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp 519-524, 600-659, 1881-1919
@@ -256,7 +257,8 @@ fn wide_items() -> [Element; 4] {
 
 // ---- NavigationView ----
 
-/// The buttons, with the pane state that shows them, their tooltip and their automation name.
+/// The buttons, with the pane state that shows them, their tooltip and their automation name. This
+/// template is made by hand and cannot show an overlap; see the Fluent test named above.
 #[test]
 fn every_button_shows_a_tool_tip_on_hover_and_keyboard_focus() {
     let rows = [
