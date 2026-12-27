@@ -34,6 +34,9 @@ pub trait NameScopeTable {
     /// Resolves `name`; `None` for the empty name, an unknown name, or a released element.
     fn try_get_element(&self, name: &str) -> Option<Strong<DependencyObject>>;
 
+    /// The name `element` is registered under, the reverse of `try_get_element`.
+    fn name_of(&self, element: &DependencyObject) -> Option<String>;
+
     /// Every live element registered in this table (template expansion walks them to record
     /// the templated parent, `mark_template_members`).
     fn elements(&self) -> Vec<Strong<DependencyObject>> {
@@ -72,4 +75,15 @@ pub(crate) fn lookup_in_map(
         return None;
     }
     entries.get(name).and_then(NameScopeTableEntry::try_get_element)
+}
+
+/// `NameScopeTable::name_of` over a sorted entry map.
+pub(crate) fn name_in_map(
+    entries: &BTreeMap<String, NameScopeTableEntry>,
+    element: &DependencyObject,
+) -> Option<String> {
+    entries
+        .iter()
+        .find(|(_, entry)| entry.try_get_element().is_some_and(|named| std::ptr::eq(&*named, element)))
+        .map(|(name, _)| name.clone())
 }

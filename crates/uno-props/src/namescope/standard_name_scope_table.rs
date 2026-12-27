@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use uno_base::Strong;
 use crate::DependencyObject;
 
-use super::name_scope_table::{lookup_in_map, register_in_map, NameScopeTable};
+use super::name_scope_table::{lookup_in_map, name_in_map, register_in_map, NameScopeTable};
 use super::name_scope_table_entry::NameScopeTableEntry;
 use super::NameScopeError;
 
@@ -56,5 +56,9 @@ impl NameScopeTable for StandardNameScopeTable {
 
     fn try_get_element(&self, name: &str) -> Option<Strong<DependencyObject>> {
         lookup_in_map(&self.entries, name)
+    }
+
+    fn name_of(&self, element: &DependencyObject) -> Option<String> {
+        name_in_map(&self.entries, element)
     }
 }
