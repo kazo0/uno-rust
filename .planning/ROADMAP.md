@@ -730,9 +730,9 @@ Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
 Plans:
 
 **Wave 1**
-- [ ] 11-01-PLAN.md — Flyout, menu and sub-menu placement on the first open and on a size change (TREE-08, CTRL-02)
-- [ ] 11-02-PLAN.md — ContextRequested from mouse, pen, touch and keys, and the ContextFlyout of any element (CTRL-01, CTRL-02)
-- [ ] 11-03-PLAN.md — Tooltips registered on the property change, for XAML, x:Uid, styles and C hosts (CTRL-02, CTRL-04)
+- [x] 11-01-PLAN.md — Flyout, menu and sub-menu placement on the first open and on a size change (TREE-08, CTRL-02)
+- [x] 11-02-PLAN.md — ContextRequested from mouse, pen, touch and keys, and the ContextFlyout of any element (CTRL-01, CTRL-02)
+- [x] 11-03-PLAN.md — Tooltips registered on the property change, for XAML, x:Uid, styles and C hosts (CTRL-02, CTRL-04)
 
 **Wave 2** *(blocked on Wave 1)*
 - [ ] 11-04-PLAN.md — Theme changes reach every popup; flyouts and tooltips take their owner's theme (TREE-08, RES-05, A11Y-02)
