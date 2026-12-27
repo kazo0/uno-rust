@@ -756,9 +756,9 @@ Plans:
 - [x] 11-14-PLAN.md — Compiled and loader parity across reopen and theme change, records and traceability (all seven)
 
 **Wave 7 (gap closure)** *(blocked on Wave 6; the plans are independent and share no file)*
-- [ ] 11-15-PLAN.md — Grid sizes of a spanning child, and the mouse inside Fluent flyouts and menus (CTRL-01, CTRL-02)
-- [ ] 11-16-PLAN.md — NavigationView back, close and toggle buttons no longer overlap (CTRL-01, CTRL-02)
-- [ ] 11-17-PLAN.md — Touch hold at any pressure, handlers that loop or panic, and the last ComboBox row (CTRL-01, CTRL-02, TREE-08, RES-05)
+- [x] 11-15-PLAN.md — Grid sizes of a spanning child, and the mouse inside Fluent flyouts and menus (CTRL-01, CTRL-02)
+- [x] 11-16-PLAN.md — NavigationView back, close and toggle buttons no longer overlap (CTRL-01, CTRL-02)
+- [x] 11-17-PLAN.md — Touch hold at any pressure, handlers that loop or panic, and the last ComboBox row (CTRL-01, CTRL-02, TREE-08, RES-05)
 
 ## Progress
 
