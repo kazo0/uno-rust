@@ -22,14 +22,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-25)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Audit and close milestone one, then plan the platform hosts
+**Current focus:** Close the milestone audit gaps, then plan the platform hosts
 
 ## Current Position
 
 Phase: 10 (WebAssembly Host) — COMPLETE
 Plan: 13 of 13
-Status: All phases executed; the milestone audit has not run
-Last activity: 2026-12-26 — Phase 9 gaps closed and re-verified
+Status: All phases executed; the milestone audit found gaps (v1.0-MILESTONE-AUDIT.md)
+Last activity: 2026-12-26 — Milestone one audited: 79/90 requirements, 4 gaps to close
 
 Progress: 275/275 plans ([██████████] 100%).
 
