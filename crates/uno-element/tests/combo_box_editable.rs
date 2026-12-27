@@ -1,0 +1,755 @@
+//! The editable ComboBox: commit and revert of typed text, custom values and `TextSubmitted`
+//! (CTRL-02).
+//!
+//! The upstream-named tests keep the steps of `ComboBoxIntegrationTests.cs` (uno@2644c82a6f
+//! src/Uno.UI.RuntimeTests/IntegrationTests/dxaml/controls/combobox).
+
+mod support;
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::rc::Rc;
+
+use support::TestRoot;
+use uno_base::Strong;
+use uno_binding::{Binding, BindingMode, RelativeSource, RelativeSourceMode, UpdateSourceTrigger};
+use uno_element::dropdowns::combo_box::ComboBox;
+use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
+use uno_element::dropdowns::combo_box_item::ComboBoxItem;
+use uno_element::selectors::list_box::ListBox;
+use uno_element::selectors::list_view::ListView;
+use uno_element::selectors::selector;
+use uno_element::text_editing::TextBox;
+use uno_element::{
+    Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex,
+    FocusManager, FocusState, Grid, ItemCollection, ItemsControl, ItemsPresenter,
+    Popup, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
+    window_input,
+};
+use uno_host::input_event::{InputEvent, InputKind};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::tables::{
+    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
+    PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
+};
+use uno_props::events::add_handler_record;
+use uno_props::{DependencyObject, Value};
+use uno_styling::{Setter, SetterBaseCollection, Style};
+use uno_types::SizeF;
+
+const TS: u64 = 1_000_000;
+const VK_BACK: u32 = 8;
+const VK_TAB: u32 = 9;
+const VK_ENTER: u32 = 13;
+const VK_ESCAPE: u32 = 27;
+const VK_DELETE: u32 = 46;
+const VK_F10: u32 = 121;
+
+type Element = Strong<DependencyObject>;
+
+fn str_value(value: &str) -> Value {
+    Value::Str(value.into())
+}
+
+/// The parts of the Fluent template that the editable mode uses, with its `Text` binding
+/// (`ComboBox_themeresources.xaml`, `EditableText`).
+fn combo_template(cx: &mut TemplateContext) -> Element {
+    let root = Grid::create();
+    let placeholder = TextBlock::create();
+    cx.register_name("PlaceholderTextBlock", &placeholder).expect("PlaceholderTextBlock");
+    let presenter = ContentPresenter::create();
+    ContentPresenter::set_content(&presenter, Value::Object(placeholder)).expect("content");
+    cx.register_name("ContentPresenter", &presenter).expect("ContentPresenter");
+    support::append_child(&root, &presenter);
+
+    let border = Border::create();
+    cx.register_name("PopupBorder", &border).expect("PopupBorder");
+    Border::set_child(&border, Some(&ItemsPresenter::create())).expect("PopupBorder child");
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&border)).expect("Popup child");
+    cx.register_name("Popup", &popup).expect("Popup");
+    support::append_child(&root, &popup);
+
+    let editable = TextBox::create();
+    support::set_visibility(&editable, false);
+    let binding = Binding::with_path("Text");
+    Binding::set_mode(&binding, BindingMode::TwoWay).expect("Mode");
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::PropertyChanged).expect("Trigger");
+    Binding::set_relative_source(&binding, &RelativeSource::create(RelativeSourceMode::TemplatedParent))
+        .expect("RelativeSource");
+    uno_binding::set_binding(&editable, PropertyIndex(PROP_TEXTBOX_TEXT), &binding);
+    cx.register_name("EditableText", &editable).expect("EditableText");
+    support::append_child(&root, &editable);
+    root
+}
+
+fn item_template(cx: &mut TemplateContext) -> Element {
+    let root = Border::create();
+    support::set_f64(&root, PROP_FRAMEWORKELEMENT_HEIGHT, 20.0);
+    let presenter = ContentPresenter::create();
+    cx.register_name("ContentPresenter", &presenter).expect("ContentPresenter");
+    Border::set_child(&root, Some(&presenter)).expect("child");
+    root
+}
+
+/// A page with a ComboBox at the top left (200 x 40) and a button below it.
+struct Page {
+    root: TestRoot,
+    panel: Element,
+    combo: Element,
+    button: Element,
+}
+
+fn page(items: &[Value], editable: bool) -> Page {
+    let combo = ComboBox::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(combo_template));
+    Control::set_template(&combo, Some(&template)).expect("template");
+    let style = Style::create_for_target(TypeIndex(TYPE_COMBOBOXITEM));
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOXITEM), TemplateFactory::new(item_template));
+    let setter = Setter::create_with(
+        PropertyIndex(uno_meta::tables::PROP_CONTROL_TEMPLATE),
+        Value::Object(template),
+    );
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    ItemsControl::set_item_container_style(&combo, Some(&style)).expect("ItemContainerStyle");
+    for item in items {
+        ItemCollection::append(&ItemsControl::items(&combo), item.clone());
+    }
+    ComboBox::set_is_editable(&combo, editable).expect("IsEditable");
+    support::set_f64(&combo, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
+    support::set_f64(&combo, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    support::set_enum(&combo, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+
+    let button = Button::create();
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    support::set_f64(&button, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
+    let panel = StackPanel::create();
+    support::append_child(&panel, &combo);
+    support::append_child(&panel, &button);
+    let root = TestRoot::new(SizeF { width: 400.0, height: 400.0 }, 1.0);
+    root.set_content(&panel);
+    root.layout().expect("layout");
+    support::drain_posted_work();
+    Page { root, panel, combo, button }
+}
+
+fn combo_item(content: &str) -> Value {
+    let item = ComboBoxItem::create();
+    ContentControl::set_content(&item, str_value(content)).expect("Content");
+    Value::Object(item)
+}
+
+/// `SetupBasicComboBoxTest(5, true, true)`.
+fn basic_page() -> Page {
+    let items: Vec<Value> = (0..5).map(|index| combo_item(&format!("ComboBox Item {index}"))).collect();
+    page(&items, true)
+}
+
+fn one_to_four() -> Page {
+    page(&["One", "Two", "Three", "Four"].map(combo_item), true)
+}
+
+impl Page {
+    /// `WaitForIdle`.
+    fn idle(&self) {
+        for _ in 0..3 {
+            self.root.layout().expect("layout");
+            support::drain_posted_work();
+        }
+    }
+
+    fn text_box(&self) -> Element {
+        Control::get_template_child(&self.combo, "EditableText").expect("EditableText")
+    }
+
+    fn box_text(&self) -> String {
+        TextBox::text(&self.text_box())
+    }
+
+    /// `EnsureEditableTextBoxHasFocus`.
+    fn focus_text_box(&self) {
+        assert!(UIElement::focus(&self.text_box(), FocusState::Keyboard), "the text box takes focus");
+        self.idle();
+    }
+
+    fn focus_button(&self) {
+        assert!(UIElement::focus(&self.button, FocusState::Keyboard), "the button takes focus");
+        self.idle();
+    }
+
+    fn focused_is(&self, target: &DependencyObject) -> bool {
+        FocusManager::get_focused_element(&self.root.content_root().xaml_root())
+            .is_some_and(|element| std::ptr::eq(&*element, target))
+    }
+
+    fn key_with(&self, key: u32, modifiers: u32) {
+        for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+            let event = InputEvent::new(kind, TS)
+                .with_key(key, 0x1E, 1)
+                .with_modifiers(modifiers)
+                .with_flags(0);
+            window_input(&self.root.content_root(), &event).expect("key");
+        }
+        self.idle();
+    }
+
+    fn key(&self, key: u32) {
+        self.key_with(key, 0);
+    }
+
+    /// `PressKeySequence`: one key and character at a time.
+    fn type_text(&self, value: &str) {
+        for character in value.chars() {
+            let mut buffer = [0; 4];
+            let event = InputEvent::new(InputKind::Character, TS)
+                .with_text(character.encode_utf8(&mut buffer));
+            window_input(&self.root.content_root(), &event).expect("character");
+            self.idle();
+        }
+    }
+
+    fn index(&self) -> i32 {
+        selector::selected_index(&self.combo)
+    }
+
+    fn item(&self) -> Value {
+        selector::selected_item(&self.combo)
+    }
+
+    fn value(&self) -> Value {
+        selector::selected_value(&self.combo)
+    }
+
+    fn item_at(&self, index: usize) -> Value {
+        selector::item_values(&self.combo)[index].clone()
+    }
+
+    fn select(&self, index: i32) {
+        selector::set_selected_index(&self.combo, index).expect("SelectedIndex");
+        self.idle();
+    }
+
+    /// The content the closed box shows.
+    fn shown(&self) -> Value {
+        let presenter = Control::get_template_child(&self.combo, "ContentPresenter").expect("ContentPresenter");
+        ContentPresenter::content(&presenter)
+    }
+
+    #[track_caller]
+    fn assert_custom(&self, value: &str) {
+        assert_eq!(self.item(), str_value(value), "SelectedItem");
+        assert_eq!(self.value(), str_value(value), "SelectedValue");
+        assert_eq!(self.index(), -1, "SelectedIndex");
+    }
+
+    #[track_caller]
+    fn assert_selected(&self, index: usize) {
+        assert_eq!(self.index(), index as i32, "SelectedIndex");
+        assert_eq!(self.item(), self.item_at(index), "SelectedItem");
+        assert_eq!(self.value(), self.item_at(index), "SelectedValue");
+    }
+}
+
+type Action = Rc<dyn Fn(&Element, &mut ComboBoxTextSubmittedEventArgs)>;
+
+thread_local! {
+    static SUBMITTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
+    static SELECTION_CHANGES: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn on_text_submitted(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let sender = uno_base::Weak::from_ref(sender).upgrade().expect("sender");
+    let payload = args.payload_mut::<ComboBoxTextSubmittedEventArgs>().expect("payload");
+    SUBMITTED.with(|log| log.borrow_mut().push(payload.text().to_string()));
+    if let Some(action) = ACTION.with(|action| action.borrow().clone()) {
+        action(&sender, payload);
+    }
+}
+
+extern "C" fn on_selection_changed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    SELECTION_CHANGES.with(|count| count.set(count.get() + 1));
+}
+
+/// Records `TextSubmitted` (running `action` in the handler) and counts `SelectionChanged`.
+fn watch(page: &Page, action: impl Fn(&Element, &mut ComboBoxTextSubmittedEventArgs) + 'static) {
+    ACTION.with(|slot| *slot.borrow_mut() = Some(Rc::new(action)));
+    for (event, handler) in [
+        (EVENT_COMBOBOX_TEXTSUBMITTED, on_text_submitted as uno_props::events::RoutedEventHandlerFn),
+        (EVENT_SELECTOR_SELECTIONCHANGED, on_selection_changed),
+    ] {
+        add_handler_record(&page.combo, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
+}
+
+fn submitted() -> Vec<String> {
+    SUBMITTED.with(|log| log.borrow().clone())
+}
+
+fn selection_changes() -> u32 {
+    SELECTION_CHANGES.with(Cell::get)
+}
+
+// ---- ComboBoxIntegrationTests.cs: the closed box ----------------------------------------------
+
+/// `CanRaiseTextSubmittedEventComboBox(open, addToItemSource, setHandled)`.
+fn can_raise_text_submitted_event_combo_box(open: bool, add_to_item_source: bool, set_handled: bool) {
+    let page = basic_page();
+    watch(&page, move |combo, args| {
+        assert_eq!(args.text(), "Custom Value");
+        if add_to_item_source {
+            ItemCollection::append(&ItemsControl::items(combo), combo_item("Custom Value"));
+        }
+        if set_handled {
+            args.set_handled(true);
+        }
+    });
+    if set_handled {
+        // Set selection to something different than -1 so we can compare it stays the same.
+        selector::set_selected_index(&page.combo, 1).expect("SelectedIndex");
+    }
+    if open {
+        ComboBox::set_is_drop_down_open(&page.combo, true).expect("IsDropDownOpen");
+    }
+    page.idle();
+    page.focus_text_box();
+    page.type_text("Custom Value");
+    page.key(VK_ENTER);
+
+    assert_eq!(submitted(), ["Custom Value"], "TextSubmitted is raised once");
+    if add_to_item_source {
+        page.assert_selected(5);
+    } else if set_handled {
+        page.assert_selected(1);
+    } else {
+        page.assert_custom("Custom Value");
+    }
+}
+
+#[test]
+fn can_raise_text_submitted_event_combo_box_closed() {
+    can_raise_text_submitted_event_combo_box(false, false, false);
+}
+
+#[test]
+fn validate_item_auto_match_on_text_submitted() {
+    can_raise_text_submitted_event_combo_box(false, true, false);
+}
+
+#[test]
+fn validate_text_submitted_handled_property() {
+    can_raise_text_submitted_event_combo_box(false, false, true);
+}
+
+#[test]
+fn validate_editable_mode_selected_item_and_value_are_set_to_null() {
+    let page = basic_page();
+    assert!(UIElement::focus(&page.combo, FocusState::Keyboard));
+    page.idle();
+    ComboBox::set_text(&page.combo, "Custom Value").expect("Text");
+    page.idle();
+    page.key(VK_ENTER);
+    page.assert_custom("Custom Value");
+
+    ComboBox::set_is_editable(&page.combo, false).expect("IsEditable");
+    page.idle();
+    assert_eq!(page.item(), Value::Null);
+    assert_eq!(page.value(), Value::Null);
+    assert_eq!(page.index(), -1);
+}
+
+#[test]
+fn validate_setting_selected_index_updates_text_box_text() {
+    let page = basic_page();
+    page.focus_text_box();
+    page.type_text("C");
+    assert_eq!(page.box_text(), "ComboBox Item 0");
+    page.select(2);
+    assert_eq!(page.box_text(), "ComboBox Item 2");
+}
+
+#[test]
+fn validate_selection_trigger_always_can_set_custom_value_again() {
+    let page = one_to_four();
+    support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
+    page.focus_text_box();
+    page.type_text("Hello");
+    // Set Hello as the active custom value.
+    page.key(VK_ENTER);
+    assert_eq!(page.item(), str_value("Hello"));
+    assert_eq!(page.index(), -1);
+
+    ComboBox::set_is_drop_down_open(&page.combo, true).expect("IsDropDownOpen");
+    page.idle();
+    // Arrow down through the ComboBox values, this will cause the SelectedIndex to change.
+    page.key(40);
+    page.key(40);
+    assert_eq!(page.index(), 1);
+
+    page.type_text("Hello");
+    page.key(VK_ENTER);
+    assert_eq!(page.item(), str_value("Hello"));
+    assert_eq!(page.index(), -1);
+}
+
+// ---- Commit and revert in the closed box ------------------------------------------------------
+
+#[test]
+fn enter_submits_a_text_outside_the_list_once() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("  sEVen up ");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["  sEVen up "], "the text as typed");
+    page.assert_custom("  sEVen up ");
+    assert_eq!(selection_changes(), 1);
+    assert_eq!(page.box_text(), "  sEVen up ");
+    assert_eq!(ComboBox::text(&page.combo), "  sEVen up ");
+    assert_eq!(ComboBox::selection_box_item(&page.combo), str_value("  sEVen up "));
+    assert_eq!(page.shown(), str_value("  sEVen up "));
+
+    // The same text again changes nothing, and neither does leaving the box.
+    page.key(VK_ENTER);
+    page.focus_button();
+    assert_eq!(submitted().len(), 1);
+    assert_eq!(selection_changes(), 1);
+    page.assert_custom("  sEVen up ");
+}
+
+#[test]
+fn blank_text_is_not_submitted() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("  ");
+    page.key(VK_ENTER);
+    assert!(submitted().is_empty());
+    assert_eq!(page.item(), Value::Null);
+    assert_eq!(page.box_text(), "", "the commit clears the box when nothing is selected");
+}
+
+#[test]
+fn a_handled_text_does_not_stay_in_the_box() {
+    let page = one_to_four();
+    watch(&page, |_, args| args.set_handled(true));
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    assert_eq!(page.item(), Value::Null);
+    assert_eq!(page.box_text(), "", "nothing is selected, so the box is empty");
+
+    page.select(1);
+    let changes = selection_changes();
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six", "Six"]);
+    page.assert_selected(1);
+    assert_eq!(selection_changes(), changes);
+    assert_eq!(page.box_text(), "Two", "the box shows the selected item again");
+    let text_box = page.text_box();
+    assert_eq!(TextBox::selected_text(&text_box), "Two", "with all of it selected");
+}
+
+/// Submits "Six" with `action` in the handler.
+fn submit_with(action: impl Fn(&Element, &mut ComboBoxTextSubmittedEventArgs) + 'static) -> Page {
+    let page = one_to_four();
+    page.focus_text_box();
+    watch(&page, action);
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    page
+}
+
+#[test]
+fn a_handler_may_set_the_selected_item() {
+    let page = submit_with(|combo, args| {
+        let item = selector::item_values(combo)[2].clone();
+        selector::set_selected_item(combo, item).expect("SelectedItem");
+        args.set_handled(true);
+    });
+    page.assert_selected(2);
+    assert_eq!(page.box_text(), "Three");
+}
+
+#[test]
+fn a_handler_may_set_the_selected_index() {
+    let page = submit_with(|combo, args| {
+        selector::set_selected_index(combo, 3).expect("SelectedIndex");
+        args.set_handled(true);
+    });
+    page.assert_selected(3);
+    assert_eq!(page.box_text(), "Four");
+
+    // Not handled: the text of the box is searched again, and it is the new item's now
+    // (`SearchItemSourceIndex` reads `m_tpEditableTextPart`, ComboBox_Partial.cpp:4032-4038).
+    SUBMITTED.with(|log| log.borrow_mut().clear());
+    let page = submit_with(|combo, _| {
+        selector::set_selected_index(combo, 3).expect("SelectedIndex");
+    });
+    page.assert_selected(3);
+}
+
+#[test]
+fn a_handler_may_set_the_text() {
+    let page = submit_with(|combo, _| ComboBox::set_text(combo, "two").expect("Text"));
+    page.assert_selected(1);
+    assert_eq!(page.item(), page.item_at(1));
+
+    SUBMITTED.with(|log| log.borrow_mut().clear());
+    let page = submit_with(|combo, _| ComboBox::set_text(combo, "Seven").expect("Text"));
+    // The submitted text becomes the value (ComboBox_Partial.cpp:2525).
+    page.assert_custom("Six");
+    assert_eq!(page.box_text(), "Six");
+}
+
+#[test]
+fn a_handler_may_replace_the_items() {
+    let source = |values: &[&str]| {
+        let items = ItemCollection::create();
+        for value in values {
+            ItemCollection::append(&items, str_value(value));
+        }
+        Value::Object(items)
+    };
+    let page = submit_with(move |combo, _| {
+        ItemsControl::set_items_source(combo, source(&["Five", "Six"])).expect("ItemsSource");
+    });
+    page.assert_selected(1);
+
+    SUBMITTED.with(|log| log.borrow_mut().clear());
+    let page = submit_with(move |combo, _| {
+        ItemsControl::set_items_source(combo, source(&["Five"])).expect("ItemsSource");
+    });
+    page.assert_custom("Six");
+
+    // A new source drops the custom value (`OnItemsSourceChanged`).
+    ItemsControl::set_items_source(&page.combo, source(&["Nine"])).expect("ItemsSource");
+    page.idle();
+    assert_eq!(page.item(), Value::Null);
+}
+
+#[test]
+fn a_handler_may_remove_the_control() {
+    let page = submit_with(|combo, _| {
+        let panel = combo.parent().expect("panel");
+        uno_element::Panel::children(&panel)
+            .and_then(|children| {
+                uno_element::UIElementCollection::remove_at(&children, 0).ok()
+            })
+            .expect("removed");
+    });
+    assert!(page.combo.parent().is_none());
+    page.assert_custom("Six");
+    page.focus_button();
+    support::append_child(&page.panel, &page.combo);
+    page.idle();
+    page.assert_custom("Six");
+    assert_eq!(submitted().len(), 1);
+}
+
+#[test]
+fn a_handler_may_turn_the_editable_mode_off() {
+    let page = submit_with(|combo, _| ComboBox::set_is_editable(combo, false).expect("IsEditable"));
+    assert_eq!(page.item(), Value::Null);
+    assert_eq!(page.index(), -1);
+}
+
+#[test]
+fn a_matching_text_selects_the_item_without_an_event() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("tw");
+    assert_eq!(page.box_text(), "Two", "the search completes the text");
+    assert_eq!(TextBox::selected_text(&page.text_box()), "o", "and selects what it added");
+    assert_eq!(page.index(), -1, "typing does not select");
+    page.key(VK_ENTER);
+    page.assert_selected(1);
+    assert_eq!(selection_changes(), 1);
+
+    // Unchanged text raises nothing, on Enter and on leaving.
+    page.key(VK_ENTER);
+    page.key(VK_TAB);
+    page.focus_button();
+    page.focus_text_box();
+    page.focus_button();
+    page.assert_selected(1);
+    assert_eq!(selection_changes(), 1);
+    assert!(submitted().is_empty(), "{:?}", submitted());
+}
+
+#[test]
+fn a_matching_text_ignores_the_case_of_all_letters() {
+    let page = page(&["Zoo", "École"].map(combo_item), true);
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("éc");
+    page.key(VK_ENTER);
+    page.assert_selected(1);
+    assert!(submitted().is_empty());
+}
+
+#[test]
+fn losing_focus_commits() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Six");
+    page.focus_button();
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+    assert!(page.focused_is(&page.button), "the commit takes no focus");
+
+    page.focus_text_box();
+    page.type_text("Fo");
+    page.focus_button();
+    page.assert_selected(3);
+    assert_eq!(submitted().len(), 1);
+}
+
+#[test]
+fn tab_commits() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key(VK_TAB);
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+    assert!(page.focused_is(&page.button), "Tab still moves the focus");
+}
+
+#[test]
+fn escape_goes_back_to_the_last_value() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("tw");
+    page.key(VK_ENTER);
+
+    page.type_text("Six");
+    page.key(VK_ESCAPE);
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Two");
+    assert!(submitted().is_empty());
+
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    page.type_text("Seven");
+    page.key(VK_ESCAPE);
+    page.assert_custom("Six");
+    assert_eq!(page.box_text(), "Six");
+    assert_eq!(submitted(), ["Six"]);
+
+    // With the trigger Always the search already selected an item; Escape undoes that too.
+    support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
+    page.type_text("Fo");
+    page.assert_selected(3);
+    page.key(VK_ESCAPE);
+    page.assert_custom("Six");
+    assert_eq!(page.box_text(), "Six");
+}
+
+#[test]
+fn a_deleted_completion_stays_deleted() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Th");
+    assert_eq!(page.box_text(), "Three");
+    page.key(VK_DELETE);
+    assert_eq!(page.box_text(), "Th");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Th"]);
+    page.assert_custom("Th");
+
+    page.type_text("Th");
+    page.key(VK_BACK);
+    assert_eq!(page.box_text(), "Th", "Backspace is not completed again");
+    page.key(VK_BACK);
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Th", "T"]);
+}
+
+#[test]
+fn a_custom_value_survives_changes_of_the_items() {
+    let page = one_to_four();
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    let items = ItemsControl::items(&page.combo);
+    ItemCollection::append(&items, combo_item("Five"));
+    page.idle();
+    page.assert_custom("Six");
+    page.select(4);
+    page.assert_selected(4);
+}
+
+#[test]
+fn turning_the_editable_mode_off_keeps_a_selected_item() {
+    let page = one_to_four();
+    page.focus_text_box();
+    page.type_text("Tw");
+    page.key(VK_ENTER);
+    ComboBox::set_is_editable(&page.combo, false).expect("IsEditable");
+    page.idle();
+    page.assert_selected(1);
+}
+
+#[test]
+fn a_new_template_drops_the_custom_value() {
+    // `OnApplyTemplate` runs `DisableEditableMode` for the old parts (ComboBox_Partial.cpp:177-183).
+    let page = one_to_four();
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    page.assert_custom("Six");
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(combo_template));
+    Control::set_template(&page.combo, Some(&template)).expect("template");
+    page.idle();
+    assert_eq!(page.item(), Value::Null);
+}
+
+#[test]
+fn the_context_menu_of_the_text_box_commits_like_any_loss_of_focus() {
+    // `HasFocus` does not find the ComboBox from inside a flyout (ComboBox_Partial.cpp:2203,
+    // 4551-4631), so `OnLostFocus` commits (:2393-2396).
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key_with(VK_F10, uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert!(!page.focused_is(&page.text_box()), "the menu has the focus");
+    assert_eq!(page.box_text(), "Six", "the typed text is not lost");
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+    page.key(VK_ESCAPE);
+    assert!(page.focused_is(&page.text_box()), "the focus is back");
+    page.assert_custom("Six");
+    assert_eq!(submitted().len(), 1);
+}
+
+#[test]
+fn only_an_editable_combo_box_takes_a_value_outside_its_items() {
+    let combo = page(&["One", "Two"].map(str_value), false).combo;
+    let list_view = ListView::create();
+    let list_box = ListBox::create();
+    for list in [&list_view, &list_box] {
+        ItemCollection::append(&ItemsControl::items(list), str_value("One"));
+        ItemCollection::append(&ItemsControl::items(list), str_value("Two"));
+    }
+    for control in [&combo, &list_view, &list_box] {
+        selector::set_selected_index(control, 1).expect("SelectedIndex");
+        selector::set_selected_item(control, str_value("Six")).expect("SelectedItem");
+        assert_eq!(selector::selected_item(control), str_value("Two"));
+        assert_eq!(selector::selected_index(control), 1);
+    }
+}
+
