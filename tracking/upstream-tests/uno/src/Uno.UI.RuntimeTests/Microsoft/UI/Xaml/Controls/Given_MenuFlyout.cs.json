@@ -29,7 +29,7 @@
       "name": "When_MenuFlyout_Added_In_Opening"
     },
     {
-      "disposition": "n/a:needs a XamlReader-loaded page and DataContext binding through the flyout presenter",
+      "disposition": "ported",
       "name": "When_MenuFlyout_DataContext_Changes_In_Opening"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Menu_Contains_Toggle"
     },
     {
-      "disposition": "n/a:needs the XamlReader page's view-model binding (Flyout_ToggleMenu_IsEnabled)",
+      "disposition": "ported",
       "name": "When_Toggle_IsEnabled_Via_Binding"
     },
     {
