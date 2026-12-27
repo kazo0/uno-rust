@@ -538,6 +538,38 @@ fn properties_that_create_controls_link_their_units() {
     }
 }
 
+/// An AppBarButton with accelerator text gives itself a tooltip (AppBarButtonHelpers.h:265-321).
+#[test]
+fn accelerator_texts_and_uids_link_the_tool_tip_units() {
+    let mut missing = Vec::new();
+    for body in [
+        r#"<AppBarButton Label="Save" KeyboardAcceleratorTextOverride="Ctrl+S"/>"#,
+        r#"<AppBarButton KeyboardAcceleratorTextOverride="{Binding Text}"/>"#,
+        r#"<AppBarToggleButton Label="Bold" KeyboardAcceleratorTextOverride="Ctrl+B"/>"#,
+        r#"<Page.Resources><Style x:Key="S" TargetType="AppBarButton"><Setter Property="KeyboardAcceleratorTextOverride" Value="Ctrl+S"/></Style></Page.Resources>"#,
+        r#"<Page.Resources><Style x:Key="S" TargetType="AppBarToggleButton"><Setter Property="AppBarToggleButton.KeyboardAcceleratorTextOverride" Value="Ctrl+B"/></Style></Page.Resources>"#,
+        // The .resw file can set ToolTipService.ToolTip on any element.
+        r#"<TextBlock x:Uid="Hint"/>"#,
+        r#"<Border><Button x:Uid="Save" Content="Save"/></Border>"#,
+        r#"<Page.Resources><DataTemplate x:Key="Row"><Border x:Uid="Row"/></DataTemplate></Page.Resources>"#,
+    ] {
+        if !module(body).contains(TOOL_TIP) {
+            missing.push(body);
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
+    for body in [
+        "<TextBlock/>",
+        r#"<AppBarButton Label="Save"/>"#,
+        r#"<AppBarToggleButton Label="Bold"/>"#,
+        // Only an element can own a tooltip.
+        r#"<TextBlock><Run x:Uid="Hint"/></TextBlock>"#,
+        r#"<Page.Resources><SolidColorBrush x:Key="B" x:Uid="Brush"/></Page.Resources>"#,
+    ] {
+        assert!(!module(body).contains(TOOL_TIP), "{body}");
+    }
+}
+
 fn failure(body: &str) -> uno_xamlc::CompileError {
     match compile(&job(), &[("Example.xaml".into(), page(body))].into()) {
         Err(error) => error,
