@@ -15,7 +15,7 @@ use uno_host::input_event::{
     InputEvent, InputKind, UNO_INPUT_FLAG_KEY_EXTENDED, UNO_INPUT_FLAG_KEY_MENU,
     UNO_INPUT_FLAG_KEY_WAS_DOWN,
 };
-use winit::keyboard::KeyCode;
+use winit::keyboard::{Key, KeyCode, NamedKey};
 
 /// `Windows.System.VirtualKeyModifiers::Control`.
 pub const MODIFIER_CONTROL: u32 = 1;
@@ -28,6 +28,8 @@ pub const MODIFIER_WINDOWS: u32 = 8;
 
 /// `VirtualKey::Tab`.
 const VK_TAB: u32 = 9;
+/// `VK_PROCESSKEY`: the IME uses this key press.
+const VK_PROCESSKEY: u32 = 229;
 
 /// Maps a winit physical key to its `Windows.System.VirtualKey` value; 0 (`VirtualKey.None`) for
 /// anything unmapped (including keys winit reports as unidentified).
@@ -262,6 +264,19 @@ pub fn key_event(
     )
 }
 
+/// The `VirtualKey` value of a key press whose physical key maps to `key`.
+///
+/// `WM_KEYDOWN` has `VK_PROCESSKEY` in `wParam` for a press that the IME uses, such as the Enter
+/// or the Backspace of a composition, and WinUI and Uno pass that on. winit reports it only as the
+/// logical key. With the physical key instead, Backspace would delete committed text and Enter
+/// would submit it. The key-up has the real key in both.
+pub fn pressed_key(key: u32, logical: &Key) -> u32 {
+    if matches!(logical, Key::Named(NamedKey::Process)) {
+        return VK_PROCESSKEY;
+    }
+    key
+}
+
 /// Builds a key event from an already-mapped `VirtualKey` value (0 for unidentified keys).
 ///
 /// A repeat press sets the was-down flag, an extended key sets the extended flag, and Alt being
@@ -353,9 +368,10 @@ impl PressedKeys {
         Self::default()
     }
 
-    /// Records a key press (`key` is the `VirtualKey` value; 0 is not tracked).
+    /// Records a key press (`key` is the `VirtualKey` value). 0 is not tracked, and neither is
+    /// `VK_PROCESSKEY`, whose key-up has another key.
     pub fn press(&mut self, key: u32, scan_code: u32, extended: bool) {
-        if key == 0 {
+        if key == 0 || key == VK_PROCESSKEY {
             return;
         }
         if let Some(existing) = self.keys.iter_mut().find(|k| k.key == key) {
@@ -471,6 +487,19 @@ mod tests {
     fn unmapped_key_code_maps_to_virtual_key_none() {
         assert_eq!(virtual_key(KeyCode::Fn), 0);
         assert_eq!(virtual_key(KeyCode::Power), 0);
+    }
+
+    #[test]
+    fn a_press_that_the_ime_uses_is_the_process_key() {
+        let process = Key::Named(NamedKey::Process);
+        assert_eq!(pressed_key(virtual_key(KeyCode::Enter), &process), 229);
+        assert_eq!(pressed_key(virtual_key(KeyCode::Backspace), &process), 229);
+        assert_eq!(pressed_key(0, &process), 229);
+        assert_eq!(pressed_key(virtual_key(KeyCode::Enter), &Key::Named(NamedKey::Enter)), 13);
+        assert_eq!(pressed_key(virtual_key(KeyCode::KeyA), &Key::Character("a".into())), 65);
+        let mut keys = PressedKeys::new();
+        keys.press(229, 28, false);
+        assert!(keys.is_empty());
     }
 
     #[test]
