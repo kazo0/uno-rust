@@ -606,8 +606,8 @@ impl ManipulationCompletedRoutedEventArgs {
 }
 
 /// `Microsoft.UI.Xaml.Input.ContextRequestedEventArgs`. `Handled` and `OriginalSource` stay on
-/// the shared `RoutedEventArgs`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// the shared `RoutedEventArgs`. The public constructor is `default()`: args without a position.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ContextRequestedEventArgs {
     /// The window position, or `None` for a request without one (WinUI's `(-1, -1)`).
     global_point: Option<Point>,
