@@ -47,6 +47,7 @@ const VK_TAB: u32 = 9;
 const VK_ENTER: u32 = 13;
 const VK_ESCAPE: u32 = 27;
 const VK_SPACE: u32 = 32;
+const VK_HOME: u32 = 36;
 const VK_DOWN: u32 = 40;
 const VK_DELETE: u32 = 46;
 const VK_F10: u32 = 121;
@@ -989,7 +990,8 @@ fn a_list_closed_by_the_app_or_the_window_commits() {
 
     page.open();
     page.retype("Seven");
-    page.root.content_root().set_size(SizeF { width: 500.0, height: 400.0 });
+    let resize = InputEvent::new(InputKind::Resize, TS).with_size(500.0, 400.0);
+    window_input(&page.root.content_root(), &resize).expect("resize");
     page.idle();
     assert!(!ComboBox::is_drop_down_open(&page.combo));
     assert_eq!((submitted().len(), closes()), (2, 2));
@@ -1071,4 +1073,100 @@ fn a_handler_may_open_the_list_again() {
     page.key(VK_ESCAPE);
     assert!(!ComboBox::is_drop_down_open(&page.combo));
     assert!(!Popup::is_open(&popup));
+}
+
+#[test]
+fn an_edit_without_a_character_is_not_lost() {
+    // Paste, Cut and an IME change the text without a character event.
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("Tw");
+    TextBox::set_text(&page.text_box(), "Six").expect("Text");
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+
+    TextBox::set_text(&page.text_box(), "four").expect("Text");
+    page.key(VK_ENTER);
+    page.assert_selected(3);
+    assert_eq!(submitted().len(), 1);
+}
+
+#[test]
+fn home_at_the_start_of_the_text_keeps_the_edit() {
+    for open in [false, true] {
+        let page = one_to_four();
+        page.focus_text_box();
+        if open {
+            page.open();
+        }
+        page.type_text("Six");
+        page.key(VK_HOME);
+        page.key(VK_HOME);
+        assert_eq!(page.box_text(), "Six");
+        assert_eq!(page.index(), -1);
+    }
+}
+
+extern "C" fn handle_event(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    args.set_handled(true);
+}
+
+#[test]
+fn an_enter_that_the_app_handles_in_the_preview_commits_nothing() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    add_handler_record(
+        &page.panel,
+        EventIndex(uno_meta::tables::EVENT_UIELEMENT_PREVIEWKEYDOWN),
+        handle_event,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    page.focus_text_box();
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    assert!(submitted().is_empty());
+    assert_eq!(page.item(), Value::Null);
+}
+
+#[test]
+fn the_display_member_path_gives_the_text_of_an_item() {
+    // `TryGetStringValue` reads the item through `DisplayMemberPath`.
+    let items = ["Ann", "Bob"].map(|name| {
+        let item = Border::create();
+        item.set_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_TAG), str_value(name)).expect("Tag");
+        Value::Object(item)
+    });
+    let page = page_with(&items, true, |combo| {
+        ItemsControl::set_display_member_path(combo, "Tag").expect("DisplayMemberPath");
+    });
+    watch(&page, |_, _| {});
+    page.focus_text_box();
+    page.type_text("bo");
+    assert_eq!(page.box_text(), "Bob");
+    page.key(VK_ENTER);
+    page.assert_selected(1);
+    page.focus_button();
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Bob");
+    assert_eq!(ComboBox::text(&page.combo), "Bob");
+    assert!(submitted().is_empty());
+}
+
+#[test]
+fn a_committed_item_shows_its_own_content() {
+    let picture = Border::create();
+    let item = ComboBoxItem::create();
+    ContentControl::set_content(&item, Value::Object(picture.clone())).expect("Content");
+    let page = page(&[combo_item("One"), Value::Object(item)], true);
+    page.focus_text_box();
+    page.type_text("On");
+    page.key(VK_ENTER);
+    assert_eq!(page.shown(), str_value("One"));
+    page.select(1);
+    assert_eq!(page.shown(), Value::Object(picture));
+    assert_eq!(page.box_text(), "");
 }

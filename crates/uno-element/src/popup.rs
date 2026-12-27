@@ -299,6 +299,14 @@ pub(crate) fn set_focus_state_after_closing(popup: &DependencyObject, state: Foc
     popup.class_data_mut::<PopupState, _>(|s| s.focus_state_after_closing = state);
 }
 
+/// How the popup was closed: `Pointer` or `Keyboard` after a light dismiss, else `Unfocused`. It
+/// stays readable for `Closed` handlers until the popup opens again.
+pub(crate) fn focus_state_after_closing(popup: &DependencyObject) -> FocusState {
+    popup
+        .class_data::<PopupState, _>(|state| state.focus_state_after_closing)
+        .unwrap_or_default()
+}
+
 /// `CPopup::IsFocusable` (Popup.h:229-239): a light-dismiss popup is focusable without being in
 /// the live tree, so a parentless popup can take focus when it opens.
 pub(crate) fn is_focusable_popup(popup: &DependencyObject) -> bool {
@@ -615,7 +623,6 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
     }
 
     popup.class_data_mut::<PopupState, _>(|state| {
-        state.focus_state_after_closing = FocusState::Unfocused;
         state.saved_focus = None;
         state.saved_focus_state = FocusState::Unfocused;
         state.closing = false;

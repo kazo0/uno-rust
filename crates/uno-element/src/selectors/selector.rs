@@ -383,7 +383,7 @@ fn selected_value_path(control: &DependencyObject) -> String {
     }
 }
 
-fn resolve_path(item: &Value, path: &str) -> Option<Value> {
+pub(crate) fn resolve_path(item: &Value, path: &str) -> Option<Value> {
     let mut current = item.clone();
     for segment in path.split('.').filter(|segment| !segment.is_empty()) {
         let source = uno_binding::BindingSource::from_value(&current)?;
