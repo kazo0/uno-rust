@@ -1,0 +1,104 @@
+{
+  "blob": "e7e62dac5126ad08760eb6ffec8355d256611303",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Input/Given_ContextRequested.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_Child_Without_ContextFlyout_Parent_Has_One"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextCanceled_Event_Can_Be_Subscribed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Can_Be_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_ContextRequest_Is_Not_Raised"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Is_Flyout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Is_MenuFlyout"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Is_Null_By_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Is_Set_Property_Returns_Value"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_Border"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_Button"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_Grid"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_ListView"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_Nested_Elements"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_On_TextBox"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextFlyout_Set_Via_Style"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequestedEventArgs_Created"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Event_Can_Be_Subscribed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Handler_Can_Access_OriginalSource"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ContextRequested_Handler_Can_Set_Handled"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Handler_Removed_After_Adding"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MenuFlyout_Has_Items"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_MenuFlyout_Has_SubMenus"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Multiple_ContextRequested_Handlers"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_Touch_Hold_On_Non_Pannable_Then_Pending_Delayed_Request_Is_Dropped"
+    }
+  ]
+}

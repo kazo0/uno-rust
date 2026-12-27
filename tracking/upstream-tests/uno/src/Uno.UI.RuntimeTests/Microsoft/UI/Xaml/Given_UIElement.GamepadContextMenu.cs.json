@@ -1,0 +1,24 @@
+{
+  "blob": "310d56cb6b0bea8c47d5c60f6d2b0ee8ab730370",
+  "path": "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_UIElement.GamepadContextMenu.cs",
+  "repo": "uno",
+  "sha": "2644c82a6f",
+  "tests": [
+    {
+      "disposition": "ported",
+      "name": "When_ApplicationKey_Position_Is_Keyboard_Default"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GamepadMenu_On_Zero_Size_Element_Falls_Back"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_GamepadMenu_Position_Not_Available"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ShiftF10_Position_Is_Keyboard_Default"
+    }
+  ]
+}
