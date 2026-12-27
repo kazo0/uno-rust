@@ -2369,3 +2369,79 @@ mod automation_peers {
         assert_eq!(window::close(&provider), Err(AutomationError::ElementNotAvailable));
     }
 }
+
+/// The child of a popup in a right-to-left tree (`CUIElement::GetShouldFlipRTL`, uielement.cpp:
+/// 2130-2168): it lies in the mirrored space of the popup.
+mod right_to_left {
+    use super::*;
+    use uno_meta::metadata_api::PropertyIndex;
+    use uno_meta::tables::{PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT};
+
+    const LEFT_TO_RIGHT: i64 = 0;
+    const RIGHT_TO_LEFT: i64 = 1;
+    /// `HorizontalAlignment.Left`: the side where the reading starts.
+    const START: i64 = 0;
+
+    fn set_enum(element: &DependencyObject, property: u32, value: i64) {
+        element.set_value(PropertyIndex(property), Value::Enum(value)).expect("set");
+    }
+
+    /// The left and right edge in the window.
+    fn edges(element: &Strong<DependencyObject>) -> (f64, f64) {
+        let matrix = UIElement::transform_to_visual(element, None);
+        let far = matrix.offset_x + matrix.m11 * f64::from(UIElement::render_size(element).width);
+        (matrix.offset_x.min(far), matrix.offset_x.max(far))
+    }
+
+    /// The edges of the 100 wide child of a popup at (20, 15), and of the 30 wide start of its
+    /// content. The window is 400 wide. A direction of `None` is not set.
+    fn open(page: i64, popup: Option<i64>, child: Option<i64>, in_tree: bool) -> [(f64, f64); 2] {
+        let root = window(400.0, 400.0);
+        let grid = Grid::create();
+        set_enum(&grid, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, page);
+        // The root itself is never mirrored.
+        let content = Grid::create();
+        support::append_child(&content, &grid);
+        root.set_content(&content);
+        let border = sized_border(100.0, 50.0);
+        let start = sized_border(30.0, 10.0);
+        set_enum(&start, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, START);
+        Border::set_child(&border, Some(&start)).expect("child");
+        let owner = popup_with_child(&border, 20.0, 15.0, false);
+        for (element, direction) in [(&owner, popup), (&border, child)] {
+            if let Some(direction) = direction {
+                set_enum(element, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, direction);
+            }
+        }
+        if in_tree {
+            support::append_child(&grid, &owner);
+        }
+        root.layout().expect("layout");
+        Popup::set_is_open(&owner, true).expect("open");
+        root.layout().expect("layout");
+        [edges(&border), edges(&start)]
+    }
+
+    #[test]
+    fn the_child_grows_to_the_left_and_is_mirrored_once() {
+        let mirrored = [(280.0, 380.0), (350.0, 380.0)];
+        assert_eq!(open(RIGHT_TO_LEFT, None, None, true), mirrored);
+        assert_eq!(open(RIGHT_TO_LEFT, None, Some(RIGHT_TO_LEFT), true), mirrored);
+        // Its own direction mirrors it back in the same place.
+        assert_eq!(open(RIGHT_TO_LEFT, None, Some(LEFT_TO_RIGHT), true), [(280.0, 380.0), (280.0, 310.0)]);
+    }
+
+    #[test]
+    fn the_child_of_a_popup_in_a_left_to_right_tree_stays_as_it_is() {
+        assert_eq!(open(LEFT_TO_RIGHT, None, None, true), [(20.0, 120.0), (20.0, 50.0)]);
+        assert_eq!(open(LEFT_TO_RIGHT, None, Some(RIGHT_TO_LEFT), true), [(20.0, 120.0), (90.0, 120.0)]);
+    }
+
+    #[test]
+    fn the_child_of_a_popup_without_a_parent_stays_as_it_is() {
+        for direction in [LEFT_TO_RIGHT, RIGHT_TO_LEFT] {
+            assert_eq!(open(direction, None, None, false), [(20.0, 120.0), (20.0, 50.0)]);
+            assert_eq!(open(direction, None, Some(RIGHT_TO_LEFT), false), [(20.0, 120.0), (90.0, 120.0)]);
+        }
+    }
+}

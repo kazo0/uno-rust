@@ -232,6 +232,22 @@ fn assert_below(menu: Bounds, bar: Bounds) {
     assert!(menu.top >= bar.bottom, "the menu {menu:?} lies on the bar {bar:?}");
 }
 
+/// The menu is aligned with the end of the bar, which is its left edge here.
+#[test]
+fn the_menu_opens_below_a_right_to_left_bar() {
+    for device in DEVICES {
+        open_look_and_choose(
+            page_with(r#"VerticalAlignment="Center" FlowDirection="RightToLeft""#, WINDOW),
+            WINDOW,
+            device,
+            |menu, bar| {
+                assert_close(menu.top, bar.bottom, "the top of the menu is the bottom of the open bar");
+                assert_close(menu.left, bar.left, "the left edges of menu and bar");
+            },
+        );
+    }
+}
+
 /// Defect 1 of 11-VERIFICATION.md with its own steps.
 #[test]
 fn the_menu_opens_below_the_bar_and_its_command_works_by_mouse() {
@@ -470,11 +486,12 @@ fn validate_overflow_placement_worker(up: bool, left: bool, is_rtl: bool) {
     assert!(place.left >= 0.0 && place.right <= f64::from(WINDOW.0), "{what}: {place:?}");
 }
 
-/// The four cases without `FlowDirection`.
 #[test]
 fn validate_overflow_placement() {
-    for (up, left) in [(true, false), (true, true), (false, false), (false, true)] {
-        validate_overflow_placement_worker(up, left, false);
+    for is_rtl in [false, true] {
+        for (up, left) in [(true, false), (true, true), (false, false), (false, true)] {
+            validate_overflow_placement_worker(up, left, is_rtl);
+        }
     }
 }
 
