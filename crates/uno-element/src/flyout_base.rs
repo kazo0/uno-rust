@@ -17,8 +17,8 @@
 //! (`Opening`, `Opened`, `Closing`, `Closed`), and an internal `Popup` created on first show
 //! whose `Child` is the presenter (`EnsurePopupAndPresenter`, FlyoutBase_partial.cpp:1352-1425).
 //! `ShowAt` validates the target and placement, raises `Opening` (which may cancel the open),
-//! places the presenter against the target inside the root bounds, then opens the popup;
-//! `Opened` follows the popup open. `Hide` raises `Closing` (whose `FlyoutBaseClosingEventArgs`
+//! opens the popup, then places the presenter against the target inside the root bounds;
+//! `Opened` follows the placement. `Hide` raises `Closing` (whose `FlyoutBaseClosingEventArgs`
 //! may cancel the close), closes the popup, and `Closed` follows the popup close. The popup's
 //! own light-dismiss, Escape and window-deactivation closes run the same `Closing` gate
 //! (`CPopup::OnClosing` -> `FlyoutBase::OnClosing`, Popup.cpp:3579-3591).

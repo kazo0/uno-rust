@@ -11,8 +11,8 @@
 //! table (`RebuildColorAndBrushResources`) whenever they change. Here the seam is
 //! [`SystemSettingsProvider`]: a host installs one with [`install_system_settings`] (the
 //! `install_font_provider` pattern); the core never reads OS state itself (D-02). A provider
-//! change is announced with [`notify_system_settings_changed`], which walks every registered
-//! theme root so live `ThemeResource` references re-resolve.
+//! change is announced with [`notify_system_settings_changed`], which walks the open popups
+//! without a parent and every registered theme root, so live `ThemeResource` references re-resolve.
 //!
 //! `SystemColor*Color`, `SystemAccentColor` and the rest of WinUI's system-color key set are
 //! resolved from the provider before dictionary lookup (see [`system_resource`]). The
@@ -248,9 +248,10 @@ fn notify_theme_popups(theme: Theme) {
 /// Notifies the core that the system settings changed (D-02 change notification): rebuilds the
 /// system color list and updates `Application.Resources`' HighContrast theme dictionaries in
 /// place (restoring their defaults when high contrast is off, Uno
-/// `ResourceResolver.UpdateSystemColorAndBrushResources`), then walks every registered theme root
-/// with the new effective base theme, which re-resolves every live `ThemeResource` reference and
-/// raises `ActualThemeChanged` on elements whose theme changed.
+/// `ResourceResolver.UpdateSystemColorAndBrushResources`), then walks the open popups without a
+/// parent and every registered theme root with the new effective base theme, which re-resolves
+/// every live `ThemeResource` reference and raises `ActualThemeChanged` on elements whose theme
+/// changed.
 pub fn notify_system_settings_changed() {
     if let Some(application) = crate::resource_resolver::application_resources() {
         let restore_defaults = !high_contrast();

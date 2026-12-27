@@ -22,9 +22,11 @@ The audit at `9bb8ca1a` matched all 42 additions against the isolated capture. O
 
 With `<x:String x:Key="PanelWidth">100</x:String>`, `Width="{StaticResource PanelWidth}"` gives 100, but `Width="{ThemeResource PanelWidth}"` leaves `Width` at NaN. The loader and the compiled page do the same, because both use the theme expression in `uno-styling`. What WinUI does here was not checked.
 
-## 09-27 — `ToolTipService.ToolTip` as a property registers no owner
+## 09-27 — `ToolTipService.ToolTip` as a property (resolved by 11-03 and 11-08)
 
-Only a call of `tool_tip_service::set_tool_tip` registers an owner. Setting the property does not, in the loader and in the compiled build, so tooltips from XAML, from `x:Uid` and those that an AppBarButton sets on itself never open. WinUI registers on the property change (`winui@14364e6c src/dxaml/xcp/dxaml/lib/DependencyObject.cpp` 2211-2215, `ToolTipService_Partial.cpp` 1608). Run while 09-27 was planned: `get_actual_tool_tip` returned nothing for `<Button ToolTipService.ToolTip="tip"/>` in a live tree. The `x:Uid` and AppBarButton cases were read and not run. When this is fixed, `crates/uno-xamlc/src/theme/created.rs` needs a row for the two `KeyboardAcceleratorTextOverride` properties and a rule for `x:Uid`, or the tooltip has no style (WR-01 and WR-02 of 09-REVIEW-GAPS.md).
+Setting the property registers the owner since 11-03, whoever sets it (`crates/uno-xaml/tests/resources.rs`, `crates/uno-capi/tests/capi.rs`). 11-08 added the rows and the `x:Uid` rule to `created.rs` (`crates/uno-xamlc/tests/theme_units.rs`, `parity.rs`). An AppBarButton shows only the text of `KeyboardAcceleratorTextOverride`, because the text of a `KeyboardAccelerator` is not ported. The entry as it was:
+
+Only a call of `tool_tip_service::set_tool_tip` registered an owner. Setting the property did not, in the loader and in the compiled build, so tooltips from XAML, from `x:Uid` and those that an AppBarButton sets on itself never opened. WinUI registers on the property change (`winui@14364e6c src/dxaml/xcp/dxaml/lib/DependencyObject.cpp` 2211-2215, `ToolTipService_Partial.cpp` 1608). Run while 09-27 was planned: `get_actual_tool_tip` returned nothing for `<Button ToolTipService.ToolTip="tip"/>` in a live tree. The `x:Uid` and AppBarButton cases were read and not run. When this is fixed, `crates/uno-xamlc/src/theme/created.rs` needs a row for the two `KeyboardAcceleratorTextOverride` properties and a rule for `x:Uid`, or the tooltip has no style (WR-01 and WR-02 of 09-REVIEW-GAPS.md).
 
 ## 09-27 — resource elements that are lost or refused as items
 
@@ -46,9 +48,11 @@ If a `BeforeTextChanging` handler cancels, `TextBox::set_text` and `set_value` o
 
 A resource with `x:Name` in `Page.Resources` is found by `ElementName` and `find_name` in a compiled page and not in a loaded one (case e of 09-VERIFICATION.md, which ran both). The compiled page is right: WinUI loads named resources early so that `FindName` can find them (`winui@14364e6c src/dxaml/xcp/core/core/elements/Resources.cpp` 1827-1830). The loader builds a resource when it is looked up, as the root of its own name scope, so the name never reaches the page. The fix belongs in `register_name` in `crates/uno-xaml/src/object_writer.rs` (482-500). The compiler needs no change.
 
-## 09-29 — a NumberBox loses typed text when it leaves the tree
+## 09-29 — typed text of a NumberBox that leaves the tree (resolved by 11-11)
 
-A NumberBox takes over its typed text on LostFocus, and the port drops that event for an element that has left the tree. 09-VERIFICATION.md ran it with `x:Bind`: 7 is written after a focus change, and 0 stays when the page leaves. [09-26-binding-lost-focus.md](../../../tracking/deviations/09-26-binding-lost-focus.md) describes it in item (3). The owner decides when to fix it.
+A NumberBox, and an editable ComboBox, commit their text while they leave the tree (`crates/uno-element/tests/lost_edits.rs`, and `a_typed_number_reaches_its_source_when_the_page_leaves` in `crates/uno-xamlc/tests/xbind.rs` for a compiled page). The entry as it was:
+
+A NumberBox takes over its typed text on LostFocus, and the port drops that event for an element that has left the tree. 09-VERIFICATION.md ran it with `x:Bind`: 7 was written after a focus change, and 0 stayed when the page left. [09-26-binding-lost-focus.md](../../../tracking/deviations/09-26-binding-lost-focus.md) describes it in item (3).
 
 ## 09-29 — two extra template parts in a compiled left-pane NavigationView
 
