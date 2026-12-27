@@ -32,6 +32,8 @@ Shell setup for every command: `export PATH="$HOME/.cargo/bin:$PATH"` and `expor
 
 Several test targets are empty without `--features compiled` (compiled_popups, compiled_theme_flip, compiled_reachability). A run counts only if the named test appears with `... ok`.
 
+The records below the commands in the plans say what was checked at plan time. `[VALIDATED: bash -n exit 0]` means that the line parses, nothing more: no test, build or gate was run for it. `[UNVALIDATABLE: ...]` names the task that creates the missing target; `cargo metadata` showed which targets exist.
+
 ## Per-Task Verification Map
 
 File Exists: yes = the target is in the tree today; new = the task writes it first, as a failing test. Command column: arguments of `cargo test`.
@@ -54,7 +56,7 @@ File Exists: yes = the target is in the tree today; new = the task writes it fir
 | 11-06-2 | 06 | 2 | CTRL-01 | T-11-14 | same | ported | `-p uno-element --test context_requested_input --test gestures` | new, yes | pending |
 | 11-06-3 | 06 | 2 | CTRL-02 | T-11-14 | same | ported | `-p uno-element --test button` and `-p uno-theme-fluent --test keyboard_accelerator_pages` | yes | pending |
 | 11-07-1 | 07 | 3 | TREE-03, CTRL-01 | T-11-15 | A handler may disable or remove the control | integration | `-p uno-element --test property_events` | new | pending |
-| 11-07-2 | 07 | 3 | TREE-03 | T-11-15, T-11-16 | One raise per element and change | integration | `-p uno-element --test property_events --test inheritance` | new, yes | pending |
+| 11-07-2 | 07 | 3 | TREE-03 | T-11-15, T-11-16 | One raise per element and change; Handled stops it below and for the tooltip | integration | `-p uno-element --test property_events --test inheritance` | new, yes | pending |
 | 11-07-3 | 07 | 3 | TREE-03 | T-11-16 | same | ported | `-p uno-element --test items_repeater --test dropdowns --test content_controls` | yes | pending |
 | 11-08-1 | 08 | 3 | CTRL-02 | T-11-18 | An app's tooltip is never replaced | integration | `-p uno-element --test navigation_tooltips` | new | pending |
 | 11-08-2 | 08 | 3 | CTRL-04 | T-11-17 | The trimmed theme has the style | compiler, pixels | `-p uno-xamlc --test theme_units --test created_controls` and `-p catalog --features compiled --test compiled_popups` | yes | pending |
