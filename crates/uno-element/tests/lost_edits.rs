@@ -14,26 +14,30 @@ use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
 use uno_binding::{
-    BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn, SourceError,
-    set_binding,
+    BindableObject, Binding, BindingMode, ExternalObjectReference, PropertyChangeFn,
+    RelativeSource, RelativeSourceMode, SourceError, UpdateSourceTrigger, set_binding,
 };
 use uno_dispatch::DispatcherQueue;
+use uno_element::dropdowns::combo_box::ComboBox;
+use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
+use uno_element::selectors::selector;
 use uno_element::text_editing::number_box::{
     NumberBoxValueChangedEventArgs, VALIDATION_MODE_DISABLED,
 };
 use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
-    Button, ContentRoot, Control, ControlTemplate, EventIndex, FocusState, Frame, Grid, Page,
-    Panel, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, UIElement,
-    UIElementCollection, window_input,
+    Border, Button, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, FocusState,
+    Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
+    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, window_input,
 };
 use uno_host::HostCallbacks;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_NUMBERBOX_VALUECHANGED, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_NUMBERBOX_VALIDATIONMODE,
-    PROP_NUMBERBOX_VALUE, TYPE_NUMBERBOX, TYPE_PAGE,
+    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, PROP_COMBOBOX_TEXT,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE,
+    PROP_SELECTOR_SELECTEDITEM, PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_NUMBERBOX, TYPE_PAGE,
 };
 use uno_props::events::add_handler_record;
 use uno_props::{DependencyObject, Value};
@@ -42,6 +46,8 @@ use uno_types::SizeF;
 type Element = Strong<DependencyObject>;
 
 const VK_ENTER: u32 = 13;
+const VK_ESCAPE: u32 = 27;
+const VK_DOWN: u32 = 40;
 
 extern "C" fn noop(_: *mut c_void) {}
 
@@ -628,4 +634,275 @@ fn a_source_may_change_the_subtree_that_is_leaving() {
     window.edit(&input_of(&number), "7");
     window.leave(Leave::PageRemoved);
     assert_committed_once(&window, &number, &source, "the source");
+}
+
+// ---- The editable ComboBox ----------------------------------------------------------------------
+
+thread_local! {
+    static SUBMITTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static HANDLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+extern "C" fn on_text_submitted(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let payload = args.payload_mut::<ComboBoxTextSubmittedEventArgs>().expect("payload");
+    SUBMITTED.with_borrow_mut(|log| log.push(payload.text().to_string()));
+    payload.set_handled(HANDLE.take());
+    run_action(sender);
+}
+
+fn str(value: &str) -> Value {
+    Value::Str(value.into())
+}
+
+/// The parts of the Fluent template that the editable mode uses, with its `Text` binding.
+fn combo_template(cx: &mut TemplateContext) -> Element {
+    let root = Grid::create();
+    let presenter = ContentPresenter::create();
+    cx.register_name("ContentPresenter", &presenter).expect("ContentPresenter");
+    let border = Border::create();
+    Border::set_child(&border, Some(&ItemsPresenter::create())).expect("child");
+    cx.register_name("PopupBorder", &border).expect("PopupBorder");
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&border)).expect("child");
+    cx.register_name("Popup", &popup).expect("Popup");
+    let editable = TextBox::create();
+    support::set_visibility(&editable, false);
+    let binding = Binding::with_path("Text");
+    Binding::set_mode(&binding, BindingMode::TwoWay).expect("Mode");
+    Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::PropertyChanged).expect("Trigger");
+    Binding::set_relative_source(&binding, &RelativeSource::create(RelativeSourceMode::TemplatedParent))
+        .expect("RelativeSource");
+    set_binding(&editable, PropertyIndex(PROP_TEXTBOX_TEXT), &binding);
+    cx.register_name("EditableText", &editable).expect("EditableText");
+    for part in [&presenter, &popup, &editable] {
+        support::append_child(&root, part);
+    }
+    root
+}
+
+/// An editable ComboBox of "One", "Two" and "Three" with "One" selected.
+fn combo_box() -> Element {
+    let combo = ComboBox::create();
+    let template =
+        ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(combo_template));
+    Control::set_template(&combo, Some(&template)).expect("Template");
+    for item in ["One", "Two", "Three"] {
+        ItemCollection::append(&ItemsControl::items(&combo), str(item));
+    }
+    ComboBox::set_is_editable(&combo, true).expect("IsEditable");
+    selector::set_selected_index(&combo, 0).expect("SelectedIndex");
+    add_handler_record(
+        &combo,
+        EventIndex(EVENT_COMBOBOX_TEXTSUBMITTED),
+        on_text_submitted,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    combo
+}
+
+fn editable_text(combo: &Element) -> Element {
+    Control::get_template_child(combo, "EditableText").expect("EditableText")
+}
+
+fn combo_window() -> (Window, Element, Rc<Source>) {
+    let combo = combo_box();
+    let window = window(&combo);
+    let source = Source::new(str("One"));
+    source.bind(&combo, PROP_SELECTOR_SELECTEDITEM);
+    SUBMITTED.take();
+    (window, combo, source)
+}
+
+#[track_caller]
+fn assert_selected_once(window: &Window, combo: &Element, source: &Source, text: &str, events: usize, case: &str) {
+    for _ in 0..2 {
+        assert_eq!(selector::selected_item(combo), str(text), "{case}: SelectedItem");
+        assert_eq!(source.writes(), [str(text)], "{case}: the writes");
+        assert_eq!(SUBMITTED.with_borrow(Vec::len), events, "{case}: TextSubmitted");
+        assert_eq!(TextBox::text(&editable_text(combo)), text, "{case}: the text");
+        window.idle();
+    }
+}
+
+/// "Six" is not in the list, "tw" is completed to an item.
+const TYPED: [(&str, &str, usize); 2] = [("Six", "Six", 1), ("Tw", "Two", 0)];
+
+#[test]
+fn a_typed_text_is_committed_once_however_the_page_leaves() {
+    for way in EVERY_WAY {
+        for open in [false, true] {
+            for (typed, text, events) in TYPED {
+                let case = format!("{way:?}, open: {open}, {typed}");
+                let (mut window, combo, source) = combo_window();
+                window.focus(&editable_text(&combo));
+                window.idle();
+                if open {
+                    ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+                    window.idle();
+                }
+                window.edit(&editable_text(&combo), typed);
+                assert_eq!(TextBox::text(&editable_text(&combo)), text, "{case}");
+                assert!(source.writes().is_empty() && SUBMITTED.with_borrow(Vec::is_empty), "{case}");
+                window.leave(way);
+                assert_selected_once(&window, &combo, &source, text, events, &case);
+                assert!(!ComboBox::is_drop_down_open(&combo), "{case}: the list");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_focus_and_the_removal_in_one_pass_commit_the_text() {
+    let (mut window, combo, source) = combo_window();
+    window.edit(&editable_text(&combo), "Six");
+    window.focus(&window.other);
+    window.leave(Leave::PageRemoved);
+    assert_selected_once(&window, &combo, &source, "Six", 1, "one pass");
+}
+
+/// The arrow keys in the open list show an item that is not selected yet.
+#[test]
+fn an_item_chosen_with_the_arrow_keys_is_committed() {
+    let (mut window, combo, source) = combo_window();
+    window.focus(&editable_text(&combo));
+    window.idle();
+    ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+    window.idle();
+    window.key(VK_DOWN);
+    assert!(source.writes().is_empty());
+    window.leave(Leave::PageRemoved);
+    assert_selected_once(&window, &combo, &source, "Two", 0, "arrow");
+}
+
+#[test]
+fn a_text_that_was_not_edited_is_not_committed() {
+    type Prepare = fn(&Window, &Element);
+    let cases: [(&str, Prepare); 7] = [
+        ("untouched", |_, _| {}),
+        ("focus", |window, combo| window.focus(&editable_text(combo))),
+        ("open", |_, combo| ComboBox::set_is_drop_down_open(combo, true).unwrap()),
+        ("Escape", |window, combo| {
+            window.edit(&editable_text(combo), "Six");
+            window.key(VK_ESCAPE);
+        }),
+        // WinUI leaves the text in the box.
+        ("no selection", |_, combo| selector::set_selected_item(combo, Value::Null).unwrap()),
+        ("Text from code", |_, combo| ComboBox::set_text(combo, "Six").unwrap()),
+        ("not editable", |_, combo| ComboBox::set_is_editable(combo, false).unwrap()),
+    ];
+    for (case, prepare) in cases {
+        for way in EVERY_WAY {
+            let (mut window, combo, source) = combo_window();
+            prepare(&window, &combo);
+            window.idle();
+            let item = selector::selected_item(&combo);
+            source.writes.take();
+            window.leave(way);
+            window.idle();
+            assert_eq!(selector::selected_item(&combo), item, "{case}, {way:?}");
+            assert!(source.writes().is_empty(), "{case}, {way:?}: {:?}", source.writes());
+            assert!(SUBMITTED.take().is_empty(), "{case}, {way:?}");
+        }
+    }
+}
+
+/// `Text` that is set before the template, as a page with a bound `Text` does.
+#[test]
+fn a_text_from_before_the_template_is_not_an_edit() {
+    let combo = combo_box();
+    selector::set_selected_index(&combo, -1).expect("SelectedIndex");
+    let source = Source::new(str("Six"));
+    source.bind(&combo, PROP_COMBOBOX_TEXT);
+    let mut window = window(&combo);
+    assert_eq!(TextBox::text(&editable_text(&combo)), "Six");
+    window.leave(Leave::PageRemoved);
+    window.idle();
+    assert_eq!(SUBMITTED.take(), [""; 0]);
+    assert_eq!(selector::selected_item(&combo), Value::Null);
+    assert!(source.writes().is_empty());
+}
+
+#[test]
+fn a_text_that_is_committed_already_is_not_submitted_again() {
+    for enter in [true, false] {
+        let (mut window, combo, source) = combo_window();
+        window.edit(&editable_text(&combo), "Six");
+        if enter {
+            window.key(VK_ENTER);
+        } else {
+            window.focus(&window.other);
+        }
+        window.idle();
+        window.leave(Leave::PageRemoved);
+        assert_selected_once(&window, &combo, &source, "Six", 1, &format!("Enter: {enter}"));
+        window.edit_is_done(&combo);
+        assert_selected_once(&window, &combo, &source, "Six", 1, "a second time");
+    }
+}
+
+#[test]
+fn a_page_that_moves_in_one_pass_submits_the_text_once() {
+    let (mut window, combo, source) = combo_window();
+    window.edit(&editable_text(&combo), "Six");
+    window.leave(Leave::PageRemoved);
+    support::append_child(&window.panel, &window.page);
+    assert_selected_once(&window, &combo, &source, "Six", 1, "moved");
+}
+
+#[test]
+fn a_handled_text_leaves_the_selection_when_the_page_leaves() {
+    let (mut window, combo, source) = combo_window();
+    window.edit(&editable_text(&combo), "Six");
+    HANDLE.set(true);
+    window.leave(Leave::PageRemoved);
+    window.idle();
+    assert_eq!(SUBMITTED.take(), ["Six"]);
+    assert_eq!(selector::selected_item(&combo), str("One"));
+    assert_eq!(TextBox::text(&editable_text(&combo)), "One");
+    assert!(source.writes().is_empty());
+    window.edit_is_done(&combo);
+    assert!(SUBMITTED.take().is_empty() && source.writes().is_empty());
+}
+
+#[test]
+fn a_text_submitted_handler_may_change_the_tree() {
+    // It clears the page and takes it out.
+    let (mut window, combo, source) = combo_window();
+    let (panel, page) = (window.panel.clone(), window.page.clone());
+    once(move |_| {
+        UIElementCollection::clear(&Panel::children(&page).unwrap()).unwrap();
+        remove(&panel, &page);
+    });
+    window.edit(&editable_text(&combo), "Six");
+    window.leave(Leave::PageRemoved);
+    assert_selected_once(&window, &combo, &source, "Six", 1, "cleared");
+    assert!(combo.parent().is_none());
+
+    // It puts the page back.
+    let (mut window, combo, source) = combo_window();
+    let (panel, page) = (window.panel.clone(), window.page.clone());
+    once(move |_| {
+        remove(&panel, &page);
+        support::append_child(&panel, &page);
+    });
+    window.edit(&editable_text(&combo), "Six");
+    window.leave(Leave::PageRemoved);
+    assert_selected_once(&window, &combo, &source, "Six", 1, "put back");
+    for element in [&window.page, &window.before, &combo, &editable_text(&combo)] {
+        assert!(uno_element::live_tree::is_live(element));
+    }
+
+    // It drops the last references to the page.
+    let (mut window, combo, source) = combo_window();
+    window.edit(&editable_text(&combo), "Six");
+    let freed = [combo.downgrade(), window.page.downgrade()];
+    let held = RefCell::new(Some((combo, std::mem::replace(&mut window.page, Button::create()))));
+    window.editor = Button::create();
+    once(move |_| drop(held.take()));
+    UIElementCollection::remove_at(&Panel::children(&window.panel).unwrap(), 1).unwrap();
+    window.idle();
+    assert_eq!(source.writes(), [str("Six")]);
+    assert!(freed.iter().all(|weak| weak.upgrade().is_none()), "the page is freed");
 }
