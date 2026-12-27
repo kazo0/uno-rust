@@ -1471,3 +1471,163 @@ fn the_top_split_follows_the_other_parts_of_the_pane() {
         }
     }
 }
+
+// ---- upstream tests of the top pane, with the real theme ----
+
+/// uno@2644c82a6f Given_NavigationView.cs When_TopNav_Resize_SelectedItem_Moves_To_Overflow_Does_Not_Throw,
+/// with the menu open while the width changes. 900 px in place of 800, so that the ten items fit
+/// with this font.
+#[test]
+fn when_top_nav_resize_selected_item_with_the_menu_open() {
+    let mut pane = TopPane::load(900.0, &numbered(10), r#"IsSettingsVisible="False""#, "");
+    assert_eq!(pane.check("load").1, Vec::<String>::new(), "the last item is in the bar at first");
+    NavigationView::set_selected_item(&pane.nav, Value::Object(pane.item("Item 9"))).expect("SelectedItem");
+    pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(250.0));
+    pane.check("250");
+    pane.click(&pane.part(MORE));
+    for width in [500.0, 250.0] {
+        assert!(FlyoutBase::is_open(&pane.flyout()), "the menu is open");
+        pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width));
+        pane.check(&format!("{width} with the menu open"));
+    }
+    assert_eq!(pane.selected().as_deref(), Some("Item 9"));
+    FlyoutBase::hide(&pane.flyout());
+    pane.settle();
+    pane.check("the menu is closed");
+}
+
+/// uno@2644c82a6f Given_NavigationView.cs When_TopNav_Select_Overflow_Item_Overflow_Button_Remains.
+/// The items are NavigationViewItems: a string does nothing on a click in the port's menu.
+#[test]
+fn when_top_nav_select_overflow_item_at_ten_widths() {
+    let titles = [
+        "First Tab with large text",
+        "Second Tab with large text",
+        "Third Tab with large text",
+        "Fourth Tab with large text",
+        "Fifth Tab with large text and the last is larger then the other",
+    ]
+    .map(String::from);
+    let mut selected = 0;
+    for target in [1240, 1180, 1120, 1060, 1000, 940, 880, 820, 760, 700] {
+        let mut pane =
+            TopPane::load(1400.0, &titles, r#"IsSettingsVisible="False" IsPaneToggleButtonVisible="False""#, "");
+        // Shrink gradually, like a user dragging the window edge.
+        for width in (target..=1380).rev().step_by(20) {
+            pane.nav.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(f64::from(width))).expect("Width");
+            pane.host.pump_frames(1).expect("a frame");
+        }
+        pane.settle();
+        pane.check(&format!("{target}"));
+        if !pane.has_button() {
+            continue; // All items fit at this width, nothing to test.
+        }
+        selected += 1;
+        pane.click_entry(&titles[4]);
+        assert_eq!(pane.selected().as_ref(), Some(&titles[4]), "{target}");
+        assert!(pane.has_button(), "{target}: the five items cannot fit");
+        pane.check(&format!("{target}, selected"));
+    }
+    assert!(selected >= 5, "the items did not fit in {selected} of the widths");
+}
+
+/// winui@14364e6c TopModeTests.cs VerifyOverflowButtonIsCollapsedWhenOverflowMenuIsEmpty.
+#[test]
+fn verify_overflow_button_is_collapsed_when_overflow_menu_is_empty() {
+    let mut pane = TopPane::load(800.0, &numbered(4), "", "");
+    let grid = pane.part("TopNavGrid");
+    let free = UIElement::render_size(&grid).width - UIElement::desired_size(&grid).width;
+    let items = pane.menu_items();
+    pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(f64::from(800.0 - free - 10.0)));
+    assert_eq!(pane.check("one item does not fit").1, ["Item 3"]);
+
+    ItemCollection::remove_at(&items, 3).expect("remove");
+    pane.settle();
+    assert_eq!(pane.check("the only item of the menu is removed").1, Vec::<String>::new());
+
+    ItemCollection::append(&items, Value::Object(new_item("Item 4")));
+    pane.settle();
+    assert_eq!(pane.check("an item is added").1, ["Item 4"]);
+
+    ItemCollection::remove_at(&items, 0).expect("remove");
+    pane.settle();
+    assert_eq!(pane.check("an item of the bar is removed").1, Vec::<String>::new());
+}
+
+/// winui@14364e6c TopModeTests.cs TopNavigationOverflowWidthLongNavItemTest.
+#[test]
+fn top_navigation_overflow_width_long_nav_item_test() {
+    let mut pane = TopPane::load(800.0, &[numbered(12), vec!["7".to_string()]].concat(), "", "");
+    let count = pane.check("load").0.len();
+    let long = "Gates and more text, wider than two of the other items";
+    ItemCollection::append(&pane.menu_items(), Value::Object(new_item(long)));
+    pane.settle();
+    assert_eq!(pane.check("long item").0.len(), count, "the appended item goes to the menu");
+
+    pane.click_entry(long);
+    let (bar, _) = pane.check("long item selected");
+    assert!(contains(&bar, long) && bar.len() + 2 <= count, "{bar:?} has at least two items less than {count}");
+
+    pane.click_entry("7");
+    let (bar, _) = pane.check("short item selected");
+    assert!(!contains(&bar, long), "the long item is in the menu again");
+    assert!(bar.len() >= count, "{bar:?} has as many items as at first, {count}");
+}
+
+/// winui@14364e6c TopModeTests.cs TopNavigationOverflowButtonClickTest, without the transition info.
+#[test]
+fn top_navigation_overflow_button_click_test() {
+    let mut pane = TopPane::load(800.0, &["Home", "Apps", "Games", "Music"].map(String::from), "", "");
+    for index in 0..10 {
+        ItemCollection::append(&pane.menu_items(), Value::Object(new_item(&format!("Added Item {index}"))));
+    }
+    pane.settle();
+    // The first selection raises both events.
+    assert_eq!(pane.click_entry("Added Item 5"), ["ItemInvoked", "SelectionChanged"]);
+    assert_eq!(pane.selected().as_deref(), Some("Added Item 5"));
+}
+
+/// winui@14364e6c TopModeTests.cs VerifyNavigationViewContentChangeOnTopNavImpactsLayout. The port
+/// needs no `InvalidateMeasure` by the app for an item in the menu.
+#[test]
+fn verify_navigation_view_content_change_on_top_nav_impacts_layout() {
+    let names = ["Home", "Apps", "Games", "Music", "Movies", "Television", "Books", "Magazines", "News", "Weather", "Sports", "Travel"];
+    let mut pane = TopPane::load(800.0, &names.map(String::from), "", "");
+    let games = pane.item("Games");
+    let items: Vec<_> = names.iter().map(|name| pane.item(name)).collect();
+    let is_in_bar = |pane: &TopPane| pane.containers().iter().any(|item| item.ptr_eq(&games));
+    assert!(pane.has_button() && is_in_bar(&pane), "Games is in the bar");
+    for round in 0..2 {
+        ContentControl::set_content(&games, text(&"A long string ".repeat(12))).expect("Content");
+        pane.settle();
+        assert!(pane.has_button() && !is_in_bar(&pane), "round {round}: Games is in the menu");
+        for item in &items {
+            ContentControl::set_content(item, Value::Null).expect("Content");
+        }
+        pane.settle();
+        assert!(!pane.has_button() && is_in_bar(&pane), "round {round}: every item is in the bar");
+    }
+}
+
+/// uno@2644c82a6f NavigationViewTests.mux.cs VerifyClearingItemsCollectionDoesNotCrashWhenItemSelectedOnTopNav.
+#[test]
+fn verify_clearing_items_collection_does_not_crash_when_item_selected_on_top_nav() {
+    let mut pane = TopPane::load(800.0, &["MenuItem 1", "MenuItem 2"].map(String::from), "", "");
+    let (first, second) = (pane.item("MenuItem 1"), pane.item("MenuItem 2"));
+    let select = |pane: &TopPane| {
+        NavigationView::set_selected_item(&pane.nav, Value::Object(first.clone())).expect("SelectedItem");
+        assert_eq!(pane.selected().as_deref(), Some("MenuItem 1"));
+    };
+    select(&pane);
+    ItemCollection::clear(&pane.menu_items());
+    let source = ItemCollection::create();
+    for item in [&first, &second] {
+        ItemCollection::append(&source, Value::Object(item.clone()));
+    }
+    NavigationView::set_menu_items_source(&pane.nav, Value::Object(source.clone())).expect("MenuItemsSource");
+    pane.settle();
+    select(&pane);
+    ItemCollection::clear(&source);
+    pane.settle();
+    assert_eq!(pane.check("clear"), (vec![], vec![]));
+}
