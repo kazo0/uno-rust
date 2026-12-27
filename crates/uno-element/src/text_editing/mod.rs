@@ -44,6 +44,7 @@ pub mod password_box_automation_peer;
 pub mod text_box;
 pub mod text_box_automation_peer;
 pub mod text_command_bar_flyout;
+pub mod text_event_args;
 pub mod text_selection;
 
 pub(crate) use crate::text_input::utf16_floor;
