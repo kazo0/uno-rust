@@ -35,7 +35,7 @@ returns `InvalidTarget`/`InvalidProperty` for a direct caller.
   dropdown height on `PopupBorder`.
 - `DropDownGlyph` is a static `AnimatedIcon` showing its `FontIconSource` fallback glyph (its
   `animatedvisuals:` source child is skipped as a deferred-v2 REND-05 unknown); it is listed as a
-  contract part in `tests/contract/ComboBox.json`.
+  contract part in `crates/uno-theme-fluent/tests/contract/ComboBox.json`.
 - Inline mode (`IsInline`, the `PresenterStates` `InlineNormal`/`InlinePlaceholder` states) is
   not ported: the Fluent template has no inline parts and the control always goes to `Full`.
 - `ComboBox`'s per-control state is kept in a thread-local registry: `ControlData::extra` belongs
@@ -54,7 +54,13 @@ Plan 11-05 ported the commit of the typed text: `CommitRevertEditableSearch`, cu
   exact match. WinUI commits the result of the last search, which may be another item.
 - A press in the text box while the list is open closes the list and keeps the typed text. WinUI
   leaves the list open. The port's popup is light dismiss, and that press dismisses it.
-- `Text` can also be set on a ComboBox that is not editable. A matching text selects its item.
+- A click on the item that is selected already replaces the typed text with that item's text and
+  raises nothing. WinUI's selection does not change then, so closing the list commits the typed
+  text.
+- After a commit, the text box and `Text` take the item's letter case ("tWO" becomes "Two").
+  WinUI leaves a text that differs only in case (`UpdateEditableTextBox`, :1522).
+- The selection of a ComboBox that is not editable also sets `Text`. WinUI does not. Setting
+  `Text` there selects nothing, as in WinUI.
 - A custom value is shown as plain text in the closed box.
 
 **The mouse, touch and gamepad**
