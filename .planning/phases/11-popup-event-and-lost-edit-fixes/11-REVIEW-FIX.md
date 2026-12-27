@@ -1,6 +1,6 @@
 ---
 phase: 11-popup-event-and-lost-edit-fixes
-fixed_at: 2026-12-27T09:57:36Z
+fixed_at: 2026-12-27T10:10:00Z
 review_path: .planning/phases/11-popup-event-and-lost-edit-fixes/11-REVIEW.md
 iteration: 1
 findings_in_scope: 7
@@ -97,14 +97,16 @@ The suspicion of 11-11 was right: setting another content while the old one left
 
 | Caller | Used by | Result |
 |---|---|---|
-| `content_control.rs` `sync_content_parent` | Border, Viewbox, UserControl, ContentControl, Frame, SplitView, repeater scroll host | tested, failed, fixed (d9b130af). The scroll host by reading only: it shares the code |
+| `content_control.rs` `sync_content_parent` | Border, Viewbox, UserControl, ContentControl, `Frame.Content`, SplitView, repeater scroll host | tested, failed, fixed (d9b130af). The scroll host by reading only: it shares the code |
+| the same, through `Frame.Navigate` | Frame navigation | tested, was fine: a navigation inside another one is ignored, as in WinUI, so content, history and `BackStackDepth` agree |
 | `content_presenter.rs` `update_hosted_child` | ContentPresenter, templated ContentControl | tested, failed, fixed (d9b130af) |
 | `popup.rs` `popup_child_changed` | `Popup.Child` | tested, failed, fixed (d9b130af) |
 | `popup.rs` close | Popup, Flyout, ToolTip | CR-01, WR-03, WR-04, WR-05 |
-| `ui_element_collection.rs` | every panel, ItemsControl, ItemsRepeater | WR-01, WR-02 |
+| `ui_element_collection.rs` | every panel | WR-01, WR-02 |
+| the same, through `Items` | ItemsControl | tested, was fine: a handler that appends, removes, puts back or clears items while a container leaves (remove and clear) |
 | `control.rs` `remove_template_child` | `Control.Template` | tested, failed when the handler also applies the new template (it lost its names and bindings), fixed (3867b5bc) |
 | `tab_view.rs` `update_tab_content` | TabView | tested, failed (the presenter got the content template of another tab), fixed (3867b5bc) |
-| `items_repeater.rs` (through `UIElementCollection`) | ItemsRepeater | tested, panicked with "RefCell already borrowed" when the handler set `ItemsSource` or `Layout`, fixed for these and `ItemTemplate` (3867b5bc) |
+| `items_repeater.rs` (through `UIElementCollection`) | ItemsRepeater | tested, panicked with "RefCell already borrowed" when the handler set `ItemsSource` or `Layout` (fixed in 3867b5bc) or ran a layout pass (fixed in c184a92b). The `ItemTemplate` case has the same fix but was not run without it. See "Left open" for the borrow itself |
 | `items_presenter.rs` `set_items_panel` | `ItemsControl.ItemsPanel` | tested, was fine |
 | `content_root.rs` `set_root_visual` | the root visual | guarded and tested since 11-11 |
 | `transition_target.rs` `release_entry` | children that fade out | by reading: nothing follows the leave except clearing the parent |
@@ -112,8 +114,9 @@ The suspicion of 11-11 was right: setting another content while the old one left
 | `content_dialog.rs` | ContentDialog | by reading: showing it again before it has closed is refused with `MultipleOpen` |
 
 Tests:
-- `tests/lost_edits.rs`: `a_handler_may_set_another_child_while_the_old_one_leaves` (191 failures before the fix), `a_handler_may_apply_a_template_while_the_old_one_leaves`, `a_handler_may_set_the_items_panel_while_the_old_one_leaves`, `a_handler_may_change_the_repeater_while_its_elements_leave`
+- `tests/lost_edits.rs`: `a_handler_may_set_another_child_while_the_old_one_leaves` (191 failures before the fix), `a_handler_may_apply_a_template_while_the_old_one_leaves`, `a_handler_may_set_the_items_panel_while_the_old_one_leaves`, `a_handler_may_change_the_repeater_while_its_elements_leave`, `a_handler_may_navigate_while_the_old_page_leaves`, `a_handler_may_change_the_items_while_a_container_leaves`
 - `tests/tab_view.rs`: `a_tab_that_a_commit_selects_is_presented`
+- `tests/flyout.rs`: `a_flyout_of_a_window_that_is_gone_opens_in_another_window` (a guard for WR-05, never red)
 
 ## Verification
 
@@ -121,7 +124,7 @@ Everything ran in the isolated worktree of the fixer, not in the main checkout.
 
 | Check | Result |
 |---|---|
-| `cargo test -p uno-element` | 3358 passed, 0 failed, 1 ignored |
+| `cargo test -p uno-element` | 3361 passed, 0 failed, 1 ignored |
 | `cargo test -p uno-theme-fluent` | 218 passed, 0 failed |
 | catalog `popup_lifecycle`, `catalog_pages`, `catalog_focus`, `catalog_a11y`, `goldens_catalog` | 11, 26, 7, 11 and 14 passed |
 | `cargo clippy -p uno-element --all-targets -- -D warnings` | clean |
@@ -131,6 +134,7 @@ The whole workspace suite did not run. No golden, reference, policy, threshold o
 
 ## Left open
 
+- **ItemsRepeater still holds a borrow while app code runs.** `FlowLayoutAlgorithm` keeps its `ElementManager` borrowed while it recycles elements, so `ElementClearing` handlers and commits run inside it. The four ways back in that were found (`ItemsSource`, `Layout`, `ItemTemplate`, a layout pass) now wait or do nothing. Releasing the borrow itself means a rewrite of `ElementManager`, so another way in would panic again.
 - **A popup that is opened without a child stays invisible when it gets one.** `open_popup` returns when there is no child, and `popup_child_changed` does not open it later. WinUI does (`CPopup::SetChild` calls `Open`, Popup.cpp:2370). Found by a test setup, not by a finding, and not fixed.
 - A popup that leaves with its page is not opened again when a handler asks for it. WinUI would open it. This is in the deviation record.
 - Handlers that open and close a popup or flyout in turn end with it closed.
