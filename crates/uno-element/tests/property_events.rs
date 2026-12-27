@@ -398,3 +398,508 @@ mod is_enabled_changed {
         assert_eq!(heard(), [disabled("control"), disabled("part")]);
     }
 }
+
+mod data_context_changed {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    use uno_binding::{
+        BindableObject, Binding, ExternalObjectReference, PropertyChangeFn, SourceError, set_binding,
+    };
+    use uno_element::framework_element::DataContextChangedEventArgs;
+    use uno_element::{
+        Canvas, ContentControl, Control, ControlTemplate, ItemCollection, ItemsControl, Popup,
+        TemplateFactory, TextBlock, ToolTip, is_live, set_tool_tip,
+    };
+    use uno_meta::tables::{
+        EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+        PROP_FRAMEWORKELEMENT_TAG,
+    };
+
+    const DATA_CONTEXT: PropertyIndex = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    const TAG: PropertyIndex = PropertyIndex(PROP_FRAMEWORKELEMENT_TAG);
+
+    thread_local! {
+        /// The name of the element and `NewValue`.
+        static HEARD: RefCell<Vec<(&'static str, Value)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn text(value: &str) -> Value {
+        Value::Str(value.into())
+    }
+
+    fn set(element: &DependencyObject, value: &str) {
+        element.set_value(DATA_CONTEXT, text(value)).expect("DataContext");
+    }
+
+    fn data_context(element: &DependencyObject) -> Value {
+        element.get_value(DATA_CONTEXT)
+    }
+
+    /// Runs `action` as a DataContextChanged handler.
+    fn on_changed(
+        element: &Element,
+        action: impl Fn(&DependencyObject, &mut DataContextChangedEventArgs) + 'static,
+    ) {
+        on(element, EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED, move |sender, args| {
+            action(sender, args.payload_mut().expect("the arguments"));
+        });
+    }
+
+    fn watch(element: &Element, name: &'static str) {
+        on_changed(element, move |_, args| {
+            HEARD.with_borrow_mut(|log| log.push((name, args.new_value().clone())));
+        });
+    }
+
+    fn heard() -> Vec<(&'static str, Value)> {
+        HEARD.take()
+    }
+
+    fn all<const N: usize>(names: [&'static str; N], value: &str) -> Vec<(&'static str, Value)> {
+        names.map(|name| (name, text(value))).to_vec()
+    }
+
+    fn panel(parent: Option<&Element>, name: &'static str) -> Element {
+        let panel = StackPanel::create();
+        watch(&panel, name);
+        if let Some(parent) = parent {
+            append(parent, &panel);
+        }
+        panel
+    }
+
+    /// `top` > (`first` > `first_leaf`, `own` with "own" > `own_leaf`, `last`).
+    struct Tree {
+        top: Element,
+        first: Element,
+        first_leaf: Element,
+        own: Element,
+        last: Element,
+    }
+
+    fn tree() -> Tree {
+        let top = panel(None, "top");
+        let first = panel(Some(&top), "first");
+        let first_leaf = panel(Some(&first), "first_leaf");
+        let own = panel(Some(&top), "own");
+        panel(Some(&own), "own_leaf");
+        set(&own, "own");
+        let last = panel(Some(&top), "last");
+        let _ = heard();
+        Tree { top, first, first_leaf, own, last }
+    }
+
+    /// An object with one property, as in `new { Name = value }`.
+    struct Model(BTreeMap<&'static str, Value>);
+
+    impl BindableObject for Model {
+        fn get(&self, name: &str) -> Result<Option<Value>, SourceError> {
+            Ok(self.0.get(name).cloned())
+        }
+
+        fn set(&self, _: &str, _: Value) -> Result<(), SourceError> {
+            Err(SourceError::Unsupported)
+        }
+
+        fn subscribe(&self, _: &str, _: PropertyChangeFn, _: *mut c_void) -> u64 {
+            0
+        }
+
+        fn unsubscribe(&self, _: &str, _: u64) {}
+    }
+
+    fn model(name: &str) -> Value {
+        Value::Object(ExternalObjectReference::wrap(Rc::new(Model(BTreeMap::from([("Name", text(name))])))))
+    }
+
+    // ---- a set and its propagation (FrameworkElement_partial.cpp:434-515, 560-568, 783-815) ----
+
+    #[test]
+    fn a_set_reaches_the_descendants_without_a_data_context_of_their_own() {
+        for live in [false, true] {
+            let (_root, page) = window();
+            let tree = tree();
+            if live {
+                append(&page, &tree.top);
+                let _ = heard();
+            }
+            set(&tree.top, "a");
+            assert_eq!(heard(), all(["top", "first", "first_leaf", "last"], "a"), "live: {live}");
+            set(&tree.top, "a");
+            assert_eq!(heard(), [], "the same value, live: {live}");
+            set(&tree.own, "b");
+            assert_eq!(heard(), all(["own", "own_leaf"], "b"), "live: {live}");
+            tree.own.clear_value(DATA_CONTEXT).expect("clear");
+            assert_eq!(heard(), all(["own", "own_leaf"], "a"), "live: {live}");
+            tree.top.clear_value(DATA_CONTEXT).expect("clear");
+            assert_eq!(
+                heard(),
+                ["top", "first", "first_leaf", "own", "own_leaf", "last"].map(|name| (name, Value::Null)),
+                "live: {live}"
+            );
+        }
+    }
+
+    /// `NotifyBindingExpressions` comes before the event (:445-448).
+    #[test]
+    fn the_bindings_of_the_element_are_evaluated_before_its_event() {
+        let (_root, page) = window();
+        let leaf = StackPanel::create();
+        append(&page, &leaf);
+        for element in [&page, &leaf] {
+            set_binding(element, TAG, &Binding::create());
+            on_changed(element, |sender, args| {
+                assert_eq!(&sender.get_value(TAG), args.new_value());
+                HEARD.with_borrow_mut(|log| log.push(("read", sender.get_value(TAG))));
+            });
+        }
+        set(&page, "a");
+        assert_eq!(heard(), all(["read", "read"], "a"));
+    }
+
+    #[test]
+    fn a_bound_data_context_is_evaluated_before_its_event() {
+        let (_root, page) = window();
+        let top = panel(None, "top");
+        let bound = panel(Some(&top), "bound");
+        panel(Some(&bound), "leaf");
+        set_binding(&bound, DATA_CONTEXT, &Binding::with_path("Name"));
+        let (first, second) = (model("a"), model("b"));
+        top.set_value(DATA_CONTEXT, first.clone()).expect("DataContext");
+        let _ = heard();
+
+        append(&page, &top);
+        assert_eq!(heard(), [("top", first), ("bound", text("a")), ("leaf", text("a"))], "entry");
+        top.set_value(DATA_CONTEXT, second.clone()).expect("DataContext");
+        assert_eq!(heard(), [("top", second), ("bound", text("b")), ("leaf", text("b"))], "set");
+    }
+
+    // ---- a new parent (FrameworkElement_partial.cpp:797-802, 836-857) ----
+
+    #[test]
+    fn only_a_live_parent_raises_whatever_the_value() {
+        let (_root, page) = window();
+        let holder = StackPanel::create();
+        set(&holder, "a");
+        let tree = tree();
+        append(&holder, &tree.top);
+        assert_eq!(data_context(&tree.first_leaf), text("a"));
+        assert_eq!(heard(), [], "a parent outside the live tree");
+        remove(&holder, &tree.top);
+        assert_eq!(heard(), [], "taken away");
+
+        append(&page, &tree.top);
+        let null = |name| (name, Value::Null);
+        let own = |name| (name, text("own"));
+        let expected = [null("top"), null("first"), null("first_leaf"), own("own"), own("own_leaf"), null("last")];
+        assert_eq!(heard(), expected, "a live parent, with null and unchanged values");
+        remove(&page, &tree.top);
+        assert_eq!(heard(), [], "leaving");
+
+        set(&page, "b");
+        append(&page, &tree.top);
+        let b = |name| (name, text("b"));
+        let expected = [b("top"), b("first"), b("first_leaf"), own("own"), own("own_leaf"), b("last")];
+        assert_eq!(heard(), expected, "the value and the live tree arrive in one step");
+    }
+
+    #[test]
+    fn the_content_of_a_window_raises() {
+        let root = TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+        let tree = tree();
+        set(&tree.top, "a");
+        let _ = heard();
+        root.set_content(&tree.top);
+        let own = |name| (name, text("own"));
+        let a = |name| (name, text("a"));
+        assert_eq!(heard(), [a("top"), a("first"), a("first_leaf"), own("own"), own("own_leaf"), a("last")]);
+    }
+
+    // ---- Handled (FrameworkElement_partial.cpp:493-512) ----
+
+    fn handle(element: &Element) -> Rc<std::cell::Cell<bool>> {
+        let handled = Rc::new(std::cell::Cell::new(true));
+        let current = Rc::clone(&handled);
+        on_changed(element, move |_, args| args.set_handled(current.get()));
+        handled
+    }
+
+    #[test]
+    fn handled_keeps_a_set_from_the_descendants_and_the_tool_tip() {
+        let (_root, page) = window();
+        let tree = tree();
+        append(&page, &tree.top);
+        set(&tree.top, "a");
+        set_binding(&tree.first, TAG, &Binding::create());
+        set_binding(&tree.first_leaf, TAG, &Binding::create());
+        let bound = panel(Some(&tree.first), "bound");
+        set_binding(&bound, DATA_CONTEXT, &Binding::create());
+        let tool_tip = ToolTip::create();
+        set_tool_tip(&tree.first, Value::Object(tool_tip.clone())).expect("ToolTip");
+        assert_eq!(data_context(&bound), text("a"));
+        assert_eq!(data_context(&tool_tip), text("a"));
+        let handled = handle(&tree.first);
+        let _ = heard();
+
+        set(&tree.top, "b");
+        assert_eq!(heard(), all(["top", "first", "last"], "b"));
+        assert_eq!(tree.first.get_value(TAG), text("b"), "its own binding");
+        assert_eq!(tree.first_leaf.get_value(TAG), text("a"));
+        assert_eq!(data_context(&bound), text("a"), "a bound DataContext");
+        assert_eq!(data_context(&tool_tip), text("a"));
+        assert_eq!(data_context(&tree.first_leaf), text("b"), "the value itself is inherited");
+
+        handled.set(false);
+        set(&tree.top, "c");
+        assert_eq!(heard(), all(["top", "first", "first_leaf", "bound", "last"], "c"));
+        assert_eq!(tree.first_leaf.get_value(TAG), text("c"));
+        assert_eq!(data_context(&bound), text("c"));
+        assert_eq!(data_context(&tool_tip), text("c"));
+    }
+
+    #[test]
+    fn handled_by_the_element_that_was_set() {
+        let (_root, page) = window();
+        let tree = tree();
+        append(&page, &tree.top);
+        let handled = handle(&tree.top);
+        let _ = heard();
+        set(&tree.top, "a");
+        assert_eq!(heard(), all(["top"], "a"));
+        handled.set(false);
+        set(&tree.top, "b");
+        assert_eq!(heard(), all(["top", "first", "first_leaf", "last"], "b"));
+    }
+
+    #[test]
+    fn handled_on_entry_stops_the_event_and_the_tool_tip() {
+        let (_root, page) = window();
+        set(&page, "a");
+        let tree = tree();
+        let tips = [&tree.first, &tree.first_leaf, &tree.last].map(|owner| {
+            let tip = ToolTip::create();
+            set_tool_tip(owner, Value::Object(tip.clone())).expect("ToolTip");
+            tip
+        });
+        let handled = handle(&tree.first);
+        append(&page, &tree.top);
+        let own = |name| (name, text("own"));
+        let a = |name| (name, text("a"));
+        assert_eq!(heard(), [a("top"), a("first"), own("own"), own("own_leaf"), a("last")]);
+        assert_eq!(tips.each_ref().map(|tip| data_context(tip)), [Value::Null, Value::Null, text("a")]);
+
+        remove(&page, &tree.top);
+        handled.set(false);
+        append(&page, &tree.top);
+        assert_eq!(heard(), [a("top"), a("first"), a("first_leaf"), own("own"), own("own_leaf"), a("last")]);
+        assert_eq!(tips.each_ref().map(|tip| data_context(tip)), [text("a"), text("a"), text("a")]);
+    }
+
+    // ---- other kinds of children ----
+
+    #[test]
+    fn template_children_and_items_hear_each_change_once() {
+        let (root, page) = window();
+        let control = ContentControl::create();
+        watch(&control, "control");
+        let template = ControlTemplate::create(TemplateFactory::new(|_| {
+            let part = panel(None, "part");
+            panel(Some(&part), "inner");
+            part
+        }));
+        Control::set_template(&control, Some(&template)).expect("Template");
+        let items = ItemsControl::create();
+        watch(&items, "items");
+        for name in ["one", "two"] {
+            let item = Button::create();
+            watch(&item, name);
+            ItemCollection::append(&ItemsControl::items(&items), Value::Object(item));
+        }
+        append(&page, &control);
+        append(&page, &items);
+        let _ = heard();
+        root.layout().expect("layout");
+        let null = |name| (name, Value::Null);
+        assert_eq!(heard(), [null("part"), null("inner"), null("one"), null("two")], "realized");
+        set(&page, "a");
+        assert_eq!(heard(), all(["control", "part", "inner", "items", "one", "two"], "a"));
+    }
+
+    #[test]
+    fn popup_content_hears_each_open_and_each_change_once() {
+        let (_root, page) = window();
+        let popup = Popup::create();
+        watch(&popup, "popup");
+        let content = panel(None, "content");
+        panel(Some(&content), "leaf");
+        Popup::set_child(&popup, Some(&content)).expect("Child");
+        append(&page, &popup);
+        set(&page, "a");
+        let _ = heard();
+        for _ in 0..2 {
+            Popup::set_is_open(&popup, true).expect("open");
+            assert_eq!(heard(), all(["content", "leaf"], "a"), "opening");
+            set(&page, "b");
+            assert_eq!(heard(), all(["popup", "content", "leaf"], "b"));
+            Popup::set_is_open(&popup, false).expect("close");
+            assert_eq!(heard(), []);
+            set(&page, "a");
+            assert_eq!(heard(), all(["popup", "content", "leaf"], "a"), "while closed");
+        }
+
+        let to_close = popup.downgrade();
+        on_changed(&content, move |_, _| {
+            Popup::set_is_open(&to_close.upgrade().expect("alive"), false).expect("close");
+        });
+        Popup::set_is_open(&popup, true).expect("open");
+        assert!(!Popup::is_open(&popup) && !is_live(&content));
+        assert_eq!(heard(), all(["content"], "a"));
+    }
+
+    // ---- handlers that change things ----
+
+    /// Runs `action` the first time that `element` hears `value`.
+    fn once_on(element: &Element, value: &str, action: impl Fn(&Element) + 'static) {
+        let value = text(value);
+        let done = std::cell::Cell::new(false);
+        on_changed(element, move |sender, args| {
+            if args.new_value() == &value && !done.replace(true) {
+                action(&uno_base::Weak::from_ref(sender).upgrade().expect("alive"));
+            }
+        });
+    }
+
+    #[test]
+    fn a_handler_may_set_the_data_context_again() {
+        for live in [false, true] {
+            let (_root, page) = window();
+            let tree = tree();
+            if live {
+                append(&page, &tree.top);
+            }
+            once_on(&tree.top, "a", |top| set(top, "b"));
+            once_on(&tree.first, "c", |first| set(first, "d"));
+            let own = tree.own.downgrade();
+            once_on(&tree.first, "e", move |_| {
+                set(&own.upgrade().expect("alive").parent().expect("top"), "f");
+            });
+            let _ = heard();
+
+            set(&tree.top, "a");
+            let mut expected = all(["top"], "a");
+            expected.extend(all(["top", "first", "first_leaf", "last"], "b"));
+            assert_eq!(heard(), expected, "the element that was set, live: {live}");
+
+            set(&tree.top, "c");
+            let mut expected = all(["top", "first"], "c");
+            expected.extend(all(["first", "first_leaf"], "d"));
+            expected.extend(all(["last"], "c"));
+            assert_eq!(heard(), expected, "a descendant, live: {live}");
+
+            tree.first.clear_value(DATA_CONTEXT).expect("clear");
+            let _ = heard();
+            set(&tree.top, "e");
+            let mut expected = all(["top", "first"], "e");
+            expected.extend(all(["top", "first", "first_leaf", "last"], "f"));
+            assert_eq!(heard(), expected, "an ancestor, live: {live}");
+        }
+    }
+
+    #[test]
+    fn a_handler_may_set_the_data_context_during_the_entry() {
+        let (_root, page) = window();
+        set(&page, "a");
+        let tree = tree();
+        once_on(&tree.top, "a", |top| set(top, "b"));
+        append(&page, &tree.top);
+        let own = |name| (name, text("own"));
+        let b = |name| (name, text("b"));
+        assert_eq!(
+            heard(),
+            [("top", text("a")), b("top"), b("first"), b("first_leaf"), b("last"), own("own"), own("own_leaf")],
+            "the set has told the others already"
+        );
+    }
+
+    #[test]
+    fn a_handler_may_remove_elements_and_add_children() {
+        for entry in [false, true] {
+            let (_root, page) = window();
+            let tree = tree();
+            if !entry {
+                append(&page, &tree.top);
+            }
+            let _ = heard();
+            let last = tree.last.downgrade();
+            once_on(&tree.first, "a", move |first| {
+                let top = first.parent().expect("top");
+                remove(&top, &last.upgrade().expect("alive"));
+                panel(Some(first), "added");
+                remove(&top, first);
+            });
+            set(&page, "a");
+            if entry {
+                append(&page, &tree.top);
+            }
+            let a = |name| (name, text("a"));
+            let own = |name| (name, text("own"));
+            // `added` entered a live tree, and left it with `first`.
+            let expected = match entry {
+                false => vec![a("top"), a("first"), a("added")],
+                true => vec![a("top"), a("first"), a("added"), own("own"), own("own_leaf")],
+            };
+            assert_eq!(heard(), expected, "entry: {entry}");
+            assert!(is_live(&tree.own) && !is_live(&tree.first) && !is_live(&tree.first_leaf));
+            assert!(!is_live(&tree.last));
+        }
+    }
+
+    #[test]
+    fn a_handler_may_remove_the_page_that_enters() {
+        let (_root, page) = window();
+        set(&page, "a");
+        let tree = tree();
+        once_on(&tree.top, "a", |top| remove(&top.parent().expect("page"), top));
+        append(&page, &tree.top);
+        assert_eq!(heard(), all(["top"], "a"));
+        assert!([&tree.top, &tree.first, &tree.own, &tree.last].iter().all(|element| !is_live(element)));
+    }
+
+    /// An element that a handler moves inside the live tree enters again, and hears it once.
+    #[test]
+    fn a_handler_may_move_an_element_that_waits_for_its_turn() {
+        let (_root, page) = window();
+        let target = Canvas::create();
+        append(&page, &target);
+        set(&page, "a");
+        let tree = tree();
+        let last = tree.last.clone();
+        once_on(&tree.top, "a", move |top| {
+            remove(top, &last);
+            append(&target, &last);
+        });
+        append(&page, &tree.top);
+        let a = |name| (name, text("a"));
+        let own = |name| (name, text("own"));
+        assert_eq!(heard(), [a("top"), a("last"), a("first"), a("first_leaf"), own("own"), own("own_leaf")]);
+    }
+
+    /// A tooltip follows its owner where the owner hears the change (:497-512), and not when the
+    /// owner gets a parent outside the live tree.
+    #[test]
+    fn a_tool_tip_gets_the_data_context_with_the_event() {
+        let (_root, page) = window();
+        let holder = StackPanel::create();
+        set(&holder, "a");
+        let owner = TextBlock::create();
+        let tip = ToolTip::create();
+        set_tool_tip(&owner, Value::Object(tip.clone())).expect("ToolTip");
+        append(&holder, &owner);
+        assert_eq!(data_context(&tip), Value::Null);
+        append(&page, &holder);
+        assert_eq!(data_context(&tip), text("a"), "no handler is needed");
+        remove(&holder, &owner);
+        assert_eq!(data_context(&tip), text("a"), "leaving does not tell the tooltip");
+    }
+}

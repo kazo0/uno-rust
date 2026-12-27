@@ -309,6 +309,32 @@ fn default_focus_visual_brush(
     Some(Value::Object(brush))
 }
 
+/// `Microsoft.UI.Xaml.DataContextChangedEventArgs`: the payload of
+/// `FrameworkElement.DataContextChanged`.
+#[derive(Clone, Debug)]
+pub struct DataContextChangedEventArgs {
+    new_value: Value,
+    handled: bool,
+}
+
+impl DataContextChangedEventArgs {
+    /// `DataContextChangedEventArgs.NewValue`.
+    pub fn new_value(&self) -> &Value {
+        &self.new_value
+    }
+
+    /// `DataContextChangedEventArgs.Handled`.
+    pub fn handled(&self) -> bool {
+        self.handled
+    }
+
+    /// Sets `DataContextChangedEventArgs.Handled`: true keeps the change from the descendants and
+    /// the tooltip of the element.
+    pub fn set_handled(&mut self, handled: bool) {
+        self.handled = handled;
+    }
+}
+
 /// Entry points for `Microsoft.UI.Xaml.FrameworkElement`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct FrameworkElement;
