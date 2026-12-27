@@ -21,6 +21,7 @@ use uno_dispatch::DispatcherQueue;
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
 use uno_element::layout_controls::split_view::SplitView;
+use uno_element::repeater::{ItemsRepeater, ItemsSourceView, StackLayout};
 use uno_element::selectors::selector;
 use uno_element::text_editing::number_box::{
     NumberBoxValueChangedEventArgs, VALIDATION_MODE_DISABLED,
@@ -28,9 +29,9 @@ use uno_element::text_editing::number_box::{
 use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
-    AddDeleteThemeTransition, Border, Button, CollectionError, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate,
+    AddDeleteThemeTransition, Border, Button, CollectionError, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, DataTemplate,
     EventIndex, Flyout, FlyoutBase, FlyoutShowOptions, FocusState,
-    Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
+    Frame, Grid, ItemCollection, ItemsControl, ItemsPanelTemplate, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
     StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
     UserControl, Viewbox, VisualTreeHelper, is_live,
     window_input,
@@ -42,7 +43,8 @@ use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
-    PROP_BORDER_CHILD, PROP_COMBOBOX_TEXT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_BORDER_CHILD, PROP_COMBOBOX_TEXT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_FLYOUT_CONTENT,
+    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
     PROP_PANEL_CHILDRENTRANSITIONS, PROP_POPUP_CHILD, PROP_SPLITVIEW_CONTENT, PROP_SPLITVIEW_PANE,
     PROP_USERCONTROL_CONTENT, PROP_VIEWBOX_CHILD,
@@ -1591,7 +1593,7 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
     const OLD: Option<usize> = Some(0);
     const NEW: Option<usize> = Some(1);
     const OTHER: Option<usize> = Some(2);
-    let hosts: [(&str, fn() -> Element, u32); 11] = [
+    let hosts: [(&str, fn() -> Element, u32); 12] = [
         ("Border", Border::create, PROP_BORDER_CHILD),
         ("Viewbox", Viewbox::create, PROP_VIEWBOX_CHILD),
         ("UserControl", UserControl::create, PROP_USERCONTROL_CONTENT),
@@ -1602,6 +1604,7 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
         ("SplitView.Pane", || templated(SplitView::create(), split_view_template), PROP_SPLITVIEW_PANE),
         ("SplitView.Content", || templated(SplitView::create(), split_view_template), PROP_SPLITVIEW_CONTENT),
         ("Popup", Popup::create, PROP_POPUP_CHILD),
+        ("Flyout", Flyout::create, PROP_FLYOUT_CONTENT),
         ("a closed Popup", Popup::create, PROP_POPUP_CHILD),
     ];
     let handlers: [&[Option<usize>]; 6] =
@@ -1613,7 +1616,9 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
                 let case = format!("{name}: set {new:?}, the handler sets {handler:?}");
                 let window = window(&Button::create());
                 let host = create();
-                support::append_child(&window.page, &host);
+                if name != "Flyout" {
+                    support::append_child(&window.page, &host);
+                }
                 let number = number_box(1.0);
                 let all = [number.clone(), Button::create(), Button::create()];
                 let set = {
@@ -1636,6 +1641,9 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
                 assert!(set(OLD), "{case}");
                 if name == "Popup" {
                     Popup::set_is_open(&host, true).expect("IsOpen");
+                }
+                if name == "Flyout" {
+                    FlyoutBase::show_at(&host, &window.before).expect("ShowAt");
                 }
                 check(OLD, "before");
                 if name != "a closed Popup" {
@@ -1662,4 +1670,136 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
         }
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// A template with a NumberBox, or with a part that shows the content of the control.
+fn number_part_template(cx: &mut TemplateContext) -> Element {
+    let number = number_box(1.0);
+    cx.register_name("Number", &number).expect("Number");
+    number
+}
+
+fn content_part_template(cx: &mut TemplateContext) -> Element {
+    let border = Border::create();
+    cx.template_bind(&border, PropertyIndex(PROP_BORDER_CHILD), PropertyIndex(PROP_CONTENTCONTROL_CONTENT));
+    cx.register_name("Part", &border).expect("Part");
+    border
+}
+
+/// A template that a handler applies while the old one leaves keeps its parts and bindings.
+#[test]
+fn a_handler_may_apply_a_template_while_the_old_one_leaves() {
+    for apply in [false, true] {
+        let window = window(&Button::create());
+        let control = templated(ContentControl::create(), number_part_template);
+        support::append_child(&window.page, &control);
+        window.idle();
+        let number = Control::get_template_child(&control, "Number").expect("Number");
+        window.edit(&input_of(&number), "7");
+        let target = control.clone();
+        once(move |_| {
+            let target = templated(target.clone(), content_part_template);
+            if apply {
+                let _ = Control::apply_template(&target);
+            }
+        });
+        Control::set_template(&control, None).expect("Template");
+        assert!(ACTION.take().is_none(), "{apply}: the handler ran");
+        window.idle();
+        assert!(!is_live(&number) && number.parent().is_none(), "{apply}: the old part");
+        let part = Control::get_template_child(&control, "Part");
+        assert!(part.as_ref().is_some_and(is_live), "{apply}: the new part");
+        let content = Button::create();
+        ContentControl::set_content(&control, Value::Object(content.clone())).expect("Content");
+        window.idle();
+        assert!(content.parent().is_some_and(|parent| parent.ptr_eq(part.as_ref().unwrap())), "{apply}: bound");
+        assert!(is_live(&content), "{apply}");
+    }
+}
+
+fn wide_panel(_: &mut TemplateContext) -> Element {
+    let panel = StackPanel::create();
+    support::set_f64(&panel, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
+    panel
+}
+
+fn grid_panel(_: &mut TemplateContext) -> Element {
+    Grid::create()
+}
+
+/// The items are in the panel that the handler sets last, once.
+#[test]
+fn a_handler_may_set_the_items_panel_while_the_old_one_leaves() {
+    let window = window(&Button::create());
+    let control = ItemsControl::create();
+    let (number, other) = (number_box(1.0), Button::create());
+    for item in [&other, &number] {
+        ItemCollection::append(&ItemsControl::items(&control), Value::Object(item.clone()));
+    }
+    support::append_child(&window.page, &control);
+    window.idle();
+    window.edit(&input_of(&number), "7");
+    let target = control.clone();
+    once(move |_| {
+        let template = ItemsPanelTemplate::create(TemplateFactory::new(grid_panel));
+        let _ = ItemsControl::set_items_panel(&target, Some(&template));
+    });
+    let template = ItemsPanelTemplate::create(TemplateFactory::new(wide_panel));
+    ItemsControl::set_items_panel(&control, Some(&template)).expect("ItemsPanel");
+    assert!(ACTION.take().is_none(), "the handler ran");
+    window.idle();
+    let presenter = ItemsControl::items_presenter(&control).expect("ItemsPresenter");
+    let panel = ItemsPresenter::items_panel(&presenter).expect("the panel");
+    assert!(panel.type_index() == Grid::create().type_index() && is_live(&panel));
+    for item in [&other, &number] {
+        assert!(is_live(item) && has_child(&panel, item));
+    }
+    assert_eq!(UIElementCollection::size(&Panel::children(&panel).unwrap()), 2);
+}
+
+/// The repeater takes each property that a handler sets while the elements of the old source leave.
+#[test]
+fn a_handler_may_change_the_repeater_while_its_elements_leave() {
+    for (what, live) in [("ItemsSource", [false, true, false]), ("Layout", [false, false, true]), ("ItemTemplate", [false; 3])] {
+        let window = window(&Button::create());
+        let repeater = ItemsRepeater::create();
+        let source = |items: &[&Element]| {
+            let values = items.iter().map(|item| Value::Object((*item).clone())).collect();
+            Value::Object(ItemsSourceView::from_values(values))
+        };
+        let number = number_box(1.0);
+        let others = [Button::create(), Button::create(), Button::create()];
+        ItemsRepeater::set_items_source(&repeater, source(&[&others[0], &number])).expect("ItemsSource");
+        support::append_child(&window.page, &repeater);
+        window.idle();
+        window.edit(&input_of(&number), "7");
+        let (target, next) = (repeater.clone(), source(&[&others[1]]));
+        let layout = StackLayout::create();
+        let set_layout = layout.clone();
+        once(move |_| {
+            let _ = match what {
+                "ItemsSource" => ItemsRepeater::set_items_source(&target, next.clone()),
+                "Layout" => ItemsRepeater::set_layout(&target, Some(&set_layout)),
+                _ => {
+                    let template = DataTemplate::create(TemplateFactory::new(grid_panel));
+                    ItemsRepeater::set_item_template(&target, Some(&template))
+                }
+            };
+        });
+        ItemsRepeater::set_items_source(&repeater, source(&[&others[2]])).expect("ItemsSource");
+        assert!(ACTION.take().is_none(), "{what}: the handler ran");
+        window.idle();
+        assert_eq!(others.each_ref().map(is_live), live, "{what}");
+        assert!(!is_live(&number), "{what}");
+        let shown = ItemsRepeater::try_get_element(&repeater, 0).expect("an element");
+        assert!(is_live(&shown), "{what}");
+        assert_eq!(shown.type_index() == Grid::create().type_index(), what == "ItemTemplate", "{what}");
+        // The new layout is the one that hears of the next change.
+        if what == "Layout" {
+            StackLayout::set_spacing(&layout, 5.0).expect("Spacing");
+        }
+        ItemsRepeater::set_items_source(&repeater, source(&[&others[0], &others[1]])).expect("ItemsSource");
+        window.idle();
+        assert!(ItemsRepeater::try_get_element(&repeater, 1).is_some_and(|element| is_live(&element)), "{what}: later");
+    }
 }

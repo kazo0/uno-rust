@@ -20,8 +20,9 @@ use uno_element::automation::uia_pattern_provider::{
 };
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::tabs::{TabView, TabViewItem, TabViewListView};
+use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
-    Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, EventIndex, FocusState, Grid,
+    Border, Button, ContentControl, ContentPresenter, Control, ControlTemplate, DataTemplate, EventIndex, FocusState, Grid,
     ItemsPresenter, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, UIElement,
     VisualState, VisualStateGroup, VisualStateManager, activate, window_input,
 };
@@ -31,8 +32,9 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_TABVIEW_ADDTABBUTTONCLICK,
+    EVENT_NUMBERBOX_VALUECHANGED, EVENT_TABVIEWITEM_CLOSEREQUESTED, EVENT_TABVIEW_ADDTABBUTTONCLICK,
     EVENT_TABVIEW_TABCLOSEREQUESTED, EVENT_TABVIEW_TABITEMSCHANGED,
+    PROP_CONTENTCONTROL_CONTENTTEMPLATE, PROP_CONTENTPRESENTER_CONTENTTEMPLATE,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_STACKPANEL_ORIENTATION, TYPE_TABVIEW, TYPE_TABVIEWITEM, TYPE_TABVIEWLISTVIEW,
@@ -979,4 +981,74 @@ fn tab_view_peer_selection_and_item_peer_invoke_and_selection_item() {
         AutomationPeer::get_name(&peer),
         Err(uno_element::automation::AutomationError::ElementNotAvailable)
     );
+}
+
+// ---- a handler that selects a tab while the content of the old one leaves ---------------------
+
+thread_local! {
+    /// The TabView and the index that the next `ValueChanged` selects.
+    static SELECT: RefCell<Option<(Strong<DependencyObject>, i32)>> = const { RefCell::new(None) };
+}
+
+extern "C" fn select_tab(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    if let Some((tab_view, index)) = SELECT.take() {
+        let _ = TabView::set_selected_index(&tab_view, index);
+    }
+}
+
+fn number_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    let input = TextBox::create();
+    cx.register_name("InputBox", &input).expect("InputBox");
+    input
+}
+
+fn border_content(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    Border::create()
+}
+
+/// The number typed into the first tab is committed while that tab leaves, and its handler selects
+/// the last tab or the first one again. The presenter shows the content and template of that tab.
+#[test]
+fn a_tab_that_a_commit_selects_is_presented() {
+    for last in [2_usize, 0] {
+        let (root, tab_view, tabs) = laid_out_tab_view(&["Tab 1", "Tab 2", "Tab 3"]);
+        let number = NumberBox::create();
+        let template = ControlTemplate::create_for_target(number.type_index(), TemplateFactory::new(number_template));
+        Control::set_template(&number, Some(&template)).expect("Template");
+        let handler = EventIndex(EVENT_NUMBERBOX_VALUECHANGED);
+        UIElement::add_handler(&number, handler, select_tab, std::ptr::null_mut(), None, false);
+        let contents = [number.clone(), Button::create(), Button::create()];
+        for (tab, content) in tabs.iter().zip(&contents) {
+            ContentControl::set_content(tab, Value::Object(content.clone())).expect("Content");
+        }
+        // The tab that the app selects has a template of its own.
+        let content_template = DataTemplate::create(TemplateFactory::new(border_content));
+        let property = PropertyIndex(PROP_CONTENTCONTROL_CONTENTTEMPLATE);
+        tabs[1].set_value(property, Value::Object(content_template)).expect("ContentTemplate");
+        TabView::set_selected_index(&tab_view, 1).expect("SelectedIndex");
+        TabView::set_selected_index(&tab_view, 0).expect("SelectedIndex");
+        root.layout().expect("layout");
+        let input = NumberBox::text_box(&number).expect("InputBox");
+        assert!(UIElement::focus(&input, FocusState::Programmatic));
+        support::drain_posted_work();
+        send(&root, InputEvent::new(InputKind::Character, TS).with_text("7"));
+        support::drain_posted_work();
+        root.layout().expect("layout");
+
+        SELECT.set(Some((tab_view.clone(), last as i32)));
+        TabView::set_selected_index(&tab_view, 1).expect("SelectedIndex");
+        assert!(SELECT.take().is_none(), "{last}: the handler ran");
+        support::drain_posted_work();
+        root.layout().expect("layout");
+        assert_eq!(TabView::selected_index(&tab_view), last as i32);
+        let presenter = Control::get_template_child(&tab_view, "TabContentPresenter").expect("TabContentPresenter");
+        assert!(ContentPresenter::content(&presenter) == Value::Object(contents[last].clone()), "{last}: Content");
+        let template = presenter.get_value(PropertyIndex(PROP_CONTENTPRESENTER_CONTENTTEMPLATE));
+        assert!(template == Value::Null, "{last}: ContentTemplate");
+        assert!(uno_element::is_live(&contents[last]), "{last}");
+        // Tabs that the presenter has shown before; a tab holds its content itself until then.
+        for (index, content) in contents[..2].iter().enumerate() {
+            assert_eq!(uno_element::is_live(content), index == last, "{last}: content {index}");
+        }
+    }
 }

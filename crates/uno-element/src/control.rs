@@ -341,12 +341,16 @@ fn remove_template_child(control: &DependencyObject) {
     let Some(old) = old else {
         return;
     };
+    // App code that runs while the old child leaves may apply the next template, which keeps its
+    // bindings and names.
+    template_binding_expression::clear(control);
     if is_live(&old) {
         live_tree::leave(&old);
     }
     old.set_parent(None);
-    template_binding_expression::clear(control);
-    namescope::remove_template_name_scope(control);
+    if template_child(control).is_none() {
+        namescope::remove_template_name_scope(control);
+    }
 }
 
 /// The first visual child (`get_ImplementationRoot`): the template root, or a `UserControl`'s
