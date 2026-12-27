@@ -100,17 +100,20 @@ Two tests have no red result from the old code:
 | `cargo test -p uno-theme-fluent` | 219 passed, 0 failed |
 | `popup_theme_pages`, loader and `--features compiled` | 21 passed in each |
 | `cargo test -p uno-capi --test capi` | 28 passed |
-| Catalog `popup_lifecycle` | 11 passed |
+| `cargo test -p uno-xaml` | 235 passed, 0 failed, 47 of them in `repeater_templates` |
+| `cargo test -p uno-xamlc` | 326 passed, 0 failed |
+| `cargo test -p uno-host-headless --test stress_small` | 4 passed |
+| Catalog `popup_lifecycle` and `catalog_pages` | 11 and 26 passed |
 | Catalog with `compiled`, four targets | 5, 5, 2 and 11 passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check` | exit 0 |
-| `cargo xtask port-status --check --test-log` with the logs above | exit 1, 1221 violations, see below |
+| `cargo xtask port-status --check --test-log` with the logs above | exit 1, 609 violations, see below |
 
-The last commit only changes a test. After it, only `lost_edits` ran again: 53 passed.
+The last code commit only changes a test. After it, `lost_edits` (53 passed), clippy for uno-element, uno-xaml, uno-xamlc, `catalog_pages` and `stress_small` ran; the other results are from just before it.
 
-**port-status does not pass on this partial log.** All 1221 violations are "is not passing". For the 102 in uno-element and the 148 in uno-theme-fluent, every named test is defined in a crate that did not run here (uno-xaml, uno-xamlc, uno-styling and others). The rest are in crates that did not run. The new ComboBox row gives no violation. A real result needs the log of the full suite.
+**port-status does not pass on this partial log.** All 609 violations are "is not passing". Those in uno-element, uno-theme-fluent, uno-xaml and uno-xamlc name tests that are defined in uno-styling, uno-binding, uno-composition, uno-props and uno-appmodel, which did not run here. The other violations are in crates that did not run either. The new ComboBox row gives no violation. A real result needs the log of the full suite.
 
-**Not run:** the workspace suite, as instructed. No golden, reference, image policy, threshold, size budget, manifest or `Cargo.lock` changed.
+**Not run:** the workspace suite, as instructed, so no tests of the crates below uno-element except uno-input. No golden, reference, image policy, threshold, size budget, manifest or `Cargo.lock` changed.
 
 ## Deviations from Plan
 
@@ -122,7 +125,7 @@ The last commit only changes a test. After it, only `lost_edits` ran again: 53 p
 
 ## Open points
 
-- **ToolTip and CommandBar/AppBar nest without a limit in the same way**, when handlers of `Opened` and `Closed` set `IsOpen` in turn. A temporary probe, since deleted, reached its limit of 20 calls for both. Their files are outside this plan, so this is not fixed.
+- **ToolTip and CommandBar/AppBar nest without a limit in the same way**, when handlers of `Opened` and `Closed` set `IsOpen` in turn. A temporary probe, since deleted, reached its limit of 20 calls for both. Their files are outside this plan, so this is not fixed. It is the same class as T-11-30 and T-11-31.
 - `FlowLayoutAlgorithm` still holds the borrow of the element manager while app code runs. The guards cover the known ways in, not the cause.
 - 11-SECURITY.md still lists T-11-29, T-11-30 and T-11-31 as open. The audit closes them.
 - CTRL-01, CTRL-02, TREE-08 and RES-05 are not ticked here; the orchestrator owns REQUIREMENTS.md.
