@@ -1058,6 +1058,16 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
         crate::menu_flyout::close_sub_menu(flyout);
     }
     state_mut(flyout, |state| state.opening_canceled = true);
+    // "Hide any child flyouts above this instance" (:1207-1223), while its content is still in
+    // the tree: a child flyout is one shown at an element of this flyout's presenter
+    // (`FindParentFlyoutFromElement`, :3653-3730).
+    if let Some(presenter) = presenter(flyout) {
+        for child in snapshot_open_flyouts() {
+            if target(&child).is_some_and(|target| is_self_or_ancestor(&target, &presenter)) {
+                hide_internal(&child);
+            }
+        }
+    }
     let popup = state(flyout, |state| state.popup.clone()).flatten();
     if let Some(popup) = popup
         && popup::is_open(&popup)
