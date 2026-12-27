@@ -936,9 +936,10 @@ impl TopPane {
     /// `more` are more attributes; `parts` are more property elements.
     fn load(width: f32, items: &[String], more: &str, parts: &str) -> TopPane {
         let items: String = items.iter().map(|item| format!(r#"<NavigationViewItem Content="{item}" />"#)).collect();
+        let mode = if more.contains("PaneDisplayMode") { "" } else { r#"PaneDisplayMode="Top""# };
         let page = format!(
             r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
-    <NavigationView PaneDisplayMode="Top" IsBackButtonVisible="Collapsed" {more}>
+    <NavigationView {mode} IsBackButtonVisible="Collapsed" {more}>
         <NavigationView.MenuItems>{items}</NavigationView.MenuItems>
         {parts}
         <TextBlock Text="Content" Margin="12" />
@@ -1316,9 +1317,9 @@ fn the_top_split_follows_the_content_of_the_items() {
 
 #[test]
 fn the_top_split_follows_the_pane_display_mode() {
-    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
-    let split = pane.check("load");
-    for round in 0..2 {
+    let split = TopPane::load(800.0, &numbered(14), "", "").check("load");
+    let mut pane = TopPane::load(800.0, &numbered(14), r#"PaneDisplayMode="Left""#, "");
+    for round in 0..3 {
         pane.set(PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, Value::Enum(PANE_DISPLAY_MODE_LEFT));
         let first = ItemsRepeater::try_get_element(&pane.part("MenuItemsHost"), 0).expect("the first item in the left pane");
         assert_eq!(text_of(&Value::Object(first.clone())), "Item 0", "round {round}");
