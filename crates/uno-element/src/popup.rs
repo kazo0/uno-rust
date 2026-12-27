@@ -100,6 +100,10 @@ pub(crate) struct PopupState {
     focus_state_after_closing: FocusState,
     /// `m_isClosing`: re-entrancy guard for `CPopup::Close`.
     closing: bool,
+    /// App code set `IsOpen` to true while the popup closed: it opens when the close is complete.
+    reopen: bool,
+    /// The popup opens because of `reopen`.
+    reopening: bool,
     /// Tree-leave / root-reset close: no `Closed` event and no focus restore.
     suppress_events: bool,
     /// `m_placementAndJustificationCalculated` with `m_calculatedMajorPlacement` and
@@ -451,17 +455,22 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
             let suppress = object
                 .class_data::<PopupState, _>(|state| state.suppress_events)
                 .unwrap_or(false);
+            // The child's edits are committed while it leaves, and WinUI raises their events after
+            // the close. So what a handler does with `IsOpen` waits for the end of the close.
+            let waits = object
+                .class_data_mut::<PopupState, _>(|state| {
+                    let waits = state.closing || state.reopen;
+                    if waits {
+                        state.reopen = new_open;
+                    }
+                    waits
+                })
+                .unwrap_or(false);
+            if waits {
+                return;
+            }
             if new_open {
-                open_popup(&popup);
-                if !is_open(&popup) {
-                    return;
-                }
-                if !suppress {
-                    raise_popup_event(&popup, EVENT_POPUP_OPENED);
-                }
-                if let Some(flyout) = associated_flyout(&popup) {
-                    crate::flyout_base::on_popup_opened(&flyout);
-                }
+                finish_open(&popup, suppress);
             } else {
                 close_popup(&popup, suppress);
                 if let Some(flyout) = associated_flyout(&popup) {
@@ -470,6 +479,7 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 if let Some(tooltip) = associated_tool_tip(&popup) {
                     crate::tool_tip::on_popup_closed(&tooltip);
                 }
+                reopen_after_close(&popup, suppress);
             }
         }
         PROP_POPUP_CHILD => popup_child_changed(&popup, change),
@@ -489,6 +499,43 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
         PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS => {}
         _ => {}
     }
+}
+
+/// Opens the popup after `IsOpen` became true.
+fn finish_open(popup: &Strong<DependencyObject>, suppress: bool) {
+    open_popup(popup);
+    if !is_open(popup) {
+        return;
+    }
+    if !suppress {
+        raise_popup_event(popup, EVENT_POPUP_OPENED);
+    }
+    if let Some(flyout) = associated_flyout(popup) {
+        crate::flyout_base::on_popup_opened(&flyout);
+    }
+}
+
+/// Opens the popup when app code asked for it during the close that is complete now. `IsOpen` goes
+/// back to false when the popup left with its tree (`silent`), and when it closed while it opened
+/// for this reason, because handlers that open and close it in turn would never end.
+fn reopen_after_close(popup: &Strong<DependencyObject>, silent: bool) {
+    let (reopen, reopening) = popup
+        .class_data::<PopupState, _>(|state| (state.reopen, state.reopening))
+        .unwrap_or_default();
+    if !reopen {
+        return;
+    }
+    if silent || reopening || opening_root_state(popup).is_none() {
+        // `reopen` is still set, so this only clears it.
+        let _ = popup.set_value_internal(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(false));
+        return;
+    }
+    popup.class_data_mut::<PopupState, _>(|state| {
+        state.reopen = false;
+        state.reopening = true;
+    });
+    finish_open(popup, false);
+    popup.class_data_mut::<PopupState, _>(|state| state.reopening = false);
 }
 
 fn raise_popup_event(popup: &Strong<DependencyObject>, event: u32) {
@@ -520,7 +567,11 @@ fn popup_child_changed(popup: &Strong<DependencyObject>, change: &PropertyChange
     {
         new.set_parent(Some(popup));
     }
-    if is_open(popup) {
+    // While it closes, `IsOpen` may be true for the time after the close.
+    let closed = popup
+        .class_data::<PopupState, _>(|state| state.closing || state.reopen)
+        .unwrap_or(false);
+    if is_open(popup) && !closed {
         if let Some(new) = &new
             && !live_tree::is_live(new)
         {

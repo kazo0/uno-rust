@@ -8,7 +8,7 @@
 
 mod support;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -29,19 +29,22 @@ use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
     Border, Button, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
-    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, window_input,
+    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, VisualTreeHelper, window_input,
 };
+use uno_gfx::DrawingFactory;
+use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host::HostCallbacks;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, PROP_COMBOBOX_TEXT,
-    PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE,
-    PROP_SELECTOR_SELECTEDITEM, PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_NUMBERBOX, TYPE_PAGE,
+    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
+    PROP_COMBOBOX_TEXT, PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
+    PROP_SELECTOR_SELECTEDITEM, PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_NUMBERBOX, TYPE_PAGE,
 };
 use uno_props::events::add_handler_record;
-use uno_props::{DependencyObject, Value};
-use uno_types::SizeF;
+use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
+use uno_types::{Color, SizeF};
 
 type Element = Strong<DependencyObject>;
 
@@ -670,7 +673,7 @@ fn a_source_may_change_the_subtree_that_is_leaving() {
 
 thread_local! {
     static SUBMITTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-    static HANDLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HANDLE: Cell<bool> = const { Cell::new(false) };
 }
 
 extern "C" fn on_text_submitted(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
@@ -951,4 +954,259 @@ fn an_edit_after_the_page_left_with_the_open_list_is_kept() {
     window.focus(&window.other);
     window.idle();
     assert_selected_once(&window, &combo, &source, "Six", 1, "after the return");
+}
+
+// ---- Popups whose handlers open them again ------------------------------------------------------
+
+const RED: [u8; 4] = [0xFF, 0, 0, 0xFF];
+
+thread_local! {
+    static POPUP_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// Runs in every `Popup.Opened`.
+    static ON_OPENED: RefCell<Option<Action>> = const { RefCell::new(None) };
+}
+
+extern "C" fn on_popup_opened(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    POPUP_EVENTS.with_borrow_mut(|log| log.push("Opened"));
+    if let Some(action) = ON_OPENED.with_borrow(Clone::clone) {
+        action(&Weak::from_ref(sender).upgrade().expect("sender"));
+    }
+}
+
+extern "C" fn on_popup_closed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    POPUP_EVENTS.with_borrow_mut(|log| log.push("Closed"));
+}
+
+/// The page of [`window`] with an open popup whose child is a red square of 200 with `editor`.
+fn popup_window(editor: &Element, light_dismiss: bool) -> (Window, Element, Element) {
+    let window = window(&Button::create());
+    let child = Grid::create();
+    for property in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
+        support::set_f64(&child, property, 200.0);
+    }
+    let red = SolidColorBrush::create();
+    let color = Color { a: RED[3], r: RED[0], g: RED[1], b: RED[2] };
+    red.set_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR), Value::Struct(StructValue::Color(color)))
+        .expect("Color");
+    child.set_value(PropertyIndex(PROP_PANEL_BACKGROUND), Value::Object(red)).expect("Background");
+    support::append_child(&child, editor);
+    let popup = Popup::create();
+    Popup::set_child(&popup, Some(&child)).expect("Child");
+    Popup::set_vertical_offset(&popup, 100.0).expect("VerticalOffset");
+    Popup::set_is_light_dismiss_enabled(&popup, light_dismiss).expect("IsLightDismissEnabled");
+    support::append_child(&window.page, &popup);
+    for (event, handler) in [
+        (EVENT_POPUP_OPENED, on_popup_opened as uno_element::RoutedEventHandlerFn),
+        (EVENT_POPUP_CLOSED, on_popup_closed),
+    ] {
+        add_handler_record(&popup, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
+    Popup::set_is_open(&popup, true).expect("IsOpen");
+    window.idle();
+    POPUP_EVENTS.take();
+    (window, popup, child)
+}
+
+impl Window {
+    /// The red pixels of the next frame.
+    fn red_pixels(&self) -> usize {
+        self.idle();
+        let factory = SkiaDrawingFactory::load_default().expect("libSkiaSharp loads");
+        let snapshot = uno_element::composition_target::frame(self.root(), &factory, 0).expect("frame");
+        let mut target = factory.create_software_target(400, 400).expect("software target");
+        uno_composition::frame_snapshot::replay(&snapshot, target.session());
+        target.read_pixels().chunks_exact(4).filter(|pixel| **pixel == RED).count()
+    }
+
+    #[track_caller]
+    fn assert_popup(&self, popup: &Element, child: &Element, open: bool, case: &str) {
+        let list = VisualTreeHelper::get_open_popups(self.root());
+        assert_eq!(Popup::is_open(popup), open, "{case}: IsOpen");
+        assert_eq!(list.iter().filter(|entry| entry.ptr_eq(popup)).count(), usize::from(open), "{case}: the list");
+        assert_eq!(uno_element::live_tree::is_live(child), open, "{case}: the child is live");
+        let pixels = self.red_pixels();
+        assert!(if open { pixels > 30_000 } else { pixels == 0 }, "{case}: {pixels} red pixels");
+    }
+}
+
+/// The handler of the edit that a popup commits while it closes opens the popup again.
+#[test]
+fn a_popup_that_a_commit_opens_again_can_be_closed() {
+    for combo in [false, true] {
+        for light_dismiss in [false, true] {
+            for reopen in [false, true] {
+                let case = format!("ComboBox: {combo}, light dismiss: {light_dismiss}, reopen: {reopen}");
+                let editor = if combo { combo_box() } else { number_box(1.0) };
+                let (window, popup, child) = popup_window(&editor, light_dismiss);
+                window.assert_popup(&popup, &child, true, &case);
+                let input = if combo { editable_text(&editor) } else { input_of(&editor) };
+                window.edit(&input, if combo { "Six" } else { "7" });
+                if reopen {
+                    let popup = popup.clone();
+                    once(move |_| Popup::set_is_open(&popup, true).unwrap());
+                }
+                Popup::set_is_open(&popup, false).unwrap();
+                window.assert_popup(&popup, &child, reopen, &format!("{case}, after the close"));
+                let events: &[&str] = if reopen { &["Closed", "Opened"] } else { &["Closed"] };
+                assert_eq!(POPUP_EVENTS.take(), events, "{case}");
+                if !reopen {
+                    continue;
+                }
+                assert!(ACTION.with_borrow(Option::is_none), "{case}: the handler ran");
+                if light_dismiss {
+                    window.key(VK_ESCAPE);
+                    window.assert_popup(&popup, &child, false, &format!("{case}, Escape"));
+                    Popup::set_is_open(&popup, true).unwrap();
+                    window.idle();
+                    let press = support::pointer_event(
+                        InputKind::PointerDown,
+                        1,
+                        uno_host::input_event::PointerDeviceKind::Mouse,
+                        390.0,
+                        390.0,
+                        1,
+                    );
+                    window_input(window.root(), &press).expect("press");
+                } else {
+                    Popup::set_is_open(&popup, false).unwrap();
+                }
+                window.assert_popup(&popup, &child, false, &format!("{case}, closed again"));
+            }
+        }
+    }
+}
+
+/// The last value that the handlers set counts, and each opening and closing raises one event.
+#[test]
+fn the_last_is_open_of_a_closing_popup_counts() {
+    type Handler = fn(&Element);
+    let cases: [(&str, Handler, bool, &[&str]); 3] = [
+        ("closed again", |popup| {
+            Popup::set_is_open(popup, true).unwrap();
+            Popup::set_is_open(popup, false).unwrap();
+        }, false, &["Closed"]),
+        ("opened twice", |popup| {
+            for open in [true, false, true] {
+                Popup::set_is_open(popup, open).unwrap();
+            }
+        }, true, &["Closed", "Opened"]),
+        ("out of the tree", |popup| {
+            Popup::set_is_open(popup, true).unwrap();
+            remove(&popup.parent().unwrap(), popup);
+        }, false, &["Closed"]),
+    ];
+    for (case, handler, open, events) in cases {
+        let number = number_box(1.0);
+        let (window, popup, child) = popup_window(&number, false);
+        window.edit(&input_of(&number), "7");
+        let target = popup.clone();
+        once(move |_| handler(&target));
+        Popup::set_is_open(&popup, false).unwrap();
+        assert_eq!(POPUP_EVENTS.take(), events, "{case}");
+        window.assert_popup(&popup, &child, open, case);
+    }
+}
+
+/// A popup that closes because its page leaves stays closed: it has nothing to open on.
+#[test]
+fn a_popup_that_leaves_with_its_page_is_not_opened_again() {
+    for way in [Leave::PageRemoved, Leave::PanelCleared, Leave::RootReplaced, Leave::RootDropped] {
+        let number = number_box(1.0);
+        let (mut window, popup, child) = popup_window(&number, false);
+        window.edit(&input_of(&number), "7");
+        let target = popup.clone();
+        once(move |_| Popup::set_is_open(&target, true).unwrap());
+        window.leave(way);
+        window.idle();
+        assert!(ACTION.with_borrow(Option::is_none), "{way:?}: the handler ran");
+        assert!(!Popup::is_open(&popup), "{way:?}");
+        assert!(!uno_element::live_tree::is_live(&child), "{way:?}");
+        assert_eq!(POPUP_EVENTS.take(), [""; 0], "{way:?}");
+        if window.root.is_some() {
+            window.assert_popup(&popup, &child, false, &format!("{way:?}"));
+        }
+        // The popup still works.
+        if matches!(way, Leave::PageRemoved | Leave::PanelCleared) {
+            support::append_child(&window.panel, &window.page);
+            Popup::set_is_open(&popup, true).unwrap();
+            window.assert_popup(&popup, &child, true, &format!("{way:?}, back"));
+        }
+    }
+}
+
+/// Another child that is set while the popup closes enters the tree with the popup.
+#[test]
+fn a_child_that_is_set_while_the_popup_closes_is_live_when_it_opens() {
+    for reopen in [false, true] {
+        let number = number_box(1.0);
+        let (window, popup, old) = popup_window(&number, false);
+        window.edit(&input_of(&number), "7");
+        let (target, new) = (popup.clone(), Button::create());
+        let (child, early) = (new.clone(), Rc::new(Cell::new(false)));
+        let entered = Rc::clone(&early);
+        once(move |_| {
+            if reopen {
+                Popup::set_is_open(&target, true).unwrap();
+            }
+            Popup::set_child(&target, Some(&child)).unwrap();
+            entered.set(uno_element::live_tree::is_live(&child));
+        });
+        Popup::set_is_open(&popup, false).unwrap();
+        assert!(!early.get(), "reopen: {reopen}: not live before the popup is open");
+        window.idle();
+        assert!(!uno_element::live_tree::is_live(&old), "reopen: {reopen}");
+        assert_eq!(uno_element::live_tree::is_live(&new), reopen);
+        Popup::set_is_open(&popup, false).unwrap();
+        assert!(!uno_element::live_tree::is_live(&new), "reopen: {reopen}");
+    }
+}
+
+/// The handlers stop here, because a panic in a handler ends the process.
+const TOO_MANY: u32 = 20;
+
+/// Runs `action` in every `ValueChanged` and counts the calls.
+fn at_each_commit(calls: &Rc<Cell<u32>>, action: Rc<dyn Fn()>) {
+    let calls = Rc::clone(calls);
+    once(move |_| {
+        calls.set(calls.get() + 1);
+        if calls.get() < TOO_MANY {
+            at_each_commit(&calls, Rc::clone(&action));
+            action();
+        }
+    });
+}
+
+/// A handler that opens the popup at each close, alone and with one that closes it at each open.
+/// Each close has an edit to commit.
+#[test]
+fn a_popup_that_opens_at_each_close_does_not_hang() {
+    for closes in [false, true] {
+        let number = number_box(1.0);
+        let (window, popup, child) = popup_window(&number, false);
+        let calls = Rc::new(Cell::new(0));
+        let (target, input, edits) = (popup.clone(), input_of(&number), Cell::new(10));
+        window.edit(&input, "7");
+        at_each_commit(&calls, Rc::new(move || Popup::set_is_open(&target, true).unwrap()));
+        if closes {
+            ON_OPENED.set(Some(Rc::new(move |popup| {
+                edits.set(edits.get() + 1);
+                TextBox::set_text(&input, &edits.get().to_string()).unwrap();
+                Popup::set_is_open(popup, false).unwrap();
+            })));
+        }
+        for close in 1..=3 {
+            Popup::set_is_open(&popup, false).unwrap();
+            assert!(calls.get() < TOO_MANY, "closes: {closes}: the handlers call each other for ever");
+            if closes {
+                break;
+            }
+            assert_eq!(calls.get(), close, "one commit for each close");
+            window.assert_popup(&popup, &child, true, "opened again");
+            window.edit(&input_of(&number), &format!("2{close}"));
+        }
+        ON_OPENED.set(None);
+        ACTION.set(None);
+        Popup::set_is_open(&popup, false).unwrap();
+        window.assert_popup(&popup, &child, false, "closed");
+    }
 }
