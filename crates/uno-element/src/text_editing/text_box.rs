@@ -63,10 +63,10 @@ use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_TEXTBOX_BEFORETEXTCHANGING,
     EVENT_TEXTBOX_COPYINGTOCLIPBOARD, EVENT_TEXTBOX_CUTTINGTOCLIPBOARD, EVENT_TEXTBOX_PASTE,
     EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_SELECTIONCHANGING, EVENT_TEXTBOX_TEXTCHANGED,
-    EVENT_TEXTBOX_TEXTCHANGING, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_CONTEXTREQUESTED,
+    EVENT_TEXTBOX_TEXTCHANGING, EVENT_UIELEMENT_CHARACTERRECEIVED,
     EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
-    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS, EVENT_UIELEMENT_RIGHTTAPPED,
+    EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
     PROP_CONTROL_FONTSIZE, PROP_CONTROL_FOREGROUND, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
@@ -77,7 +77,7 @@ use uno_meta::tables::{
     PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
     PROP_TEXTBOX_TEXT, PROP_TEXTBOX_TEXTALIGNMENT, PROP_TEXTBOX_TEXTWRAPPING,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_UIELEMENT_CONTEXTFLYOUT,
-    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_FLYOUTBASE,
+    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
     TYPE_SCROLLVIEWER, TYPE_TEXTBOX,
 };
 use uno_props::events::raise_direct_event;
@@ -677,9 +677,7 @@ fn create_text_box(type_index: TypeIndex) -> Strong<DependencyObject> {
             EVENT_UIELEMENT_PROCESSKEYBOARDACCELERATORS,
             on_process_keyboard_accelerators as RoutedEventHandlerFn,
         ),
-        (EVENT_UIELEMENT_RIGHTTAPPED, on_right_tapped as RoutedEventHandlerFn),
         (EVENT_FRAMEWORKELEMENT_SIZECHANGED, on_size_changed as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_CONTEXTREQUESTED, on_right_tapped as RoutedEventHandlerFn),
     ] {
         add_handler_record(&text_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -1798,25 +1796,6 @@ fn paste_clipboard(text_box: &Strong<DependencyObject>) {
     apply_model_op(text_box, |model, _, accepts, max| {
         model.paste_from_clipboard(accepts, max)
     });
-}
-
-extern "C" fn on_right_tapped(
-    _ctx: *mut c_void,
-    sender: &DependencyObject,
-    args: &mut RoutedEventArgs,
-) {
-    let Some(text_box) = Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    let Value::Object(flyout) = text_box.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)) else {
-        return;
-    };
-    if !is_assignable_from(TypeIndex(TYPE_FLYOUTBASE), flyout.type_index()) {
-        return;
-    }
-    if crate::flyout_base::show_at(&flyout, &text_box).is_ok() {
-        args.set_handled(true);
-    }
 }
 
 // ---------------------------------------------------------------------------------------------

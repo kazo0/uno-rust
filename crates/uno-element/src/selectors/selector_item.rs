@@ -18,6 +18,7 @@
 //!   parent selector's item-click selection.
 //! - `OnRightTappedUnhandled` (`ListBoxItem_Partial.cpp:151-172`): a right tap (the touch hold
 //!   gesture's follow-up) selects the item.
+//! - `ListViewBaseItem::OnContextRequestedImpl`: the context flyout of the item or its list.
 //! - `ChangeVisualState` (`ListBoxItem_Partial.cpp:393-490` for `ListBoxItem`; the
 //!   `ListViewItemExpanded` Common/Disabled/MultiSelect/DataVirtualization/ReorderHint states
 //!   from `ListViewBaseItem_Partial.cpp:2400-2500` for the list/grid items).
@@ -44,6 +45,7 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Va
 use crate::content_control::{
     CONTENT_CONTROL_VTABLE, content_control_for_each_child, content_control_validate_set,
 };
+use crate::context_menu_processor::show_context_flyout;
 use crate::control::{ControlData, ControlOverrides, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
 use crate::focus_events::FocusState;
@@ -444,6 +446,17 @@ fn on_right_tapped_unhandled(item: &Strong<DependencyObject>, args: &mut RoutedE
     }
     UIElement::focus(item, FocusState::Pointer);
     selector::on_item_clicked(item, 0);
+}
+
+/// `ListViewBaseItem::OnContextRequestedImpl` (ListViewBaseItem_Partial.cpp:1252-1271): an item
+/// without a flyout shows the one of its list, on itself.
+pub(crate) fn on_context_requested(item: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
+    show_context_flyout(item, item, args);
+    if !args.handled()
+        && let Some(list) = selector::parent_selector(item)
+    {
+        show_context_flyout(item, &list, args);
+    }
 }
 
 /// Entry points for `Microsoft.UI.Xaml.Controls.Primitives.SelectorItem`; instances are

@@ -25,6 +25,7 @@ pub mod canvas;
 pub mod commands;
 pub mod composite_transform;
 pub mod composition_target;
+mod context_menu_processor;
 pub mod content_root;
 pub mod content_control;
 pub mod content_presenter;
@@ -416,7 +417,7 @@ pub use pointer::{
 };
 pub use input_cursor::{InputCursor, InputSystemCursor, InputSystemCursorShape, resolve_cursor};
 pub use gesture_events::{
-    DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, HoldingState, ManipulationCompletedRoutedEventArgs,
+    ContextRequestedEventArgs, DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, HoldingState, ManipulationCompletedRoutedEventArgs,
     ManipulationDelta, ManipulationDeltaRoutedEventArgs, ManipulationInertiaStartingRoutedEventArgs,
     ManipulationStartedRoutedEventArgs, ManipulationStartingRoutedEventArgs, ManipulationVelocities,
     RightTappedRoutedEventArgs, TappedRoutedEventArgs,

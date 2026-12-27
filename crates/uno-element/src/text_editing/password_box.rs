@@ -55,10 +55,10 @@ use uno_dispatch::DispatcherTimer;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE, EVENT_UIELEMENT_CHARACTERRECEIVED,
-    EVENT_UIELEMENT_CONTEXTREQUESTED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
-    EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_RIGHTTAPPED, PROP_CONTROL_FOREGROUND,
+    EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_FOREGROUND,
     PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_PASSWORDBOX_CANPASTECLIPBOARDCONTENT,
@@ -67,7 +67,7 @@ use uno_meta::tables::{
     PROP_PASSWORDBOX_PASSWORDREVEALMODE, PROP_PASSWORDBOX_PLACEHOLDERTEXT,
     PROP_PASSWORDBOX_PREVENTKEYBOARDDISPLAYONPROGRAMMATICFOCUS,
     PROP_PASSWORDBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_UIELEMENT_CONTEXTFLYOUT,
-    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_FLYOUTBASE,
+    PROP_UIELEMENT_VISIBILITY, TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER,
     TYPE_PASSWORDBOX,
 };
 use uno_props::events::raise_direct_event;
@@ -436,8 +436,6 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERENTERED, on_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_RIGHTTAPPED, on_right_tapped as RoutedEventHandlerFn),
-        (EVENT_UIELEMENT_CONTEXTREQUESTED, on_right_tapped as RoutedEventHandlerFn),
     ] {
         add_handler_record(&password_box, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -873,20 +871,6 @@ impl super::PointerEditor for PasswordBox {
             model.set_selection(start, length);
             true
         })
-    }
-}
-
-extern "C" fn on_right_tapped(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
-    let Some(password_box) = Weak::from_ref(sender).upgrade() else {
-        return;
-    };
-    let Value::Object(flyout) = password_box.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)) else {
-        return;
-    };
-    if is_assignable_from(TypeIndex(TYPE_FLYOUTBASE), flyout.type_index())
-        && crate::flyout_base::show_at(&flyout, &password_box).is_ok()
-    {
-        args.set_handled(true);
     }
 }
 

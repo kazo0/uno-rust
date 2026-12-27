@@ -60,6 +60,7 @@ use uno_input::manipulation_types::{ManipulationDelta, ManipulationVelocities};
 use uno_input::pointer_sample::{DeviceType, PointerSample};
 
 use crate::content_root::{ContentRootState, root_state_for_element};
+use crate::context_menu_processor;
 use crate::event_manager::raise_routed_event;
 use crate::gesture_events::{
     DoubleTappedRoutedEventArgs, HoldingRoutedEventArgs, ManipulationCompletedRoutedEventArgs,
@@ -149,12 +150,13 @@ pub(crate) enum FeedKind {
 }
 
 /// Per-root gesture bookkeeping: the last hit element per pointer (`OriginalSource`), the
-/// gestures already raised in the current pointer sequence (route suppression), and the route a
-/// pressed pointer started on (kept fed while pressed, as Uno's implicit capture does for an
-/// active manipulation).
+/// element under the last pointer event (`contact`), the gestures already raised in the current
+/// pointer sequence (route suppression), and the route a pressed pointer started on (kept fed
+/// while pressed, as Uno's implicit capture does for an active manipulation).
 #[derive(Default)]
 pub(crate) struct GestureRootState {
     sources: HashMap<u32, Weak<DependencyObject>>,
+    contact: Option<Weak<DependencyObject>>,
     raised: HashMap<(u32, u8), usize>,
     pressed_routes: HashMap<u32, Vec<Weak<DependencyObject>>>,
 }
@@ -287,6 +289,7 @@ fn with_recognizer<R>(key: usize, f: impl FnOnce(&mut GestureRecognizer) -> R) -
 /// Removes the recogniser attached to `element` when it leaves the live tree: its timers stop
 /// and inertia does not continue on a dead element (T-05-25).
 pub(crate) fn on_element_left_tree(element: &DependencyObject) {
+    context_menu_processor::on_element_left_tree(element);
     if let Some(key) = entry_key_for(element) {
         remove_entry(key);
     }
@@ -340,6 +343,9 @@ pub(crate) fn feed_route(
     point: &PointerPoint,
 ) {
     let pointer_id = point.pointer_id.max(0) as u32;
+    if kind != FeedKind::Move {
+        context_menu_processor::stop_delayed_request();
+    }
     let stored_route: Vec<Strong<DependencyObject>> = if kind == FeedKind::Down {
         Vec::new()
     } else {
@@ -375,6 +381,7 @@ pub(crate) fn feed_route(
             }
             FeedKind::Move => {}
         }
+        state.gesture.contact = route.first().map(Strong::downgrade);
         if let Some(leaf) = merged.first() {
             state.gesture.sources.insert(pointer_id, leaf.downgrade());
         }
@@ -815,13 +822,42 @@ fn raise_one(
     raise_routed_event(owner, event_index, &mut args);
     // InputServices.cpp:2472-2475: an unhandled RightTapped raises RightTappedUnhandled.
     if event_index == EventIndex(EVENT_UIELEMENT_RIGHTTAPPED)
-        && !args.handled()
         && let Some(payload) = args.payload::<RightTappedRoutedEventArgs>().copied()
     {
-        let mut unhandled = RoutedEventArgs::new();
-        unhandled.set_original_source(Some(owner.clone()));
-        unhandled.set_payload(payload);
-        crate::control::raise_right_tapped_unhandled(owner, &mut unhandled);
+        if !args.handled() {
+            let mut unhandled = RoutedEventArgs::new();
+            unhandled.set_original_source(Some(owner.clone()));
+            unhandled.set_payload(payload);
+            crate::control::raise_right_tapped_unhandled(owner, &mut unhandled);
+        }
+        // InputServices.cpp:2476-2490: then the context request of the mouse and the pen, also
+        // when RightTapped was handled. A touch asks with a hold.
+        if payload.pointer_device_type() != PointerDeviceType::Touch {
+            context_menu_processor::raise_context_requested(
+                owner,
+                args.original_source().cloned(),
+                Some(payload.get_position(None)),
+            );
+        }
+    }
+    // InputServices.cpp:2453-2459: a touch asks for the context with a hold.
+    if let Some(payload) = args.payload::<HoldingRoutedEventArgs>().copied()
+        && payload.pointer_device_type() == PointerDeviceType::Touch
+    {
+        let contact = {
+            let input = root_state.input_state();
+            let state = input.borrow();
+            let contact = state.gesture.contact.as_ref().and_then(Weak::upgrade);
+            contact.filter(|_| state.captures.captured_by(pointer_id).is_none())
+        };
+        context_menu_processor::on_holding(
+            root_state,
+            contact.filter(is_live),
+            owner,
+            args.original_source().cloned(),
+            payload.get_position(None),
+            payload.holding_state(),
+        );
     }
     if let Some(delta_args) = args.payload_mut::<ManipulationDeltaRoutedEventArgs>()
         && delta_args.take_complete_request()

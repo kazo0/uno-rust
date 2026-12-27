@@ -280,18 +280,19 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     ) {
         return true;
     }
-    let Some(target) = keyboard_target(root) else {
+    let Some(source) = keyboard_target(root) else {
         return false;
     };
     let mut routed_args = RoutedEventArgs::new();
     routed_args.set_payload(KeyRoutedEventArgs::from_input(event, false));
 
     // KeyboardInputProcessor.cpp:507-515: PreviewKeyDown is raised tunnelling (root -> target).
-    raise_tunneling_event(&target, PREVIEW_KEY_DOWN, &mut routed_args);
+    raise_tunneling_event(&source, PREVIEW_KEY_DOWN, &mut routed_args);
 
     // KeyboardInputProcessor.cpp:518-527: if a preview handler moved focus, the KeyDown route
     // starts from the newly focused element; otherwise it starts from the same target.
     let Some(target) = keyboard_target(root) else {
+        crate::context_menu_processor::process_key_down(&source, event.key, event.modifiers);
         return routed_args.handled();
     };
 
@@ -396,6 +397,10 @@ pub(crate) fn process_key_down(root: &ContentRoot, event: &InputEvent<'_>) -> bo
     {
         routed_args.set_handled(true);
     }
+
+    // KeyboardInputProcessor.cpp:171-179: the context request comes after the key was processed,
+    // handled or not, on the element that had the focus before PreviewKeyDown.
+    crate::context_menu_processor::process_key_down(&source, event.key, event.modifiers);
 
     // KeyboardInputProcessor.cpp:181-185: once ProcessXCPKeydown returns unhandled, a key valid
     // for accelerators runs the global accelerator search over the root's live tree — the
