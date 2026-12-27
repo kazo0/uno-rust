@@ -44,7 +44,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_MAXWIDTH, PROP_FRAMEWORKELEMENT_MINHEIGHT,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_STYLE,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    TYPE_CANVAS, TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
+    PROP_TOOLTIPSERVICE_TOOLTIP, TYPE_CANVAS, TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
@@ -138,12 +138,18 @@ fn framework_element_property_changed(object: &DependencyObject, change: &Proper
     {
         base(object, change);
     }
-    if change.property != PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE) {
+    let style = change.property == PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE);
+    if !style && change.property != PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP) {
         return;
     }
     let Some(element) = Weak::from_ref(object).upgrade() else {
         return;
     };
+    if !style {
+        // `DependencyObject::OnPropertyChanged2` (DependencyObject.cpp:2199-2216).
+        crate::tool_tip_service::on_tool_tip_changed(&element, &change.old_value, &change.new_value);
+        return;
+    }
     let live = crate::live_tree::is_live(&element);
     let application =
         uno_styling::Style::on_style_property_changed(&element, &change.new_value, live);

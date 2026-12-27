@@ -2351,6 +2351,7 @@ mod tool_tip_property {
 
         let root = window(400.0, 300.0);
         show(&root, &page);
+        mouse_move(&root, 300.0, 200.0, 0);
         mouse_move(&root, 100.0, 75.0, 0);
         root.pump_at(800 * TS);
         assert_eq!(open_tooltip(&root).map(|tip| tooltip_text(&tip)).as_deref(), Some("inner"));
@@ -2358,6 +2359,29 @@ mod tool_tip_property {
         mouse_move(&root, 301.0, 200.0, 1500 * TS);
         root.pump_at(3000 * TS);
         assert_eq!(open_tooltip(&root).map(|tip| tooltip_text(&tip)).as_deref(), Some("outer"));
+        uninstall();
+    }
+
+    /// The first hover connects the root to the service; the single-open rule must still know a
+    /// tooltip that the app opened before that.
+    #[test]
+    fn the_first_hover_closes_a_tool_tip_that_the_app_opened_before_it() {
+        install_hover(hover_400);
+        let owner = owner();
+        let page = page_with(&owner);
+        let other = fixed_border(200.0, 50.0, 50.0, 50.0);
+        support::append_child(&page, &other);
+        set(&owner, text("hovered"));
+        let opened = ToolTip::create();
+        set(&other, Value::Object(opened.clone()));
+        let root = window(400.0, 300.0);
+        show(&root, &page);
+
+        ToolTip::set_is_open(&opened, true).expect("open");
+        mouse_move(&root, 100.0, 75.0, 0);
+        root.pump_at(800 * TS);
+        assert!(!ToolTip::is_open(&opened), "at most one tooltip is open");
+        assert_eq!(open_popups(&root).len(), 1);
         uninstall();
     }
 
