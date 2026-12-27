@@ -38,6 +38,8 @@ const STRINGS: &str = r#"<root>
   <data name="Greeting"><value>Hi</value></data>
   <data name="Width"><value>120</value></data>
   <data name="Logo"><value>Assets/logo.png</value></data>
+  <data name="Hint.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"><value>From x:Uid</value></data>
+  <data name="OtherHint.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"><value>Replaced by x:Uid</value></data>
 </root>"#;
 
 struct Upper;
@@ -719,4 +721,96 @@ fn events_connect_before_properties_as_in_the_loader() {
     expected.extend(once.iter().map(|name| (*name, Some(true))));
     assert_eq!(event_order(false), expected, "loader");
     assert_eq!(event_order(true), expected, "compiled");
+}
+
+/// The style is linked because the page has tooltips; theme_units.rs proves the other causes.
+/// No fonts are installed here: compiled_popups.rs compares the bounds with real text.
+#[test]
+fn tool_tips_from_markup_and_uid_open_as_in_the_loader() {
+    use uno_element::{
+        AcrylicBrush, ContentControl, ContentRoot, Control, Popup, TextBlock, ToolTip, UIElement,
+        XamlCompositionBrushBase, composition_target, window_input,
+    };
+    use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
+
+    extern "C" fn noop(_: *mut std::ffi::c_void) {}
+
+    let shown = both(
+        "ToolTips.xaml",
+        || activate_type(generated::tool_tips::register()).unwrap(),
+        |page| {
+            let queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 600.0,
+                height: 600.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            let mut now = 0;
+            // Moves the mouse and returns the open tooltip after 1.6 seconds of frames, which is
+            // longer than the open delay and the template's fades.
+            let mut rest_at = |x: f64, y: f64| {
+                uno_element::update_layout(&root).unwrap();
+                let event = InputEvent::new(InputKind::PointerMove, now).with_pointer(
+                    1,
+                    PointerDeviceKind::Mouse,
+                    x,
+                    y,
+                );
+                window_input(&root, &event).unwrap();
+                for _ in 0..100 {
+                    now += 16_000_000;
+                    queue.pump(now).unwrap();
+                    composition_target::prepare_frame(&root, now).unwrap();
+                }
+                let mut open = VisualTreeHelper::get_open_popups(&root);
+                assert!(open.len() < 2, "one tooltip at a time");
+                open.pop().map(|popup| Popup::child(&popup).unwrap())
+            };
+            ["Attribute", "Element", "Uid", "Replaced"].map(|name| {
+                let owner = named(page, name);
+                uno_element::update_layout(&root).unwrap();
+                let at = UIElement::transform_to_visual(&owner, None);
+                let tool_tip = rest_at(at.offset_x + 50.0, at.offset_y + 20.0).expect(name);
+                assert!(ToolTip::is_open(&tool_tip), "{name}");
+                assert!(Control::template_root(&tool_tip).is_some(), "{name}");
+                let text = match ContentControl::content(&tool_tip) {
+                    Value::Object(block) => TextBlock::text(&block),
+                    text => text,
+                };
+                let Value::Object(background) =
+                    tool_tip.get_value(PropertyIndex(PROP_CONTROL_BACKGROUND))
+                else {
+                    panic!("{name}: no Background")
+                };
+                let at = UIElement::transform_to_visual(&tool_tip, None);
+                let size = UIElement::render_size(&tool_tip);
+                let shown = (
+                    format!("{text:?}"),
+                    [at.offset_x, at.offset_y, size.width.into(), size.height.into()],
+                    [
+                        AcrylicBrush::tint_color(&background),
+                        XamlCompositionBrushBase::fallback_color(&background),
+                    ]
+                    .map(|color| format!("{color:?}")),
+                );
+                assert!(rest_at(590.0, 590.0).is_none(), "{name} closes");
+                shown
+            })
+        },
+    );
+    assert_eq!(
+        shown.map(|(text, ..)| text),
+        [
+            "Str(\"From an attribute\")",
+            "Str(\"From an element\")",
+            "Str(\"From x:Uid\")",
+            "Str(\"Replaced by x:Uid\")",
+        ]
+    );
 }
