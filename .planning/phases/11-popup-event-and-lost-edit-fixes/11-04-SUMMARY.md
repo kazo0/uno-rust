@@ -18,7 +18,7 @@ provides:
 affects: [11-07, 11-09, 11-14, popups, theming]
 
 actuals:
-  tokens: 21200
+  tokens: 21157
   tasks: 3
   commits: 7
   plan_head_before: 73649c37d809805e214ce4ccb3c1bf8227767ac6
@@ -178,7 +178,7 @@ These passed before the change and guard it:
 | of these, `popup_theme` and `tool_tip` | 17 and 74 passed |
 | `cargo test -p catalog --features compiled --test compiled_popups --test compiled_theme_flip --test popup_lifecycle` | 4, 2 and 9 passed, with `every_catalog_popup_matches_the_loader` and `compiled_pages_follow_loader_through_live_theme_changes` |
 | `cargo test -p catalog --test goldens_catalog --test catalog_pages --test catalog_a11y --test catalog_focus` | 14, 26, 11 and 7 passed; no image changed |
-| `cargo test -p catalog --test popup_lifecycle` (loader) | 9 passed; last run after Task 2, before the Task 3 change |
+| `cargo test -p catalog --test popup_lifecycle` (loader) | 9 passed |
 | `cargo test -p uno-theme-fluent --test element_theme --test element_theme_pages --test range_fluent --test navigation_fluent` | 80 passed |
 | `cargo test -p uno-xaml -p uno-capi` | 299 passed |
 | `cargo clippy -p uno-element -p uno-styling -p uno-props -p catalog --all-targets -- -D warnings` | clean |
@@ -206,13 +206,20 @@ These passed before the change and guard it:
 
 **6. Open sub-menus and tooltips follow the owner's theme.** WinUI forwards to both only when they open; Uno does it for tooltips. The plan asks for it.
 
-**7. Clippy ran per crate**, as the orchestrator asked.
+**7. An existing test changed without a WinUI line.** See "Existing test that changed"; the source is Uno.
+
+**8. No separate loop guard for the tooltip's SizeChanged.** The plan asks for one. The handler only writes the popup's offsets, and `popup_root` measures a popup's child without them, so a placement cannot change the size.
+
+**9. Clippy ran per crate**, as the orchestrator asked.
 
 ## Differences from WinUI that remain
 
 - A popup that was never notified and opens in a themed tree raises `ActualThemeChanged` on its content once (from no theme to Light). WinUI raises nothing. Elements that enter a themed tree already do this; the cause is in `framework_element.rs`, which this plan may not edit.
-- As in WinUI, the owner's `ActualThemeChanged` drives the following. If a region's RequestedTheme changes without a change of its actual theme (Default to Light in a light app), an open popup hears nothing until it opens again.
 - A tooltip on an inline Hyperlink has no owner element here, so WinUI's `TextElement` branch is not ported.
+
+## A gap shared with WinUI
+
+The owner's `ActualThemeChanged` drives the following, as in WinUI and as the plan asks. When a region's RequestedTheme changes but its actual theme does not, an open popup hears nothing. Example, run once with a temporary test for Flyout, MenuFlyout and ToolTip: in a light app the region goes from Default to Light, then the app goes dark. The owner stays Light and its open popup turns Dark, until it opens again.
 
 ## Issues Encountered
 
