@@ -41,6 +41,7 @@
 //! **Unloaded.** `CFrameworkElement::LeaveImpl` raises it through `Raise` with `fRaiseSync`
 //! false (`eventmgr.h:83-91`): the element's Unloaded handlers are captured at Leave and run
 //! later. A handler removed before the run is skipped (its context may be released).
+//! `Control.IsEnabledChanged` goes through the same queue ([`queue_event`]), with its arguments.
 //!
 //! **Next tick.** WinUI's `Tick` runs the async event queue, which holds Unloaded, and then
 //! `NWDrawTree`: `UpdateLayout`, `RaiseLoadedEvent`, `UpdateLayout` (xcpcore.cpp:6121,
@@ -81,8 +82,9 @@ struct Pending {
     next_loaded_id: u64,
     /// `m_fRaiseLoadedEventNeeded`.
     raise_loaded_needed: bool,
-    /// Unloaded raises captured at Leave, parent first.
-    unloaded: VecDeque<(Strong<DependencyObject>, Vec<HandlerSnapshot>)>,
+    /// The async event queue: Unloaded raises captured at Leave, parent first, and the events of
+    /// [`queue_event`].
+    queued: VecDeque<(Strong<DependencyObject>, Vec<HandlerSnapshot>, RoutedEventArgs)>,
     /// A drain work item is already on the dispatcher queue.
     // ponytail: goes stale if the thread's queue is dropped or replaced before it pumps (the
     // item is lost with it); track the queue's identity if hosts ever swap queues mid-session.
@@ -95,7 +97,7 @@ thread_local! {
             loaded_list: VecDeque::new(),
             next_loaded_id: 0,
             raise_loaded_needed: false,
-            unloaded: VecDeque::new(),
+            queued: VecDeque::new(),
             work_queued: false,
         })
     };
@@ -230,16 +232,22 @@ pub(crate) fn remove_requests(element: &DependencyObject) {
     remove_from_loaded_list(element);
 }
 
-/// Captures `element`'s Unloaded handlers to be raised on the next pump or frame. Scheduling
-/// failure is ignored here: callers check `has_dispatcher` before changing a live tree.
+/// Captures `element`'s Unloaded handlers to be raised on the next pump or frame.
 pub(crate) fn queue_unloaded(element: &Strong<DependencyObject>) {
-    let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(UNLOADED)) else {
+    queue_event(element, UNLOADED, RoutedEventArgs::new());
+}
+
+/// `CEventManager::Raise` with a sender and `fRaiseSync` false (eventmgr.cpp:836-1120): captures
+/// `element`'s handlers for `event`, to be raised with `args` on the next pump or frame.
+/// Scheduling failure is ignored here: callers check `has_dispatcher` before changing a live tree.
+pub(crate) fn queue_event(element: &Strong<DependencyObject>, event: EventIndex, args: RoutedEventArgs) {
+    let Some(snapshot) = element.event_list::<EventList, _>(|list| list.snapshot(event)) else {
         return;
     };
     if snapshot.is_empty() {
         return;
     }
-    PENDING.with(|p| p.borrow_mut().unloaded.push_back((element.clone(), snapshot)));
+    PENDING.with(|p| p.borrow_mut().queued.push_back((element.clone(), snapshot, args)));
     let _ = schedule();
 }
 
@@ -281,12 +289,12 @@ fn schedule() -> Result<(), LiveTreeError> {
     Ok(())
 }
 
-/// The work item run by the pump: the Unloaded queue, then Loaded for the roots that are laid
+/// The work item run by the pump: the queued events, then Loaded for the roots that are laid
 /// out. It never enqueues itself again: a root with dirty layout already needs a frame, and that
 /// frame raises its entries.
 extern "C" fn raise_pending_events(_ctx: *mut c_void) {
     PENDING.with(|p| p.borrow_mut().work_queued = false);
-    raise_unloaded_events();
+    raise_queued_events();
     // Each root is checked once, at its first entry, so a handler that dirties layout does not
     // cut the pass short.
     let mut checked: Vec<(Weak<ContentRootState>, bool)> = Vec::new();
@@ -300,10 +308,16 @@ extern "C" fn raise_pending_events(_ctx: *mut c_void) {
     });
 }
 
-/// Runs the Unloaded handlers captured at Leave, in queue order.
-pub(crate) fn raise_unloaded_events() {
-    while let Some((element, snapshot)) = PENDING.with(|p| p.borrow_mut().unloaded.pop_front()) {
-        invoke_snapshot(&element, snapshot, &mut RoutedEventArgs::new());
+/// Runs the captured handlers in queue order. Events that these handlers queue wait for the next
+/// pass, whose work item they scheduled, so handlers that always cause one more do not hold the
+/// thread.
+pub(crate) fn raise_queued_events() {
+    for _ in 0..PENDING.with(|p| p.borrow().queued.len()) {
+        // A handler that draws a frame may have run the rest.
+        let Some((element, snapshot, mut args)) = PENDING.with(|p| p.borrow_mut().queued.pop_front()) else {
+            return;
+        };
+        invoke_snapshot(&element, snapshot, &mut args);
     }
 }
 

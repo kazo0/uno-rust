@@ -23,7 +23,7 @@
 //! `IsProcessingEnterLeave` guard, a subtree already live is not entered twice, and only live
 //! elements are left.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use uno_base::{ObjFlags, Strong};
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
@@ -66,6 +66,37 @@ pub type LiveTreeObserverFn = fn(&DependencyObject, bool);
 
 thread_local! {
     static OBSERVER: Cell<Option<LiveTreeObserverFn>> = const { Cell::new(None) };
+    /// The roots whose [`enter`] walk runs now, by address, outermost first.
+    static ENTERING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Whether `element` is in a subtree whose [`enter`] walk has not ended. WinUI's event manager
+/// takes the handlers of such an element at the end of its Enter (uielement.cpp:1418).
+pub(crate) fn is_entering(element: &DependencyObject) -> bool {
+    let entering = |node: &DependencyObject| {
+        ENTERING.with_borrow(|roots| roots.contains(&std::ptr::from_ref(node).addr()))
+    };
+    if ENTERING.with_borrow(Vec::is_empty) {
+        return false;
+    }
+    entering(element)
+        || std::iter::successors(element.parent(), |node| node.parent()).any(|node| entering(&node))
+}
+
+/// Marks a root as entering while it lives.
+struct Entering;
+
+impl Entering {
+    fn begin(root: &DependencyObject) -> Entering {
+        ENTERING.with_borrow_mut(|roots| roots.push(std::ptr::from_ref(root).addr()));
+        Entering
+    }
+}
+
+impl Drop for Entering {
+    fn drop(&mut self) {
+        ENTERING.with_borrow_mut(Vec::pop);
+    }
 }
 
 /// Installs (or clears) this thread's live-tree observer.
@@ -120,6 +151,7 @@ pub(crate) fn children_of(element: &DependencyObject) -> Vec<Strong<DependencyOb
 pub(crate) fn enter(root: &Strong<DependencyObject>) {
     // The subtree may have been out of the tree while an ancestor or the scale changed.
     uno_props::visual_sync::mark_force(root);
+    let entering = Entering::begin(root);
     // (element, children done)
     let mut stack: Vec<(Strong<DependencyObject>, bool)> = vec![(root.clone(), false)];
     while let Some((element, children_done)) = stack.pop() {
@@ -174,6 +206,7 @@ pub(crate) fn enter(root: &Strong<DependencyObject>) {
         stack.push((element, true));
         stack.extend(children.into_iter().rev().map(|child| (child, false)));
     }
+    drop(entering);
 }
 
 /// Leaves `root` and its live subtree, in pre-order: Unloaded is queued (FrameworkElements
@@ -187,13 +220,14 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         if is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), element.type_index()) {
             event_manager::queue_unloaded(&element);
         }
+        // `CUIElement::LeaveImpl` IsEnabled coercion (uielement.cpp:1628-1650), which raises
+        // IsEnabledChanged: the element's handlers are still known (:1838).
+        crate::ui_element::on_leave_coerce_is_enabled(&element, root);
         // `CDependencyObject::LeaveImpl` (depends.cpp:1300-1307): a leaving element leaves the
         // access-key scope while display mode is on. Runs while the live flag is still set so
         // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
         crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
-        // `CUIElement::LeaveImpl` IsEnabled coercion (uielement.cpp:1628-1650).
-        crate::ui_element::on_leave_coerce_is_enabled(&element, root);
         // A focused element that leaves the tree hands focus to the next focusable element
         // (`CControl::LeaveImpl`, Control.cpp:367); it is no longer live, so no event is
         // raised on it (T-05-29).

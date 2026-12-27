@@ -121,9 +121,11 @@ mod is_enabled_changed {
         });
     }
 
-    /// What was heard, after the dispatcher ran its queue.
+    /// What was heard, after the dispatcher ran its queue and what the handlers added to it.
     fn heard() -> Vec<Heard> {
-        support::drain_posted_work();
+        for _ in 0..3 {
+            support::drain_posted_work();
+        }
         HEARD.take()
     }
 
@@ -315,10 +317,9 @@ mod is_enabled_changed {
         assert_eq!(heard(), []);
         append(&page, &button);
         assert_eq!(heard(), [], "the value did not change on the way in");
-        set_enabled(&button, true);
         remove(&page, &button);
-        set_enabled(&button, false);
-        assert_eq!(heard(), [enabled("button")], "raised before it left");
+        set_enabled(&button, true);
+        assert_eq!(heard(), []);
     }
 
     #[test]

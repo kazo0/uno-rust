@@ -110,9 +110,10 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     {
         crate::pointer_capture::release_all_for(object);
     }
-    // `CUIElement::CoerceIsEnabled` (uielement.cpp:6222-6226): an effective `IsEnabled` change
-    // (the app's value or a coercion) coerces the controls below.
+    // `CUIElement::CoerceIsEnabled` (uielement.cpp:6204-6227): an effective `IsEnabled` change
+    // (the app's value or a coercion) raises the event, then coerces the controls below.
     if change.property == PropertyIndex(PROP_CONTROL_ISENABLED) {
+        crate::control::raise_is_enabled_changed(object, !matches!(change.new_value, Value::Bool(false)));
         coerce_is_enabled_on_visual_children(object, !matches!(change.new_value, Value::Bool(false)));
     }
     // Access-key property hooks, each at the site upstream calls the export from:
@@ -1770,14 +1771,16 @@ pub(crate) fn coerce_is_enabled(control: &DependencyObject, parent_enabled: bool
 /// `CUIElement::CoerceIsEnabledOnVisualChildren` (uielement.cpp:6251-6279): after `element`'s
 /// `IsEnabled` changed to `enabled`, coerce the controls below it. Non-control children pass
 /// the value through; the walk stops at each control, whose own change callouts continue it
-/// only when its effective value changed (T-08-33).
+/// only when its effective value changed (T-08-33). The children go in order, each with its
+/// subtree.
 fn coerce_is_enabled_on_visual_children(element: &DependencyObject, enabled: bool) {
-    let mut stack = crate::live_tree::children_of(element);
+    let children = |of: &DependencyObject| crate::live_tree::children_of(of).into_iter().rev();
+    let mut stack: Vec<_> = children(element).collect();
     while let Some(child) = stack.pop() {
         if crate::control::is_control(&child) {
             coerce_is_enabled(&child, enabled);
         } else {
-            stack.extend(crate::live_tree::children_of(&child));
+            stack.extend(children(&child));
         }
     }
 }

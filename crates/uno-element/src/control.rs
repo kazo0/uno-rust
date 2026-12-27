@@ -40,10 +40,10 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
+    EVENT_CONTROL_ISENABLEDCHANGED, PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE, PROP_UIELEMENT_ISRIGHTTAPENABLED, PROP_UIELEMENT_ISTABSTOP,
     PROP_USERCONTROL_CONTENT, TYPE_CONTROL, TYPE_USERCONTROL,
 };
-use uno_props::events::RoutedEventArgs;
+use uno_props::events::{EventIndex, RoutedEventArgs};
 use uno_props::diagnostics::{DiagnosticKind, record};
 use uno_props::namescope;
 use uno_props::{
@@ -145,6 +145,30 @@ impl DependencyPropertyChangedEventArgs {
     pub fn new_value(&self) -> &Value {
         &self.new_value
     }
+}
+
+/// `CControl::RaiseIsEnabledChangedEvent` (Control.cpp:821-835): queues `IsEnabledChanged` for an
+/// effective change to `enabled`. The event manager holds the handlers of an element from the end
+/// of its Enter to the end of its Leave (uielement.cpp:1418, 1838), so a control outside the live
+/// tree or on its way in raises nothing.
+pub(crate) fn raise_is_enabled_changed(control: &DependencyObject, enabled: bool) {
+    let event = EventIndex(EVENT_CONTROL_ISENABLEDCHANGED);
+    if !crate::event_manager::has_handler(control, event)
+        || !live_tree::is_live_object(control)
+        || live_tree::is_entering(control)
+    {
+        return;
+    }
+    let Some(control) = uno_base::Weak::from_ref(control).upgrade() else {
+        return;
+    };
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(DependencyPropertyChangedEventArgs {
+        property: PropertyIndex(PROP_CONTROL_ISENABLED),
+        old_value: Value::Bool(!enabled),
+        new_value: Value::Bool(enabled),
+    });
+    crate::event_manager::queue_event(&control, event, args);
 }
 
 /// `OnRightTappedUnhandled(e)`: called with the `RightTappedUnhandled` event's arguments.
