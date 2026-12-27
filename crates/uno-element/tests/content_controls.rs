@@ -933,6 +933,7 @@ fn when_template_applied_on_loading_data_context_propagation() {
     root.layout().expect("layout");
     root.pump();
 
+    assert!(descendants(&page).iter().any(|element| element.ptr_eq(&combo)), "the page shows it");
     assert!(uno_element::selectors::selector::selected_item(&combo) == text("Froot"));
     assert_eq!(DATA_CONTEXT_CHANGED.get(), 1);
     assert_eq!(ITEMS_SOURCE_CHANGED.get(), 1);

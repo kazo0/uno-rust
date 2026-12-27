@@ -638,6 +638,8 @@ fn reentrant_converter_setting_target_does_not_panic() {
     *converter.target.borrow_mut() = None;
 }
 
+/// The binding hears the parent after the parent's `DataContextChanged`, which can keep the change
+/// from the children (FrameworkElement_partial.cpp:493-512).
 #[test]
 fn data_context_binding_drop_unregisters_parent_observer() {
     let parent = panel("Uno.Binding.Tests.Drop.Parent");
