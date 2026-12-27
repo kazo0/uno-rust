@@ -12,6 +12,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_element::scrolling::ScrollBar;
 use uno_element::{
     Control, EventIndex, FlyoutBase, FrameworkElement, MenuFlyoutItem, MenuFlyoutSubItem, Popup,
     RoutedEventArgs, UIElement, VisualTreeHelper,
@@ -269,12 +270,12 @@ fn a_sub_menu_opens_by_a_tap_on_its_item() {
     });
 }
 
-/// A menu with more items than the window has room for. Moves the mouse over it, so that its
-/// scroll bar shows, and scrolls to the end with `scroll`. Then the last item can be clicked.
-fn scroll_a_long_menu(scroll: fn(&mut HeadlessHost, &Element)) {
+/// A menu with more items than the window has room for. Scrolls it to the end with `scroll`,
+/// which gets the ScrollViewer and its scroll bar. Then the last item can be clicked.
+fn scroll_a_long_menu(scroll: fn(&mut HeadlessHost, &Element, &Element)) {
     let items: String = (0..29).map(|i| format!(r#"<MenuFlyoutItem Text="{i}" />"#)).collect();
     let (mut host, page) = page(&format!(
-        r#"<MenuFlyout><MenuFlyoutItem x:Name="First" Text="First" />{items}
+        r#"<MenuFlyout><MenuFlyoutItem Text="First" />{items}
     <MenuFlyoutItem x:Name="Last" Text="Last" /></MenuFlyout>"#
     ));
     let last = named(&page, "Last");
@@ -285,11 +286,9 @@ fn scroll_a_long_menu(scroll: fn(&mut HeadlessHost, &Element)) {
     assert!(end > 0.0, "the menu is longer than the window");
     assert!(center(&last).1 > WINDOW.1.into(), "the last item is out of view");
 
-    hover(&mut host, &named(&page, "First"));
     let scroll_bar =
         Control::get_template_child(&scroll_viewer, "VerticalScrollBar").expect("the scroll bar");
-    hover(&mut host, &scroll_bar);
-    scroll(&mut host, &scroll_bar);
+    scroll(&mut host, &scroll_viewer, &scroll_bar);
     host.pump_frames(FRAMES).expect("settle");
     let offset = number(&scroll_viewer, PROP_SCROLLVIEWER_VERTICALOFFSET);
     assert!((offset - end).abs() < 1.0, "scrolled to {offset} of {end}");
@@ -300,21 +299,44 @@ fn scroll_a_long_menu(scroll: fn(&mut HeadlessHost, &Element)) {
 }
 
 #[test]
+fn a_long_menu_scrolls_with_the_wheel() {
+    scroll_a_long_menu(|host, scroll_viewer, _| {
+        let (x, y) = center(scroll_viewer);
+        let mut mouse = host.mouse();
+        mouse.move_to(host, x, y).expect("move");
+        for _ in 0..30 {
+            mouse.wheel(host, -120).expect("wheel");
+            host.pump_frames(FRAMES).expect("settle");
+        }
+    });
+}
+
+// The two tests below use the system setting "Always show scrollbars". With the default setting
+// the bar of any ScrollViewer waits for `ScrollViewer::ShowIndicators`
+// (`ScrollViewer_Partial.cpp:14589-14650`) to make it hit-testable, and that is not ported.
+
+#[test]
 fn a_long_menu_scrolls_by_dragging_its_scroll_bar() {
-    scroll_a_long_menu(|host, scroll_bar| {
+    ScrollBar::set_auto_hide_scroll_bars(false);
+    scroll_a_long_menu(|host, _, scroll_bar| {
         let thumb = Control::get_template_child(scroll_bar, "VerticalThumb").expect("the thumb");
         let (x, y) = center(&thumb);
         let mut mouse = host.mouse();
+        mouse.move_to(host, x, y).expect("move");
+        host.pump_frames(FRAMES).expect("settle");
         mouse.drag(host, (x, y), (x, y + f64::from(WINDOW.1))).expect("drag");
     });
 }
 
 #[test]
 fn a_long_menu_scrolls_by_holding_the_arrow_of_its_scroll_bar() {
-    scroll_a_long_menu(|host, scroll_bar| {
+    ScrollBar::set_auto_hide_scroll_bars(false);
+    scroll_a_long_menu(|host, _, scroll_bar| {
         let arrow = Control::get_template_child(scroll_bar, "VerticalSmallIncrease").expect("arrow");
         let (x, y) = center(&arrow);
         let mut mouse = host.mouse();
+        mouse.move_to(host, x, y).expect("move");
+        host.pump_frames(FRAMES).expect("settle");
         mouse.press(host, x, y).expect("press");
         // The arrow repeats while it is held.
         host.pump_frames(600).expect("hold");
