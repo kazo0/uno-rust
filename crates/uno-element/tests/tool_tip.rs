@@ -2578,6 +2578,8 @@ mod size_changes {
 
     /// (left, top, width, height) in the window.
     type Bounds = (f64, f64, f64, f64);
+    /// Opens the tooltip at a time in ms.
+    type Open = dyn Fn(&Page, u64);
 
     struct Page {
         root: support::TestRoot,
@@ -2675,7 +2677,7 @@ mod size_changes {
             page.root.pump_at((at + 800) * TS);
         };
         let set = |page: &Page, _: u64| page.open();
-        let ways: [(&str, &dyn Fn(&Page, u64)); 3] =
+        let ways: [(&str, &Open); 3] =
             [("hover", &hover), ("focus", &focus), ("IsOpen", &set)];
         for (label, open) in ways {
             let page = page(100.0);
