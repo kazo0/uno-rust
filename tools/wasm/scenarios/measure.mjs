@@ -382,7 +382,9 @@ const PAGE_TIMINGS = `(() => {
 // One quiet window after a real interaction: frames presented, rAF callbacks and CDP script and
 // task time. The 10-05 live scenario kept presenting about 200 frames/s here.
 async function idleWindow(ctx, browser) {
-  const at = { x: 120, y: 200 }; // the navigation pane (the live shell's left column)
+  // The TextInput item of the navigation pane; the test the_idle_measurement_opens_text_input_and_leaves_the_pane_at_rest
+  // in apps/catalog/tests/catalog_pages.rs reads this line and clicks the point.
+  const at = { x: 120, y: 224 };
   const before = await browser.evaluate('({ presented: unoHost.presented, callbacks: unoHost.surface ? unoHost.surface.callbacks : 0 })');
   await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, button: 'none' });
   await browser.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', buttons: 1, clickCount: 1 });
