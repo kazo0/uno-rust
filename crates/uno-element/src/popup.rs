@@ -694,6 +694,20 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
     }
 }
 
+/// Whether `element` is in a popup that is closing and gives the focus back itself. WinUI leaves
+/// the focus inside such a popup while its child leaves the tree, because the next focusable
+/// element is found in the popup too (focusmgr.cpp:2820-2825), so that `CPopup::Close` can still
+/// see that the focus was in the popup.
+pub(crate) fn gives_focus_back(element: &DependencyObject) -> bool {
+    std::iter::successors(element.parent(), |element| element.parent()).any(|element| {
+        element
+            .class_data::<PopupState, _>(|state| {
+                state.closing && state.is_light_dismiss && !state.suppress_events
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// The focus-restore half of `CPopup::Close` (Popup.cpp:782-870).
 fn restore_focus_after_close(
     root_state: &Rc<ContentRootState>,

@@ -6,19 +6,19 @@
   "tests": [
     {
       "disposition": "ported",
+      "name": "When_ComboBox_Theme_Changed"
+    },
+    {
+      "disposition": "ported",
+      "name": "When_ComboBox_Theme_Changed_After_First_Open"
+    },
+    {
+      "disposition": "ported",
       "name": "When_Detached_From_Window_While_Theme_Changed"
     },
     {
       "disposition": "ported",
       "name": "When_Styled_And_Not_Loaded_While_Theme_Changed"
-    },
-    {
-      "disposition": "n/a:asserts the Fluent ComboBoxItem foreground and the popup's AcrylicBrush.FallbackColor background after a theme change; AcrylicBrush is deferred-v2 (REND-04) and uno-element tests have no Fluent corpus",
-      "name": "When_ComboBox_Theme_Changed"
-    },
-    {
-      "disposition": "n/a:asserts the Fluent ComboBoxItem foreground and AcrylicBrush popup background in Light then Dark after a first open; AcrylicBrush is deferred-v2 (REND-04)",
-      "name": "When_ComboBox_Theme_Changed_After_First_Open"
     }
   ]
 }

@@ -85,7 +85,7 @@
       "name": "When_ComboBox_In_Dark_Region_Dropdown_Has_Dark_Theme"
     },
     {
-      "disposition": "n/a:asserts the Fluent ComboBoxItem's white dark-theme Foreground through the embedded Fluent style; uno-element tests have no Fluent corpus (the template contract suite covers the style)",
+      "disposition": "ported",
       "name": "When_ComboBox_Theme_Changes_At_Runtime_Dropdown_Updates"
     },
     {
@@ -101,19 +101,19 @@
       "name": "When_Deep_Nesting_With_Multiple_Theme_Boundaries"
     },
     {
-      "disposition": "n/a:asserts the editable TextBox's Fluent Focused-state ContentElement/BorderElement foreground after UseApplicationDarkTheme (issue 24021); needs the TextBox Fluent template (08-04) and its theme walk",
+      "disposition": "ported",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_ContentElement_Foreground_Is_Light"
     },
     {
-      "disposition": "n/a:asserts the editable TextBox's displayed text foreground in the Fluent Focused state (issue 24021); needs the TextBox Fluent template (08-04)",
+      "disposition": "ported",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_Text_Is_Light"
     },
     {
-      "disposition": "n/a:recreates issue 24021 (app starts dark without a theme walk) on the editable TextBox's Fluent template; needs TextBox (08-04) and the theme walk",
+      "disposition": "ported",
       "name": "When_Editable_ComboBox_Focused_In_Dark_Theme_Without_Theme_Walk_Text_Is_Light"
     },
     {
-      "disposition": "n/a:refocuses the editable TextBox in a dark app (issue 24600) and asserts its Fluent display block foreground; needs TextBox (08-04) and the theme walk",
+      "disposition": "ported",
       "name": "When_Editable_ComboBox_Refocused_In_Dark_Theme_Text_Is_Light"
     },
     {
@@ -145,15 +145,15 @@
       "name": "When_Flyout_Closed_Target_Does_Not_Hold_Flyout"
     },
     {
-      "disposition": "n/a:needs FlyoutBase.ForwardThemeToPresenter from the placement target's nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme"
     },
     {
-      "disposition": "n/a:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
+      "disposition": "ported",
       "name": "When_Flyout_PlacementTarget_Theme_Changes_Flyout_Updates"
     },
     {
-      "disposition": "n/a:needs FlyoutBase theme forwarding to the presenter and ActualThemeChanged tracking while open",
+      "disposition": "ported",
       "name": "When_Flyout_Target_Theme_Changes_Flyout_Updates"
     },
     {
@@ -185,11 +185,11 @@
       "name": "When_Local_ThemeResource_In_Different_Regions_Uses_Correct_Theme_Dictionary"
     },
     {
-      "disposition": "n/a:needs the templated Fluent MenuFlyoutItem and FlyoutBase theme forwarding during a theme change",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Open_During_Theme_Change_PointerOver_Updates"
     },
     {
-      "disposition": "n/a:needs the templated Fluent MenuFlyoutItem and FlyoutBase theme forwarding after a parent theme change",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Opened_After_Theme_Change_Items_Use_New_Theme"
     },
     {
@@ -201,7 +201,7 @@
       "name": "When_Multiple_Siblings_With_Subtrees_Each_Uses_Own_Theme"
     },
     {
-      "disposition": "n/a:needs FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme"
     },
     {
@@ -229,7 +229,7 @@
       "name": "When_Page_Theme_Changes_Runtime_Default_Column_Inherits_And_Explicit_Column_Keeps"
     },
     {
-      "disposition": "n/a:the body reads a BackgroundElement template part the pinned Fluent TextBox template does not declare (it declares BorderElement); theme re-resolution is covered by the ported Given_ElementTheme rows",
+      "disposition": "ported",
       "name": "When_Page_Theme_Changes_TextBox_Focused_BorderBrush_Updates"
     },
     {

@@ -21,7 +21,7 @@
       "name": "Check_Placement_All_WithPosition"
     },
     {
-      "disposition": "n/a:needs a XamlReader-loaded page with DataContext binding through the flyout presenter",
+      "disposition": "ported",
       "name": "Test_Flyout_Binding"
     },
     {
@@ -45,7 +45,7 @@
       "name": "When_Attached_To_TextBlock_Check_Placement"
     },
     {
-      "disposition": "n/a:UIElement.ContextFlyout is not ported",
+      "disposition": "n/a:run in plan 11-09 and fails: FlyoutBase.XamlRoot of a ContextFlyout is null until it opens, because only Button.Flyout gives its flyout an owner; the fix belongs to the ContextFlyout property in ui_element.rs",
       "name": "When_Button_ContextFlyout_XamlRoot"
     },
     {
@@ -65,7 +65,7 @@
       "name": "When_Flyout_Content_Takes_Focus"
     },
     {
-      "disposition": "n/a:needs the Fluent FlyoutPresenter template with its ScrollViewer and ApplicationView bounds",
+      "disposition": "ported",
       "name": "When_Flyout_Fits_On_No_Side_Then_Resized_Inside_Window"
     },
     {
@@ -73,11 +73,11 @@
       "name": "When_Flyout_Has_Focusable_Child"
     },
     {
-      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
     },
     {
@@ -89,11 +89,11 @@
       "name": "When_Hide_Always_Closing"
     },
     {
-      "disposition": "n/a:needs a XamlReader-loaded page and binding re-evaluation on reload",
+      "disposition": "ported",
       "name": "When_LoadedAndUnloaded_Check_Binding"
     },
     {
-      "disposition": "n/a:this port opens the flyout synchronously inside the host GotFocus handler (no delayed popup open), so the focus lock refuses the re-entrant focus move into the presenter; click-opened flyouts take focus (tests/flyout.rs when_flyout_content_takes_focus)",
+      "disposition": "n/a:uno-only (PlatformCondition excludes NativeWinUI): the last step needs IsOpen to stay true until Closed; WinUI and this port read it from the popup (FlyoutBase_partial.cpp:3989-3999), so the handler opens the flyout again; the other steps are in flyout_pages.rs a_flyout_opened_in_got_focus_takes_the_focus_and_gives_it_back",
       "name": "When_Open_In_GotFocus"
     },
     {
@@ -101,7 +101,7 @@
       "name": "When_Opening_And_Closing_Canceled"
     },
     {
-      "disposition": "n/a:needs XamlRoot assignment and the sequential close ordering across five nested flyouts (covered in part by tests/flyout.rs when_opening_and_closing_nested_flyouts_not_open)",
+      "disposition": "n/a:uno-only (PlatformCondition excludes NativeWinUI): expects Uno to raise Closing again for the inner flyouts after the outer one closed, in an order that differs between its platforms; the Closing order that all of them share is in flyout_pages.rs hiding_a_flyout_first_hides_the_flyouts_opened_from_it",
       "name": "When_Opening_And_Closing_Nested_Flyouts"
     },
     {
@@ -121,15 +121,15 @@
       "name": "When_Opening_XamlRootIsSet"
     },
     {
-      "disposition": "n/a:needs a XamlReader-loaded page and Button.ContextFlyout",
+      "disposition": "ported",
       "name": "When_PlacementTarget_Binding"
     },
     {
-      "disposition": "n/a:no-multiple-windows (milestone 1 has one content root per host window; D-10 in-window popups)",
+      "disposition": "ported",
       "name": "When_Shared_ContextFlyout_Opened_In_Second_Window"
     },
     {
-      "disposition": "awaiting:v2:splitbutton-not-in-milestone: needs SplitButton.Flyout and FlyoutBase.XamlRoot",
+      "disposition": "awaiting:v2:splitbutton-not-in-milestone: needs SplitButton.Flyout",
       "name": "When_SplitButton_Flyout_XamlRoot"
     },
     {

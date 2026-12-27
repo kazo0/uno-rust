@@ -322,11 +322,13 @@ pub fn clear_theme_resource_at(
 /// `{ThemeResource}` markup object, applied at animation precedence. The listener re-applies
 /// the resolved value at animation precedence whenever the target's effective theme changes,
 /// so the setter re-resolves while its state is active (WinUI `ThemeResource_In_Visual_States`).
+/// It resolves in the theme of `owner`, see [`set_theme_resource_animated`].
 struct AnimatedBinding {
     token: u64,
     /// Token returned by `theming::register_theme_changed_listener`; the one clear unregisters.
     listener_token: u64,
     target: Weak<DependencyObject>,
+    owner: Weak<DependencyObject>,
     property: PropertyIndex,
     key: ResourceKey,
     scope: Option<ResourceScope>,
@@ -352,15 +354,16 @@ fn animated_theme_changed(
     let entry = ANIMATED_BINDINGS.with(|bindings| {
         bindings.borrow().iter().find_map(|binding| {
             (binding.token == token).then(|| {
-                (binding.property, binding.key.clone(), binding.scope.clone())
+                (binding.property, binding.key.clone(), binding.scope.clone(), binding.owner.clone())
             })
         })
     });
-    let Some((property, key, scope)) = entry else {
+    let Some((property, key, scope, owner)) = entry else {
         return;
     };
+    let theme = owner.upgrade().map_or(new_theme, |owner| resolution_theme(&owner));
     let high_contrast = framework_theming::high_contrast();
-    match resource_resolver::lookup_visual_state_setter(sender, scope.as_ref(), &key, new_theme, high_contrast)
+    match resource_resolver::lookup_visual_state_setter(sender, scope.as_ref(), &key, theme, high_contrast)
     {
         Some(value) => {
             let _ = sender.set_animated_value(property, value);
@@ -368,7 +371,7 @@ fn animated_theme_changed(
         // A key the new theme does not define clears the stale animated value, like a base
         // reference (`ThemeResourceRef::apply`); the binding stays for a later theme.
         None => {
-            record_unresolved(sender, Some(property), &key, new_theme);
+            record_unresolved(sender, Some(property), &key, theme);
             let _ = sender.clear_animated_value(property);
         }
     }
@@ -378,8 +381,15 @@ fn animated_theme_changed(
 /// written with `set_animated_value` and re-resolved on every theme change of `object` until
 /// [`clear_theme_resource_animated`] removes it (a VisualState setter, 04-14). `scope` is the
 /// template's definition scope when the setter belongs to a template.
+///
+/// The theme is that of `owner`, the element holding the visual state groups, and not of
+/// `object`: WinUI's setter holds the `ThemeResource` itself and is themed with the groups
+/// (`CSetter::NotifyThemeChangedCore`, Setter.cpp:202-209, `ResolveSetterAnimationTargets`,
+/// VisualStateSetterHelper.cpp:57-60). A state that also sets `RequestedTheme` on the target
+/// (the Focused state of `ComboBoxTextBoxStyle`) keeps its Foreground in the control's theme.
 pub fn set_theme_resource_animated(
     object: &DependencyObject,
+    owner: &DependencyObject,
     property: PropertyIndex,
     key: impl Into<ResourceKey>,
     scope: Option<&ResourceScope>,
@@ -387,7 +397,7 @@ pub fn set_theme_resource_animated(
     clear_theme_resource_animated(object, property);
     prune_animated_bindings();
     let key = key.into();
-    let theme = resolution_theme(object);
+    let theme = resolution_theme(owner);
     let high_contrast = framework_theming::high_contrast();
     let resolved = resource_resolver::lookup_visual_state_setter(object, scope, &key, theme, high_contrast);
     match &resolved {
@@ -409,6 +419,7 @@ pub fn set_theme_resource_animated(
             token,
             listener_token,
             target: Weak::from_ref(object),
+            owner: Weak::from_ref(owner),
             property,
             key,
             scope: scope.cloned(),

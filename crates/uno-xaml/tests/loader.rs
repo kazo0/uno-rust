@@ -1,11 +1,16 @@
 //! Loader suite (XAML-04): `XamlReader::load` builds live object graphs from XAML text, and
 //! malformed input fails with a positioned error instead of a panic or a half-built tree.
+//!
+//! Port of:
+//!   winui@14364e6c src/dxaml/xcp/core/Parser/ObjectWriter.cpp
+//! Tests: uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml/FrameworkElementTests/Given_FindName.cs
 
 use std::ffi::c_void;
 
+use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, ContentRoot, FocusState, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem,
+    Border, ContentRoot, FocusState, FrameworkElement, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem,
     Panel, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
@@ -16,12 +21,12 @@ use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_WIDTH, PROP_GRID_ROWDEFINITIONS,
-    PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_GRID_ROWDEFINITIONS, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
     TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
-use uno_props::{SolidColorBrush, Value};
+use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::Application;
 use uno_types::Color;
 use uno_xaml::{XamlError, XamlReader, resolve_uri};
@@ -53,8 +58,66 @@ fn tracer_border_with_named_text_block_loads_into_a_live_tree() {
     assert!(found.ptr_eq(&child));
 }
 
+/// `xaml` with the two namespaces for its `NS`.
+fn with_namespaces(xaml: &str) -> String {
+    xaml.replace("NS", &format!(r#"xmlns="{PRESENTATION}" xmlns:x="{XAML}""#))
+}
+
+fn load(xaml: &str) -> Strong<DependencyObject> {
+    XamlReader::load(&with_namespaces(xaml), None).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// The two items of a `MenuFlyout`.
+fn menu_items(flyout: &Value) -> [Value; 2] {
+    let Value::Object(flyout) = flyout else {
+        panic!("no flyout: {flyout:?}");
+    };
+    let items = MenuFlyout::items(flyout);
+    [0, 1].map(|index| ItemCollection::get_at(&items, index).expect("an item"))
+}
+
+/// `SUT.FindName(name)`.
+fn find_name(root: &Strong<DependencyObject>, name: &str) -> Value {
+    FrameworkElement::find_name(root, name).map_or(Value::Null, Value::Object)
+}
+
+/// Upstream builds this tree in code, where Uno's `FindName` looks into the flyouts. Here, as in
+/// WinUI, the names belong to the page that declares them.
+#[test]
+fn when_context_flyout() {
+    let grid = load(
+        r#"<Grid NS>
+            <Grid.ContextFlyout>
+                <MenuFlyout><MenuFlyoutItem x:Name="test1"/><MenuFlyoutItem x:Name="test2"/></MenuFlyout>
+            </Grid.ContextFlyout>
+        </Grid>"#,
+    );
+    let items = menu_items(&grid.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)));
+    assert_eq!([find_name(&grid, "test1"), find_name(&grid, "test2")], items);
+}
+
+/// Built from markup, see [`when_context_flyout`].
+#[test]
+fn when_button_flyout() {
+    let grid = load(
+        r#"<Grid NS>
+            <Button>
+                <Button.Flyout>
+                    <MenuFlyout><MenuFlyoutItem x:Name="test1"/><MenuFlyoutItem x:Name="test2"/></MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>"#,
+    );
+    let children = Panel::children(&grid).expect("children");
+    let Ok(Value::Object(button)) = UIElementCollection::get_at(&children, 0) else {
+        panic!("no button");
+    };
+    let items = menu_items(&button.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)));
+    assert_eq!([find_name(&grid, "test1"), find_name(&grid, "test2")], items);
+}
+
 fn load_error(xaml: &str) -> XamlError {
-    XamlReader::load(&xaml.replace("NS", &format!(r#"xmlns="{PRESENTATION}" xmlns:x="{XAML}""#)), None)
+    XamlReader::load(&with_namespaces(xaml), None)
         .err()
         .expect("load fails")
 }
