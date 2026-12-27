@@ -35,9 +35,9 @@
 //!
 //! **Secrecy (T-08-07).** The password is never logged or persisted; Ctrl+C/Ctrl+X/Ctrl+Insert
 //! do nothing (Uno `TextBoxCore.CopySelectionToClipboard`/`CutSelectionToClipboard` return early
-//! for a password), there is no `BeforeTextChanging`/`TextChanging`/`SelectionChanged`, the
-//! input scope is `Password` so the IME stays disabled (T-05-33), and the automation peer reports
-//! a masked value.
+//! for a password), there is no `BeforeTextChanging`/`TextChanging`/`SelectionChanged`,
+//! `PasswordChanging` does not carry the password, the input scope is `Password` so the IME stays
+//! disabled (T-05-33), and the automation peer reports a masked value.
 //!
 //! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
 //! when `Header` or `HeaderTemplate` is set and collapses it otherwise.
@@ -54,8 +54,8 @@ use uno_base::{Strong, Weak};
 use uno_dispatch::DispatcherTimer;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASTE, EVENT_UIELEMENT_CHARACTERRECEIVED,
-    EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_PASSWORDBOX_PASSWORDCHANGED, EVENT_PASSWORDBOX_PASSWORDCHANGING, EVENT_PASSWORDBOX_PASTE,
+    EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
     EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, PROP_CONTROL_FOREGROUND,
@@ -80,6 +80,7 @@ use uno_types::Thickness;
 use super::TextEditModel;
 use super::password_box_automation_peer;
 use super::text_box::TextControlPasteEventArgs;
+use super::text_event_args::PasswordBoxPasswordChangingEventArgs;
 use crate::border::Border;
 use crate::content_control::ContentControl;
 use crate::content_presenter::ContentPresenter;
@@ -461,8 +462,10 @@ fn create_password_box(type_index: TypeIndex) -> Strong<DependencyObject> {
 // ---------------------------------------------------------------------------------------------
 // Password changes
 
-/// `OnPasswordChanged` after the model took the new password: raises `PasswordChanged`,
-/// re-enables the reveal button for an emptied `Peek` box and refreshes the UI.
+/// `CPasswordBox::OnContentChanged` (PasswordBox.cpp:368-440) after the model took the new
+/// password: re-enables the reveal button for an emptied `Peek` box, raises `PasswordChanging` and
+/// `PasswordChanged`, and refreshes the UI. A handler may set the password again. That change is
+/// complete when the handler returns, and everything below reads the model as it is then.
 fn after_password_changed(password_box: &Strong<DependencyObject>) {
     let empty = data(password_box, |data| data.model.text().is_empty());
     if empty
@@ -472,6 +475,11 @@ fn after_password_changed(password_box: &Strong<DependencyObject>) {
     {
         with_data(password_box, |data| data.is_button_enabled = true);
     }
+    let mut args = RoutedEventArgs::new();
+    args.set_payload(PasswordBoxPasswordChangingEventArgs {
+        is_content_changing: true,
+    });
+    raise_direct_event(password_box, EventIndex(EVENT_PASSWORDBOX_PASSWORDCHANGING), &mut args);
     // `PasswordChanged` carries only RoutedEventArgs (Uno `ITextBoxHost.RaiseValueChanged`).
     let mut args = RoutedEventArgs::new();
     args.set_original_source(Some(password_box.clone()));
