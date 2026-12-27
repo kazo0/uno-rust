@@ -16,8 +16,9 @@ use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::activation::activate_type;
 use uno_element::{
-    FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Popup, UIElement,
-    VisualTreeHelper,
+    FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Popup, ToolTip,
+    UIElement, VisualTreeHelper, dialogs::content_dialog::ContentDialog,
+    dropdowns::combo_box::ComboBox, get_actual_tool_tip, set_tool_tip,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
@@ -171,5 +172,238 @@ fn first_sub_menu_open_matches_the_second() {
         assert_eq!(first_frame, first, "corner {corner}: the first drawn frame");
         assert!(inside_window(first), "corner {corner}: {first:?} is outside the window");
         assert!(!intersects(first, item), "corner {corner}: {first:?} covers {item:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Theme changes (11-04): a popup shows the current theme, open or reopened. Every frame is
+// compared byte for byte with that of a fresh host that started under the theme.
+// ---------------------------------------------------------------------------------------------
+
+const THEMES: [&str; 3] = ["light", "dark", "highcontrast"];
+
+/// The popups of the catalog. `ComboBox` is the control group: its popup has a parent.
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Flyout,
+    Menu,
+    ToolTip,
+    Dialog,
+    /// A dialog made in code: it and its popups have no parent.
+    CodeDialog,
+    ComboBox,
+}
+
+thread_local! {
+    static CODE_DIALOG: std::cell::OnceCell<Element> = const { std::cell::OnceCell::new() };
+}
+
+fn code_dialog() -> Element {
+    CODE_DIALOG.with(|slot| {
+        let create = || {
+            let dialog = ContentDialog::create();
+            ContentDialog::set_title(&dialog, Value::Str("Made in code".into())).expect("Title");
+            ContentDialog::set_close_button_text(&dialog, "Close").expect("CloseButtonText");
+            dialog
+        };
+        slot.get_or_init(create).clone()
+    })
+}
+
+fn apply_theme(theme: &str) {
+    settings::apply(&CatalogSettings::DEFAULT.with_theme(theme).expect("theme"));
+}
+
+impl Kind {
+    fn page(self) -> &'static str {
+        if matches!(self, Kind::ComboBox) { "Dropdowns" } else { "FlyoutsDialogs" }
+    }
+
+    /// The page of the popup in a new host that starts under `theme`.
+    fn host(self, theme: &str) -> (HeadlessHost, Element) {
+        let mut host = HeadlessHost::new(shell::WINDOW.0, shell::WINDOW.1, 1.0).expect("host");
+        shell::install_fluent().expect("Fluent theme");
+        pages::install().expect("page registry");
+        apply_theme(theme);
+        let page = activate_type(pages::page_type(self.page()).expect("page")).expect("activate");
+        pages::load_into(&page, self.page()).expect("load");
+        host.set_content(page.clone()).expect("content");
+        if matches!(self, Kind::ToolTip) {
+            // The page has no tooltip of its own.
+            let text = Value::Str("A tooltip's text".into());
+            set_tool_tip(&named(&page, "MenuButton"), text).expect("SetToolTip");
+        }
+        host.run_until_idle().expect("the page settles");
+        (host, page)
+    }
+
+    fn open(self, host: &mut HeadlessHost, page: &Element) {
+        match self {
+            Kind::Flyout => {
+                let button = named(page, "FlyoutButton");
+                FlyoutBase::show_at(&flyout_of(&button), &button).expect("ShowAt");
+            }
+            Kind::Menu => {
+                let button = named(page, "MenuButton");
+                let menu = flyout_of(&button);
+                FlyoutBase::show_at(&menu, &button).expect("ShowAt");
+                host.pump_frames(FRAMES).expect("the menu settles");
+                let items = MenuFlyout::items(&menu);
+                let Ok(Value::Object(more)) =
+                    ItemCollection::get_at(&items, ItemCollection::size(&items) - 1)
+                else {
+                    panic!("no sub-item")
+                };
+                MenuFlyoutSubItem::open(&more);
+            }
+            Kind::ToolTip => {
+                let tooltip = get_actual_tool_tip(&named(page, "MenuButton")).expect("a tooltip");
+                ToolTip::set_is_open(&tooltip, true).expect("IsOpen");
+            }
+            Kind::Dialog => {
+                ContentDialog::show_async(&named(page, "SampleDialog")).expect("ShowAsync");
+            }
+            Kind::CodeDialog => {
+                ContentDialog::show_async(&code_dialog()).expect("ShowAsync");
+            }
+            Kind::ComboBox => {
+                ComboBox::set_is_drop_down_open(&named(page, "ComboSelected"), true).expect("open");
+            }
+        }
+        host.pump_frames(FRAMES).expect("the popup settles");
+        assert!(
+            !VisualTreeHelper::get_open_popups(host.content_root()).is_empty(),
+            "{self:?} is open"
+        );
+    }
+
+    fn close(self, host: &mut HeadlessHost, page: &Element) {
+        match self {
+            Kind::Flyout => FlyoutBase::hide(&flyout_of(&named(page, "FlyoutButton"))),
+            Kind::Menu => FlyoutBase::hide(&flyout_of(&named(page, "MenuButton"))),
+            Kind::ToolTip => {
+                let tooltip = get_actual_tool_tip(&named(page, "MenuButton")).expect("a tooltip");
+                ToolTip::set_is_open(&tooltip, false).expect("IsOpen");
+            }
+            Kind::Dialog => ContentDialog::hide(&named(page, "SampleDialog")),
+            Kind::CodeDialog => ContentDialog::hide(&code_dialog()),
+            Kind::ComboBox => {
+                ComboBox::set_is_drop_down_open(&named(page, "ComboSelected"), false).expect("close");
+            }
+        }
+        host.pump_frames(FRAMES).expect("the popup closes");
+        assert_open_popups(host, 0);
+    }
+}
+
+/// Resources, theme caches and activation factories are thread-local, so each host has a thread.
+fn on_thread<R: Send + 'static>(run: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::spawn(run).join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// The page with the popup open for the first time, in a host that started under `theme`.
+fn fresh(kind: Kind, theme: &'static str) -> Vec<u8> {
+    on_thread(move || {
+        let (mut host, page) = kind.host(theme);
+        kind.open(&mut host, &page);
+        host.pixels()
+    })
+}
+
+fn assert_same_frame(actual: &[u8], expected: &[u8], label: &str) {
+    let differing = actual
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<4>().0)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(actual.len(), expected.len(), "{label}: frame size");
+    assert_eq!(differing, 0, "{label}: pixels that differ from a fresh host");
+}
+
+/// Without a popup the pages follow the theme exactly, so whole frames can be compared below.
+#[test]
+fn a_page_without_a_popup_follows_the_theme() {
+    for kind in [Kind::Flyout, Kind::ComboBox] {
+        let expected = THEMES.map(|theme| on_thread(move || kind.host(theme).0.pixels()));
+        for first in THEMES {
+            // From each theme to each other one: the first change of a host is a case of its own.
+            for (to, second) in THEMES.into_iter().enumerate().filter(|(_, name)| *name != first) {
+                let frame = on_thread(move || {
+                    let (mut host, _page) = kind.host(first);
+                    apply_theme(second);
+                    host.pump_frames(FRAMES).expect("settle");
+                    host.pixels()
+                });
+                assert_same_frame(&frame, &expected[to], &format!("{} {first} to {second}", kind.page()));
+            }
+        }
+    }
+}
+
+fn open_popup_follows_the_theme(kind: Kind) {
+    let expected = THEMES.map(|theme| (theme, fresh(kind, theme)));
+    let live = on_thread(move || {
+        let (mut host, page) = kind.host("light");
+        kind.open(&mut host, &page);
+        ["dark", "highcontrast", "light"].map(|theme| {
+            apply_theme(theme);
+            host.pump_frames(FRAMES).expect("settle");
+            (theme, host.pixels())
+        })
+    });
+    for (theme, frame) in live {
+        let (_, expected) = expected.iter().find(|(name, _)| *name == theme).expect("theme");
+        assert_same_frame(&frame, expected, &format!("{kind:?} open, now {theme}"));
+    }
+}
+
+fn reopened_popup_matches_a_fresh_one(kind: Kind) {
+    let expected = THEMES.map(|theme| fresh(kind, theme));
+    for (from, first) in THEMES.into_iter().enumerate() {
+        for (to, second) in THEMES.into_iter().enumerate() {
+            if from == to {
+                continue;
+            }
+            let frame = on_thread(move || {
+                let (mut host, page) = kind.host(first);
+                kind.open(&mut host, &page);
+                kind.close(&mut host, &page);
+                apply_theme(second);
+                host.pump_frames(FRAMES).expect("settle");
+                kind.open(&mut host, &page);
+                host.pixels()
+            });
+            assert_same_frame(&frame, &expected[to], &format!("{kind:?} {first} to {second}"));
+        }
+    }
+}
+
+#[test]
+fn an_open_popup_follows_the_theme() {
+    for kind in [Kind::Flyout, Kind::Menu, Kind::ToolTip, Kind::CodeDialog] {
+        open_popup_follows_the_theme(kind);
+    }
+}
+
+#[test]
+fn an_open_popup_with_a_parent_follows_the_theme() {
+    for kind in [Kind::Dialog, Kind::ComboBox] {
+        open_popup_follows_the_theme(kind);
+    }
+}
+
+#[test]
+fn a_reopened_popup_matches_a_fresh_one() {
+    for kind in [Kind::Flyout, Kind::Menu, Kind::ToolTip, Kind::CodeDialog] {
+        reopened_popup_matches_a_fresh_one(kind);
+    }
+}
+
+#[test]
+fn a_reopened_popup_with_a_parent_matches_a_fresh_one() {
+    for kind in [Kind::Dialog, Kind::ComboBox] {
+        reopened_popup_matches_a_fresh_one(kind);
     }
 }

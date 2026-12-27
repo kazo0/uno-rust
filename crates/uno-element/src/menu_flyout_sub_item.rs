@@ -45,6 +45,7 @@ use uno_props::{
 };
 use uno_types::SizeF;
 
+use crate::content_root::rasterization_scale_for;
 use crate::event_manager::add_handler_record;
 use crate::flyout_base::{element_root_bounds, natural_presenter_size};
 use crate::focus_events::FocusState;
@@ -60,7 +61,7 @@ use crate::menu_flyout_presenter::{self, MenuFlyoutPresenter};
 use crate::menu_flyout_sub_item_automation_peer;
 use crate::pointer::PointerRoutedEventArgs;
 use crate::popup::{self, Popup};
-use crate::ui_element::UIElement;
+use crate::ui_element::{UIElement, layout_round_value, use_layout_rounding};
 use crate::visual_state_manager::VisualStateManager;
 
 /// Per-sub-item state.
@@ -203,15 +204,40 @@ fn forward_presenter_properties(
         crate::flyout::apply_presenter_style(sub_presenter, &style);
         MenuFlyoutPresenter::update_template_settings(sub_presenter);
     }
-    let requested_theme = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME));
     let data_context = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
     let flow_direction = item.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION));
-    let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme.clone());
+    forward_theme(item, parent_presenter, sub_presenter);
     let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
     let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction.clone());
     if let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() {
         let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction);
-        let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme);
+    }
+}
+
+/// The sub-menu's presenter and popup take the theme of the menu it opens from.
+fn forward_theme(
+    item: &DependencyObject,
+    parent_presenter: &DependencyObject,
+    sub_presenter: &DependencyObject,
+) {
+    let property = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    let theme = parent_presenter.get_value(property);
+    let _ = sub_presenter.set_value(property, theme.clone());
+    if let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() {
+        let _ = popup.set_value(property, theme);
+    }
+}
+
+/// The theme of a menu changed while its sub-menu is open: the sub-menu, and the one open from
+/// it, take it too. WinUI forwards it only when the sub-menu opens, so there an open one keeps
+/// the old theme.
+pub(crate) fn forward_theme_to_sub_menu_of(presenter: &DependencyObject) {
+    if let Some(sub) = MenuFlyoutPresenter::sub_presenter(presenter)
+        && let Some(item) = menu_flyout_presenter::owner_sub_item(&sub)
+        && with_sub_data(&item, |data| data.is_open).unwrap_or(false)
+    {
+        forward_theme(&item, presenter, &sub);
+        forward_theme_to_sub_menu_of(&sub);
     }
 }
 
@@ -226,7 +252,26 @@ fn place(item: &Strong<DependencyObject>, size: SizeF) {
         return;
     };
     let window = root_state.size();
-    let item_bounds = element_root_bounds(item);
+    let mut item_bounds = element_root_bounds(item);
+    // The parent menu may have been placed again in this layout (a border of another theme changes
+    // the size of both). Its popup knows the new place, its presenter moves there with the next
+    // arrange. In WinUI a popup's offset moves its child at once.
+    if let Some(parent) = parent_presenter(item)
+        && let Some(popup) = parent.parent().filter(|popup| popup::is_popup(popup))
+        && let Some(arranged) = UIElement::layout_slot(&parent)
+    {
+        let scale = rasterization_scale_for(&parent);
+        // As `popup_root::layout` rounds it.
+        let round = |offset: f64| {
+            if use_layout_rounding(&parent) {
+                layout_round_value(offset as f32, scale)
+            } else {
+                offset as f32
+            }
+        };
+        item_bounds.x += round(Popup::horizontal_offset(&popup)) - arranged.x;
+        item_bounds.y += round(Popup::vertical_offset(&popup)) - arranged.y;
+    }
     let mut x = item_bounds.x + item_bounds.width;
     if x + size.width > window.width {
         x = item_bounds.x - size.width;
@@ -234,6 +279,20 @@ fn place(item: &Strong<DependencyObject>, size: SizeF) {
     let y = item_bounds.y.min(window.height - size.height);
     let _ = Popup::set_horizontal_offset(&popup, f64::from(x.max(0.0)));
     let _ = Popup::set_vertical_offset(&popup, f64::from(y.max(0.0)));
+    if let Some(presenter) = with_sub_data(item, |data| data.presenter.clone()).flatten() {
+        place_sub_menu_of(&presenter);
+    }
+}
+
+/// Places the open sub-menu of a presenter again, whose items moved with it. A sub-menu's own
+/// SizeChanged can come before the one that places its parent.
+pub(crate) fn place_sub_menu_of(presenter: &DependencyObject) {
+    if let Some(sub) = MenuFlyoutPresenter::sub_presenter(presenter)
+        && let Some(item) = menu_flyout_presenter::owner_sub_item(&sub)
+        && with_sub_data(&item, |data| data.is_open).unwrap_or(false)
+    {
+        place(&item, UIElement::render_size(&sub));
+    }
 }
 
 /// `MenuFlyoutSubItem::OnPresenterSizeChanged` (MenuFlyoutSubItem_Partial.cpp:715-750): an open

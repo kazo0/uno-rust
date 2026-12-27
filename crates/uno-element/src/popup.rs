@@ -44,14 +44,15 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     ENUM_LIGHTDISMISSOVERLAYMODE_ON, EVENT_POPUP_ACTUALPLACEMENTCHANGED, EVENT_POPUP_CLOSED,
-    EVENT_POPUP_OPENED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, PROP_POPUP_ACTUALPLACEMENT,
+    EVENT_POPUP_OPENED, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_POPUP_ACTUALPLACEMENT,
     PROP_POPUP_CHILD, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_HORIZONTALOFFSET,
     PROP_POPUP_ISCONSTRAINEDTOROOTBOUNDS, PROP_POPUP_ISLIGHTDISMISSENABLED, PROP_POPUP_ISOPEN,
     PROP_POPUP_LIGHTDISMISSOVERLAYMODE, PROP_POPUP_PLACEMENTTARGET,
     PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS, PROP_POPUP_VERTICALOFFSET, TYPE_POPUP,
 };
 use uno_props::events::RoutedEventArgs;
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_control::validate_content;
@@ -208,6 +209,54 @@ pub(crate) fn associated_tool_tip(popup: &DependencyObject) -> Option<Strong<Dep
             state.associated_tool_tip.as_ref().and_then(Weak::upgrade)
         })
         .flatten()
+}
+
+/// The `RequestedTheme` of the nearest element at or above `element` that has one, else
+/// `Default` (0). The parent of a popup's child is the popup, whose parent is the element it was
+/// put on, so the walk goes on where the popup is declared (FlyoutBase_partial.cpp:1556-1579).
+fn nearest_requested_theme(element: Option<Strong<DependencyObject>>) -> i64 {
+    std::iter::successors(element, |element| element.parent())
+        .map(|element| requested_theme(&element))
+        .find(|theme| *theme != 0)
+        .unwrap_or(0)
+}
+
+fn requested_theme(element: &DependencyObject) -> i64 {
+    match element.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME)) {
+        Value::Enum(theme) => theme,
+        _ => 0,
+    }
+}
+
+/// Gives `child`, a flyout presenter or a tooltip, and its popup the theme of `owner`
+/// (`FlyoutBase::ForwardThemeToPresenter`, FlyoutBase_partial.cpp:1535-1593, and
+/// `ToolTip::ForwardOwnerThemePropertyToToolTip`, ToolTip_Partial.cpp:2510-2584). A theme that
+/// the app set on `child`, also through a style, stays. `overridden` says that the value on
+/// `child` comes from here; the result is its new value. An owner without a requested theme
+/// clears the value (WinUI sets `Default`), so that a style set since then applies.
+pub(crate) fn forward_requested_theme(
+    owner: Option<Strong<DependencyObject>>,
+    child: &DependencyObject,
+    popup: Option<&Strong<DependencyObject>>,
+    mut overridden: bool,
+) -> bool {
+    let property = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    if !overridden && child.base_value_source(property) != BaseSource::Default {
+        return false;
+    }
+    let theme = nearest_requested_theme(owner);
+    if theme != requested_theme(child) {
+        overridden = theme != 0;
+        let _ = if overridden {
+            child.set_value(property, Value::Enum(theme))
+        } else {
+            child.clear_value(property)
+        };
+    }
+    if let Some(popup) = popup {
+        let _ = popup.set_value(property, Value::Enum(theme));
+    }
+    overridden
 }
 
 /// `Popup.SetShouldTakeFocus`: whether the popup moves focus to itself when a light-dismiss
@@ -396,6 +445,9 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 .unwrap_or(false);
             if new_open {
                 open_popup(&popup);
+                if !is_open(&popup) {
+                    return;
+                }
                 if !suppress {
                     raise_popup_event(&popup, EVENT_POPUP_OPENED);
                 }
@@ -531,6 +583,10 @@ fn open_popup(popup: &Strong<DependencyObject>) {
     });
 
     crate::popup_root::add_popup(&root_state, popup);
+    // A handler of its theme walk may have closed the popup.
+    if !is_open(popup) {
+        return;
+    }
 
     if light_dismiss_enabled {
         if let Some(focused) = &focused {

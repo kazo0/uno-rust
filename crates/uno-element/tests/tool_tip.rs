@@ -2326,6 +2326,9 @@ mod tool_tip_property {
         show(&root, &page);
         assert_eq!(hover(&root, 4000).as_deref(), Some("back"));
         assert!(get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&tooltip)), "the same ToolTip");
+        // An open tooltip has one more: it follows the theme of its owner (Uno ToolTip.cs:249-263).
+        assert_eq!(handler_count(&owner), HANDLERS + 1);
+        ToolTip::set_is_open(&tooltip, false).expect("IsOpen");
         assert_eq!(handler_count(&owner), HANDLERS);
         uninstall();
     }
@@ -2559,5 +2562,200 @@ mod tool_tip_property {
         AppBarButton::set_keyboard_accelerator_text_override(&button, "Ctrl+Q").expect("accelerator text");
         assert_eq!(hover(&root, 2000).as_deref(), Some("The app's"));
         uninstall();
+    }
+}
+
+/// `ToolTip::OnToolTipSizeChanged` (ToolTip_Partial.cpp:95-107, 1899-1905): an open tooltip that
+/// changes size is placed again.
+mod size_changes {
+    use uno_meta::tables::EVENT_FRAMEWORKELEMENT_SIZECHANGED;
+
+    use super::*;
+
+    /// `PlacementMode.Bottom` and `PlacementMode.Mouse`.
+    const BOTTOM: i64 = 2;
+    const MOUSE: i64 = 7;
+
+    /// (left, top, width, height) in the window.
+    type Bounds = (f64, f64, f64, f64);
+    /// Opens the tooltip at a time in ms.
+    type Open = dyn Fn(&Page, u64);
+
+    struct Page {
+        root: support::TestRoot,
+        owner: Strong<DependencyObject>,
+        /// Another control, to move the focus to.
+        other: Strong<DependencyObject>,
+        tooltip: Strong<DependencyObject>,
+        text: Strong<DependencyObject>,
+    }
+
+    /// A 400x300 window with a 100x40 owner at (100, `top`), and a tooltip of one line of text.
+    fn page(top: f64) -> Page {
+        install_hover(hover_400);
+        support::install_committed_fonts();
+        let root = window(400.0, 300.0);
+        let owner = fixed_control(100.0, top, 100.0, 40.0);
+        let area = Value::Object(fixed_border(0.0, 0.0, 100.0, 40.0));
+        ContentControl::set_content(&owner, area).expect("Content");
+        let grid = Grid::create();
+        support::append_child(&grid, &owner);
+        let other = fixed_control(300.0, 200.0, 20.0, 20.0);
+        support::append_child(&grid, &other);
+        root.set_content(&grid);
+        root.layout().expect("layout");
+        let text = TextBlock::create();
+        TextBlock::set_text(&text, Value::Str("one line".into())).expect("Text");
+        let tooltip = ToolTip::create();
+        ContentControl::set_content(&tooltip, Value::Object(text.clone())).expect("Content");
+        set_tool_tip(&owner, Value::Object(tooltip.clone())).expect("ToolTip");
+        Page { root, owner, other, tooltip, text }
+    }
+
+    impl Page {
+        fn open(&self) {
+            ToolTip::set_is_open(&self.tooltip, true).expect("IsOpen");
+            self.root.layout().expect("layout");
+        }
+
+        fn grow(&self, lines: usize) {
+            let text = vec!["a much longer line"; lines].join("\n");
+            TextBlock::set_text(&self.text, Value::Str(text.into())).expect("Text");
+            self.root.layout().expect("layout");
+        }
+
+        fn bounds(&self) -> Bounds {
+            self.root.layout().expect("layout");
+            let (left, top) = popup_offsets(&self.root);
+            let size = UIElement::render_size(&self.tooltip);
+            (left, top, f64::from(size.width), f64::from(size.height))
+        }
+    }
+
+    /// In the window, and above or below the owner at `top`.
+    fn assert_placed((left, y, width, height): Bounds, top: f64, label: &str) {
+        let bounds = (left, y, width, height);
+        assert!(left >= 0.0 && left + width <= 400.0, "{label}: {bounds:?}");
+        assert!(y >= 0.0 && y + height <= 300.0, "{label}: {bounds:?}");
+        assert!(y + height <= top || y >= top + 40.0, "{label}: covers its owner: {bounds:?}");
+    }
+
+    #[test]
+    fn an_open_tool_tip_that_grows_stays_in_the_window_and_off_its_owner() {
+        // Above its owner at the bottom edge, and below it with room above only.
+        for (placement, top) in [(None, 255.0), (Some(BOTTOM), 220.0)] {
+            let page = page(top);
+            if let Some(placement) = placement {
+                ToolTip::set_placement(&page.tooltip, placement).expect("Placement");
+            }
+            page.open();
+            let before = page.bounds();
+            assert_placed(before, top, "one line");
+            page.grow(5);
+            let after = page.bounds();
+            assert!(after.3 > before.3 + 40.0, "it grew: {before:?} {after:?}");
+            assert_placed(after, top, "five lines");
+
+            // The same as a tooltip that opens with this text.
+            ToolTip::set_is_open(&page.tooltip, false).expect("IsOpen");
+            page.open();
+            assert_eq!(page.bounds(), after, "{placement:?}: opened again");
+            uninstall();
+        }
+    }
+
+    #[test]
+    fn the_first_open_has_the_bounds_of_the_second() {
+        let hover = |page: &Page, at: u64| {
+            mouse_move(&page.root, 150.0, 120.0, at * TS);
+            page.root.pump_at((at + 800) * TS);
+        };
+        let focus = |page: &Page, at: u64| {
+            page.root.pump_at(at * TS);
+            assert!(UIElement::focus(&page.owner, FocusState::Keyboard));
+            support::drain_posted_work();
+            page.root.pump_at((at + 800) * TS);
+        };
+        let set = |page: &Page, _: u64| page.open();
+        let ways: [(&str, &Open); 3] =
+            [("hover", &hover), ("focus", &focus), ("IsOpen", &set)];
+        for (label, open) in ways {
+            let page = page(100.0);
+            open(&page, 0);
+            let first = page.bounds();
+            assert_placed(first, 100.0, label);
+            mouse_move(&page.root, 380.0, 280.0, 900 * TS);
+            ToolTip::set_is_open(&page.tooltip, false).expect("IsOpen");
+            assert!(UIElement::focus(&page.other, FocusState::Keyboard));
+            support::drain_posted_work();
+            assert!(open_popups(&page.root).is_empty(), "{label}: closed");
+            open(&page, 5000);
+            assert_eq!(page.bounds(), first, "{label}");
+            uninstall();
+        }
+    }
+
+    #[test]
+    fn a_tool_tip_at_the_pointer_stays_where_it_opened() {
+        for placement in [None, Some(MOUSE)] {
+            let page = page(200.0);
+            if let Some(placement) = placement {
+                ToolTip::set_placement(&page.tooltip, placement).expect("Placement");
+            }
+            mouse_move(&page.root, 120.0, 220.0, 0);
+            page.root.pump_at(800 * TS);
+            assert!(ToolTip::is_open(&page.tooltip), "{placement:?}");
+            let opened = page.bounds();
+            mouse_move(&page.root, 190.0, 220.0, 900 * TS);
+            assert_eq!(page.bounds(), opened, "{placement:?}: the pointer moves on its owner");
+            page.grow(3);
+            let grown = page.bounds();
+            // The room on the right does not change the side, so only the pointer could move it.
+            if placement == Some(MOUSE) {
+                assert_eq!(grown.0, opened.0, "{placement:?}: the pointer it opened with");
+            } else {
+                let centre = |bounds: Bounds| bounds.0 + bounds.2 / 2.0;
+                assert!(
+                    (centre(grown) - centre(opened)).abs() <= 1.0,
+                    "{placement:?}: {opened:?} {grown:?}"
+                );
+            }
+            uninstall();
+        }
+    }
+
+    thread_local! {
+        static TO_CLOSE: RefCell<Option<Strong<DependencyObject>>> = const { RefCell::new(None) };
+    }
+
+    extern "C" fn close(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        if let Some(tooltip) = TO_CLOSE.take() {
+            ToolTip::set_is_open(&tooltip, false).expect("IsOpen");
+        }
+    }
+
+    #[test]
+    fn a_size_changed_handler_may_close_the_tool_tip() {
+        for on_content in [false, true] {
+            let page = page(255.0);
+            page.open();
+            let sender = if on_content { &page.text } else { &page.tooltip };
+            uno_props::events::add_handler_record(
+                sender,
+                EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+                close,
+                std::ptr::null_mut(),
+                None,
+                false,
+            );
+            TO_CLOSE.set(Some(page.tooltip.clone()));
+            page.grow(5);
+            assert!(TO_CLOSE.take().is_none(), "the handler ran");
+            assert!(!ToolTip::is_open(&page.tooltip));
+            assert!(open_popups(&page.root).is_empty());
+            page.open();
+            assert_placed(page.bounds(), 255.0, "opened again");
+            uninstall();
+        }
     }
 }

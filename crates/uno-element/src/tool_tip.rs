@@ -46,6 +46,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
+    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_TOOLTIP_HORIZONTALOFFSET, PROP_TOOLTIP_ISOPEN, PROP_TOOLTIP_PLACEMENT,
@@ -153,10 +154,18 @@ struct ToolTipData {
     closing: bool,
     /// `m_bIsPopupPositioned`.
     popup_positioned: bool,
+    /// The pointer when the tooltip opened. Later placements of this open use it too, so that a
+    /// change of size does not move the tooltip after the pointer.
+    pointer: Option<PointF>,
     /// Silent close (popup closed during tree reset): no `Closed` event on a dead element.
     suppress_events: bool,
     /// `m_isSliderThumbToolTip`.
     is_slider_thumb_tool_tip: bool,
+    /// `m_isToolTipRequestedThemeOverridden`: the tooltip's theme was taken from its owner.
+    requested_theme_overridden: bool,
+    /// The owner whose theme the open tooltip follows, with the handler on it (Uno
+    /// `_themeSource`).
+    theme_source: Option<(Weak<DependencyObject>, HandlerToken)>,
 }
 
 fn with_data<R>(tooltip: &DependencyObject, f: impl FnOnce(&ToolTipData) -> R) -> Option<R> {
@@ -194,7 +203,34 @@ fn create_tool_tip(type_index: TypeIndex) -> Strong<DependencyObject> {
         PropertyIndex(PROP_TOOLTIP_TEMPLATESETTINGS),
         Value::Object(ToolTipTemplateSettings::create()),
     );
+    // `ToolTip::Initialize` (ToolTip_Partial.cpp:95-107).
+    events::add_handler_record(
+        &tooltip,
+        EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+        on_tool_tip_size_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     tooltip
+}
+
+/// `ToolTip::OnToolTipSizeChanged` (ToolTip_Partial.cpp:1899-1905): places an open tooltip again.
+/// It uses the size of the event and measures nothing, so it cannot lead to another size change.
+extern "C" fn on_tool_tip_size_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    args: &mut RoutedEventArgs,
+) {
+    if let Some(size) = args.size_changed().map(|args| args.new_size)
+        && let Some(tooltip) = Weak::from_ref(sender).upgrade()
+    {
+        let size = SizeF {
+            width: size.width as f32,
+            height: size.height as f32,
+        };
+        perform_placement(&tooltip, Some(size));
+    }
 }
 
 /// The last handler id, and the tooltips whose template `Closed` storyboard finishes their close.
@@ -573,6 +609,51 @@ fn ensure_popup(tooltip: &Strong<DependencyObject>) {
     with_data_mut(tooltip, |data| data.popup = Some(popup));
 }
 
+/// `ToolTip::ForwardOwnerThemePropertyToToolTip` (ToolTip_Partial.cpp:2510-2584): the tooltip
+/// and its popup take the theme of the owner.
+fn forward_owner_theme_to_tool_tip(tooltip: &DependencyObject) {
+    let (owner, popup, overridden) = with_data(tooltip, |data| {
+        let owner = data.owner.as_ref().and_then(Weak::upgrade);
+        (owner, data.popup.clone(), data.requested_theme_overridden)
+    })
+    .unwrap_or_default();
+    let overridden = popup::forward_requested_theme(owner, tooltip, popup.as_ref(), overridden);
+    with_data_mut(tooltip, |data| data.requested_theme_overridden = overridden);
+}
+
+/// The owner's theme changed while its tooltip is open (Uno `ToolTip.OnOwnerActualThemeChanged`;
+/// WinUI forwards only when the tooltip opens).
+extern "C" fn on_owner_theme_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(tooltip) = crate::tool_tip_service::get_actual_tool_tip(sender) {
+        forward_owner_theme_to_tool_tip(&tooltip);
+    }
+}
+
+/// Follows the theme of the owner until the tooltip closes (Uno `SubscribeOwnerThemeChanged`).
+fn follow_owner_theme(tooltip: &DependencyObject) {
+    let owner = with_data(tooltip, |data| data.owner.as_ref().and_then(Weak::upgrade)).flatten();
+    if let Some(owner) = owner {
+        let event = EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
+        let handler = on_owner_theme_changed;
+        let token =
+            events::add_handler_record(&owner, event, handler, std::ptr::null_mut(), None, false);
+        with_data_mut(tooltip, |data| data.theme_source = Some((owner.downgrade(), token)));
+    }
+}
+
+fn stop_following_owner_theme(tooltip: &DependencyObject) {
+    let source = with_data_mut(tooltip, |data| data.theme_source.take()).flatten();
+    if let Some((owner, token)) = source
+        && let Some(owner) = owner.upgrade()
+    {
+        events::remove_handler_record(&owner, token);
+    }
+}
+
 /// `ToolTip::OnIsOpenChanged` open branch (ToolTip_Partial.cpp:273-377).
 fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
     let automatic = crate::tool_tip_service::is_opening_automatic();
@@ -586,6 +667,7 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
     with_data_mut(tooltip, |data| {
         data.is_open_as_automatic = automatic;
         data.popup_positioned = false;
+        data.pointer = crate::tool_tip_service::last_pointer_point();
         data.suppress_events = false;
     });
     set_placement_overrides(tooltip, container.as_ref());
@@ -597,7 +679,13 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
         let data_context = tooltip.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
         let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
         let _ = Popup::set_child(popup, Some(tooltip));
+        forward_owner_theme_to_tool_tip(tooltip);
+        follow_owner_theme(tooltip);
         let _ = Popup::set_is_open(popup, true);
+        // A handler that ran while the tooltip entered the tree may have closed it.
+        if !is_open(tooltip) {
+            return;
+        }
     }
     perform_placement_internal(tooltip);
     // `PerformPlacement` (:750-764): the first placement of this open plays Closed -> Opened.
@@ -616,6 +704,7 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
 /// `Closed` with transitions and closes the popup now when that state is missing or already
 /// current; otherwise the `Closed` storyboard's `Completed` closes it (`ForceFinishClosing`).
 fn close_tool_tip(tooltip: &Strong<DependencyObject>) {
+    stop_following_owner_theme(tooltip);
     let was_automatic = with_data(tooltip, |data| data.is_open_as_automatic).unwrap_or(false);
     with_data_mut(tooltip, |data| {
         data.input_mode = InputMode::None;
@@ -687,6 +776,11 @@ pub(crate) fn on_popup_closed(tooltip: &Strong<DependencyObject>) {
 
 /// `ToolTip::PerformPlacementInternal` (ToolTip_Partial.cpp:1866-1896).
 pub(crate) fn perform_placement_internal(tooltip: &Strong<DependencyObject>) {
+    perform_placement(tooltip, None);
+}
+
+/// Places the open tooltip for `size`, or for its desired size.
+fn perform_placement(tooltip: &Strong<DependencyObject>, size: Option<SizeF>) {
     let Some(popup) = with_data(tooltip, |data| data.popup.clone()).flatten() else {
         return;
     };
@@ -708,16 +802,18 @@ pub(crate) fn perform_placement_internal(tooltip: &Strong<DependencyObject>) {
         return;
     };
     let root_size = root_state.size();
-    // The popup is the child's parent in this port, so the tooltip is not in the tree while
-    // measuring: measure directly to get the size WinUI reads from ActualWidth/ActualHeight.
-    UIElement::measure(
-        tooltip,
-        SizeF {
-            width: f32::INFINITY,
-            height: f32::INFINITY,
-        },
-    );
-    let desired = UIElement::desired_size(tooltip);
+    let desired = size.unwrap_or_else(|| {
+        // Before the first layout, measure directly to get the size WinUI reads from
+        // ActualWidth/ActualHeight.
+        UIElement::measure(
+            tooltip,
+            SizeF {
+                width: f32::INFINITY,
+                height: f32::INFINITY,
+            },
+        );
+        UIElement::desired_size(tooltip)
+    });
     let tooltip_size = SizeF {
         width: desired.width.max(0.0),
         height: desired.height.max(0.0),
@@ -725,19 +821,20 @@ pub(crate) fn perform_placement_internal(tooltip: &Strong<DependencyObject>) {
     if !tooltip_size.width.is_finite() || !tooltip_size.height.is_finite() {
         return;
     }
-    let (placement, input_mode, slider_thumb) = with_data(tooltip, |data| {
+    let (placement, input_mode, slider_thumb, opened_at) = with_data(tooltip, |data| {
         (
             data.placement_override
                 .unwrap_or_else(|| placement_prop(tooltip)),
             data.input_mode,
             data.is_slider_thumb_tool_tip,
+            data.pointer,
         )
     })
-    .unwrap_or((placement_prop(tooltip), InputMode::None, false));
+    .unwrap_or((placement_prop(tooltip), InputMode::None, false, None));
     let rtl = target_flow_direction_rtl(&target);
     let placement_rect = placement_rect_in_window(tooltip, &target);
     // A Slider thumb tooltip docks to its thumb, never to the pointer (:1169, :1667).
-    let pointer = if slider_thumb { None } else { crate::tool_tip_service::last_pointer_point() };
+    let pointer = if slider_thumb { None } else { opened_at };
     let h_offset = offset_prop(tooltip, PROP_TOOLTIP_HORIZONTALOFFSET);
     let v_offset = offset_prop(tooltip, PROP_TOOLTIP_VERTICALOFFSET);
     let (popup_h, popup_v) = if placement == PLACEMENT_MOUSE
