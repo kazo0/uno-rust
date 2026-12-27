@@ -1488,8 +1488,10 @@ fn select_item(nav: &Strong<DependencyObject>, item: &Strong<DependencyObject>, 
 fn exchange_overflow_item(nav: &DependencyObject, index: usize) -> bool {
     let items = top_items(nav);
     let Some(grid) = part(nav, |p| p.top_nav_grid.clone()) else { return false };
+    // Closing the menu ran app code, which may have changed the items.
+    let Some(item) = items.get(index).filter(|item| !item.in_primary) else { return false };
     let width_at_least_to_be_removed =
-        measure_top_navigation_view_desired_width(nav) + items[index].width() - actual_width(&grid) as f32;
+        measure_top_navigation_view_desired_width(nav) + item.width() - actual_width(&grid) as f32;
     let to_be_removed = find_movable_items_to_be_removed_from_primary_list(&items, width_at_least_to_be_removed, None);
     let removed_width: f32 = to_be_removed.iter().map(|index| items[*index].width()).sum();
     let mut to_be_added =
