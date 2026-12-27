@@ -261,6 +261,7 @@ impl Core {
             }
             PhysicalKey::Unidentified(_) => (0, 0, false),
         };
+        let key = if pressed { key_map::pressed_key(key, &event.logical_key) } else { key };
         let key_event =
             key_map::key_event_raw(key, pressed, event.repeat, scan_code, extended, modifiers, now);
         if pressed {

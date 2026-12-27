@@ -172,21 +172,7 @@ pub fn unregister_client(element: &DependencyObject) {
     let Some(root_state) = crate::content_root::root_state_for_element(element) else {
         return;
     };
-    let composition_owned = {
-        let mut state = root_state.input_state().borrow_mut();
-        let owned = state.composition.open
-            && state
-                .composition
-                .owner
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some_and(|owner| std::ptr::eq(&*owner, element));
-        if owned {
-            state.composition.open = false;
-            state.composition.owner = None;
-        }
-        owned
-    };
+    let composition_owned = take_composition(&root_state, element);
     let is_focused = root_state
         .focus_state()
         .borrow()
@@ -283,6 +269,22 @@ fn composition_open_for(root: &ContentRoot, element: &DependencyObject) -> bool 
             .is_some_and(|owner| std::ptr::eq(&*owner, element))
 }
 
+/// Closes the composition if `element` owns it, returning whether it did.
+fn take_composition(root_state: &ContentRootState, element: &DependencyObject) -> bool {
+    let mut state = root_state.input_state().borrow_mut();
+    let owned = state.composition.open
+        && state
+            .composition
+            .owner
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|owner| std::ptr::eq(&*owner, element));
+    if owned {
+        state.composition = CompositionState::default();
+    }
+    owned
+}
+
 /// Routes one composition event from `window_input` to the focused element's client.
 ///
 /// No borrow of the root's input state or the client table is held while a client callback runs
@@ -311,6 +313,10 @@ pub(crate) fn dispatch_composition(root: &ContentRoot, event: &InputEvent<'_>) -
             if !composition_open_for(root, &focused) {
                 set_composition_open(root, Some(Strong::downgrade(&focused)));
                 (client.composition_started)(client.ctx);
+                // An app handler may have ended the composition (moved the focus, set the text).
+                if !composition_open_for(root, &focused) {
+                    return InputResult::default();
+                }
             }
             let text = event.text;
             let text_len = text.encode_utf16().count() as u32;
@@ -383,6 +389,19 @@ pub(crate) fn on_focus_changed(
     match new.and_then(|element| client_of(element)) {
         Some(client) => send_ime_state(window, &client),
         None => uno_host::services::set_ime_state(window, false, 0.0, 0.0, 0.0, 0.0, 0),
+    }
+}
+
+/// Ends the open composition of `element` in the host because something else changed its text: the
+/// IME state goes off and on again (Uno `ImeSessionCoordinator.RestartSession`). The client is not
+/// called; the next update starts a new composition.
+pub(crate) fn abandon_composition(element: &Strong<DependencyObject>) {
+    let Some(root_state) = crate::content_root::root_state_for_element(element) else {
+        return;
+    };
+    if take_composition(&root_state, element) {
+        uno_host::services::set_ime_state(root_state.host_window(), false, 0.0, 0.0, 0.0, 0.0, 0);
+        notify_caret_changed(element);
     }
 }
 

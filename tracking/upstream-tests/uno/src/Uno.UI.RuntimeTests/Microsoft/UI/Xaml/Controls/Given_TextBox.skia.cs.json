@@ -194,11 +194,11 @@
     },
     {
       "name": "When_CharacterReceived_On_KeyPress_Does_Not_Insert",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_Inserts",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_PasswordBox",
@@ -206,7 +206,7 @@
     },
     {
       "name": "When_CharacterReceived_On_KeyRelease_ReadOnly",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno tells the CharacterReceived of a key press from the one of a key release (IsKeyReleased) and inserts only the second; the port inserts the text of every CharacterReceived"
     },
     {
       "name": "When_Chunk_DoubleTapHeld",
@@ -330,91 +330,91 @@
     },
     {
       "name": "When_IME_Composition_Cancelled",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Composition_Caret_Follows_CursorPosition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the uncommitted composition in Text or the caret inside it; the port keeps a composition out of Text until the commit (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_IME_Composition_Committed",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Composition_Events_Fired",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Composition_In_Middle_Of_Text",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Composition_Internal_Text_Change_Does_Not_Cancel",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the uncommitted composition in Text or the caret inside it; the port keeps a composition out of Text until the commit (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_IME_Composition_StartIndex_Correct",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Direct_Commit_ReadOnly",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Direct_Commit_Without_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Direct_Commit_Without_Focused_TextBox",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Echo_After_Platform_Applied_Update_Then_External_Text_Cancels_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts text that Uno's Android host writes into the box itself during a composition (platform-applied updates and their echo); the port has no Android host"
     },
     {
       "name": "When_IME_Echoes_Backward_Selection_Then_Direction_Kept",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts text that Uno's Android host writes into the box itself during a composition (platform-applied updates and their echo); the port has no Android host"
     },
     {
       "name": "When_IME_External_Text_Change_Cancels_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_External_Text_Change_From_Binding_Cancels_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_Focused_Input_Options_Change_Update_Session",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the ImeSessionUpdate calls of Uno's ImeSessionCoordinator; the port sends the hosts an IME state (on/off, caret rectangle, input scope), not the text, selection or options of the box"
     },
     {
       "name": "When_IME_Keyboard_Input_Suppressed_During_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:Uno's TextBox swallows key presses during a composition; in the port the hosts keep the keys of the IME away from the core (Win32 sends VK_PROCESSKEY, the browser sends no key while composing)"
     },
     {
       "name": "When_IME_Partial_Result_Preserves_Committed_Prefix",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the uncommitted composition in Text or the caret inside it; the port keeps a composition out of Text until the commit (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_IME_Partial_Result_Then_Cancel_Keeps_Only_Committed_Prefix",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the uncommitted composition in Text or the caret inside it; the port keeps a composition out of Text until the commit (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_IME_Platform_Applied_Composition_Is_Edited_By_TextChanging",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts text that Uno's Android host writes into the box itself during a composition (platform-applied updates and their echo); the port has no Android host"
     },
     {
       "name": "When_IME_ReadOnly_TextBox_Ignores_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_IME_SelectionStart_Change_During_Composition",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the uncommitted composition in Text or the caret inside it; the port keeps a composition out of Text until the commit (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_IME_Text_Selection_And_Layout_Changes_Update_Session",
-      "disposition": "n/a:Uno ImeSessionCoordinator and host key-release details (external-change cancellation, session option updates, keypress vs key-release CharacterReceived) are not ported"
+      "disposition": "n/a:asserts the ImeSessionUpdate calls of Uno's ImeSessionCoordinator; the port sends the hosts an IME state (on/off, caret rectangle, input scope), not the text, selection or options of the box"
     },
     {
       "name": "When_KeyDown_Bubbles_Out",

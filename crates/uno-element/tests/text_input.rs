@@ -1719,6 +1719,24 @@ fn text_box_ime_composition_over_selection_and_cancel() {
     assert_eq!(TextBox::composition_text(&text_box), "");
 }
 
+/// Other changes of the text end the composition, so the host's IME session starts again (Uno
+/// `ImeSessionCoordinator.RestartSession`).
+#[test]
+fn text_box_set_text_during_a_composition_restarts_the_ime() {
+    install_recording_services();
+    let (root, text_box) = tb_tree();
+    tb_focus(&text_box);
+    send(&root, &composition(InputKind::CompositionUpdate, "ni", 2, 0));
+    let _ = take_ime_calls();
+    TextBox::set_text(&text_box, "set").expect("Text");
+    let states: Vec<bool> = take_ime_calls().iter().map(|call| call.enabled).collect();
+    assert_eq!(states[..2], [false, true]);
+    assert!(states[1..].iter().all(|enabled| *enabled));
+    TextBox::set_text(&text_box, "again").expect("Text");
+    assert!(take_ime_calls().iter().all(|call| call.enabled));
+    uno_host::services::uninstall();
+}
+
 #[test]
 fn text_box_before_text_changing_cancel_refuses_the_write() {
     let (_root, text_box) = tb_tree();
