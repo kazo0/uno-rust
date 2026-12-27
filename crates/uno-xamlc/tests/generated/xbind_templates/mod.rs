@@ -92,6 +92,7 @@ pub mod user_control_write_only_property_user_control;
 pub mod when_two_way_text_binding;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     register_app_types();
     content_host::register();
     converter_template::register();

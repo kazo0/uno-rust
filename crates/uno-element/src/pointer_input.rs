@@ -149,15 +149,14 @@ fn pointer_point_from_event(event: &InputEvent<'_>) -> PointerPoint {
     }
 }
 
-/// Builds the routed-event args carrying the pointer payload.
-fn args_for(event: &InputEvent<'_>, point: PointerPoint) -> RoutedEventArgs {
+/// Builds the routed-event args carrying the pointer payload. The args of a replayed message are
+/// generated (`m_isGenerated = IsReplayedMessage()`, PointerInputProcessor.cpp:373).
+fn args_for(state: &RefCell<RootInputState>, event: &InputEvent<'_>, point: PointerPoint) -> RoutedEventArgs {
+    let mut pointer_args =
+        PointerRoutedEventArgs::new(pointer_from_event(event), event.modifiers, point, vec![point]);
+    pointer_args.set_is_generated(state.borrow().is_replaying);
     let mut args = RoutedEventArgs::new();
-    args.set_payload(PointerRoutedEventArgs::new(
-        pointer_from_event(event),
-        event.modifiers,
-        point,
-        vec![point],
-    ));
+    args.set_payload(pointer_args);
     args
 }
 
@@ -262,24 +261,26 @@ fn chain_diff(
 /// Raises a direct Entered/Exited on `element` (fresh args, `OriginalSource` = the element).
 /// Returns whether a handler marked it handled.
 fn raise_direct(
+    state: &RefCell<RootInputState>,
     element: &Strong<DependencyObject>,
     event: EventIndex,
     input_event: &InputEvent<'_>,
     point: PointerPoint,
 ) -> bool {
-    let mut args = args_for(input_event, point);
+    let mut args = args_for(state, input_event, point);
     args.set_original_source(Some(element.clone()));
     raise_direct_event(element, event, &mut args)
 }
 
 /// Raises a bubbling pointer event from `source` with `OriginalSource` = `source`.
 fn raise_bubbling(
+    state: &RefCell<RootInputState>,
     source: &Strong<DependencyObject>,
     event: EventIndex,
     input_event: &InputEvent<'_>,
     point: PointerPoint,
 ) -> bool {
-    let mut args = args_for(input_event, point);
+    let mut args = args_for(state, input_event, point);
     raise_routed_event(source, event, &mut args)
 }
 
@@ -298,14 +299,14 @@ fn update_enter_exit(
 
     for element in &exits {
         if can_receive(element) {
-            handled |= raise_direct(element, EXITED, event, point);
+            handled |= raise_direct(state, element, EXITED, event, point);
         }
     }
 
     let mut final_chain: Vec<Strong<DependencyObject>> = Vec::with_capacity(new_chain.len());
     for element in &enters {
         if can_receive(element) {
-            handled |= raise_direct(element, ENTERED, event, point);
+            handled |= raise_direct(state, element, ENTERED, event, point);
             final_chain.push(element.clone());
         }
     }
@@ -361,10 +362,10 @@ fn update_captured_enter_exit(
     let mut handled = false;
     if was_over && !over {
         if can_receive(owner) {
-            handled |= raise_direct(owner, EXITED, event, point);
+            handled |= raise_direct(state, owner, EXITED, event, point);
         }
     } else if !was_over && over && can_receive(owner) {
-        handled |= raise_direct(owner, ENTERED, event, point);
+        handled |= raise_direct(state, owner, ENTERED, event, point);
     }
     let device = PointerDeviceType::from(event.device);
     let mut input = state.borrow_mut();
@@ -498,7 +499,7 @@ fn process_leave(
         }
         let mut handled = false;
         if can_receive(&owner) {
-            handled |= raise_direct(&owner, EXITED, event, point);
+            handled |= raise_direct(state, &owner, EXITED, event, point);
         }
         if let Some(released) = release_capture(state, root.host_window(), event.pointer_id, point) {
             handled |= released;
@@ -515,7 +516,7 @@ fn process_leave(
     let mut handled = false;
     for element in &old_chain {
         if can_receive(element) {
-            handled |= raise_direct(element, EXITED, event, point);
+            handled |= raise_direct(state, element, EXITED, event, point);
         }
     }
     update_cursor(root, state, event, None, None);
@@ -533,7 +534,7 @@ fn process_move(
         let enter_exit_handled =
             update_captured_enter_exit(state, event, point, &owner, &hit_chain);
         let handled = if can_receive(&owner) {
-            raise_bubbling(&owner, MOVED, event, point)
+            raise_bubbling(state, &owner, MOVED, event, point)
         } else {
             enter_exit_handled
         };
@@ -553,7 +554,7 @@ fn process_move(
     let enter_exit_handled = update_enter_exit(state, event, point, &old_chain, &new_chain);
     let hit = new_chain.first().filter(|element| can_receive(element)).cloned();
     let handled = match &hit {
-        Some(hit) => raise_bubbling(hit, MOVED, event, point),
+        Some(hit) => raise_bubbling(state, hit, MOVED, event, point),
         None => enter_exit_handled,
     };
     update_cursor(root, state, event, None, hit.as_ref());
@@ -589,7 +590,7 @@ fn process_down(
             update_captured_enter_exit(state, event, point, &owner, &hit_chain);
         set_pressed(&mut state.borrow_mut(), event.pointer_id, device, true);
         let handled = if can_receive(&owner) {
-            raise_bubbling(&owner, PRESSED, event, point)
+            raise_bubbling(state, &owner, PRESSED, event, point)
         } else {
             enter_exit_handled
         };
@@ -632,7 +633,7 @@ fn process_down(
         );
     }
     let handled = match &hit {
-        Some(hit) => raise_bubbling(hit, PRESSED, event, point),
+        Some(hit) => raise_bubbling(state, hit, PRESSED, event, point),
         None => enter_exit_handled,
     };
     update_cursor(root, state, event, None, hit.as_ref());
@@ -667,7 +668,7 @@ fn process_up(
         .map(ancestor_chain)
         .unwrap_or_default();
     if let Some(source) = &release_source {
-        handled = raise_bubbling(source, RELEASED, event, point);
+        handled = raise_bubbling(state, source, RELEASED, event, point);
     }
     // Gestures recognised for the release are raised after PointerReleased has bubbled to the
     // root, and before the capture is released and touch exits (Uno
@@ -697,7 +698,7 @@ fn process_up(
         }
         for element in &old_chain {
             if can_receive(element) {
-                handled |= raise_direct(element, EXITED, event, point);
+                handled |= raise_direct(state, element, EXITED, event, point);
             }
         }
     } else if owner.is_some() {
@@ -717,7 +718,7 @@ fn process_wheel(root: &ContentRoot, state: &RefCell<RootInputState>, event: &In
     let point = pointer_point_from_event(event);
     if let Some(owner) = capture_owner(state, event.pointer_id) {
         let handled = if can_receive(&owner) {
-            raise_bubbling(&owner, WHEEL_CHANGED, event, point)
+            raise_bubbling(state, &owner, WHEEL_CHANGED, event, point)
         } else {
             false
         };
@@ -726,7 +727,7 @@ fn process_wheel(root: &ContentRoot, state: &RefCell<RootInputState>, event: &In
     }
     let hit = top_most_element_at(root, event_point(event)).filter(can_receive);
     let handled = match &hit {
-        Some(hit) => raise_bubbling(hit, WHEEL_CHANGED, event, point),
+        Some(hit) => raise_bubbling(state, hit, WHEEL_CHANGED, event, point),
         None => false,
     };
     update_cursor(root, state, event, None, hit.as_ref());
@@ -753,7 +754,7 @@ fn process_cancel(
     let mut handled = false;
     let cancel_route = leaf.as_ref().map(ancestor_chain).unwrap_or_default();
     if let Some(leaf) = &leaf {
-        handled = raise_bubbling(leaf, CANCELED, event, point);
+        handled = raise_bubbling(state, leaf, CANCELED, event, point);
     }
     feed_and_raise(
         root,

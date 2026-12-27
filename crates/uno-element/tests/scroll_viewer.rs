@@ -20,8 +20,8 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::scrolling::{ScrollViewer, ScrollViewerViewChangedEventArgs};
 use uno_element::{
-    Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, FocusState, Grid,
-    ItemsControl, RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory,
+    Border, ColumnDefinition, ColumnDefinitionCollection, ContentControl, Control, ControlTemplate, EventIndex, FocusState, Grid,
+    ItemsControl, PointerRoutedEventArgs, RoutedEventArgs, ScrollContentPresenter, StackPanel, TemplateContext, TemplateFactory,
     TextBlock, UIElement, prepare_frame, window_input,
 };
 use uno_host::input_event::{
@@ -40,7 +40,7 @@ use uno_meta::tables::{
 };
 use uno_meta::tables::{
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
-    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED,
+    EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, PROP_SCROLLVIEWER_ISHORIZONTALRAILENABLED, PROP_SCROLLVIEWER_ISSCROLLINERTIAENABLED,
     PROP_SCROLLVIEWER_ISVERTICALRAILENABLED,
 };
@@ -1636,4 +1636,57 @@ fn when_scroll_viewer_pressed() {
     root.pump();
 
     assert!(focused().is_some_and(|element| element.ptr_eq(&items)), "the ItemsControl has focus");
+}
+
+// ---- Replayed pointer moves (WinUI PointerInputProcessor.cpp:373; plan 11-18) ----
+
+thread_local! {
+    /// `IsGenerated` and X of every `PointerMoved` the content got.
+    static MOVES: RefCell<Vec<(bool, f64)>> = const { RefCell::new(Vec::new()) };
+    /// The root that gets one more move from the handler of the next generated one.
+    static SEND_FROM_HANDLER: RefCell<Option<std::rc::Rc<uno_element::ContentRoot>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn record_move(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let pointer = args.payload::<PointerRoutedEventArgs>().expect("pointer args");
+    let (generated, x) = (pointer.is_generated(), pointer.current_point().position.x);
+    MOVES.with(|log| log.borrow_mut().push((generated, x)));
+    if generated && let Some(root) = SEND_FROM_HANDLER.take() {
+        window_input(&root, &mouse_move(70.0)).expect("valid input event");
+    }
+}
+
+fn mouse_move(x: f64) -> InputEvent<'static> {
+    support::pointer_event(InputKind::PointerMove, 1, PointerDeviceKind::Mouse, x, 100.0, TS)
+        .with_flags(UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY)
+}
+
+/// The mouse rests on the content at x = 50, and a scroll without animation moves the content
+/// under it.
+fn scroll_under_a_resting_mouse(root: &support::TestRoot, content: &Strong<DependencyObject>, sv: &Strong<DependencyObject>) {
+    UIElement::add_handler(content, EventIndex(EVENT_UIELEMENT_POINTERMOVED), record_move, std::ptr::null_mut(), None, false);
+    send(root, mouse_move(50.0));
+    ScrollViewer::change_view_with_animation(sv, None, Some(100.0), None, true).expect("finite");
+    frames(root, &mut 0, 1);
+}
+
+#[test]
+fn a_move_replayed_after_a_scroll_is_generated() {
+    let content = tall_border(180.0, 1000.0);
+    let sv = scroll_viewer(200.0, 200.0, &content);
+    let root = load(&sv);
+    scroll_under_a_resting_mouse(&root, &content, &sv);
+    send(&root, mouse_move(60.0));
+    assert_eq!(MOVES.take(), [(false, 50.0), (true, 50.0), (false, 60.0)]);
+}
+
+/// The event waits in the queue until the replay is over, and it is a real one.
+#[test]
+fn a_move_sent_from_the_handler_of_a_replayed_one_is_not_generated() {
+    let content = tall_border(180.0, 1000.0);
+    let sv = scroll_viewer(200.0, 200.0, &content);
+    let root = load(&sv);
+    SEND_FROM_HANDLER.set(Some(root.content_root()));
+    scroll_under_a_resting_mouse(&root, &content, &sv);
+    assert_eq!(MOVES.take(), [(false, 50.0), (true, 50.0), (false, 70.0)]);
 }

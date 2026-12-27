@@ -947,6 +947,8 @@ fn dm_on_starting(ctx: usize, _element: &DependencyObject, contact: &DmContact) 
     // A touch/pen press invalidates any armed offset intent (`Managed.cs:899-901`).
     if let Some(scroller) = scroller(&presenter) {
         scroll_viewer::clear_offset_intents(&scroller);
+        // `DMManipulationStarting` by touch (ScrollViewer_Partial.cpp:12944-12950).
+        scroll_viewer::with_scroll_viewer_data(&scroller, |data| data.prefer_mouse_indicators = false);
     }
     // A press stops a wheel motion, and stops a coasting fling where it is.
     stop_wheel_motion(&presenter);

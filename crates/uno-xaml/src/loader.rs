@@ -232,6 +232,7 @@ fn expect_dictionary(
 pub fn install_styling_loader() {
     install_xaml_loader(load_uri_entry);
     uno_binding::dynamic_value_converter::install_string_object_converter(type_registry::convert_string_to_object);
+    uno_styling::install_string_converter(type_registry::convert_string);
 }
 
 /// The `uno-styling` seam entry point.

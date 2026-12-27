@@ -14,6 +14,7 @@ pub mod toggles;
 pub mod theme;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     buttons::register();
     commands_layout::register();
     dropdowns::register();

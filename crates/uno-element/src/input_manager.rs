@@ -70,6 +70,9 @@ pub(crate) struct RootInputState {
     pub(crate) last_input_device: crate::focus_events::FocusInputDeviceKind,
     /// `CCoreServices::m_replayPointerUpdateAfterTick` (xcpcore.cpp:1020).
     replay_pointer_update_after_tick: bool,
+    /// Whether the message being dispatched is a replay (`InputMessage::IsReplayedMessage`): its
+    /// events carry `IsGenerated`.
+    pub(crate) is_replaying: bool,
     /// `CCoreServices::m_lastPointerReplayTime`, on the host's frame clock.
     last_pointer_replay_ns: Option<u64>,
     /// Uno `PointerManager._canUnFocusOnNextLeftPointerRelease` (InputManager.Pointers.cs:105):
@@ -149,9 +152,16 @@ pub(crate) fn replay_previous_pointer_update_after_tick(root: &ContentRoot, now_
     };
     // The replayed message passed validation when it first arrived. A replay does not set the
     // last input device (PointerInputProcessor.cpp:217-219: it might tromp on keyboard).
-    let last_device = root.input_state().borrow().last_input_device;
+    let last_device = {
+        let mut state = root.input_state().borrow_mut();
+        state.is_replaying = true;
+        state.last_input_device
+    };
     let _ = window_input(root, &replay.as_event());
-    root.input_state().borrow_mut().last_input_device = last_device;
+    let mut state = root.input_state().borrow_mut();
+    // `window_input` clears it too, unless it refused the event.
+    state.is_replaying = false;
+    state.last_input_device = last_device;
     false
 }
 
@@ -295,6 +305,8 @@ pub fn window_input(
     }
 
     let result = dispatch(root, event);
+    // An event a handler queued during a replay is a real one.
+    root.input_state().borrow_mut().is_replaying = false;
 
     loop {
         let next = {

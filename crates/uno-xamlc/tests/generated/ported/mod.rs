@@ -10,6 +10,7 @@ pub mod when_name_scope_data_template;
 pub mod when_name_scope_inner;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     border_corner_radius::register();
     border_corner_radius_border_thickness::register();
     border_corner_radius_clipping::register();

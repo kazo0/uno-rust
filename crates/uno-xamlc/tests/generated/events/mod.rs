@@ -15,6 +15,7 @@ pub mod typed_events;
 pub mod when_transition_modifies_subproperty;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     click_page::register();
     duplicate_name::register();
     event_control::register();

@@ -207,6 +207,7 @@ pub mod markup;
 pub mod test_dictionary_abs;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     register_app_types();
     markup::register();
     subclassed_dictionary::register();

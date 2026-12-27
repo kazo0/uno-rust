@@ -4,6 +4,7 @@
 //! Port of:
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.cs
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/ScrollViewer/ScrollViewer.focus.cs
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:2648-2715, 14560-14677
 //! Implements: Microsoft.UI.Xaml.Controls.ScrollViewer
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ScrollViewer_Zoom.cs
@@ -47,8 +48,11 @@
 //!   (07-19, D-01a).
 //! - The scroll bars' `Scroll` handlers (:1148-1205): a line is 16 px, a page the
 //!   ScrollViewer's size, animated; a thumb drag applies at once. The bars are attached when
-//!   the template is applied; Uno's lazy `Materialize*ScrollBarIfNeeded` and the indicator and
-//!   separator states (:1056-1145, :1657-1765) are not ported.
+//!   the template is applied; Uno's lazy `Materialize*ScrollBarIfNeeded` is not ported.
+//! - The indicator and separator states follow WinUI (`ShowIndicators` and `ChangeVisualState`,
+//!   ScrollViewer_Partial.cpp:14560-14650), not Uno's timer (:1657-1765): the template's
+//!   transitions to `NoIndicator` hold the bars before they hide them. The differences from WinUI
+//!   are in `tracking/deviations/11-18-scroll-indicators.md`.
 //! - `OnKeyDown` (:1766-1898) with `HandleKeyDownForXYNavigation`/`GetNextFocusCandidate`
 //!   (ScrollViewer.focus.cs): arrows scroll by WinUI's reverse-engineered line delta,
 //!   PageUp/PageDown by the ScrollViewer's size, Home/End to the vertical ends, unless a focus
@@ -86,8 +90,8 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_ANCHORREQUESTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
-    EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_CONTENTCONTROL_CONTENT,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_SCROLLBAR_SCROLL, EVENT_SCROLLVIEWER_ANCHORREQUESTED, EVENT_SCROLLVIEWER_VIEWCHANGED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    EVENT_UIELEMENT_POINTERWHEELCHANGED, EVENT_FRAMEWORKELEMENT_SIZECHANGED, PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED,
     PROP_SCROLLVIEWER_MAXZOOMFACTOR, PROP_SCROLLVIEWER_MINZOOMFACTOR,
     PROP_SCROLLVIEWER_ZOOMFACTOR, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
@@ -114,9 +118,10 @@ use crate::control::{Control, ControlData, control_drain_class_data, control_mea
 use crate::direct_manipulation::DmHandlerId;
 use crate::event_manager::add_handler_record;
 use crate::keyboard::KeyRoutedEventArgs;
-use crate::routed_event::EventIndex;
+use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
+use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::routed_event_args::BringIntoViewRequestedEventArgs;
-use crate::scrolling::scroll_bar::{ScrollEventArgs, ScrollEventType};
+use crate::scrolling::scroll_bar::{self, ScrollBar, ScrollEventArgs, ScrollEventType};
 use crate::scrolling::scroll_viewer_anchoring::{self, AnchoringState};
 use crate::scrolling::scroll_viewer_automation_peer;
 use crate::scrolling::scroll_viewer_snap_points;
@@ -126,6 +131,7 @@ use crate::scrolling::scroll_viewer_focus::{
 };
 use crate::scrolling::{scroll_content_presenter_managed, scroll_viewer_managed, scroll_viewer_mux_internal};
 use crate::ui_element::{UIElement, is_collapsed, is_framework_element, is_self_or_ancestor};
+use crate::visual_state_manager::VisualStateManager;
 
 pub(crate) static SCROLL_VIEWER_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_SCROLLVIEWER),
@@ -192,6 +198,10 @@ pub(crate) struct ScrollViewerData {
     pub(crate) anchoring: AnchoringState,
     /// `m_isPointerLeftButtonPressed` (ScrollViewer.MuxInternal.cs:21).
     pub(crate) is_pointer_left_button_pressed: bool,
+    /// `m_preferMouseIndicators`: the last input that shows bars was a mouse, a pen or the wheel.
+    pub(crate) prefer_mouse_indicators: bool,
+    /// `m_isPointerOverVerticalScrollbar || m_isPointerOverHorizontalScrollbar`.
+    pointer_over_bar: bool,
 }
 
 thread_local! {
@@ -226,6 +236,14 @@ fn create_scroll_viewer(type_index: TypeIndex) -> Strong<DependencyObject> {
     );
     add_handler_record(&scroll_viewer, EventIndex(EVENT_FRAMEWORKELEMENT_UNLOADED), on_unloaded, std::ptr::null_mut(), None, false);
     add_handler_record(&scroll_viewer, EventIndex(EVENT_UIELEMENT_KEYDOWN), on_key_down, std::ptr::null_mut(), None, false);
+    // The indicator handlers never handle an event, and see handled ones too, as WinUI's virtuals.
+    for (event, handler) in [
+        (EVENT_UIELEMENT_POINTERMOVED, on_pointer_moved as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_POINTEREXITED, on_pointer_exited),
+        (EVENT_UIELEMENT_POINTERPRESSED, on_pointer_pressed),
+    ] {
+        add_handler_record(&scroll_viewer, EventIndex(event), handler, std::ptr::null_mut(), None, true);
+    }
     add_handler_record(
         &scroll_viewer,
         EventIndex(EVENT_UIELEMENT_POINTERPRESSED),
@@ -298,10 +316,147 @@ extern "C" fn on_content_size_changed(_ctx: *mut c_void, sender: &DependencyObje
 }
 
 /// The presenter's `OnUnloaded` (`ScrollContentPresenter.Managed.cs:215-232`): the presenter
-/// unloads with its ScrollViewer.
+/// unloads with its ScrollViewer. `ScrollViewer::OnUnloaded` (ScrollViewer_Partial.cpp:15047-15061)
+/// resets the indicator flags; the states go back without transitions, so that no storyboard
+/// stays behind.
 extern "C" fn on_unloaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     if let Some(presenter) = presenter(sender) {
         scroll_content_presenter_managed::on_unloaded(&presenter);
+    }
+    if let Some(scroll_viewer) = Weak::from_ref(sender).upgrade() {
+        with_data(&scroll_viewer, |data| {
+            data.prefer_mouse_indicators = false;
+            data.pointer_over_bar = false;
+        });
+        if scroll_bar::is_conscious() {
+            hide_indicators(&scroll_viewer, false);
+        }
+    }
+}
+
+fn scroll_bar_part(scroll_viewer: &DependencyObject, vertical: bool) -> Option<Strong<DependencyObject>> {
+    Control::get_template_child(scroll_viewer, if vertical { "VerticalScrollBar" } else { "HorizontalScrollBar" })
+}
+
+/// `m_isDraggingThumb`.
+fn is_dragging_thumb(scroll_viewer: &DependencyObject) -> bool {
+    [true, false].into_iter().filter_map(|vertical| scroll_bar_part(scroll_viewer, vertical)).any(|bar| ScrollBar::is_dragging(&bar))
+}
+
+/// Whether `event` is on a bar that the mouse can use, by its position: during a capture only the
+/// captured element gets `PointerExited`, and a collapsed one gets none.
+fn is_over_scroll_bar(scroll_viewer: &DependencyObject, event: &PointerRoutedEventArgs) -> bool {
+    [true, false].into_iter().any(|vertical| {
+        let computed = if vertical {
+            PROP_SCROLLVIEWER_COMPUTEDVERTICALSCROLLBARVISIBILITY
+        } else {
+            PROP_SCROLLVIEWER_COMPUTEDHORIZONTALSCROLLBARVISIBILITY
+        };
+        if get_enum(scroll_viewer, computed) != VISIBLE {
+            return false;
+        }
+        let Some(bar) = scroll_bar_part(scroll_viewer, vertical) else { return false };
+        // A bar that does not show the mouse indicator is not hit-testable.
+        if scroll_bar::is_conscious() && ScrollBar::indicator_mode(&bar) != scroll_bar::MOUSE_INDICATOR {
+            return false;
+        }
+        let position = event.get_current_point(Some(&bar)).position;
+        let size = UIElement::render_size(&bar);
+        (0.0..f64::from(size.width)).contains(&position.x) && (0.0..f64::from(size.height)).contains(&position.y)
+    })
+}
+
+/// `ScrollViewer::OnPointerMoved` (ScrollViewer_Partial.cpp:2648-2685): a mouse or a pen shows the
+/// bars; a generated replay of the last move does not.
+extern "C" fn on_pointer_moved(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+    if event.is_generated() || event.pointer().device_type == PointerDeviceType::Touch {
+        return;
+    }
+    let Some(scroll_viewer) = Weak::from_ref(sender).upgrade() else { return };
+    let over = is_dragging_thumb(&scroll_viewer) || is_over_scroll_bar(&scroll_viewer, event);
+    with_data(&scroll_viewer, |data| {
+        data.prefer_mouse_indicators = true;
+        data.pointer_over_bar = over;
+    });
+    show_indicators(&scroll_viewer);
+}
+
+/// `OnScrollBarThumbDragStarted` (:5473-5490): a press on the thumb keeps the bars, also when the
+/// mouse has not moved since the last drag started to hide them.
+extern "C" fn on_pointer_pressed(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    if is_dragging_thumb(sender) {
+        on_pointer_moved(ctx, sender, args);
+    }
+}
+
+/// `ScrollViewer::OnPointerExited` (:2688-2715).
+extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(event) = args.payload::<PointerRoutedEventArgs>() else { return };
+    if event.pointer().device_type == PointerDeviceType::Touch {
+        return;
+    }
+    let Some(scroll_viewer) = Weak::from_ref(sender).upgrade() else { return };
+    let dragging = is_dragging_thumb(&scroll_viewer);
+    with_data(&scroll_viewer, |data| {
+        data.prefer_mouse_indicators = true;
+        data.pointer_over_bar = dragging;
+    });
+    show_indicators(&scroll_viewer);
+}
+
+/// `ScrollViewer::ShowIndicators` (:14589-14650), for a bar that is visible and can scroll (Uno,
+/// `ShowScrollIndicator` :1678-1681), and the start of the hide.
+fn show_indicators(scroll_viewer: &Strong<DependencyObject>) {
+    let go = |state: &str| VisualStateManager::go_to_state(scroll_viewer, state, true);
+    let (prefer_mouse, over) =
+        with_data(scroll_viewer, |data| (data.prefer_mouse_indicators, data.pointer_over_bar)).unwrap_or_default();
+    let conscious = scroll_bar::is_conscious();
+    let enabled = crate::focus_properties::is_enabled(scroll_viewer);
+    let vertical = get_enum(scroll_viewer, PROP_SCROLLVIEWER_COMPUTEDVERTICALSCROLLBARVISIBILITY) == VISIBLE;
+    let horizontal = get_enum(scroll_viewer, PROP_SCROLLVIEWER_COMPUTEDHORIZONTALSCROLLBARVISIBILITY) == VISIBLE;
+    let mut separator = !conscious;
+    if enabled
+        && (vertical && ScrollViewer::scrollable_height(scroll_viewer) > 0.0
+            || horizontal && ScrollViewer::scrollable_width(scroll_viewer) > 0.0)
+    {
+        if !prefer_mouse && conscious {
+            go("TouchIndicator");
+        } else if vertical && horizontal && over {
+            go("MouseIndicatorFull");
+            separator = true;
+        } else {
+            go("MouseIndicator");
+        }
+    }
+    if !(separator && enabled) {
+        go("ScrollBarSeparatorCollapsed");
+    } else if scroll_bar::animations_enabled() || !go("ScrollBarSeparatorExpandedWithoutAnimation") {
+        go("ScrollBarSeparatorExpanded");
+    }
+    // `IndicatorStateStoryboardCompleted` (:14663-14677) hides the bars, unless the pointer is on
+    // one of them or drags its thumb.
+    // ponytail: starts at once, so a custom template whose indicator storyboard lasts longer than
+    // 0 s is cut short; to change that, wait for its `Completed` as `tool_tip.rs` does.
+    if conscious && !over && !is_dragging_thumb(scroll_viewer) {
+        hide_indicators(scroll_viewer, true);
+    }
+}
+
+/// `ScrollViewer::ChangeVisualState` (:14560-14585) for bars that hide themselves. The template's
+/// transitions to `NoIndicator` hold the bars before they hide them.
+fn hide_indicators(scroll_viewer: &Strong<DependencyObject>, use_transitions: bool) {
+    with_data(scroll_viewer, |data| data.pointer_over_bar = false);
+    VisualStateManager::go_to_state(scroll_viewer, "NoIndicator", use_transitions);
+    VisualStateManager::go_to_state(scroll_viewer, "ScrollBarSeparatorCollapsed", use_transitions);
+}
+
+/// `ScrollViewer::ChangeVisualState` (:14560-14585).
+fn change_visual_state(scroll_viewer: &Strong<DependencyObject>, use_transitions: bool) {
+    if !scroll_bar::is_conscious() {
+        show_indicators(scroll_viewer);
+    } else if !is_dragging_thumb(scroll_viewer) {
+        hide_indicators(scroll_viewer, use_transitions);
     }
 }
 
@@ -363,6 +518,12 @@ fn scroll_viewer_property_changed(object: &DependencyObject, change: &PropertyCh
             update_computed_scrollability(object, true)
         }
         PROP_CONTENTCONTROL_CONTENT => update_size_changed_subscription(object),
+        // `OnIsEnabledChanged` (ScrollViewer_Partial.cpp:541).
+        PROP_CONTROL_ISENABLED => {
+            if let Some(scroll_viewer) = Weak::from_ref(object).upgrade() {
+                change_visual_state(&scroll_viewer, true);
+            }
+        }
         PROP_SCROLLVIEWER_ZOOMMODE => on_zoom_mode_changed(object),
         PROP_SCROLLVIEWER_MINZOOMFACTOR => {
             if let Some(presenter) = presenter(object) {
@@ -437,6 +598,8 @@ fn scroll_viewer_on_apply_template(scroll_viewer: &Strong<DependencyObject>) {
     update_computed_scrollability(scroll_viewer, false);
     // `OnZoomModeChanged(ZoomMode)` (`ScrollViewer.cs:969`): push the zoom range to the presenter.
     on_zoom_mode_changed(scroll_viewer);
+    // ScrollViewer_Partial.cpp:1615.
+    change_visual_state(scroll_viewer, false);
 }
 
 /// `OnZoomModeChangedPartial` (`ScrollViewer.cs:1954-1972`): while zoom is disabled the
@@ -929,6 +1092,11 @@ extern "C" fn on_scroll_bar_scrolled(_ctx: *mut c_void, sender: &DependencyObjec
         with_data(&scroll_viewer, |data| data.horizontal_offset_intent = Some(intent));
         change_view_core(&scroll_viewer, Some(target), None, None, immediate, true);
     }
+    // `OnScrollBarThumbDragCompleted` (ScrollViewer_Partial.cpp:5493-5510): the hide starts, also
+    // when the pointer is still on the bar.
+    if event.scroll_event_type == ScrollEventType::EndScroll {
+        change_visual_state(&scroll_viewer, true);
+    }
 }
 
 /// `ComputeZoomedOffsetWithMinimalChange` (Uno `ScrollContentPresenter.mux.cs:316-345`): the
@@ -1100,6 +1268,7 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
     let Some((key, original_key)) = args.payload::<KeyRoutedEventArgs>().map(|key| (key.key(), key.original_key())) else {
         return;
     };
+    with_data(sender, |data| data.prefer_mouse_indicators = false);
     let Some(scroll_viewer) = Weak::from_ref(sender).upgrade() else {
         return;
     };
@@ -1240,6 +1409,14 @@ fn update(scroll_viewer: &Strong<DependencyObject>, is_intermediate: bool) {
     {
         crate::input_manager::request_replay_previous_pointer_update(root.input_state());
     }
+    // `InvalidateScrollInfoImpl` (ScrollViewer_Partial.cpp:4909) shows the indicators for every
+    // change of an offset; here only for one that a pan, the wheel or an animation makes.
+    if (old_horizontal != horizontal || old_vertical != vertical)
+        && crate::live_tree::is_live(scroll_viewer)
+        && scroll_viewer_mux_internal::is_in_manipulation(scroll_viewer)
+    {
+        show_indicators(scroll_viewer);
+    }
     let mut args = RoutedEventArgs::new();
     args.set_payload(ScrollViewerViewChangedEventArgs { is_intermediate });
     raise_direct_event(scroll_viewer, EventIndex(EVENT_SCROLLVIEWER_VIEWCHANGED), &mut args);
@@ -1248,6 +1425,7 @@ fn update(scroll_viewer: &Strong<DependencyObject>, is_intermediate: bool) {
 /// The wheel subscription Uno's presenter makes on its ScrollViewer
 /// (`ScrollContentPresenter.Managed.cs:250-251`).
 extern "C" fn on_pointer_wheel_changed(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    with_data(sender, |data| data.prefer_mouse_indicators = true);
     if let Some(presenter) = presenter(sender) {
         scroll_content_presenter_managed::pointer_wheel_scroll(&presenter, args);
     }

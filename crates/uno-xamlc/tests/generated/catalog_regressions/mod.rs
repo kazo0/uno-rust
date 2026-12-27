@@ -3,6 +3,7 @@ mod helpers;
 pub mod welcome;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     welcome::register();
     uno_styling::resource_resolver::register_compiled_component("ms-appx:///Welcome.xaml", || uno_element::activate_type(welcome::register()).expect("compiled component"));
 }

@@ -118,7 +118,9 @@ pub fn modules(
     let app = types::register(job.types_file.as_deref())?;
     let input = sources.keys().cloned().collect::<Vec<_>>().join(", ");
     let mut index = header(&input) + "mod helpers;\n";
-    let mut register = String::from("\npub fn register_all() {\n");
+    let mut register = String::from(
+        "\npub fn register_all() {\n    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);\n",
+    );
     if !app.is_empty() {
         index.push_str(&app);
         register.push_str("    register_app_types();\n");
