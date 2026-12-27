@@ -83,7 +83,8 @@ use super::{ElementKind, element_kind};
 use crate::content_control::{content_control_for_each_child, content_control_validate_set};
 use crate::control::Control;
 use crate::dependency_object_collection::DependencyObjectCollection;
-use crate::focus_events::{FocusNavigationDirection, FocusState};
+use crate::dropdowns::combo_box;
+use crate::focus_events::{FocusInputDeviceKind, FocusNavigationDirection, FocusState};
 use crate::focus_manager::FocusManager;
 use crate::framework_element::FrameworkElement;
 use crate::items_control::ItemsControl;
@@ -1290,14 +1291,30 @@ fn on_opening(bar: &Strong<DependencyObject>, args: &mut RoutedEventArgs) {
     app_bar::on_opening_base(bar, args);
     set_compact_mode(bar, false);
     set_popup_open(bar, true);
-    update_input_device_type_used_to_open(bar);
+    let device = combo_box::last_input_device(bar);
+    update_input_device_type_used_to_open(bar, device as i64);
+    // The visual state that follows needs the size of the open bar and of the menu, for its
+    // direction and for the values it animates to. WinUI updates the layout here. This measures
+    // only the two parts; the second call takes the new height of the padding part.
+    app_bar::measure_content_height(bar);
+    app_bar::update_template_settings_base(bar);
+    update_template_settings(bar);
+    // WinUI's layout raises SizeChanged of the menu with every opening, because an element loses
+    // its layout state when it leaves the tree. Here the size of a second opening is no change.
+    update_overflow_presenter_state(bar);
     let opened_with_expand_button = app_bar::with_data(bar, |data| data.opened_with_expand_button).unwrap_or(false);
     let has_secondary_part = data(bar, |data| data.secondary_items_control.is_some()).unwrap_or(false);
     if opened_with_expand_button && overflow_popup(bar).is_some() && has_secondary_part {
-        // Focus the first overflow item that accepts focus (the input manager's last device
-        // type is not tracked: keyboard focus).
+        // Focus the first overflow item that accepts focus, with the focus state of the device that
+        // pressed the expand button (`CFocusManager::GetFocusStateFromInputDeviceType`,
+        // focusmgr.cpp:3164-3182).
+        let state = match device {
+            FocusInputDeviceKind::None => FocusState::Programmatic,
+            FocusInputDeviceKind::Mouse | FocusInputDeviceKind::Touch | FocusInputDeviceKind::Pen => FocusState::Pointer,
+            FocusInputDeviceKind::Keyboard | FocusInputDeviceKind::GameController => FocusState::Keyboard,
+        };
         for item in dynamic_secondary(bar).map(|collection| elements(&collection)).unwrap_or_default() {
-            if UIElement::focus(&item, FocusState::Keyboard) {
+            if UIElement::focus(&item, state) {
                 break;
             }
         }
@@ -1325,26 +1342,26 @@ fn on_unloaded(bar: &Strong<DependencyObject>) {
     }
 }
 
-/// `UpdateInputDeviceTypeUsedToOpen` (CommandBar_Partial.cpp:1536-1549): the input manager's
-/// last device type is not tracked in this port, so the overflow opens in the default input
-/// mode.
-fn update_input_device_type_used_to_open(bar: &DependencyObject) {
-    data(bar, |data| data.input_device_type_used_to_open = helpers::INPUT_DEVICE_NONE);
+/// `UpdateInputDeviceTypeUsedToOpen` (CommandBar_Partial.cpp:1536-1549), with the input manager's
+/// last device type.
+fn update_input_device_type_used_to_open(bar: &DependencyObject, device: i64) {
+    data(bar, |data| data.input_device_type_used_to_open = device);
     let count = dynamic_secondary(bar).map_or(0, |collection| DependencyObjectCollection::size(&collection));
     for i in 0..count {
-        set_input_mode_on_secondary_command(bar, i, helpers::INPUT_DEVICE_NONE);
+        set_input_mode_on_secondary_command(bar, i, device);
     }
 }
 
 /// `GetShouldOpenUp` (CommandBar_Partial.cpp:2469-2496), inline: the bar (when it has primary
-/// commands) and the overflow must both fit below it.
+/// commands) and the overflow (`HasSpaceForOverflowPopupToOpenDown`, :2554-2604) must both fit
+/// below the top of the bar.
 fn get_should_open_up(bar: &Strong<DependencyObject>) -> bool {
     let has_primary = primary_commands(bar).is_some_and(|collection| DependencyObjectCollection::size(&collection) > 0)
         || dynamic_primary(bar).is_some_and(|collection| DependencyObjectCollection::size(&collection) > 0);
-    let content = app_bar::content_height(bar);
-    let bar_fits = !has_primary || app_bar::has_space_to_open_down(bar, content);
-    let overflow_height = overflow_content_root(bar).map_or(0.0, |root| UIElement::desired_size(&root).height as f64);
-    let overflow_fits = app_bar::has_space_to_open_down(bar, content + overflow_height);
+    let bar_fits = !has_primary || app_bar::has_space_for_app_bar_to_open_down(bar);
+    let overflow_height =
+        template_settings(bar).map_or(0.0, |settings| CommandBarTemplateSettings::overflow_content_height(&settings));
+    let overflow_fits = app_bar::has_space_to_open_down(bar, app_bar::content_height(bar) + overflow_height, 0.0);
     !bar_fits || !overflow_fits
 }
 
@@ -1487,15 +1504,19 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
 /// `OnOverflowContentRootSizeChanged` (CommandBar_Partial.cpp:1968-1983).
 extern "C" fn on_overflow_content_root_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let Some(bar) = uno_props::namescope::templated_parent(sender).filter(|bar| is_command_bar(bar)) else { return };
-    if let Some(presenter) = data(&bar, |data| data.secondary_items_control.as_ref().and_then(Weak::upgrade)).flatten()
+    update_overflow_presenter_state(&bar);
+    update_template_settings(&bar);
+}
+
+fn update_overflow_presenter_state(bar: &Strong<DependencyObject>) {
+    if let Some(presenter) = data(bar, |data| data.secondary_items_control.as_ref().and_then(Weak::upgrade)).flatten()
         && command_bar_overflow_presenter::is_command_bar_overflow_presenter(&presenter)
     {
-        let max_width = data(&bar, |data| data.overflow_content_max_width).unwrap_or(0.0);
-        let visible_width = crate::content_root::root_state_for_element(&bar).map_or(0.0, |root| root.size().width as f64);
-        let open_up = get_should_open_up(&bar);
+        let max_width = data(bar, |data| data.overflow_content_max_width).unwrap_or(0.0);
+        let visible_width = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().width as f64);
+        let open_up = get_should_open_up(bar);
         command_bar_overflow_presenter::set_display_mode_state(&presenter, visible_width <= max_width, open_up);
     }
-    update_template_settings(&bar);
 }
 
 fn is_ancestor_of(ancestor: &DependencyObject, element: &DependencyObject) -> bool {

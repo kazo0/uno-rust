@@ -188,11 +188,14 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
         {
             crate::transform::unregister_transform_owner(old, object);
         }
-        // The new transform's weak owner is registered by the visual sync, where the element's
-        // `Strong` is available; clearing the marker makes the next sync register it.
         object.render_state_mut::<ElementRenderState, _>(|state| {
             state.registered_transform = None;
         });
+        // At once, and not only by the visual sync: a storyboard that skips to its end before the
+        // first frame looks for the element of the transform (a CommandBar that is loaded open).
+        if let Some(element) = Weak::from_ref(object).upgrade() {
+            sync_render_transform_owner(&element);
+        }
         UIElement::on_render_transform_changed(object);
     }
     if change.property == PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORMORIGIN) {
@@ -211,11 +214,18 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
     if change.property == PropertyIndex(PROP_UIELEMENT_CLIP) {
-        // The visual sync parents the new geometry.
         if let Value::Object(old) = &change.old_value
             && old.parent().is_some_and(|parent| address(&parent) == address(object))
         {
             old.set_parent(None);
+        }
+        // Parented like a transform (`register_transform_owner`), for an animation of the
+        // geometry's own transform.
+        if let Some(clip) = element_clip(object)
+            && clip.parent().is_none()
+            && let Some(element) = Weak::from_ref(object).upgrade()
+        {
+            clip.set_parent(Some(&element));
         }
         if let Some(visual) = UIElement::existing_visual(object) {
             let key = element_clip(object).map(|geometry| clip_key(&geometry));
@@ -893,13 +903,6 @@ impl UIElement {
     pub(crate) fn sync_visual(element: &Strong<DependencyObject>) -> bool {
         let is_new = Self::existing_visual(element).is_none();
         sync_render_transform_owner(element);
-        // A `Clip` geometry is parented like a transform (`register_transform_owner`), for an
-        // animation of the geometry's own transform.
-        if let Some(clip) = element_clip(element)
-            && clip.parent().is_none()
-        {
-            clip.set_parent(Some(element));
-        }
         crate::brush_paint::sync_brush_owners(element);
         let visual = visual_for(element);
         let applied = apply_element_to_visual(element, &visual);
