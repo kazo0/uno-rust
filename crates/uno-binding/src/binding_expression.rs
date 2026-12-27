@@ -47,6 +47,7 @@ use uno_meta::tables::{
     PROP_UIELEMENT_FOCUSSTATE, TYPE_FRAMEWORKELEMENT, TYPE_UIELEMENT, VALUE_KIND_OBJECT,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
+use uno_props::inherited_properties::CHILD_DATA_CONTEXT;
 use uno_props::{
     DependencyObject, EventIndex, HandlerToken, PropertyChange, PropertyExpression,
     RoutedEventArgs, Value, events, namescope,
@@ -419,13 +420,23 @@ impl BindingExpression {
         }
     }
 
+    /// What to observe on the owner: a binding on `DataContext` follows its parent only where the
+    /// parent passes its change on (`FrameworkElement_partial.cpp` 493-512, `Handled`).
+    fn data_context_event(&self) -> PropertyIndex {
+        if self.property == PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT) {
+            CHILD_DATA_CONTEXT
+        } else {
+            PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT)
+        }
+    }
+
     fn listen_for_data_context(&self, target: &Strong<DependencyObject>) {
         self.stop_listening_for_data_context();
         let Some(owner) = self.data_context_owner(target) else {
             return;
         };
         let token = owner.register_property_changed_callback(
-            PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
+            self.data_context_event(),
             data_context_changed,
             self.id as usize as *mut c_void,
         );
@@ -440,10 +451,7 @@ impl BindingExpression {
             return;
         }
         if let Some(owner) = owner.and_then(|weak| weak.upgrade()) {
-            owner.unregister_property_changed_callback(
-                PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT),
-                token,
-            );
+            owner.unregister_property_changed_callback(self.data_context_event(), token);
         }
     }
 

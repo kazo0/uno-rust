@@ -333,6 +333,73 @@ fn watch(control: &Strong<DependencyObject>, event: u32, handler: RoutedEventHan
     );
 }
 
+thread_local! {
+    /// The container's `DataContext` in each of its `DataContextChanged` events.
+    static CONTAINER_DATA_CONTEXTS: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_container_data_context(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    let value = sender.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT));
+    CONTAINER_DATA_CONTEXTS.with_borrow_mut(|heard| heard.push(value));
+}
+
+/// Given_ComboBox.cs `When_ComboBoxItem_DataContext_Cleared`: the container never takes the
+/// DataContext of the page.
+#[test]
+fn when_combo_box_item_data_context_cleared() {
+    let numbers = |values: std::ops::RangeInclusive<i32>| {
+        let source = uno_element::ItemCollection::create();
+        for value in values {
+            uno_element::ItemCollection::append(&source, Value::I32(value));
+        }
+        Value::Object(source)
+    };
+    let root = window();
+    let page = StackPanel::create();
+    let data_context = PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_DATACONTEXT);
+    page.set_value(data_context, text("the page")).expect("DataContext");
+    let combo = ComboBox::create();
+    Control::set_template(&combo, Some(&combo_box_template())).expect("template");
+    let style = item_style(TypeIndex(TYPE_COMBOBOXITEM), combo_item_template);
+    ItemsControl::set_item_container_style(&combo, Some(&style)).expect("ItemContainerStyle");
+    ItemsControl::set_items_source(&combo, numbers(1..=10)).expect("ItemsSource");
+    uno_element::selectors::selector::set_selected_index(&combo, 0).expect("SelectedIndex");
+    support::append_child(&page, &combo);
+    root.set_content(&page);
+    root.layout().expect("layout");
+
+    let idle = || {
+        root.pump();
+        root.layout().expect("layout");
+    };
+    open_dropdown(&root, &combo);
+    idle();
+    let container = container_at(&combo, 0);
+    watch(
+        &container,
+        uno_meta::tables::EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED,
+        record_container_data_context,
+    );
+    close_dropdown(&root, &combo);
+    idle();
+    open_dropdown(&root, &combo);
+    idle();
+    close_dropdown(&root, &combo);
+    ItemsControl::set_items_source(&combo, numbers(11..=20)).expect("ItemsSource");
+    idle();
+    open_dropdown(&root, &combo);
+    idle();
+    close_dropdown(&root, &combo);
+
+    let heard = CONTAINER_DATA_CONTEXTS.take();
+    assert!(!heard.is_empty(), "the container enters the tree again when the dropdown opens");
+    assert!(!heard.contains(&text("the page")), "{heard:?}");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Core: dropdown open/close, selection, keyboard, placement, peers.
 // ---------------------------------------------------------------------------------------------

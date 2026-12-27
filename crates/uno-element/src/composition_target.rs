@@ -161,9 +161,9 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     uno_anim::time_manager::tick(now_ns);
     // Background brush transitions advance with the frame (WinUI WUC brush animations).
     crate::simple_transitions::tick_background_transitions(now_ns);
-    // WinUI's `Tick` runs the event queue, which holds Unloaded, before `NWDrawTree`. A host may
+    // WinUI's `Tick` runs the event queue, which holds Unloaded and IsEnabledChanged, before `NWDrawTree`. A host may
     // draw before it pumps, and a moved element gets Unloaded before Loaded.
-    crate::event_manager::raise_unloaded_events();
+    crate::event_manager::raise_queued_events();
     layout_pass(root)?;
     // Loaded after layout, "so any templates will have been applied", and before rendering, "to
     // prevent flashing if the Loaded handlers modify the tree"; then lay out again

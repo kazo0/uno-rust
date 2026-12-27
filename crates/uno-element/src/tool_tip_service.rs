@@ -132,7 +132,7 @@ struct Registration {
     /// `ToolTipObject`: keeps an implicit wrapper alive while the attached property is set.
     tooltip: Strong<DependencyObject>,
     tokens: [HandlerToken; 6],
-    callbacks: [(PropertyIndex, u64); 3],
+    callbacks: [(PropertyIndex, u64); 2],
 }
 
 thread_local! {
@@ -590,22 +590,19 @@ extern "C" fn on_owner_lost_focus(
     on_owner_leave_internal(&owner);
 }
 
-/// Owner `Visibility` / `IsEnabled` changed: a collapsed or disabled owner closes its tooltip
-/// and cancels a pending show (Uno `OnOwnerVisibilityChanged`, ToolTipService.cs:255-264).
-/// `FrameworkElement::NotifyOfDataContextChange` (FrameworkElement_partial.cpp:497-512): the
-/// owner's new `DataContext` is written to its registered tooltip, over a local value or binding.
-extern "C" fn on_owner_data_context_changed(
-    ctx: *mut c_void,
-    _sender: *const DependencyObject,
-    _change: *const PropertyChange,
-) {
-    let Some((owner, tooltip)) = registration_of(ctx) else {
+/// `FrameworkElement::NotifyOfDataContextChange` (FrameworkElement_partial.cpp:497-512): after an
+/// unhandled `DataContextChanged`, the owner's `DataContext` is written to its registered tooltip,
+/// over a local value or binding.
+pub(crate) fn on_owner_data_context_changed(owner: &DependencyObject) {
+    let Some(tooltip) = actual_tool_tip(owner) else {
         return;
     };
     let data_context = owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
     let _ = tooltip.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
 }
 
+/// Owner `Visibility` / `IsEnabled` changed: a collapsed or disabled owner closes its tooltip
+/// and cancels a pending show (Uno `OnOwnerVisibilityChanged`, ToolTipService.cs:255-264).
 extern "C" fn on_owner_property_changed(
     ctx: *mut c_void,
     _sender: *const DependencyObject,
@@ -847,7 +844,6 @@ fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<Dependen
     let callbacks = [
         (PROP_UIELEMENT_VISIBILITY, on_owner_property_changed as PropertyChangedCallbackFn),
         (PROP_CONTROL_ISENABLED, on_owner_property_changed as PropertyChangedCallbackFn),
-        (PROP_FRAMEWORKELEMENT_DATACONTEXT, on_owner_data_context_changed as PropertyChangedCallbackFn),
     ]
     .map(|(property, callback)| {
         let index = PropertyIndex(property);

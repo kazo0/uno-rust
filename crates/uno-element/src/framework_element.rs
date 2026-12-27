@@ -32,7 +32,8 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_EFFECTIVEVIEWPORTCHANGED,
+    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED,
+    EVENT_FRAMEWORKELEMENT_EFFECTIVEVIEWPORTCHANGED,
     EVENT_FRAMEWORKELEMENT_LAYOUTUPDATED,
     EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_LOADING,
     EVENT_FRAMEWORKELEMENT_SIZECHANGED,
@@ -46,6 +47,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TOOLTIPSERVICE_TOOLTIP, TYPE_CANVAS, TYPE_FRAMEWORKELEMENT, TYPE_PANEL,
 };
+use uno_props::events::EventList;
+use uno_props::inherited_properties::DataContextHook;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, StructValue, Theme, Value};
 use uno_types::{PointF, RectF, SizeF};
 
@@ -83,6 +86,7 @@ pub(crate) static FRAMEWORK_ELEMENT_VTABLE: ClassVTable = ClassVTable {
     on_property_changed: Some(framework_element_property_changed),
     on_enter_tree: Some(framework_element_enter_tree),
     default_value: Some(framework_element_default_value),
+    overrides: Some(&DataContextHook(framework_element_data_context_set)),
     ..ClassVTable::EMPTY
 };
 
@@ -309,6 +313,69 @@ fn default_focus_visual_brush(
     Some(Value::Object(brush))
 }
 
+/// `Microsoft.UI.Xaml.DataContextChangedEventArgs`: the payload of
+/// `FrameworkElement.DataContextChanged`.
+#[derive(Clone, Debug)]
+pub struct DataContextChangedEventArgs {
+    new_value: Value,
+    handled: bool,
+}
+
+impl DataContextChangedEventArgs {
+    /// `DataContextChangedEventArgs.NewValue`.
+    pub fn new_value(&self) -> &Value {
+        &self.new_value
+    }
+
+    /// `DataContextChangedEventArgs.Handled`.
+    pub fn handled(&self) -> bool {
+        self.handled
+    }
+
+    /// Sets `DataContextChangedEventArgs.Handled`: true keeps the change from the descendants and
+    /// the tooltip of the element.
+    pub fn set_handled(&mut self, handled: bool) {
+        self.handled = handled;
+    }
+}
+
+/// The [`DataContextHook`] of a set of `DataContext` on `element` or an ancestor. It raises in and
+/// outside the live tree. An element that is just entering hears its value at the end of the entry.
+fn framework_element_data_context_set(element: &DependencyObject, new_value: &Value) -> bool {
+    if !hears_data_context(element) || crate::live_tree::is_entering(element) {
+        return false;
+    }
+    crate::live_tree::data_context_heard(element);
+    raise_data_context_changed(element, new_value)
+}
+
+/// Whether `element` has a `DataContextChanged` handler or a tooltip. Most elements have no
+/// handler list, and a tooltip owner has one.
+pub(crate) fn hears_data_context(element: &DependencyObject) -> bool {
+    element
+        .event_list::<EventList, _>(|list| list.has(FrameworkElement::DATA_CONTEXT_CHANGED))
+        .is_some_and(|has_handler| {
+            has_handler || crate::tool_tip_service::get_actual_tool_tip(element).is_some()
+        })
+}
+
+/// `FrameworkElement::NotifyOfDataContextChange` (FrameworkElement_partial.cpp:434-515) without the
+/// binding expressions and the descendants: raises `DataContextChanged`, then gives the value to
+/// the tooltip of the element. Returns whether a handler set `Handled`, which skips the tooltip.
+pub(crate) fn raise_data_context_changed(element: &DependencyObject, new_value: &Value) -> bool {
+    if crate::event_manager::has_handler(element, FrameworkElement::DATA_CONTEXT_CHANGED) {
+        let mut args = uno_props::RoutedEventArgs::new();
+        args.set_payload(DataContextChangedEventArgs { new_value: new_value.clone(), handled: false });
+        uno_props::events::raise_direct_event(element, FrameworkElement::DATA_CONTEXT_CHANGED, &mut args);
+        if args.payload::<DataContextChangedEventArgs>().is_some_and(DataContextChangedEventArgs::handled) {
+            crate::live_tree::data_context_handled(element);
+            return true;
+        }
+    }
+    crate::tool_tip_service::on_owner_data_context_changed(element);
+    false
+}
+
 /// Entry points for `Microsoft.UI.Xaml.FrameworkElement`; instances are
 /// `Strong<DependencyObject>` like every other object.
 pub struct FrameworkElement;
@@ -342,6 +409,12 @@ impl FrameworkElement {
     /// changes (direct, non-routed).
     pub const ACTUAL_THEME_CHANGED: EventIndex =
         EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
+
+    /// `FrameworkElement.DataContextChanged`: raised for a new own or inherited `DataContext`, in
+    /// or outside the live tree, and when the element enters the live tree, whatever the value
+    /// (direct, non-routed; the payload is a [`DataContextChangedEventArgs`]).
+    pub const DATA_CONTEXT_CHANGED: EventIndex =
+        EventIndex(EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED);
 
     /// `FrameworkElement.ActualTheme`: the effective `ElementTheme` (`Light` = 1, `Dark` = 2),
     /// set by the theme walk through `set_value_internal`.

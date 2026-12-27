@@ -82,7 +82,7 @@
     },
     {
       "name": "When_Item_Removed_Then_Recycled_Element_Raises_DataContextChanged",
-      "disposition": "awaiting:v2:FrameworkElement.DataContextChanged is not raised by the port (no EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED raise; deferred-items.md); not ported at the Phase 8 close (08-21)"
+      "disposition": "ported"
     },
     {
       "name": "When_Recycled_Element_Reused_For_Same_Item_Then_DataContext_Is_ReApplied",
