@@ -660,9 +660,9 @@ fn owner_removed_from_tree_stops_timer_closes_tooltip_and_releases_owner() {
     ));
     assert!(!ToolTip::is_open(&tooltip), "tooltip closed on owner removal");
     assert!(open_popups(&root).is_empty());
-    assert_eq!(handler_count(&border), 0, "handlers removed");
-    assert_eq!(visibility_observers(&border), 0);
-    assert_eq!(enabled_observers(&border), 0);
+    // The registration stays: only `OnToolTipChanged` ends it (ToolTipService_Partial.cpp:1608-1630).
+    assert_eq!(handler_count(&border), 6, "the owner keeps its handlers for its next stay");
+    assert!(get_actual_tool_tip(&border).is_some_and(|actual| actual.ptr_eq(&tooltip)));
     drop(border);
     drop(tooltip);
     assert!(weak_owner.upgrade().is_none(), "owner not kept alive");
@@ -2159,6 +2159,405 @@ mod given_tool_tip_control_pass {
             assert_eq!(dc(object), s("DataContext2"));
         }
         ToolTip::set_is_open(&sut, false).expect("close");
+        uninstall();
+    }
+}
+
+// ---- ToolTipService.ToolTip as a property (11-03): the change registers the owner ----
+
+/// `OnToolTipChanged` (ToolTipService_Partial.cpp:1608-1630) runs on every change of the property
+/// (DependencyObject.cpp:2199-2216), whoever sets it.
+mod tool_tip_property {
+    use uno_binding::{Binding, set_binding};
+    use uno_element::commands::AppBarButton;
+    use uno_element::{Control, ControlTemplate, StackPanel, TemplateContext, TemplateFactory, activate_type};
+    use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_STYLE, PROP_TOOLTIPSERVICE_TOOLTIP,
+        TYPE_APPBARBUTTON, TYPE_BORDER, TYPE_FRAMEWORKELEMENT, TYPES,
+    };
+    use uno_styling::{Setter, SetterBaseCollection, Style};
+
+    use super::*;
+
+    const TOOL_TIP: PropertyIndex = PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP);
+    /// The owner handlers of one registration.
+    const HANDLERS: usize = 6;
+
+    fn text(value: &str) -> Value {
+        Value::Str(value.into())
+    }
+
+    /// Sets the property as the loader, a style or a C host does.
+    fn set(owner: &DependencyObject, value: Value) {
+        owner.set_value(TOOL_TIP, value).expect("ToolTipService.ToolTip");
+    }
+
+    fn owner() -> Strong<DependencyObject> {
+        fixed_border(50.0, 50.0, 100.0, 50.0)
+    }
+
+    /// A page with `owner` in it, so that the owner is not the root visual.
+    fn page_with(owner: &Strong<DependencyObject>) -> Strong<DependencyObject> {
+        let page = Grid::create();
+        support::append_child(&page, owner);
+        page
+    }
+
+    fn show(root: &support::TestRoot, page: &Strong<DependencyObject>) {
+        root.set_content(page);
+        root.layout().expect("layout");
+    }
+
+    /// Moves the mouse away, then onto the owner at `at` ms, waits the 800 ms delay and returns
+    /// the text of the tooltip that opened.
+    fn hover(root: &support::TestRoot, at: u64) -> Option<String> {
+        mouse_move(root, 380.0, 250.0, at * TS);
+        root.pump_at(at * TS);
+        assert!(open_tooltip(root).is_none(), "the pointer left");
+        mouse_move(root, 100.0, 75.0, at * TS);
+        root.pump_at((at + 800) * TS);
+        open_tooltip(root).map(|tooltip| tooltip_text(&tooltip))
+    }
+
+    #[test]
+    fn tool_tip_set_as_a_property_opens_on_hover_and_keyboard_focus() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = fixed_control(50.0, 50.0, 100.0, 50.0);
+        let hit_area = fixed_border(0.0, 0.0, 100.0, 50.0);
+        ContentControl::set_content(&owner, Value::Object(hit_area)).expect("content");
+        show(&root, &page_with(&owner));
+
+        set(&owner, text("Save"));
+        assert_eq!(hover(&root, 0).as_deref(), Some("Save"));
+
+        mouse_move(&root, 380.0, 250.0, 800 * TS);
+        assert!(open_tooltip(&root).is_none());
+        root.pump_at(2000 * TS);
+        assert!(UIElement::focus(&owner, FocusState::Keyboard), "keyboard focus");
+        support::drain_posted_work();
+        root.pump_at(2800 * TS);
+        assert_eq!(open_tooltip(&root).map(|tip| tooltip_text(&tip)).as_deref(), Some("Save"));
+        uninstall();
+    }
+
+    #[test]
+    fn tool_tip_property_set_before_the_owner_enters_the_tree_opens_on_hover() {
+        install_hover(hover_400);
+        let owner = owner();
+        set(&owner, text("early"));
+        let tooltip = get_actual_tool_tip(&owner).expect("registered off the tree");
+        assert_eq!(tooltip_text(&tooltip), "early");
+
+        let root = window(400.0, 300.0);
+        show(&root, &page_with(&owner));
+        assert_eq!(hover(&root, 0).as_deref(), Some("early"));
+        assert!(open_tooltip(&root).is_some_and(|open| open.ptr_eq(&tooltip)));
+        uninstall();
+    }
+
+    #[test]
+    fn tool_tip_from_a_style_setter_follows_the_style() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = owner();
+        show(&root, &page_with(&owner));
+        let style = Style::create_for_target(TypeIndex(TYPE_BORDER));
+        SetterBaseCollection::add(&Style::setters(&style), &Setter::create_with(TOOL_TIP, text("styled")))
+            .expect("setter");
+
+        let property = PropertyIndex(PROP_FRAMEWORKELEMENT_STYLE);
+        owner.set_value(property, Value::Object(style)).expect("Style");
+        assert_eq!(hover(&root, 0).as_deref(), Some("styled"));
+        owner.set_value(property, Value::Null).expect("no Style");
+        assert!(open_tooltip(&root).is_none(), "the setter's tooltip closed");
+        assert!(get_actual_tool_tip(&owner).is_none());
+        assert_eq!(hover(&root, 1000), None);
+        uninstall();
+    }
+
+    #[test]
+    fn tool_tip_from_a_binding_follows_the_source() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = owner();
+        show(&root, &page_with(&owner));
+        set_binding(&owner, TOOL_TIP, &Binding::with_path(""));
+        let data_context = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
+
+        owner.set_value(data_context, text("one")).expect("DataContext");
+        assert_eq!(hover(&root, 0).as_deref(), Some("one"));
+        owner.set_value(data_context, text("two")).expect("DataContext");
+        assert_eq!(hover(&root, 1000).as_deref(), Some("two"));
+        owner.clear_value(TOOL_TIP).expect("clear");
+        assert!(get_actual_tool_tip(&owner).is_none());
+        assert_eq!(hover(&root, 2000), None);
+        uninstall();
+    }
+
+    #[test]
+    fn tool_tip_opens_again_after_its_page_left_the_tree_and_came_back() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = owner();
+        let page = page_with(&owner);
+        show(&root, &page);
+        set(&owner, text("back"));
+        let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+        assert_eq!(hover(&root, 0).as_deref(), Some("back"));
+
+        // Leaving closes the open tooltip.
+        let other = Grid::create();
+        show(&root, &other);
+        assert!(!ToolTip::is_open(&tooltip));
+        assert!(open_popups(&root).is_empty());
+
+        // The page comes back, and leaves again while the tooltip waits to open.
+        show(&root, &page);
+        assert_eq!(hover(&root, 1000).as_deref(), Some("back"));
+        mouse_move(&root, 380.0, 250.0, 1800 * TS);
+        root.pump_at(2500 * TS);
+        mouse_move(&root, 100.0, 75.0, 2500 * TS);
+        show(&root, &other);
+        root.pump_at(3500 * TS);
+        assert!(open_popups(&root).is_empty(), "leaving stopped the timer");
+
+        show(&root, &page);
+        assert_eq!(hover(&root, 4000).as_deref(), Some("back"));
+        assert!(get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&tooltip)), "the same ToolTip");
+        assert_eq!(handler_count(&owner), HANDLERS);
+        uninstall();
+    }
+
+    /// The handler on the root visual belongs to the root the owner is in now: from a nested
+    /// owner back to the outer one, only the root's PointerMoved can reopen the outer tooltip
+    /// (`OnRootVisualPointerMoved`, ToolTipService_Partial.cpp:1483-1587).
+    #[test]
+    fn nested_owners_registered_off_the_tree_use_the_handler_of_their_root() {
+        install_hover(hover_400);
+        let outer = Grid::create();
+        outer
+            .set_value(
+                PropertyIndex(uno_meta::tables::PROP_PANEL_BACKGROUND),
+                Value::Object(SolidColorBrush::create()),
+            )
+            .expect("background");
+        let inner = owner();
+        support::append_child(&outer, &inner);
+        set(&outer, text("outer"));
+        set(&inner, text("inner"));
+        let page = page_with(&outer);
+
+        let root = window(400.0, 300.0);
+        show(&root, &page);
+        mouse_move(&root, 300.0, 200.0, 0);
+        mouse_move(&root, 100.0, 75.0, 0);
+        root.pump_at(800 * TS);
+        assert_eq!(open_tooltip(&root).map(|tip| tooltip_text(&tip)).as_deref(), Some("inner"));
+        mouse_move(&root, 300.0, 200.0, 1500 * TS);
+        mouse_move(&root, 301.0, 200.0, 1500 * TS);
+        root.pump_at(3000 * TS);
+        assert_eq!(open_tooltip(&root).map(|tip| tooltip_text(&tip)).as_deref(), Some("outer"));
+        uninstall();
+    }
+
+    /// The first hover connects the root to the service; the single-open rule must still know a
+    /// tooltip that the app opened before that.
+    #[test]
+    fn the_first_hover_closes_a_tool_tip_that_the_app_opened_before_it() {
+        install_hover(hover_400);
+        let owner = owner();
+        let page = page_with(&owner);
+        let other = fixed_border(200.0, 50.0, 50.0, 50.0);
+        support::append_child(&page, &other);
+        set(&owner, text("hovered"));
+        let opened = ToolTip::create();
+        set(&other, Value::Object(opened.clone()));
+        let root = window(400.0, 300.0);
+        show(&root, &page);
+
+        ToolTip::set_is_open(&opened, true).expect("open");
+        mouse_move(&root, 100.0, 75.0, 0);
+        root.pump_at(800 * TS);
+        assert!(!ToolTip::is_open(&opened), "at most one tooltip is open");
+        assert_eq!(open_popups(&root).len(), 1);
+        uninstall();
+    }
+
+    #[test]
+    fn changing_the_property_while_open_closes_the_old_tool_tip_and_shows_the_new_one_next() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let owner = owner();
+        show(&root, &page_with(&owner));
+        set(&owner, text("a"));
+        let old = get_actual_tool_tip(&owner).expect("tooltip a");
+        assert_eq!(hover(&root, 0).as_deref(), Some("a"));
+
+        set(&owner, text("b"));
+        assert!(!ToolTip::is_open(&old), "the old tooltip closed");
+        assert!(open_popups(&root).is_empty());
+        assert_eq!(hover(&root, 1000).as_deref(), Some("b"));
+        uninstall();
+    }
+
+    extern "C" fn set_from_closed(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+        // SAFETY: the test keeps its owner alive while the tooltip can raise Closed.
+        let owner = unsafe { &*ctx.cast::<DependencyObject>() };
+        set(owner, text("from Closed"));
+    }
+
+    /// The change that runs last wins, whether the outer change replaces or clears the value.
+    #[test]
+    fn a_closed_handler_that_sets_another_tool_tip_wins() {
+        install_hover(hover_400);
+        for (at, new_value) in [(0, text("outer")), (2000, Value::Null)] {
+            let root = window(400.0, 300.0);
+            let owner = owner();
+            show(&root, &page_with(&owner));
+            set(&owner, text("first"));
+            let first = get_actual_tool_tip(&owner).expect("tooltip");
+            let ctx = std::ptr::from_ref::<DependencyObject>(&owner).cast_mut().cast();
+            ToolTip::add_closed_handler(&first, set_from_closed, ctx, None);
+            assert_eq!(hover(&root, at).as_deref(), Some("first"));
+
+            set(&owner, new_value);
+            assert!(open_popups(&root).is_empty());
+            assert_eq!(get_tool_tip(&owner), text("from Closed"));
+            let actual = get_actual_tool_tip(&owner).expect("the handler's tooltip");
+            assert_eq!(tooltip_text(&actual), "from Closed");
+            assert_eq!(handler_count(&owner), HANDLERS, "one registration");
+            assert_eq!(hover(&root, at + 1000).as_deref(), Some("from Closed"));
+        }
+        uninstall();
+    }
+
+    #[test]
+    fn one_owner_has_one_set_of_handlers_after_ten_changes() {
+        let root = window(400.0, 300.0);
+        let owner = owner();
+        show(&root, &page_with(&owner));
+        let (handlers, visibility, enabled) =
+            (handler_count(&owner), visibility_observers(&owner), enabled_observers(&owner));
+        for index in 0..5 {
+            set(&owner, text(&format!("property {index}")));
+            set_tool_tip(&owner, text(&format!("function {index}"))).expect("set ToolTip");
+        }
+        // The same value again changes nothing.
+        let tooltip = get_actual_tool_tip(&owner).expect("tooltip");
+        set(&owner, text("function 4"));
+        set_tool_tip(&owner, text("function 4")).expect("set ToolTip");
+        assert!(get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&tooltip)));
+
+        assert_eq!(handler_count(&owner), handlers + HANDLERS);
+        assert_eq!(visibility_observers(&owner), visibility + 1);
+        assert_eq!(enabled_observers(&owner), enabled + 1);
+        owner.clear_value(TOOL_TIP).expect("clear");
+        assert!(get_actual_tool_tip(&owner).is_none());
+        assert_eq!(handler_count(&owner), handlers);
+        assert_eq!(visibility_observers(&owner), visibility);
+        assert_eq!(enabled_observers(&owner), enabled);
+    }
+
+    /// T-11-06: the registration belongs to the owner.
+    #[test]
+    fn a_dropped_owner_frees_its_tool_tip() {
+        install_hover(hover_400);
+        for value in [None, Some("string")] {
+            let make = || match value {
+                Some(string) => text(string),
+                None => Value::Object(ToolTip::create()),
+            };
+            let off_tree = owner();
+            set(&off_tree, make());
+            let weak = (
+                off_tree.downgrade(),
+                get_actual_tool_tip(&off_tree).expect("tooltip").downgrade(),
+            );
+            drop(off_tree);
+            assert!(weak.0.upgrade().is_none(), "the owner off the tree is freed");
+            assert!(weak.1.upgrade().is_none(), "and its tooltip");
+
+            let root = window(400.0, 300.0);
+            let owner = owner();
+            let page = page_with(&owner);
+            show(&root, &page);
+            set(&owner, make());
+            assert!(hover(&root, 0).is_some(), "opened once");
+            let weak = (owner.downgrade(), get_actual_tool_tip(&owner).expect("tooltip").downgrade());
+            show(&root, &Grid::create());
+            root.pump_at(900 * TS);
+            drop((owner, page));
+            assert!(weak.0.upgrade().is_none(), "the owner that was in the tree is freed");
+            assert!(weak.1.upgrade().is_none(), "and its tooltip");
+        }
+        uninstall();
+    }
+
+    /// `OnToolTipChanged` registers a FrameworkElement only.
+    #[test]
+    fn an_object_that_is_not_a_framework_element_keeps_the_value_and_registers_nothing() {
+        let run = uno_element::Run::create();
+        set(&run, text("tip"));
+        assert_eq!(get_tool_tip(&run), text("tip"));
+        assert!(get_actual_tool_tip(&run).is_none());
+        set_tool_tip(&run, text("other")).expect("set ToolTip");
+        assert_eq!(get_tool_tip(&run), text("other"));
+        assert!(get_actual_tool_tip(&run).is_none());
+        assert_eq!(handler_count(&run), 0);
+    }
+
+    /// Every class hook reaches FrameworkElement's, where the registration happens.
+    #[test]
+    fn every_framework_element_that_can_be_created_registers() {
+        let _root = window(400.0, 300.0);
+        let mut created = 0;
+        for ty in TYPES {
+            let index = TypeIndex(ty.id);
+            if !is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), index) {
+                continue;
+            }
+            let Ok(element) = activate_type(index) else { continue };
+            created += 1;
+            set(&element, text("tip"));
+            assert!(get_actual_tool_tip(&element).is_some(), "{} registers", ty.name);
+        }
+        assert!(created > 50, "only {created} types were created");
+    }
+
+    // ---- the tooltip that an AppBarButton gives itself ----
+
+    fn hit_testable(_: &mut TemplateContext) -> Strong<DependencyObject> {
+        fixed_border(0.0, 0.0, 100.0, 50.0)
+    }
+
+    /// `UpdateToolTip` (AppBarButtonHelpers.h:265-321) only sets the property. The accelerator text
+    /// comes from `KeyboardAcceleratorTextOverride`: the text of a `KeyboardAccelerator` is not
+    /// ported (tracking/deviations/08-13-command-bar.md).
+    #[test]
+    fn app_bar_button_with_accelerator_text_opens_its_own_tool_tip() {
+        install_hover(hover_400);
+        let root = window(400.0, 300.0);
+        let button = AppBarButton::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_APPBARBUTTON), TemplateFactory::new(hit_testable));
+        Control::set_template(&button, Some(&template)).expect("template");
+        AppBarButton::set_label(&button, "Save").expect("Label");
+        AppBarButton::set_keyboard_accelerator_text_override(&button, "Ctrl+S").expect("accelerator text");
+        support::set_thickness(
+            &button,
+            PROP_FRAMEWORKELEMENT_MARGIN,
+            Thickness { left: 50.0, top: 50.0, right: 0.0, bottom: 0.0 },
+        );
+        support::set_enum(&button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+        let page = StackPanel::create();
+        support::append_child(&page, &button);
+        show(&root, &page);
+        assert_eq!(hover(&root, 0).as_deref(), Some("Save (Ctrl+S)"));
+
+        set(&button, text("The app's"));
+        AppBarButton::set_keyboard_accelerator_text_override(&button, "Ctrl+Q").expect("accelerator text");
+        assert_eq!(hover(&root, 2000).as_deref(), Some("The app's"));
         uninstall();
     }
 }

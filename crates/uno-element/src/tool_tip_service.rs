@@ -16,7 +16,9 @@
 //! shown through a code-built `TextBlock`, D-11). Registering an owner hooks `PointerEntered`,
 //! `PointerExited`, `PointerCaptureLost`, `PointerCanceled`, `GotFocus` and `LostFocus` on it
 //! (`RegisterToolTip`, :110-221) and observes its `Visibility`/`IsEnabled` so a collapsed or
-//! disabled owner closes its tooltip.
+//! disabled owner closes its tooltip. Every change of the property comes here through
+//! FrameworkElement's property-changed hook ([`on_tool_tip_changed`]), whoever set it: the XAML
+//! loader, a style, a binding or a C host.
 //!
 //! **Timing (`GetInitialShowDelay`, :1731-1787).** The hover time comes from
 //! `HostServices::hover_time_ms()` (WinUI reads `SPI_GETMOUSEHOVERTIME`, 400 ms fallback — the
@@ -31,11 +33,14 @@
 //! open tooltip. An automatic tooltip closes after the show duration (WinUI
 //! `DEFAULT_SHOW_DURATION_SECONDS` = 5 s, ToolTipService_Partial.h:20).
 //!
-//! **Lifetime (T-05-46).** Owners are held weakly; the only strong reference to an implicit
-//! wrapper is its registration entry, removed when the attached property is cleared/replaced or
-//! the owner leaves the live tree. Timers are dropped when cancelled.
+//! **Lifetime (T-05-46, T-11-06).** WinUI keeps the actual tooltip on the owner as a second
+//! attached value (`ToolTipObject`). Here it is in a table by owner address, and the release
+//! callback of the owner's first handler removes the entry, so the registration ends with the
+//! owner. It also ends when the property is cleared or replaced, but not when the owner leaves the
+//! tree. Timers are dropped when cancelled.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -50,8 +55,8 @@ use uno_meta::tables::{
     PROP_TOOLTIPSERVICE_PLACEMENT, PROP_TOOLTIPSERVICE_PLACEMENTTARGET,
     PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_VISIBILITY,
 };
-use uno_props::events::{EventIndex, HandlerToken, RoutedEventArgs, RoutedEventHandlerFn};
-use uno_props::{DependencyObject, PropertyChange, PropertyError, Value};
+use uno_props::events::{EventIndex, HandlerToken, ReleaseFn, RoutedEventArgs, RoutedEventHandlerFn};
+use uno_props::{DependencyObject, PropertyChange, PropertyChangedCallbackFn, PropertyError, Value};
 use uno_types::{Point, PointF};
 
 use crate::content_control::ContentControl;
@@ -119,27 +124,26 @@ struct ServiceState {
     opening_automatic: bool,
     /// Every open tooltip (single-open rule).
     open_tooltips: Vec<Weak<DependencyObject>>,
-    /// Next registration id (used as the property-callback context).
-    next_registration_id: u64,
 }
 
 /// One registered owner: its event handler tokens and property observers.
 struct Registration {
-    id: u64,
     owner: Weak<DependencyObject>,
-    /// Keeps an implicit wrapper alive while the attached property is set.
+    /// `ToolTipObject`: keeps an implicit wrapper alive while the attached property is set.
     tooltip: Strong<DependencyObject>,
-    tokens: Vec<HandlerToken>,
-    callbacks: Vec<(PropertyIndex, u64)>,
+    tokens: [HandlerToken; 6],
+    callbacks: [(PropertyIndex, u64); 3],
 }
 
 thread_local! {
     static SERVICE: RefCell<ServiceState> = RefCell::new(ServiceState::default());
-    static REGISTRATIONS: RefCell<Vec<Registration>> = const { RefCell::new(Vec::new()) };
+    /// By owner address: the entry is removed before the owner's memory is freed.
+    static REGISTRATIONS: RefCell<BTreeMap<usize, Registration>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-fn ctx_for(id: u64) -> *mut c_void {
-    std::ptr::without_provenance_mut::<c_void>(id as usize)
+/// The owner's key in [`REGISTRATIONS`], and the context of its handlers.
+fn key_of(owner: &DependencyObject) -> usize {
+    std::ptr::from_ref(owner).addr()
 }
 
 /// The current host time in milliseconds from the dispatcher clock (D-18), never a wall clock.
@@ -166,7 +170,7 @@ fn stop_timer(kind: TimerKind) {
 fn start_timer(kind: TimerKind, interval_ms: u64, tick: extern "C" fn(*mut c_void)) {
     stop_timer(kind);
     let timer = DispatcherTimer::new();
-    timer.add_tick(tick, ctx_for(0));
+    timer.add_tick(tick, std::ptr::null_mut());
     let ticks = interval_ms
         .saturating_mul(TICKS_PER_MILLISECOND)
         .min(i64::MAX as u64) as i64;
@@ -212,37 +216,38 @@ fn initial_show_delay_ms(mode: InputMode, is_reshow: bool) -> u64 {
     }
 }
 
-fn actual_tool_tip(owner: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
-    REGISTRATIONS.with(|registrations| {
+fn actual_tool_tip(owner: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    REGISTRATIONS.with_borrow(|registrations| {
         registrations
-            .borrow()
-            .iter()
-            .find(|registration| {
-                registration
-                    .owner
-                    .upgrade()
-                    .is_some_and(|registered| registered.ptr_eq(owner))
-            })
-            .map(|registration| registration.tooltip_clone())
+            .get(&key_of(owner))
+            .map(|registration| registration.tooltip.clone())
     })
 }
 
-impl Registration {
-    fn tooltip_clone(&self) -> Strong<DependencyObject> {
-        self.tooltip.clone()
+/// The owner and tooltip behind the context of a property observer.
+fn registration_of(ctx: *mut c_void) -> Option<(Strong<DependencyObject>, Strong<DependencyObject>)> {
+    REGISTRATIONS.with_borrow(|registrations| {
+        let registration = registrations.get(&ctx.addr())?;
+        Some((registration.owner.upgrade()?, registration.tooltip.clone()))
+    })
+}
+
+/// The owner's handlers are released: it is being freed. (`unregister_for_owner` takes the entry
+/// before it removes them.)
+extern "C" fn release_registration(ctx: *mut c_void) {
+    // At thread exit the table may already be gone. The entry drops after the borrow ends.
+    let _entry = REGISTRATIONS.try_with(|registrations| registrations.borrow_mut().remove(&ctx.addr()));
+}
+
+/// Connects the service to the owner's content root (`EnsureHandlersAttachedToRootElement`). WinUI
+/// does this when a tooltip opens (ToolTip_Partial.cpp:612), not when the owner registers, since
+/// the owner can be off the tree then or move to another root later. Mouse placement and nested
+/// owners need the pointer position already while the tooltip waits to open.
+fn attach_to_root(owner: &Strong<DependencyObject>) {
+    if let Some(root_state) = root_state_for_element(owner) {
+        reset_if_new_root(&root_state);
+        ensure_root_handlers(&root_state);
     }
-}
-
-fn registration_by_id(id: u64) -> Option<(Strong<DependencyObject>, Strong<DependencyObject>)> {
-    REGISTRATIONS.with(|registrations| {
-        registrations.borrow().iter().find_map(|registration| {
-            if registration.id != id {
-                return None;
-            }
-            let owner = registration.owner.upgrade()?;
-            Some((owner, registration.tooltip.clone()))
-        })
-    })
 }
 
 fn set_last_opened_time(time_ms: u64) {
@@ -496,6 +501,7 @@ extern "C" fn on_owner_pointer_entered(
     if tool_tip::is_open(&tooltip) {
         return;
     }
+    attach_to_root(&owner);
     let (device, position) = match args.payload::<PointerRoutedEventArgs>() {
         Some(pointer) => (
             pointer.pointer().device_type,
@@ -569,6 +575,7 @@ extern "C" fn on_owner_got_focus(
     if focus_state != FocusState::Keyboard {
         return;
     }
+    attach_to_root(&owner);
     on_owner_enter_internal(&owner, &owner, InputMode::Keyboard);
 }
 
@@ -592,7 +599,7 @@ extern "C" fn on_owner_data_context_changed(
     _sender: *const DependencyObject,
     _change: *const PropertyChange,
 ) {
-    let Some((owner, tooltip)) = registration_by_id(ctx.addr() as u64) else {
+    let Some((owner, tooltip)) = registration_of(ctx) else {
         return;
     };
     let data_context = owner.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
@@ -604,8 +611,7 @@ extern "C" fn on_owner_property_changed(
     _sender: *const DependencyObject,
     _change: *const PropertyChange,
 ) {
-    let id = ctx.addr() as u64;
-    let Some((owner, tooltip)) = registration_by_id(id) else {
+    let Some((owner, tooltip)) = registration_of(ctx) else {
         return;
     };
     let collapsed = matches!(
@@ -738,8 +744,8 @@ fn ensure_root_handlers(root_state: &Rc<ContentRootState>) {
     });
 }
 
-/// A content root is registering: drop state left by an earlier root (test threads reuse the
-/// thread-local service) only when no previously registered content root is still alive. A
+/// A content root connects to the service: drop state left by an earlier root (test threads reuse
+/// the thread-local service) only when no previously registered content root is still alive. A
 /// second live root keeps its own registrations and open tooltips (WR-04); dead intermediate
 /// roots are pruned so they cannot discard a live root's state. The stale timers belong to the
 /// previous root's dispatcher and are dropped before a reset root creates any timer, so their
@@ -773,13 +779,11 @@ fn reset_if_new_root(root_state: &Rc<ContentRootState>) {
             state.last_pointer_point = None;
             state.root_elements_with_handlers.clear();
             state.opening_automatic = false;
-            state.open_tooltips.clear();
+            // The app may have opened a tooltip in this root before its first hover.
+            state
+                .open_tooltips
+                .retain(|open| open.upgrade().is_some_and(|open| tooltip_belongs_to_root(&open, root_state)));
             state.seen_roots.clear();
-        });
-        REGISTRATIONS.with(|registrations| {
-            registrations
-                .borrow_mut()
-                .retain(|registration| registration.owner.upgrade().is_some());
         });
     }
     if is_new {
@@ -823,72 +827,67 @@ fn convert_to_tool_tip(value: &Value) -> Strong<DependencyObject> {
     }
 }
 
+/// `RegisterToolTip` (ToolTipService_Partial.cpp:110-221) for an owner that has no registration.
 fn register_tool_tip(owner: &Strong<DependencyObject>, tooltip: &Strong<DependencyObject>) {
-    if let Some(root_state) = root_state_for_element(owner) {
-        reset_if_new_root(&root_state);
-    }
-    tool_tip::set_owner(tooltip, Some(owner));
-    tool_tip::set_container(tooltip, Some(owner));
-    let id = SERVICE.with(|service| {
-        let mut state = service.borrow_mut();
-        state.next_registration_id += 1;
-        state.next_registration_id
-    });
-    let mut tokens = Vec::new();
-    for (event, handler) in [
+    let key = key_of(owner);
+    let ctx = std::ptr::without_provenance_mut::<c_void>(key);
+    let tokens = [
         (EVENT_UIELEMENT_POINTERENTERED, on_owner_pointer_entered as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTEREXITED, on_owner_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCAPTURELOST, on_owner_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCANCELED, on_owner_pointer_exited as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_GOTFOCUS, on_owner_got_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_owner_lost_focus as RoutedEventHandlerFn),
-    ] {
-        tokens.push(add_handler_record(
-            owner,
-            EventIndex(event),
-            handler,
-            std::ptr::null_mut(),
-            None,
-            false,
-        ));
-    }
-    let ctx = ctx_for(id);
-    let mut callbacks = Vec::new();
-    for property in [PROP_UIELEMENT_VISIBILITY, PROP_CONTROL_ISENABLED] {
-        let index = PropertyIndex(property);
-        let token = owner.register_property_changed_callback(index, on_owner_property_changed, ctx);
-        callbacks.push((index, token));
-    }
-    let index = PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT);
-    let token = owner.register_property_changed_callback(index, on_owner_data_context_changed, ctx);
-    callbacks.push((index, token));
-    if let Some(root_state) = root_state_for_element(owner) {
-        ensure_root_handlers(&root_state);
-    }
-    REGISTRATIONS.with(|registrations| {
-        registrations.borrow_mut().push(Registration {
-            id,
-            owner: owner.downgrade(),
-            tooltip: tooltip.clone(),
-            tokens,
-            callbacks,
-        });
+    ]
+    .map(|(event, handler)| {
+        // One record carries the release that ends the registration with its owner.
+        let release = (event == EVENT_UIELEMENT_POINTERENTERED).then_some(release_registration as ReleaseFn);
+        add_handler_record(owner, EventIndex(event), handler, ctx, release, false)
     });
+    let callbacks = [
+        (PROP_UIELEMENT_VISIBILITY, on_owner_property_changed as PropertyChangedCallbackFn),
+        (PROP_CONTROL_ISENABLED, on_owner_property_changed as PropertyChangedCallbackFn),
+        (PROP_FRAMEWORKELEMENT_DATACONTEXT, on_owner_data_context_changed as PropertyChangedCallbackFn),
+    ]
+    .map(|(property, callback)| {
+        let index = PropertyIndex(property);
+        (index, owner.register_property_changed_callback(index, callback, ctx))
+    });
+    let registration = Registration {
+        owner: owner.downgrade(),
+        tooltip: tooltip.clone(),
+        tokens,
+        callbacks,
+    };
+    let previous = REGISTRATIONS.with_borrow_mut(|registrations| registrations.insert(key, registration));
+    debug_assert!(previous.is_none(), "one registration per owner");
+    tool_tip::set_owner(tooltip, Some(owner));
+    // Last: it writes the DataContext, so a binding in the tooltip can run app code that changes
+    // the property again.
+    tool_tip::set_container(tooltip, Some(owner));
 }
 
-fn unregister_for_owner(owner: &Strong<DependencyObject>) {
-    let removed = REGISTRATIONS.with(|registrations| {
-        let mut registrations = registrations.borrow_mut();
-        registrations
-            .iter()
-            .position(|registration| {
-                registration
-                    .owner
-                    .upgrade()
-                    .is_some_and(|registered| registered.ptr_eq(owner))
-            })
-            .map(|index| registrations.remove(index))
+/// Stops a pending open of `owner`'s tooltip and closes the tooltip if it is open.
+fn close_for_owner(owner: &DependencyObject, tooltip: &Strong<DependencyObject>) {
+    let is_owner = SERVICE.with_borrow(|service| {
+        service
+            .owner
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|current| std::ptr::eq(&*current, owner))
     });
+    if is_owner {
+        cancel_automatic_tool_tip();
+    }
+    remove_from_nested_owners(owner);
+    if tool_tip::is_open(tooltip) {
+        let _ = ToolTip::set_is_open(tooltip, false);
+    }
+}
+
+/// `UnregisterToolTip` (ToolTipService_Partial.cpp:251-300).
+fn unregister_for_owner(owner: &DependencyObject) {
+    let removed = REGISTRATIONS.with_borrow_mut(|registrations| registrations.remove(&key_of(owner)));
     let Some(registration) = removed else {
         return;
     };
@@ -900,45 +899,32 @@ fn unregister_for_owner(owner: &Strong<DependencyObject>) {
     }
     tool_tip::set_owner(&registration.tooltip, None);
     tool_tip::set_container(&registration.tooltip, None);
-    let is_owner = SERVICE.with(|service| {
-        service
-            .borrow()
-            .owner
-            .as_ref()
-            .and_then(Weak::upgrade)
-            .is_some_and(|current| current.ptr_eq(owner))
-    });
-    if is_owner {
-        cancel_automatic_tool_tip();
+    close_for_owner(owner, &registration.tooltip);
+}
+
+/// `ToolTipService::OnToolTipChanged` (ToolTipService_Partial.cpp:1608-1630): the owner's
+/// `ToolTipService.ToolTip` changed from `old` to `new`. FrameworkElement's property-changed hook
+/// calls it, so other objects keep the value without a registration.
+pub(crate) fn on_tool_tip_changed(owner: &Strong<DependencyObject>, old: &Value, new: &Value) {
+    if !matches!(old, Value::Null) {
+        unregister_for_owner(owner);
     }
-    remove_from_nested_owners(owner);
-    if tool_tip::is_open(&registration.tooltip) {
-        let _ = ToolTip::set_is_open(&registration.tooltip, false);
+    // A Closed handler of the old tooltip (or other app code that runs in here) may have changed
+    // the value: the change that runs last wins, and it has registered its own tooltip.
+    let superseded = || actual_tool_tip(owner).is_some() || get_tool_tip(owner) != *new;
+    if matches!(new, Value::Null) || superseded() {
+        return;
+    }
+    let tooltip = convert_to_tool_tip(new);
+    if !superseded() {
+        register_tool_tip(owner, &tooltip);
     }
 }
 
-/// `ToolTipService.SetToolTip` attached property: sets the value and registers/unregisters the
-/// owner (`OnToolTipChanged`, ToolTipService_Partial.cpp:1608-1630).
+/// `ToolTipService.SetToolTip` attached property. The change registers the owner
+/// ([`on_tool_tip_changed`]).
 pub fn set_tool_tip(element: &Strong<DependencyObject>, value: Value) -> Result<(), PropertyError> {
-    let property = PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP);
-    let before = element.get_value(property);
-    let same_value = before == value;
-    if same_value && actual_tool_tip(element).is_some() {
-        return Ok(());
-    }
-    unregister_for_owner(element);
-    // A Closed handler (or another re-entrant call) may have changed the value while the old
-    // tooltip closed: the nested change wins (Uno `TryUpdateImplicitToolTip`).
-    if element.get_value(property) != before {
-        return Ok(());
-    }
-    element.set_value(property, value.clone())?;
-    if matches!(value, Value::Null) {
-        return Ok(());
-    }
-    let tooltip = convert_to_tool_tip(&value);
-    register_tool_tip(element, &tooltip);
-    Ok(())
+    element.set_value(PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP), value)
 }
 
 /// `ToolTipService.GetToolTip` attached property: the value set on `element` (the original
@@ -951,8 +937,7 @@ pub fn get_tool_tip(element: &DependencyObject) -> Value {
 /// ToolTipService_Partial.cpp:302-320; Uno's internal `GetActualToolTipObject`): the explicit
 /// `ToolTip`, or the wrapper created for a string or UIElement value.
 pub fn get_actual_tool_tip(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    let owner = Weak::from_ref(element).upgrade()?;
-    actual_tool_tip(&owner)
+    actual_tool_tip(element)
 }
 
 /// `ToolTipService.SetPlacement` attached property.
@@ -1110,52 +1095,12 @@ pub(crate) fn on_root_deactivated(state: &Rc<ContentRootState>) {
     close_tooltips_for_root(state);
 }
 
-/// An element left the live tree (`live_tree::leave`): an owner in the leaving subtree stops
-/// its timer, closes its tooltip and unregisters (T-05-46: no timer or handler outlives it).
+/// An element left the live tree (`live_tree::leave` calls this for every element of the leaving
+/// subtree): a tooltip owner stops its timer and closes its tooltip (Uno `OnOwnerUnloaded`,
+/// ToolTipService.cs:289-309). The registration stays for the owner's next stay in the tree: only
+/// `OnToolTipChanged` ends it in WinUI.
 pub(crate) fn on_element_leaving(leaving: &DependencyObject) {
-    let Some(leaving) = Weak::from_ref(leaving).upgrade() else {
-        return;
-    };
-    let owners: Vec<Strong<DependencyObject>> = REGISTRATIONS.with(|registrations| {
-        registrations
-            .borrow()
-            .iter()
-            .filter_map(|registration| registration.owner.upgrade())
-            .filter(|owner| is_self_or_ancestor(owner, &leaving))
-            .collect()
-    });
-    for owner in owners {
-        let is_owner = SERVICE.with(|service| {
-            service
-                .borrow()
-                .owner
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some_and(|current| current.ptr_eq(&owner))
-        });
-        if is_owner {
-            cancel_automatic_tool_tip();
-        }
-        if let Some(tooltip) = actual_tool_tip(&owner)
-            && tool_tip::is_open(&tooltip)
-        {
-            let _ = ToolTip::set_is_open(&tooltip, false);
-        }
-        unregister_for_owner(&owner);
+    if let Some(tooltip) = actual_tool_tip(leaving) {
+        close_for_owner(leaving, &tooltip);
     }
-    remove_from_nested_owners(&leaving);
-}
-
-/// Test support: whether any handler of `owner`'s tooltip service registration is still
-/// installed. Kept crate-private; tests count handlers through `EventList`.
-#[allow(dead_code)]
-pub(crate) fn is_registered(owner: &DependencyObject) -> bool {
-    REGISTRATIONS.with(|registrations| {
-        registrations.borrow().iter().any(|registration| {
-            registration
-                .owner
-                .upgrade()
-                .is_some_and(|registered| std::ptr::eq(&*registered, owner))
-        })
-    })
 }
