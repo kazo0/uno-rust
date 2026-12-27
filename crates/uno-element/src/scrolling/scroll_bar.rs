@@ -128,7 +128,7 @@ pub struct ScrollEventArgs {
 const HORIZONTAL: i64 = 1;
 /// `ScrollingIndicatorMode.TouchIndicator` / `MouseIndicator`.
 const TOUCH_INDICATOR: i64 = 1;
-const MOUSE_INDICATOR: i64 = 2;
+pub(crate) const MOUSE_INDICATOR: i64 = 2;
 /// `Visibility.Visible` / `Collapsed`.
 const VISIBLE: i64 = 0;
 const COLLAPSED: i64 = 1;
@@ -444,7 +444,7 @@ fn change_visual_state(scroll_bar: &Strong<DependencyObject>, use_transitions: b
 }
 
 /// `IsConscious` (ScrollBar_Partial.h:79-82).
-fn is_conscious() -> bool {
+pub(crate) fn is_conscious() -> bool {
     AUTO_HIDE_SCROLL_BARS.with(Cell::get)
 }
 

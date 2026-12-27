@@ -247,6 +247,22 @@ fn the_bar_stays_while_its_thumb_is_held_outside_the_scroll_viewer() {
     page.expect_the_bar_to_hide();
 }
 
+/// The end of a drag starts the hide. A second press must stop it, or the thumb would go away under
+/// the pressed button.
+#[test]
+fn the_bar_stays_while_its_thumb_is_pressed_again_without_a_move() {
+    let mut page = Page::tall();
+    let (x, y) = page.move_onto("VerticalThumb");
+    let mut mouse = page.host.mouse();
+    mouse.tap(&mut page.host, x, y).expect("click");
+    page.wait(1.0);
+    mouse.press(&mut page.host, x, y).expect("press");
+    page.wait(3.0);
+    assert_eq!(page.mode(), MOUSE, "the bar stays under the button");
+    mouse.release(&mut page.host).expect("release");
+    page.expect_the_bar_to_hide();
+}
+
 /// The scroll replays the last move after its frame, and the mouse did not move.
 #[test]
 fn a_scroll_under_a_resting_mouse_does_not_show_the_bar() {
@@ -423,6 +439,8 @@ fn an_unloaded_scroll_viewer_leaves_nothing_behind() {
     assert!(UIElementCollection::remove(&children, &viewer), "removed");
     page.wait(0.1);
     assert_eq!(page.mode(), NONE, "unloading hides the bar at once");
+    // The `NoIndicator` state of the ScrollBar's own template lasts 0.167 s.
+    page.wait(0.2);
     assert_eq!(next_frame_in(), None);
 
     UIElementCollection::append(&children, viewer).expect("put back");
@@ -439,6 +457,8 @@ fn an_unloaded_scroll_viewer_leaves_nothing_behind() {
     drop((page, viewer));
     host.set_content(uno_element::Grid::create()).expect("another page");
     host.pump_frames(6).expect("frames");
-    assert_eq!(next_frame_in(), None);
     assert!(weak.upgrade().is_none(), "the ScrollViewer is gone");
+    // The ScrollBar's own storyboards end within 1 s; the 2 s of the ScrollViewer's would not.
+    host.pump_frames(54).expect("frames");
+    assert_eq!(next_frame_in(), None);
 }
