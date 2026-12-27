@@ -16,6 +16,7 @@ use uno_element::text_editing::text_event_args::{
     PasswordBoxPasswordChangingEventArgs, TextCompositionChangedEventArgs, TextCompositionEndedEventArgs,
     TextCompositionStartedEventArgs,
 };
+use uno_element::text_editing::text_box::TextBoxBeforeTextChangingEventArgs;
 use uno_element::text_editing::{PasswordBox, TextBox};
 use uno_element::{
     Button, Control, ControlTemplate, EventIndex, FocusState, Grid, Panel, RoutedEventArgs, StackPanel,
@@ -30,6 +31,7 @@ use uno_types::SizeF;
 const TS: u64 = 1_000_000;
 const VK_BACK: u32 = 8;
 const VK_DELETE: u32 = 46;
+const VK_END: u32 = 35;
 const VK_X: u32 = 88;
 
 type Element = Strong<DependencyObject>;
@@ -527,6 +529,33 @@ fn a_refused_or_replaced_commit_ends_once() {
     assert_eq!(ended, 1);
     page.cancel();
     assert_eq!(take_log(), [""; 0]);
+}
+
+/// The end of a commit has the length of the committed text, also when less of it goes in (Uno
+/// `OnImeCompositionCompleted`, TextBoxCore.IME.cs:283).
+#[test]
+fn a_refused_or_shortened_commit_reports_the_committed_length() {
+    extern "C" fn refuse(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+        if let Some(args) = args.payload_mut::<TextBoxBeforeTextChangingEventArgs>() {
+            args.set_cancel(true);
+        }
+    }
+    for (refused, text) in [(true, "ab"), (false, "abx")] {
+        let page = text_page("ab");
+        if refused {
+            let event = EventIndex(EVENT_TEXTBOX_BEFORETEXTCHANGING);
+            UIElement::add_handler(&page.editor, event, refuse, std::ptr::null_mut(), None, true);
+        } else {
+            let value = Value::I32(3);
+            page.editor.set_value(PropertyIndex(PROP_TEXTBOX_MAXLENGTH), value).expect("MaxLength");
+        }
+        page.key(VK_END);
+        page.start();
+        page.update("xyz");
+        page.commit("xyz");
+        assert_eq!(page.text(), text);
+        assert_eq!(take_log().last().expect("an event"), "ended 2 3", "{text}");
+    }
 }
 
 /// Every other change of the text ends the composition too (`OnTextChangedPartial`,

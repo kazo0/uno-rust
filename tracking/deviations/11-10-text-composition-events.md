@@ -9,7 +9,7 @@ evidence: crates/uno-element/tests/text_events.rs; crates/uno-element/tests/text
 The port differs from Uno in these points:
 
 1. During a composition `Text` has the old text, so a handler of `TextCompositionChanged` does not find the composed text at `StartIndex`. The caret and `SelectionStart` do not move with the composition.
-2. When the composition ends without a commit, `TextCompositionEnded` has length 0, because nothing of it is in `Text`. Uno gives the composed length when the focus leaves the box (it keeps the text) and when other code sets `Text`.
+2. When the composition ends without a commit, `TextCompositionEnded` has length 0, because nothing of it is in `Text`. Uno gives the composed length when the focus leaves the box (it keeps the text) and when other code sets `Text`. A commit always reports the length of the committed text, also when `BeforeTextChanging` refuses it or `MaxLength` shortens it, so the length can be more than what is in `Text`. This is not a difference: Uno passes `committedText.Length` too (`OnImeCompositionCompleted`, TextBoxCore.IME.cs:269-292).
 3. After a commit `TextChanged` comes before `TextCompositionEnded`. In Uno the queued `TextChanged` comes after it.
 4. A cancelled composition leaves the text it would have replaced. Uno has deleted that selection.
 5. A partial result, where the IME commits a prefix and goes on, raises Changed again with a new start index in Uno. The port raises Ended for the prefix, then Started and Changed for the rest.
