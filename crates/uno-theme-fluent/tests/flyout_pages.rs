@@ -14,8 +14,8 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, invoke};
-use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, PATTERN_SCROLL, invoke};
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer, window_root_children};
 use uno_element::live_tree::is_live;
 use uno_element::{
     Border, Button, ContentControl, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
@@ -313,6 +313,58 @@ fn when_shared_context_flyout_opened_in_second_window() {
         host.run_until_idle().expect("idle");
         hosts.push(host);
     }
+}
+
+#[test]
+fn when_button_context_flyout_xaml_root() {
+    let flyout = Flyout::create();
+    let button = button("Asd");
+    set(&button, PROP_UIELEMENT_CONTEXTFLYOUT, Value::Object(flyout.clone()));
+    let _host = window(&button);
+    let expected = UIElement::xaml_root(&button);
+    assert!(expected.is_some(), "the button is in the window");
+    assert!(FlyoutBase::xaml_root(&flyout) == expected);
+}
+
+/// The owner of a `ContextFlyout` follows the property as the one of `Button.Flyout` does: a
+/// replaced or cleared flyout has none, a shared one has the element that was set last, and the
+/// link keeps neither side alive.
+#[test]
+fn a_context_flyout_has_the_xaml_root_of_its_last_owner_only() {
+    let page = StackPanel::create();
+    let (first, second) = (Border::create(), Border::create());
+    append_child(&page, &first);
+    append_child(&page, &second);
+    let _host = window(&page);
+    let root = UIElement::xaml_root(&page);
+    assert!(root.is_some());
+    let flyout = |element: &Element, flyout: &Element| {
+        set(element, PROP_UIELEMENT_CONTEXTFLYOUT, Value::Object(flyout.clone()));
+    };
+
+    let (old, new) = (Flyout::create(), Flyout::create());
+    flyout(&first, &old);
+    assert!(FlyoutBase::xaml_root(&old) == root);
+    flyout(&first, &new);
+    assert!(FlyoutBase::xaml_root(&old).is_none(), "replaced");
+    assert!(FlyoutBase::xaml_root(&new) == root);
+    first.clear_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)).expect("ClearValue");
+    assert!(FlyoutBase::xaml_root(&new).is_none(), "cleared");
+
+    let detached = Border::create();
+    flyout(&detached, &new);
+    assert!(FlyoutBase::xaml_root(&new).is_none(), "its owner is in no window");
+    flyout(&second, &new);
+    assert!(FlyoutBase::xaml_root(&new) == root, "shared: the last owner");
+
+    let weak_owner = detached.downgrade();
+    flyout(&detached, &old);
+    drop(detached);
+    assert!(weak_owner.upgrade().is_none(), "the flyout keeps its owner alive");
+    assert!(FlyoutBase::xaml_root(&old).is_none());
+    let weak_flyout = old.downgrade();
+    drop(old);
+    assert!(weak_flyout.upgrade().is_none(), "the link keeps the flyout alive");
 }
 
 // ---- Given_Flyout: placement ----
@@ -623,5 +675,59 @@ fn when_toggle_is_enabled_via_binding() {
         }
         Popup::set_is_open(&popups[0], false).expect("IsOpen");
         host.run_until_idle().expect("idle");
+    }
+}
+
+// ---- automation ----
+
+/// The Fluent menu template puts the items in a `ScrollViewer`: the items are the menu's own
+/// children, and the scrolling is the menu's Scroll pattern (`ItemsControlAutomationPeer::
+/// GetPatternCore`, ItemsControlAutomationPeer_Partial.cpp:122-181). `x:Name` in markup is the
+/// automation id of the flyout.
+#[test]
+fn a_fluent_menu_has_its_items_as_children_and_the_scroll_pattern() {
+    let page = support::load(&format!(
+        r#"<Page {NAMESPACES}>
+            <StackPanel>
+                <Button x:Name="host">
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="EditMenu">
+                            <MenuFlyoutItem Text="Cut" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Paste" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                <ListView x:Name="list">
+                    <ListViewItem Content="One" />
+                </ListView>
+            </StackPanel>
+        </Page>"#
+    ));
+    let mut host = window(&page);
+    let button = named(&page, "host");
+    show_at(&mut host, &object(&button, PROP_BUTTON_FLYOUT), &button);
+
+    let popups: Vec<Element> = window_root_children(host.content_root())
+        .into_iter()
+        .filter(|peer| AutomationPeer::get_class_name(peer).expect("class") == "Popup")
+        .collect();
+    assert_eq!(popups.len(), 1);
+    let contents = AutomationPeer::get_children(&popups[0]).expect("GetChildren");
+    let [menu] = &contents[..] else { panic!("one menu, got {}", contents.len()) };
+    assert_eq!(AutomationPeer::get_class_name(menu).expect("class"), "MenuFlyout");
+    assert_eq!(AutomationPeer::get_automation_id(menu).expect("id"), "EditMenu");
+    let names: Vec<String> = AutomationPeer::get_children(menu)
+        .expect("GetChildren")
+        .iter()
+        .map(|item| AutomationPeer::get_name(item).expect("Name"))
+        .collect();
+    assert_eq!(names, ["Cut", "Paste"]);
+
+    let list = FrameworkElementAutomationPeer::create_peer_for_element(&named(&page, "list")).expect("the peer");
+    for peer in [menu, &list] {
+        let scroll = AutomationPeer::get_pattern(peer, PATTERN_SCROLL).expect("GetPattern").expect("Scroll");
+        let viewer = FrameworkElementAutomationPeer::owner(&scroll).expect("the ScrollViewer");
+        assert_eq!(viewer.type_index(), TypeIndex(TYPE_SCROLLVIEWER));
     }
 }

@@ -136,6 +136,12 @@ impl NameScopeRoot {
             .and_then(|entry| entry.table.try_get_element(name))
     }
 
+    /// The name `element` is registered under in any live table.
+    pub fn name_of(&mut self, element: &DependencyObject) -> Option<String> {
+        self.prune_dead();
+        self.tables.values().find_map(|entry| entry.table.name_of(element))
+    }
+
     /// Every live element registered in `owner`'s template namescope table.
     pub fn template_scope_elements(&mut self, owner: &DependencyObject) -> Vec<Strong<DependencyObject>> {
         self.prune_dead();
