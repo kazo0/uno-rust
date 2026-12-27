@@ -154,6 +154,10 @@ pub(crate) struct FlyoutBaseState {
     /// `m_epPlacementTargetActualThemeChangedHandler`, on the target while the flyout is open.
     target_theme_token: Option<HandlerToken>,
     is_open: bool,
+    /// The target and options of a `ShowAt` that came while the popup closed.
+    show_after_close: Option<(Weak<DependencyObject>, ShowOptionsData)>,
+    /// The flyout opens because of `show_after_close`.
+    showing_after_close: bool,
     /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
     pub(crate) input_device_type_used_to_open: i64,
     /// `FlyoutBase.XamlRoot`: set from the placement target on show (weak: the flyout must not
@@ -196,6 +200,8 @@ impl Default for FlyoutBaseState {
             presenter_theme_overridden: false,
             target_theme_token: None,
             is_open: false,
+            show_after_close: None,
+            showing_after_close: false,
             input_device_type_used_to_open: 0,
             xaml_root: None,
             attached_owner: None,
@@ -937,6 +943,16 @@ fn show_at_impl(
     });
     let is_positioned_at_point = position.is_some();
 
+    // The content's edits are committed while it leaves, and WinUI raises their events after the
+    // close. So a flyout that a handler shows there, or in `Popup.Closed`, opens when the close is
+    // complete.
+    if popup_of(flyout).is_some_and(|popup| {
+        popup::is_closing(&popup) || (is_open(flyout) && !popup::is_open(&popup))
+    }) {
+        state_mut(flyout, |state| state.show_after_close = Some((target.downgrade(), options)));
+        return Ok(());
+    }
+
     // `CheckAndHandleOpenFlyout` (FlyoutBase_partial.cpp:1691-1752): the same flyout open on
     // the same target and point ignores the call; otherwise it closes first (cancellable).
     if is_open(flyout) {
@@ -1057,7 +1073,10 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
     if is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index()) {
         crate::menu_flyout::close_sub_menu(flyout);
     }
-    state_mut(flyout, |state| state.opening_canceled = true);
+    state_mut(flyout, |state| {
+        state.opening_canceled = true;
+        state.show_after_close = None;
+    });
     // "Hide any child flyouts above this instance" (:1207-1223), while its content is still in
     // the tree: a child flyout is one shown at an element of this flyout's presenter
     // (`FindParentFlyoutFromElement`, :3653-3730).
@@ -1247,6 +1266,27 @@ pub(crate) fn on_popup_closed(flyout: &Strong<DependencyObject>, silent: bool) {
     remove_open_flyout(flyout);
     if !silent && was_open {
         raise_flyout_event(flyout, EVENT_FLYOUTBASE_CLOSED);
+    }
+    show_after_close(flyout, silent);
+}
+
+/// Shows the flyout when app code asked for it during the close that is complete now, unless its
+/// content root goes away (`silent`) or a `Closed` handler has shown it. A flyout that closes while
+/// it opens for this reason stays closed, because handlers that show and hide it in turn would
+/// never end.
+fn show_after_close(flyout: &Strong<DependencyObject>, silent: bool) {
+    let (request, again) = state_mut(flyout, |state| (state.show_after_close.take(), state.showing_after_close))
+        .unwrap_or_default();
+    if let Some((target, options)) = request
+        && let Some(target) = target.upgrade()
+        && !silent
+        && !again
+        && !is_open(flyout)
+    {
+        state_mut(flyout, |state| state.showing_after_close = true);
+        // The call was checked when it was made.
+        let _ = show_at_impl(flyout, Some(&target), options);
+        state_mut(flyout, |state| state.showing_after_close = false);
     }
 }
 

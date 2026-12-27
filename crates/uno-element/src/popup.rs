@@ -334,6 +334,13 @@ pub(crate) fn is_open(popup: &DependencyObject) -> bool {
     prop_bool(popup, PROP_POPUP_ISOPEN)
 }
 
+/// Whether the popup's child is leaving the tree now (`m_isClosing`). `IsOpen` may be true already.
+pub(crate) fn is_closing(popup: &DependencyObject) -> bool {
+    popup
+        .class_data::<PopupState, _>(|state| state.closing)
+        .unwrap_or(false)
+}
+
 pub(crate) fn is_light_dismiss(popup: &DependencyObject) -> bool {
     popup
         .class_data::<PopupState, _>(|state| state.is_light_dismiss)

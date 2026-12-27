@@ -28,7 +28,7 @@ use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
     AddDeleteThemeTransition, Border, Button, CollectionError, ContentPresenter, ContentRoot, Control, ControlTemplate,
-    EventIndex, FocusState,
+    EventIndex, Flyout, FlyoutBase, FlyoutShowOptions, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
     StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
     VisualTreeHelper, is_live,
@@ -48,7 +48,7 @@ use uno_meta::tables::{
 };
 use uno_props::events::add_handler_record;
 use uno_props::{DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::{Color, SizeF};
+use uno_types::{Color, PointF, SizeF};
 
 type Element = Strong<DependencyObject>;
 
@@ -1399,4 +1399,157 @@ fn a_handler_may_change_the_panel_before_the_child_is_replaced() {
         }
         TransitionTarget::release_all();
     }
+}
+
+// ---- Flyouts whose handlers show them again -----------------------------------------------------
+
+thread_local! {
+    static FLYOUT_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn on_flyout_event(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let name = ["Opened", "Closing", "Closed"][ctx.addr()];
+    FLYOUT_EVENTS.with_borrow_mut(|log| log.push(name));
+}
+
+/// The page of [`window`] with a flyout of a NumberBox that is shown at `before`.
+fn flyout_window() -> (Window, Element, Element) {
+    let window = window(&Button::create());
+    let number = number_box(1.0);
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(number.clone())).expect("Content");
+    FlyoutBase::add_opened_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(0), None);
+    FlyoutBase::add_closing_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(1), None);
+    FlyoutBase::add_closed_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(2), None);
+    FlyoutBase::show_at(&flyout, &window.before).expect("ShowAt");
+    window.idle();
+    window.edit(&input_of(&number), "7");
+    CHANGES.take();
+    FLYOUT_EVENTS.take();
+    (window, flyout, number)
+}
+
+impl Window {
+    #[track_caller]
+    fn assert_flyout(&self, flyout: &Element, number: &Element, target: Option<&Element>, case: &str) {
+        self.idle();
+        assert_eq!(FlyoutBase::is_open(flyout), target.is_some(), "{case}: IsOpen");
+        assert_eq!(
+            VisualTreeHelper::get_open_popups(self.root()).len(),
+            usize::from(target.is_some()),
+            "{case}: the open popups"
+        );
+        assert_eq!(is_live(number), target.is_some(), "{case}: the content is live");
+        let shown_at = FlyoutBase::target(flyout);
+        assert!(shown_at.is_some() == target.is_some(), "{case}: a target");
+        assert!(target.is_none_or(|target| shown_at.unwrap().ptr_eq(target)), "{case}: the target");
+    }
+}
+
+#[test]
+fn a_flyout_that_a_commit_shows_again_opens_after_the_close() {
+    type Handler = fn(&Element, &Element, &Element);
+    // The flyout, its target and another target; which target it has then.
+    let cases: [(&str, Handler, Option<usize>); 5] = [
+        ("the same target", |flyout, target, _| FlyoutBase::show_at(flyout, target).unwrap(), Some(0)),
+        ("another target", |flyout, _, other| FlyoutBase::show_at(flyout, other).unwrap(), Some(1)),
+        ("the last one counts", |flyout, target, other| {
+            FlyoutBase::show_at(flyout, target).unwrap();
+            FlyoutBase::show_at(flyout, other).unwrap();
+        }, Some(1)),
+        ("shown and hidden", |flyout, target, _| {
+            FlyoutBase::show_at(flyout, target).unwrap();
+            FlyoutBase::hide(flyout);
+        }, None),
+        ("the target leaves", |flyout, target, _| {
+            FlyoutBase::show_at(flyout, target).unwrap();
+            remove(&target.parent().unwrap(), target);
+        }, None),
+    ];
+    for (case, handler, shown) in cases {
+        let (window, flyout, number) = flyout_window();
+        let (this, target, other) = (flyout.clone(), window.before.clone(), window.other.clone());
+        once(move |_| handler(&this, &target, &other));
+        FlyoutBase::hide(&flyout);
+        assert!(ACTION.with_borrow(Option::is_none), "{case}: the handler ran");
+        let target = shown.map(|index| [&window.before, &window.other][index]);
+        window.assert_flyout(&flyout, &number, target, case);
+        assert_eq!(CHANGES.take(), [(1.0, 7.0)], "{case}");
+        let events = FLYOUT_EVENTS.take();
+        assert_eq!(events.iter().filter(|event| **event == "Closed").count(), 1, "{case}: {events:?}");
+        assert_eq!(events.last(), Some(&if shown.is_some() { "Opened" } else { "Closed" }), "{case}: {events:?}");
+        // It works as before.
+        FlyoutBase::hide(&flyout);
+        window.assert_flyout(&flyout, &number, None, &format!("{case}, hidden"));
+        FlyoutBase::show_at(&flyout, &window.other).unwrap();
+        window.assert_flyout(&flyout, &number, Some(&window.other), &format!("{case}, shown"));
+    }
+}
+
+/// The options of the call count when the flyout opens, and a wrong call fails at once.
+#[test]
+fn a_flyout_that_is_shown_again_keeps_the_options() {
+    let (window, flyout, number) = flyout_window();
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 100.0, y: 150.0 })).unwrap();
+    FlyoutShowOptions::set_placement(&options, 5).expect("TopEdgeAlignedLeft");
+    let failed = Rc::new(Cell::new(false));
+    let (this, target, result) = (flyout.clone(), window.panel.clone(), Rc::clone(&failed));
+    once(move |_| {
+        let wrong = FlyoutShowOptions::create();
+        FlyoutShowOptions::set_position(&wrong, Some(PointF { x: f32::NAN, y: 0.0 })).unwrap();
+        result.set(FlyoutBase::show_at_with_options(&this, Some(&target), Some(&wrong)).is_err());
+        FlyoutBase::show_at_with_options(&this, Some(&target), Some(&options)).unwrap();
+    });
+    FlyoutBase::hide(&flyout);
+    assert!(failed.get(), "a position that is not a number");
+    window.assert_flyout(&flyout, &number, Some(&window.panel), "with options");
+    let popup = &VisualTreeHelper::get_open_popups(window.root())[0];
+    let presenter = Popup::child(popup).unwrap();
+    let bottom = Popup::vertical_offset(popup) + f64::from(UIElement::render_size(&presenter).height);
+    assert_eq!((Popup::horizontal_offset(popup), bottom), (100.0, 150.0), "above the point");
+}
+
+/// A commit handler that shows the flyout at each close, with an Opened handler that hides it.
+#[test]
+fn a_flyout_that_is_shown_at_each_close_does_not_hang() {
+    extern "C" fn edit_and_hide(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        let flyout = Weak::from_ref(sender).upgrade().expect("sender");
+        if let Value::Object(number) = Flyout::content(&flyout) {
+            TextBox::set_text(&input_of(&number), &format!("{}", NumberBox::value(&number) + 1.0)).unwrap();
+        }
+        FlyoutBase::hide(&flyout);
+    }
+    let (window, flyout, number) = flyout_window();
+    let calls = Rc::new(Cell::new(0));
+    let (this, target) = (flyout.clone(), window.before.clone());
+    at_each_commit(&calls, Rc::new(move || FlyoutBase::show_at(&this, &target).unwrap()));
+    FlyoutBase::hide(&flyout);
+    assert_eq!(calls.get(), 1);
+    window.assert_flyout(&flyout, &number, Some(&window.before), "shown again");
+
+    FlyoutBase::add_opened_handler(&flyout, edit_and_hide, std::ptr::null_mut(), None);
+    window.edit(&input_of(&number), "20");
+    FlyoutBase::hide(&flyout);
+    assert!(calls.get() < TOO_MANY, "the handlers call each other for ever");
+    ACTION.set(None);
+    window.assert_flyout(&flyout, &number, None, "hidden");
+}
+
+/// `Popup.Closed` comes before `Flyout.Closed`, when the flyout still counts as open.
+#[test]
+fn a_flyout_that_popup_closed_shows_again_opens_after_the_close() {
+    extern "C" fn show(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+        run_action(sender);
+    }
+    let (window, flyout, number) = flyout_window();
+    let popup = VisualTreeHelper::get_open_popups(window.root()).remove(0);
+    add_handler_record(&popup, EventIndex(EVENT_POPUP_CLOSED), show, std::ptr::null_mut(), None, false);
+    // The edit is committed first.
+    window.key(VK_ENTER);
+    let (this, target) = (flyout.clone(), window.before.clone());
+    once(move |_| FlyoutBase::show_at(&this, &target).unwrap());
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, Some(&window.before), "Popup.Closed");
+    assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"]);
 }
