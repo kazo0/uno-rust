@@ -1,0 +1,12 @@
+<Page x:Class="fixtures.ToolTips" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="100" Spacing="60" HorizontalAlignment="Left">
+        <Button x:Name="Attribute" Width="100" Height="40" ToolTipService.ToolTip="From an attribute"/>
+        <Button x:Name="Element" Width="100" Height="40">
+            <ToolTipService.ToolTip>
+                <ToolTip Placement="Right" Content="From an element"/>
+            </ToolTipService.ToolTip>
+        </Button>
+        <Button x:Name="Uid" x:Uid="Hint" Width="100" Height="40"/>
+        <Button x:Name="Replaced" x:Uid="OtherHint" Width="100" Height="40" ToolTipService.ToolTip="Not shown"/>
+    </StackPanel>
+</Page>

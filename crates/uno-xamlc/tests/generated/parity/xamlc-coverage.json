@@ -68,5 +68,12 @@
     "file": "SystemKeys.xaml",
     "mode": "compiled",
     "profile": "skia-desktop"
+  },
+  {
+    "class": "fixtures.ToolTips",
+    "conditional": [],
+    "file": "ToolTips.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
   }
 ]

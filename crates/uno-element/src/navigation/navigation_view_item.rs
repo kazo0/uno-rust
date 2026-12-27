@@ -15,8 +15,8 @@
 //! `IsExpanded`, `HasUnrealizedChildren`, `IsChildSelected`, `MenuItems`/`MenuItemsSource` and
 //! `InfoBadge`. `OnApplyTemplate` looks up the `NavigationViewItemPresenter` (or acts as its own
 //! presenter), `NVIRootGrid`, the deferred `NavigationViewItemMenuItemsHost` repeater and
-//! `FlyoutContentGrid`, hooks the pointer handlers and drives the visual states
-//! (`NavigationViewItem.cpp:47-715`):
+//! `FlyoutContentGrid`, hooks the pointer handlers and drives the visual states and the tooltip
+//! of an item in a closed pane (`NavigationViewItem.cpp:47-715`):
 //!
 //! - `PointerStates`/`DisabledStates` on the presenter: `Enabled`/`Disabled` and
 //!   `Normal`/`PointerOver`/`Pressed`/`Selected`/`PointerOverSelected`/`PressedSelected`.
@@ -53,14 +53,14 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEWITEM_ISEXPANDED, PROP_NAVIGATIONVIEWITEM_MENUITEMS,
     PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE, PROP_NAVIGATIONVIEWITEM_SELECTSONINVOKED,
     PROP_NAVIGATIONVIEWITEMBASE_ISSELECTED, PROP_UIELEMENT_VISIBILITY, TYPE_ELEMENTSTUB, TYPE_GRID, TYPE_ITEMSREPEATER,
-    TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMPRESENTER,
+    TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMPRESENTER, TYPE_TOOLTIP,
 };
 use uno_props::events::{HandlerToken, RoutedEventArgs, RoutedEventHandlerFn};
 use uno_props::{
     ClassVTable, CollectionSource, DependencyObject, PropertyChange, PropertyError, Value,
 };
 
-use crate::content_control::{content_control_for_each_child, content_control_validate_set};
+use crate::content_control::{ContentControl, content_control_for_each_child, content_control_validate_set};
 use crate::control::{ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
 use crate::item_collection::ItemCollection;
@@ -74,6 +74,7 @@ use crate::navigation::navigation_view_item_presenter::NavigationViewItemPresent
 use crate::pointer::{PointerDeviceType, PointerRoutedEventArgs};
 use crate::repeater::ItemsRepeater;
 use crate::routed_event::EventIndex;
+use crate::tool_tip_service::{get_tool_tip, set_tool_tip};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 
@@ -100,6 +101,8 @@ struct ItemParts {
     root_grid: Option<Weak<DependencyObject>>,
     menu_items_host: Option<Weak<DependencyObject>>,
     flyout_content_grid: Option<Weak<DependencyObject>>,
+    /// `m_toolTip`: a ToolTip part, which the Fluent template does not have.
+    tool_tip: Option<Weak<DependencyObject>>,
 }
 
 /// Per-item state (`NavigationViewItem` members).
@@ -126,6 +129,8 @@ pub(crate) struct ItemData {
     restore_to_expanded_state: bool,
     /// `m_isClosedCompact`: the pane is closed in a compact display mode.
     is_closed_compact: bool,
+    /// `m_suggestedToolTipContent`: the content, when it is a text.
+    suggested_tool_tip: Option<Rc<str>>,
 }
 
 thread_local! {
@@ -250,8 +255,13 @@ fn item_on_apply_template(item: &Strong<DependencyObject>) {
     let root_grid = template_part(item, "NVIRootGrid", TYPE_GRID);
     let flyout_content_grid = template_part(item, "FlyoutContentGrid", TYPE_GRID);
     let menu_items_host = template_part(item, "NavigationViewItemMenuItemsHost", TYPE_ITEMSREPEATER);
+    // Looked up without a diagnostic: most templates do not have it.
+    let tool_tip = uno_props::namescope::find_template_name(item, "ToolTip")
+        .filter(|part| part.type_index() == TypeIndex(TYPE_TOOLTIP))
+        .map(|part| part.downgrade());
 
     with_data_mut(item, |data| {
+        data.parts.tool_tip = tool_tip;
         data.parts.presenter = presenter.clone();
         data.parts.root_grid = root_grid;
         data.parts.flyout_content_grid = flyout_content_grid;
@@ -411,7 +421,10 @@ fn item_property_changed(object: &DependencyObject, change: &PropertyChange) {
             sync_presenter_from_item(&item);
             update_visual_state(&item, false);
         }
-        PROP_CONTENTCONTROL_CONTENT => update_visual_state(&item, false),
+        PROP_CONTENTCONTROL_CONTENT => {
+            suggested_tool_tip_changed(&item);
+            update_visual_state(&item, false);
+        }
         PROP_CONTROL_ISENABLED => {
             if !is_enabled(&item) {
                 with_data_mut(&item, |data| {
@@ -696,6 +709,7 @@ pub(crate) fn update_visual_state(item: &Strong<DependencyObject>, use_transitio
             );
         }
     }
+    update_visual_state_for_tool_tip(item);
     let icon_content_state = if show_icon {
         if show_content { "IconOnLeft" } else { "IconOnly" }
     } else {
@@ -712,6 +726,50 @@ pub(crate) fn update_visual_state(item: &Strong<DependencyObject>, use_transitio
         false,
     );
     update_visual_state_for_chevron(item, use_transitions);
+}
+
+/// Whether the ToolTip `value` is the one the item suggested. WinUI compares the objects, not the
+/// texts, so an app's tooltip with the item's own text stays the app's.
+fn is_suggested(value: &Value, suggested: Option<&Rc<str>>) -> bool {
+    matches!((value, suggested), (Value::Str(value), Some(suggested)) if Rc::ptr_eq(value, suggested))
+}
+
+/// `SuggestedToolTipChanged` (:304-330), for the current content.
+fn suggested_tool_tip_changed(item: &Strong<DependencyObject>) {
+    let suggested = match item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
+        Value::Str(text) if !text.is_empty() => Some(text),
+        _ => None,
+    };
+    // Stored first: closing the old tooltip can run app code that changes the content again.
+    let old = with_data_mut(item, |data| std::mem::replace(&mut data.suggested_tool_tip, suggested)).flatten();
+    if is_suggested(&get_tool_tip(item), old.as_ref()) {
+        let _ = set_tool_tip(item, Value::Null);
+    }
+}
+
+/// `UpdateVisualStateForToolTip` (:487-510) and `UpdateNavigationViewItemToolTip` (:282-302): in a
+/// closed left pane the item shows its text as a tooltip, unless the app gave it another one.
+fn update_visual_state_for_tool_tip(item: &Strong<DependencyObject>) {
+    let Some((part, suggested, closed)) = with_data(item, |data| {
+        let part = data.parts.tool_tip.as_ref().and_then(Weak::upgrade);
+        (part, data.suggested_tool_tip.clone(), data.is_closed_compact)
+    }) else {
+        return;
+    };
+    // `ShouldEnableToolTip` (:742-746).
+    let content = suggested.clone().filter(|_| closed && is_on_left_nav(item)).map_or(Value::Null, Value::Str);
+    let show = content != Value::Null;
+    if let Some(part) = part {
+        let _ = ContentControl::set_content(&part, content);
+        let _ = part.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(show));
+        return;
+    }
+    let current = get_tool_tip(item);
+    let shown = is_suggested(&current, suggested.as_ref());
+    // A write closes an open tooltip, so only a change is written.
+    if (shown || current == Value::Null) && shown != show {
+        let _ = set_tool_tip(item, content);
+    }
 }
 
 fn update_visual_state_for_pointer(item: &Strong<DependencyObject>, use_transitions: bool) {

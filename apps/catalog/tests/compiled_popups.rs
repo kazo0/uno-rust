@@ -15,9 +15,12 @@ mod shell;
 use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::{
-    Control, FlyoutBase, FocusState, FrameworkElement, ItemCollection, ItemsControl, MenuFlyout,
-    MenuFlyoutSubItem, Page, Popup, UIElement, VisualTreeHelper, commands::CommandBar,
-    dialogs::content_dialog::ContentDialog, dropdowns::combo_box::ComboBox, navigation::Frame,
+    ContentControl, Control, FlyoutBase, FocusState, FrameworkElement, ItemCollection, ItemsControl, MenuFlyout,
+    MenuFlyoutSubItem, Page, Popup, UIElement, VisualTreeHelper,
+    commands::{AppBarButton, CommandBar},
+    dialogs::content_dialog::ContentDialog,
+    dropdowns::combo_box::ComboBox,
+    navigation::{Frame, NavigationView},
     range::Slider,
 };
 use uno_host_headless::HeadlessHost;
@@ -246,6 +249,11 @@ fn center(element: &Element) -> (f64, f64) {
     )
 }
 
+fn hover(host: &mut HeadlessHost, element: &Element) {
+    let (x, y) = center(element);
+    host.mouse().move_to(host, x, y).unwrap();
+}
+
 static CASES: &[Case] = &[
     Case {
         page: "FlyoutsDialogs",
@@ -340,8 +348,52 @@ static CASES: &[Case] = &[
             let button =
                 Control::get_template_child(&named(page, "InfoInformational"), "CloseButton")
                     .expect("close button");
-            let (x, y) = center(&button);
-            host.mouse().move_to(host, x, y).unwrap();
+            hover(host, &button);
+        },
+    },
+    Case {
+        page: "CommandsLayout",
+        name: "AppBarButton accelerator tooltip",
+        // No button of the page has an accelerator text.
+        prepare: |_, page| {
+            AppBarButton::set_keyboard_accelerator_text_override(
+                &named(page, "AddButton"),
+                "Ctrl+N",
+            )
+            .unwrap();
+        },
+        open: |host, page| hover(host, &named(page, "AddButton")),
+    },
+    Case {
+        page: "NavigationView",
+        name: "NavigationView menu button tooltip",
+        prepare: nothing,
+        open: |host, page| {
+            let nav = named(page, "NavLeftCompact");
+            // The control finds and fills the empty ToolTips of the real template.
+            for (part, text) in [
+                ("NavigationViewBackButtonToolTip", "Back"),
+                ("NavigationViewCloseButtonToolTip", "Close Navigation"),
+            ] {
+                let tool_tip = Control::get_template_child(&nav, part).expect(part);
+                assert_eq!(ContentControl::content(&tool_tip), Value::Str(text.into()));
+            }
+            hover(
+                host,
+                &Control::get_template_child(&nav, "TogglePaneButton").expect("menu button"),
+            );
+        },
+    },
+    Case {
+        page: "NavigationView",
+        name: "NavigationView compact item tooltip",
+        prepare: nothing,
+        open: |host, page| {
+            let items = NavigationView::menu_items(&named(page, "NavLeftCompact")).unwrap();
+            let Ok(Value::Object(mail)) = ItemCollection::get_at(&items, 1) else {
+                panic!("no second item")
+            };
+            hover(host, &mail);
         },
     },
     Case {

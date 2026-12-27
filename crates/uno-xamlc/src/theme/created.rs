@@ -13,7 +13,7 @@ use uno_meta::{
     tables::*,
 };
 use uno_xaml::{
-    SchemaContext,
+    DirectiveKind, SchemaContext,
     object_writer::{MemberNode, ObjectNode, ValueNode},
     type_registry,
 };
@@ -104,7 +104,16 @@ pub static ROWS: &[Row] = &[
     },
     Row {
         by: &[By::Property(PROP_TOOLTIPSERVICE_TOOLTIP)],
-        sites: &[("tool_tip_service.rs", TYPE_TOOLTIP, 3)],
+        sites: &[("tool_tip_service.rs", TYPE_TOOLTIP, 4)],
+    },
+    // `update_tool_tip`: "<label> (<accelerator>)", but nothing for a label alone. The text of a
+    // KeyboardAccelerator is not ported; once it is, KeyboardAccelerators belongs here too.
+    Row {
+        by: &[
+            By::Property(PROP_APPBARBUTTON_KEYBOARDACCELERATORTEXTOVERRIDE),
+            By::Property(PROP_APPBARTOGGLEBUTTON_KEYBOARDACCELERATORTEXTOVERRIDE),
+        ],
+        sites: &[("commands/app_bar_button_helpers.rs", TYPE_TOOLTIP, 1)],
     },
     Row {
         by: &[By::Type(TYPE_SLIDER)],
@@ -114,14 +123,20 @@ pub static ROWS: &[Row] = &[
         by: &[By::Type(TYPE_INFOBAR)],
         sites: &[("layout_controls/info_bar.rs", TYPE_TOOLTIP, 2)],
     },
-    // The settings item and the items made from data, and the overflow menu of the top pane.
+    // The settings item and the items made from data, the overflow menu of the top pane, and the
+    // tooltips of the buttons and of the settings item.
     Row {
         by: &[By::Type(TYPE_NAVIGATIONVIEW)],
         sites: &[
+            ("navigation/navigation_view.rs", TYPE_TOOLTIP, 3),
             ("navigation/navigation_view.rs", TYPE_NAVIGATIONVIEWITEM, 2),
             ("navigation/navigation_view.rs", TYPE_MENUFLYOUT, 1),
             ("navigation/navigation_view.rs", TYPE_MENUFLYOUTITEM, 1),
         ],
+    },
+    Row {
+        by: &[By::Type(TYPE_NAVIGATIONVIEWITEM)],
+        sites: &[("navigation/navigation_view_item.rs", TYPE_TOOLTIP, 2)],
     },
     Row {
         by: &[By::Type(TYPE_COMMANDBAR)],
@@ -205,12 +220,23 @@ pub(super) fn created(by: By) -> BTreeSet<TypeIndex> {
 }
 
 /// Every type that uno-element creates for the properties that `node` sets, as an attribute, a
-/// property element or a setter.
+/// property element or a setter, or that a .resw file can set through its `x:Uid`.
 pub(super) fn created_by_properties(
     node: &ObjectNode,
     schema: &SchemaContext,
 ) -> BTreeSet<TypeIndex> {
     let mut found = BTreeSet::new();
+    // The compiler does not read the .resw files, so any `x:Uid` on an element may bring a
+    // ToolTipService.ToolTip. An app that localizes no tooltip pays for one unit too many, about
+    // 6.5 KB (baseline/theme-size-09.json). The other property of ROWS that every TextBlock has,
+    // IsTextSelectionEnabled, needs no rule: the Common unit always links its flyout.
+    if node.directive(DirectiveKind::Uid).is_some()
+        && node
+            .ty
+            .is_some_and(|ty| is_assignable_from(TypeIndex(TYPE_FRAMEWORKELEMENT), ty))
+    {
+        found.extend(created(By::Property(PROP_TOOLTIPSERVICE_TOOLTIP)));
+    }
     for member in &node.members {
         let (prop, value) = match member.prop {
             Some(PropertyIndex(
