@@ -725,7 +725,35 @@ Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
   4. `ContextRequested` is raised for a right-click, a touch hold, Shift+F10 and the menu key, and opens the `ContextFlyout` of any element. TextBox and PasswordBox keep their current menus.
   5. `IsEnabledChanged`, `DataContextChanged`, `ComboBox.TextSubmitted`, `PasswordBox.PasswordChanging` and the three `TextBox.TextComposition*` events are raised as in WinUI. A test lists every event in the API model that no code raises, with a reason for each, and fails when a new one appears.
   6. A NumberBox commits its typed text when its page leaves the tree, and FlyoutPresenter and MenuFlyoutPresenter have their automation peers.
-**Plans**: TBD
+**Plans**: 14 plans in 6 waves. [Validation](phases/11-popup-event-and-lost-edit-fixes/11-VALIDATION.md)
+
+Plans:
+
+**Wave 1**
+- [ ] 11-01-PLAN.md — Flyout, menu and sub-menu placement on the first open and on a size change (TREE-08, CTRL-02)
+- [ ] 11-02-PLAN.md — ContextRequested from mouse, pen, touch and keys, and the ContextFlyout of any element (CTRL-01, CTRL-02)
+- [ ] 11-03-PLAN.md — Tooltips registered on the property change, for XAML, x:Uid, styles and C hosts (CTRL-02, CTRL-04)
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] 11-04-PLAN.md — Theme changes reach every popup; flyouts and tooltips take their owner's theme (TREE-08, RES-05, A11Y-02)
+- [ ] 11-05-PLAN.md — Editable ComboBox commit, custom values and TextSubmitted (CTRL-02)
+- [ ] 11-06-PLAN.md — Upstream ContextRequested and ContextFlyout tests (CTRL-01, CTRL-02)
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] 11-07-PLAN.md — IsEnabledChanged and DataContextChanged (TREE-03, CTRL-01)
+- [ ] 11-08-PLAN.md — NavigationView tooltips, and the ToolTip style in the trimmed compiled theme (CTRL-02, CTRL-04)
+- [ ] 11-09-PLAN.md — Upstream theme, flyout, menu and tooltip rows that were excluded (RES-05, TREE-08, CTRL-02)
+
+**Wave 4** *(blocked on Wave 3)*
+- [ ] 11-10-PLAN.md — PasswordChanging and the TextComposition events (CTRL-01, CTRL-02)
+- [ ] 11-11-PLAN.md — NumberBox and editable ComboBox commit when their page leaves (CTRL-02, TREE-03)
+- [ ] 11-12-PLAN.md — Automation peers of FlyoutPresenter and MenuFlyoutPresenter (CTRL-04, A11Y-02)
+
+**Wave 5** *(blocked on Wave 4)*
+- [ ] 11-13-PLAN.md — Inventory test of events that nothing raises; the new events as XAML attributes (TREE-03, CTRL-04)
+
+**Wave 6** *(blocked on Wave 5)*
+- [ ] 11-14-PLAN.md — Compiled and loader parity across reopen and theme change, records and traceability (all seven)
 
 ## Progress
 
@@ -744,4 +772,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 29/29 | Complete    | 2026-12-26 |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
-| 11. Popup, Event and Lost-Edit Fixes | 0/0 | Not started | - |
+| 11. Popup, Event and Lost-Edit Fixes | 0/14 | Not started | - |
