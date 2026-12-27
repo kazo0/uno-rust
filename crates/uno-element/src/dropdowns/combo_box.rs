@@ -46,7 +46,8 @@
 //! focus and closing the list commit the text (`CommitRevertEditableSearch`): a matching item is
 //! selected, any other text raises `TextSubmitted` and, unless a handler sets `Handled`, becomes
 //! the `SelectedItem` with `SelectedIndex` -1. Escape, a press outside the open list and losing
-//! the focus with the list open revert instead.
+//! the focus with the list open revert instead. A ComboBox that leaves the live tree gets no
+//! LostFocus here, so [`on_element_leaving`] commits an edited text.
 //!
 //! **Visual states.** `ChangeVisualState` ports `ComboBox::ChangeVisualState`
 //! (`ComboBox_Partial.cpp:800-960`): `EditableModeStates`, `CommonStates`
@@ -66,7 +67,7 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_DROPDOWNOPENED, EVENT_COMBOBOX_TEXTSUBMITTED,
-    EVENT_POPUP_CLOSED,
+    EVENT_FRAMEWORKELEMENT_UNLOADED, EVENT_POPUP_CLOSED,
     EVENT_SELECTOR_SELECTIONCHANGED, EVENT_UIELEMENT_CHARACTERRECEIVED, EVENT_UIELEMENT_GOTFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERCAPTURELOST,
     EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERMOVED,
@@ -171,6 +172,8 @@ struct ComboBoxData {
     /// `m_customValueRef`: the last custom value, kept after another item is selected so that a
     /// revert can go back to it.
     custom_value: Option<Value>,
+    /// The text of the text box that needs no commit. Another text is an edit.
+    committed_text: String,
     /// The list closes because of a press in the text box: neither commit nor revert.
     keep_edit_on_close: bool,
     /// `m_shouldMoveFocusToTextBox`.
@@ -245,6 +248,7 @@ fn create_combo_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         (EVENT_UIELEMENT_GOTFOCUS, on_got_focus as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_LOSTFOCUS, on_lost_focus as RoutedEventHandlerFn),
         (EVENT_SELECTOR_SELECTIONCHANGED, on_selection_changed as RoutedEventHandlerFn),
+        (EVENT_FRAMEWORKELEMENT_UNLOADED, on_unloaded as RoutedEventHandlerFn),
     ] {
         add_handler_record(
             &control,
@@ -469,6 +473,12 @@ fn update_editable_mode(control: &Strong<DependencyObject>) {
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(0.0));
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(0.0));
             selector::set_allow_custom_values(control, true);
+            // Without a selection the box shows `Text`, which its binding may bring later.
+            let text = match selector::selected_item(control) {
+                Value::Null => ComboBox::text(control),
+                _ => TextBox::text(editable),
+            };
+            with_data_mut(control, |data| data.committed_text = text);
         }
         let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten().or_else(|| {
             let materialized = template_part(control, "DropDownOverlay", TYPE_FRAMEWORKELEMENT_ANY)?;
@@ -649,6 +659,9 @@ fn on_editable_selection_changed(control: &Strong<DependencyObject>) {
         with_data_mut(control, |data| data.custom_value = Some(item.clone()));
     }
     update_editable_text_box(control, &item, true);
+    if item != Value::Null {
+        note_committed_text(control);
+    }
     if is_drop_down_open(control) {
         // Closing the list commits.
         return;
@@ -676,6 +689,8 @@ fn on_editable_selection_changed(control: &Strong<DependencyObject>) {
 /// call, and everything is read again after the event.
 pub(crate) fn commit_revert_editable_search(control: &Strong<DependencyObject>, restore: bool) {
     let Some(editable) = editable_text(control) else { return };
+    // A handler below may take the ComboBox out of the tree, which must not commit again.
+    note_committed_text(control);
     if restore {
         let (set, index, custom) = with_data(control, |data| {
             (data.restore_index_set, data.index_to_restore_on_cancel, data.custom_value.clone())
@@ -709,11 +724,34 @@ pub(crate) fn commit_revert_editable_search(control: &Strong<DependencyObject>, 
     }
     // Last, because the new text shows itself in the presenter (`PROP_COMBOBOX_TEXT`).
     update_content_presenter(control);
+    note_committed_text(control);
     set_search_result_index(control, None);
     with_data_mut(control, |data| {
         data.restore_index_set = false;
         data.index_to_restore_on_cancel = -1;
     });
+}
+
+fn note_committed_text(control: &DependencyObject) {
+    if let Some(editable) = editable_text(control) {
+        let text = TextBox::text(&editable);
+        with_data_mut(control, |data| data.committed_text = text);
+    }
+}
+
+/// `element` leaves the live tree. WinUI raises its LostFocus one dispatcher pass later
+/// (Control.cpp:372-396, eventmgr.cpp:1083-1107), which commits the text (:2381-2395). The port
+/// drops that event, so an edited text is committed now, before the bindings of the ComboBox let
+/// go of their sources.
+pub(crate) fn on_element_leaving(element: &Strong<DependencyObject>) {
+    if !is_combo_box(element) || !is_editable(element) {
+        return;
+    }
+    let Some(editable) = editable_text(element) else { return };
+    let text = TextBox::text(&editable);
+    if with_data(element, |data| data.committed_text != text) == Some(true) {
+        commit_revert_editable_search(element, false);
+    }
 }
 
 fn select_index_from_text(control: &DependencyObject, index: i32) {
@@ -898,6 +936,11 @@ fn combo_box_property_changed(object: &DependencyObject, change: &PropertyChange
         // the closed box shows the text itself.
         PROP_COMBOBOX_TEXT if is_editable(&control) && editable_text(&control).is_some() => {
             let text = ComboBox::text(&control);
+            // The text box has a typed text before its binding brings it here, and a text from
+            // code after that.
+            if editable_text(&control).is_some_and(|editable| TextBox::text(&editable) != text) {
+                with_data_mut(&control, |data| data.committed_text = text.clone());
+            }
             if let Some(presenter) = with_data(&control, |data| data.content_presenter.clone()).flatten()
                 && !text.is_empty()
             {
@@ -1164,6 +1207,11 @@ extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _arg
         }
         current = parent.parent();
     }
+}
+
+/// `ComboBox::OnUnloaded` (ComboBox_Partial.cpp:2145): the popup closed with the tree, silently.
+extern "C" fn on_unloaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let _ = sender.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
 }
 
 fn raise_combo_box_event(control: &Strong<DependencyObject>, event: u32) {

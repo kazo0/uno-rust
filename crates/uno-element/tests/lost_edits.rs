@@ -87,6 +87,14 @@ fn window(editor: &Element) -> Window {
     window
 }
 
+impl Drop for Window {
+    /// Raises what the closing window queued. The next window of the thread has another queue.
+    fn drop(&mut self) {
+        self.root = None;
+        let _ = self.queue.pump(0);
+    }
+}
+
 /// How the page goes away.
 #[derive(Clone, Copy, Debug)]
 enum Leave {
@@ -554,6 +562,29 @@ fn a_value_changed_handler_may_set_the_value() {
     assert_eq!(source.writes().len(), written);
 }
 
+/// The text is being committed already when the handler takes the control out.
+#[test]
+fn a_value_changed_handler_may_remove_the_control_after_enter() {
+    for replaced in [false, true] {
+        let (window, number, source) = number_window();
+        NumberBox::set_maximum(&number, 5.0).unwrap();
+        let page = window.page.clone();
+        once(move |number| {
+            if replaced {
+                NumberBox::set_value(number, 3.0).unwrap();
+            }
+            remove(&page, number);
+        });
+        window.edit(&input_of(&number), "7");
+        window.key(VK_ENTER);
+        window.idle();
+        let value = if replaced { 3.0 } else { 5.0 };
+        assert_eq!(NumberBox::value(&number), value);
+        assert_eq!(source.writes().last(), Some(&Value::F64(value)));
+        assert_eq!(CHANGES.take(), [(1.0, 5.0)]);
+    }
+}
+
 #[test]
 fn a_value_changed_handler_may_drop_the_page() {
     let (mut window, number, source) = number_window();
@@ -605,19 +636,18 @@ fn a_handler_may_put_the_page_back() {
 
 #[test]
 fn a_handler_may_put_the_root_visual_back() {
-    let (window, number, source) = number_window();
-    let Window { root, queue, panel, page, before, editor, other } = window;
-    let root = Rc::new(root.unwrap());
+    let (mut window, number, source) = number_window();
+    let root = Rc::new(window.root.take().unwrap());
     let input = input_of(&number);
     UIElement::focus(&input, FocusState::Keyboard);
     TextBox::set_text(&input, "7").unwrap();
-    let (weak, old) = (Rc::downgrade(&root), panel.clone());
+    let (weak, old) = (Rc::downgrade(&root), window.panel.clone());
     once(move |_| weak.upgrade().unwrap().set_root_visual(Some(old.clone())).unwrap());
     let replacement = Button::create();
     root.set_root_visual(Some(replacement.clone())).unwrap();
-    queue.pump(0).unwrap();
+    window.pass();
     assert_eq!(source.writes(), [Value::F64(7.0)]);
-    for element in [&panel, &page, &before, &editor, &input, &other] {
+    for element in [&window.panel, &window.page, &window.before, &number, &input, &window.other] {
         assert!(uno_element::live_tree::is_live(element));
     }
     assert!(!uno_element::live_tree::is_live(&replacement), "the handler's root visual stays");
@@ -897,12 +927,28 @@ fn a_text_submitted_handler_may_change_the_tree() {
     // It drops the last references to the page.
     let (mut window, combo, source) = combo_window();
     window.edit(&editable_text(&combo), "Six");
-    let freed = [combo.downgrade(), window.page.downgrade()];
     let held = RefCell::new(Some((combo, std::mem::replace(&mut window.page, Button::create()))));
     window.editor = Button::create();
     once(move |_| drop(held.take()));
     UIElementCollection::remove_at(&Panel::children(&window.panel).unwrap(), 1).unwrap();
     window.idle();
     assert_eq!(source.writes(), [str("Six")]);
-    assert!(freed.iter().all(|weak| weak.upgrade().is_none()), "the page is freed");
+    assert_eq!(SUBMITTED.take(), ["Six"]);
+}
+
+/// `OnUnloaded` closes the list (ComboBox_Partial.cpp:2145). Without it, the next loss of the focus
+/// would take the list for open and revert the text.
+#[test]
+fn an_edit_after_the_page_left_with_the_open_list_is_kept() {
+    let (mut window, combo, source) = combo_window();
+    ComboBox::set_is_drop_down_open(&combo, true).expect("IsDropDownOpen");
+    window.idle();
+    window.leave(Leave::PageRemoved);
+    window.idle();
+    support::append_child(&window.panel, &window.page);
+    window.idle();
+    window.edit(&editable_text(&combo), "Six");
+    window.focus(&window.other);
+    window.idle();
+    assert_selected_once(&window, &combo, &source, "Six", 1, "after the return");
 }

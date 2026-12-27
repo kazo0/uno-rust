@@ -665,14 +665,15 @@ fn validate_and_close_popup(number_box: &Strong<DependencyObject>) {
 /// `element` leaves the live tree. WinUI raises its LostFocus one dispatcher pass later
 /// (Control.cpp:372-396, eventmgr.cpp:1083-1107), which commits the text. The port drops that
 /// event, so an edit is committed now, before the bindings of the NumberBox let go of their
-/// sources. Without an edit nothing is: the shown text is rounded, and `Value` would change.
+/// sources. Without an edit nothing is: the shown text is rounded, and `Value` would change. While
+/// `Value` changes, the text is either committed already or about to be replaced.
 pub(crate) fn on_element_leaving(element: &Strong<DependencyObject>) {
     if !is_assignable_from(TypeIndex(TYPE_NUMBERBOX), element.type_index()) {
         return;
     }
     let Some(text_box) = text_box_of(element) else { return };
     let text = TextBox::text(&text_box);
-    if with_data(element, |data| data.written_text != text) == Some(true) {
+    if with_data(element, |data| !data.value_updating && data.written_text != text) == Some(true) {
         validate_and_close_popup(element);
     }
 }

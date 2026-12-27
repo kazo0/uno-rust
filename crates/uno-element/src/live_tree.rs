@@ -303,9 +303,11 @@ pub(crate) fn leave(root: &Strong<DependencyObject>) {
         // the scope-owner validity check (`IsValidAKElement`) sees the leaving element.
         crate::access_keys::on_element_leaving(&element);
         element.header().clear_flag(ObjFlags::IN_LIVE_TREE);
-        // A number typed into a NumberBox goes to `Value`, before the bindings let go of their
-        // sources (`on_leave_all`). This runs app code.
+        // A number typed into a NumberBox goes to `Value` and a text typed into an editable
+        // ComboBox to `SelectedItem`, before the bindings let go of their sources
+        // (`on_leave_all`). This runs app code.
         crate::text_editing::number_box::on_element_leaving(&element);
+        crate::dropdowns::combo_box::on_element_leaving(&element);
         if is_live(&element) {
             continue;
         }
