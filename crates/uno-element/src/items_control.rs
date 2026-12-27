@@ -83,7 +83,7 @@ use crate::style_selector::StyleSelector;
 use crate::text_block::TextBlock;
 use crate::ui_element::{UIElement, is_ui_element};
 use crate::ui_element_collection::UIElementCollection;
-use crate::virtualization::item_container_generator::ItemContainerGenerator;
+use crate::virtualization::item_container_generator::{ItemContainerGenerator, link_container};
 use crate::virtualization::virtualizing_panel::VirtualizingPanel;
 use crate::virtualization::modern_collection_base_panel::ModernCollectionBasePanel;
 use crate::virtualization::modern_collection_base_panel_iicg2;
@@ -613,9 +613,10 @@ fn place_containers(
 }
 
 /// `ItemContainerGenerator` for one item: own container or `GetContainerForItemOverride`,
-/// then `PrepareContainerForItemOverride`.
+/// then `LinkContainerToItem` and `PrepareContainerForItemOverride`.
 fn generate_container(control: &Strong<DependencyObject>, item: Value) -> Entry {
     let container = ItemsControl::get_container_for_item_for(control, &item, None);
+    link_container(&container, &item);
     ItemsControl::prepare_item_container(control, &container, &item);
     Entry { item, container }
 }

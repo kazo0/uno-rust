@@ -29,7 +29,7 @@
       "name": "When_Collection_Reset"
     },
     {
-      "disposition": "n/a:asserts an item container's DataContextChanged never reports the parent StackPanel's DataContext across close/reopen and ItemsSource replacement; the port's container DataContext inheritance through the popup item generation is not implemented",
+      "disposition": "ported",
       "name": "When_ComboBoxItem_DataContext_Cleared"
     },
     {

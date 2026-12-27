@@ -49,7 +49,7 @@
       "name": "When_SelfLoading"
     },
     {
-      "disposition": "n/a:builds the XAML Template_Loading_DataContext_Page test page and counts DataContextChanged/ItemsSource callbacks when a ComboBox is spawned",
+      "disposition": "ported",
       "name": "When_Template_Applied_On_Loading_DataContext_Propagation"
     }
   ]

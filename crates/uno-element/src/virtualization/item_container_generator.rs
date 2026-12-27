@@ -280,7 +280,7 @@ fn host_item(host: &DependencyObject, index: u32) -> Option<Value> {
 
 /// `LinkContainerToItem` (ItemContainerGenerator_Partial.cpp:2093-2123): the container's
 /// `DataContext` is the item for every non-own container.
-fn link_container(container: &Strong<DependencyObject>, item: &Value) {
+pub(crate) fn link_container(container: &Strong<DependencyObject>, item: &Value) {
     let own = matches!(item, Value::Object(object) if object.ptr_eq(container));
     if own {
         return;
