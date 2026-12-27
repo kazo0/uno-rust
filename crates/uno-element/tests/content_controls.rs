@@ -823,6 +823,121 @@ fn when_user_control_top_level_binding() {
     assert!(uc01.get_value(my_property) == Value::I32(42));
 }
 
+/// The page's DataContext as a view model with `MyItemsSource` and a writable `MyText`.
+struct TextModel(RefCell<Value>);
+
+impl BindableObject for TextModel {
+    fn get(&self, name: &str) -> Result<Option<Value>, SourceError> {
+        Ok(match name {
+            "MyText" => Some(self.0.borrow().clone()),
+            "MyItemsSource" => {
+                let items = uno_element::ItemCollection::create();
+                for item in ["Froot", "Veg"] {
+                    uno_element::ItemCollection::append(&items, text(item));
+                }
+                Some(Value::Object(items))
+            }
+            _ => None,
+        })
+    }
+
+    fn set(&self, _name: &str, value: Value) -> Result<(), SourceError> {
+        *self.0.borrow_mut() = value;
+        Ok(())
+    }
+
+    fn subscribe(&self, _name: &str, _callback: PropertyChangeFn, _ctx: *mut c_void) -> u64 {
+        0
+    }
+
+    fn unsubscribe(&self, _name: &str, _token: u64) {}
+}
+
+thread_local! {
+    static DATA_CONTEXT_CHANGED: Cell<u32> = const { Cell::new(0) };
+    static ITEMS_SOURCE_CHANGED: Cell<u32> = const { Cell::new(0) };
+}
+
+extern "C" fn count_data_context_changed(
+    _: *mut c_void,
+    _: &DependencyObject,
+    _: &mut uno_props::RoutedEventArgs,
+) {
+    DATA_CONTEXT_CHANGED.set(DATA_CONTEXT_CHANGED.get() + 1);
+}
+
+extern "C" fn count_items_source(_: *mut c_void, _: *const DependencyObject, _: *const PropertyChange) {
+    ITEMS_SOURCE_CHANGED.set(ITEMS_SOURCE_CHANGED.get() + 1);
+}
+
+/// Given_ContentControl.cs `When_Template_Applied_On_Loading_DataContext_Propagation`: the page
+/// `Template_Loading_DataContext_Page` holds a ComboBox in a property of a Grid. A Button that is
+/// made in code takes it as its content; the ComboBox gets the DataContext once.
+#[test]
+fn when_template_applied_on_loading_data_context_propagation() {
+    use uno_element::dropdowns::combo_box::ComboBox;
+    use uno_meta::tables::{PROP_ITEMSCONTROL_ITEMSSOURCE, PROP_SELECTOR_SELECTEDITEM};
+
+    let applicator_type = register_type(
+        "Uno.Element.ContentControlTests.BoundContentApplicator",
+        TypeIndex(TYPE_DEPENDENCYOBJECT),
+    )
+    .expect("type");
+    let pseudo_content = DependencyProperty::register(
+        applicator_type,
+        "PseudoContent",
+        uno_meta::tables::VALUE_KIND_OBJECT,
+        PropertyMetadata::default(),
+        PROP_FLAG_ATTACHED,
+    )
+    .expect("PseudoContent");
+
+    let combo = ComboBox::create();
+    bind(&combo, PROP_ITEMSCONTROL_ITEMSSOURCE, Some("MyItemsSource"));
+    let selected = Binding::with_path("MyText");
+    Binding::set_mode(&selected, uno_binding::BindingMode::TwoWay).expect("Mode");
+    uno_binding::set_binding(&combo, PropertyIndex(PROP_SELECTOR_SELECTEDITEM), &selected);
+    let button_host = Grid::create();
+    button_host.set_value(pseudo_content, Value::Object(combo.clone())).expect("PseudoContent");
+    let panel = StackPanel::create();
+    append(&panel, &button_host);
+    let page = Page::create();
+    UserControl::set_content(&page, Value::Object(panel)).expect("Page.Content");
+    let model = Value::Object(ExternalObjectReference::wrap(Rc::new(TextModel(RefCell::new(text("Froot"))))));
+    set(&page, PROP_FRAMEWORKELEMENT_DATACONTEXT, model);
+    let root = load(&page);
+
+    UIElement::add_handler(
+        &combo,
+        uno_element::EventIndex(uno_meta::tables::EVENT_FRAMEWORKELEMENT_DATACONTEXTCHANGED),
+        count_data_context_changed,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    combo.register_property_changed_callback(
+        PropertyIndex(PROP_ITEMSCONTROL_ITEMSSOURCE),
+        count_items_source,
+        std::ptr::null_mut(),
+    );
+
+    // `SpawnButton`: the template of the button is applied when it is loaded.
+    let button = Button::create();
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(TYPE_BUTTON),
+        TemplateFactory::new(raw_presenter),
+    );
+    Control::set_template(&button, Some(&template)).expect("Template");
+    ContentControl::set_content(&button, button_host.get_value(pseudo_content)).expect("Content");
+    append(&button_host, &button);
+    root.layout().expect("layout");
+    root.pump();
+
+    assert!(uno_element::selectors::selector::selected_item(&combo) == text("Froot"));
+    assert_eq!(DATA_CONTEXT_CHANGED.get(), 1);
+    assert_eq!(ITEMS_SOURCE_CHANGED.get(), 1);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Task 3: Control carry-overs (OnRightTappedUnhandled, IsTabStop metadata).
 // ---------------------------------------------------------------------------------------------
