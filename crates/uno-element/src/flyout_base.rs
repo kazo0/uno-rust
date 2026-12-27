@@ -971,9 +971,12 @@ fn open_flyout(
     // `Open` (FlyoutBase_partial.cpp:1284-1303): undo the size an earlier placement forced. As
     // in Uno (`FlyoutBase.ResetPresenterSize`, FlyoutBase.cs:1114), the value is cleared and
     // not set to NaN, so the Width or Height of a presenter style still applies. `Full` is
-    // sized by the placement, so its content is not measured without a limit first.
-    let is_full = state(flyout, |state| state.major_placement == MajorPlacementMode::Full)
-        .unwrap_or(false);
+    // sized by the placement, so its content is not measured without a limit first. Shown at a
+    // point it is not, and keeps its own size (WinUI leaves it at 1x1 there, :3616-3621).
+    let is_full = state(flyout, |state| {
+        state.major_placement == MajorPlacementMode::Full && !state.is_target_position_set
+    })
+    .unwrap_or(false);
     for property in [PROP_FRAMEWORKELEMENT_WIDTH, PROP_FRAMEWORKELEMENT_HEIGHT] {
         let property = PropertyIndex(property);
         let _ = if is_full {

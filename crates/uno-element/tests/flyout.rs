@@ -2333,6 +2333,20 @@ fn a_size_change_follows_a_target_that_moved_but_keeps_a_point() {
 }
 
 #[test]
+fn a_full_flyout_shown_at_a_point_keeps_its_own_size() {
+    reset_log();
+    let target = fixed_border(0.0, 0.0, 100.0, 30.0);
+    let root = target_tree(&target);
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    let options = FlyoutShowOptions::create();
+    FlyoutShowOptions::set_position(&options, Some(PointF { x: 50.0, y: 60.0 })).expect("Position");
+    FlyoutShowOptions::set_placement(&options, 4).expect("Full");
+    FlyoutBase::show_at_with_options(&flyout, Some(&target), Some(&options)).expect("ShowAt");
+    root.layout().expect("layout");
+    assert_root_rect(&root, rect(50.0, 60.0, 80.0, 40.0), "at the point");
+}
+
+#[test]
 fn a_flyout_larger_than_the_window_is_reduced_and_gets_its_size_back() {
     reset_log();
     install_presenter_style(&[]);

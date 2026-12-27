@@ -19,9 +19,10 @@
 //! presenter style/theme/DataContext/FlowDirection, opens the popup, places the child presenter
 //! beside the parent item — to its right, flipping to its left when it does not fit inside the
 //! root bounds — and focuses its first focusable item. The presenter is placed again when its
-//! size changes. `Close` closes the child sub-menus, closes the popup and returns focus to the sub-item. Keyboard: Up/Down navigate the parent
-//! presenter, Right/Enter/Space open the sub-menu, Left/Escape close it (handled by the parent
-//! presenter when the event bubbles). Pointer enter (non-touch) and release open it.
+//! size changes. `Close` closes the child sub-menus, closes the popup and returns focus to the
+//! sub-item. Keyboard: Up/Down navigate the parent presenter, Right/Enter/Space open the
+//! sub-menu, Left/Escape close it (handled by the parent presenter when the event bubbles).
+//! Pointer enter (non-touch) and release open it.
 //! `ChangeVisualState` drives CommonStates (including `SubMenuOpened`), the placeholder and
 //! padding states, and the radio `CheckedStates` when `RadioMenuFlyoutItem.AreCheckStatesEnabled`
 //! is set on this sub-menu.
@@ -32,9 +33,8 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_UIELEMENT_GOTFOCUS, EVENT_UIELEMENT_KEYDOWN,
-    EVENT_UIELEMENT_KEYUP,
-    EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERENTERED, EVENT_UIELEMENT_POINTEREXITED,
-    EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+    EVENT_UIELEMENT_KEYUP, EVENT_UIELEMENT_LOSTFOCUS, EVENT_UIELEMENT_POINTERENTERED,
+    EVENT_UIELEMENT_POINTEREXITED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
     PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, PROP_MENUFLYOUTSUBITEM_ICON,
     PROP_MENUFLYOUTSUBITEM_TEXT, TYPE_MENUFLYOUTSUBITEM,
