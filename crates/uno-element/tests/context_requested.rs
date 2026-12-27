@@ -14,28 +14,38 @@ use std::rc::Rc;
 use uno_base::Strong;
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::keyboard::{VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT};
+use uno_element::scrolling::ScrollViewer;
+use uno_element::selectors::list_view::ListView;
 use uno_element::text_editing::{PasswordBox, TextBox, TextCommandBarFlyout};
 use uno_element::{
     Border, Button, ContentControl, ContextRequestedEventArgs, Control, ControlTemplate,
-    EventIndex, Flyout, FlyoutBase, FocusState, RoutedEventArgs, ScaleTransform, StackPanel,
-    TemplateContext, TemplateFactory, TextBlock, UIElement, is_live, window_input,
+    EventIndex, Flyout, FlyoutBase, FocusState, ItemCollection, ItemsControl, ItemsPanelTemplate,
+    PointerRoutedEventArgs, Popup, RoutedEventArgs, ScaleTransform, ScrollContentPresenter,
+    StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, is_live, prepare_frame,
+    window_input,
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_BARREL, UNO_INPUT_FLAG_IN_CONTACT,
     UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_FLAG_KEY_MENU, UNO_INPUT_FLAG_LEFT_BUTTON,
     UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
-use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_ACCESSKEYINVOKED, EVENT_UIELEMENT_CONTEXTREQUESTED, EVENT_UIELEMENT_KEYDOWN,
+    EVENT_BUTTONBASE_CLICK, EVENT_UIELEMENT_ACCESSKEYINVOKED, EVENT_UIELEMENT_CONTEXTCANCELED,
+    EVENT_UIELEMENT_CONTEXTREQUESTED, EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_POINTERPRESSED,
     EVENT_UIELEMENT_POINTERRELEASED, EVENT_UIELEMENT_PREVIEWKEYDOWN, EVENT_UIELEMENT_RIGHTTAPPED,
-    EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND, PROP_CONTROL_ISENABLED,
+    EVENT_UIELEMENT_TAPPED, PROP_BORDER_BACKGROUND, PROP_CONTROL_ISENABLED, PROP_CONTROL_TEMPLATE,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_WIDTH, PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_UIELEMENT_ACCESSKEY,
+    PROP_FRAMEWORKELEMENT_WIDTH, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY,
+    PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY,
+    PROP_SCROLLVIEWER_VERTICALSCROLLMODE, PROP_STACKPANEL_ORIENTATION,
+    PROP_TEXTBLOCK_ISTEXTSELECTIONENABLED, PROP_UIELEMENT_ACCESSKEY, PROP_UIELEMENT_CANDRAG,
     PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_ISHITTESTVISIBLE, PROP_UIELEMENT_RENDERTRANSFORM,
+    TYPE_LISTVIEWITEM,
 };
 use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_styling::{Setter, SetterBaseCollection, Style};
 use uno_types::{Point, SizeF, Thickness};
 
 const MS: u64 = 1_000_000;
@@ -62,7 +72,8 @@ thread_local! {
     static ACTIONS: RefCell<Vec<Action>> = const { RefCell::new(Vec::new()) };
 }
 
-const NAMES: [(&str, u32); 7] = [
+const NAMES: [(&str, u32); 8] = [
+    ("canceled", EVENT_UIELEMENT_CONTEXTCANCELED),
     ("context", EVENT_UIELEMENT_CONTEXTREQUESTED),
     ("right_tapped", EVENT_UIELEMENT_RIGHTTAPPED),
     ("released", EVENT_UIELEMENT_POINTERRELEASED),
@@ -767,6 +778,11 @@ fn commands(flyout: &DependencyObject) -> [bool; 4] {
 fn open_with(root: &support::TestRoot, element: &Element, trigger: &str) {
     match trigger {
         "right click" => right_click(root, 100.0, 20.0),
+        "hold" => {
+            hold(root, 100.0, 20.0);
+            pump_to(root, 2300);
+            touch(root, InputKind::PointerUp, 1, (100.0, 20.0), 2400);
+        }
         _ => {
             focus(element);
             key_with(root, VK_F10, VIRTUAL_KEY_MODIFIER_SHIFT, 0);
@@ -816,6 +832,11 @@ fn shift_f10_opens_the_menu_of_a_text_control_once() {
     text_menus_open_once("Shift+F10");
 }
 
+#[test]
+fn a_hold_opens_the_menu_of_a_text_control_once() {
+    text_menus_open_once("hold");
+}
+
 /// `uielement.cpp:12564-12569`: a TextBlock without text selection does not show its default
 /// menu, so the request goes on to the element around it.
 #[test]
@@ -862,4 +883,488 @@ fn show_context_menu_raises_right_tapped_and_the_request_and_opens_the_flyout() 
         "a request of an automation client has no position"
     );
     assert_eq!(take_opened(), [addr(&flyout)]);
+}
+
+// ---- the touch hold ----
+
+const HOLD: u64 = 800;
+
+fn finger(kind: InputKind, id: u32, x: f64, y: f64, at: u64) -> InputEvent<'static> {
+    let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    let contact = matches!(kind, InputKind::PointerDown | InputKind::PointerMove);
+    if contact {
+        flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+    }
+    support::pointer_event(kind, id, PointerDeviceKind::Touch, x, y, at * MS)
+        .with_flags(flags)
+        .with_pressure(if contact { 1.0 } else { 0.0 })
+}
+
+/// Sends a touch event of the finger `id`, `at` milliseconds after the start of the test.
+fn touch(root: &support::TestRoot, kind: InputKind, id: u32, (x, y): (f64, f64), at: u64) {
+    pump_to(root, at);
+    send(root, &finger(kind, id, x, y, at));
+    support::drain_posted_work();
+}
+
+/// Runs the timers and the work that are due at `at` milliseconds.
+fn pump_to(root: &support::TestRoot, at: u64) {
+    root.pump_at(at * MS);
+    support::drain_posted_work();
+}
+
+/// Presses the first finger at 1000 ms and holds it: the hold starts at 1800 ms.
+fn hold(root: &support::TestRoot, x: f64, y: f64) {
+    touch(root, InputKind::PointerDown, 1, (x, y), 1000);
+    pump_to(root, 1000 + HOLD);
+}
+
+/// Drags the finger `id` 60 px down in small steps.
+fn drag(root: &support::TestRoot, id: u32, (x, y): (f64, f64), at: u64) {
+    for step in 1..=6_u32 {
+        let to = (x, y + f64::from(step) * 10.0);
+        let at = at + u64::from(step);
+        touch(root, InputKind::PointerMove, id, to, at);
+    }
+}
+
+/// A ScrollViewer of the given size with a content that is taller.
+fn scroller(content: &Element, width: f64, height: f64) -> Element {
+    fn recipe(cx: &mut TemplateContext) -> Element {
+        let root = Border::create();
+        let presenter = ScrollContentPresenter::create();
+        cx.register_name("ScrollContentPresenter", &presenter)
+            .expect("name");
+        Border::set_child(&root, Some(&presenter)).expect("child");
+        root
+    }
+    let viewer = ScrollViewer::create();
+    let recipe = TemplateFactory::new(recipe);
+    let template = ControlTemplate::create_for_target(viewer.type_index(), recipe);
+    Control::set_template(&viewer, Some(&template)).expect("Template");
+    ContentControl::set_content(&viewer, Value::Object(content.clone())).expect("content");
+    sized(&viewer, width, height);
+    place(&viewer, 0.0, 0.0);
+    viewer
+}
+
+/// A 400x400 page with a scroller that fills it, and the tall content of the scroller.
+fn scrolling_page() -> (support::TestRoot, Element, Element) {
+    let content = border(400.0, 2000.0);
+    let viewer = scroller(&content, 400.0, 400.0);
+    let page = border(400.0, 400.0);
+    Border::set_child(&page, Some(&viewer)).expect("child");
+    (root_of(&page), viewer, content)
+}
+
+/// `InputServices.cpp:2453-2459`, `ContextMenuProcessor.cpp:101-107`.
+#[test]
+fn a_hold_opens_the_flyout_at_once_at_the_touch_point() {
+    let (root, _, child) = parent_and_child();
+    let flyout = give_flyout(&child);
+    watch(&child, "context");
+    touch(&root, InputKind::PointerDown, 1, (60.0, 70.0), 1000);
+    pump_to(&root, 1000 + HOLD - 1);
+    assert!(requests().is_empty(), "the hold did not start yet");
+    pump_to(&root, 1000 + HOLD);
+    let heard = requests();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].window, Some(Point { x: 60.0, y: 70.0 }));
+    assert_eq!(heard[0].local, Some(Point { x: 40.0, y: 50.0 }));
+    assert_eq!(heard[0].source, addr(&child));
+    assert_eq!(take_opened(), [addr(&flyout)]);
+    assert_target(&flyout, &child);
+
+    touch(&root, InputKind::PointerUp, 1, (60.0, 70.0), 1900);
+    pump_to(&root, 3000);
+    assert!(requests().is_empty(), "RightTapped of a touch asks nothing");
+    assert!(FlyoutBase::is_open(&flyout), "the release keeps the menu");
+}
+
+/// The release after a hold that opened a menu is not a click.
+#[test]
+fn a_hold_on_a_button_does_not_click_it() {
+    let button = templated(Button::create());
+    sized(&button, 100.0, 100.0);
+    place(&button, 0.0, 0.0);
+    let flyout = give_flyout(&button);
+    let clicks = Rc::new(RefCell::new(0));
+    let counted = clicks.clone();
+    on(&button, EVENT_BUTTONBASE_CLICK, move |_, _| {
+        *counted.borrow_mut() += 1;
+    });
+    let root = root_of(&button);
+    touch(&root, InputKind::PointerDown, 1, (50.0, 50.0), 100);
+    touch(&root, InputKind::PointerUp, 1, (50.0, 50.0), 150);
+    assert_eq!(*clicks.borrow(), 1, "a tap clicks");
+
+    hold(&root, 50.0, 50.0);
+    assert_eq!(take_opened(), [addr(&flyout)]);
+    touch(&root, InputKind::PointerUp, 1, (50.0, 50.0), 1900);
+    assert_eq!(*clicks.borrow(), 1, "the release after the hold does not");
+    assert!(FlyoutBase::is_open(&flyout));
+}
+
+/// `ContextMenuProcessor.cpp:84-100`.
+#[test]
+fn a_hold_in_a_scroller_asks_500_ms_later() {
+    let (root, _, content) = scrolling_page();
+    let flyout = give_flyout(&content);
+    watch(&content, "context");
+    hold(&root, 60.0, 70.0);
+    pump_to(&root, 2299);
+    assert!(requests().is_empty(), "the finger can still start a pan");
+    pump_to(&root, 2300);
+    let heard = requests();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].window, Some(Point { x: 60.0, y: 70.0 }));
+    assert_eq!(heard[0].source, addr(&content));
+    assert_eq!(take_opened(), [addr(&flyout)]);
+    pump_to(&root, 5000);
+    assert!(requests().is_empty(), "once");
+}
+
+/// `ScrollViewer_Partial.cpp:16109-16137`, `ListViewBase_Partial.cpp:2829-2843`,
+/// `UIElement_Partial.h:325`: what makes the hold wait.
+#[test]
+fn a_hold_waits_only_where_a_drag_or_a_pan_can_start() {
+    let asked_at_once = |change: &dyn Fn(&Element, &Element)| {
+        let (root, viewer, content) = scrolling_page();
+        change(&viewer, &content);
+        root.layout().expect("layout");
+        watch(&content, "context");
+        hold(&root, 60.0, 70.0);
+        let at_once = requests().len();
+        pump_to(&root, 2300);
+        assert_eq!(at_once + requests().len(), 1);
+        at_once == 1
+    };
+    let disable = |viewer: &Element, properties: [u32; 2]| {
+        for property in properties {
+            support::set_enum(viewer, property, 0);
+        }
+    };
+    let vertical_mode = PROP_SCROLLVIEWER_VERTICALSCROLLMODE;
+    let vertical_bar = PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY;
+    let horizontal_mode = PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE;
+    let horizontal_bar = PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY;
+    assert!(!asked_at_once(&|_, _| {}));
+    assert!(asked_at_once(&|viewer, _| disable(
+        viewer,
+        [vertical_mode, horizontal_mode]
+    )));
+    assert!(asked_at_once(&|viewer, _| disable(
+        viewer,
+        [vertical_bar, horizontal_bar]
+    )));
+    assert!(!asked_at_once(&|viewer, content| {
+        disable(viewer, [vertical_bar, horizontal_bar]);
+        set(content, PROP_UIELEMENT_CANDRAG, Value::Bool(true));
+    }));
+}
+
+/// `PointerInputProcessor.cpp:430-438, 540-548, 618-626`; Uno `InputManager.Pointers.Managed.cs`
+/// 444, 511, 733, 748.
+#[test]
+fn the_delayed_request_stops_when_the_hold_ends() {
+    for case in [
+        "release",
+        "cancel",
+        "second finger",
+        "second finger elsewhere",
+        "pan",
+    ] {
+        let (root, viewer, content) = scrolling_page();
+        watch(&content, "context");
+        hold(&root, 60.0, 70.0);
+        pump_to(&root, 1900);
+        let at = (60.0, 70.0);
+        match case {
+            "release" => touch(&root, InputKind::PointerUp, 1, at, 1900),
+            "cancel" => touch(&root, InputKind::PointerCancel, 1, at, 1900),
+            "second finger" => touch(&root, InputKind::PointerDown, 2, (61.0, 70.0), 1900),
+            "second finger elsewhere" => {
+                touch(&root, InputKind::PointerDown, 2, (300.0, 300.0), 1900);
+            }
+            _ => {
+                drag(&root, 1, (60.0, 200.0), 1900);
+                drag(&root, 1, (60.0, 100.0), 1910);
+                drag(&root, 1, (60.0, 10.0), 1920);
+                assert!(ScrollViewer::vertical_offset(&viewer) > 0.0, "it pans");
+            }
+        }
+        pump_to(&root, 2400);
+        assert_eq!(requests().len(), 0, "{case}");
+    }
+}
+
+/// A press that only stops a coasting scroller does not reach the elements, but it is a press.
+#[test]
+fn a_press_that_stops_a_fling_stops_the_delayed_request() {
+    let held = border(200.0, 2000.0);
+    let flung = border(200.0, 60000.0);
+    let panel = StackPanel::create();
+    support::set_enum(&panel, PROP_STACKPANEL_ORIENTATION, 1);
+    let still = scroller(&held, 200.0, 400.0);
+    let coasting = scroller(&flung, 200.0, 400.0);
+    support::append_child(&panel, &still);
+    support::append_child(&panel, &coasting);
+    let root = root_of(&panel);
+    watch(&held, "context");
+    for step in 0..5_u32 {
+        let kind = match step {
+            0 => InputKind::PointerDown,
+            4 => InputKind::PointerUp,
+            _ => InputKind::PointerMove,
+        };
+        let y = 390.0 - 80.0 * f64::from(step.min(3));
+        touch(&root, kind, 2, (300.0, y), 900 + 10 * u64::from(step));
+    }
+    let frame = |at: u64| {
+        prepare_frame(&root.content_root(), at * MS).expect("frame");
+        pump_to(&root, at);
+    };
+    touch(&root, InputKind::PointerDown, 1, (100.0, 100.0), 1000);
+    for at in (1000..=1900).step_by(16) {
+        frame(at);
+    }
+    assert!(ScrollViewer::is_fling_running(&coasting), "still coasting");
+    touch(&root, InputKind::PointerDown, 3, (300.0, 200.0), 1910);
+    frame(1920);
+    assert!(!ScrollViewer::is_fling_running(&coasting), "stopped");
+    pump_to(&root, 2500);
+    assert_eq!(requests().len(), 0);
+}
+
+/// Uno `ContextMenuProcessor.cs:113-118`.
+#[test]
+fn a_second_hold_replaces_the_delayed_request_of_the_first() {
+    let (root, _, content) = scrolling_page();
+    watch(&content, "context");
+    touch(&root, InputKind::PointerDown, 1, (60.0, 70.0), 1000);
+    touch(&root, InputKind::PointerDown, 2, (200.0, 210.0), 1300);
+    pump_to(&root, 1800);
+    pump_to(&root, 2100);
+    pump_to(&root, 2300);
+    assert_eq!(requests().len(), 0, "the first hold was replaced");
+    pump_to(&root, 2600);
+    let heard = requests();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].window, Some(Point { x: 200.0, y: 210.0 }));
+}
+
+/// The wait must not keep the page alive, nor ask on it when it is gone.
+#[test]
+fn a_page_removed_during_the_delay_is_released_and_hears_nothing() {
+    let (root, viewer, content) = scrolling_page();
+    watch(&content, "context");
+    let (weak_viewer, weak_content) = (viewer.downgrade(), content.downgrade());
+    hold(&root, 60.0, 70.0);
+    root.set_content(&border(400.0, 400.0));
+    root.layout().expect("layout");
+    drop((viewer, content));
+    support::drain_posted_work();
+    assert!(weak_content.upgrade().is_none(), "the content is released");
+    assert!(weak_viewer.upgrade().is_none(), "the scroller is released");
+    pump_to(&root, 2400);
+    assert_eq!(requests().len(), 0);
+}
+
+/// The element is still alive here, only its page is gone.
+#[test]
+fn an_element_removed_during_the_delay_hears_nothing_also_when_it_comes_back() {
+    let (root, viewer, content) = scrolling_page();
+    watch(&content, "context");
+    hold(&root, 60.0, 70.0);
+    let page = viewer.parent().expect("page");
+    Border::set_child(&page, None).expect("remove");
+    Border::set_child(&page, Some(&viewer)).expect("add");
+    root.layout().expect("layout");
+    pump_to(&root, 2400);
+    assert_eq!(requests().len(), 0);
+}
+
+/// `PointerInputProcessor.cpp:491-508`: the app answered the request itself, so it hears that the
+/// finger moved on.
+#[test]
+fn a_drag_after_the_app_answered_the_hold_raises_context_canceled_once() {
+    for in_scroller in [false, true] {
+        let (root, element, at) = if in_scroller {
+            let (root, _, content) = scrolling_page();
+            (root, content, 2300)
+        } else {
+            let (root, _, child) = parent_and_child();
+            (root, child, 1800)
+        };
+        watch(&element, "canceled");
+        on(&element, EVENT_UIELEMENT_CONTEXTREQUESTED, |_, args| {
+            args.set_handled(true);
+        });
+        let popup = Popup::create();
+        Popup::set_child(&popup, Some(&border(20.0, 20.0))).expect("child");
+        Popup::set_horizontal_offset(&popup, 300.0).expect("offset");
+        Popup::set_is_open(&popup, true).expect("open");
+
+        hold(&root, 60.0, 30.0);
+        pump_to(&root, at);
+        assert_eq!(names(&take_log()).len(), 0, "the finger rests");
+        drag(&root, 1, (60.0, 30.0), at + 10);
+        let log = take_log();
+        assert_eq!(names(&log), ["canceled"], "in a scroller: {in_scroller}");
+        assert_eq!(log[0].source, addr(&element));
+        drag(&root, 1, (60.0, 40.0), at + 20);
+        touch(&root, InputKind::PointerUp, 1, (60.0, 90.0), at + 100);
+        assert!(take_log().is_empty(), "once");
+        assert!(Popup::is_open(&popup), "nothing in the page closes");
+
+        touch(&root, InputKind::PointerDown, 1, (60.0, 30.0), at + 500);
+        drag(&root, 1, (60.0, 30.0), at + 510);
+        assert!(take_log().is_empty(), "a drag without a hold");
+    }
+}
+
+/// `InputServices.cpp:2433-2436`: a hold that ended with a release has nothing to cancel, and
+/// one that nobody answered neither.
+#[test]
+fn a_drag_without_an_answered_hold_raises_no_context_canceled() {
+    let (root, _, child) = parent_and_child();
+    watch(&child, "canceled");
+    hold(&root, 60.0, 30.0);
+    drag(&root, 1, (60.0, 30.0), 1810);
+    touch(&root, InputKind::PointerUp, 1, (60.0, 90.0), 1900);
+    assert!(take_log().is_empty(), "nobody answered the request");
+
+    on(&child, EVENT_UIELEMENT_CONTEXTREQUESTED, |_, args| {
+        args.set_handled(true);
+    });
+    touch(&root, InputKind::PointerDown, 1, (60.0, 30.0), 3000);
+    pump_to(&root, 3800);
+    touch(&root, InputKind::PointerUp, 1, (60.0, 30.0), 3900);
+    touch(&root, InputKind::PointerDown, 1, (60.0, 30.0), 5000);
+    drag(&root, 1, (60.0, 30.0), 5010);
+    assert!(take_log().is_empty(), "the hold was completed");
+}
+
+/// `PointerInputProcessor.cpp:511-514`: the element that captured the finger follows the drag
+/// itself.
+#[test]
+fn a_drag_of_a_captured_finger_raises_no_context_canceled() {
+    let (root, _, child) = parent_and_child();
+    watch(&child, "canceled");
+    on(&child, EVENT_UIELEMENT_CONTEXTREQUESTED, |_, args| {
+        args.set_handled(true);
+    });
+    let owner = child.downgrade();
+    on(&child, EVENT_UIELEMENT_POINTERPRESSED, move |_, args| {
+        let args = args.payload::<PointerRoutedEventArgs>().expect("pointer");
+        let owner = owner.upgrade().expect("alive");
+        assert!(UIElement::capture_pointer(&owner, &args.pointer()));
+    });
+    hold(&root, 60.0, 30.0);
+    drag(&root, 1, (60.0, 30.0), 1810);
+    touch(&root, InputKind::PointerUp, 1, (60.0, 90.0), 1900);
+    assert!(take_log().is_empty());
+}
+
+/// `PointerInputProcessor.cpp:473-497`: with a menu open the finger is on the popup layer, both
+/// over the page and over the menu itself, and a drag closes the menu.
+#[test]
+fn a_drag_after_the_hold_opened_a_menu_closes_the_menu() {
+    for (case, down, to) in [
+        ("over the page", (30.0, 30.0), (30.0, 300.0)),
+        ("over the menu", (30.0, 30.0), (40.0, 45.0)),
+        ("in a scroller", (30.0, 300.0), (30.0, 200.0)),
+    ] {
+        let (root, element, at) = if case == "in a scroller" {
+            let (root, _, content) = scrolling_page();
+            (root, content, 2300)
+        } else {
+            let (root, _, child) = parent_and_child();
+            (root, child, 1800)
+        };
+        let flyout = give_flyout(&element);
+        watch(&element, "canceled");
+        hold(&root, down.0, down.1);
+        pump_to(&root, at);
+        assert_eq!(take_opened(), [addr(&flyout)], "{case}");
+        root.layout().expect("layout");
+        for step in 1..=10_u32 {
+            let part = f64::from(step) / 10.0;
+            let x = down.0 + (to.0 - down.0) * part;
+            let y = down.1 + (to.1 - down.1) * part;
+            let at = at + 10 + u64::from(step);
+            touch(&root, InputKind::PointerMove, 1, (x, y), at);
+        }
+        assert!(!FlyoutBase::is_open(&flyout), "{case}");
+        touch(&root, InputKind::PointerUp, 1, to, at + 100);
+        assert!(take_log().is_empty(), "{case}: the menu closed instead");
+        right_click_at(&root, 60.0, 60.0, 9000 * MS);
+        assert_eq!(take_opened(), [addr(&flyout)], "{case}: the page is usable");
+    }
+}
+
+// ---- list items ----
+
+/// A ListView with two 200x30 items, and its items.
+fn list_view() -> (support::TestRoot, Element, [Element; 2]) {
+    fn panel(_: &mut TemplateContext) -> Element {
+        StackPanel::create()
+    }
+    fn item(_: &mut TemplateContext) -> Element {
+        border(200.0, 30.0)
+    }
+    let list = ListView::create();
+    let items = ItemsControl::items(&list);
+    for name in ["one", "two"] {
+        ItemCollection::append(&items, Value::Str(Rc::from(name)));
+    }
+    let panel = ItemsPanelTemplate::create(TemplateFactory::new(panel));
+    ItemsControl::set_items_panel(&list, Some(&panel)).expect("ItemsPanel");
+    let item_type = TypeIndex(TYPE_LISTVIEWITEM);
+    let template = ControlTemplate::create_for_target(item_type, TemplateFactory::new(item));
+    let style = Style::create_for_target(item_type);
+    let template = Value::Object(template);
+    let setter = Setter::create_with(PropertyIndex(PROP_CONTROL_TEMPLATE), template);
+    SetterBaseCollection::add(&Style::setters(&style), &setter).expect("setter");
+    ItemsControl::set_item_container_style(&list, Some(&style)).expect("style");
+    sized(&list, 200.0, 200.0);
+    place(&list, 0.0, 0.0);
+    let root = root_of(&list);
+    let item = |index| ItemsControl::container_from_index(&list, index).expect("container");
+    let items = [item(0), item(1)];
+    (root, list, items)
+}
+
+/// `ListViewBaseItem_Partial.cpp:1252-1271`.
+#[test]
+fn a_list_item_opens_its_own_flyout_or_the_one_of_the_list_on_itself() {
+    for trigger in ["right click", "hold", "Shift+F10"] {
+        let (root, list, [first, second]) = list_view();
+        let of_list = give_flyout(&list);
+        let ask = |item: &Element, y: f64, at: u64| {
+            match trigger {
+                "right click" => right_click_at(&root, 50.0, y, at * MS),
+                "hold" => {
+                    touch(&root, InputKind::PointerDown, 1, (50.0, y), at);
+                    pump_to(&root, at + HOLD);
+                    pump_to(&root, at + HOLD + 500);
+                    touch(&root, InputKind::PointerUp, 1, (50.0, y), at + 1400);
+                }
+                _ => {
+                    focus(item);
+                    key_with(&root, VK_F10, VIRTUAL_KEY_MODIFIER_SHIFT, 0);
+                }
+            }
+            support::drain_posted_work();
+        };
+        ask(&second, 45.0, 1000);
+        assert_eq!(take_opened(), [addr(&of_list)], "{trigger}");
+        assert_target(&of_list, &second);
+        FlyoutBase::hide(&of_list);
+
+        let of_item = give_flyout(&first);
+        ask(&first, 15.0, 6000);
+        assert_eq!(take_opened(), [addr(&of_item)], "{trigger}");
+        assert_target(&of_item, &first);
+    }
 }
