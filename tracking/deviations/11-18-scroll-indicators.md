@@ -4,8 +4,6 @@ upstream: winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp:509-54
 reason: the ScrollViewer shows and hides its bars through the indicator states of its template, as WinUI does. It differs where WinUI's own rule would need a timer or a second event, where Uno's reference images show no bar, or where a storyboard would stay behind.
 evidence: crates/uno-theme-fluent/tests/scroll_indicators.rs; crates/uno-theme-fluent/tests/flyout_mouse.rs (the two tests ending in _that_hides_itself)
 
-**Known defect when this record was written:** the mouse cases of these tests fail. The transitions to `NoIndicator` take their delay from `{ThemeResource ScrollViewerSeparatorContractDelay}`, an `x:String`, and `set_theme_resource_with_scope` in `uno-styling/src/theme_resource.rs` does not convert it to a `KeyTime`. The delay is 0 s, so the bar hides in the call that shows it. With the same times written into the template as literals, all tests of `scroll_indicators.rs` pass. See 11-18-SUMMARY.md.
-
 The delays are WinUI's: 2 s for the mouse and 0.5 s for touch, both from the template. Uno adds a timer of 4 s; the port has no timer.
 
 The port differs from WinUI in these points:
