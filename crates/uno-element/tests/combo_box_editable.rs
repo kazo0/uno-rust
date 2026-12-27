@@ -26,10 +26,13 @@ use uno_element::{
     Popup, RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement,
     window_input,
 };
-use uno_host::input_event::{InputEvent, InputKind};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
+    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
     PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
 };
@@ -43,8 +46,14 @@ const VK_BACK: u32 = 8;
 const VK_TAB: u32 = 9;
 const VK_ENTER: u32 = 13;
 const VK_ESCAPE: u32 = 27;
+const VK_SPACE: u32 = 32;
+const VK_DOWN: u32 = 40;
 const VK_DELETE: u32 = 46;
 const VK_F10: u32 = 121;
+const VK_GAMEPAD_A: u32 = 195;
+const VK_GAMEPAD_B: u32 = 196;
+const VK_GAMEPAD_DPAD_UP: u32 = 203;
+const VK_GAMEPAD_DPAD_DOWN: u32 = 204;
 
 type Element = Strong<DependencyObject>;
 
@@ -102,6 +111,11 @@ struct Page {
 }
 
 fn page(items: &[Value], editable: bool) -> Page {
+    page_with(items, editable, |_| {})
+}
+
+/// `page`, with `setup` run on the ComboBox before it loads.
+fn page_with(items: &[Value], editable: bool, setup: impl FnOnce(&Element)) -> Page {
     let combo = ComboBox::create();
     let template =
         ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), TemplateFactory::new(combo_template));
@@ -122,6 +136,7 @@ fn page(items: &[Value], editable: bool) -> Page {
     support::set_f64(&combo, PROP_FRAMEWORKELEMENT_WIDTH, 200.0);
     support::set_f64(&combo, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
     support::set_enum(&combo, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 0);
+    setup(&combo);
 
     let button = Button::create();
     support::set_f64(&button, PROP_FRAMEWORKELEMENT_WIDTH, 100.0);
@@ -172,6 +187,28 @@ impl Page {
     /// `EnsureEditableTextBoxHasFocus`.
     fn focus_text_box(&self) {
         assert!(UIElement::focus(&self.text_box(), FocusState::Keyboard), "the text box takes focus");
+        self.idle();
+    }
+
+    fn open(&self) {
+        ComboBox::set_is_drop_down_open(&self.combo, true).expect("IsDropDownOpen");
+        self.idle();
+        assert!(ComboBox::is_drop_down_open(&self.combo));
+    }
+
+    fn tap(&self, x: f64, y: f64) {
+        for (kind, pressed) in [
+            (InputKind::PointerMove, false),
+            (InputKind::PointerDown, true),
+            (InputKind::PointerUp, false),
+        ] {
+            let mut flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+            if pressed {
+                flags |= UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_LEFT_BUTTON;
+            }
+            let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
+            window_input(&self.root.content_root(), &event).expect("pointer");
+        }
         self.idle();
     }
 
@@ -259,6 +296,7 @@ thread_local! {
     static SUBMITTED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
     static SELECTION_CHANGES: Cell<u32> = const { Cell::new(0) };
+    static CLOSES: Cell<u32> = const { Cell::new(0) };
 }
 
 extern "C" fn on_text_submitted(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
@@ -274,12 +312,18 @@ extern "C" fn on_selection_changed(_ctx: *mut c_void, _sender: &DependencyObject
     SELECTION_CHANGES.with(|count| count.set(count.get() + 1));
 }
 
-/// Records `TextSubmitted` (running `action` in the handler) and counts `SelectionChanged`.
+extern "C" fn on_drop_down_closed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    CLOSES.with(|count| count.set(count.get() + 1));
+}
+
+/// Records `TextSubmitted` (running `action` in the handler) and counts `SelectionChanged`
+/// and `DropDownClosed`.
 fn watch(page: &Page, action: impl Fn(&Element, &mut ComboBoxTextSubmittedEventArgs) + 'static) {
     ACTION.with(|slot| *slot.borrow_mut() = Some(Rc::new(action)));
     for (event, handler) in [
         (EVENT_COMBOBOX_TEXTSUBMITTED, on_text_submitted as uno_props::events::RoutedEventHandlerFn),
         (EVENT_SELECTOR_SELECTIONCHANGED, on_selection_changed),
+        (EVENT_COMBOBOX_DROPDOWNCLOSED, on_drop_down_closed),
     ] {
         add_handler_record(&page.combo, EventIndex(event), handler, std::ptr::null_mut(), None, false);
     }
@@ -291,6 +335,10 @@ fn submitted() -> Vec<String> {
 
 fn selection_changes() -> u32 {
     SELECTION_CHANGES.with(Cell::get)
+}
+
+fn closes() -> u32 {
+    CLOSES.with(Cell::get)
 }
 
 // ---- ComboBoxIntegrationTests.cs: the closed box ----------------------------------------------
@@ -385,8 +433,8 @@ fn validate_selection_trigger_always_can_set_custom_value_again() {
     ComboBox::set_is_drop_down_open(&page.combo, true).expect("IsDropDownOpen");
     page.idle();
     // Arrow down through the ComboBox values, this will cause the SelectedIndex to change.
-    page.key(40);
-    page.key(40);
+    page.key(VK_DOWN);
+    page.key(VK_DOWN);
     assert_eq!(page.index(), 1);
 
     page.type_text("Hello");
@@ -753,3 +801,265 @@ fn only_an_editable_combo_box_takes_a_value_outside_its_items() {
     }
 }
 
+
+// ---- ComboBoxIntegrationTests.cs: the open list -----------------------------------------------
+
+#[test]
+fn can_raise_text_submitted_event_combo_box_opened() {
+    can_raise_text_submitted_event_combo_box(true, false, false);
+}
+
+/// `ValidateEditableModeSearchAndSelection(open)`.
+fn validate_editable_mode_search_and_selection(open: bool) {
+    let page = one_to_four();
+    page.focus_text_box();
+    if open {
+        page.open();
+    }
+    page.type_text("Th");
+    page.key(VK_ENTER);
+    page.assert_selected(2);
+}
+
+#[test]
+fn validate_editable_mode_search_and_selection_combo_box_closed() {
+    validate_editable_mode_search_and_selection(false);
+}
+
+#[test]
+fn validate_editable_mode_search_and_selection_combo_box_opened() {
+    validate_editable_mode_search_and_selection(true);
+}
+
+#[test]
+fn validate_editable_mode_game_pad_interaction() {
+    let page = one_to_four();
+    let text_box = page.text_box();
+    // Focus in an editable ComboBox moves to the text box. GamepadB returns it to the ComboBox.
+    assert!(UIElement::focus(&page.combo, FocusState::Programmatic));
+    page.idle();
+    page.key(VK_GAMEPAD_B);
+    assert!(page.focused_is(&page.combo));
+    page.key(VK_GAMEPAD_A);
+    assert!(ComboBox::is_drop_down_open(&page.combo));
+    let container = |index| ItemsControl::container_from_index(&page.combo, index).expect("container");
+
+    page.key(VK_GAMEPAD_DPAD_DOWN);
+    assert_eq!(UIElement::focus_state(&container(0)), FocusState::Keyboard);
+    page.key(VK_GAMEPAD_DPAD_UP);
+    // The focus returns to the text box after moving up beyond the first item.
+    assert_eq!(UIElement::focus_state(&text_box), FocusState::Keyboard);
+    page.key(VK_GAMEPAD_DPAD_DOWN);
+    assert_eq!(UIElement::focus_state(&container(1)), FocusState::Keyboard);
+    page.key(VK_GAMEPAD_A);
+    assert_eq!(page.index(), 1);
+}
+
+#[test]
+fn validate_restore_on_cancel_index_reset_on_close() {
+    let items: Vec<Value> = (0..5).map(|index| combo_item(&format!("ComboBox Item {index}"))).collect();
+    let page = page(&items, false);
+    page.select(0);
+    assert!(UIElement::focus(&page.combo, FocusState::Keyboard));
+    page.idle();
+    page.key(VK_SPACE);
+    assert!(ComboBox::is_drop_down_open(&page.combo));
+    page.key(VK_DOWN);
+    page.key(VK_SPACE);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    page.assert_selected(1);
+
+    page.key(VK_SPACE);
+    assert!(ComboBox::is_drop_down_open(&page.combo));
+    page.key(VK_ESCAPE);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    page.assert_selected(1);
+}
+
+#[test]
+fn can_set_combo_box_text_on_non_editable_mode() {
+    let page = page_with(&["item one", "item two"].map(combo_item), false, |combo| {
+        ComboBox::set_text(combo, "Test").expect("Text");
+    });
+    page.idle();
+    ComboBox::set_is_editable(&page.combo, true).expect("IsEditable");
+    page.idle();
+    assert_eq!(page.box_text(), "Test");
+}
+
+// ---- Commit and revert with the open list -----------------------------------------------------
+
+/// A page whose list is open, with "Six" typed over the selected "Two".
+fn six_typed_in_the_open_list() -> Page {
+    let page = one_to_four();
+    page.focus_text_box();
+    page.type_text("Tw");
+    page.key(VK_ENTER);
+    page.assert_selected(1);
+    watch(&page, |_, _| {});
+    page.open();
+    page.type_text("Six");
+    page
+}
+
+#[test]
+fn enter_in_the_open_list_commits_once_and_closes() {
+    let page = six_typed_in_the_open_list();
+    page.key(VK_ENTER);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), selection_changes(), closes()), (1, 1, 1));
+    page.assert_custom("Six");
+    assert_eq!(page.shown(), str_value("Six"));
+    page.focus_button();
+    assert_eq!((submitted().len(), selection_changes(), closes()), (1, 1, 1));
+}
+
+#[test]
+fn escape_in_the_open_list_closes_and_reverts() {
+    let page = six_typed_in_the_open_list();
+    page.key(VK_ESCAPE);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 0, 1));
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Two");
+
+    // A custom value comes back too, also after the arrow keys selected an item.
+    page.type_text("Six");
+    page.key(VK_ENTER);
+    support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
+    page.open();
+    page.key(VK_DOWN);
+    page.assert_selected(0);
+    page.key(VK_ESCAPE);
+    page.assert_custom("Six");
+    assert_eq!(page.box_text(), "Six");
+}
+
+#[test]
+fn tab_in_the_open_list_commits_and_closes() {
+    let page = six_typed_in_the_open_list();
+    page.key(VK_TAB);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), closes()), (1, 1));
+    page.assert_custom("Six");
+}
+
+#[test]
+fn a_press_outside_the_open_list_reverts() {
+    // `OnElementOutsidePopupPointerPressed` cancels (ComboBox_Partial.cpp:3738-3742).
+    let page = six_typed_in_the_open_list();
+    page.tap(300.0, 300.0);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 0, 1));
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Two");
+}
+
+#[test]
+fn a_press_outside_a_list_that_is_not_editable_restores_the_selection() {
+    let page = page(&["One", "Two", "Three"].map(combo_item), false);
+    support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
+    page.select(1);
+    assert!(UIElement::focus(&page.combo, FocusState::Keyboard));
+    page.open();
+    page.key(VK_DOWN);
+    page.assert_selected(2);
+    page.tap(300.0, 300.0);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    page.assert_selected(1);
+}
+
+#[test]
+fn a_list_closed_by_the_app_or_the_window_commits() {
+    // `OnPopupClosed` and `put_IsDropDownOpen(false)` do not cancel (ComboBox_Partial.cpp:3748-3764).
+    let page = six_typed_in_the_open_list();
+    ComboBox::set_is_drop_down_open(&page.combo, false).expect("IsDropDownOpen");
+    page.idle();
+    assert_eq!((submitted().len(), selection_changes(), closes()), (1, 1, 1));
+    page.assert_custom("Six");
+
+    page.open();
+    page.type_text("Seven");
+    page.root.content_root().set_size(SizeF { width: 500.0, height: 400.0 });
+    page.idle();
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), closes()), (2, 2));
+    page.assert_custom("Seven");
+}
+
+#[test]
+fn losing_focus_with_the_open_list_reverts() {
+    // `FocusChanged` cancels (ComboBox_Partial.cpp:2192-2196).
+    let page = six_typed_in_the_open_list();
+    page.focus_button();
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 0, 1));
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Two");
+    assert!(page.focused_is(&page.button));
+}
+
+#[test]
+fn a_press_in_the_text_box_keeps_the_typed_text() {
+    // WinUI lets the press through and the list stays open. Here the list closes, but the edit
+    // goes on.
+    let page = six_typed_in_the_open_list();
+    page.tap(50.0, 20.0);
+    assert!(submitted().is_empty());
+    assert_eq!(page.box_text(), "Six");
+    page.assert_selected(1);
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+}
+
+#[test]
+fn a_click_on_an_item_raises_no_text_submitted() {
+    let page = six_typed_in_the_open_list();
+    page.tap(50.0, 90.0);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    page.assert_selected(2);
+    assert_eq!(page.box_text(), "Three");
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 1, 1));
+
+    // The item that is selected already.
+    page.open();
+    page.type_text("Six");
+    page.tap(50.0, 90.0);
+    page.assert_selected(2);
+    assert_eq!(page.box_text(), "Three");
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 1, 2));
+}
+
+#[test]
+fn the_arrow_keys_put_the_item_in_the_text_box() {
+    let page = six_typed_in_the_open_list();
+    page.key(VK_DOWN);
+    assert_eq!(page.box_text(), "One", "nothing matched, so Down starts at the first item");
+    page.key(VK_DOWN);
+    page.key(VK_DOWN);
+    assert_eq!(page.box_text(), "Three");
+    assert_eq!(TextBox::selected_text(&page.text_box()), "Three");
+    page.assert_selected(1);
+    page.key(VK_ENTER);
+    page.assert_selected(2);
+    assert_eq!((submitted().len(), selection_changes(), closes()), (0, 1, 1));
+}
+
+#[test]
+fn a_handler_may_open_the_list_again() {
+    let page = six_typed_in_the_open_list();
+    ACTION.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::new(|combo, _| {
+            ComboBox::set_is_drop_down_open(combo, true).expect("IsDropDownOpen");
+        }));
+    });
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
+    let popup = Control::get_template_child(&page.combo, "Popup").expect("Popup");
+    assert_eq!(ComboBox::is_drop_down_open(&page.combo), Popup::is_open(&popup), "one state");
+    page.key(VK_ESCAPE);
+    assert!(!ComboBox::is_drop_down_open(&page.combo));
+    assert!(!Popup::is_open(&popup));
+}
