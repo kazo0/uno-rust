@@ -19,7 +19,7 @@ use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_CONTENTPRESENTER_FOREGROUND, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_PANEL_BACKGROUND,
-    PROP_SHAPE_FILL, PROP_TEXTBLOCK_FOREGROUND, PROP_UIELEMENT_OPACITY,
+    PROP_SHAPE_FILL, PROP_SHAPE_STROKE, PROP_TEXTBLOCK_FOREGROUND, PROP_UIELEMENT_OPACITY,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{DependencyObject, SolidColorBrush, Value};
@@ -32,6 +32,8 @@ type Element = Strong<DependencyObject>;
 const RED: Color = Color { a: 255, r: 255, g: 0, b: 0 };
 const GREEN: Color = Color { a: 255, r: 0, g: 128, b: 0 };
 const BLUE: Color = Color { a: 255, r: 0, g: 0, b: 255 };
+const LIME: Color = Color { a: 255, r: 0, g: 255, b: 0 };
+const YELLOW: Color = Color { a: 255, r: 255, g: 255, b: 0 };
 const SIZE: (f32, f32) = (400.0, 300.0);
 
 const FILL: &str = "(Shape.Fill).(SolidColorBrush.Color)";
@@ -94,6 +96,11 @@ impl Page {
 
     fn wait(&mut self) {
         self.host.pump_frames(30).expect("frames");
+    }
+
+    fn set_theme(&mut self, theme: i64) {
+        Application::set_requested_theme(theme).expect("theme");
+        self.wait();
     }
 
     fn resource(&self, key: &str) -> Element {
@@ -347,6 +354,193 @@ fn a_state_in_a_control_template_animates() {
     page.expect(&part, PROP_SHAPE_FILL, BLUE);
 }
 
+// ---- A theme change while a state animates a brush ----
+
+/// The page of uno-xamlc's tests: `R` and `Other` are red in light and yellow in dark, and the
+/// state `On` makes `R` lime.
+const THEMED_FILL_PAGE: &str = include_str!("../../uno-xamlc/tests/fixtures/events/ThemedFillPage.xaml");
+const THEMED: &str = r#"<ResourceDictionary><ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="Themed" Color="Red"/></ResourceDictionary>
+    <ResourceDictionary x:Key="Dark"><SolidColorBrush x:Key="Themed" Color="Yellow"/></ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <Style x:Key="Themed.Style" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource Themed}"/></Style>
+    </ResourceDictionary>"#;
+
+fn expect_the_animation_to_survive(mut page: Page) {
+    page.go("On");
+    page.expect_fill("R", LIME);
+    page.expect_fill("Other", RED);
+    page.set_theme(DARK);
+    page.expect_fill("R", LIME);
+    page.expect_fill("Other", YELLOW);
+    page.set_theme(LIGHT);
+    page.expect_fill("R", LIME);
+    page.expect_fill("Other", RED);
+    page.set_theme(DARK);
+    page.go("Off");
+    page.expect_fill("R", YELLOW);
+    page.expect_fill("Other", YELLOW);
+}
+
+#[test]
+fn an_animated_themed_fill_survives_a_theme_change() {
+    expect_the_animation_to_survive(Page::load(THEMED_FILL_PAGE));
+}
+
+#[test]
+fn an_animated_themed_fill_from_a_style_survives_a_theme_change() {
+    expect_the_animation_to_survive(Page::new(
+        THEMED,
+        r#"<Rectangle x:Name="R" Style="{StaticResource Themed.Style}" Width="40" Height="40"/>
+           <Rectangle x:Name="Other" Style="{StaticResource Themed.Style}" Width="40" Height="40"/>"#,
+        &key_frames("R", FILL, "0", "Lime"),
+    ));
+}
+
+/// Both animations move to the same copy of the new brush.
+#[test]
+fn two_animations_of_one_brush_survive_a_theme_change() {
+    let mut page = Page::new(
+        THEMED,
+        r#"<Rectangle x:Name="R" Fill="{ThemeResource Themed}" Width="40" Height="40"/>"#,
+        &(key_frames("R", FILL, "0", "Lime")
+            + r#"<DoubleAnimation Storyboard.TargetName="R" Storyboard.TargetProperty="(Shape.Fill).(Brush.Opacity)"
+                To="0" Duration="0"/>"#),
+    );
+    page.go("On");
+    page.set_theme(DARK);
+    let rectangle = page.named("R");
+    assert_eq!(color(&rectangle, PROP_SHAPE_FILL), LIME);
+    assert_eq!(pixel(&page.host, &rectangle).a, 0, "nothing is drawn");
+    page.go("Off");
+    page.expect_fill("R", YELLOW);
+}
+
+/// The time manager drops an endless timeline once every target of it has died.
+#[test]
+fn an_endless_animation_of_a_themed_fill_survives_a_theme_change() {
+    let mut page = Page::new(
+        THEMED,
+        r#"<Rectangle x:Name="R" Fill="{ThemeResource Themed}" Width="40" Height="40"/>"#,
+        &format!(
+            r#"<ColorAnimationUsingKeyFrames Storyboard.TargetName="R" Storyboard.TargetProperty="{FILL}"
+                RepeatBehavior="Forever"><DiscreteColorKeyFrame KeyTime="0" Value="Blue"/>
+                <DiscreteColorKeyFrame KeyTime="0:0:0.1" Value="Blue"/></ColorAnimationUsingKeyFrames>"#
+        ),
+    );
+    page.go("On");
+    page.expect_fill("R", BLUE);
+    page.set_theme(DARK);
+    page.expect_fill("R", BLUE);
+}
+
+#[test]
+fn a_brush_set_by_the_app_during_the_animation_stays_through_a_theme_change() {
+    let mut page = Page::load(THEMED_FILL_PAGE);
+    page.go("On");
+    page.expect_fill("R", LIME);
+    let brush = SolidColorBrush::from_string("Blue").expect("Blue");
+    page.named("R").set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(brush)).expect("Fill");
+    page.set_theme(DARK);
+    page.expect_fill("R", BLUE);
+    page.go("Off");
+    page.expect_fill("R", BLUE);
+}
+
+/// The control `C` of `markup`, in `state` when there is one, has the same colors in `parts` after
+/// a live theme change as when it is loaded in the new theme. `pixels` compares the window too.
+fn expect_a_fresh_look(markup: &str, state: Option<&str>, parts: &[(&str, u32)], pixels: bool) {
+    let load = |theme| {
+        Application::set_requested_theme(theme).expect("theme");
+        let mut page = Page::new("", markup, "");
+        if let Some(state) = state {
+            assert!(VisualStateManager::go_to_state(&page.named("C"), state, true), "{state}");
+        }
+        page.wait();
+        page
+    };
+    let look = |page: &Page| {
+        let control = page.named("C");
+        let part = |name| Control::get_template_child(&control, name).unwrap_or_else(|| panic!("no {name}"));
+        parts.iter().map(|&(name, property)| (name, property, color(&part(name), property))).collect::<Vec<_>>()
+    };
+    for (old, new) in [(LIGHT, DARK), (DARK, LIGHT)] {
+        let fresh = load(new);
+        let expected = (look(&fresh), fresh.host.pixels());
+        drop(fresh);
+        let mut page = load(old);
+        page.set_theme(new);
+        assert_eq!(look(&page), expected.0, "from theme {old} to {new}");
+        assert!(!pixels || page.host.pixels() == expected.1, "the pixels from theme {old} to {new}");
+    }
+}
+
+const SWITCH: &str = r#"<ToggleSwitch x:Name="C" Header="Header"/>"#;
+const SWITCH_PARTS: [(&str, u32); 3] = [
+    ("OuterBorder", PROP_SHAPE_STROKE),
+    ("OuterBorder", PROP_SHAPE_FILL),
+    ("SwitchAreaGrid", PROP_PANEL_BACKGROUND),
+];
+
+#[test]
+fn a_hovered_toggle_switch_follows_the_theme() {
+    expect_a_fresh_look(SWITCH, Some("PointerOver"), &SWITCH_PARTS, true);
+}
+
+#[test]
+fn a_pressed_toggle_switch_follows_the_theme() {
+    expect_a_fresh_look(SWITCH, Some("Pressed"), &SWITCH_PARTS, true);
+}
+
+#[test]
+fn a_toggle_switch_in_the_disabled_state_follows_the_theme() {
+    expect_a_fresh_look(SWITCH, Some("Disabled"), &SWITCH_PARTS, true);
+}
+
+#[test]
+fn a_disabled_toggle_switch_follows_the_theme() {
+    expect_a_fresh_look(r#"<ToggleSwitch x:Name="C" IsEnabled="False"/>"#, None, &SWITCH_PARTS, true);
+}
+
+fn expect_a_fresh_progress_bar(attributes: &str, indicator: &str, pixels: bool) {
+    let markup = format!(r#"<ProgressBar x:Name="C" Width="200" Value="50" {attributes}/>"#);
+    expect_a_fresh_look(&markup, None, &[(indicator, PROP_SHAPE_FILL)], pixels);
+}
+
+#[test]
+fn a_progress_bar_with_an_error_follows_the_theme() {
+    expect_a_fresh_progress_bar(r#"ShowError="True""#, "DeterminateProgressBarIndicator", true);
+}
+
+#[test]
+fn a_paused_progress_bar_follows_the_theme() {
+    expect_a_fresh_progress_bar(r#"ShowPaused="True""#, "DeterminateProgressBarIndicator", true);
+}
+
+#[test]
+fn an_indeterminate_progress_bar_with_an_error_follows_the_theme() {
+    let attributes = r#"IsIndeterminate="True" ShowError="True""#;
+    expect_a_fresh_progress_bar(attributes, "IndeterminateProgressBarIndicator2", false);
+}
+
+#[test]
+fn a_paused_indeterminate_progress_bar_follows_the_theme() {
+    let attributes = r#"IsIndeterminate="True" ShowPaused="True""#;
+    expect_a_fresh_progress_bar(attributes, "IndeterminateProgressBarIndicator2", false);
+}
+
+/// The tick after a theme change is a single one.
+#[test]
+fn a_disabled_toggle_switch_is_idle_after_a_theme_change() {
+    let mut page = Page::new("", r#"<ToggleSwitch x:Name="C" IsEnabled="False"/>"#, "");
+    page.wait();
+    page.set_theme(DARK);
+    for _ in 0..30 {
+        page.host.pump_frames(1).expect("a frame");
+        assert_eq!(uno_anim::time_manager::next_tick_ns(), None);
+    }
+}
+
 // ---- Upstream tests ----
 
 /// The upstream page, which the tests of uno-xamlc compile.
@@ -360,8 +554,7 @@ fn expect_the_animated_fill_to_follow_the_theme(rectangle: &str) {
     let mut page = Page::load(&COLOR_ANIMATION_PAGE.replace(CLICK, ""));
     page.go("State1");
     page.expect_fill(rectangle, GREEN);
-    Application::set_requested_theme(DARK).expect("dark");
-    page.wait();
+    page.set_theme(DARK);
     page.expect_fill(rectangle, BLUE);
 }
 
@@ -380,8 +573,7 @@ fn when_theme_changed_animated_value() {
     let mut page = Page::new("", r#"<CheckBox x:Name="C" Content="CheckBox" IsEnabled="False"/>"#, "");
     let presenter = Control::get_template_child(&page.named("C"), "ContentPresenter").expect("ContentPresenter");
     assert_eq!(color(&presenter, PROP_CONTENTPRESENTER_FOREGROUND), Color { a: 0x5C, r: 0, g: 0, b: 0 });
-    Application::set_requested_theme(DARK).expect("dark");
-    page.wait();
+    page.set_theme(DARK);
     assert_eq!(color(&presenter, PROP_CONTENTPRESENTER_FOREGROUND), Color { a: 0x5D, r: 255, g: 255, b: 255 });
 }
 

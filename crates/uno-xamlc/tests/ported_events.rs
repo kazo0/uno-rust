@@ -241,3 +241,20 @@ fn the_color_animations_of_a_compiled_page_follow_the_theme() {
         window.expect_fill(rectangle, 3, "Red");
     }
 }
+
+/// The loaded twin is in uno-theme-fluent/tests/brush_animations.rs.
+#[test]
+fn an_animated_themed_fill_of_a_compiled_page_survives_a_theme_change() {
+    let window = Window::new(generated::themed_fill_page::register);
+    window.load();
+    window.go("On", 1);
+    window.expect_fill("R", 1, "Lime");
+    window.expect_fill("Other", 1, "Red");
+    Application::set_requested_theme(APPLICATION_THEME_DARK).unwrap();
+    window.wait(2);
+    window.expect_fill("R", 2, "Lime");
+    window.expect_fill("Other", 2, "Yellow");
+    window.go("Off", 3);
+    window.expect_fill("R", 3, "Yellow");
+    window.expect_fill("Other", 3, "Yellow");
+}

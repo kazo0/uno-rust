@@ -84,6 +84,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.ThemedFillPage",
+    "conditional": [],
+    "file": "ThemedFillPage.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.TypedEvents",
     "conditional": [],
     "file": "TypedEvents.xaml",

@@ -1,0 +1,32 @@
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Class="fixtures.ThemedFillPage">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="Themed" Color="Red" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="Themed" Color="Yellow" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+    <StackPanel>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="States">
+                <VisualState x:Name="On">
+                    <Storyboard>
+                        <ColorAnimation Storyboard.TargetName="R"
+                                        Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)"
+                                        To="Lime" Duration="0:0:0.1" />
+                    </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Off" />
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Rectangle x:Name="R" Fill="{ThemeResource Themed}" Width="40" Height="40" />
+        <Rectangle x:Name="Other" Fill="{ThemeResource Themed}" Width="40" Height="40" />
+    </StackPanel>
+</Page>
