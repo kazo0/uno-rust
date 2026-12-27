@@ -15,11 +15,11 @@ provides:
 affects: [navigation, catalog shell, browser live scenario, browser measurements]
 
 actuals:
-  tokens: 14150
+  tokens: 14160
   tasks: 2
-  commits: 3
+  commits: 5  # includes aaf239aa, the first version of this summary
   plan_head_before: b188626eb4bd01e5bc8db18e936cf879d6bc3484
-  plan_head_after: 7591865a1ea3c97b1b57b1bc0f3477ebbfc43a21
+  plan_head_after: 188c18768df126d4c189f8a2b8f32defac0e547b
 
 tech-stack:
   added: []
@@ -73,7 +73,7 @@ coverage:
     human_judgment: true
     rationale: "The shell looks different, and no golden shows it"
 
-duration: 75min
+duration: about 50min
 completed: 2026-12-27
 status: complete
 ---
@@ -94,12 +94,12 @@ The same with the loader's theme and with the compiled one.
 | LeftMinimal, open | hidden; a click on the close button closes the pane, no BackRequested | not clicked | close and toggle: "Close Navigation", each its own tooltip |
 | Top | BackRequested once | hidden | "Back" |
 
-**Why the verification found no size in LeftMinimal:** the back button is hidden while the pane is open, and the close button stands in its place. With a closed pane it had its 40x36 also before the fix, and the toggle button covered it there too.
+**Why the verification found no size in LeftMinimal:** the back button is hidden while the pane is open, and the close button stands in its place. With a closed pane it had a size also before the fix, and the toggle button covered it there too. So the verification most likely looked at an open pane; its test was deleted, so this last step is not proven.
 
 ## Task Commits
 
 1. **Task 1: the layout** - `e5f9a0c6` (test), `aff8e352` (fix)
-2. **Task 2: tooltips and records** - `7591865a` (docs). Its tooltip test is in `e5f9a0c6`, because it fails for Task 1's reason.
+2. **Task 2: tooltips and records** - `7591865a`, `188c1876` (docs). Its tooltip test is in `e5f9a0c6`, because it fails for Task 1's reason.
 
 ## Red tests (D-04)
 
@@ -162,7 +162,7 @@ Both run again from the callers in the plan's table, including the size change o
 - **Goldens:** no candidate changed by a byte, in the loader or the compiled build. No golden, reference, policy, threshold or budget was touched.
 - **Existing tests:** no expectation changed.
 - `Cargo.lock` is unchanged.
-- **Not run:** the workspace suite, `cargo xtask size`, and the browser job. `port-status --check` ran only with the partial log of this plan, so it fails for all tests outside that log; it reported nothing about the two new rows or the new record.
+- **Not run:** the workspace suite, `cargo xtask size`, and the browser job. `port-status --check` ran only with the partial log of this plan, so it fails for all tests outside that log (1434 violations). None names the two new rows or the new record, and its line for `navigation_view.rs` has 28 of 28 ported tests passing.
 
 ## The catalog shell looks different
 
@@ -183,10 +183,10 @@ None that needed a change in a file of another plan.
 ## Next Phase Readiness
 
 - **Browser measurement:** `idleWindow` in `tools/wasm/scenarios/measure.mjs:385` clicks the fixed point (120, 200) in the pane of the shell. That was "TextInput" and is now "RangeProgress", a page with endless progress animations, so the idle numbers would no longer be idle. Use y = 240. The file is not in this plan, so it is unchanged.
-- **The live browser scenario** asks the shell for its positions, by reading. The orchestrator's CI run has to confirm it.
+- **Browser job:** the references are the same page cases as the goldens, which did not change, and the live scenario asks the shell for its positions. Both are from reading; the CI run has to confirm them.
 - **Left from an open LeftMinimal pane:** the back button stays hidden until the pane or the size changes. It was so before this plan. WinUI computes the button before it sets `DisplayMode` (2560-2583) and has no later call, so the port keeps it. This is from reading; it was not compared with a running WinUI app.
-- **`UpdatePaneToggleSize`** is not ported (see the record): with a `PaneTitle`, the toggle button is as wide as its title, and a long title runs over the content.
+- **`UpdatePaneToggleSize`** is not ported (see the record). Without a `PaneTitle` the toggle button is 52 wide, and WinUI sets 48. With one, it is as wide as its title, and a long title runs over the content.
 
 ## Self-Check: PASSED
 
-The created files exist, and the three task commits are ancestors of HEAD.
+The created files exist, and the four task commits are ancestors of HEAD.
