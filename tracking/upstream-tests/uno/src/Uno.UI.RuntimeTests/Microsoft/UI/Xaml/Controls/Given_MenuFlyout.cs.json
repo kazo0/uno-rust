@@ -13,7 +13,7 @@
       "name": "When_Add_MenuFlyoutSeparator_To_MenuBarItem"
     },
     {
-      "disposition": "n/a:needs XamlReader and ThemeResource resolution against the owner subtree's theme dictionaries (FlyoutBase does not forward theme)",
+      "disposition": "ported",
       "name": "When_Flyout_Menu_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
@@ -33,11 +33,11 @@
       "name": "When_MenuFlyout_DataContext_Changes_In_Opening"
     },
     {
-      "disposition": "n/a:needs XamlReader and owner-subtree ThemeResource resolution (FlyoutBase does not forward theme)",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Item_Uses_Owner_Subtree_Theme_Light_Under_Dark_App"
     },
     {
-      "disposition": "n/a:needs XamlReader and owner-subtree ThemeResource resolution before the first frame (FlyoutBase does not forward theme)",
+      "disposition": "ported",
       "name": "When_MenuFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme"
     },
     {

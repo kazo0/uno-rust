@@ -73,11 +73,11 @@
       "name": "When_Flyout_Has_Focusable_Child"
     },
     {
-      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_Inner_Light_Boundary_Resolves_Light_ThemeResource"
     },
     {
-      "disposition": "n/a:needs XamlReader and FlyoutBase theme forwarding from the nearest RequestedTheme boundary",
+      "disposition": "ported",
       "name": "When_Flyout_Opened_From_Light_Subtree_Under_Dark_App_Resolves_Light_ThemeResource"
     },
     {
