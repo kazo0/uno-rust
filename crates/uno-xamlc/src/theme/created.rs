@@ -114,14 +114,20 @@ pub static ROWS: &[Row] = &[
         by: &[By::Type(TYPE_INFOBAR)],
         sites: &[("layout_controls/info_bar.rs", TYPE_TOOLTIP, 2)],
     },
-    // The settings item and the items made from data, and the overflow menu of the top pane.
+    // The settings item and the items made from data, the overflow menu of the top pane, and the
+    // tooltips of the buttons and of the settings item.
     Row {
         by: &[By::Type(TYPE_NAVIGATIONVIEW)],
         sites: &[
+            ("navigation/navigation_view.rs", TYPE_TOOLTIP, 3),
             ("navigation/navigation_view.rs", TYPE_NAVIGATIONVIEWITEM, 2),
             ("navigation/navigation_view.rs", TYPE_MENUFLYOUT, 1),
             ("navigation/navigation_view.rs", TYPE_MENUFLYOUTITEM, 1),
         ],
+    },
+    Row {
+        by: &[By::Type(TYPE_NAVIGATIONVIEWITEM)],
+        sites: &[("navigation/navigation_view_item.rs", TYPE_TOOLTIP, 2)],
     },
     Row {
         by: &[By::Type(TYPE_COMMANDBAR)],

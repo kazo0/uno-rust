@@ -47,6 +47,9 @@
 //! and closes the pane in a non-`Expanded` mode when the item is a leaf. The settings item is a
 //! typed `NavigationViewItem` sentinel compared by identity, never a string path (T-08-18).
 //!
+//! **Tooltips** (:519-524, 600-659, 1881-1919). The icon-only buttons of the pane, the overflow
+//! button and the settings item explain themselves with a tooltip and an automation name.
+//!
 //! No `RefCell` borrow is held across `ItemInvoked`, `SelectionChanged` or `BackRequested`
 //! callbacks (ADR 0003): every handler copies the state it needs out of class data first.
 //! Frame navigation is the app's job (`Frame`/`Page`, 07-05); NavigationView never navigates.
@@ -87,7 +90,7 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEW_TEMPLATESETTINGS, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON,
     TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_ELEMENTFACTORY, TYPE_FRAMEWORKELEMENT,
     TYPE_GRID, TYPE_ITEMSREPEATER, TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM,
-    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_SPLITVIEW, TYPE_TEXTBLOCK,
+    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_SPLITVIEW, TYPE_TEXTBLOCK, TYPE_TOOLTIP,
 };
 use uno_props::events::{HandlerToken, RoutedEventArgs, RoutedEventHandlerFn, raise_direct_event};
 use uno_props::{
@@ -95,6 +98,7 @@ use uno_props::{
     PropertyError, Value,
 };
 
+use crate::automation::automation_properties;
 use crate::content_control::{
     CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child,
     content_control_validate_set,
@@ -121,6 +125,8 @@ use crate::navigation::navigation_view_template_settings::{
 use crate::repeater::ItemsRepeater;
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError, ElementFactoryOverrides};
 use crate::routed_event::EventIndex;
+use crate::tool_tip::ToolTip;
+use crate::tool_tip_service::{get_tool_tip, set_tool_tip};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
 use uno_types::SizeF;
@@ -139,6 +145,18 @@ const VK_DOWN: u32 = 40;
 
 /// `c_topNavOverflowButtonWidth` default (NavigationView.xaml's `TopNavigationViewOverflowButtonWidth`).
 const TOP_NAV_OVERFLOW_BUTTON_WIDTH: f64 = 40.0;
+
+/// `Strings/en-us/Resources.resw`: the localized strings of the control.
+const PANE_CLOSED_NAME: &str = "Open Navigation";
+/// `NavigationButtonOpenName`: the open menu button, and the tooltip of the close button.
+const PANE_OPEN_NAME: &str = "Close Navigation";
+const BACK_BUTTON_NAME: &str = "Back";
+const BACK_BUTTON_TOOLTIP: &str = "Back";
+const CLOSE_BUTTON_NAME: &str = "Close";
+const SEARCH_BUTTON_NAME: &str = "Click to search";
+const OVERFLOW_BUTTON_NAME: &str = "More";
+const OVERFLOW_BUTTON_TOOLTIP: &str = "More";
+const SETTINGS_NAME: &str = "Settings";
 
 /// `NavigationViewPaneDisplayMode::Auto` (0).
 pub const PANE_DISPLAY_MODE_AUTO: i64 = 0;
@@ -764,6 +782,8 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         data.applied_template = true;
     });
 
+    update_button_names_and_tool_tips(nav);
+
     // The overflow button's menu is a `MenuFlyout` of 08-11 `MenuFlyoutItem`s (never a second
     // menu implementation); create it when the template's button has none.
     if let Some(button) = with_data(nav, |data| {
@@ -802,6 +822,63 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     update_pane_overlay_group(nav);
     update_items_visual_state(nav);
     recompute_top_navigation_overflow(nav);
+}
+
+/// Gives `owner` a new ToolTip with `text`.
+fn set_text_tool_tip(owner: &Strong<DependencyObject>, text: &str) {
+    let tool_tip = ToolTip::create();
+    let _ = ContentControl::set_content(&tool_tip, Value::Str(text.into()));
+    let _ = set_tool_tip(owner, Value::Object(tool_tip));
+}
+
+/// The names and tooltips that `OnApplyTemplate` gives the buttons (:409, 511-525, 600-659).
+fn update_button_names_and_tool_tips(nav: &Strong<DependencyObject>) {
+    set_pane_toggle_button_automation_name(nav);
+    if let Some(button) = part(nav, |p| p.top_nav_overflow_button.clone()) {
+        let _ = automation_properties::set_name(&button, OVERFLOW_BUTTON_NAME);
+        if get_tool_tip(&button) == Value::Null {
+            set_text_tool_tip(&button, OVERFLOW_BUTTON_TOOLTIP);
+        }
+    }
+    if let Some(button) = template_part(nav, "PaneAutoSuggestButton", TYPE_BUTTON).and_then(|part| part.upgrade()) {
+        let _ = automation_properties::set_name(&button, SEARCH_BUTTON_NAME);
+        set_text_tool_tip(&button, SEARCH_BUTTON_NAME);
+    }
+    if let Some(button) = part(nav, |p| p.back_button.clone()) {
+        let _ = automation_properties::set_name(&button, BACK_BUTTON_NAME);
+    }
+    if let Some(button) = part(nav, |p| p.close_button.clone()) {
+        let _ = automation_properties::set_name(&button, CLOSE_BUTTON_NAME);
+    }
+    // The template has an empty ToolTip for each of these two buttons.
+    for (name, text) in [
+        ("NavigationViewBackButtonToolTip", BACK_BUTTON_TOOLTIP),
+        ("NavigationViewCloseButtonToolTip", PANE_OPEN_NAME),
+    ] {
+        if let Some(tool_tip) = template_part(nav, name, TYPE_TOOLTIP).and_then(|part| part.upgrade()) {
+            let _ = ContentControl::set_content(&tool_tip, Value::Str(text.into()));
+        }
+    }
+}
+
+/// `SetPaneToggleButtonAutomationName` (:1881-1902): the name and the tooltip of the menu button
+/// say what it does next.
+fn set_pane_toggle_button_automation_name(nav: &DependencyObject) {
+    let Some(button) = part(nav, |p| p.toggle_pane_button.clone()) else { return };
+    let open = bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEOPEN);
+    let name = if open { PANE_OPEN_NAME } else { PANE_CLOSED_NAME };
+    let _ = automation_properties::set_name(&button, name);
+    set_text_tool_tip(&button, name);
+}
+
+/// `UpdateSettingsItemToolTip` (:1904-1919): only an open left pane shows the label itself.
+fn update_settings_item_tool_tip(nav: &DependencyObject) {
+    let Some(settings) = settings_item(nav) else { return };
+    if !is_top_navigation_view(nav) && bool_property(nav, PROP_NAVIGATIONVIEW_ISPANEOPEN) {
+        let _ = set_tool_tip(&settings, Value::Null);
+    } else {
+        set_text_tool_tip(&settings, SETTINGS_NAME);
+    }
 }
 
 /// Points the left/top menu and footer repeaters at the right collections for the current
@@ -1438,14 +1515,16 @@ fn create_and_hook_events_to_settings(nav: &Strong<DependencyObject>) {
     );
     let _ = crate::icons::AnimatedIcon::set_fallback_icon_source(&icon, Some(&fallback));
     let _ = NavigationViewItem::set_icon(&item, Value::Object(icon));
+    let _ = automation_properties::set_name(&item, SETTINGS_NAME);
     let _ = item.set_value(
         PropertyIndex(PROP_FRAMEWORKELEMENT_TAG),
         Value::Str(std::rc::Rc::from("Settings")),
     );
+    update_settings_item_tool_tip(nav);
     let content = if is_top_navigation_view(nav) {
         Value::Null
     } else {
-        Value::Str(std::rc::Rc::from("Settings"))
+        Value::Str(std::rc::Rc::from(SETTINGS_NAME))
     };
     let _ = ContentControl::set_content(&item, content);
 }
@@ -1653,6 +1732,8 @@ fn on_is_pane_open_changed(nav: &Strong<DependencyObject>, old_open: bool, new_o
         let mut args = RoutedEventArgs::new();
         raise_direct_event(nav, EventIndex(EVENT_NAVIGATIONVIEW_PANECLOSED), &mut args);
     }
+    set_pane_toggle_button_automation_name(nav);
+    update_settings_item_tool_tip(nav);
     update_visual_state_for_display_mode_group(nav, display_mode(nav));
     update_is_closed_compact(nav);
     update_back_and_close_buttons_visibility(nav);
