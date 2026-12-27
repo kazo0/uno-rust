@@ -2098,6 +2098,130 @@ fn when_popup_root_skips_parented_popups() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 261227-f73: the template of CommandBar moves its overflow menu with a `TransformGroup` on the
+// popup, which bindings and storyboards change while the popup is open.
+// ---------------------------------------------------------------------------------------------
+
+mod moving_popups {
+    use super::*;
+    use uno_anim::{DoubleAnimation, Storyboard};
+    use uno_element::composition_target::prepare_frame;
+    use uno_element::{TransformCollection, TransformGroup, TranslateTransform};
+    use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+    use uno_meta::tables::{
+        PROP_DOUBLEANIMATION_FROM, PROP_DOUBLEANIMATION_TO, PROP_TIMELINE_DURATION, TYPE_PANEL,
+    };
+    use uno_props::ClassVTable;
+    use uno_types::{Duration, RectF};
+
+    const FRAME: u64 = 16_666_667;
+
+    thread_local! {
+        /// How often the element beside the popup was measured or arranged.
+        static LAYOUTS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    static COUNTING_VTABLE: ClassVTable = ClassVTable {
+        type_index: TypeIndex(TYPE_PANEL),
+        base: Some(Panel::class_vtable()),
+        measure_override: Some(count_measure),
+        arrange_override: Some(count_arrange),
+        ..ClassVTable::EMPTY
+    };
+
+    fn count_measure(_: &DependencyObject, _: SizeF) -> SizeF {
+        LAYOUTS.set(LAYOUTS.get() + 1);
+        SizeF::default()
+    }
+
+    fn count_arrange(_: &DependencyObject, slot: RectF) -> SizeF {
+        LAYOUTS.set(LAYOUTS.get() + 1);
+        SizeF { width: slot.width, height: slot.height }
+    }
+
+    struct Page {
+        root: support::TestRoot,
+        child: Strong<DependencyObject>,
+        /// The second transform of the group.
+        transform: Strong<DependencyObject>,
+    }
+
+    impl Page {
+        fn frame(&self, number: u64) {
+            prepare_frame(&self.root.content_root(), number * FRAME).expect("frame");
+        }
+    }
+
+    /// An open popup at (20, 15), moved by (10, 5) and (0, 0), beside a counting element.
+    fn page() -> Page {
+        let root = window(400.0, 400.0);
+        let grid = Grid::create();
+        let child = sized_border(100.0, 50.0);
+        let popup = popup_with_child(&child, 20.0, 15.0, false);
+        let group = TransformGroup::create();
+        let children = TransformGroup::children(&group).expect("Children");
+        let margin = TranslateTransform::create();
+        TranslateTransform::set_x(&margin, 10.0).expect("X");
+        TranslateTransform::set_y(&margin, 5.0).expect("Y");
+        let transform = TranslateTransform::create();
+        for part in [&margin, &transform] {
+            TransformCollection::append(&children, Value::Object(part.clone())).expect("append");
+        }
+        popup
+            .set_value(PropertyIndex(PROP_UIELEMENT_RENDERTRANSFORM), Value::Object(group))
+            .expect("RenderTransform");
+        support::append_child(&grid, &popup);
+        support::append_child(&grid, &Panel::create_with_vtable(TypeIndex(TYPE_PANEL), &COUNTING_VTABLE));
+        root.set_content(&grid);
+        Popup::set_is_open(&popup, true).expect("open");
+        let page = Page { root, child, transform };
+        page.frame(0);
+        assert_eq!(root_rect(&page.child), (30.0, 20.0, 100.0, 50.0));
+        page
+    }
+
+    #[test]
+    fn the_child_follows_a_render_transform_that_changes_while_the_popup_is_open() {
+        let page = page();
+        let before = LAYOUTS.get();
+        TranslateTransform::set_y(&page.transform, 64.0).expect("Y");
+        page.frame(1);
+        assert_eq!(root_rect(&page.child), (30.0, 84.0, 100.0, 50.0));
+        assert!(uno_element::composition_target::layout_is_clean(&page.root.content_root()));
+        assert_eq!(LAYOUTS.get(), before, "the page content is not measured or arranged again");
+    }
+
+    #[test]
+    fn the_child_follows_a_storyboard_on_the_render_transform() {
+        let page = page();
+        let before = LAYOUTS.get();
+        let animation = DoubleAnimation::create();
+        for (property, value) in [
+            (PROP_DOUBLEANIMATION_FROM, Value::F64(48.0)),
+            (PROP_DOUBLEANIMATION_TO, Value::F64(64.0)),
+            (PROP_TIMELINE_DURATION, Value::Struct(StructValue::Duration(Duration::TimeSpan(1_000_000)))),
+        ] {
+            animation.set_value(PropertyIndex(property), value).expect("animation property");
+        }
+        Storyboard::set_target(&animation, &page.transform).expect("Target");
+        Storyboard::set_target_property(&animation, "Y").expect("TargetProperty");
+        let storyboard = Storyboard::create();
+        Storyboard::add_child(&storyboard, &animation).expect("child");
+        Storyboard::begin(&storyboard).expect("begin");
+        let mut last = 0.0;
+        // 100 ms, and a few frames more.
+        for number in 1..10 {
+            page.frame(number);
+            let top = root_rect(&page.child).1;
+            assert!(top >= last, "frame {number}: {top} after {last}");
+            last = top;
+        }
+        assert_eq!(last, 84.0, "the child is where the animation ended");
+        assert_eq!(LAYOUTS.get(), before, "the page content is not measured or arranged again");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // 07-09: PopupAutomationPeer / PopupRootAutomationPeer (WinUI PopupAutomationPeer_Partial.cpp,
 // PopupRootAutomationPeer_Partial.cpp, CUIElement::GetAPPopupChildren uielement.cpp:5169).
 // ---------------------------------------------------------------------------------------------
