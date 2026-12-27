@@ -162,6 +162,61 @@ fn verify_button_flyout_can_invoke_accelerators_defined_on_flyout_content() {
 }
 
 #[test]
+fn verify_button_context_flyout_with_flyout_can_invoke_accelerator_defined_on_flyout_content() {
+    let xaml = r#"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+        <Button x:Name='focusButton1' Content='Click for Button Flyout'>
+            <Button.ContextFlyout>
+                <Flyout x:Name='ButtonFlyout'>
+                    <StackPanel x:Name='flyoutStackPanel'>
+                        <Button x:Name='flyoutButton1' Content='flyoutButton1'>
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator x:Name='flyoutAccelerator1' Modifiers='Control' Key='Number1' />
+                            </Button.KeyboardAccelerators>
+                        </Button>
+                        <Button x:Name='flyoutButton2' Content='flyoutButton2'>
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator x:Name='flyoutAccelerator2' Modifiers='Control' Key='Number2' />
+                            </Button.KeyboardAccelerators>
+                        </Button>
+                    </StackPanel>
+                </Flyout>
+            </Button.ContextFlyout>
+        </Button>
+        <Button x:Name='focusButton' Content='Focus Button' />
+    </StackPanel>"#;
+    let (mut host, root) = support::load_page(xaml, PAGE);
+    let focus_button = named(&root, "focusButton");
+    let button1 = named(&root, "focusButton1");
+    let button_flyout = object(button1.get_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT)));
+    let flyout_button1 = named(&root, "flyoutButton1");
+    let flyout_button2 = named(&root, "flyoutButton2");
+    let ctrl1 = first_accelerator(&flyout_button1);
+    KeyboardAccelerator::set_scope_owner(&ctrl1, Some(&button_flyout)).expect("ScopeOwner");
+    let ctrl2 = first_accelerator(&flyout_button2);
+    watch(&ctrl1);
+    watch(&ctrl2);
+    focus(&mut host, &focus_button);
+    take_invoked();
+
+    press_ctrl(&mut host, VK_1);
+    assert!(
+        take_invoked().is_empty(),
+        "an accelerator scoped to the flyout is not invoked from outside it"
+    );
+
+    press_ctrl(&mut host, VK_2);
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
+            accelerator: addr(&ctrl2),
+            element: addr(&flyout_button2),
+            handled_before: false,
+        }],
+        "the flyout content's global accelerator is invoked once"
+    );
+}
+
+#[test]
 fn verify_button_flyout_does_not_introduce_stack_overflow() {
     let xaml = r#"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
         <Button x:Name='focusButton' Content='Click for Button Flyout'>
@@ -287,4 +342,118 @@ fn verify_accelerators_defined_on_sub_menu_item_in_menu_flyout_on_button() {
         assert!(!log.is_empty(), "Ctrl+{} invokes its menu accelerator", key - 48);
         assert!(log.iter().all(|entry| entry.accelerator == addr(accelerator)));
     }
+}
+
+#[test]
+fn verify_button_context_flyout_with_menu_flyout_can_invoke_accelerator_defined_on_menu_flyout() {
+    let xaml = r#"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+        <Button x:Name='focusButton1' Content='Click for MenuFlyout'>
+            <Button.ContextFlyout>
+                <MenuFlyout x:Name='MyMenuFlyout'>
+                    <MenuFlyoutItem x:Name='FlyoutItem1' Text='FlyoutItem1'/>
+                    <MenuFlyoutItem x:Name='FlyoutItem2' Text='FlyoutItem2'>
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator x:Name='flyoutAccelerator' Modifiers='Control' Key='Number1' />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </Button.ContextFlyout>
+        </Button>
+        <Button x:Name='focusButton' Content='FocusButton' />
+    </StackPanel>"#;
+    let (mut host, root) = support::load_page(xaml, PAGE);
+    let flyout_item2 = named(&root, "FlyoutItem2");
+    let ctrl1 = first_accelerator(&flyout_item2);
+    watch(&ctrl1);
+    focus(&mut host, &named(&root, "focusButton"));
+    take_invoked();
+
+    press_ctrl(&mut host, VK_1);
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
+            accelerator: addr(&ctrl1),
+            element: addr(&flyout_item2),
+            handled_before: false,
+        }],
+        "the menu item's accelerator is invoked once from another Button"
+    );
+}
+
+#[test]
+fn verify_list_view_context_flyout_can_invoke_hidden_accelerator() {
+    let xaml = r#"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+        <ListView x:Name='listView'>
+            <ListView.ContextFlyout>
+                <MenuFlyout x:Name='flyout'>
+                    <MenuFlyoutItem x:Name='action1' Text= 'Action1'>
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator x:Name='flyoutAccelerator' Modifiers='Control' Key='Number1' />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </ListView.ContextFlyout>
+            <ListViewItem x:Name='lvItem'>Uno</ListViewItem>
+        </ListView>
+    </StackPanel>"#;
+    let (mut host, root) = support::load_page(xaml, PAGE);
+    let action1 = named(&root, "action1");
+    let ctrl1 = first_accelerator(&action1);
+    watch(&ctrl1);
+    focus(&mut host, &named(&root, "lvItem"));
+    take_invoked();
+
+    press_ctrl(&mut host, VK_1);
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
+            accelerator: addr(&ctrl1),
+            element: addr(&action1),
+            handled_before: false,
+        }],
+        "the closed menu of the ListView is searched from its item"
+    );
+}
+
+#[test]
+fn verify_list_view_context_flyout_can_not_invoke_hidden_locally_scoped_accelerator() {
+    let xaml = r#"<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+        <ListView x:Name='listView'>
+            <ListView.ContextFlyout>
+                <MenuFlyout x:Name='flyout'>
+                    <MenuFlyoutItem x:Name='action1' Text= 'Action1'>
+                        <MenuFlyoutItem.KeyboardAccelerators>
+                            <KeyboardAccelerator x:Name='flyoutAccelerator' Modifiers='Control' Key='Number1' />
+                            <KeyboardAccelerator x:Name='listViewAccelerator' Modifiers='Control' Key='Number1' />
+                        </MenuFlyoutItem.KeyboardAccelerators>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </ListView.ContextFlyout>
+            <ListViewItem x:Name='lvItem'>Uno</ListViewItem>
+        </ListView>
+    </StackPanel>"#;
+    let (mut host, root) = support::load_page(xaml, PAGE);
+    let action1 = named(&root, "action1");
+    let scoped_to_flyout = first_accelerator(&action1);
+    let context_flyout = named(&root, "flyout");
+    KeyboardAccelerator::set_scope_owner(&scoped_to_flyout, Some(&context_flyout)).expect("ScopeOwner");
+    let accelerators = UIElement::keyboard_accelerators(&action1);
+    let scoped_to_list = KeyboardAcceleratorCollection::get(&accelerators, 1).expect("the second accelerator");
+    let list_view = named(&root, "listView");
+    KeyboardAccelerator::set_scope_owner(&scoped_to_list, Some(&list_view)).expect("ScopeOwner");
+    watch(&scoped_to_flyout);
+    watch(&scoped_to_list);
+    focus(&mut host, &named(&root, "lvItem"));
+    take_invoked();
+
+    press_ctrl(&mut host, VK_1);
+    assert_eq!(
+        take_invoked(),
+        vec![Invoked {
+            accelerator: addr(&scoped_to_list),
+            element: addr(&action1),
+            handled_before: false,
+        }],
+        "only the accelerator that is scoped to the ListView is invoked, once"
+    );
 }
