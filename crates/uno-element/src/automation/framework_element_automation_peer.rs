@@ -609,8 +609,7 @@ impl FrameworkElementAutomationPeer {
     }
 
     /// `ShowContextMenuCore` (`ShowContextMenuHelper`, FrameworkElementAutomationPeer.cpp:285-304):
-    /// raises a mouse `RightTapped` on the owner. `ContextRequested` is not ported yet
-    /// (`tracking/deviations/07-01-automation-context-requested.md`).
+    /// raises a mouse `RightTapped` on the owner, then `ContextRequested` without a position.
     pub fn show_context_menu_core(peer: &Strong<DependencyObject>) -> AutomationResult<()> {
         let owner = Self::owner(peer)?;
         let mut args = RoutedEventArgs::new();
@@ -620,6 +619,7 @@ impl FrameworkElementAutomationPeer {
             Point::default(),
         ));
         raise_routed_event(&owner, EventIndex(EVENT_UIELEMENT_RIGHTTAPPED), &mut args);
+        crate::context_menu_processor::raise_context_requested(&owner, None, None);
         Ok(())
     }
 
