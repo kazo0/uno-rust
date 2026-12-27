@@ -2,6 +2,12 @@
 //! Every step is a pointer event sent through the host and its hit test, and pixels say whether
 //! the menu is drawn.
 //!
+//! The upstream-named tests of the last sections keep the steps of `CommandBarIntegrationTests.cs`
+//! (uno@2644c82a6f src/Uno.UI.RuntimeTests/IntegrationTests/dxaml/controls/commandbar), which has
+//! no inventory, and of the file below.
+//!
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CommandBar.cs
+//!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:2181-2435,2606-2688
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:790-803,1354-1377
@@ -14,8 +20,8 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::commands::{CommandBar, CommandBarTemplateSettings};
 use uno_element::{
-    Control, EventIndex, FocusState, FrameworkElement, RoutedEventArgs, UIElement, VisualState, VisualStateGroup,
-    VisualStateManager,
+    Control, EventIndex, FocusState, FrameworkElement, Popup, RoutedEventArgs, UIElement, VisualState,
+    VisualStateGroup, VisualStateManager, VisualTreeHelper,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
@@ -589,4 +595,72 @@ fn does_not_show_menu_if_secondary_elements_are_collapsed() {
     set_open(&mut host, &bar, true);
     let root = part(&bar, "OverflowContentRoot");
     assert_eq!(root.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
+}
+
+// ---- ports of Given_CommandBar.cs ----
+
+/// The SUT of both tests: a bar with one secondary command that is itself the window content. The
+/// window is higher than it is wide, so that the point of `click_outside` lies in it.
+fn bar_as_content() -> (HeadlessHost, Element) {
+    support::load_page(
+        &format!(
+            r#"<CommandBar {NAMESPACES}><CommandBar.SecondaryCommands>
+    <AppBarButton x:Name="SecondaryButton" Label="secondary" />
+    </CommandBar.SecondaryCommands></CommandBar>"#
+        ),
+        (800.0, 1000.0),
+    )
+}
+
+/// The number of open popups, and how many of them hold the menu. Upstream expects one popup. This
+/// port opens a transparent popup for the light dismiss below the menu, and `GetOpenPopups` lists
+/// it too (tracking/deviations/08-13-command-bar.md, item 4).
+fn open_popups(bar: &Element) -> (usize, usize) {
+    let root = part(bar, "OverflowContentRoot");
+    let popups =
+        VisualTreeHelper::get_open_popups_for_xaml_root(&UIElement::xaml_root(bar).expect("XamlRoot"));
+    let menus = popups.iter().filter(|popup| Popup::child(popup).is_some_and(|child| child.ptr_eq(&root)));
+    (popups.len(), menus.count())
+}
+
+/// The press of both tests outside the menu. Upstream passes `Bottom + 10` as x and the horizontal
+/// centre as y, which is outside too.
+fn click_outside(host: &mut HeadlessHost, bar: &Element) {
+    let button = bounds(&named(bar, "SecondaryButton"));
+    let point = (button.bottom + 10.0, button.center().0);
+    let place = menu(bar);
+    assert!(point.0 < place.left && point.1 > place.bottom && point.1 < 1000.0, "{point:?} {place:?}");
+    press(host, Device::Finger, point);
+    assert_eq!(open_popups(bar), (0, 0));
+    assert!(!CommandBar::is_open(bar));
+}
+
+#[test]
+fn when_popup_open_then_click_outside() {
+    let (mut host, bar) = bar_as_content();
+    open(&mut host, Device::Finger, &bar);
+    assert_eq!(open_popups(&bar).1, 1);
+    click_outside(&mut host, &bar);
+}
+
+#[test]
+fn when_load_unload_command_bar_is_open_resets_on_reload() {
+    let (mut host, bar) = bar_as_content();
+    open(&mut host, Device::Finger, &bar);
+    assert_eq!(open_popups(&bar).1, 1);
+    let first = menu(&bar);
+    click_outside(&mut host, &bar);
+
+    host.set_content(support::load(&format!("<Grid {NAMESPACES} />"))).expect("unload");
+    host.run_until_idle().expect("settle");
+    host.set_content(bar.clone()).expect("reload");
+    host.run_until_idle().expect("settle");
+    assert!(!CommandBar::is_open(&bar));
+
+    open(&mut host, Device::Finger, &bar);
+    assert_eq!(open_popups(&bar).1, 1);
+    // Not in the upstream test: the menu is in the same place as before, and it is drawn.
+    assert_eq!(menu(&bar), first);
+    assert_below(menu(&bar), content(&bar));
+    assert!(is_drawn(&crop(&host, (800.0, 1000.0), bounds(&named(&bar, "SecondaryButton")))));
 }
