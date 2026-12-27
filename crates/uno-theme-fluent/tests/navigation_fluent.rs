@@ -59,7 +59,7 @@ use uno_meta::tables::{
     EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT, PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX,
     PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
     PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
-    PROP_NAVIGATIONVIEW_PANETITLE,
+    PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE,
 };
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
@@ -1225,6 +1225,9 @@ fn a_selected_item_set_by_the_app_stays_in_the_overflow_menu() {
     pane.settle();
     assert_eq!(pane.selected().as_deref(), Some("Item 13"));
     assert_eq!(pane.check("SelectedItem"), split);
+    // It is selected already, so the click only invokes it.
+    assert_eq!(pane.click_entry("Item 13"), ["ItemInvoked"]);
+    assert_eq!(pane.check("click"), split);
 }
 
 #[test]
@@ -1428,9 +1431,8 @@ fn the_top_split_follows_the_overflow_label_mode() {
     assert_eq!(pane.check("MoreLabel"), split);
 }
 
-/// The items just fit. A part that appears in the pane takes their place, and gives it back. The
-/// content of the page is as wide as the window, so the pane does not change the size of the
-/// NavigationView's own content.
+/// The items just fit. A part that appears in the pane takes their place. The content of the page is
+/// as wide as the window, so the layout alone does not tell the NavigationView about the part.
 #[test]
 fn the_top_split_follows_the_other_parts_of_the_pane() {
     let button = || {
@@ -1438,17 +1440,18 @@ fn the_top_split_follows_the_other_parts_of_the_pane() {
         ContentControl::set_content(&button, text("Button")).expect("Content");
         Value::Object(button)
     };
-    let rows: [(&str, u32, Value, Value); 7] = [
-        ("IsBackButtonVisible", PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, Value::Enum(BACK_BUTTON_VISIBLE_VISIBLE), Value::Enum(BACK_BUTTON_VISIBLE_COLLAPSED)),
-        ("AutoSuggestBox", PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX, Value::Object(AutoSuggestBox::create()), Value::Null),
-        ("IsSettingsVisible", PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE, Value::Bool(true), Value::Bool(false)),
-        ("PaneTitle", PROP_NAVIGATIONVIEW_PANETITLE, text("A long title"), text("")),
-        ("PaneHeader", PROP_NAVIGATIONVIEW_PANEHEADER, button(), Value::Null),
-        ("PaneCustomContent", PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT, button(), Value::Null),
-        ("PaneFooter", PROP_NAVIGATIONVIEW_PANEFOOTER, button(), Value::Null),
+    let rows: [(&str, u32, Value, Option<Value>); 7] = [
+        ("IsBackButtonVisible", PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, Value::Enum(BACK_BUTTON_VISIBLE_VISIBLE), Some(Value::Enum(BACK_BUTTON_VISIBLE_COLLAPSED))),
+        ("AutoSuggestBox", PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX, Value::Object(AutoSuggestBox::create()), Some(Value::Null)),
+        ("IsSettingsVisible", PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE, Value::Bool(true), Some(Value::Bool(false))),
+        // The title is in the pane only without the toggle button.
+        ("PaneTitle", PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, Value::Bool(false), Some(Value::Bool(true))),
+        ("PaneHeader", PROP_NAVIGATIONVIEW_PANEHEADER, button(), None),
+        ("PaneCustomContent", PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT, button(), None),
+        ("PaneFooter", PROP_NAVIGATIONVIEW_PANEFOOTER, button(), None),
     ];
     for (name, property, on, off) in rows {
-        let mut pane = TopPane::load(1000.0, &numbered(9), r#"IsSettingsVisible="False" IsPaneToggleButtonVisible="False""#, "");
+        let mut pane = TopPane::load(1000.0, &numbered(9), r#"IsSettingsVisible="False" PaneTitle="A long title""#, "");
         let content = Border::create();
         content.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1000.0)).expect("Width");
         ContentControl::set_content(&pane.nav, Value::Object(content)).expect("Content");
@@ -1461,8 +1464,10 @@ fn the_top_split_follows_the_other_parts_of_the_pane() {
         pane.set(property, on);
         pane.check(&format!("{name} on"));
         assert!(pane.has_button(), "{name} takes the place of an item");
-        pane.set(property, off);
-        pane.check(&format!("{name} off"));
-        assert!(!pane.has_button(), "{name} gives the place back");
+        if let Some(off) = off {
+            pane.set(property, off);
+            pane.check(&format!("{name} off"));
+            assert!(!pane.has_button(), "{name} gives the place back");
+        }
     }
 }
