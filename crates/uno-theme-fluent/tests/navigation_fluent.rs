@@ -16,6 +16,9 @@
 //! 11-16 (CTRL-01, CTRL-02) adds the back, close and toggle buttons, which share one cell of the
 //! template: each one can be clicked and shows its own tooltip in every pane mode.
 //!
+//! 261227-f74 (CTRL-03) adds the top pane: its items split between the bar and the overflow menu in
+//! the measure pass, from the first frame on.
+//!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
@@ -34,10 +37,11 @@ use uno_element::navigation::{
     PANE_DISPLAY_MODE_AUTO, PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT,
     PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP,
 };
+use uno_element::repeater::ItemsRepeater;
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    ColumnDefinition, ContentControl, Control, EventIndex, FocusManager, FocusState, Grid, ItemCollection, Popup,
-    RoutedEventArgs, RowDefinition, RowDefinitionCollection, ToolTip, UIElement, VisualTreeHelper,
+    ColumnDefinition, ContentControl, Control, EventIndex, FlyoutBase, FocusManager, FocusState, Grid, ItemCollection,
+    MenuFlyout, MenuFlyoutItem, Popup, RoutedEventArgs, RowDefinition, RowDefinitionCollection, ToolTip, UIElement, VisualTreeHelper,
 };
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
@@ -49,7 +53,8 @@ use uno_meta::tables::{
     TYPE_ANIMATEDICON, TYPE_SCROLLVIEWER, EVENT_BUTTONBASE_CLICK, EVENT_NAVIGATIONVIEW_BACKREQUESTED,
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_GRID_CORNERRADIUS,
     PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE, PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_ROWDEFINITION_MINHEIGHT,
-    TYPE_COLUMNDEFINITION, TYPE_GRID, TYPE_ROWDEFINITION,
+    TYPE_COLUMNDEFINITION, TYPE_GRID, TYPE_ROWDEFINITION, EVENT_NAVIGATIONVIEW_ITEMINVOKED,
+    EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT,
 };
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
@@ -879,4 +884,241 @@ fn when_back_button_visible_pane_toggle_button_not_clipped() {
     let toggle = left_in(&pane.nav, &toggle);
     assert!((back - 4.0).abs() <= 0.5, "Back button should sit at x=4: {back}");
     assert!((toggle - 40.0).abs() <= 0.5, "Toggle button should be offset by the back button width: back={back}, toggle={toggle}");
+}
+
+// ---- the split of the top pane (261227-f74) ----
+
+const BAR: &str = "TopNavMenuItemsHost";
+const MORE: &str = "TopNavOverflowButton";
+
+thread_local! {
+    /// The events of the NavigationView, in order.
+    static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn on_item_invoked(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    EVENTS.with_borrow_mut(|events| events.push("ItemInvoked"));
+}
+
+extern "C" fn on_selection_changed(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    EVENTS.with_borrow_mut(|events| events.push("SelectionChanged"));
+}
+
+/// The text of an item, a container or a data item.
+fn text_of(value: &Value) -> String {
+    match value {
+        Value::Str(text) => text.to_string(),
+        Value::Object(item) => match ContentControl::content(item) {
+            Value::Str(text) => text.to_string(),
+            other => panic!("the content of an item: {other:?}"),
+        },
+        other => panic!("an item: {other:?}"),
+    }
+}
+
+/// "Item 0", "Item 1", ...
+fn numbered(count: usize) -> Vec<String> {
+    (0..count).map(|index| format!("Item {index}")).collect()
+}
+
+/// A window with one top NavigationView, driven only through the input of the host.
+struct TopPane {
+    host: HeadlessHost,
+    nav: Strong<DependencyObject>,
+}
+
+impl TopPane {
+    /// `more` are more attributes; `parts` are more property elements.
+    fn load(width: f32, items: &[String], more: &str, parts: &str) -> TopPane {
+        let items: String = items.iter().map(|item| format!(r#"<NavigationViewItem Content="{item}" />"#)).collect();
+        let page = format!(
+            r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <NavigationView PaneDisplayMode="Top" IsBackButtonVisible="Collapsed" {more}>
+        <NavigationView.MenuItems>{items}</NavigationView.MenuItems>
+        {parts}
+        <TextBlock Text="Content" Margin="12" />
+    </NavigationView>
+</Grid>"#
+        );
+        let (host, root) = support::load_page(&page, (width, 500.0));
+        let nav = VisualTreeHelper::get_child(&root, 0).expect("NavigationView");
+        let null = std::ptr::null_mut();
+        for (event, handler) in [
+            (EVENT_NAVIGATIONVIEW_ITEMINVOKED, on_item_invoked as uno_props::events::RoutedEventHandlerFn),
+            (EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, on_selection_changed),
+        ] {
+            UIElement::add_handler(&nav, EventIndex(event), handler, null, None, false);
+        }
+        EVENTS.take();
+        TopPane { host, nav }
+    }
+
+    fn part(&self, name: &str) -> Strong<DependencyObject> {
+        Control::get_template_child(&self.nav, name).unwrap_or_else(|| panic!("no part {name}"))
+    }
+
+    fn settle(&mut self) {
+        self.host.pump_frames(60).expect("frames");
+    }
+
+    fn menu_items(&self) -> Strong<DependencyObject> {
+        NavigationView::menu_items(&self.nav).expect("MenuItems")
+    }
+
+    fn all(&self) -> Vec<String> {
+        let items = self.menu_items();
+        (0..ItemCollection::size(&items)).map(|index| text_of(&ItemCollection::get_at(&items, index).expect("item"))).collect()
+    }
+
+    /// The elements in the bar.
+    fn containers(&self) -> Vec<Strong<DependencyObject>> {
+        let bar = self.part(BAR);
+        (0..).map_while(|index| ItemsRepeater::try_get_element(&bar, index)).collect()
+    }
+
+    fn bar(&self) -> Vec<String> {
+        self.containers().into_iter().map(|item| text_of(&Value::Object(item))).collect()
+    }
+
+    fn flyout(&self) -> Strong<DependencyObject> {
+        match self.part(MORE).get_value(PropertyIndex(PROP_BUTTON_FLYOUT)) {
+            Value::Object(flyout) => flyout,
+            other => panic!("Flyout: {other:?}"),
+        }
+    }
+
+    fn entries(&self) -> Vec<Strong<DependencyObject>> {
+        let items = MenuFlyout::items(&self.flyout());
+        (0..ItemCollection::size(&items))
+            .map(|index| match ItemCollection::get_at(&items, index) {
+                Ok(Value::Object(entry)) => entry,
+                other => panic!("entry {index}: {other:?}"),
+            })
+            .collect()
+    }
+
+    fn menu(&self) -> Vec<String> {
+        self.entries().iter().map(|entry| MenuFlyoutItem::text(entry)).collect()
+    }
+
+    fn has_button(&self) -> bool {
+        is_visible(&self.part(MORE))
+    }
+
+    fn selected(&self) -> Option<String> {
+        match NavigationView::selected_item(&self.nav) {
+            Value::Null => None,
+            item => Some(text_of(&item)),
+        }
+    }
+
+    /// Every item is in the bar or in the menu, in order, and the bar fits. One more frame changes
+    /// nothing.
+    fn check(&mut self, step: &str) -> (Vec<String>, Vec<String>) {
+        let split = (self.bar(), self.menu());
+        let (bar, menu) = &split;
+        assert_eq!(self.has_button(), !menu.is_empty(), "{step}: the button leads to the menu {menu:?}");
+        let all = self.all();
+        let in_order = |part: &[String]| all.iter().filter(|item| part.contains(item)).eq(part.iter());
+        assert!(in_order(bar) && in_order(menu), "{step}: the order of {bar:?} and {menu:?} in {all:?}");
+        assert!(!bar.iter().any(|item| menu.contains(item)), "{step}: in the bar and in the menu: {split:?}");
+        assert_eq!(bar.len() + menu.len(), all.len(), "{step}: {split:?} hold all of {all:?}");
+
+        // From left to right: the items, the button, the footer.
+        let pane = bounds(&self.part("TopNavGrid"));
+        let mut at = pane[0];
+        let mut parts = self.containers();
+        parts.extend(self.has_button().then(|| self.part(MORE)));
+        parts.push(self.part("PaneFooterOnTopPane"));
+        parts.push(self.part("TopFooterMenuItemsHost"));
+        for part in &parts {
+            let [left, _, right, _] = bounds(part);
+            if right > left {
+                assert!(left >= at - 0.5 && right <= pane[2] + 0.5, "{step}: {left}..{right} after {at} in the pane {pane:?}");
+                at = right;
+            }
+        }
+        self.host.pump_frames(1).expect("a frame");
+        assert_eq!((self.bar(), self.menu()), split, "{step}: one more frame");
+        split
+    }
+
+    fn click(&mut self, element: &Strong<DependencyObject>) {
+        let [left, top, right, bottom] = bounds(element);
+        assert!(right > left && bottom > top, "the element has a size");
+        let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+        let mut mouse = self.host.mouse();
+        mouse.move_to(&mut self.host, x, y).expect("move");
+        self.host.pump_frames(1).expect("a frame");
+        mouse.tap(&mut self.host, x, y).expect("click");
+        self.settle();
+    }
+
+    /// Clicks the button, then the entry. Returns the events of the NavigationView.
+    fn click_entry(&mut self, text: &str) -> Vec<&'static str> {
+        assert!(self.has_button(), "the overflow button is visible");
+        self.click(&self.part(MORE));
+        assert!(FlyoutBase::is_open(&self.flyout()), "a click on the button opens the menu");
+        let entry = self.entries().into_iter().find(|entry| MenuFlyoutItem::text(entry) == text);
+        EVENTS.take();
+        self.click(&entry.unwrap_or_else(|| panic!("no entry {text}")));
+        assert!(!FlyoutBase::is_open(&self.flyout()), "a click on the entry closes the menu");
+        EVENTS.take()
+    }
+}
+
+/// The time until the core wants its next frame, `None` for never.
+fn next_frame() -> Option<u64> {
+    uno_anim::time_manager::next_tick_ns()
+}
+
+#[test]
+fn top_items_that_do_not_fit_are_in_the_overflow_menu_after_the_load() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    assert!(pane.has_button(), "14 items do not fit in 800: the overflow button is visible after the load");
+    let (bar, menu) = pane.check("load");
+    assert_eq!([bar, menu.clone()].concat(), numbered(14), "the last items are in the menu");
+    // The bar is full.
+    let free = bounds(&pane.part("TopFooterMenuItemsHost"))[0] - bounds(&pane.part(MORE))[2];
+    let [left, _, right, _] = bounds(&pane.containers()[1]);
+    assert!(free < 2.0 * (right - left), "{free} px are free");
+}
+
+#[test]
+fn a_click_in_the_overflow_menu_selects_the_item_after_the_load() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    assert_eq!(pane.click_entry("Item 13"), ["ItemInvoked", "SelectionChanged"]);
+    assert_eq!(pane.selected().as_deref(), Some("Item 13"));
+}
+
+#[test]
+fn top_items_that_fit_have_no_overflow_button() {
+    let mut pane = TopPane::load(800.0, &numbered(3), "", "");
+    let (bar, menu) = pane.check("load");
+    assert_eq!((bar, menu), (numbered(3), vec![]));
+}
+
+/// WinUI measures the whole `TopNavGrid` (NavigationView.cpp:3558).
+#[test]
+fn the_other_parts_of_the_top_pane_count_in_the_width() {
+    let items = numbered(9);
+    let mut pane = TopPane::load(800.0, &items, r#"IsSettingsVisible="False""#, "");
+    assert_eq!(pane.check("only items").1, Vec::<String>::new(), "the items alone fit");
+    let footer = r#"<NavigationView.PaneFooter><Button Content="Footer" /></NavigationView.PaneFooter>"#;
+    // `UpdatePaneTitleFrameworkElementParents` puts the title there without a toggle button.
+    let mut pane = TopPane::load(800.0, &items, r#"PaneTitle="A long title" IsPaneToggleButtonVisible="False""#, footer);
+    assert!(pane.has_button(), "title, footer and settings item take the place of items");
+    pane.check("with the other parts");
+}
+
+#[test]
+fn the_top_split_is_idle_after_the_load() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    assert!(pane.has_button(), "the overflow button is visible after the load");
+    let split = pane.check("load");
+    for _ in 0..60 {
+        pane.host.pump_frames(1).expect("a frame");
+        assert_eq!(next_frame(), None, "no frame is asked for");
+    }
+    assert_eq!((pane.bar(), pane.menu()), split);
 }
