@@ -50,6 +50,11 @@
 //! **Tooltips** (:519-524, 600-659, 1881-1919). The icon-only buttons of the pane, the overflow
 //! button and the settings item explain themselves with a tooltip and an automation name.
 //!
+//! **Pane buttons** (:4540-4656, 4757-4866). The back, close and toggle buttons share one cell of
+//! the template. `UpdateTitleBarPadding` moves the toggle button (or the pane title) away with a
+//! margin, and `UpdateBackAndCloseButtonsVisibility` makes room for the buttons in the pane and
+//! beside the header.
+//!
 //! No `RefCell` borrow is held across `ItemInvoked`, `SelectionChanged` or `BackRequested`
 //! callbacks (ADR 0003): every handler copies the state it needs out of class data first.
 //! Frame navigation is the app's job (`Frame`/`Page`, 07-05); NavigationView never navigates.
@@ -61,14 +66,17 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
+    EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
     EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_PANECLOSED,
     EVENT_NAVIGATIONVIEW_PANECLOSING, EVENT_NAVIGATIONVIEW_PANEOPENED,
     EVENT_NAVIGATIONVIEW_PANEOPENING, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED,
-    PROP_BUTTON_FLYOUT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED, PROP_FRAMEWORKELEMENT_ACTUALWIDTH,
-    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_TAG, PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER,
+    PROP_BUTTON_FLYOUT, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED,
+    PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
+    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER,
     PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX, PROP_NAVIGATIONVIEW_COMPACTMODETHRESHOLDWIDTH,
     PROP_NAVIGATIONVIEW_COMPACTPANELENGTH, PROP_NAVIGATIONVIEW_CONTENTOVERLAY,
     PROP_NAVIGATIONVIEW_DISPLAYMODE,
@@ -87,16 +95,18 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEW_PANETITLE, PROP_NAVIGATIONVIEW_PANETOGGLEBUTTONSTYLE,
     PROP_NAVIGATIONVIEW_SELECTEDITEM, PROP_NAVIGATIONVIEW_SELECTIONFOLLOWSFOCUS,
     PROP_NAVIGATIONVIEW_SETTINGSITEM, PROP_NAVIGATIONVIEW_SHOULDERNAVIGATIONENABLED,
-    PROP_NAVIGATIONVIEW_TEMPLATESETTINGS, PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON,
+    PROP_NAVIGATIONVIEW_TEMPLATESETTINGS, PROP_ROWDEFINITION_HEIGHT, PROP_ROWDEFINITION_MINHEIGHT,
+    PROP_UIELEMENT_OPACITY, PROP_UIELEMENT_VISIBILITY, TYPE_BUTTON, TYPE_COLUMNDEFINITION,
     TYPE_CONTENTCONTROL, TYPE_CONTENTPRESENTER, TYPE_ELEMENTFACTORY, TYPE_FRAMEWORKELEMENT,
     TYPE_GRID, TYPE_ITEMSREPEATER, TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWITEM,
-    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_SPLITVIEW, TYPE_TEXTBLOCK, TYPE_TOOLTIP,
+    TYPE_NAVIGATIONVIEWITEMBASE, TYPE_ROWDEFINITION, TYPE_SPLITVIEW, TYPE_TEXTBLOCK, TYPE_TOOLTIP,
 };
 use uno_props::events::{HandlerToken, RoutedEventArgs, RoutedEventHandlerFn, raise_direct_event};
 use uno_props::{
     ClassVTable, CollectionChange, CollectionSource, DependencyObject, PropertyChange,
-    PropertyError, Value,
+    PropertyError, StructValue, Theme, Value,
 };
+use uno_styling::{ResourceDictionary, ResourceKey};
 
 use crate::automation::automation_properties;
 use crate::content_control::{
@@ -109,6 +119,9 @@ use crate::focus_events::{
     FocusInputDeviceKind, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
 };
 use crate::focus_manager::{FindNextElementOptions, FocusManager};
+use crate::focus_properties::is_visible;
+use crate::grid::Grid;
+use crate::grid_definitions::RowDefinitionCollection;
 use crate::keyboard::KeyRoutedEventArgs;
 use crate::item_collection::ItemCollection;
 use crate::layout_controls::{SplitView, SplitViewDisplayMode};
@@ -129,7 +142,7 @@ use crate::tool_tip::ToolTip;
 use crate::tool_tip_service::{get_tool_tip, set_tool_tip};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
-use uno_types::SizeF;
+use uno_types::{GridLength, SizeF, Thickness};
 
 /// `VirtualKey::Tab`.
 const VK_TAB: u32 = 9;
@@ -145,6 +158,17 @@ const VK_DOWN: u32 = 40;
 
 /// `c_topNavOverflowButtonWidth` default (NavigationView.xaml's `TopNavigationViewOverflowButtonWidth`).
 const TOP_NAV_OVERFLOW_BUTTON_WIDTH: f64 = 40.0;
+
+/// `c_backButtonHeight`, `c_backButtonWidth`.
+const BACK_BUTTON_HEIGHT: f64 = 40.0;
+const BACK_BUTTON_WIDTH: f64 = 40.0;
+/// `c_paneToggleButtonHeight`, `c_paneToggleButtonWidth`: without the resources of the theme.
+const PANE_TOGGLE_BUTTON_HEIGHT: f64 = 40.0;
+const PANE_TOGGLE_BUTTON_WIDTH: f64 = 40.0;
+/// `c_toggleButtonHeightWithNoBackButton`.
+const TOGGLE_BUTTON_HEIGHT_WITH_NO_BACK_BUTTON: f64 = 56.0;
+/// `c_backButtonRowDefinition`.
+const BACK_BUTTON_ROW_DEFINITION: u32 = 1;
 
 /// `Strings/en-us/Resources.resw`: the localized strings of the control.
 const PANE_CLOSED_NAME: &str = "Open Navigation";
@@ -340,6 +364,11 @@ struct Parts {
     pane_title_holder: Option<Weak<DependencyObject>>,
     pane_title_presenter: Option<Weak<DependencyObject>>,
     pane_title_on_top_pane: Option<Weak<DependencyObject>>,
+    content_left_padding: Option<Weak<DependencyObject>>,
+    /// Definitions of the header grid of the pane, not elements.
+    pane_header_close_button_column: Option<Weak<DependencyObject>>,
+    pane_header_toggle_button_column: Option<Weak<DependencyObject>>,
+    pane_header_content_border_row: Option<Weak<DependencyObject>>,
     /// `m_paneTitleFrameworkElement` is a strong `tracker_ref`: the pane title `TextBlock` lives
     /// on while `UpdatePaneTitleFrameworkElementParents` leaves it outside every holder.
     _pane_title_element: Option<Strong<DependencyObject>>,
@@ -715,6 +744,10 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         pane_title_holder: template_part(nav, "PaneTitleHolder", TYPE_FRAMEWORKELEMENT),
         pane_title_presenter: template_part(nav, "PaneTitlePresenter", TYPE_CONTENTCONTROL),
         pane_title_on_top_pane: template_part(nav, "PaneTitleOnTopPane", TYPE_CONTENTCONTROL),
+        content_left_padding: template_part(nav, "ContentLeftPadding", TYPE_FRAMEWORKELEMENT),
+        pane_header_close_button_column: template_part(nav, "PaneHeaderCloseButtonColumn", TYPE_COLUMNDEFINITION),
+        pane_header_toggle_button_column: template_part(nav, "PaneHeaderToggleButtonColumn", TYPE_COLUMNDEFINITION),
+        pane_header_content_border_row: template_part(nav, "PaneHeaderContentBorderRow", TYPE_ROWDEFINITION),
         _pane_title_element: Control::get_template_child(nav, "PaneTitleTextBlock"),
     };
 
@@ -736,6 +769,18 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
             );
             handlers.push((element.downgrade(), token));
         }
+    }
+    // `m_paneTitleHolderFrameworkElementSizeChangedRevoker` (:598).
+    if let Some(element) = parts.pane_title_holder.as_ref().and_then(Weak::upgrade) {
+        let token = add_handler_record(
+            &element,
+            EventIndex(EVENT_FRAMEWORKELEMENT_SIZECHANGED),
+            on_pane_title_holder_size_changed,
+            link_ctx(link),
+            None,
+            false,
+        );
+        handlers.push((element.downgrade(), token));
     }
     // `m_leftNavItemsRepeaterLoadedRevoker` and its top/footer siblings (:465-575).
     for part in [
@@ -809,6 +854,8 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     // Initial setup (`OnApplyTemplate`, :694-706).
     update_pane_display_mode(nav);
     update_header_visibility(nav, display_mode(nav));
+    update_pane_title_framework_element_parents(nav);
+    update_title_bar_padding(nav);
     update_back_and_close_buttons_visibility(nav);
     update_single_selection_follows_focus_template_setting(nav);
     update_pane_visibility(nav);
@@ -816,7 +863,6 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     update_pane_buttons_widths(nav);
     apply_open_pane_length(nav, actual_width(nav));
     update_pane_title(nav);
-    update_pane_title_framework_element_parents(nav);
     update_pane_header_content(nav);
     update_visual_state(nav);
     update_pane_overlay_group(nav);
@@ -1734,17 +1780,17 @@ fn on_is_pane_open_changed(nav: &Strong<DependencyObject>, old_open: bool, new_o
     }
     set_pane_toggle_button_automation_name(nav);
     update_settings_item_tool_tip(nav);
+    update_pane_title_framework_element_parents(nav);
     update_visual_state_for_display_mode_group(nav, display_mode(nav));
     update_is_closed_compact(nav);
-    update_back_and_close_buttons_visibility(nav);
-    update_pane_title_framework_element_parents(nav);
     update_pane_overlay_group(nav);
     if !new_open {
         restore_focus_on_pane_closed(nav);
     }
 }
 
-/// `UpdateIsClosedCompact` (:1771-1793): the closed-compact states and the item flags.
+/// `UpdateIsClosedCompact` (:1771-1793): the closed-compact states, the item flags and the
+/// layout of the pane buttons.
 fn update_is_closed_compact(nav: &Strong<DependencyObject>) {
     let closed = is_closed_compact(nav);
     VisualStateManager::go_to_state(
@@ -1757,6 +1803,8 @@ fn update_is_closed_compact(nav: &Strong<DependencyObject>) {
         if closed { "ListSizeCompact" } else { "ListSizeFull" },
         true,
     );
+    update_title_bar_padding(nav);
+    update_back_and_close_buttons_visibility(nav);
     update_items_visual_state(nav);
 }
 
@@ -1857,8 +1905,21 @@ fn update_visual_state_for_display_mode_group(nav: &Strong<DependencyObject>, di
     if with_data(nav, |data| data.from_on_apply_template).unwrap_or(false) {
         with_data_mut(nav, |data| data.update_visual_state_for_display_mode_from_on_loaded = true);
     } else if let Some(split_view) = root_split_view(nav) {
+        let changed = SplitView::display_mode(&split_view) != split_view_mode;
         let _ = SplitView::set_display_mode(&split_view, split_view_mode);
+        if changed {
+            // `OnSplitViewClosedCompactChanged` (:1708-1716): the buttons stand side by side
+            // only while the SplitView overlays the content.
+            update_title_bar_padding(nav);
+            update_back_and_close_buttons_visibility(nav);
+        }
     }
+}
+
+/// `IsOverlay` (:1813-1823).
+fn is_overlay(nav: &DependencyObject) -> bool {
+    root_split_view(nav)
+        .is_some_and(|split_view| SplitView::display_mode(&split_view) == SplitViewDisplayMode::Overlay)
 }
 
 fn root_split_view(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
@@ -2050,40 +2111,176 @@ fn should_show_close_button(nav: &DependencyObject) -> bool {
     should_show_back_or_close_button(nav)
 }
 
-/// `UpdateBackAndCloseButtonsVisibility` (:4540-4656), the core part.
+/// `FindInApplicationResources`: a double of the application's resources, or `fallback`.
+fn application_double(nav: &DependencyObject, key: &str, fallback: f64) -> f64 {
+    let theme = match uno_props::theming::effective_theme(nav) {
+        Theme::None => uno_styling::framework_theming::effective_base_theme(),
+        theme => theme,
+    };
+    let high_contrast = uno_styling::framework_theming::high_contrast();
+    uno_styling::application_resources()
+        .and_then(|resources| ResourceDictionary::lookup(&resources, &ResourceKey::string(key), theme, high_contrast))
+        .and_then(|value| if let Value::F64(value) = value { Some(value) } else { None })
+        .unwrap_or(fallback)
+}
+
+/// `GridLengthHelper::FromPixels`. `None` for the size of a button without `Width` (NaN).
+fn pixels(value: f64) -> Option<Value> {
+    GridLength::from_pixels(value).map(|length| Value::Struct(StructValue::GridLength(length)))
+}
+
+fn set_part(element: Option<Strong<DependencyObject>>, property: u32, value: Option<Value>) {
+    if let (Some(element), Some(value)) = (element, value) {
+        let _ = element.set_value(PropertyIndex(property), value);
+    }
+}
+
+/// `UpdateBackAndCloseButtonsVisibility` (:4540-4656).
 fn update_back_and_close_buttons_visibility(nav: &Strong<DependencyObject>) {
     if !with_data(nav, |data| data.applied_template).unwrap_or(false) {
         return;
     }
     let show_back = should_show_back_button(nav);
     let show_close = should_show_close_button(nav);
+    let visibility = |show: bool| Value::Enum(if show { VISIBLE } else { COLLAPSED });
+    // `GetVisualStateDisplayMode` is `Minimal` or `MinimalWithBackButton`, and not in top mode.
+    let pane_display_mode = enum_property(nav, PROP_NAVIGATIONVIEW_PANEDISPLAYMODE);
+    let use_left_padding = pane_display_mode == PANE_DISPLAY_MODE_LEFT_MINIMAL
+        || (pane_display_mode == PANE_DISPLAY_MODE_AUTO && display_mode(nav) == DISPLAY_MODE_MINIMAL);
+    let has_top_nav_grid = part(nav, |p| p.top_nav_grid.clone()).is_some();
+    let mut left_padding = 0.0;
+    let mut toggle_button_column = 0.0;
+    let mut close_button_column = 0.0;
+    let mut content_border_row = 0.0_f64;
+
     if let Some(settings) = template_settings(nav) {
         let _ = NavigationViewTemplateSettings::set_back_button_visibility(
             &settings,
             if show_back { VISIBLE } else { COLLAPSED },
         );
     }
-    if let Some(button) = with_data(nav, |data| data.parts.back_button.as_ref().and_then(Weak::upgrade))
-        .flatten()
+
+    if part(nav, |p| p.toggle_pane_button.clone()).is_some()
+        && bool_property(nav, PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE)
     {
-        let _ = button.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if show_back { VISIBLE } else { COLLAPSED }),
-        );
+        content_border_row = application_double(nav, "PaneToggleButtonHeight", PANE_TOGGLE_BUTTON_HEIGHT);
+        toggle_button_column = application_double(nav, "PaneToggleButtonWidth", PANE_TOGGLE_BUTTON_WIDTH);
+        if use_left_padding {
+            left_padding = toggle_button_column;
+        }
     }
-    if let Some(button) = with_data(nav, |data| data.parts.close_button.as_ref().and_then(Weak::upgrade))
-        .flatten()
-    {
-        let _ = button.set_value(
-            PropertyIndex(PROP_UIELEMENT_VISIBILITY),
-            Value::Enum(if show_close { VISIBLE } else { COLLAPSED }),
-        );
+
+    let back_button = part(nav, |p| p.back_button.clone());
+    if let Some(button) = &back_button {
+        // A template with a TopNavGrid binds the visibility to `TemplateSettings`.
+        if !has_top_nav_grid {
+            let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), visibility(show_back));
+        }
+        if use_left_padding && show_back {
+            left_padding += f64_property(button, PROP_FRAMEWORKELEMENT_WIDTH);
+        }
     }
-    VisualStateManager::go_to_state(
-        nav,
-        if show_back { "BackButtonVisible" } else { "BackButtonCollapsed" },
-        false,
+
+    if let Some(button) = part(nav, |p| p.close_button.clone()) {
+        let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), visibility(show_close));
+        if show_close {
+            content_border_row = content_border_row.max(f64_property(&button, PROP_FRAMEWORKELEMENT_HEIGHT));
+            if use_left_padding {
+                close_button_column = f64_property(&button, PROP_FRAMEWORKELEMENT_WIDTH);
+                left_padding += close_button_column;
+            }
+        }
+    }
+
+    set_part(part(nav, |p| p.content_left_padding.clone()), PROP_FRAMEWORKELEMENT_WIDTH, Some(Value::F64(left_padding)));
+    set_part(
+        part(nav, |p| p.pane_header_toggle_button_column.clone()),
+        PROP_COLUMNDEFINITION_WIDTH,
+        pixels(toggle_button_column),
     );
+    set_part(
+        part(nav, |p| p.pane_header_close_button_column.clone()),
+        PROP_COLUMNDEFINITION_WIDTH,
+        pixels(close_button_column),
+    );
+    set_part(
+        part(nav, |p| p.pane_header_content_border_row.clone()),
+        PROP_ROWDEFINITION_MINHEIGHT,
+        Some(Value::F64(content_border_row)),
+    );
+
+    if let Some(grid) = part(nav, |p| p.pane_content_grid.clone())
+        && is_assignable_from(TypeIndex(TYPE_GRID), grid.type_index())
+    {
+        let height = if !is_overlay(nav) && show_back {
+            BACK_BUTTON_HEIGHT
+        } else if back_button.is_none() {
+            // The row was the hamburger button and its margin before there was a back button.
+            TOGGLE_BUTTON_HEIGHT_WITH_NO_BACK_BUTTON
+        } else {
+            0.0
+        };
+        // WinUI's check (`Size() >= 1`) lets a grid with one row through.
+        let row = RowDefinitionCollection::get(&Grid::row_definitions(&grid), BACK_BUTTON_ROW_DEFINITION);
+        set_part(row, PROP_ROWDEFINITION_HEIGHT, pixels(height));
+    }
+
+    if has_top_nav_grid {
+        VisualStateManager::go_to_state(
+            nav,
+            if show_back { "BackButtonVisible" } else { "BackButtonCollapsed" },
+            false,
+        );
+    }
+    update_title_bar_padding(nav);
+}
+
+/// `UpdateTitleBarPadding` (:4757-4866): the margin that takes the toggle button, or the pane
+/// title in its place, off the back or close button.
+///
+/// There is no `CoreApplicationViewTitleBar` (it is null in win32, :4766), so `topPadding` is
+/// always 0, and `IsTitleBarAutoPaddingEnabled` has nothing to switch off.
+fn update_title_bar_padding(nav: &Strong<DependencyObject>) {
+    if !with_data(nav, |data| data.applied_template).unwrap_or(false) {
+        return;
+    }
+    let top_padding = 0.0;
+    let visible = |element: &Strong<DependencyObject>| is_visible(element);
+    // The PaneHeader is hosted by PaneTitlePresenter and PaneTitleHolder, else by PaneToggleButton.
+    let target = part(nav, |p| p.pane_title_holder.clone())
+        .filter(visible)
+        .or_else(|| part(nav, |p| p.toggle_pane_button.clone()).filter(visible));
+    if let Some(target) = target {
+        let overlay = is_overlay(nav);
+        let (left, top) = if should_show_back_button(nav) {
+            if overlay { (BACK_BUTTON_WIDTH, 0.0) } else { (0.0, BACK_BUTTON_HEIGHT) }
+        } else if should_show_close_button(nav) && overlay {
+            (BACK_BUTTON_WIDTH, 0.0)
+        } else {
+            (0.0, 0.0)
+        };
+        let margin = Thickness { left, top, right: 0.0, bottom: 0.0 };
+        let _ = target.set_value(
+            PropertyIndex(PROP_FRAMEWORKELEMENT_MARGIN),
+            Value::Struct(StructValue::Thickness(margin)),
+        );
+    }
+    if let Some(settings) = template_settings(nav)
+        && (NavigationViewTemplateSettings::top_padding(&settings) - top_padding).abs() > 0.1
+    {
+        let _ = NavigationViewTemplateSettings::set_top_padding(&settings, top_padding);
+    }
+}
+
+/// `OnPaneTitleHolderSizeChanged` (:1662-1665).
+extern "C" fn on_pane_title_holder_size_changed(
+    ctx: *mut c_void,
+    _sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(nav) = nav_for_ctx(ctx) {
+        update_back_and_close_buttons_visibility(&nav);
+    }
 }
 
 /// `UpdateSingleSelectionFollowsFocusTemplateSetting` (:3324-3327).
@@ -2349,6 +2546,7 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             update_pane_title_framework_element_parents(&nav);
             update_back_and_close_buttons_visibility(&nav);
             update_pane_toggle_button_visibility(&nav);
+            update_title_bar_padding(&nav);
             update_visual_state(&nav);
         }
         PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE => {
@@ -2363,12 +2561,13 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         PROP_NAVIGATIONVIEW_PANEHEADER
         | PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT
         | PROP_NAVIGATIONVIEW_PANEFOOTER => update_pane_header_content(&nav),
-        PROP_NAVIGATIONVIEW_ISTITLEBARAUTOPADDINGENABLED => {}
+        PROP_NAVIGATIONVIEW_ISTITLEBARAUTOPADDINGENABLED => update_title_bar_padding(&nav),
         PROP_FRAMEWORKELEMENT_ACTUALWIDTH => {
             // `OnSizeChanged` (:1385-1393): the pane length, adaptive layout and buttons follow
             // the new width; top mode recomputes the overflow split.
             apply_open_pane_length(&nav, actual_width(&nav));
             update_adaptive_layout(&nav, actual_width(&nav), false);
+            update_title_bar_padding(&nav);
             update_back_and_close_buttons_visibility(&nav);
             recompute_top_navigation_overflow(&nav);
         }
