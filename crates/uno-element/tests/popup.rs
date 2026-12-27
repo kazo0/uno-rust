@@ -2444,4 +2444,40 @@ mod right_to_left {
             assert_eq!(open(direction, None, Some(RIGHT_TO_LEFT), false), [(20.0, 120.0), (90.0, 120.0)]);
         }
     }
+
+    /// The placement is calculated in the window, with the right corner of the child as its
+    /// position (Popup_Partial.cpp:1380-1384). The offset of the popup counts to the left.
+    /// The window is wide, because `FlipMajorPlacementAndJustificationIfOutOfBounds` adds the width
+    /// of the child to that right corner too.
+    #[test]
+    fn a_placement_target_positions_the_child_in_a_mirrored_tree() {
+        // The target is at 390..410, the child is 100 wide.
+        for (desired, offset, expected) in [
+            (Popup::PLACEMENT_BOTTOM, 0.0, (350.0, 450.0)),
+            (Popup::PLACEMENT_BOTTOM, 10.0, (340.0, 440.0)),
+            (Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT, 0.0, (310.0, 410.0)),
+            (Popup::PLACEMENT_BOTTOM_EDGE_ALIGNED_RIGHT, 0.0, (390.0, 490.0)),
+            (Popup::PLACEMENT_LEFT, 0.0, (410.0, 510.0)),
+            (Popup::PLACEMENT_RIGHT, 0.0, (290.0, 390.0)),
+        ] {
+            let root = window(800.0, 400.0);
+            let grid = Grid::create();
+            set_enum(&grid, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, RIGHT_TO_LEFT);
+            let content = Grid::create();
+            support::append_child(&content, &grid);
+            root.set_content(&content);
+            let target = fixed_border(390.0, 190.0, 20.0, 20.0);
+            support::append_child(&grid, &target);
+            let child = sized_border(100.0, 60.0);
+            let popup = popup_with_child(&child, offset, 0.0, false);
+            Popup::set_placement_target(&popup, Some(&target)).expect("PlacementTarget");
+            Popup::set_desired_placement(&popup, desired).expect("DesiredPlacement");
+            support::append_child(&grid, &popup);
+            root.layout().expect("layout");
+            Popup::set_is_open(&popup, true).expect("open");
+            root.layout().expect("layout");
+            assert_eq!(edges(&target), (390.0, 410.0));
+            assert_eq!(edges(&child), expected, "placement {desired}, offset {offset}");
+        }
+    }
 }

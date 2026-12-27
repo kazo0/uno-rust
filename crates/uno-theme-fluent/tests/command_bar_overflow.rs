@@ -9,8 +9,8 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CommandBar.cs
 //!
 //! Port of:
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:2181-2435,2606-2688
-//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:790-803,1354-1377
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp:1247-1396,1536-1549,2181-2435,2554-2688
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/AppBar_Partial.cpp:790-803,1354-1457
 
 mod support;
 
