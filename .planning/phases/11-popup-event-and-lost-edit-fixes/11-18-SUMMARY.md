@@ -83,11 +83,13 @@ The plan first stopped at a blocker outside its files. The orchestrator then add
 | Compiled, Fluent theme | `install_compiled` in `uno-theme-fluent/src/lib.rs`, before the first unit is built |
 | Compiled, no Fluent theme | the generated `register_all` (`uno-xamlc/src/emit/mod.rs`; 15 generated `mod.rs` files got one line) |
 
-This is not the place that the task named, uno-element with the converter of uno-binding. That one does not know `Auto`, and in a compiled app it makes no `FontFamily`, `Geometry`, `ImageSource` or `IconElement` from a string. `{StaticResource}` does all of these. It would also have run only when a window exists, and resources can be made before that.
+This is not the place that the task named, uno-element with the converter of uno-binding. That one does not know `Auto`, and in a compiled app it makes no `FontFamily`, `Geometry`, `ImageSource` or `IconElement` from a string. `{StaticResource}` does all of these. By reading, uno-element also has no place that runs before the first resource in every build: its present installs are in `content_root.rs`, when a root is set.
+
+**What remains.** A host that uses neither the loader, nor `install_compiled`, nor a generated `register_all` has no converter, for example one that builds its tree in code only. There a string is refused as before, but strict mode now records it and the property keeps its next base value.
 
 **Object-typed targets** (brush, font, image, geometry, icon, key spline) convert in both builds, exactly as with `{StaticResource}`.
 
-**Diagnostics in the Fluent theme and the catalog: none.** A temporary test, since deleted, opened the 11 catalog pages in Light, Dark and HighContrast in strict mode, in both builds, and found no `ThemeResourceUnresolved` record. `cargo xtask xaml-strict` passes.
+**Diagnostics in the Fluent theme and the catalog: none.** A temporary test, since deleted, opened the 11 catalog pages in Light, Dark and HighContrast in strict mode, in both builds, and found no `ThemeResourceUnresolved` record. It opened no popup, flyout or dialog. For those there is a text search in the corpus: every attribute that names an `x:String` through `{ThemeResource}` is a time (KeyTime, Duration, BeginTime) or a glyph. `cargo xtask xaml-strict` passes.
 
 ## Red results
 
@@ -106,7 +108,7 @@ A string on a string property (`Glyph`) passed before and after, as intended.
 
 ## An existing test that changed
 
-`contracts_loader_backend` and `contracts_compiled_backend` in `template_contract.rs` failed after Task 4: the states `ScrollBarSeparatorExpandedWithoutAnimation` and `ScrollBarSeparatorCollapsedWithoutAnimation` "changed no value". They compare the values in the moment of the state change. The template gives these animations a `BeginTime` of 0.4 s and 2 s, and they passed only because that was 0. In WinUI a timeline has not started before its `BeginTime` (`Timeline.cpp:922`), and the VSM only seeks a new storyboard to time zero (`VisualStateManagerActuator.cpp:596-602`). The test now runs the animations for up to 3 s before it says that a state changes nothing. Both states stay in the contract. The note in `ScrollViewer.json` is corrected.
+`contracts_loader_backend` and `contracts_compiled_backend` in `template_contract.rs` failed after Task 4: the states `ScrollBarSeparatorExpandedWithoutAnimation` and `ScrollBarSeparatorCollapsedWithoutAnimation` "changed no value". They compare the values in the moment of the state change. The template gives these animations a `BeginTime` of 0.4 s and 2 s, and they passed only because that was 0. In WinUI a timeline has not started before its `BeginTime` (`Timeline.cpp:922`), and the VSM only seeks a new storyboard to time zero (`VisualStateManagerActuator.cpp:596-602`). The test now runs the animations for up to 3 s before it says that a state changes nothing. Both states stay in the contract. This applies to the contracts of all controls: a state may now change its first value up to 3 s after it is entered. The note in `ScrollViewer.json` is corrected.
 
 No other existing test changed its expectation.
 
@@ -124,7 +126,7 @@ No other existing test changed its expectation.
 | all other workspace packages, the whole catalog included | 1072 | 0 | 0 |
 
 - **Goldens:** all render tests pass, `image-diff --all` gives 84 goldens, 0 failed, and the compiled candidates match those of the loader. **No candidate changed:** all 84 of the loader and all 65 of the compiled build are byte-identical to the copies from before Task 1. Nothing under `tests/golden*`, no policy and no budget changed.
-- clippy for the workspace, core-purity, stub-gate, xaml-check, xaml-strict and `template-contract --check` pass. Size is 6,899,200 bytes, 220,774 under the budget. `Cargo.lock` did not change.
+- clippy for the workspace, core-purity, stub-gate, xaml-check, xaml-strict and `template-contract --check` pass. Size is 6,899,200 bytes, 220,774 under the budget; the gate builds only `hello`, so the size of the compiled catalog and of the WebAssembly build is not measured. `Cargo.lock` did not change.
 - Not run: `port-status` and the browser.
 
 ## Fixed coordinates in the catalog shell
@@ -147,13 +149,13 @@ No upstream test covers this. `Given_ScrollBar.When_Touch_Panned_Then_Thumb_Is_S
 4. **The handlers for Moved, Exited and Pressed also get handled events**, because they are virtual methods in WinUI.
 5. **The unload test waits longer than first written.** Finite storyboards run for up to 0.93 s after the page is replaced, when the ScrollViewer is already gone. From the times in the ScrollBar template they are its own; the owner was not identified directly. A delay of 2 s that stays behind would still fail the test.
 6. **More points in the deviation record:** `m_showingMouseIndicators` is not ported, a panel that scrolls in logical units shows no bar for the wheel without a move, and a string that does not convert is a diagnostic instead of a failed load.
-7. **Order of the commits.** Task 3 was committed before the code of Task 2. Between `add1b287` and `11a1d9fd` the template contract tests fail.
+7. **Order of the commits.** Task 3 was committed before the code of Task 2. The branch is green from `11a1d9fd` on: the new tests of Task 2 fail from `ec892875` until `add1b287`, and the template contract tests from there until `11a1d9fd`.
 
 ## Open points
 
 - **Browser checks for CI**, before CTRL-01 and CTRL-02 are ticked: `node tools/wasm/test.mjs catalog --case references`, and in the live case `visit.Buttons.idle`, `edit.focus` and `after.focus`.
 - `port-status --check` with the log of the full suite after the merge.
-- **Found on the way, not examined:** a VisualState setter with `Target="Box.Padding"` does not resolve when the state groups are on the content of a UserControl that is written inline in a Page. It fails with a literal value too, so it is not caused by this plan.
+- **Found on the way, not examined:** a VisualState setter with `Target="Box.Padding"` does not resolve when the state groups are on the content of a UserControl that is written inline in a Page. It fails with a literal value too, so it is not caused by this plan. It has a row in `deferred-items.md`.
 - `deferred-items.md` has the ToolTip and CommandBar/AppBar nesting from 11-17.
 
 ## Self-Check: PASSED
