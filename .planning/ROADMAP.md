@@ -750,7 +750,7 @@ Plans:
 - [x] 11-12-PLAN.md — Automation peers of FlyoutPresenter and MenuFlyoutPresenter (CTRL-04, A11Y-02)
 
 **Wave 5** *(blocked on Wave 4)*
-- [ ] 11-13-PLAN.md — Inventory test of events that nothing raises; the new events as XAML attributes (TREE-03, CTRL-04)
+- [x] 11-13-PLAN.md — Inventory test of events that nothing raises; the new events as XAML attributes (TREE-03, CTRL-04)
 
 **Wave 6** *(blocked on Wave 5)*
 - [ ] 11-14-PLAN.md — Compiled and loader parity across reopen and theme change, records and traceability (all seven)
