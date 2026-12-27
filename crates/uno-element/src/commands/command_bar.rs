@@ -63,12 +63,13 @@ use uno_meta::tables::{
     PROP_APPBAR_CLOSEDDISPLAYMODE,
     PROP_COMMANDBAR_COMMANDBARTEMPLATESETTINGS, PROP_COMMANDBAR_DEFAULTLABELPOSITION,
     PROP_COMMANDBAR_ISDYNAMICOVERFLOWENABLED, PROP_COMMANDBAR_OVERFLOWBUTTONVISIBILITY,
-    PROP_COMMANDBAR_PRIMARYCOMMANDS, PROP_COMMANDBAR_SECONDARYCOMMANDS, PROP_UIELEMENT_VISIBILITY, TYPE_COMMANDBAR,
+    PROP_COMMANDBAR_PRIMARYCOMMANDS, PROP_COMMANDBAR_SECONDARYCOMMANDS, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_UIELEMENT_VISIBILITY, TYPE_COMMANDBAR,
 };
 use uno_props::events::{self, EventIndex, HandlerToken, ReleaseFn, RoutedEventHandlerFn};
 use uno_props::{ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, RoutedEventArgs, Theme, Value};
 use uno_styling::ResourceKey;
-use uno_types::{RectF, SizeF};
+use uno_types::{Rect, RectF, SizeF};
 
 use super::app_bar::{
     self, APP_BAR_VTABLE, AppBarOverrides, app_bar_arrange, app_bar_drain_class_data, app_bar_measure,
@@ -179,6 +180,8 @@ struct CommandBarData {
     dismiss_host: Option<Weak<DependencyObject>>,
     overflow_content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     overflow_key_down: Option<(Weak<DependencyObject>, HandlerToken)>,
+    /// `m_tpWindowedPopupPadding`.
+    windowed_popup_padding: Option<Weak<DependencyObject>>,
     /// Set when a measure pass moved commands between the bar and the overflow.
     needs_remeasure: bool,
 }
@@ -237,6 +240,7 @@ fn create_command_bar(type_index: TypeIndex) -> Strong<DependencyObject> {
         dismiss_host: None,
         overflow_content_root: None,
         overflow_key_down: None,
+        windowed_popup_padding: None,
         needs_remeasure: false,
     };
     let bar = create_app_bar_with(type_index, &COMMAND_BAR_VTABLE, Some(Box::new(data)));
@@ -697,6 +701,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         Control::get_template_child(bar, "SecondaryItemsControl").filter(|part| crate::items_control::is_items_control(part));
     let overflow_root = Control::get_template_child(bar, "OverflowContentRoot");
     let popup = Control::get_template_child(bar, "OverflowPopup").filter(|part| crate::popup::is_popup(part));
+    let padding = Control::get_template_child(bar, "WindowedPopupPadding");
     let root_handler = overflow_root.as_ref().map(|root| {
         let token = events::add_handler_record(
             root,
@@ -728,6 +733,7 @@ fn command_bar_on_apply_template(bar: &Strong<DependencyObject>) {
         data.overflow_popup = popup.as_ref().map(Strong::downgrade);
         data.overflow_content_root = root_handler;
         data.overflow_key_down = key_handler;
+        data.windowed_popup_padding = padding.as_ref().map(Strong::downgrade);
         data.overflow_content_min_width = min_width;
         data.overflow_content_touch_min_width = touch_min_width;
         data.overflow_content_max_width = max_width;
@@ -1342,6 +1348,42 @@ fn get_should_open_up(bar: &Strong<DependencyObject>) -> bool {
     !bar_fits || !overflow_fits
 }
 
+/// `GetOverflowContentSize` (CommandBar_Partial.cpp:2606-2624): the desired size of the menu, or
+/// zero when it has no visible command.
+fn overflow_content_size(bar: &DependencyObject) -> SizeF {
+    let visible = dynamic_secondary(bar).is_some_and(|collection| has_visible_elements(&collection));
+    let Some(root) = overflow_content_root(bar).filter(|_| visible) else { return SizeF::default() };
+    UIElement::measure(&root, SizeF { width: f32::INFINITY, height: f32::INFINITY });
+    UIElement::desired_size(&root)
+}
+
+/// `CalculateOverflowContentHorizontalOffset` (CommandBar_Partial.cpp:2626-2688): the menu is
+/// aligned with the right edge of the bar. A menu wider than the bar that does not fit so is
+/// aligned with the left edge of the bar, or else with the edge of the window.
+fn overflow_content_horizontal_offset(bar: &Strong<DependencyObject>, menu_width: f64, visible_width: f64) -> f64 {
+    let offset = UIElement::render_size(bar).width as f64 - menu_width;
+    if offset >= 0.0 {
+        return offset;
+    }
+    let from_root = UIElement::transform_to_visual(bar, None).offset_x;
+    // The offset is in the space of the bar, which is mirrored in a right-to-left bar.
+    if matches!(bar.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)), Value::Enum(1)) {
+        if from_root - offset <= visible_width {
+            offset
+        } else if from_root - menu_width >= 0.0 {
+            0.0
+        } else {
+            from_root - visible_width
+        }
+    } else if from_root + offset >= 0.0 {
+        offset
+    } else if from_root + menu_width <= visible_width {
+        0.0
+    } else {
+        -from_root
+    }
+}
+
 /// `UpdateTemplateSettings` (CommandBar_Partial.cpp:2181-2435).
 fn update_template_settings(bar: &Strong<DependencyObject>) {
     let Some(settings) = template_settings(bar) else { return };
@@ -1356,7 +1398,10 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
             )
         })
         .unwrap_or((0.0, 0.0, 0.0, helpers::INPUT_DEVICE_NONE));
-        let visible_width = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().width as f64);
+        // Popups live in the window here, so the branches for a windowed popup, which take the
+        // bounds of the monitor, have no counterpart.
+        let visible = crate::content_root::root_state_for_element(bar).map_or_else(SizeF::default, |root| root.size());
+        let visible_width = visible.width as f64;
         let full_width = visible_width <= max_width;
         let (min, max) = if full_width {
             (visible_width, visible_width)
@@ -1367,8 +1412,47 @@ fn update_template_settings(bar: &Strong<DependencyObject>) {
         };
         CommandBarTemplateSettings::set_overflow_content_min_width(&settings, min);
         CommandBarTemplateSettings::set_overflow_content_max_width(&settings, max);
-        let visible_height = crate::content_root::root_state_for_element(bar).map_or(0.0, |root| root.size().height as f64);
-        CommandBarTemplateSettings::set_overflow_content_max_height(&settings, visible_height * 0.5);
+        // The template adds this part below the menu, with the height of the content, as room for
+        // the animations of a windowed popup. It is no part of the menu.
+        let padding = data(bar, |data| data.windowed_popup_padding.as_ref().and_then(Weak::upgrade)).flatten();
+        let padding_height = padding.as_ref().map_or(0.0, |part| {
+            let arranged = UIElement::render_size(part).height;
+            // Before the first arrange, so that a long menu gets its height at once.
+            if arranged > 0.0 { arranged } else { UIElement::desired_size(part).height }
+        });
+        CommandBarTemplateSettings::set_overflow_content_max_height(
+            &settings,
+            visible.height as f64 * 0.5 + padding_height as f64,
+        );
+
+        let size = overflow_content_size(bar);
+        let (width, height) = (size.width as f64, size.height as f64);
+        let clipped = if padding.is_some() { app_bar::content_height(bar) } else { 0.0 };
+        CommandBarTemplateSettings::set_overflow_content_clip_rect(
+            &settings,
+            // Not negative: the menu can be measured before it has its padding.
+            Rect { x: 0.0, y: 0.0, width, height: (height - clipped).max(0.0) },
+        );
+        // The deltas of the previous call: the base updates them below, as in WinUI.
+        let delta = |get: fn(&DependencyObject) -> f64| app_bar::template_settings(bar).map_or(0.0, |base| get(&base));
+        CommandBarTemplateSettings::set_overflow_content_compact_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::compact_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_minimal_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::minimal_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_hidden_y_translation(
+            &settings,
+            -height + delta(AppBarTemplateSettings::hidden_vertical_delta),
+        );
+        CommandBarTemplateSettings::set_overflow_content_height(&settings, height);
+        CommandBarTemplateSettings::set_negative_overflow_content_height(&settings, -height);
+        CommandBarTemplateSettings::set_overflow_content_horizontal_offset(
+            &settings,
+            overflow_content_horizontal_offset(bar, width, visible_width),
+        );
     }
     app_bar::update_template_settings_base(bar);
 

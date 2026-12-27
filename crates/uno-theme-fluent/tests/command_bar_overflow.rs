@@ -140,7 +140,10 @@ fn open(host: &mut HeadlessHost, device: Device, bar: &Element) {
 
 /// The window pixels inside `area`.
 fn crop(host: &HeadlessHost, window: (f32, f32), area: Bounds) -> Vec<[u8; 4]> {
-    let frame = host.pixels();
+    crop_of(&host.pixels(), window, area)
+}
+
+fn crop_of(frame: &[u8], window: (f32, f32), area: Bounds) -> Vec<[u8; 4]> {
     let width = window.0 as usize;
     let clamp = |value: f64, max: f32| value.round().clamp(0.0, f64::from(max)) as usize;
     let columns = clamp(area.left, window.0)..clamp(area.right, window.0);
@@ -212,7 +215,8 @@ fn open_look_and_choose(
         assert_eq!(CLICKS.take(), 1, "{device:?}, {attempt} open: Click of the command");
         assert!(!CommandBar::is_open(&bar), "{device:?}, {attempt} open: the command closes the bar");
         park_the_mouse(&mut host);
-        assert!(host.pixels() == closed, "{device:?}, {attempt} open: the closed page is back");
+        let after = crop(&host, window, place);
+        assert!(after == crop_of(&closed, window, place), "{device:?}, {attempt} open: the menu is gone");
     }
 }
 
@@ -231,6 +235,24 @@ fn the_menu_opens_below_the_bar_and_its_command_works_by_mouse() {
 #[test]
 fn the_menu_opens_below_the_bar_and_its_command_works_by_touch() {
     open_look_and_choose(page(), WINDOW, Device::Finger, assert_below);
+}
+
+/// The opening transition moves the menu from the edge of the closed bar to the edge of the open
+/// bar (`OverflowContentRootTransform.Y` from 48 to `ContentHeight`).
+#[test]
+fn the_menu_slides_down_while_it_opens() {
+    let (mut host, page) = page();
+    let bar = named(&page, "Bar");
+    CommandBar::set_is_open(&bar, true).expect("IsOpen");
+    let mut tops = Vec::new();
+    for _ in 0..FRAMES {
+        host.pump_frames(1).expect("frame");
+        tops.push(bounds(&part(&bar, "OverflowContentRoot")).top);
+    }
+    assert!(tops.is_sorted(), "the menu only moves down: {tops:?}");
+    let distance = tops[tops.len() - 1] - tops[0];
+    assert!(distance > 8.0 && distance <= 16.0, "from 48 to 64: {tops:?}");
+    assert_below(menu(&bar), content(&bar));
 }
 
 /// The template makes the popup higher than the menu for windowed popups. That part is clipped

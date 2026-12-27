@@ -39,6 +39,7 @@ use uno_types::{PointF, RectF, SizeF};
 
 use crate::content_root::{ContentRoot, ContentRootState};
 use crate::focus_events::FocusState;
+use crate::layout_storage::LayoutStorage;
 use crate::live_tree;
 use crate::popup;
 use crate::content_root::rasterization_scale_for;
@@ -296,6 +297,19 @@ pub(crate) fn close_all_silently(root: &Strong<DependencyObject>) {
     }
     root.class_data_mut::<PopupRootState, _>(|s| s.open_popups.clear());
     visual_sync::mark_self(root);
+}
+
+/// Marks the child of an open popup whose transform changed, so that the next layout places it
+/// again. In WinUI the child is below the popup and moves with it. Only the child gets dirty and
+/// not the path to the page (`UIElement::invalidate_arrange`), because [`layout`] places the
+/// child and [`popups_require_layout`] looks at it.
+pub(crate) fn on_popup_transform_changed(popup: &DependencyObject) {
+    if popup::is_open(popup)
+        && let Some(child) = popup::popup_child(popup)
+    {
+        child.with_layout_storage::<LayoutStorage, _>(|state| state.arrange_dirty = true);
+        visual_sync::mark_self(&child);
+    }
 }
 
 /// Whether any open popup's child still needs layout.

@@ -138,7 +138,8 @@ pub(crate) static APP_BAR_VTABLE: ClassVTable = ClassVTable {
 #[derive(Default)]
 pub(crate) struct AppBarData {
     layout_root: Option<Weak<DependencyObject>>,
-    content_root: Option<Weak<DependencyObject>>,
+    /// `m_tpContentRoot` and its `SizeChanged` handler.
+    content_root: Option<(Weak<DependencyObject>, HandlerToken)>,
     expand_button: Option<(Weak<DependencyObject>, HandlerToken)>,
     display_modes_state_group: Option<(Weak<DependencyObject>, HandlerToken)>,
     /// `m_isChangingOpenedState`.
@@ -240,7 +241,7 @@ pub(crate) fn template_settings(bar: &DependencyObject) -> Option<Strong<Depende
 }
 
 pub(crate) fn content_root(bar: &DependencyObject) -> Option<Strong<DependencyObject>> {
-    with_data(bar, |data| data.content_root.as_ref().and_then(Weak::upgrade)).flatten()
+    with_data(bar, |data| data.content_root.as_ref().and_then(|(root, _)| root.upgrade())).flatten()
 }
 
 pub(crate) fn expand_button(bar: &DependencyObject) -> Option<Strong<DependencyObject>> {
@@ -278,6 +279,15 @@ extern "C" fn on_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _arg
     let Some(bar) = sender_bar(sender) else { return };
     refresh_content_height(&bar);
     update_template_settings(&bar);
+}
+
+/// `OnContentRootSizeChanged` (AppBar_Partial.cpp:790-803): the content of an open bar grows
+/// (labels below the icons), while the bar keeps its closed height.
+extern "C" fn on_content_root_size_changed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(bar) = namescope_templated_parent(sender).filter(|bar| is_app_bar(bar)) else { return };
+    if refresh_content_height(&bar) {
+        update_template_settings(&bar);
+    }
 }
 
 /// `RefreshContentHeight` (AppBar_Partial.cpp:1566-1589): the `ContentRoot` part's actual height.
@@ -318,15 +328,15 @@ fn lookup_double(bar: &DependencyObject, key: &str) -> Option<f64> {
 }
 
 fn detach_template_handlers(bar: &DependencyObject) {
-    let Some((expand, group)) =
-        with_data(bar, |data| (data.expand_button.take(), data.display_modes_state_group.take()))
-    else {
+    let Some((content_root, expand, group)) = with_data(bar, |data| {
+        (data.content_root.take(), data.expand_button.take(), data.display_modes_state_group.take())
+    }) else {
         return;
     };
-    if let Some((button, token)) = expand
-        && let Some(button) = button.upgrade()
-    {
-        events::remove_handler_record(&button, token);
+    for (part, token) in [content_root, expand].into_iter().flatten() {
+        if let Some(part) = part.upgrade() {
+            events::remove_handler_record(&part, token);
+        }
     }
     if let Some((group, token)) = group
         && let Some(group) = group.upgrade()
@@ -339,7 +349,17 @@ fn detach_template_handlers(bar: &DependencyObject) {
 pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     detach_template_handlers(bar);
     let layout_root = Control::get_template_child(bar, "LayoutRoot");
-    let content_root = Control::get_template_child(bar, "ContentRoot");
+    let content_root = Control::get_template_child(bar, "ContentRoot").map(|root| {
+        let token = events::add_handler_record(
+            &root,
+            FrameworkElement::SIZE_CHANGED,
+            on_content_root_size_changed,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        (root.downgrade(), token)
+    });
     let expand_button = Control::get_template_child(bar, "ExpandButton")
         .or_else(|| Control::get_template_child(bar, "MoreButton"))
         .filter(|button| is_assignable_from(TypeIndex(uno_meta::tables::TYPE_BUTTONBASE), button.type_index()));
@@ -356,7 +376,7 @@ pub(crate) fn app_bar_on_apply_template(bar: &Strong<DependencyObject>) {
     });
     with_data(bar, |data| {
         data.layout_root = layout_root.as_ref().map(Strong::downgrade);
-        data.content_root = content_root.as_ref().map(Strong::downgrade);
+        data.content_root = content_root;
         data.expand_button = expand;
     });
     // The compact and minimal heights (Uno AppBar.Partial.cs:326-327 resolves the theme

@@ -210,11 +210,17 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
     crate::simple_transitions::on_scalar_property_changed(object, change);
     // `CUIElement::NWSetClipDirty` / Uno `ApplyClip`: a Clip change updates the visual's clip
     // immediately and marks it transform-dirty only (no content re-record).
-    if change.property == PropertyIndex(PROP_UIELEMENT_CLIP)
-        && let Some(visual) = UIElement::existing_visual(object)
-    {
-        let key = element_clip(object).map(|geometry| clip_key(&geometry));
-        apply_element_clip(object, &visual, key);
+    if change.property == PropertyIndex(PROP_UIELEMENT_CLIP) {
+        // The visual sync parents the new geometry.
+        if let Value::Object(old) = &change.old_value
+            && old.parent().is_some_and(|parent| address(&parent) == address(object))
+        {
+            old.set_parent(None);
+        }
+        if let Some(visual) = UIElement::existing_visual(object) {
+            let key = element_clip(object).map(|geometry| clip_key(&geometry));
+            apply_element_clip(object, &visual, key);
+        }
     }
     if (change.property == PropertyIndex(PROP_CANVAS_LEFT)
         || change.property == PropertyIndex(PROP_CANVAS_TOP))
@@ -860,10 +866,18 @@ impl UIElement {
     /// Recomputes `element`'s visual transform matrix in place after its `RenderTransform`, its
     /// `RenderTransformOrigin` or a property of its transform changed (`CTransform::NWSetRenderDirty`
     /// -> `UIElement::NWSetTransformDirty`). Touches only the visual transform: no layout pass and
-    /// no content re-record.
+    /// no content re-record. Only the child of an open popup is arranged again.
     pub(crate) fn on_render_transform_changed(element: &DependencyObject) {
-        let linear_changed = Self::existing_visual(element)
-            .is_some_and(|visual| set_element_matrix(&visual, &element_transform_matrix(element)));
+        let visual = Self::existing_visual(element);
+        let matrix = element_transform_matrix(element);
+        // The child of a popup is no part of the popup's visual, so a popup that moves passes it
+        // on by an arrange of the child.
+        if crate::popup::is_popup(element)
+            && visual.as_ref().map(Visual::transform_matrix) != Some(mat4x4_from_3x2(&matrix))
+        {
+            crate::popup_root::on_popup_transform_changed(element);
+        }
+        let linear_changed = visual.is_some_and(|visual| set_element_matrix(&visual, &matrix));
         if linear_changed {
             visual_sync::mark_force(element);
         } else {
@@ -879,6 +893,13 @@ impl UIElement {
     pub(crate) fn sync_visual(element: &Strong<DependencyObject>) -> bool {
         let is_new = Self::existing_visual(element).is_none();
         sync_render_transform_owner(element);
+        // A `Clip` geometry is parented like a transform (`register_transform_owner`), for an
+        // animation of the geometry's own transform.
+        if let Some(clip) = element_clip(element)
+            && clip.parent().is_none()
+        {
+            clip.set_parent(Some(element));
+        }
         crate::brush_paint::sync_brush_owners(element);
         let visual = visual_for(element);
         let applied = apply_element_to_visual(element, &visual);
@@ -1607,14 +1628,6 @@ fn sync_render_transform_owner(element: &Strong<DependencyObject>) {
         .unwrap_or(false);
     if already {
         return;
-    }
-    // WinUI parents a property-held transform to the element that sets it
-    // (`CDependencyObject::SetEffectiveValue` -> `AddParent`); `CAnimation::
-    // CheckElementUsingAnimatedTarget` walks that link to find the element a
-    // `(UIElement.RenderTransform).(CompositeTransform.TranslateX)` animation runs on. One parent
-    // per object here, so a transform shared by several elements keeps its first.
-    if transform.parent().is_none() {
-        transform.set_parent(Some(element));
     }
     crate::transform::register_transform_owner(&transform, element.downgrade());
     element.with_render_state::<ElementRenderState, _>(|state| {
