@@ -113,11 +113,15 @@ impl Page {
         }
     }
 
-    /// `element` has `expected` as the color of its brush `property` and in its middle pixel.
+    /// The color of the brush `property` of `element`, and of the pixel in its middle.
+    fn seen(&self, element: &Element, property: u32) -> (Color, Color) {
+        (color(element, property), pixel(&self.host, element))
+    }
+
+    /// Both are `expected`.
     #[track_caller]
     fn expect(&self, element: &Element, property: u32, expected: Color) {
-        let seen = (color(element, property), pixel(&self.host, element));
-        assert_eq!(seen, (expected, expected), "the value and the pixel");
+        assert_eq!(self.seen(element, property), (expected, expected), "the value and the pixel");
     }
 
     #[track_caller]
@@ -572,25 +576,26 @@ fn a_disabled_toggle_switch_is_idle_after_a_theme_change() {
 const COLOR_ANIMATION_PAGE: &str = include_str!("../../uno-xamlc/tests/fixtures/events/ColorAnimationPage.xaml");
 const CLICK: &str = r#" Click="SetPageState""#;
 
-/// Loads the upstream page, enters State1 (upstream does it in `Loaded`) and changes the theme.
-/// A page without a component has no event handlers, so the attributes of the two buttons go.
-fn expect_the_animated_fill_to_follow_the_theme(rectangle: &str) {
+/// Loads the upstream page and enters State1 (upstream does it in `Loaded`). Returns the value and
+/// the pixel of the fill of `rectangle` in light and then in dark. A page without a component has
+/// no event handlers, so the attributes of the two buttons go.
+fn animated_fill_in_light_and_dark(rectangle: &str) -> [(Color, Color); 2] {
     assert_eq!(COLOR_ANIMATION_PAGE.matches(CLICK).count(), 2, "the two buttons");
     let mut page = Page::load(&COLOR_ANIMATION_PAGE.replace(CLICK, ""));
     page.go("State1");
-    page.expect_fill(rectangle, GREEN);
+    let light = page.seen(&page.named(rectangle), PROP_SHAPE_FILL);
     page.set_theme(DARK);
-    page.expect_fill(rectangle, BLUE);
+    [light, page.seen(&page.named(rectangle), PROP_SHAPE_FILL)]
 }
 
 #[test]
 fn when_theme_changed_with_color_binding() {
-    expect_the_animated_fill_to_follow_the_theme("Rect3");
+    assert_eq!(animated_fill_in_light_and_dark("Rect3"), [(GREEN, GREEN), (BLUE, BLUE)]);
 }
 
 #[test]
 fn when_theme_changed_with_brush_binding_and_color_path() {
-    expect_the_animated_fill_to_follow_the_theme("Rect4");
+    assert_eq!(animated_fill_in_light_and_dark("Rect4"), [(GREEN, GREEN), (BLUE, BLUE)]);
 }
 
 #[test]
