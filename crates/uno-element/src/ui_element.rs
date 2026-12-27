@@ -140,6 +140,19 @@ fn ui_element_property_changed(object: &DependencyObject, change: &PropertyChang
             matches!(change.new_value, Value::Bool(true)),
         );
     }
+    // The flyout resolves its `XamlRoot` through the element before it is shown, as a
+    // `Button.Flyout` does. From the change's values: `get_value` creates the default menu of a
+    // text control.
+    if change.property == PropertyIndex(uno_meta::tables::PROP_UIELEMENT_CONTEXTFLYOUT)
+        && let Some(element) = Weak::from_ref(object).upgrade()
+    {
+        if let Value::Object(flyout) = &change.old_value {
+            crate::flyout_base::set_attached_owner(flyout, None);
+        }
+        if let Value::Object(flyout) = &change.new_value {
+            crate::flyout_base::set_attached_owner(flyout, Some(&element));
+        }
+    }
     // A focused element (or focused descendant) that is collapsed or disabled hands focus to
     // the next focusable element (TREE-06; uielement.cpp:6481, Control.cpp:1503).
     crate::focus_manager::on_element_property_changed(object, change);

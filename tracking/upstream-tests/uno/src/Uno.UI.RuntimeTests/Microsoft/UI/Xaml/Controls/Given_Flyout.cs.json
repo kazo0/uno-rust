@@ -45,7 +45,7 @@
       "name": "When_Attached_To_TextBlock_Check_Placement"
     },
     {
-      "disposition": "n/a:run in plan 11-09 and fails: FlyoutBase.XamlRoot of a ContextFlyout is null until it opens, because only Button.Flyout gives its flyout an owner; the fix belongs to the ContextFlyout property in ui_element.rs",
+      "disposition": "ported",
       "name": "When_Button_ContextFlyout_XamlRoot"
     },
     {
