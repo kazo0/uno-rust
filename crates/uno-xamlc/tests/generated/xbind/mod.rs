@@ -14,6 +14,7 @@ pub mod refused_page;
 pub mod retry_page;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     action_control::register();
     bind_page::register();
     converter_page::register();

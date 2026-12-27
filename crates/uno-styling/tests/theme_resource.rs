@@ -547,3 +547,46 @@ fn style_and_built_in_style_theme_resources_both_reresolve() {
     framework_theming::notify_system_settings_changed();
     assert_eq!(page.get_value(tag), color_value(PINK), "the BuiltInStyle reference is still live");
 }
+
+// --- string resources (plan 11-18) ---------------------------------------------------------
+
+/// The Dark string does not convert: the property shows its next base value and the reference
+/// stays, so that a later theme can set it again.
+#[test]
+fn a_string_that_does_not_convert_leaves_the_next_base_value() {
+    uno_styling::install_string_converter(|_, text| match text {
+        "pink" => Ok(color_value(PINK)),
+        _ => Err(format!("'{text}' is no colour")),
+    });
+    framework_theming::install_system_settings(provider(Theme::Light, false, Vec::new()));
+    let page = new_panel("StringPage");
+    let dictionary = ResourceDictionary::create();
+    for (theme, text) in [("Light", "pink"), ("Dark", "nothing")] {
+        let themed = ResourceDictionary::create();
+        ResourceDictionary::insert(&themed, "Colour".into(), Value::Str(text.into()));
+        ResourceDictionary::add_theme_dictionary(&dictionary, theme, themed).unwrap();
+    }
+    attach_resources(&page, &dictionary);
+    let brush = SolidColorBrush::create();
+    attach_brush(&page, &brush);
+    brush.set_parent(Some(&page));
+    register_theme_root(&page);
+    let color = PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR);
+    brush.set_value_with_source(color, color_value(LIGHT_BLUE), BaseSource::Style).unwrap();
+    assert!(set_theme_resource(&brush, color, "Colour", BaseSource::Local));
+    assert_eq!(brush_color(&brush), PINK);
+
+    let flip = |theme| {
+        framework_theming::install_system_settings(provider(theme, false, Vec::new()));
+        framework_theming::notify_system_settings_changed();
+    };
+    diagnostics::set_strict(true);
+    diagnostics::take_records();
+    flip(Theme::Dark);
+    let records = diagnostics::take_records();
+    diagnostics::set_strict(false);
+    assert_eq!(brush_color(&brush), LIGHT_BLUE, "the Style value");
+    assert!(records.iter().any(|record| record.key_or_path == "Colour" && record.reason == "'nothing' is no colour"), "{records:?}");
+    flip(Theme::Light);
+    assert_eq!(brush_color(&brush), PINK, "the reference is still there");
+}

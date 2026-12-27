@@ -13,6 +13,7 @@ pub mod tool_tips;
 pub mod theme;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     binding_element::register();
     call_page::register();
     collection_items::register();

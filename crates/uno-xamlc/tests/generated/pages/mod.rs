@@ -35,6 +35,7 @@ pub mod values;
 pub mod widget;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     register_app_types();
     empty::register();
     hello::register();

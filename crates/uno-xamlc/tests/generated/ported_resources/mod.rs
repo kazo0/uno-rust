@@ -272,6 +272,7 @@ pub mod theme_resource_named_resource_dictionary_override_red;
 pub mod when_x_name_in_dictionary_reference_equality;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     register_app_types();
     subclassed_dictionary::register();
     app::register();

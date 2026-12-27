@@ -4,6 +4,7 @@ pub mod combo_box_page;
 pub mod theme;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     combo_box_page::register();
     uno_styling::resource_resolver::register_compiled_component("ms-appx:///ComboBoxPage.xaml", || uno_element::activate_type(combo_box_page::register()).expect("compiled component"));
 }

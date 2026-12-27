@@ -5,6 +5,7 @@ pub mod dictionaries;
 pub mod styled_page;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     data_templates::register();
     styled_page::register();
     uno_styling::resource_resolver::register_compiled_component("ms-appx:///DataTemplates.xaml", || uno_element::activate_type(data_templates::register()).expect("compiled component"));

@@ -23,6 +23,7 @@ pub mod opt_out;
 pub mod palette;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     register_app_types();
     broken_opt_out::register();
     computed_source::register();

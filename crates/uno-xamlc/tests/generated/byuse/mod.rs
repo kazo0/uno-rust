@@ -4,6 +4,7 @@ pub mod button_only;
 pub mod theme;
 
 pub fn register_all() {
+    uno_styling::install_string_converter(uno_xaml::type_registry::convert_string);
     button_only::register();
     uno_styling::resource_resolver::register_compiled_component("ms-appx:///ButtonOnly.xaml", || uno_element::activate_type(button_only::register()).expect("compiled component"));
 }
