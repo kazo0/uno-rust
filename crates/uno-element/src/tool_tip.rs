@@ -46,7 +46,7 @@ use std::rc::Rc;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
+    EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED, EVENT_TOOLTIP_CLOSED, EVENT_TOOLTIP_OPENED, PROP_FRAMEWORKELEMENT_DATACONTEXT,
     PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_TOOLTIP_HORIZONTALOFFSET, PROP_TOOLTIP_ISOPEN, PROP_TOOLTIP_PLACEMENT,
     PROP_TOOLTIP_PLACEMENTRECT, PROP_TOOLTIP_PLACEMENTTARGET, PROP_TOOLTIP_TEMPLATESETTINGS,
@@ -157,6 +157,11 @@ struct ToolTipData {
     suppress_events: bool,
     /// `m_isSliderThumbToolTip`.
     is_slider_thumb_tool_tip: bool,
+    /// `m_isToolTipRequestedThemeOverridden`: the tooltip's theme was taken from its owner.
+    requested_theme_overridden: bool,
+    /// The owner whose theme the open tooltip follows, with the handler on it (Uno
+    /// `_themeSource`).
+    theme_source: Option<(Weak<DependencyObject>, HandlerToken)>,
 }
 
 fn with_data<R>(tooltip: &DependencyObject, f: impl FnOnce(&ToolTipData) -> R) -> Option<R> {
@@ -573,6 +578,51 @@ fn ensure_popup(tooltip: &Strong<DependencyObject>) {
     with_data_mut(tooltip, |data| data.popup = Some(popup));
 }
 
+/// `ToolTip::ForwardOwnerThemePropertyToToolTip` (ToolTip_Partial.cpp:2510-2584): the tooltip
+/// and its popup take the theme of the owner.
+fn forward_owner_theme_to_tool_tip(tooltip: &DependencyObject) {
+    let (owner, popup, overridden) = with_data(tooltip, |data| {
+        let owner = data.owner.as_ref().and_then(Weak::upgrade);
+        (owner, data.popup.clone(), data.requested_theme_overridden)
+    })
+    .unwrap_or_default();
+    let overridden = popup::forward_requested_theme(owner, tooltip, popup.as_ref(), overridden);
+    with_data_mut(tooltip, |data| data.requested_theme_overridden = overridden);
+}
+
+/// The owner's theme changed while its tooltip is open (Uno `ToolTip.OnOwnerActualThemeChanged`;
+/// WinUI forwards only when the tooltip opens).
+extern "C" fn on_owner_theme_changed(
+    _ctx: *mut c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    if let Some(tooltip) = crate::tool_tip_service::get_actual_tool_tip(sender) {
+        forward_owner_theme_to_tool_tip(&tooltip);
+    }
+}
+
+/// Follows the theme of the owner until the tooltip closes (Uno `SubscribeOwnerThemeChanged`).
+fn follow_owner_theme(tooltip: &DependencyObject) {
+    let owner = with_data(tooltip, |data| data.owner.as_ref().and_then(Weak::upgrade)).flatten();
+    if let Some(owner) = owner {
+        let event = EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED);
+        let handler = on_owner_theme_changed;
+        let token =
+            events::add_handler_record(&owner, event, handler, std::ptr::null_mut(), None, false);
+        with_data_mut(tooltip, |data| data.theme_source = Some((owner.downgrade(), token)));
+    }
+}
+
+fn stop_following_owner_theme(tooltip: &DependencyObject) {
+    let source = with_data_mut(tooltip, |data| data.theme_source.take()).flatten();
+    if let Some((owner, token)) = source
+        && let Some(owner) = owner.upgrade()
+    {
+        events::remove_handler_record(&owner, token);
+    }
+}
+
 /// `ToolTip::OnIsOpenChanged` open branch (ToolTip_Partial.cpp:273-377).
 fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
     let automatic = crate::tool_tip_service::is_opening_automatic();
@@ -597,7 +647,13 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
         let data_context = tooltip.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
         let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
         let _ = Popup::set_child(popup, Some(tooltip));
+        forward_owner_theme_to_tool_tip(tooltip);
+        follow_owner_theme(tooltip);
         let _ = Popup::set_is_open(popup, true);
+        // A handler that ran while the tooltip entered the tree may have closed it.
+        if !is_open(tooltip) {
+            return;
+        }
     }
     perform_placement_internal(tooltip);
     // `PerformPlacement` (:750-764): the first placement of this open plays Closed -> Opened.
@@ -616,6 +672,7 @@ fn open_tool_tip(tooltip: &Strong<DependencyObject>) {
 /// `Closed` with transitions and closes the popup now when that state is missing or already
 /// current; otherwise the `Closed` storyboard's `Completed` closes it (`ForceFinishClosing`).
 fn close_tool_tip(tooltip: &Strong<DependencyObject>) {
+    stop_following_owner_theme(tooltip);
     let was_automatic = with_data(tooltip, |data| data.is_open_as_automatic).unwrap_or(false);
     with_data_mut(tooltip, |data| {
         data.input_mode = InputMode::None;

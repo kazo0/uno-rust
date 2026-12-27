@@ -47,7 +47,8 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_CLOSING, EVENT_FLYOUTBASE_OPENED,
-    EVENT_FLYOUTBASE_OPENING, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_FLYOUTBASE_OPENING, EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED,
+    EVENT_FRAMEWORKELEMENT_SIZECHANGED,
     PROP_FLYOUTBASE_ALLOWFOCUSONINTERACTION,
     PROP_FLYOUTBASE_ALLOWFOCUSWHENDISABLED,
     PROP_FLYOUTBASE_ATTACHEDFLYOUT, PROP_FLYOUTBASE_ISCONSTRAINEDTOROOTBOUNDS,
@@ -148,6 +149,10 @@ pub(crate) struct FlyoutBaseState {
     /// `m_presenterResized`: a placement of this open reduced the presenter, so the size change
     /// that follows is its own and places nothing.
     presenter_resized: bool,
+    /// `m_isFlyoutPresenterRequestedThemeOverridden`: the flyout set the presenter's theme.
+    presenter_theme_overridden: bool,
+    /// `m_epPlacementTargetActualThemeChangedHandler`, on the target while the flyout is open.
+    target_theme_token: Option<HandlerToken>,
     is_open: bool,
     /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
     pub(crate) input_device_type_used_to_open: i64,
@@ -188,6 +193,8 @@ impl Default for FlyoutBaseState {
             opening_canceled: false,
             allow_presenter_resizing: true,
             presenter_resized: false,
+            presenter_theme_overridden: false,
+            target_theme_token: None,
             is_open: false,
             input_device_type_used_to_open: 0,
             xaml_root: None,
@@ -502,6 +509,35 @@ fn forward_target_properties_to_presenter(
             PropertyIndex(PROP_FRAMEWORKELEMENT_ALLOWFOCUSWHENDISABLED),
             Value::Bool(allow_focus_when_disabled(flyout)),
         );
+    }
+    forward_theme_to_presenter(flyout);
+}
+
+/// `FlyoutBase::ForwardThemeToPresenter` (FlyoutBase_partial.cpp:1535-1593): the presenter and
+/// the popup take the theme of the placement target, and an open sub-menu that of its menu.
+fn forward_theme_to_presenter(flyout: &Strong<DependencyObject>) {
+    let Some((Some(presenter), popup, overridden)) = state(flyout, |state| {
+        (state.presenter.clone(), state.popup.clone(), state.presenter_theme_overridden)
+    }) else {
+        return;
+    };
+    let overridden =
+        popup::forward_requested_theme(target(flyout), &presenter, popup.as_ref(), overridden);
+    state_mut(flyout, |state| state.presenter_theme_overridden = overridden);
+    crate::menu_flyout_sub_item::forward_theme_to_sub_menu_of(&presenter);
+}
+
+/// The target's theme changed while its flyout is open (`FlyoutBase::SetPlacementTarget`,
+/// FlyoutBase_partial.cpp:2992-2997).
+extern "C" fn on_target_theme_changed(
+    _ctx: *mut std::ffi::c_void,
+    sender: &DependencyObject,
+    _args: &mut RoutedEventArgs,
+) {
+    for flyout in snapshot_open_flyouts() {
+        if target(&flyout).is_some_and(|target| std::ptr::eq(&*target, sender)) {
+            forward_theme_to_presenter(&flyout);
+        }
     }
 }
 
@@ -994,6 +1030,8 @@ fn open_flyout(
     if state(flyout, |state| state.opening_canceled).unwrap_or(false) {
         return Ok(());
     }
+    // WinUI follows the target from here on; an `Opening` handler may have changed its theme.
+    forward_theme_to_presenter(flyout);
 
     // `Open` gives the popup the placement target's visual tree before `put_IsOpen`
     // (`CPopup::SetVisualTree`, FlyoutBase_partial.cpp:1329-1337).
@@ -1151,6 +1189,17 @@ fn snapshot_open_flyouts() -> Vec<Strong<DependencyObject>> {
 pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
     state_mut(flyout, |state| state.is_open = true);
     add_open_flyout(flyout);
+    if let Some(target) = target(flyout) {
+        let token = events::add_handler_record(
+            &target,
+            EventIndex(EVENT_FRAMEWORKELEMENT_ACTUALTHEMECHANGED),
+            on_target_theme_changed,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        state_mut(flyout, |state| state.target_theme_token = Some(token));
+    }
     if let Some(presenter) = presenter(flyout) {
         perform_placement(flyout, natural_presenter_size(&presenter));
     }
@@ -1168,6 +1217,10 @@ pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
 /// 2297-2350): called after the popup closed; resets state, then raises `Closed`.
 pub(crate) fn on_popup_closed(flyout: &Strong<DependencyObject>, silent: bool) {
     let was_open = state(flyout, |state| state.is_open).unwrap_or(false);
+    let token = state_mut(flyout, |state| state.target_theme_token.take()).flatten();
+    if let (Some(target), Some(token)) = (target(flyout), token) {
+        events::remove_handler_record(&target, token);
+    }
     state_mut(flyout, |state| {
         state.is_open = false;
         state.is_target_position_set = false;

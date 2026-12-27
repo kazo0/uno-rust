@@ -2326,6 +2326,9 @@ mod tool_tip_property {
         show(&root, &page);
         assert_eq!(hover(&root, 4000).as_deref(), Some("back"));
         assert!(get_actual_tool_tip(&owner).is_some_and(|tip| tip.ptr_eq(&tooltip)), "the same ToolTip");
+        // An open tooltip has one more: it follows the theme of its owner (Uno ToolTip.cs:249-263).
+        assert_eq!(handler_count(&owner), HANDLERS + 1);
+        ToolTip::set_is_open(&tooltip, false).expect("IsOpen");
         assert_eq!(handler_count(&owner), HANDLERS);
         uninstall();
     }

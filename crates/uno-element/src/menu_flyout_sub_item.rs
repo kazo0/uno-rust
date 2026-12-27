@@ -204,15 +204,40 @@ fn forward_presenter_properties(
         crate::flyout::apply_presenter_style(sub_presenter, &style);
         MenuFlyoutPresenter::update_template_settings(sub_presenter);
     }
-    let requested_theme = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME));
     let data_context = parent_presenter.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT));
     let flow_direction = item.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION));
-    let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme.clone());
+    forward_theme(item, parent_presenter, sub_presenter);
     let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_DATACONTEXT), data_context);
     let _ = sub_presenter.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction.clone());
     if let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() {
         let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION), flow_direction);
-        let _ = popup.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME), requested_theme);
+    }
+}
+
+/// The sub-menu's presenter and popup take the theme of the menu it opens from.
+fn forward_theme(
+    item: &DependencyObject,
+    parent_presenter: &DependencyObject,
+    sub_presenter: &DependencyObject,
+) {
+    let property = PropertyIndex(PROP_FRAMEWORKELEMENT_REQUESTEDTHEME);
+    let theme = parent_presenter.get_value(property);
+    let _ = sub_presenter.set_value(property, theme.clone());
+    if let Some(popup) = with_sub_data(item, |data| data.popup.clone()).flatten() {
+        let _ = popup.set_value(property, theme);
+    }
+}
+
+/// The theme of a menu changed while its sub-menu is open: the sub-menu, and the one open from
+/// it, take it too. WinUI forwards it only when the sub-menu opens, so there an open one keeps
+/// the old theme.
+pub(crate) fn forward_theme_to_sub_menu_of(presenter: &DependencyObject) {
+    if let Some(sub) = MenuFlyoutPresenter::sub_presenter(presenter)
+        && let Some(item) = menu_flyout_presenter::owner_sub_item(&sub)
+        && with_sub_data(&item, |data| data.is_open).unwrap_or(false)
+    {
+        forward_theme(&item, presenter, &sub);
+        forward_theme_to_sub_menu_of(&sub);
     }
 }
 
