@@ -15,7 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uno_base::Strong;
 use uno_element::buttons::ToggleButton;
-use uno_element::{Control, FrameworkElement, VisualState, VisualStateGroup, VisualStateManager, VisualTreeHelper};
+use uno_element::scrolling::{ScrollBar, ScrollViewer};
+use uno_element::{Control, FrameworkElement, UIElement, VisualState, VisualStateGroup, VisualStateManager, VisualTreeHelper};
 use uno_element::navigation::Frame;
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::{PropertyIndex, type_by_name, type_info};
@@ -204,6 +205,48 @@ fn opening_the_settings_page_applies_nothing() {
     assert_eq!(ToggleButton::is_checked(&named("TextScale150")), Some(true), "150% is checked");
     assert_eq!(settings::current(), start);
     assert_eq!(uno_text::text_scale_factor(), 1.25, "no setting was applied");
+}
+
+/// The point that the idle window of the browser measurement clicks (`idleWindow` in
+/// tools/wasm/scenarios/measure.mjs).
+fn idle_click_point() -> (f64, f64) {
+    let script = include_str!("../../../tools/wasm/scenarios/measure.mjs");
+    let point = script.split_once("const at = { x: ").and_then(|(_, rest)| rest.split_once(" }"));
+    let (x, y) = point.and_then(|(point, _)| point.split_once(", y: ")).expect("`const at = { x: .., y: .. }` in measure.mjs");
+    (x.parse().expect("x is a number"), y.parse().expect("y is a number"))
+}
+
+/// The measurement opens TextInput in the browser's 1100x800 viewport and then watches the page at
+/// rest: no scroll bar of the navigation pane may wait to hide.
+#[test]
+fn the_idle_measurement_opens_text_input_and_leaves_the_pane_at_rest() {
+    let mut host = show_at("Buttons", (1100.0, 800.0));
+    let (x, y) = idle_click_point();
+    host.mouse().tap(&mut host, x, y).expect("click");
+    host.pump_frames(60).expect("frames");
+    let frame = shell::frame().expect("frame");
+    let shown = Frame::source_page_type(&frame).and_then(type_info).map(|info| info.name().to_string());
+    let expected = pages::page_type("TextInput").and_then(type_info).map(|info| info.name().to_string());
+    assert_eq!(shown, expected, "the page after the click at ({x}, {y})");
+
+    let mut root = frame;
+    while let Some(parent) = VisualTreeHelper::get_parent(&root) {
+        root = parent;
+    }
+    let mut viewers = 0;
+    for viewer in elements_of(&root).iter().filter(|element| short_name(element) == "ScrollViewer") {
+        let origin = UIElement::transform_to_visual(viewer, None);
+        let size = UIElement::render_size(viewer);
+        let (left, top) = (origin.offset_x, origin.offset_y);
+        if x < left || y < top || x >= left + f64::from(size.width) || y >= top + f64::from(size.height) {
+            continue;
+        }
+        viewers += 1;
+        assert_eq!(ScrollViewer::scrollable_height(viewer), 0.0, "the pane has nothing to scroll");
+        let bar = Control::get_template_child(viewer, "VerticalScrollBar").expect("its bar");
+        assert_eq!(ScrollBar::indicator_mode(&bar), 0, "its bar is hidden");
+    }
+    assert!(viewers > 0, "the click is on a ScrollViewer of the pane");
 }
 
 // ---- family pages (SC1, A11Y-02) ---------------------------------------------------------------
