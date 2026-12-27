@@ -52,6 +52,8 @@ const VK_DOWN: u32 = 40;
 const VK_DELETE: u32 = 46;
 const VK_F10: u32 = 121;
 const VK_GAMEPAD_A: u32 = 195;
+/// A key that the IME uses, such as the Enter that ends a composition.
+const VK_PROCESSKEY: u32 = 229;
 const VK_GAMEPAD_B: u32 = 196;
 const VK_GAMEPAD_DPAD_UP: u32 = 203;
 const VK_GAMEPAD_DPAD_DOWN: u32 = 204;
@@ -679,6 +681,37 @@ fn tab_commits() {
     assert_eq!(submitted(), ["Six"]);
     page.assert_custom("Six");
     assert!(page.focused_is(&page.button), "Tab still moves the focus");
+}
+
+/// The IME's text reaches the ComboBox only as a whole: nothing between the start and the commit
+/// submits a part of it.
+#[test]
+fn a_composition_does_not_submit_half_a_word() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    let compose = |kind, text| {
+        let event = InputEvent::new(kind, TS).with_text(text);
+        window_input(&page.root.content_root(), &event).expect("composition");
+        page.idle();
+    };
+    page.focus_text_box();
+    compose(InputKind::CompositionStart, "");
+    compose(InputKind::CompositionUpdate, "Si");
+    page.key(VK_PROCESSKEY);
+    assert_eq!(TextBox::composition_text(&page.text_box()), "Si");
+    assert_eq!(page.box_text(), "");
+    page.focus_button();
+    assert!(submitted().is_empty());
+    assert_eq!(page.index(), -1);
+    assert_eq!(page.item(), Value::Null);
+
+    page.focus_text_box();
+    compose(InputKind::CompositionUpdate, "Si");
+    compose(InputKind::CompositionCommit, "Six");
+    assert!(submitted().is_empty());
+    page.key(VK_ENTER);
+    assert_eq!(submitted(), ["Six"]);
+    page.assert_custom("Six");
 }
 
 #[test]

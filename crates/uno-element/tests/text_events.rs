@@ -196,7 +196,8 @@ fn every_way_to_change_the_password_raises_changing_then_changed() {
     package.set_text("cd");
     Clipboard::set_content(&package);
 
-    let steps: [(&str, &dyn Fn(&Page), &str); 7] = [
+    type Step<'a> = (&'a str, &'a dyn Fn(&Page), &'a str);
+    let steps: [Step<'_>; 7] = [
         ("typing", &|page| page.type_text("a"), "a"),
         ("PasteFromClipboard", &|page| assert!(PasswordBox::paste_from_clipboard(&page.editor)), "acd"),
         ("Backspace", &|page| page.key(VK_BACK), "ac"),
@@ -428,6 +429,17 @@ fn when_ime_direct_commit_without_composition() {
     assert_eq!(page.text(), "é");
     assert_eq!(TextBox::selection_start(&page.editor), 1);
     assert_eq!(take_log(), ["started 0 3", "text é", "ended 0 1"]);
+}
+
+/// Uno `When_IME_Direct_Commit_Without_Focused_TextBox`.
+#[test]
+fn when_ime_direct_commit_without_focused_text_box() {
+    let page = text_page("ab");
+    page.focus(&page.button);
+    page.commit("š");
+    assert_eq!(page.text(), "ab");
+    assert_eq!(TextBox::composition_text(&page.editor), "");
+    assert_eq!(take_log(), [""; 0]);
 }
 
 /// Uno `When_IME_External_Text_Change_Cancels_Composition`
