@@ -572,3 +572,17 @@ fn compile_sets_do_not_leak_types_or_replace_runtime_registrations() {
         assert!(type_by_name("fixtures.Temporary").is_none());
     });
 }
+
+/// A compiled app without the Fluent theme: `register_all` is all that runs before its pages, and
+/// a string behind `{ThemeResource}` still becomes a value of the property's type.
+#[test]
+fn a_string_theme_resource_converts_without_the_loader_and_the_theme() {
+    generated::register_all();
+    let resources = uno_styling::Application::resources();
+    uno_styling::ResourceDictionary::insert(&resources, "Space".into(), Value::Str("10".into()));
+    let border = uno_element::Border::create();
+    let padding = uno_meta::metadata_api::PropertyIndex(uno_meta::tables::PROP_BORDER_PADDING);
+    assert!(uno_styling::set_theme_resource(&border, padding, "Space", uno_props::BaseSource::Local));
+    let ten = uno_types::Thickness { left: 10.0, top: 10.0, right: 10.0, bottom: 10.0 };
+    assert_eq!(border.get_value(padding), Value::Struct(uno_props::StructValue::Thickness(ten)));
+}
