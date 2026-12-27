@@ -12,7 +12,8 @@
 //! - `ItemsControlAutomationPeer` implements the **ItemContainer** pattern
 //!   (`GetPatternCore` returns the peer for `PatternInterface.ItemContainer`, and
 //!   `FindItemByProperty` resolves the item at or after `startAfter` whose Name matches and
-//!   returns its container's peer — `ItemsControlAutomationPeer_Partial.cpp`).
+//!   returns its container's peer — `ItemsControlAutomationPeer_Partial.cpp`). Its **Scroll**
+//!   pattern is the peer of the `ScrollViewer` around the items host.
 //! - `SelectorAutomationPeer` derives from it and implements the **Selection** pattern
 //!   (`GetPatternCore` :55-76 returns the peer when `IsSelectionPatternApplicable`, i.e. a
 //!   `ListViewBase` whose `SelectionMode` is not `None`, or any `ListBox`;
@@ -25,13 +26,14 @@
 use uno_base::Strong;
 use uno_meta::metadata_api::{TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    TYPE_ITEMSCONTROLAUTOMATIONPEER, TYPE_LISTVIEWBASE, TYPE_SELECTORAUTOMATIONPEER,
+    TYPE_ITEMSCONTROLAUTOMATIONPEER, TYPE_LISTVIEWBASE, TYPE_SCROLLVIEWER,
+    TYPE_SELECTORAUTOMATIONPEER,
 };
 use uno_props::{ClassVTable, DependencyObject, Value};
 
 use crate::automation::uia_pattern_provider::{
-    ItemContainerProviderFns, PATTERN_ITEM_CONTAINER, PATTERN_SELECTION, PATTERN_SELECTION_ITEM,
-    PatternProviders, SelectionItemProviderFns, SelectionProviderFns,
+    ItemContainerProviderFns, PATTERN_ITEM_CONTAINER, PATTERN_SCROLL, PATTERN_SELECTION,
+    PATTERN_SELECTION_ITEM, PatternProviders, SelectionItemProviderFns, SelectionProviderFns,
 };
 use crate::automation::{
     AutomationError, AutomationPeer, AutomationPeerOverrides, AutomationResult, FrameworkElementAutomationPeer,
@@ -39,6 +41,7 @@ use crate::automation::{
 use crate::items_control::ItemsControl;
 use crate::selectors::selector::{self, SelectionModeKind};
 use crate::selectors::selector_item::SelectorItem;
+use crate::visual_tree_helper::VisualTreeHelper;
 
 type Peer = Strong<DependencyObject>;
 type R<T> = AutomationResult<T>;
@@ -112,8 +115,20 @@ pub(crate) static SELECTOR_AUTOMATION_PEER_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
-/// `ItemsControlAutomationPeer::GetPatternCore`: ItemContainer.
+/// `ItemsControlAutomationPeer::GetPatternCore` (ItemsControlAutomationPeer_Partial.cpp:122-195):
+/// ItemContainer, and Scroll from the `ScrollViewer` between the items host and the owner.
 fn items_control_get_pattern_core(peer: &Peer, pattern: i64) -> R<Option<Peer>> {
+    if pattern == PATTERN_SCROLL {
+        let owner = FrameworkElementAutomationPeer::owner(peer)?;
+        let mut current = ItemsControl::items_panel_root(&owner);
+        while let Some(element) = current.filter(|element| !element.ptr_eq(&owner)) {
+            if is_assignable_from(TypeIndex(TYPE_SCROLLVIEWER), element.type_index()) {
+                return Ok(FrameworkElementAutomationPeer::create_peer_for_element(&element));
+            }
+            current = VisualTreeHelper::get_parent(&element);
+        }
+        return Ok(None);
+    }
     Ok((pattern == PATTERN_ITEM_CONTAINER).then(|| peer.clone()))
 }
 

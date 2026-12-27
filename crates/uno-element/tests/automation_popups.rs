@@ -19,7 +19,7 @@ use uno_element::item_collection::ItemCollection;
 use uno_element::{
     ActivationError, Border, Button, ContentControl, ControlTemplate, Flyout, FlyoutBase,
     FlyoutPresenter, FlyoutPresenterAutomationPeer, Grid, ItemsPresenter, MenuFlyout, MenuFlyoutItem, MenuFlyoutPresenter, MenuFlyoutSeparator,
-    MenuFlyoutSubItem, TemplateContext, TemplateFactory, ToggleMenuFlyoutItem, activate,
+    MenuFlyoutPresenterAutomationPeer, MenuFlyoutSubItem, TemplateContext, TemplateFactory, ToggleMenuFlyoutItem, activate,
     namescope, window_input,
 };
 use uno_host::input_event::{InputKind, PointerDeviceKind};
@@ -313,6 +313,21 @@ fn a_sub_menu_is_a_menu_too_and_both_have_the_name_of_the_menu_flyout() {
 
     set_text(&owner(&menus[0]), PROP_AUTOMATIONPROPERTIES_AUTOMATIONID, "id");
     assert_eq!(automation_id(&menus[0]), "id");
+}
+
+/// `CreateInstanceWithOwner`.
+#[test]
+fn a_menu_peer_is_for_a_menu_flyout_presenter_only() {
+    let presenter = MenuFlyoutPresenter::create();
+    let peer = MenuFlyoutPresenterAutomationPeer::create(&presenter).expect("the peer");
+    assert_eq!(class_name(&peer), "MenuFlyout");
+    assert!(owner(&peer).ptr_eq(&presenter));
+    assert_eq!(automation_id(&peer), "", "a presenter without a menu");
+    assert!(children(&peer).is_empty(), "no template yet");
+    assert_eq!(
+        MenuFlyoutPresenterAutomationPeer::create(&FlyoutPresenter::create()).err(),
+        Some(AutomationError::InvalidArgument)
+    );
 }
 
 // ---- both ----

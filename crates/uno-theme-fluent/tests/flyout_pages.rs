@@ -14,8 +14,8 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use uno_base::Strong;
-use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, invoke};
-use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
+use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, PATTERN_SCROLL, invoke};
+use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer, window_root_children};
 use uno_element::live_tree::is_live;
 use uno_element::{
     Border, Button, ContentControl, EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs,
@@ -623,5 +623,59 @@ fn when_toggle_is_enabled_via_binding() {
         }
         Popup::set_is_open(&popups[0], false).expect("IsOpen");
         host.run_until_idle().expect("idle");
+    }
+}
+
+// ---- automation ----
+
+/// The Fluent menu template puts the items in a `ScrollViewer`: the items are the menu's own
+/// children, and the scrolling is the menu's Scroll pattern (`ItemsControlAutomationPeer::
+/// GetPatternCore`, ItemsControlAutomationPeer_Partial.cpp:122-181). `x:Name` in markup is the
+/// automation id of the flyout.
+#[test]
+fn a_fluent_menu_has_its_items_as_children_and_the_scroll_pattern() {
+    let page = support::load(&format!(
+        r#"<Page {NAMESPACES}>
+            <StackPanel>
+                <Button x:Name="host">
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="EditMenu">
+                            <MenuFlyoutItem Text="Cut" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Paste" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                <ListView x:Name="list">
+                    <ListViewItem Content="One" />
+                </ListView>
+            </StackPanel>
+        </Page>"#
+    ));
+    let mut host = window(&page);
+    let button = named(&page, "host");
+    show_at(&mut host, &object(&button, PROP_BUTTON_FLYOUT), &button);
+
+    let popups: Vec<Element> = window_root_children(host.content_root())
+        .into_iter()
+        .filter(|peer| AutomationPeer::get_class_name(peer).expect("class") == "Popup")
+        .collect();
+    assert_eq!(popups.len(), 1);
+    let contents = AutomationPeer::get_children(&popups[0]).expect("GetChildren");
+    let [menu] = &contents[..] else { panic!("one menu, got {}", contents.len()) };
+    assert_eq!(AutomationPeer::get_class_name(menu).expect("class"), "MenuFlyout");
+    assert_eq!(AutomationPeer::get_automation_id(menu).expect("id"), "EditMenu");
+    let names: Vec<String> = AutomationPeer::get_children(menu)
+        .expect("GetChildren")
+        .iter()
+        .map(|item| AutomationPeer::get_name(item).expect("Name"))
+        .collect();
+    assert_eq!(names, ["Cut", "Paste"]);
+
+    let list = FrameworkElementAutomationPeer::create_peer_for_element(&named(&page, "list")).expect("the peer");
+    for peer in [menu, &list] {
+        let scroll = AutomationPeer::get_pattern(peer, PATTERN_SCROLL).expect("GetPattern").expect("Scroll");
+        let viewer = FrameworkElementAutomationPeer::owner(&scroll).expect("the ScrollViewer");
+        assert_eq!(viewer.type_index(), TypeIndex(TYPE_SCROLLVIEWER));
     }
 }

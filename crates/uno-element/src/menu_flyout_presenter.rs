@@ -24,8 +24,8 @@
 //! presenter leaves Escape to the popup so light dismiss closes the menu. `OnGotFocus`/
 //! `OnLoaded` move focus to the first focusable item (`SetInitialFocus`/`CycleFocus`).
 //!
-//! Not ported: `MenuFlyoutPresenterAutomationPeer`, placement entrance animations and the
-//! pointer-exit sub-menu delay (the sub-menu closes on Left/Escape, a click, or menu close).
+//! Not ported: placement entrance animations and the pointer-exit sub-menu delay (the sub-menu
+//! closes on Left/Escape, a click, or menu close).
 
 use std::cell::RefCell;
 
@@ -151,6 +151,9 @@ pub(crate) static MENU_FLYOUT_PRESENTER_VTABLE: ClassVTable = ClassVTable {
     for_each_child: ITEMS_CONTROL_VTABLE.for_each_child,
     overrides: Some(&PRESENTER_OVERRIDES),
     on_apply_template: Some(presenter_on_apply_template),
+    on_create_automation_peer: Some(
+        crate::menu_flyout_presenter_automation_peer::on_create_automation_peer,
+    ),
     ..ClassVTable::EMPTY
 };
 
