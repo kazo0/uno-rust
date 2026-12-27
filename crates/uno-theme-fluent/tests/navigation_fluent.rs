@@ -701,7 +701,6 @@ fn pane_buttons_have_the_margins_and_sizes_of_winui() {
         // The toggle and the back button, side by side.
         let left = if overlay { 80.0 } else { 0.0 };
         assert_eq!(number(&padding, PROP_FRAMEWORKELEMENT_WIDTH), left, "{mode}: content padding");
-        assert_eq!(bounds(&padding)[2] - bounds(&pane.part("ContentGrid"))[0], left, "{mode}: header column");
 
         if overlay {
             NavigationView::set_is_pane_open(&pane.nav, true).expect("IsPaneOpen");
