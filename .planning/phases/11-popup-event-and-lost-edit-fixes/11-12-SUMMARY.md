@@ -85,7 +85,7 @@ No existing test was changed.
 
 ## Deviations from the plan
 
-1. **No registration (plan premise wrong).** The plan wants the types registered as the other public peers are. Those are not registered: only the three base peers can be created by name (07-10). `activation.rs` and `automation/mod.rs` are unchanged.
+1. **No registration (plan premise wrong).** The plan wants the types registered as the other public peers are. Those are not registered: only the three base peers can be created by name (07-10). `activation.rs` and `automation/mod.rs` are unchanged. So the plan's behaviour "can be created by name with an owner" is not met as written: the types have `create(owner)`, which refuses an owner of another type with `InvalidArgument`, and activation by name reports `NotActivatable`, as for `ButtonAutomationPeer`.
 2. **Five files in `uno-props/src/namescope/` (not in the plan).** WinUI stores a name on every object. A flyout here has no Name property, so the id fallback needs a lookup from the object to its name. It searches all live tables; this only runs when a client asks for the id of a presenter without one.
 3. **`selectors/selector_automation_peer.rs` (not in the plan).** The items are now the menu's own children, so the `ScrollViewer` of the Fluent template is no longer in the tree. WinUI gives its scrolling as the Scroll pattern of the ItemsControl peer (`ItemsControlAutomationPeer_Partial.cpp:122-181`). This changes every ItemsControl peer; ListView and GridView had lost their ScrollViewer in the same way.
 
@@ -95,6 +95,7 @@ No existing test was changed.
 - An `ItemsControl` or `ListBox` still gives the peer of its ScrollViewer as a child, because the base peer has no `GetChildrenCore` of its own. Not changed here.
 - `AutomationProperties.Name` set on the flyout itself is not used as the name of its peer (`FlyoutPresenter::GetPlainText`, `MenuFlyoutPresenter::GetPlainText`).
 - When one flyout is the ContextFlyout of two elements, clearing the first one drops the owner. `Button.Flyout` does the same, as the plan asks.
+- `namescope::name_of` finds nothing once the namescope that holds the flyout is gone. WinUI keeps the name on the object.
 - The owner link has one more reader: `app_bar_button.rs`. A flyout that is both a `Button.Flyout` and a `ContextFlyout` has the owner that was set last.
 - The default menu of a text control still has no XamlRoot before it opens; it is created on demand and no property change is raised. Read in the code, not tested.
 
@@ -109,7 +110,7 @@ No existing test was changed.
 | `cargo clippy --all-targets -- -D warnings` for uno-props, uno-element, uno-theme-fluent | clean |
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check` | exit 0 |
 
-Not run: the workspace suite, the golden tests of the catalog, `port-status`, and a real screen reader. `Cargo.lock` is unchanged.
+Not run: the workspace suite, clippy for the whole workspace (the plan asks for it; the executor's instructions limit it to the touched crates), the golden tests of the catalog, `port-status`, and a real screen reader. `Cargo.lock` is unchanged.
 
 ## Self-Check: PASSED
 
