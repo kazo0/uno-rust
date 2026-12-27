@@ -99,8 +99,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Controls (CTRL)
 
-- [x] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
-- [x] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
+- [ ] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
+- [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
 - [x] **CTRL-03**: NavigationView and TabView.
 - [x] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
 
@@ -270,8 +270,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | XAML-05 | Phase 9 | Complete |
 | XAML-06 | Phase 9 | Complete |
 | XAML-07 | Phase 6 | Complete |
-| CTRL-01 | Phase 11 | Complete |
-| CTRL-02 | Phase 11 | Complete |
+| CTRL-01 | Phase 11 | In Progress |
+| CTRL-02 | Phase 11 | In Progress |
 | CTRL-03 | Phase 8 | Complete |
 | CTRL-04 | Phase 11 | Complete |
 | ANIM-01 | Phase 4 | Complete |

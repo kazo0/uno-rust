@@ -725,7 +725,7 @@ Gap closure (10-VERIFICATION, 5 plans in 5 waves, run in order):
   4. `ContextRequested` is raised for a right-click, a touch hold, Shift+F10 and the menu key, and opens the `ContextFlyout` of any element. TextBox and PasswordBox keep their current menus.
   5. `IsEnabledChanged`, `DataContextChanged`, `ComboBox.TextSubmitted`, `PasswordBox.PasswordChanging` and the three `TextBox.TextComposition*` events are raised as in WinUI. A test lists every event in the API model that no code raises, with a reason for each, and fails when a new one appears.
   6. A NumberBox commits its typed text when its page leaves the tree, and FlyoutPresenter and MenuFlyoutPresenter have their automation peers.
-**Plans**: 14 plans in 6 waves. [Validation](phases/11-popup-event-and-lost-edit-fixes/11-VALIDATION.md)
+**Plans**: 17 plans in 7 waves: 14 done, and 3 gap-closure plans from 11-VERIFICATION.md. [Validation](phases/11-popup-event-and-lost-edit-fixes/11-VALIDATION.md)
 
 Plans:
 
@@ -755,6 +755,11 @@ Plans:
 **Wave 6** *(blocked on Wave 5)*
 - [x] 11-14-PLAN.md — Compiled and loader parity across reopen and theme change, records and traceability (all seven)
 
+**Wave 7 (gap closure)** *(blocked on Wave 6; the plans are independent and share no file)*
+- [ ] 11-15-PLAN.md — Grid sizes of a spanning child, and the mouse inside Fluent flyouts and menus (CTRL-01, CTRL-02)
+- [ ] 11-16-PLAN.md — NavigationView back, close and toggle buttons no longer overlap (CTRL-01, CTRL-02)
+- [ ] 11-17-PLAN.md — Touch hold at any pressure, handlers that loop or panic, and the last ComboBox row (CTRL-01, CTRL-02, TREE-08, RES-05)
+
 ## Progress
 
 **Execution Order:**
@@ -772,4 +777,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 29/29 | Complete    | 2026-12-26 |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
-| 11. Popup, Event and Lost-Edit Fixes | 0/14 | Not started | - |
+| 11. Popup, Event and Lost-Edit Fixes | 14/17 | In Progress | - |

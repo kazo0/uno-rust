@@ -74,6 +74,13 @@ File Exists: yes = the target is in the tree today; new = the task writes it fir
 | 11-13-2 | 13 | 5 | TREE-03, CTRL-04 | T-11-27 | Typed handlers get their arguments | integration | `-p uno-xaml --test loader_events` and `-p uno-xamlc --test events` | yes | pending |
 | 11-14-1 | 14 | 6 | all seven | T-11-28 | Both builds agree on every open | pixels | `-p catalog --features compiled --test compiled_popups` and `-p uno-capi --test capi` | yes | pending |
 | 11-14-2 | 14 | 6 | all seven | T-11-28 | A tick names its test | records | the grep and gates in its verify block | n/a | pending |
+| 11-15-1 | 15 | 7 | CTRL-01, CTRL-02 | T-11-32 | No other Grid gets a wrong size unseen | integration, pixels | `-p uno-element --test panels_grid`, the golden renders in both builds, and image-diff | yes | pending |
+| 11-15-2 | 15 | 7 | CTRL-01, CTRL-02 | T-11-32 | An invisible element takes no click | integration | `-p uno-theme-fluent --test flyout_mouse` and `-p catalog --test popup_lifecycle`, each with and without `--features compiled` | new, yes | pending |
+| 11-16-1 | 16 | 7 | CTRL-01, CTRL-02 | T-11-33, T-11-34 | A template without the parts is accepted | integration, ported | `-p uno-theme-fluent --test navigation_fluent`, with and without `--features compiled` | yes | pending |
+| 11-16-2 | 16 | 7 | CTRL-01, CTRL-02 | T-11-33 | same | integration, pixels | `-p uno-theme-fluent --test navigation_fluent`, `-p catalog --test catalog_a11y --test catalog_focus --test catalog_live_win32`, the golden renders in both builds, and image-diff | yes | pending |
+| 11-17-1 | 17 | 7 | CTRL-01, CTRL-02, RES-05 | T-11-35 | A hold still needs its time and place | integration, ported | `-p uno-input`, `-p uno-element --test context_requested_input` and `-p uno-theme-fluent --test popup_theme_pages` | yes | pending |
+| 11-17-2 | 17 | 7 | CTRL-02 | T-11-29 | A handler may change the repeater | integration | `-p uno-element --test lost_edits --test items_repeater` | yes | pending |
+| 11-17-3 | 17 | 7 | CTRL-02, TREE-08 | T-11-30, T-11-31 | Handlers come to an end | integration | `-p uno-element --test lost_edits --test combo_box_editable` | yes | pending |
 
 *Status: pending, green, red or flaky.*
 
@@ -82,9 +89,9 @@ File Exists: yes = the target is in the tree today; new = the task writes it fir
 | Criterion | Tasks |
 |---|---|
 | 1. Placement | 11-01-1, 11-01-2, 11-04-3, 11-14-1 |
-| 2. Themes | 11-04-1, 11-04-2, 11-09-1, 11-14-1 |
-| 3. Tooltips | 11-03-1, 11-03-2, 11-08-1 to 11-08-3 |
-| 4. Context requests | 11-02-1 to 11-02-3, 11-06-1 to 11-06-3 |
+| 2. Themes | 11-04-1, 11-04-2, 11-09-1, 11-14-1, 11-17-1 (ComboBox row) |
+| 3. Tooltips | 11-03-1, 11-03-2, 11-08-1 to 11-08-3, 11-16-1, 11-16-2 |
+| 4. Context requests | 11-02-1 to 11-02-3, 11-06-1 to 11-06-3, 11-15-1, 11-15-2, 11-17-1 |
 | 5. Events | 11-05-1, 11-05-2, 11-07-1 to 11-07-3, 11-10-1, 11-10-2, 11-13-1, 11-13-2 |
 | 6. NumberBox and peers | 11-11-1 to 11-11-3, 11-12-1, 11-12-2 |
 
@@ -97,6 +104,7 @@ Existing infrastructure covers all phase requirements. No framework or dependenc
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
 | Flyouts, menus and tooltips in a live window | TREE-08, A11Y-02 | The audit saw the gaps in a headless host only | Start the Desktop catalog, page FlyoutsDialogs. Open both flyouts twice, near an edge as well. Change the Windows theme and high contrast while one is open and after it closed. |
+| Browser references after the Grid and NavigationView changes | CTRL-01, CTRL-02 | The references are rendered in the browser job of CI, not in a plan | After the merge of wave 7, before CTRL-01 and CTRL-02 are ticked: the browser job passes, with `node tools/wasm/test.mjs catalog --case references`. If an image differs, only the owner may approve it. |
 | Composition events with a real IME | CTRL-02 | Tests feed the text input client directly | In the catalog's TextInput page, compose and commit Japanese text, and cancel once. The text must be right; the events have tests. |
 
 They belong to the end-of-phase check, not to a checkpoint in a plan.
