@@ -735,9 +735,9 @@ Plans:
 - [x] 11-03-PLAN.md — Tooltips registered on the property change, for XAML, x:Uid, styles and C hosts (CTRL-02, CTRL-04)
 
 **Wave 2** *(blocked on Wave 1)*
-- [ ] 11-04-PLAN.md — Theme changes reach every popup; flyouts and tooltips take their owner's theme (TREE-08, RES-05, A11Y-02)
-- [ ] 11-05-PLAN.md — Editable ComboBox commit, custom values and TextSubmitted (CTRL-02)
-- [ ] 11-06-PLAN.md — Upstream ContextRequested and ContextFlyout tests (CTRL-01, CTRL-02)
+- [x] 11-04-PLAN.md — Theme changes reach every popup; flyouts and tooltips take their owner's theme (TREE-08, RES-05, A11Y-02)
+- [x] 11-05-PLAN.md — Editable ComboBox commit, custom values and TextSubmitted (CTRL-02)
+- [x] 11-06-PLAN.md — Upstream ContextRequested and ContextFlyout tests (CTRL-01, CTRL-02)
 
 **Wave 3** *(blocked on Wave 2)*
 - [ ] 11-07-PLAN.md — IsEnabledChanged and DataContextChanged (TREE-03, CTRL-01)
