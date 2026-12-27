@@ -1,0 +1,140 @@
+# The events of the API model that nothing raises (TREE-03): `Type.Event: reason`.
+#
+# A handler for one of these, added in markup, with add_handler or over the C ABI, never runs.
+# `cargo test -p uno-element --test event_inventory` compares this list with the sources, in
+# both directions. A reason names the requirement in .planning/REQUIREMENTS.md that defers the
+# event, what is missing, or the function (`crate/path.rs:function`) that delivers the event in
+# another way; the test checks that such a function exists. Upstream paths are below
+# src/dxaml/xcp/ of winui@14364e6c.
+
+# Delivered to a handler list of its own. Only the Rust function that adds a handler reaches it.
+AccessKeyManager.IsDisplayModeEnabledChanged: uno-element/src/access_key_manager.rs:on_root_active_changed delivers it to add_is_display_mode_enabled_changed
+BitmapImage.ImageOpened: uno-imaging/src/bitmap_image.rs:raise_image_opened delivers it to add_image_opened_handler
+BitmapImage.ImageFailed: uno-imaging/src/bitmap_image.rs:raise_image_failed delivers it to add_image_failed_handler
+Clipboard.ContentChanged: uno-appmodel/src/clipboard.rs:set_content delivers it to Clipboard::add_content_changed
+CompositionTarget.Rendering: uno-element/src/composition_target.rs:raise_rendering delivers it to add_rendering_handler
+DispatcherTimer.Tick: uno-dispatch/src/dispatcher_timer.rs:on_host_timer delivers it to add_tick
+DisplayInformation.DpiChanged: uno-appmodel/src/display_information.rs:notify_dpi_changed delivers it to add_dpi_changed, but no host calls it (APP-13 for the browser)
+DisplayInformation.OrientationChanged: uno-appmodel/src/display_information.rs:notify_orientation_changed delivers it to add_orientation_changed, but no host calls it (APP-13 for the browser)
+FocusManager.GettingFocus: uno-element/src/focus_manager.rs:raise_static_handlers delivers it to the static handlers of FocusManager
+FocusManager.GotFocus: uno-element/src/focus_manager.rs:raise_static_handlers delivers it to the static handlers of FocusManager
+FocusManager.LosingFocus: uno-element/src/focus_manager.rs:raise_static_handlers delivers it to the static handlers of FocusManager
+FocusManager.LostFocus: uno-element/src/focus_manager.rs:raise_static_handlers delivers it to the static handlers of FocusManager
+IBindableObservableVector.VectorChanged: uno-element/src/observable_vector.rs:raise delivers it to add_vector_changed
+ICommand.CanExecuteChanged: the author of the command raises it with uno-element/src/button.rs:raise_can_execute_changed
+INotifyCollectionChanged.CollectionChanged: uno-element/src/repeater/items_source_view.rs:on_items_source_changed delivers it to add_collection_changed; other collections deliver VectorChanged
+INotifyPropertyChanged.PropertyChanged: a source calls the callback that uno-binding/src/bindable_object.rs:subscribe gave it
+ItemContainerGenerator.ItemsChanged: uno-element/src/virtualization/item_container_generator.rs:raise_items_changed delivers it to add_items_changed
+Layout.ArrangeInvalidated: uno-element/src/repeater/layout.rs:invalidate_arrange delivers it to add_arrange_invalidated_handler
+Layout.MeasureInvalidated: uno-element/src/repeater/layout.rs:invalidate_measure delivers it to add_measure_invalidated_handler
+SelectionModel.ChildrenRequested: uno-element/src/repeater/selection_model.rs:resolve_path delivers it to add_children_requested
+SelectionModel.SelectionChanged: uno-element/src/repeater/selection_model.rs:on_selection_changed delivers it to add_selection_changed
+XamlRoot.Changed: uno-element/src/xaml_root.rs:raise_changed delivers it to add_changed_handler
+
+# Drag and drop
+UIElement.DragEnter: TREE-10
+UIElement.DragLeave: TREE-10
+UIElement.DragOver: TREE-10
+UIElement.DragStarting: TREE-10
+UIElement.Drop: TREE-10
+UIElement.DropCompleted: TREE-10
+ListViewBase.DragItemsCompleted: TREE-10
+ListViewBase.DragItemsStarting: TREE-10
+TabView.TabStripDragOver: TREE-10; only tests call uno-element/src/tabs/tab_view.rs:raise_tab_strip_drag_over
+TabView.TabStripDrop: TREE-10; only tests call uno-element/src/tabs/tab_view.rs:raise_tab_strip_drop
+TabView.ExternalTornOutTabsDropped: TREE-10; only tests call uno-element/src/tabs/tab_view.rs:raise_external_torn_out_tabs_dropped
+TabView.ExternalTornOutTabsDropping: TREE-10; only tests call uno-element/src/tabs/tab_view.rs:raise_external_torn_out_tabs_dropping
+TabView.TabTearOutRequested: a tab cannot be torn out into a window; only tests call uno-element/src/tabs/tab_view.rs:raise_tab_tear_out_requested
+TabView.TabTearOutWindowRequested: a tab cannot be torn out into a window; only tests call uno-element/src/tabs/tab_view.rs:raise_tab_tear_out_window_requested
+
+# Members of ported types
+BitmapImage.DownloadProgress: missing: CImageBase::FireDownloadProgress (core/core/elements/imagebase.cpp:236)
+CompositionTarget.Rendered: missing: DXamlCore::OnRenderedEvent (dxaml/lib/DXamlCore.cpp:2399)
+CompositionTarget.SurfaceContentsLost: missing: DXamlCore::OnSurfaceContentsLostEvent (dxaml/lib/DXamlCore.cpp:2442)
+Control.FocusDisengaged: missing: Control::UpdateEngagementState (dxaml/lib/Control_Partial.cpp:844) and the gamepad engagement of KeyboardInputProcessor.cpp:341; Slider subscribes to it
+Control.FocusEngaged: missing: Control::UpdateEngagementState (dxaml/lib/Control_Partial.cpp:844) and the gamepad engagement of KeyboardInputProcessor.cpp:341; Slider subscribes to it
+DebugSettings.XamlResourceReferenceFailed: missing: DebugOutput::LogXamlResourceReferenceErrorMessage (dxaml/lib/DebugOutput.cpp:117)
+ListViewBase.ChoosingGroupHeaderContainer: missing: ListViewBase::RaiseChoosingGroupHeaderContainer (dxaml/lib/ListViewBase_Partial_ContainerPhase.cpp:1018)
+ListViewBase.ChoosingItemContainer: missing: ListViewBase::RaiseChoosingItemContainer (dxaml/lib/ListViewBase_Partial_ContainerPhase.cpp:1000)
+ScrollViewer.DirectManipulationCompleted: missing: ScrollViewer::RaiseDirectManipulationCompleted (dxaml/lib/ScrollViewer_Partial.cpp:15017); Uno's managed ScrollViewer does not raise it either
+ScrollViewer.DirectManipulationStarted: missing: ScrollViewer::RaiseDirectManipulationStarted (dxaml/lib/ScrollViewer_Partial.cpp:14999); Uno's managed ScrollViewer does not raise it either
+ScrollViewer.ViewChanging: missing: ScrollViewer::RaiseViewChanging (dxaml/lib/ScrollViewer_Partial.cpp:14684); Uno's managed ScrollViewer does not raise it either
+TextBlock.ContextMenuOpening: missing: TextSelectionManager::NotifyContextMenuOpening (core/text/common/TextSelectionManager.cpp:1722)
+TextBox.ContextMenuOpening: missing: the raise in core/native/text/Controls/RichEditOleCallback.cpp:238
+PasswordBox.ContextMenuOpening: missing: the raise in core/native/text/Controls/RichEditOleCallback.cpp:238
+TextBox.CandidateWindowBoundsChanged: missing: CTextBoxBase::EnableCandidateWindowBoundsTracking (dxaml/lib/TextBox_Partial.cpp:730); TREE-12
+TextElement.AccessKeyInvoked: missing: CTextElement::RaiseAccessKeyInvoked (core/text/RichTextArea/TextElement.cpp:485); uno-element/src/access_keys/owner.rs:raise_access_key_invoked raises the UIElement event on a Hyperlink
+TextElement.AccessKeyDisplayRequested: missing: CTextElement::RaiseAccessKeyShown (core/text/RichTextArea/TextElement.cpp:508); uno-element/src/access_keys/owner.rs:raise_access_key_shown raises the UIElement event on a Hyperlink
+TextElement.AccessKeyDisplayDismissed: missing: CTextElement::RaiseAccessKeyHidden (core/text/RichTextArea/TextElement.cpp:529); uno-element/src/access_keys/owner.rs:raise_access_key_hidden raises the UIElement event on a Hyperlink
+UIElement.Hidden: missing: CUIElement::FireShownHiddenEvent and the walk of components/comptree/DCompTreeHost.cpp:2391
+UIElement.Shown: missing: CUIElement::FireShownHiddenEvent and the walk of components/comptree/DCompTreeHost.cpp:2391
+
+# Events that WinUI sends to itself, or does not raise in a release build
+UIElement.TabProcessing: uno-element/src/keyboard.rs:process_key_down does what WinUI's own listener does
+UIElement.ManipulationInertiaProcessing: uno-input/src/inertia_processor.rs:on_inertia_tick does what WinUI's own listener does
+UIElement.InputLangChange: WinUI declares it and raises it nowhere
+UIElement.InputMethodNotify: WinUI declares it and raises it nowhere
+UIElement.TextComposition: WinUI declares it and raises it nowhere
+UIElement.CenterPointChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+UIElement.RotationChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+UIElement.RotationAxisChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+UIElement.ScaleChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+UIElement.TransformMatrixChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+UIElement.TranslationChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+LinearGradientBrush.CenterPointChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+LinearGradientBrush.RotationChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+LinearGradientBrush.ScaleChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+LinearGradientBrush.TransformMatrixChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+LinearGradientBrush.TranslationChanged: only in WinUI builds with Feature_XamlMotionSystemHoldbacks; missing: the change notification of the property
+IInputValidationControl.HasValidationErrorsChanged: only in WinUI builds with Feature_InputValidation; missing: input validation
+IInputValidationControl.ValidationError: only in WinUI builds with Feature_InputValidation; missing: input validation
+INotifyDataErrorInfo.ErrorsChanged: missing: input validation, so nothing would listen to it
+
+# Types that are not ported
+CalendarDatePicker.CalendarViewDayItemChanging: CTRL-05
+CalendarDatePicker.Closed: CTRL-05
+CalendarDatePicker.DateChanged: CTRL-05
+CalendarDatePicker.Opened: CTRL-05
+CalendarView.CalendarViewDayItemChanging: CTRL-05
+CalendarView.SelectedDatesChanged: CTRL-05
+DatePicker.DateChanged: CTRL-05
+DatePicker.SelectedDateChanged: CTRL-05
+TimePicker.SelectedTimeChanged: CTRL-05
+TimePicker.TimeChanged: CTRL-05
+RichEditBox.CandidateWindowBoundsChanged: APP-11
+RichEditBox.ContextMenuOpening: APP-11
+RichEditBox.CopyingToClipboard: APP-11
+RichEditBox.CuttingToClipboard: APP-11
+RichEditBox.Paste: APP-11
+RichEditBox.SelectionChanged: APP-11
+RichEditBox.SelectionChanging: APP-11
+RichEditBox.TextChanged: APP-11
+RichEditBox.TextChanging: APP-11
+RichEditBox.TextCompositionChanged: APP-11
+RichEditBox.TextCompositionEnded: APP-11
+RichEditBox.TextCompositionStarted: APP-11
+RichTextBlock.ContextMenuOpening: APP-11
+RichTextBlock.IsTextTrimmedChanged: APP-11
+RichTextBlock.SelectionChanged: APP-11
+RichTextBlockOverflow.IsTextTrimmedChanged: APP-11
+ConnectedAnimation.Completed: REND-05
+MediaTransportControls.ThumbnailRequested: APP-10
+Hub.SectionHeaderClick: out of scope in REQUIREMENTS.md: Windows-only features
+Hub.SectionsInViewChanged: out of scope in REQUIREMENTS.md: Windows-only features
+SemanticZoom.ViewChangeCompleted: out of scope in REQUIREMENTS.md: Windows-only features
+SemanticZoom.ViewChangeStarted: out of scope in REQUIREMENTS.md: Windows-only features
+DesktopWindowXamlSource.GotFocus: out of scope in REQUIREMENTS.md: XAML Islands
+DesktopWindowXamlSource.TakeFocusRequested: out of scope in REQUIREMENTS.md: XAML Islands
+WindowsXamlManager.XamlShutdownCompletedOnThread: out of scope in REQUIREMENTS.md: XAML Islands
+SwapChainPanel.CompositionScaleChanged: out of scope in REQUIREMENTS.md: DirectComposition interop
+CommandingContainer.ContextChanged: missing: the class, which only XamlUICommand uses
+ICollectionView.CurrentChanged: missing: the current item of a view (CurrentItem, MoveCurrentTo) in uno-element/src/selectors/collection_view_source.rs
+ICollectionView.CurrentChanging: missing: the current item of a view (CurrentItem, MoveCurrentTo) in uno-element/src/selectors/collection_view_source.rs
+LoadedImageSurface.LoadCompleted: missing: the class; no requirement covers it
+PrintDocument.AddPages: missing: the class; no requirement covers printing
+PrintDocument.GetPreviewPage: missing: the class; no requirement covers printing
+PrintDocument.Paginate: missing: the class; no requirement covers printing
+SvgImageSource.OpenFailed: missing: the class; no requirement covers SVG images
+SvgImageSource.Opened: missing: the class; no requirement covers SVG images
+XamlUICommand.CanExecuteRequested: missing: the class and CommandingHelpers; no requirement covers it
+XamlUICommand.ExecuteRequested: missing: the class and CommandingHelpers; no requirement covers it
