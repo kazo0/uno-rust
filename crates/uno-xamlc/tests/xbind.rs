@@ -1761,3 +1761,73 @@ fn a_leave_that_cannot_write_leaves_the_edit_to_the_lost_focus() {
     queue.pump(0).unwrap();
     assert_eq!(c.get_title(), "typed");
 }
+
+#[path = "fixtures/xbind/NumberPage.xaml.rs"]
+mod number_page;
+use generated::number_page::NumberPage;
+pub use number_page::{NUMBERS, NumberPageCode};
+
+fn number_page() -> (Strong<DependencyObject>, Rc<NumberPage>, uno_element::ContentRoot) {
+    generated::register_all();
+    let page = uno_element::activate_type(generated::number_page::register()).unwrap();
+    let c = Page::component(&page).unwrap().downcast().unwrap();
+    let window = show(&page);
+    NUMBERS.take();
+    (page, c, window)
+}
+
+/// Types 7 into `number_box`, which keeps the focus.
+fn type_seven(queue: &DispatcherQueue, number_box: &Strong<DependencyObject>, window: &uno_element::ContentRoot) {
+    let input = uno_element::Control::get_template_child(number_box, "InputBox").unwrap();
+    focus(&input);
+    queue.pump(0).unwrap();
+    TextBox::select_all(&input);
+    window_input(window, &InputEvent::new(InputKind::Character, 1).with_text("7")).unwrap();
+    assert_eq!(TextBox::text(&input), "7");
+}
+
+/// NumberBox takes its text over on LostFocus, which the port does not raise on a control that
+/// left the tree; it commits while it leaves (NumberBox.cpp, `OnNumberBoxLostFocus`).
+#[test]
+fn a_typed_number_reaches_its_source_when_the_page_leaves() {
+    let queue = queue();
+    let (_page, c, window) = number_page();
+    type_seven(&queue, &c.plain, &window);
+    assert_eq!(c.get_count(), 0.0);
+    window.set_root_visual(None).unwrap();
+    assert_eq!(c.get_count(), 7.0);
+    queue.pump(0).unwrap();
+    assert_eq!(c.get_count(), 7.0);
+    assert!(NUMBERS.take().is_empty(), "the other boxes have no edit");
+}
+
+#[test]
+fn a_typed_number_is_written_back_once_when_the_page_leaves() {
+    let queue = queue();
+    for (late, name) in [(false, "Recorded"), (true, "Late")] {
+        let (_page, c, window) = number_page();
+        type_seven(&queue, if late { &c.late } else { &c.recorded }, &window);
+        assert!(NUMBERS.with_borrow(Vec::is_empty));
+        window.set_root_visual(None).unwrap();
+        assert_eq!(NUMBERS.with_borrow(Clone::clone), [(name, 7.0)]);
+        queue.pump(0).unwrap();
+        assert_eq!(NUMBERS.take(), [(name, 7.0)]);
+    }
+}
+
+/// No LostFocus trigger here: with the focus inside, that one writes the unchanged value, as in
+/// WinUI (CSharpPagePass2.tt:1400-1428).
+#[test]
+fn a_number_without_an_edit_is_not_written_back_when_the_page_leaves() {
+    let queue = queue();
+    for focused in [false, true] {
+        let (_page, c, window) = number_page();
+        if focused {
+            focus(&uno_element::Control::get_template_child(&c.recorded, "InputBox").unwrap());
+            queue.pump(0).unwrap();
+        }
+        window.set_root_visual(None).unwrap();
+        queue.pump(0).unwrap();
+        assert!(NUMBERS.take().is_empty(), "focused: {focused}");
+    }
+}
