@@ -12,9 +12,11 @@ created: "2026-12-27"
 
 > Threat register, accepted risks and audit trail for the popup, event and lost-edit fixes.
 
-The gsd-security-auditor wrote this register on 2026-12-27. It holds 32 threats: 27 closed, 1 accepted by its plan and 4 open. None is open at the blocking severity (high). T-11-28 and T-11-29 are medium; T-11-30 and T-11-31 are low. The owner has not decided on the open rows yet.
+The gsd-security-auditor wrote this register on 2026-12-27 and audited it again the same day, after the gap plans 11-15 to 11-18. It holds 43 threats: 38 closed, 3 accepted by their plans and 2 open, both low (T-11-39, T-11-40). None is open at the blocking severity (high). The owner has not decided on the open ones or on the accepted ones.
 
-**The gate rests on one rating.** T-11-29 is a panic that app code can cause. It is rated medium, for the reasons given below. If the owner rates it high, `threats_open` becomes 1 and the phase is blocked.
+The sections up to "Accepted risks" are the first audit, at `181e11af`. For T-11-28 to T-11-31 and everything newer, "Second audit" at the end is what counts.
+
+The first audit left T-11-29, a panic that app code can cause, open at medium. Plan 11-17 fixed it.
 
 ## Scope and method
 
@@ -91,11 +93,11 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 | T-11-25 | 11-12 | D | peer without its presenter | medium | mitigate | `el/src/flyout_presenter_automation_peer.rs` 81-88 returns `ElementNotAvailable` when the flyout is closed or gone. `el/tests/automation_popups.rs` 187-200, 229, 338-360 | closed |
 | T-11-26 | 11-13 | R | event scanner | medium | mitigate | `el/tests/event_inventory.rs` 463 runs over the model; the scanner has its own tests: 501 (raises), 527 and 555 (a mention or a subscription is no raise), 561 (mistakes in the list) | closed |
 | T-11-27 | 11-13 | D | typed handler without a payload | medium | mitigate | `xamlc/tests/events.rs` 423 (compiled) and `xaml/tests/loader_events.rs` 411 (loader) compare a value from the arguments of each typed handler | closed |
-| T-11-28 | 11-14 | R | requirement ticked without proof | medium | mitigate | 11-14-SUMMARY 97-103 names tests for each of the seven requirements, and those searched for exist (for example `xaml/tests/resources.rs` 378). Missing: the phase verification that the plan calls for. See open threats | **open (non-blocking)** |
+| T-11-28 | 11-14 | R | requirement ticked without proof | medium | mitigate | 11-14-SUMMARY 97-103 names tests for each of the seven requirements, and those searched for exist (for example `xaml/tests/resources.rs` 378). Missing: the phase verification that the plan calls for. See open threats | closed by the second audit |
 | T-11-SC | all 14 | T | Cargo installs | high | mitigate | `Cargo.lock`, every `.toml` file and `.github` are identical at `7ea3b6c1` and `181e11af`; 271 registry packages, as in phase 8 | closed |
-| T-11-29 | added by the audit | D | ItemsRepeater, change of `Layout` | medium | mitigate | See new threats | **open (non-blocking)** |
-| T-11-30 | added by the audit | D | ComboBox that handlers open and close | low | mitigate | See new threats | **open (non-blocking)** |
-| T-11-31 | added by the audit | D | popup and flyout recursion | low | mitigate | See new threats | **open (non-blocking)** |
+| T-11-29 | added by the audit | D | ItemsRepeater, change of `Layout` | medium | mitigate | See new threats | closed by the second audit |
+| T-11-30 | added by the audit | D | ComboBox that handlers open and close | low | mitigate | See new threats | closed by the second audit |
+| T-11-31 | added by the audit | D | popup and flyout recursion | low | mitigate | See new threats | closed by the second audit |
 
 ## Open threats by severity
 
@@ -159,9 +161,41 @@ Category: T tampering, R repudiation, I information disclosure, D denial of serv
 | Risk ID | Threat | Rationale | Accepted by |
 |---|---|---|---|
 | R-11-1 | T-11-16 | Without a handler the cost is one look at the handler list | 11-07-PLAN |
+| R-11-2 | T-11-35 | Uno behaves the same; the 800 ms and the tap range still apply | 11-17-PLAN |
+| R-11-3 | T-11-37 | WinUI does the same; the bar shows only while the mouse is in use and there is something to scroll | 11-18-PLAN |
 
 ## Security Audit Trail
 
 | Audit Date | Threats Total | Closed | Accepted | Open | Run By |
 |------------|---------------|--------|----------|------|--------|
 | 2026-12-27 | 32 | 27 | 1 | 4 (none high) | gsd-security-auditor on `181e11af`, by reading only |
+| 2026-12-27 | 43 | 38 | 3 | 2 (both low) | gsd-security-auditor on `8cdb5064`, by reading only |
+
+## Second audit
+
+At `8cdb5064`, after 11-15 to 11-18. By reading only: no test was run by the auditor. Red results and golden comparisons are claims of the summaries. `input` = `X:/src/uno-rust/crates/uno-input`.
+
+| ID | Cat. | Component | Severity | Disposition | Status | Evidence |
+|---|---|---|---|---|---|---|
+| T-11-28 | R | requirement ticked without proof | medium | mitigate | closed | The verification ran, and `b188626e` took back the ticks of CTRL-01 and CTRL-02 that it did not confirm. Reopens if they are ticked before a new verification |
+| T-11-29 | D | ItemsRepeater, change of `Layout` | medium | mitigate | closed | `el/src/repeater/items_repeater.rs` 230, 235, 580, 635, 775-801, 984. `el/tests/lost_edits.rs` 2138, 2149, 2178. One case that the first audit counted as covered is not: T-11-40 |
+| T-11-30 | D | ComboBox that handlers open and close | low | mitigate | closed | `el/src/dropdowns/combo_box.rs` 995, 1014-1019. `el/tests/combo_box_editable.rs` 1267, 1288 |
+| T-11-31 | D | popup and flyout recursion | low | mitigate | closed | `el/src/popup.rs` 481, 543, 773-775; `el/src/flyout_base.rs` 955, 1079-1108, 1288-1298. `lost_edits.rs` 1229, 1636, 1677, 1713 |
+| T-11-32 | D | corrected Grid sort | medium | mitigate | closed | `el/src/grid.rs` 642. `el/tests/panels_grid.rs` 3366-3413; `tf/tests/flyout_mouse.rs` 169, 200, 224 |
+| T-11-33 | D | NavigationView template without the parts | medium | mitigate | closed | `el/src/navigation/navigation_view.rs` 653, 2132, 2224. `el/tests/navigation_view.rs` 1134 |
+| T-11-34 | D | handler changes the template or pane during the layout | low | mitigate | closed | `navigation_view.rs` 2378 holds no borrow over a write. No test has a handler that does this |
+| T-11-35 | T | hold at any pressure | low | accept | closed (accepted) | `dev/05-03-gesture-recognition-follows-uno.md`. `input/tests/gesture_recognizer.rs` 274 |
+| T-11-36 | D | hide delay, storyboard outlives the ScrollViewer | medium | mitigate | closed | No timer; `el/src/scrolling/scroll_viewer.rs` 322. `tf/tests/scroll_indicators.rs` 406, 414, 420, 432 |
+| T-11-37 | D | bar takes a click beside the edge | low | accept | closed (accepted) | `scroll_viewer.rs` 410. `scroll_indicators.rs` 364 |
+| T-11-38 | T | queued event taken for a generated one | low | mitigate | closed | `el/src/input_manager.rs` 163, 309. `el/tests/scroll_viewer.rs` 1674, 1685 |
+| T-11-39 | D | ToolTip, AppBar and CommandBar, NavigationView pane, `Flyout.Opening` | low | mitigate (deferred) | **open (non-blocking)** | See below |
+| T-11-40 | D | ItemsRepeater, first `ItemTemplate` set during a measure pass | low | mitigate | **open (non-blocking)** | See below |
+| T-11-41 | T, D | string converter behind `{ThemeResource}` | low | mitigate | closed | `styling/src/theme_resource.rs` 229-254: the converter `{StaticResource}` uses; a failure is recorded. `styling/tests/theme_resource.rs` 556; `tf/tests/theme_resource_strings.rs` |
+| T-11-42 | D | pointer handlers of ScrollViewer | low | mitigate | closed | `scroll_viewer.rs` 348-453: no borrow over a state change. `scroll_indicators.rs` 268, 303, 345, 432 |
+| T-11-SC | T | Cargo installs (11-15 to 11-18) | high | mitigate | closed | `Cargo.lock` and every `.toml` are as at `7ea3b6c1` |
+
+**T-11-39.** App handlers that open and close a control in turn nest until the stack overflows. A probe of 11-17 showed it for ToolTip and AppBar/CommandBar (`el/src/tool_tip.rs` 379-390, `el/src/commands/app_bar.rs` 487). By reading only: `PaneOpening`/`PaneClosing` of NavigationView (`navigation_view.rs` 1761-1779, 2458), and a `Flyout.Opening` handler that calls `ShowAt` on its own flyout (`flyout_base.rs` 1052). Low, as T-11-30: it needs handlers that work against each other, and ends only the app's own process. Fix: one reopen for each outer change, as in `Popup`. SplitView, Expander and ContentDialog were not traced.
+
+**T-11-40.** By reading only. `on_item_template_changed` (`items_repeater.rs` 641) refuses a change during layout only when there was a template before, which is WinUI's rule (`ItemsRepeater.cpp` 594). A handler of `ElementPrepared` that sets the first template then borrows the element manager (`flow_layout_algorithm.rs` 377) while the measure pass holds it (567), and the process ends. Older than the phase. Low: much rarer than a change of the source. Fix: defer the change while the layout runs, or do not hold the borrow while app code runs.
+
+**Flags that could stay set.** No early return leaves one set. A panic in an `extern "C"` handler ends the process. Only a panic in a plain Rust hook, such as a custom layout, can unwind to `guard` (`capi/src/exports.rs` 128) and leave the control ignoring later changes; the `dist` profile aborts.
