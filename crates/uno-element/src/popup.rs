@@ -517,7 +517,10 @@ fn finish_open(popup: &Strong<DependencyObject>, suppress: bool) {
     if !suppress {
         raise_popup_event(popup, EVENT_POPUP_OPENED);
     }
-    if let Some(flyout) = associated_flyout(popup) {
+    // A handler may have closed the popup, and the flyout heard that already.
+    if is_open(popup)
+        && let Some(flyout) = associated_flyout(popup)
+    {
         crate::flyout_base::on_popup_opened(&flyout);
     }
 }

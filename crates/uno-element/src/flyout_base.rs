@@ -1219,6 +1219,10 @@ fn snapshot_open_flyouts() -> Vec<Strong<DependencyObject>> {
 /// information is cleared when it enters the tree (uielement.cpp:1494). The port keeps the old
 /// size, and a reopen at that size raises nothing, so each open is placed here.
 pub(crate) fn on_popup_opened(flyout: &Strong<DependencyObject>) {
+    // A `Popup.Opened` handler closed the flyout and showed it again: this is the older call.
+    if snapshot_open_flyouts().iter().any(|open| open.ptr_eq(flyout)) {
+        return;
+    }
     state_mut(flyout, |state| state.is_open = true);
     add_open_flyout(flyout);
     if let Some(target) = target(flyout) {
