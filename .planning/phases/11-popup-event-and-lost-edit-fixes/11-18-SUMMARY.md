@@ -51,12 +51,13 @@ The transitions to `NoIndicator` are written as `<DiscreteObjectKeyFrame KeyTime
 
 - `set_theme_resource_with_scope` in `crates/uno-styling/src/theme_resource.rs` resolves the key and writes the string as it is (line 258). The property does not accept a string, and `let _ =` drops the error. The function reports success. `ThemeResourceRef::apply` (139) and the two animated paths (369, 405) do the same.
 - A temporary probe, since deleted, read the storyboards in both builds. The key time was 0 with base source `Default`, and the transitions from the two mouse states lasted 0 s. `Duration` and `BeginTime` of the separator animations stayed `Automatic` and 0. A literal `KeyTime="0:0:0.5"` (touch) and `{StaticResource}` strings (ScrollBar template) were right.
-- Smallest case: a `DoubleAnimation` with `Duration="{ThemeResource D}"`, where `D` is an `x:String` `0:0:2`. Its `Duration` stays `Automatic`.
+- Smallest case, run as a temporary test in both builds: a `DoubleAnimation` in `Page.Resources` with `Duration` and `BeginTime` from an `x:String` `00:00:02`. With `{StaticResource}` both are 2 s. With `{ThemeResource}` they are `Automatic` and 0. In strict mode no diagnostic is recorded, and writing the string with `set_value_with_source` returns `Err(TypeMismatch)`.
+- The plan has another way for a None right after a show: go to `NoIndicator` from `Completed` of the indicator storyboard. That does not help here. The hold is in the transition to `NoIndicator`, and that lasts 0 s, so the bar would still hide at once. A timer is forbidden.
 - `uno-styling` cannot call the converter: `default_value_converter::convert` and `type_registry::convert_string` are in `uno-binding` and `uno-xaml`, which depend on it. The loader already installs one converter as a function pointer (`install_string_object_converter`), so the same way would fit here. The compiled build must install it too. **This is not tried**, because the plan forbids a change to that file.
 
-**Evidence that nothing else is missing in the ScrollViewer.** In a temporary version of the test page the style came from a copy of the template file, with the 12 `{ThemeResource}` times replaced by their values as literals. All 23 tests of `scroll_indicators.rs` passed, loader and compiled. The two menu tests were not run that way.
+**The ScrollViewer on a plain page needs nothing else; the menu path is not verified with a working delay.** In a temporary version of the test page the style came from a copy of the template file, with the 12 `{ThemeResource}` times replaced by their values as literals. All 23 tests of `scroll_indicators.rs` passed, loader and compiled. The two menu tests were not run that way.
 
-The conversion also changes the separator animation, so the goldens must be rendered again after that fix.
+The unchanged goldens below show that the committed code does no harm. They do not show that the goldens hold with a working bar, because the mouse bar never stays visible now. The conversion also changes the separator animation. So the goldens must be rendered again after that fix.
 
 ## Commits
 
@@ -119,7 +120,7 @@ No upstream test covers this. `Given_ScrollBar.When_Touch_Panned_Then_Thumb_Is_S
 2. **Order of the commits.** Task 3 was committed before the code of Task 2, because it does not depend on it.
 3. **One more test and rule:** a second press on the thumb without a move keeps the bar, as `OnScrollBarThumbDragStarted` does (ScrollViewer_Partial.cpp 5473-5490). It needs a handler for `PointerPressed`.
 4. **The handlers for Moved, Exited and Pressed also get handled events**, because they are virtual methods in WinUI.
-5. **The unload test waits longer than first written.** It allowed 0.1 s, but the ScrollBar's own storyboards end up to 1 s later. They are not the ScrollViewer's, and the test still fails for a delay of 2 s that stays behind.
+5. **The unload test waits longer than first written.** It allowed 0.1 s. With the literal times, frames were still asked for until 0.2 s after the removal, and until 0.93 s after the page was replaced, when the ScrollViewer was already gone. From the times in the ScrollBar template these are its own storyboards; the owner was not identified directly. The longer waits passed only in the version with literal times. A delay of 2 s that stays behind would still fail the test.
 6. **Two more points in the deviation record:** `m_showingMouseIndicators` is not ported, and a panel that scrolls in logical units shows no bar for the wheel without a move.
 
 ## Open points
