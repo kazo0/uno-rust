@@ -121,6 +121,32 @@ fn control_default_value(object: &DependencyObject, property: PropertyIndex) -> 
     }
 }
 
+/// `Microsoft.UI.Xaml.DependencyPropertyChangedEventArgs`: the payload of
+/// `Control.IsEnabledChanged` (`CIsEnabledChangedEventArgs`, IsEnabledChangedEventArgs.h).
+#[derive(Clone, Debug)]
+pub struct DependencyPropertyChangedEventArgs {
+    property: PropertyIndex,
+    old_value: Value,
+    new_value: Value,
+}
+
+impl DependencyPropertyChangedEventArgs {
+    /// `DependencyPropertyChangedEventArgs.Property`.
+    pub fn property(&self) -> PropertyIndex {
+        self.property
+    }
+
+    /// `DependencyPropertyChangedEventArgs.OldValue`.
+    pub fn old_value(&self) -> &Value {
+        &self.old_value
+    }
+
+    /// `DependencyPropertyChangedEventArgs.NewValue`.
+    pub fn new_value(&self) -> &Value {
+        &self.new_value
+    }
+}
+
 /// `OnRightTappedUnhandled(e)`: called with the `RightTappedUnhandled` event's arguments.
 pub type OnRightTappedUnhandledFn = fn(control: &Strong<DependencyObject>, args: &mut RoutedEventArgs);
 
