@@ -12,11 +12,20 @@ use std::cell::Cell;
 use std::ffi::c_void;
 
 use uno_base::Strong;
-use uno_element::commands::CommandBar;
-use uno_element::{Control, EventIndex, FrameworkElement, RoutedEventArgs, UIElement};
+use uno_element::commands::{CommandBar, CommandBarTemplateSettings};
+use uno_element::{
+    Control, EventIndex, FocusState, FrameworkElement, RoutedEventArgs, UIElement, VisualState, VisualStateGroup,
+    VisualStateManager,
+};
 use uno_host_headless::HeadlessHost;
-use uno_meta::tables::EVENT_BUTTONBASE_CLICK;
-use uno_props::DependencyObject;
+use uno_meta::metadata_api::PropertyIndex;
+use uno_meta::tables::{
+    EVENT_BUTTONBASE_CLICK, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
+    PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_GRID_BORDERTHICKNESS,
+    PROP_UIELEMENT_VISIBILITY,
+};
+use uno_props::{DependencyObject, StructValue, Value};
+use uno_types::Thickness;
 
 type Element = Strong<DependencyObject>;
 
@@ -25,6 +34,7 @@ const NAMESPACES: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/
 const WINDOW: (f32, f32) = (800.0, 500.0);
 /// Enough frames for every opening and closing transition.
 const FRAMES: u32 = 60;
+const VK_SPACE: u32 = 32;
 
 // ---- helpers ----
 
@@ -34,7 +44,7 @@ fn page_with(attributes: &str, window: (f32, f32)) -> (HeadlessHost, Element) {
     support::load_page(
         &format!(
             r#"<Page {NAMESPACES}><Grid x:Name="Root"><CommandBar x:Name="Bar" {attributes}>
-    <AppBarButton Label="Primary" /><CommandBar.SecondaryCommands>
+    <AppBarButton x:Name="Primary" Label="Primary" /><CommandBar.SecondaryCommands>
     <AppBarButton x:Name="First" Label="First" /><AppBarButton x:Name="Second" Label="Second" />
     <AppBarButton x:Name="Third" Label="Third" /></CommandBar.SecondaryCommands>
     </CommandBar></Grid></Page>"#
@@ -140,10 +150,7 @@ fn open(host: &mut HeadlessHost, device: Device, bar: &Element) {
 
 /// The window pixels inside `area`.
 fn crop(host: &HeadlessHost, window: (f32, f32), area: Bounds) -> Vec<[u8; 4]> {
-    crop_of(&host.pixels(), window, area)
-}
-
-fn crop_of(frame: &[u8], window: (f32, f32), area: Bounds) -> Vec<[u8; 4]> {
+    let frame = host.pixels();
     let width = window.0 as usize;
     let clamp = |value: f64, max: f32| value.round().clamp(0.0, f64::from(max)) as usize;
     let columns = clamp(area.left, window.0)..clamp(area.right, window.0);
@@ -215,8 +222,7 @@ fn open_look_and_choose(
         assert_eq!(CLICKS.take(), 1, "{device:?}, {attempt} open: Click of the command");
         assert!(!CommandBar::is_open(&bar), "{device:?}, {attempt} open: the command closes the bar");
         park_the_mouse(&mut host);
-        let after = crop(&host, window, place);
-        assert!(after == crop_of(&closed, window, place), "{device:?}, {attempt} open: the menu is gone");
+        assert!(host.pixels() == closed, "{device:?}, {attempt} open: the closed page is back");
     }
 }
 
@@ -247,7 +253,10 @@ fn the_menu_slides_down_while_it_opens() {
     let mut tops = Vec::new();
     for _ in 0..FRAMES {
         host.pump_frames(1).expect("frame");
-        tops.push(bounds(&part(&bar, "OverflowContentRoot")).top);
+        let root = bounds(&part(&bar, "OverflowContentRoot")).top;
+        // The menu itself comes out from under the bar.
+        assert!(menu(&bar).top <= root, "{} in {root}", menu(&bar).top);
+        tops.push(root);
     }
     assert!(tops.is_sorted(), "the menu only moves down: {tops:?}");
     let distance = tops[tops.len() - 1] - tops[0];
@@ -274,4 +283,293 @@ fn a_press_below_the_last_command_hits_no_command_and_closes_the_bar() {
         assert_eq!(CLICKS.take(), 0, "{device:?}: no command is hit");
         assert!(!CommandBar::is_open(&bar), "{device:?}: the press closes the bar");
     }
+}
+
+// ---- direction, size and edges ----
+
+fn number(element: &Element, property: u32) -> f64 {
+    match element.get_value(PropertyIndex(property)) {
+        Value::F64(value) => value,
+        other => panic!("no number: {other:?}"),
+    }
+}
+
+/// The name of the current state of the group `group` in the template of `control`.
+fn state(control: &Element, group: &str) -> Option<String> {
+    let root = Control::template_root(control).expect("template root");
+    VisualStateManager::visual_state_groups(&root)
+        .iter()
+        .find(|item| VisualStateGroup::name(item).as_deref() == Some(group))
+        .and_then(|item| VisualStateGroup::current_state(item))
+        .and_then(|state| VisualState::name(&state))
+}
+
+/// `OpenCommandBar(cmdBar, OpenMethod.Programmatic)` and the wait for idle.
+fn set_open(host: &mut HeadlessHost, bar: &Element, open: bool) {
+    CommandBar::set_is_open(bar, open).expect("IsOpen");
+    host.pump_frames(FRAMES).expect("settle");
+}
+
+/// A page with the one CommandBar `bar`, whose secondary commands are `commands`.
+fn page_of(grid: &str, bar: &str, commands: &str, window: (f32, f32)) -> (HeadlessHost, Element) {
+    let (host, page) = support::load_page(
+        &format!(
+            r#"<Page {NAMESPACES}><Grid {grid}><CommandBar x:Name="Bar" {bar}>
+    <CommandBar.SecondaryCommands>{commands}</CommandBar.SecondaryCommands></CommandBar></Grid></Page>"#
+        ),
+        window,
+    );
+    let bar = named(&page, "Bar");
+    (host, bar)
+}
+
+fn assert_above(menu: Bounds, bar: Bounds) {
+    assert_close(menu.bottom, bar.top, "the bottom of the menu is the top of the open bar");
+    assert_close(menu.right, bar.right, "the right edges of menu and bar");
+    assert!(menu.bottom <= bar.top, "the menu {menu:?} lies on the bar {bar:?}");
+}
+
+/// The size of the menu is known on the first open already.
+#[test]
+fn a_bar_at_the_bottom_edge_opens_up() {
+    for device in DEVICES {
+        open_look_and_choose(page_with(r#"VerticalAlignment="Bottom""#, WINDOW), WINDOW, device, assert_above);
+    }
+}
+
+/// The bar has its open height (64) when it chooses the direction, not the closed height (48): the
+/// menu with its padding part (109 + 64) fits below neither.
+#[test]
+fn the_direction_counts_the_open_height_of_the_bar() {
+    for (top, is_up) in [(260.0, false), (280.0, true)] {
+        let (mut host, page) =
+            page_with(&format!(r#"VerticalAlignment="Top" Margin="0,{top},0,0""#), WINDOW);
+        let bar = named(&page, "Bar");
+        for attempt in ["first", "second"] {
+            set_open(&mut host, &bar, true);
+            let height = content(&bar).bottom - content(&bar).top
+                + UIElement::render_size(&part(&bar, "OverflowContentRoot")).height as f64;
+            assert_eq!(top + height > 500.0, is_up, "{attempt}: a height of {height}");
+            assert!(top + height - 32.0 <= 500.0, "{attempt}: fits with the closed height");
+            let place = if is_up { assert_above } else { assert_below };
+            place(menu(&bar), content(&bar));
+            set_open(&mut host, &bar, false);
+        }
+    }
+}
+
+/// The height of the open bar changes with its commands. The menu stays at its edge
+/// (`UpdateTemplateSettings` skips the storyboard of the current state to its end again).
+#[test]
+fn the_open_menu_follows_the_height_of_the_bar() {
+    let (mut host, page) = page();
+    let bar = named(&page, "Bar");
+    set_open(&mut host, &bar, true);
+    let before = menu(&bar);
+    let height = PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT);
+    named(&page, "Primary").set_value(height, Value::F64(100.0)).expect("Height");
+    host.pump_frames(FRAMES).expect("settle");
+    assert!(content(&bar).bottom > before.top, "the bar is higher");
+    assert_below(menu(&bar), content(&bar));
+}
+
+/// `IsOpen="True"` in markup.
+#[test]
+fn a_bar_that_is_loaded_open_has_its_menu_below() {
+    let (mut host, page) = page_with(r#"VerticalAlignment="Center" IsOpen="True""#, WINDOW);
+    host.pump_frames(FRAMES).expect("settle");
+    let bar = named(&page, "Bar");
+    assert_below(menu(&bar), content(&bar));
+}
+
+/// `CalculateOverflowContentHorizontalOffset`: right edge, else left edge, else the window.
+#[test]
+fn a_menu_wider_than_its_bar_stays_in_the_window() {
+    // (margin of the bar, its width, the width of the command, the left edge of the menu), and the
+    // menu has a border of 1 px.
+    for (margin, width, command, left) in
+        [(300.0, 100.0, 200.0, 198.0), (10.0, 100.0, 200.0, 10.0), (150.0, 200.0, 400.0, 0.0)]
+    {
+        let (mut host, bar) = page_of(
+            "",
+            &format!(r#"HorizontalAlignment="Left" VerticalAlignment="Top" Width="{width}" Margin="{margin},0,0,0""#),
+            &format!(r#"<AppBarButton Label="menu item" Width="{command}" />"#),
+            (500.0, 400.0),
+        );
+        set_open(&mut host, &bar, true);
+        let place = menu(&bar);
+        assert_close(place.left, left, "the left edge of the menu");
+        assert!(place.width() >= command, "{place:?}");
+        if left > 0.0 {
+            assert!(place.right <= 500.0, "{place:?}");
+        }
+    }
+}
+
+/// The menu is wider, and its commands are higher, after a tap (`UpdateInputDeviceTypeUsedToOpen`).
+#[test]
+fn the_menu_has_the_size_for_the_device_that_opened_it() {
+    let check = |host: &mut HeadlessHost, bar: &Element, page: &Element, touch: bool, what: &str| {
+        host.pump_frames(FRAMES).expect("settle");
+        assert!(CommandBar::is_open(bar), "{what}");
+        let settings = CommandBar::command_bar_template_settings(bar).expect("settings");
+        let width = CommandBarTemplateSettings::overflow_content_min_width(&settings);
+        assert_eq!(width, if touch { 240.0 } else { 160.0 }, "{what}");
+        assert_close(menu(bar).width(), width, what);
+        let first = named(page, "First");
+        let expected = if touch { "TouchInputMode" } else { "InputModeDefault" };
+        assert_eq!(state(&first, "InputModeStates").as_deref(), Some(expected), "{what}");
+        // A command takes no focus from a pointer (`AllowFocusOnInteraction="False"`).
+        let expected = if what == "key" { FocusState::Keyboard } else { FocusState::Unfocused };
+        assert_eq!(UIElement::focus_state(&first), expected, "{what}");
+        set_open(host, bar, false);
+    };
+    let (mut host, page) = page();
+    let bar = named(&page, "Bar");
+    for _ in 0..2 {
+        open(&mut host, Device::Finger, &bar);
+        check(&mut host, &bar, &page, true, "tap");
+        open(&mut host, Device::Mouse, &bar);
+        check(&mut host, &bar, &page, false, "click");
+        assert!(UIElement::focus(&part(&bar, "MoreButton"), FocusState::Keyboard));
+        host.keyboard().press_key(&mut host, VK_SPACE).expect("Space");
+        check(&mut host, &bar, &page, false, "key");
+    }
+}
+
+// ---- ports of CommandBarIntegrationTests.cs ----
+
+/// `ValidateOverflowPlacementWorker`.
+fn validate_overflow_placement_worker(up: bool, left: bool, is_rtl: bool) {
+    let what = format!("up {up}, left {left}, right-to-left {is_rtl}");
+    let (mut host, bar) = page_of(
+        if is_rtl { r#"FlowDirection="RightToLeft""# } else { "" },
+        &format!(
+            r#"Width="150" VerticalAlignment="{}" HorizontalAlignment="{}""#,
+            if up { "Bottom" } else { "Top" },
+            if left { "Left" } else { "Right" },
+        ),
+        r#"<AppBarButton Label="menu item" Width="200" />"#,
+        WINDOW,
+    );
+    set_open(&mut host, &bar, true);
+    let root = part(&bar, "OverflowContentRoot");
+    let overflow = bounds_in(&root, Some(&bar));
+    if up {
+        assert!(overflow.top < 0.0, "{what}: {overflow:?}");
+    } else {
+        assert!(overflow.top > 0.0, "{what}: {overflow:?}");
+    }
+    if left {
+        assert_close(overflow.left, 0.0, &what);
+    } else {
+        assert_close(overflow.right, f64::from(UIElement::render_size(&bar).width), &what);
+    }
+    // Not in the upstream test: the menu lies in the window.
+    let place = menu(&bar);
+    assert!(place.left >= 0.0 && place.right <= f64::from(WINDOW.0), "{what}: {place:?}");
+}
+
+/// The four cases without `FlowDirection`.
+#[test]
+fn validate_overflow_placement() {
+    for (up, left) in [(true, false), (true, true), (false, false), (false, true)] {
+        validate_overflow_placement_worker(up, left, false);
+    }
+}
+
+#[test]
+fn validate_overflow_snaps_to_window_width() {
+    let (mut host, bar) = page_of("", r#"IsOpen="True""#, r#"<AppBarButton Label="menu item" />"#, (400.0, 600.0));
+    host.pump_frames(FRAMES).expect("settle");
+    let root = part(&bar, "OverflowContentRoot");
+    assert_eq!(number(&root, PROP_FRAMEWORKELEMENT_MINWIDTH), 400.0);
+    assert_eq!(UIElement::render_size(&root).width, 400.0);
+}
+
+/// Upstream adds the height of the padding part as a number. It is the height of the open bar.
+#[test]
+fn validate_overflow_max_height() {
+    let commands = r#"<AppBarButton Label="menu item" />"#.repeat(50);
+    let (mut host, bar) = page_of("", r#"IsOpen="True" VerticalAlignment="Top""#, &commands, (500.0, 600.0));
+    host.pump_frames(FRAMES).expect("settle");
+    let root = part(&bar, "OverflowContentRoot");
+    let padding = f64::from(UIElement::render_size(&part(&bar, "WindowedPopupPadding")).height);
+    assert_eq!(padding, content(&bar).bottom - content(&bar).top);
+    assert_eq!(number(&root, PROP_FRAMEWORKELEMENT_MAXHEIGHT), 300.0 + padding);
+    assert_eq!(f64::from(UIElement::render_size(&root).height), 300.0 + padding);
+    // The drawn menu has half the height of the window.
+    assert_close(menu(&bar).bottom - menu(&bar).top, 300.0, "the menu");
+}
+
+#[test]
+fn validate_visual_state_for_full_width_menu() {
+    let (mut host, bar) = page_of(
+        "",
+        r#"VerticalAlignment="Bottom""#,
+        r#"<AppBarButton Label="Item 1" /><AppBarToggleButton Label="Item 2" />"#,
+        (300.0, 600.0),
+    );
+    for (alignment, name, border) in [
+        (2, "FullWidthOpenUp", Thickness { left: 0.0, top: 1.0, right: 0.0, bottom: 0.0 }),
+        (0, "FullWidthOpenDown", Thickness { left: 0.0, top: 0.0, right: 0.0, bottom: 1.0 }),
+    ] {
+        bar.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT), Value::Enum(alignment)).expect("alignment");
+        host.pump_frames(1).expect("frame");
+        set_open(&mut host, &bar, true);
+        let root = part(&bar, "OverflowContentRoot");
+        assert_eq!(UIElement::render_size(&root).width, 300.0, "{name}");
+        assert_eq!(number(&root, PROP_FRAMEWORKELEMENT_MAXWIDTH), 300.0, "{name}");
+        assert_eq!(number(&root, PROP_FRAMEWORKELEMENT_MINWIDTH), 300.0, "{name}");
+        let presenter = part(&bar, "SecondaryItemsControl");
+        assert_eq!(UIElement::render_size(&presenter).width, 300.0, "{name}");
+        let presenter_root = Control::template_root(&presenter).expect("LayoutRoot");
+        assert_eq!(
+            presenter_root.get_value(PropertyIndex(PROP_GRID_BORDERTHICKNESS)),
+            Value::Struct(StructValue::Thickness(border)),
+            "{name}"
+        );
+        assert_eq!(state(&presenter, "DisplayModeStates").as_deref(), Some(name));
+        set_open(&mut host, &bar, false);
+    }
+}
+
+/// `ValidateInlineCommandBarOpenDirection` for Top, Center and Bottom. The simulated app page of
+/// upstream is so low that the centred bar opens up. By `GetShouldOpenUp` it does when the height
+/// of the open bar and of the menu with its padding part does not fit below the top of the bar:
+/// both window heights are tested here.
+#[test]
+fn validate_command_bar_opens_inside_layout_bounds() {
+    for (alignment, height, is_up) in
+        [("Top", 500.0, false), ("Center", 300.0, true), ("Center", 700.0, false), ("Bottom", 500.0, true)]
+    {
+        let (mut host, page) = support::load_page(
+            &format!(
+                r#"<Page {NAMESPACES}><Grid><CommandBar x:Name="Bar" VerticalAlignment="{alignment}">
+    <AppBarButton /><CommandBar.SecondaryCommands><AppBarButton /><AppBarButton />
+    </CommandBar.SecondaryCommands></CommandBar></Grid></Page>"#
+            ),
+            (800.0, height),
+        );
+        let bar = named(&page, "Bar");
+        set_open(&mut host, &bar, true);
+        let root = bounds(&part(&bar, "OverflowContentRoot"));
+        let needed = content(&bar).bottom - content(&bar).top + root.bottom - root.top;
+        assert_eq!(bounds(&bar).top + needed > f64::from(height), is_up, "{alignment} in {height}");
+        assert_eq!(menu(&bar).top < bounds(&bar).top, is_up, "{alignment} in {height}");
+    }
+}
+
+#[test]
+fn does_not_show_menu_if_secondary_elements_are_collapsed() {
+    let (mut host, bar) = page_of(
+        "",
+        "",
+        r#"<AppBarButton Visibility="Collapsed" /><AppBarSeparator Visibility="Collapsed" />
+        <AppBarToggleButton Visibility="Collapsed" />"#,
+        WINDOW,
+    );
+    set_open(&mut host, &bar, true);
+    let root = part(&bar, "OverflowContentRoot");
+    assert_eq!(root.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
 }
