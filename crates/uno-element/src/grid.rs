@@ -624,8 +624,8 @@ fn sort_definitions_for_span_preferred_distribution(
     }
 }
 
-/// `CGrid::SortDefinitionsForSpanMaxSizeDistribution` (`Grid.cpp:1508-1553`): non-Auto
-/// definitions first, then Auto, each ascending by size cache.
+/// `CGrid::SortDefinitionsForSpanMaxSizeDistribution` (`Grid.cpp:1515-1556`): stable insertion
+/// sort, non-Auto definitions first, then Auto, each ascending by size cache.
 fn sort_definitions_for_span_max_size_distribution(
     indices: &mut [usize],
     definitions: &[Strong<DependencyObject>],
@@ -639,7 +639,7 @@ fn sort_definitions_for_span_max_size_distribution(
             let prev = indices[j - 1];
             let prev_auto = user_size_type(&definitions[prev], kind) == GridUnitType::Auto;
             let should_break = if temp_auto {
-                prev_auto && size_cache(&definitions[temp]) >= size_cache(&definitions[prev])
+                !prev_auto || size_cache(&definitions[temp]) >= size_cache(&definitions[prev])
             } else {
                 !prev_auto && size_cache(&definitions[temp]) >= size_cache(&definitions[prev])
             };

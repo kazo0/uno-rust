@@ -29,8 +29,8 @@ use uno_host::input_event::{
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BUTTON_FLYOUT, PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_CONTEXTFLYOUT,
-    PROP_UIELEMENT_ISTABSTOP,
+    PROP_BUTTON_FLYOUT, PROP_MENUFLYOUTITEM_TEXT, PROP_MENUFLYOUTSUBITEM_TEXT,
+    PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_ISTABSTOP,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::{PointF, RectF};
@@ -275,6 +275,71 @@ fn a_tool_tip_set_as_a_property_does_not_stop_the_click() {
     assert!(FlyoutBase::is_open(&flyout_of(&button)), "the click opens the flyout");
     assert!(!ToolTip::is_open(&tooltip), "the press closes the tooltip");
     assert_open_popups(&host, 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The menu with the mouse alone (11-15).
+// ---------------------------------------------------------------------------------------------
+
+/// Moves the mouse to the element's centre, clicks there if `click`, and lets the popups settle.
+fn point_at(host: &mut HeadlessHost, element: &Element, click: bool) {
+    let area = bounds(element);
+    assert!(area.width > 0.0 && area.height > 0.0, "{area:?}");
+    let (x, y) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
+    let mut mouse = host.mouse();
+    mouse.move_to(host, x.into(), y.into()).expect("move");
+    if click {
+        mouse.tap(host, x.into(), y.into()).expect("click");
+    }
+    host.pump_frames(FRAMES).expect("settle");
+}
+
+/// The item of `items` with this text.
+fn item_with_text(items: &Element, text: &str) -> Element {
+    (0..ItemCollection::size(items))
+        .find_map(|index| match ItemCollection::get_at(items, index) {
+            Ok(Value::Object(item)) if menu_text(&item) == text => Some(item),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no item {text}"))
+}
+
+fn menu_text(item: &Element) -> String {
+    let property = if MenuFlyoutSubItem::is_menu_flyout_sub_item(item) {
+        PROP_MENUFLYOUTSUBITEM_TEXT
+    } else {
+        PROP_MENUFLYOUTITEM_TEXT
+    };
+    match item.get_value(PropertyIndex(property)) {
+        Value::Str(text) => text.to_string(),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn a_click_on_a_menu_item_closes_the_menu() {
+    let (mut host, page) = flyouts_dialogs();
+    let button = named(&page, "MenuButton");
+    point_at(&mut host, &button, true);
+    assert_open_popups(&host, 1);
+    let open = item_with_text(&MenuFlyout::items(&flyout_of(&button)), "Open");
+    point_at(&mut host, &open, true);
+    assert_open_popups(&host, 0);
+    assert!(!FlyoutBase::is_open(&flyout_of(&button)));
+}
+
+#[test]
+fn an_item_of_the_sub_menu_can_be_chosen_with_the_mouse() {
+    let (mut host, page) = flyouts_dialogs();
+    let button = named(&page, "MenuButton");
+    point_at(&mut host, &button, true);
+    let more = item_with_text(&MenuFlyout::items(&flyout_of(&button)), "More");
+    point_at(&mut host, &more, false);
+    assert!(MenuFlyoutSubItem::is_open(&more), "resting on the item opens the sub-menu");
+    assert_open_popups(&host, 2);
+    let settings = item_with_text(&MenuFlyoutSubItem::items(&more), "Settings");
+    point_at(&mut host, &settings, true);
+    assert_open_popups(&host, 0);
 }
 
 // ---------------------------------------------------------------------------------------------
