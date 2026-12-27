@@ -19,7 +19,7 @@ actuals:
   plan_head_after: 0e523da265b68c4ea5d69e3ec21ed46bbab1f3d9
 tech-stack:
   added: []
-  patterns: [one test drives both builds through the same steps and compares bounds, tree and pixels at each step]
+  patterns: ["one test drives both builds through the same steps and compares bounds, tree and pixels at each step"]
 key-files:
   created: []
   modified:
@@ -94,13 +94,15 @@ All seven are Complete. None of this phase stays open.
 
 | Requirement | What the audit missed | Test |
 | --- | --- | --- |
-| TREE-03 | events that nothing raised | event_inventory.rs, property_events.rs, context_requested.rs |
-| TREE-08 | first placement, theme, tooltips | first_open_at_every_edge_and_corner_stays_inside_the_window, an_open_popup_follows_the_theme, tool_tip_attribute_opens_a_tool_tip |
-| RES-05 | theme change in popups | a_reopened_popup_matches_a_fresh_one, popup_theme_pages.rs |
-| CTRL-01 | tooltips, popups | tool_tip_set_as_a_property_opens_on_hover_and_keyboard_focus, popup_theme.rs |
-| CTRL-02 | placement, events, lost edits | first_open_matches_the_second, combo_box_editable.rs, lost_edits.rs |
-| CTRL-04 | peers, tooltips | automation_popups.rs, navigation_tooltips.rs |
-| A11Y-02 | popups in high contrast | an_open_popup_follows_the_theme, popups_reopen_and_recolour_like_the_loader |
+| TREE-03 | W2: events that nothing raised | event_inventory.rs, property_events.rs, context_requested.rs |
+| TREE-08 | G1 first placement, G2 theme, G3 tooltips | first_open_at_every_edge_and_corner_stays_inside_the_window, an_open_popup_follows_the_theme, tool_tip_attribute_opens_a_tool_tip |
+| RES-05 | G2: theme change in popups | a_reopened_popup_matches_a_fresh_one, popup_theme_pages.rs |
+| CTRL-01 | G3: tooltips from XAML | tool_tip_attribute_opens_a_tool_tip, tool_tip_set_as_a_property_opens_on_hover_and_keyboard_focus |
+| CTRL-02 | W1 context flyouts, W2 events, W8 lost edits | context_requested.rs, combo_box_editable.rs, text_events.rs, lost_edits.rs |
+| CTRL-04 | W10: peers of the two presenters | automation_popups.rs, navigation_tooltips.rs |
+| A11Y-02 | G2 in high contrast | an_open_popup_follows_the_theme, popups_reopen_and_recolour_like_the_loader |
+
+The audit also names W5 for CTRL-02: Hyperlinks do nothing in the browser, because that host has no launcher. W5 to W7 are not fixed. The owner moved them to APP-13 on 2026-12-26 (`11-CONTEXT.md`), so they do not hold the tick back.
 
 `NavigationViewItem.MenuItems` (CTRL-03) and `WrapGrid` (LAYT-11) are not in this phase and were not touched.
 
@@ -150,6 +152,14 @@ No production code changed, only comments.
 - CI runs the `compiled_*` tests with the feature, but not `popup_lifecycle` with compiled pages (`.github/workflows/ci.yml`).
 - ContentDialog does not have the focus fault that 11-09 fixed for flyouts: after Hide and Escape the focus went back to the button. This was checked once with a temporary test; no permanent test covers it.
 - The "Still open" column above.
+- Left by earlier plans of this phase, each described in its summary:
+  - Popup content that never had a theme raises `ActualThemeChanged` once when it enters a themed tree. The fix needs a flag in `framework_theming.rs` (11-04, 11-07).
+  - A handler that sets yet another content while the old one leaves may leave two contents live. Seen in the code, not tested (11-11).
+  - Code that sets `Text` during a composition does not make the IME drop its own (11-10).
+  - Shift+Tab from an editable ComboBox stops once more than in WinUI, and touch does not open its list (11-05).
+  - Automation peers of controls cannot be created by name; they have `create(owner)` (11-12).
+  - `FindName` does not find a resource by its `x:Name` until something looked the resource up (11-09).
+  - A removed element that has the pointer capture hears no `PointerCaptureLost`. Older than this phase (11-06).
 
 ## Self-Check: PASSED
 
