@@ -29,7 +29,8 @@ use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
     Border, Button, ContentPresenter, ContentRoot, Control, ControlTemplate, EventIndex, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
-    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, VisualTreeHelper, window_input,
+    StackPanel, TemplateContext, TemplateFactory, UIElement, UIElementCollection, VisualTreeHelper, is_live,
+    window_input,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -628,7 +629,7 @@ fn a_handler_may_put_the_page_back() {
         assert!(has_child(&new_parent, &window.page));
         assert!(window.page.parent().is_some_and(|parent| parent.ptr_eq(&new_parent)));
         for element in [&window.page, &window.before, &number, &input_of(&number), &after] {
-            assert!(uno_element::live_tree::is_live(element), "elsewhere: {elsewhere}");
+            assert!(is_live(element), "elsewhere: {elsewhere}");
         }
         window.edit(&input_of(&number), "8");
         window.focus(&after);
@@ -651,9 +652,9 @@ fn a_handler_may_put_the_root_visual_back() {
     window.pass();
     assert_eq!(source.writes(), [Value::F64(7.0)]);
     for element in [&window.panel, &window.page, &window.before, &number, &input, &window.other] {
-        assert!(uno_element::live_tree::is_live(element));
+        assert!(is_live(element));
     }
-    assert!(!uno_element::live_tree::is_live(&replacement), "the handler's root visual stays");
+    assert!(!is_live(&replacement), "the handler's root visual stays");
     uno_element::update_layout(&root).unwrap();
 }
 
@@ -924,7 +925,7 @@ fn a_text_submitted_handler_may_change_the_tree() {
     window.leave(Leave::PageRemoved);
     assert_selected_once(&window, &combo, &source, "Six", 1, "put back");
     for element in [&window.page, &window.before, &combo, &editable_text(&combo)] {
-        assert!(uno_element::live_tree::is_live(element));
+        assert!(is_live(element));
     }
 
     // It drops the last references to the page.
@@ -1023,7 +1024,7 @@ impl Window {
         let list = VisualTreeHelper::get_open_popups(self.root());
         assert_eq!(Popup::is_open(popup), open, "{case}: IsOpen");
         assert_eq!(list.iter().filter(|entry| entry.ptr_eq(popup)).count(), usize::from(open), "{case}: the list");
-        assert_eq!(uno_element::live_tree::is_live(child), open, "{case}: the child is live");
+        assert_eq!(is_live(child), open, "{case}: the child is live");
         let pixels = self.red_pixels();
         assert!(if open { pixels > 30_000 } else { pixels == 0 }, "{case}: {pixels} red pixels");
     }
@@ -1120,7 +1121,7 @@ fn a_popup_that_leaves_with_its_page_is_not_opened_again() {
         window.idle();
         assert!(ACTION.with_borrow(Option::is_none), "{way:?}: the handler ran");
         assert!(!Popup::is_open(&popup), "{way:?}");
-        assert!(!uno_element::live_tree::is_live(&child), "{way:?}");
+        assert!(!is_live(&child), "{way:?}");
         assert_eq!(POPUP_EVENTS.take(), [""; 0], "{way:?}");
         if window.root.is_some() {
             window.assert_popup(&popup, &child, false, &format!("{way:?}"));
@@ -1149,15 +1150,15 @@ fn a_child_that_is_set_while_the_popup_closes_is_live_when_it_opens() {
                 Popup::set_is_open(&target, true).unwrap();
             }
             Popup::set_child(&target, Some(&child)).unwrap();
-            entered.set(uno_element::live_tree::is_live(&child));
+            entered.set(is_live(&child));
         });
         Popup::set_is_open(&popup, false).unwrap();
         assert!(!early.get(), "reopen: {reopen}: not live before the popup is open");
         window.idle();
-        assert!(!uno_element::live_tree::is_live(&old), "reopen: {reopen}");
-        assert_eq!(uno_element::live_tree::is_live(&new), reopen);
+        assert!(!is_live(&old), "reopen: {reopen}");
+        assert_eq!(is_live(&new), reopen);
         Popup::set_is_open(&popup, false).unwrap();
-        assert!(!uno_element::live_tree::is_live(&new), "reopen: {reopen}");
+        assert!(!is_live(&new), "reopen: {reopen}");
     }
 }
 
@@ -1208,5 +1209,116 @@ fn a_popup_that_opens_at_each_close_does_not_hang() {
         ACTION.set(None);
         Popup::set_is_open(&popup, false).unwrap();
         window.assert_popup(&popup, &child, false, "closed");
+    }
+}
+
+// ---- Collections whose handlers change them while the children leave ----------------------------
+
+/// `panel` has exactly `expected`, and of `all` only these are live or have a parent.
+#[track_caller]
+fn assert_children(window: &Window, panel: &Element, expected: &[&Element], all: &[&Element], case: &str) {
+    let children = Panel::children(panel).expect("children");
+    let has: Vec<Value> = (0..UIElementCollection::size(&children))
+        .map(|index| UIElementCollection::get_at(&children, index).expect("a child"))
+        .collect();
+    let expected: Vec<Value> = expected.iter().map(|child| Value::Object((*child).clone())).collect();
+    assert!(has == expected, "{case}: {} children, or others than expected", has.len());
+    for (index, child) in all.iter().enumerate() {
+        let in_panel = expected.contains(&Value::Object((*child).clone()));
+        assert_eq!(is_live(child), in_panel, "{case}: element {index} is live");
+        let parent = child.parent();
+        assert_eq!(parent.is_some(), in_panel, "{case}: element {index} has a parent");
+        assert!(parent.is_none_or(|parent| parent.ptr_eq(panel)), "{case}: the parent of element {index}");
+    }
+    window.idle();
+}
+
+/// `[before, editor, after]`, cleared or replaced by `new` while the handler of the edit runs.
+#[test]
+fn a_handler_may_add_children_while_the_panel_is_cleared() {
+    type Handler = fn(&Element, &[Element; 4]);
+    const BEFORE: usize = 0;
+    const EDITOR: usize = 1;
+    const AFTER: usize = 2;
+    const ADDED: usize = 3;
+    let cases: [(&str, Handler, &[usize]); 6] = [
+        ("no change", |_, _| {}, &[]),
+        ("another child", |page, all| support::append_child(page, &all[ADDED]), &[ADDED]),
+        ("itself", |page, all| {
+            remove(page, &all[EDITOR]);
+            support::append_child(page, &all[EDITOR]);
+        }, &[EDITOR]),
+        ("one that has left", |page, all| support::append_child(page, &all[BEFORE]), &[BEFORE]),
+        ("removed, then added", |page, all| {
+            remove(page, &all[BEFORE]);
+            for child in [ADDED, BEFORE] {
+                support::append_child(page, &all[child]);
+            }
+        }, &[ADDED, BEFORE]),
+        ("one that leaves later is removed", |page, all| remove(page, &all[AFTER]), &[]),
+    ];
+    for replace in [false, true] {
+        for (case, handler, stay) in cases {
+            let case = format!("{case}, replace: {replace}");
+            let (window, number, source) = number_window();
+            let after = Button::create();
+            support::append_child(&window.page, &after);
+            let all = [window.before.clone(), number.clone(), after, Button::create()];
+            let new = Button::create();
+            window.edit(&input_of(&number), "7");
+            let (page, handled) = (window.page.clone(), all.clone());
+            once(move |_| handler(&page, &handled));
+            let children = Panel::children(&window.page).unwrap();
+            let mut expected = Vec::new();
+            if replace {
+                UIElementCollection::replace_all(&children, vec![Value::Object(new.clone())]).unwrap();
+                expected.push(&new);
+            } else {
+                UIElementCollection::clear(&children).unwrap();
+            }
+            expected.extend(stay.iter().map(|index| &all[*index]));
+            let everything = [&all[0], &all[1], &all[2], &all[3], &new];
+            assert_children(&window, &window.page, &expected, &everything, &case);
+            assert_eq!(source.writes(), [Value::F64(7.0)], "{case}");
+            // Every element can be used again.
+            UIElementCollection::clear(&children).unwrap();
+            for child in everything {
+                support::append_child(&window.page, child);
+            }
+            assert_children(&window, &window.page, &everything, &everything, &case);
+        }
+    }
+}
+
+/// A handler that adds a child for each edit that a clear commits does not keep the clear busy.
+#[test]
+fn a_handler_that_adds_an_edited_child_each_time_does_not_hang() {
+    let (window, number, _source) = number_window();
+    window.edit(&input_of(&number), "7");
+    let calls = Rc::new(Cell::new(0));
+    let page = window.page.clone();
+    at_each_commit(&calls, Rc::new(move || support::append_child(&page, &Button::create())));
+    let children = Panel::children(&window.page).unwrap();
+    UIElementCollection::clear(&children).unwrap();
+    ACTION.set(None);
+    assert_eq!((calls.get(), UIElementCollection::size(&children)), (1, 1));
+}
+
+/// The handler takes a child that `replace_all` is about to add.
+#[test]
+fn a_handler_may_take_a_new_child_of_a_replacement() {
+    for elsewhere in [false, true] {
+        let (window, number, _source) = number_window();
+        window.edit(&input_of(&number), "7");
+        let [first, second] = [Button::create(), Button::create()];
+        let target = if elsewhere { window.panel.clone() } else { window.page.clone() };
+        let (taken, parent) = (first.clone(), target.clone());
+        once(move |_| support::append_child(&parent, &taken));
+        let new = vec![Value::Object(first.clone()), Value::Object(second.clone())];
+        UIElementCollection::replace_all(&Panel::children(&window.page).unwrap(), new).unwrap();
+        assert!(first.parent().is_some_and(|parent| parent.ptr_eq(&target)), "elsewhere: {elsewhere}");
+        assert!(has_child(&target, &first) && is_live(&first));
+        let expected: &[&Element] = if elsewhere { &[&second] } else { &[&first, &second] };
+        assert_children(&window, &window.page, expected, &[&second, &number], &format!("elsewhere: {elsewhere}"));
     }
 }
