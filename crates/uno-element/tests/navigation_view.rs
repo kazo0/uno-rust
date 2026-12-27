@@ -64,7 +64,7 @@ use uno_meta::tables::{
     TYPE_NAVIGATIONVIEW, TYPE_NAVIGATIONVIEWAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEM,
     TYPE_NAVIGATIONVIEWITEMAUTOMATIONPEER, TYPE_NAVIGATIONVIEWITEMPRESENTER,
 };
-use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_UIELEMENT_ISTABSTOP};
+use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_STACKPANEL_ORIENTATION, PROP_UIELEMENT_ISTABSTOP};
 use uno_props::events::RoutedEventHandlerFn;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_types::SizeF;
@@ -215,13 +215,20 @@ fn nav_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
 
     // Top pane parts (the Fluent template's TopNavArea subtree): a horizontal menu repeater,
     // the overflow button and the top footer repeater.
+    // They are side by side in `TopNavGrid`, whose width NavigationView measures.
     let top_grid = Grid::create();
     add("TopNavGrid", &top_grid);
+    let top_row = StackPanel::create();
+    top_row.set_value(PropertyIndex(PROP_STACKPANEL_ORIENTATION), Value::Enum(1)).expect("Horizontal");
+    support::append_child(&top_grid, &top_row);
+    let mut add = |name: &str, element: &Strong<DependencyObject>| {
+        cx.register_name(name, element).expect(name);
+        support::append_child(&top_row, element);
+    };
     let top_menu_host = ItemsRepeater::create();
     let horizontal = StackLayout::create();
     StackLayout::set_orientation(&horizontal, 1).expect("horizontal StackLayout");
     ItemsRepeater::set_layout(&top_menu_host, Some(&horizontal)).expect("top layout");
-    support::set_f64(&top_menu_host, PROP_FRAMEWORKELEMENT_WIDTH, 400.0);
     support::set_f64(&top_menu_host, PROP_FRAMEWORKELEMENT_HEIGHT, 40.0);
     add("TopNavMenuItemsHost", &top_menu_host);
     let overflow_button = Button::create();
@@ -234,6 +241,10 @@ fn nav_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     ItemsRepeater::set_layout(&top_footer_host, Some(&horizontal_footer)).expect("top footer layout");
     add("TopFooterMenuItemsHost", &top_footer_host);
 
+    let mut add = |name: &str, element: &Strong<DependencyObject>| {
+        cx.register_name(name, element).expect(name);
+        support::append_child(&root, element);
+    };
     for name in [
         "HeaderContent",
         "PaneHeaderContentBorder",

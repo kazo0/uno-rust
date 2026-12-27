@@ -18,7 +18,7 @@
 //! (`SelectedItem` -> `SelectionChanged`, `IsSelected` on items), `ItemInvoked`, and the
 //! `NavigationViewTemplateSettings` the template binds to. 08-16 adds `PaneDisplayMode = Top`
 //! (a horizontal top pane whose trailing items that do not fit move into an overflow
-//! `MenuFlyout` of `MenuFlyoutItem`s, recomputed on size change), item keyboard traversal
+//! `MenuFlyout` of `MenuFlyoutItem`s), item keyboard traversal
 //! (Enter/Space invoke, Home/End, Up/Down in left mode, Left/Right in top mode),
 //! `SelectionFollowsFocus`, focus restoration to the pane toggle button when the pane closes,
 //! and the `NavigationViewAutomationPeer`/`NavigationViewItemAutomationPeer` peers.
@@ -46,6 +46,14 @@
 //! `ItemInvoked` (before `SelectionChanged`), toggles `IsExpanded` when the item has children,
 //! and closes the pane in a non-`Expanded` mode when the item is a leaf. The settings item is a
 //! typed `NavigationViewItem` sentinel compared by identity, never a string path (T-08-18).
+//!
+//! **The top pane** (`MeasureOverride`, :1337-1363; :3549-4018). The measure pass splits the
+//! `MenuItems` between the bar and the overflow menu, before the template is measured with the
+//! final width. It measures the whole `TopNavGrid` at infinite width, so every part of the pane
+//! counts. The bar and the overflow are two item collections; `TopItem` says for each of the
+//! `MenuItems` where it is and how wide it was. App code runs inside the measure pass (`Loading`
+//! handlers of the items). The two collections stay as they are until its end; the arrange pass
+//! then takes over what app code changed and invalidates the measure.
 //!
 //! **Tooltips** (:519-524, 600-659, 1881-1919). The icon-only buttons of the pane, the overflow
 //! button and the settings item explain themselves with a tooltip and an automation name.
@@ -115,6 +123,7 @@ use crate::content_control::{
 };
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
+use crate::flyout_base::FlyoutBase;
 use crate::focus_events::{
     FocusInputDeviceKind, FocusNavigationDirection, FocusState, GettingFocusEventArgs,
 };
@@ -135,14 +144,14 @@ use crate::navigation::navigation_view_item_base::{
 use crate::navigation::navigation_view_template_settings::{
     COLLAPSED, NavigationViewTemplateSettings, VISIBLE,
 };
-use crate::repeater::ItemsRepeater;
+use crate::repeater::{ItemsRepeater, StackLayout};
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError, ElementFactoryOverrides};
 use crate::routed_event::EventIndex;
 use crate::tool_tip::ToolTip;
 use crate::tool_tip_service::{get_tool_tip, set_tool_tip};
 use crate::ui_element::UIElement;
 use crate::visual_state_manager::VisualStateManager;
-use uno_types::{GridLength, SizeF, Thickness};
+use uno_types::{GridLength, RectF, SizeF, Thickness};
 
 /// `VirtualKey::Tab`.
 const VK_TAB: u32 = 9;
@@ -156,8 +165,9 @@ const VK_UP: u32 = 38;
 const VK_RIGHT: u32 = 39;
 const VK_DOWN: u32 = 40;
 
-/// `c_topNavOverflowButtonWidth` default (NavigationView.xaml's `TopNavigationViewOverflowButtonWidth`).
-const TOP_NAV_OVERFLOW_BUTTON_WIDTH: f64 = 40.0;
+/// `m_topNavigationRecoveryGracePeriodWidth` (NavigationView.h:503).
+const TOP_NAVIGATION_RECOVERY_GRACE_PERIOD_WIDTH: f32 = 5.0;
+const INFINITE_SIZE: SizeF = SizeF { width: f32::INFINITY, height: f32::INFINITY };
 
 /// `c_backButtonHeight`, `c_backButtonWidth`.
 const BACK_BUTTON_HEIGHT: f64 = 40.0;
@@ -374,6 +384,31 @@ struct Parts {
     _pane_title_element: Option<Strong<DependencyObject>>,
 }
 
+/// One of the `MenuItems` in the top pane: the flag and the attached width that
+/// `TopNavigationViewDataProvider` keeps for it.
+#[derive(Clone, Copy)]
+struct TopItem {
+    in_primary: bool,
+    /// The width it last had in the bar, or `INVALID_WIDTH`.
+    cached_width: f32,
+}
+
+/// `InvalidWidthCache` (TopNavigationViewDataProvider.cpp:257-260).
+const INVALID_WIDTH: f32 = -1.0;
+
+impl TopItem {
+    const NEW: TopItem = TopItem { in_primary: true, cached_width: INVALID_WIDTH };
+
+    fn has_valid_width(self) -> bool {
+        self.cached_width >= 0.0
+    }
+
+    /// `GetWidthForItem`: 0 for an item without a width.
+    fn width(self) -> f32 {
+        self.cached_width.max(0.0)
+    }
+}
+
 /// Per-NavigationView state (`NavigationView.h` members).
 #[derive(Default)]
 struct NavigationViewData {
@@ -419,9 +454,16 @@ struct NavigationViewData {
     top_overflow: Option<Strong<DependencyObject>>,
     /// The overflow `MenuFlyout` attached to `TopNavOverflowButton`.
     top_overflow_flyout: Option<Weak<DependencyObject>>,
-    /// The primary/overflow item identities last applied, to skip redundant rebuilds.
-    top_primary_ids: Vec<usize>,
-    top_overflow_ids: Vec<usize>,
+    /// Top mode: one entry for each of the `MenuItems`.
+    top_items: Vec<TopItem>,
+    /// `m_overflowButtonCachedWidth`.
+    top_overflow_button_width: f32,
+    /// The measure override runs, or items move between the bar and the overflow menu. The lists
+    /// must not change then, and `InvalidateMeasure` of a measuring element does nothing.
+    is_splitting: bool,
+    /// What the arrange pass has to do because of that.
+    invalidate_after_split: bool,
+    bind_after_split: bool,
     /// The item that last received focus (for restoring focus when the pane closes).
     last_focused_item: Option<Weak<DependencyObject>>,
     /// `m_TabKeyPrecedesFocusChange`: the focus change in flight was started by the Tab key.
@@ -458,6 +500,8 @@ pub(crate) static NAVIGATION_VIEW_VTABLE: ClassVTable = ClassVTable {
     default_value: Some(navigation_view_default_value),
     for_each_child: Some(content_control_for_each_child),
     drain_class_data: Some(navigation_view_drain_class_data),
+    measure_override: Some(navigation_view_measure),
+    arrange_override: Some(navigation_view_arrange),
     on_apply_template: Some(navigation_view_on_apply_template),
     on_create_automation_peer: Some(
         crate::navigation::navigation_view_automation_peer::on_create_automation_peer,
@@ -668,7 +712,7 @@ fn template_part(
 /// `Content = item`.
 static ITEM_FACTORY_OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
     get_element_core: Some(factory_get_element_core),
-    recycle_element_core: None,
+    recycle_element_core: Some(factory_recycle_element_core),
 };
 
 static ITEM_FACTORY_VTABLE: ClassVTable = ClassVTable {
@@ -681,7 +725,7 @@ static ITEM_FACTORY_VTABLE: ClassVTable = ClassVTable {
 fn factory_get_element_core(
     _factory: &DependencyObject,
     data: &Value,
-    _parent: Option<&Strong<DependencyObject>>,
+    parent: Option<&Strong<DependencyObject>>,
 ) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
     if let Value::Object(object) = data
         && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), object.type_index())
@@ -690,7 +734,29 @@ fn factory_get_element_core(
     }
     let item = NavigationViewItem::create();
     let _ = ContentControl::set_content(&item, data.clone());
+    // `OnRepeaterElementPrepared` (:1106-1140): the position decides on the template of the item, so
+    // the item has it before the bar measures it.
+    if let Some(parent) = parent
+        && let Some(nav) = crate::navigation::find_navigation_view(parent)
+        && part(&nav, |p| p.top_nav_menu_items_host.clone()).is_some_and(|host| host.ptr_eq(parent))
+    {
+        let compact_length = f64_property(&nav, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH);
+        configure_container(&nav, &item, POSITION_TOP_PRIMARY, is_closed_compact(&nav), compact_length);
+    }
     Ok(Some(item))
+}
+
+/// `RecycleElementCore` -> `UnlinkElementFromParent` (NavigationViewItemsFactory.cpp:93-146): the
+/// item leaves its repeater, because another repeater or the overflow menu may take it.
+fn factory_recycle_element_core(
+    _factory: &DependencyObject,
+    element: &Strong<DependencyObject>,
+    parent: Option<&Strong<DependencyObject>>,
+) -> Result<(), ElementFactoryError> {
+    if let Some(parent) = parent {
+        crate::repeater::view_manager::detach_recycled_element(parent, element);
+    }
+    Ok(())
 }
 
 /// Creates the element factory the menu and footer repeaters use for their items.
@@ -847,6 +913,16 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         with_data_mut(nav, |data| data.top_overflow_flyout = Some(flyout.downgrade()));
     }
 
+    // `StackLayout.IsVirtualizationEnabled` (:479, 567): the first measure pass needs the width of
+    // every item.
+    for host in [part(nav, |p| p.top_nav_menu_items_host.clone()), part(nav, |p| p.top_footer_menu_items_host.clone())] {
+        if let Some(layout) = host.and_then(|host| ItemsRepeater::layout(&host))
+            && StackLayout::is_stack_layout(&layout)
+        {
+            let _ = StackLayout::set_is_virtualization_enabled(&layout, false);
+        }
+    }
+
     ensure_settings_item(nav);
     update_footer_items_source(nav);
     bind_items_sources(nav);
@@ -867,7 +943,6 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
     update_visual_state(nav);
     update_pane_overlay_group(nav);
     update_items_visual_state(nav);
-    recompute_top_navigation_overflow(nav);
 }
 
 /// Gives `owner` a new ToolTip with `text`.
@@ -930,6 +1005,11 @@ fn update_settings_item_tool_tip(nav: &DependencyObject) {
 /// Points the left/top menu and footer repeaters at the right collections for the current
 /// pane display mode, through the items factory.
 fn bind_items_sources(nav: &Strong<DependencyObject>) {
+    if is_splitting(nav) {
+        with_data_mut(nav, |data| data.bind_after_split = true);
+        return;
+    }
+    reset_top_items(nav);
     // `UpdateRepeaterItemsSource`/`UpdateFooterRepeaterItemsSource` (:805-825): an items
     // collection (not an `ItemsSource`) takes its selection from `IsSelected`.
     update_selection_for_menu_items(nav);
@@ -961,139 +1041,524 @@ fn bind_items_sources(nav: &Strong<DependencyObject>) {
     }
 }
 
-/// Measures an item at infinite width to get the width it needs in the top bar.
-fn top_item_width(item: &Strong<DependencyObject>) -> f64 {
-    UIElement::measure(item, SizeF { width: f32::INFINITY, height: f32::INFINITY });
-    f64::from(UIElement::desired_size(item).width)
+fn values_of(collection: &DependencyObject) -> Vec<Value> {
+    (0..ItemCollection::size(collection)).filter_map(|index| ItemCollection::get_at(collection, index).ok()).collect()
 }
 
-fn top_overflow_button_width(nav: &DependencyObject) -> f64 {
-    let Some(button) = with_data(nav, |data| {
-        data.parts.top_nav_overflow_button.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten() else {
-        return TOP_NAV_OVERFLOW_BUTTON_WIDTH;
+fn top_primary(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(nav, |data| data.top_primary.clone()).flatten()
+}
+
+fn top_overflow(nav: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    with_data(nav, |data| data.top_overflow.clone()).flatten()
+}
+
+fn top_items(nav: &DependencyObject) -> Vec<TopItem> {
+    with_data(nav, |data| data.top_items.clone()).unwrap_or_default()
+}
+
+fn is_splitting(nav: &DependencyObject) -> bool {
+    with_data(nav, |data| data.is_splitting).unwrap_or(false)
+}
+
+/// Runs `split`, in which app code cannot change the lists of the top pane.
+fn while_splitting<R>(nav: &DependencyObject, split: impl FnOnce() -> R) -> R {
+    let before = with_data_mut(nav, |data| std::mem::replace(&mut data.is_splitting, true)).unwrap_or(false);
+    let result = split();
+    with_data_mut(nav, |data| data.is_splitting = before);
+    result
+}
+
+/// `InvalidateTopNavPrimaryLayout` (:3549-3555).
+fn invalidate_top_nav_primary_layout(nav: &DependencyObject) {
+    if is_top_navigation_view(nav) && with_data(nav, |data| data.applied_template).unwrap_or(false) {
+        with_data_mut(nav, |data| data.invalidate_after_split |= data.is_splitting);
+        UIElement::invalidate_measure(nav);
+    }
+}
+
+/// `TopNavigationViewDataProvider::SetDataSource`: every item is in the bar. The lists are empty
+/// outside top mode.
+fn reset_top_items(nav: &DependencyObject) {
+    let (Some(items), Some(primary), Some(overflow)) = (menu_items(nav), top_primary(nav), top_overflow(nav)) else {
+        return;
     };
-    let width = top_item_width(&button);
-    if width > 0.0 { width } else { TOP_NAV_OVERFLOW_BUTTON_WIDTH }
+    set_overflow_button_visibility(nav, COLLAPSED);
+    if ItemCollection::size(&overflow) != 0 {
+        ItemCollection::clear(&overflow);
+    }
+    let items = if is_top_navigation_view(nav) { values_of(&items) } else { Vec::new() };
+    with_data_mut(nav, |data| data.top_items = vec![TopItem::NEW; items.len()]);
+    if !items.is_empty() || ItemCollection::size(&primary) != 0 {
+        ItemCollection::replace_all(&primary, items);
+    }
 }
 
-fn item_ptr(item: &Strong<DependencyObject>) -> usize {
-    std::ptr::from_ref(&**item) as usize
-}
-
-/// `HandleTopNavigationMeasureOverride`/`ShrinkTopNavigationSize` (:1340-1370, :3822-3850):
-/// fits as many `MenuItems` as the available width allows into the primary top list, moving
-/// the rest to the overflow collection (keeping the selected item primary, and at least one
-/// item primary). Recomputed on every width change; the overflow menu is rebuilt from the 08-11
-/// `MenuFlyoutItem`s only when the split actually changed (T-08-19).
-fn recompute_top_navigation_overflow(nav: &Strong<DependencyObject>) {
-    if !is_top_navigation_view(nav) || !with_data(nav, |data| data.applied_template).unwrap_or(false) {
+/// `OnTopNavDataSourceChanged` (:3195-3210) with `TopNavigationViewDataProvider::OnDataSourceChanged`:
+/// the menu closes and every item goes to the bar. The bar then has the indexes that `MenuItems`
+/// had before the change, so it takes the change itself and keeps the other elements.
+fn on_top_nav_data_source_changed(nav: &Strong<DependencyObject>, change: CollectionChange, index: u32) {
+    let (Some(items), Some(primary)) = (menu_items(nav), top_primary(nav)) else { return };
+    hide_top_overflow_menu(nav);
+    if is_splitting(nav) {
+        with_data_mut(nav, |data| data.bind_after_split = true);
         return;
     }
-    let Some(items) = menu_items(nav) else { return };
-    let Some(primary) = with_data(nav, |data| data.top_primary.clone()).flatten() else { return };
-    let Some(overflow) = with_data(nav, |data| data.top_overflow.clone()).flatten() else { return };
+    while_splitting(nav, || move_all_items_to_primary_list(nav));
+    let (old, new) = (ItemCollection::size(&primary), ItemCollection::size(&items));
+    let value = ItemCollection::get_at(&items, index);
+    match (change, value) {
+        (CollectionChange::ItemInserted, Ok(value)) if new == old + 1 => {
+            with_data_mut(nav, |data| {
+                let at = data.top_items.len().min(index as usize);
+                data.top_items.insert(at, TopItem::NEW);
+            });
+            let _ = ItemCollection::insert_at(&primary, index, value);
+        }
+        (CollectionChange::ItemRemoved, _) if new + 1 == old && index < old => {
+            with_data_mut(nav, |data| {
+                if (index as usize) < data.top_items.len() {
+                    data.top_items.remove(index as usize);
+                }
+            });
+            let _ = ItemCollection::remove_at(&primary, index);
+        }
+        (CollectionChange::ItemChanged, Ok(value)) if new == old => {
+            let _ = ItemCollection::set_at(&primary, index, value);
+        }
+        _ => {}
+    }
+    // A reset, or `MenuItems` changed again before this change was reported.
+    let items = values_of(&items);
+    if top_items(nav).len() != items.len() || values_of(&primary) != items {
+        reset_top_items(nav);
+    }
+    invalid_width_cache(nav);
+}
 
-    let ordered: Vec<Strong<DependencyObject>> = (0..ItemCollection::size(&items))
-        .filter_map(|index| match ItemCollection::get_at(&items, index) {
-            Ok(Value::Object(object)) => Some(object),
-            _ => None,
-        })
-        .collect();
-    let widths: Vec<f64> = ordered.iter().map(top_item_width).collect();
-    let total: f64 = widths.iter().sum();
-    let available = actual_width(nav);
-    let selected = match selected_item(nav) {
-        Value::Object(object) => Some(object),
-        _ => None,
+/// `InvalidWidthCache`.
+fn invalid_width_cache(nav: &DependencyObject) {
+    with_data_mut(nav, |data| {
+        for item in &mut data.top_items {
+            item.cached_width = INVALID_WIDTH;
+        }
+    });
+}
+
+/// `SplitDataSourceBase::MoveItemToVector`: moves the item `index` of `MenuItems` between the two
+/// lists, to the place that keeps the order.
+fn move_item_to_vector(nav: &DependencyObject, index: usize, to_primary: bool) {
+    let (Some(primary), Some(overflow)) = (top_primary(nav), top_overflow(nav)) else { return };
+    let places = with_data_mut(nav, |data| {
+        if data.top_items.get(index)?.in_primary == to_primary {
+            return None;
+        }
+        data.top_items[index].in_primary = to_primary;
+        let to = data.top_items[..index].iter().filter(|item| item.in_primary == to_primary).count();
+        Some((index - to, to))
+    });
+    let Some((from, to)) = places.flatten() else { return };
+    let (source, target, position) = if to_primary {
+        (overflow, primary, POSITION_TOP_PRIMARY)
+    } else {
+        (primary, overflow, POSITION_TOP_OVERFLOW)
     };
+    let Ok(value) = ItemCollection::get_at(&source, from as u32) else { return };
+    let _ = ItemCollection::remove_at(&source, from as u32);
+    // The position decides on the template of the item, so it comes before the next measure.
+    if let Value::Object(item) = &value
+        && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), item.type_index())
+    {
+        NavigationViewItemBase::set_position(item, position);
+    }
+    let _ = ItemCollection::insert_at(&target, to as u32, value);
+}
 
-    let mut overflow_indices = Vec::new();
-    if available > 0.0 && total > available && ordered.len() > 1 {
-        let budget = (available - top_overflow_button_width(nav)).max(0.0);
-        let mut remaining = total;
-        for index in (0..ordered.len()).rev() {
-            if remaining <= budget {
-                break;
+/// `MoveItemsToPrimaryList` / `MoveItemsOutOfPrimaryList`.
+fn move_items(nav: &DependencyObject, indexes: &[usize], to_primary: bool) {
+    for index in indexes {
+        move_item_to_vector(nav, *index, to_primary);
+    }
+    // `OnOverflowItemsSourceCollectionChanged` (:267-273).
+    if to_primary && top_overflow(nav).is_none_or(|overflow| ItemCollection::size(&overflow) == 0) {
+        set_overflow_button_visibility(nav, COLLAPSED);
+    }
+}
+
+fn move_all_items_to_primary_list(nav: &DependencyObject) {
+    let all: Vec<usize> = (0..top_items(nav).len()).collect();
+    move_items(nav, &all, true);
+}
+
+/// `NavigationView::MeasureOverride` (:1337-1363).
+fn navigation_view_measure(element: &DependencyObject, available: SizeF) -> SizeF {
+    while_splitting(element, || {
+        if is_top_primary_list_visible(element) {
+            if available.width.is_infinite() {
+                // We have infinite space, so move all items to primary list.
+                move_all_items_to_primary_list(element);
+            } else {
+                handle_top_navigation_measure_override(element, available.width);
             }
-            if selected.as_ref().is_some_and(|selected| selected.ptr_eq(&ordered[index])) {
-                continue;
-            }
-            // Keep at least one item in the primary list.
-            if overflow_indices.len() + 1 >= ordered.len() {
-                break;
-            }
-            overflow_indices.push(index);
-            remaining -= widths[index];
+            update_top_overflow_menu(element);
+        }
+        CONTENT_CONTROL_VTABLE.find_measure_override().map_or_else(SizeF::default, |base| base(element, available))
+    })
+}
+
+/// The part of the measure pass that had to wait for its end.
+fn navigation_view_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
+    let size = SizeF { width: final_size.width, height: final_size.height };
+    let size = CONTENT_CONTROL_VTABLE.find_arrange_override().map_or(size, |base| base(element, final_size));
+    let (invalidate, bind) = with_data_mut(element, |data| {
+        (std::mem::take(&mut data.invalidate_after_split), std::mem::take(&mut data.bind_after_split))
+    })
+    .unwrap_or_default();
+    if let Some(nav) = Weak::from_ref(element).upgrade() {
+        // `OnLayoutUpdated` (:1365-1383): an item that moved into the bar has the template with its
+        // selection indicator only now.
+        if is_top_navigation_view(&nav)
+            && let Some(selected) = selected_container(&nav)
+            && NavigationViewItemBase::position(&selected) != POSITION_TOP_OVERFLOW
+        {
+            animate_selection_changed(&nav, Some(&selected));
+        }
+        if bind {
+            bind_items_sources(&nav);
+            update_items_visual_state(&nav);
         }
     }
-    overflow_indices.sort_unstable();
-    let is_overflow = |index: usize| overflow_indices.binary_search(&index).is_ok();
-    let primary_items: Vec<Strong<DependencyObject>> = ordered
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !is_overflow(*index))
-        .map(|(_, item)| item.clone())
-        .collect();
-    let overflow_items: Vec<Strong<DependencyObject>> = ordered
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| is_overflow(*index))
-        .map(|(_, item)| item.clone())
-        .collect();
-
-    let primary_ids: Vec<usize> = primary_items.iter().map(item_ptr).collect();
-    let overflow_ids: Vec<usize> = overflow_items.iter().map(item_ptr).collect();
-    let changed = with_data(nav, |data| {
-        data.top_primary_ids != primary_ids || data.top_overflow_ids != overflow_ids
-    })
-    .unwrap_or(true);
-
-    let visible = if overflow_items.is_empty() { COLLAPSED } else { VISIBLE };
-    if let Some(settings) = template_settings(nav) {
-        let _ = NavigationViewTemplateSettings::set_overflow_button_visibility(&settings, visible);
+    if invalidate || bind {
+        UIElement::invalidate_measure(element);
     }
-    if let Some(button) = with_data(nav, |data| {
-        data.parts.top_nav_overflow_button.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten()
-    {
-        let _ = button.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(visible));
-    }
-    if !changed {
-        return;
-    }
-    with_data_mut(nav, |data| {
-        data.top_primary_ids = primary_ids;
-        data.top_overflow_ids = overflow_ids;
-    });
-    ItemCollection::replace_all(&primary, primary_items.into_iter().map(Value::Object).collect());
-    ItemCollection::replace_all(&overflow, overflow_items.iter().cloned().map(Value::Object).collect());
-    rebuild_top_overflow_flyout(nav, &overflow_items);
-    update_items_visual_state(nav);
+    size
 }
 
-/// Rebuilds the overflow `MenuFlyout.Items` from the overflow items: one 08-11
-/// `MenuFlyoutItem` per item, carrying the original item in `Tag` so its `Click` invokes it.
-fn rebuild_top_overflow_flyout(nav: &Strong<DependencyObject>, overflow_items: &[Strong<DependencyObject>]) {
-    let Some(flyout) = with_data(nav, |data| {
-        data.top_overflow_flyout.as_ref().and_then(Weak::upgrade)
+/// `IsTopNavigationView() && IsTopPrimaryListVisible()`, with the parts that the split needs.
+fn is_top_primary_list_visible(nav: &DependencyObject) -> bool {
+    is_top_navigation_view(nav)
+        && with_data(nav, |data| data.applied_template).unwrap_or(false)
+        && part(nav, |p| p.top_nav_grid.clone()).is_some()
+        && part(nav, |p| p.top_nav_menu_items_host.clone()).is_some()
+        && template_settings(nav)
+            .is_some_and(|settings| NavigationViewTemplateSettings::top_pane_visibility(&settings) == VISIBLE)
+}
+
+/// `LayoutUtils::MeasureAndGetDesiredWidthFor(part, c_infSize)`.
+fn measure_desired_width(nav: &DependencyObject, pick: fn(&Parts) -> Option<Weak<DependencyObject>>) -> f32 {
+    part(nav, pick).map_or(0.0, |element| {
+        UIElement::measure(&element, INFINITE_SIZE);
+        UIElement::desired_size(&element).width
     })
-    .flatten() else {
+}
+
+/// `MeasureTopNavigationViewDesiredWidth` (:3557-3560).
+fn measure_top_navigation_view_desired_width(nav: &DependencyObject) -> f32 {
+    measure_desired_width(nav, |p| p.top_nav_grid.clone())
+}
+
+/// `HasTopNavigationViewItemNotInPrimaryList` (:3574-3577).
+fn has_top_navigation_view_item_not_in_primary_list(nav: &DependencyObject) -> bool {
+    top_items(nav).iter().any(|item| !item.in_primary)
+}
+
+/// `HandleTopNavigationMeasureOverride` (:3588-3604).
+fn handle_top_navigation_measure_override(nav: &DependencyObject, available: f32) {
+    if has_top_navigation_view_item_not_in_primary_list(nav) {
+        handle_top_navigation_measure_override_overflow(nav, available);
+    } else if measure_top_navigation_view_desired_width(nav) > available {
+        // `HandleTopNavigationMeasureOverrideNormal` (:3606-3613).
+        reset_and_rearrange_top_nav_items(nav, available);
+    }
+}
+
+/// `HandleTopNavigationMeasureOverrideOverflow` (:3615-3639).
+fn handle_top_navigation_measure_override_overflow(nav: &DependencyObject, available: f32) {
+    let desired = measure_top_navigation_view_desired_width(nav);
+    if desired > available {
+        shrink_top_navigation_size(nav, desired, available);
+    } else if desired < available {
+        let items = top_items(nav);
+        let overflow = || items.iter().filter(|item| !item.in_primary);
+        // `WidthRequiredToRecoveryAllItemsToPrimary`.
+        let button = with_data(nav, |data| data.top_overflow_button_width).unwrap_or(0.0);
+        let fully_recover_width = (overflow().map(|item| item.width()).sum::<f32>() - button).max(0.0);
+        // WinUI takes 0 for the width of an item without one, and puts too many items into the bar.
+        if overflow().any(|item| !item.has_valid_width())
+            || available >= desired + fully_recover_width + TOP_NAVIGATION_RECOVERY_GRACE_PERIOD_WIDTH
+        {
+            // It's possible to recover from Overflow to Normal state, so we restart the MeasureOverride from first step.
+            reset_and_rearrange_top_nav_items(nav, available);
+        } else {
+            let movable = find_movable_items_recover_to_primary_list(&items, available - desired, &[]);
+            if !movable.is_empty() {
+                move_items(nav, &movable, true);
+                // The items may be wider than they were when they left the bar.
+                let desired = measure_top_navigation_view_desired_width(nav);
+                if desired > available {
+                    shrink_top_navigation_size(nav, desired, available);
+                }
+            }
+        }
+    }
+}
+
+/// `ResetAndRearrangeTopNavItems` (:3579-3586).
+fn reset_and_rearrange_top_nav_items(nav: &DependencyObject, available: f32) {
+    move_all_items_to_primary_list(nav);
+    arrange_top_nav_items(nav, available);
+}
+
+/// `ArrangeTopNavItems` (:3641-3656).
+fn arrange_top_nav_items(nav: &DependencyObject, available: f32) {
+    set_overflow_button_visibility(nav, COLLAPSED);
+    let desired = measure_top_navigation_view_desired_width(nav);
+    if desired >= available {
+        set_overflow_button_visibility(nav, VISIBLE);
+        let desired_with_button = measure_top_navigation_view_desired_width(nav);
+        with_data_mut(nav, |data| data.top_overflow_button_width = desired_with_button - desired);
+        shrink_top_navigation_size(nav, desired_with_button, available);
+    }
+}
+
+/// `SetOverflowButtonVisibility` (:3655-3661). The template binds the button to it.
+fn set_overflow_button_visibility(nav: &DependencyObject, visibility: i64) {
+    if let Some(settings) = template_settings(nav) {
+        let _ = NavigationViewTemplateSettings::set_overflow_button_visibility(&settings, visibility);
+    }
+}
+
+/// `ShrinkTopNavigationSize` (:3822-3853).
+fn shrink_top_navigation_size(nav: &DependencyObject, desired: f32, available: f32) {
+    update_top_navigation_width_cache(nav);
+    let selected = selected_top_item_index(nav);
+    let possible_width_for_primary_list =
+        measure_desired_width(nav, |p| p.top_nav_menu_items_host.clone()) - (desired - available);
+    if possible_width_for_primary_list >= 0.0 {
+        // Remove all items which is not visible except first item and selected item.
+        let items = top_items(nav);
+        let mut to_be_removed =
+            find_movable_items_beyond_available_width(&items, possible_width_for_primary_list, selected);
+        keep_at_least_one_item_in_primary_list(&items, &mut to_be_removed, true);
+        move_items(nav, &to_be_removed, false);
+    }
+
+    let width_at_least_to_be_removed = measure_top_navigation_view_desired_width(nav) - available;
+    if width_at_least_to_be_removed > 0.0 {
+        let items = top_items(nav);
+        let mut to_be_removed =
+            find_movable_items_to_be_removed_from_primary_list(&items, width_at_least_to_be_removed, selected);
+        keep_at_least_one_item_in_primary_list(&items, &mut to_be_removed, false);
+        move_items(nav, &to_be_removed, false);
+    }
+}
+
+/// `FindMovableItemsRecoverToPrimaryList` (:3856-3901).
+fn find_movable_items_recover_to_primary_list(items: &[TopItem], mut available: f32, include: &[usize]) -> Vec<usize> {
+    // Included items take high priority, all of them are included in recovery list.
+    let mut to_be_moved = include.to_vec();
+    available -= include.iter().filter_map(|index| items.get(*index)).map(|item| item.width()).sum::<f32>();
+    let mut index = 0;
+    while index < items.len() && available > 0.0 {
+        if !items[index].in_primary && !include.contains(&index) {
+            let width = items[index].width();
+            if available < width {
+                break;
+            }
+            to_be_moved.push(index);
+            available -= width;
+        }
+        index += 1;
+    }
+    // Keep at least one item out of the primary list: the grace period decides on a full recovery.
+    if index == items.len() {
+        to_be_moved.pop();
+    }
+    to_be_moved
+}
+
+/// `FindMovableItemsToBeRemovedFromPrimaryList` (:3903-3924), from the last item on.
+fn find_movable_items_to_be_removed_from_primary_list(
+    items: &[TopItem],
+    mut width_at_least_to_be_removed: f32,
+    exclude: Option<usize>,
+) -> Vec<usize> {
+    let mut to_be_moved = Vec::new();
+    for (index, item) in items.iter().enumerate().rev() {
+        if width_at_least_to_be_removed <= 0.0 {
+            break;
+        }
+        if item.in_primary && exclude != Some(index) {
+            to_be_moved.push(index);
+            width_at_least_to_be_removed -= item.width();
+        }
+    }
+    to_be_moved
+}
+
+/// `FindMovableItemsBeyondAvailableWidth` (:3926-3969). The width cache was just updated.
+fn find_movable_items_beyond_available_width(items: &[TopItem], available: f32, selected: Option<usize>) -> Vec<usize> {
+    let mut required = 0.0;
+    let mut to_be_moved = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        if !item.in_primary || selected == Some(index) {
+            continue;
+        }
+        if required <= available {
+            required += item.width();
+        }
+        if required > available || !item.has_valid_width() {
+            to_be_moved.push(index);
+        }
+    }
+    to_be_moved
+}
+
+/// `KeepAtLeastOneItemInPrimaryList` (:3971-3984).
+fn keep_at_least_one_item_in_primary_list(items: &[TopItem], to_be_removed: &mut Vec<usize>, should_keep_first: bool) {
+    if to_be_removed.is_empty() || to_be_removed.len() != items.iter().filter(|item| item.in_primary).count() {
+        return;
+    }
+    if should_keep_first {
+        to_be_removed.remove(0);
+    } else {
+        to_be_removed.pop();
+    }
+}
+
+/// `GetSelectedItemIndex` (:3986-3989).
+fn selected_top_item_index(nav: &DependencyObject) -> Option<usize> {
+    match selected_item(nav) {
+        Value::Null => None,
+        selected => {
+            let items = menu_items(nav)?;
+            usize::try_from(ItemCollection::index_of(&items, &selected)).ok()
+        }
+    }
+}
+
+/// `UpdateTopNavigationWidthCache` (:4001-4023).
+fn update_top_navigation_width_cache(nav: &DependencyObject) {
+    let Some(host) = part(nav, |p| p.top_nav_menu_items_host.clone()) else { return };
+    let widths: Vec<f32> = (0..)
+        .map_while(|index| ItemsRepeater::try_get_element(&host, index))
+        .map(|container| UIElement::desired_size(&container).width)
+        .collect();
+    with_data_mut(nav, |data| {
+        for (item, width) in data.top_items.iter_mut().filter(|item| item.in_primary).zip(widths) {
+            item.cached_width = width;
+        }
+    });
+}
+
+/// `TopNavigationViewItemContentChanged` (:3227-3237).
+pub(crate) fn top_navigation_view_item_content_changed(nav: &DependencyObject) {
+    if matches!(nav.get_value(PropertyIndex(PROP_NAVIGATIONVIEW_MENUITEMSSOURCE)), Value::Null) {
+        invalid_width_cache(nav);
+    }
+    invalidate_top_nav_primary_layout(nav);
+}
+
+/// Selects `item`. `SelectOverflowItem` (:3663-3766) moves it into the bar when it is in the
+/// overflow menu. An item with children moves only on a click (`moves_parent`): in WinUI that is
+/// when the menu closes.
+fn select_item(nav: &Strong<DependencyObject>, item: &Strong<DependencyObject>, moves_parent: bool) {
+    let value = Value::Object(item.clone());
+    let index = menu_items(nav).and_then(|items| usize::try_from(ItemCollection::index_of(&items, &value)).ok());
+    if let Some(index) = index
+        && top_items(nav).get(index).is_some_and(|item| !item.in_primary)
+        && !is_splitting(nav)
+        && selected_item(nav) != value
+        && NavigationViewItem::selects_on_invoked(item)
+        && (moves_parent || !NavigationViewItem::has_children(item))
+    {
+        hide_top_overflow_menu(nav);
+        while_splitting(nav, || {
+            if !exchange_overflow_item(nav, index) {
+                // Not all items have known width, or the bar would have a gap: redo the layout.
+                move_all_items_to_primary_list(nav);
+            }
+        });
+    }
+    let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), value);
+}
+
+/// The main path of `SelectOverflowItem`: the last items of the bar make room for the item `index`.
+fn exchange_overflow_item(nav: &DependencyObject, index: usize) -> bool {
+    let items = top_items(nav);
+    let Some(grid) = part(nav, |p| p.top_nav_grid.clone()) else { return false };
+    // Closing the menu ran app code, which may have changed the items.
+    let Some(item) = items.get(index).filter(|item| !item.in_primary) else { return false };
+    let width_at_least_to_be_removed =
+        measure_top_navigation_view_desired_width(nav) + item.width() - actual_width(&grid) as f32;
+    let to_be_removed = find_movable_items_to_be_removed_from_primary_list(&items, width_at_least_to_be_removed, None);
+    let removed_width: f32 = to_be_removed.iter().map(|index| items[*index].width()).sum();
+    let mut to_be_added =
+        find_movable_items_recover_to_primary_list(&items, removed_width - width_at_least_to_be_removed, &[index]);
+    if !to_be_added.contains(&index) {
+        to_be_added.push(index);
+    }
+    if to_be_added.iter().any(|index| !items[*index].has_valid_width()) {
+        return false;
+    }
+    move_items(nav, &to_be_removed, false);
+    move_items(nav, &to_be_added, true);
+    !need_rearrange_of_top_elements(&top_items(nav), index)
+}
+
+/// `NeedRearrangeOfTopElementsAfterOverflowSelectionChanged` (:3768-3820): items follow the
+/// selected one in the bar, and an item is missing before or after it.
+fn need_rearrange_of_top_elements(items: &[TopItem], selected: usize) -> bool {
+    let primary: Vec<usize> = (0..items.len()).filter(|index| items[*index].in_primary).collect();
+    let at = primary.iter().position(|index| *index == selected).unwrap_or(0);
+    at + 1 < primary.len() && primary[at.saturating_sub(1)..].windows(2).any(|pair| pair[0] + 1 != pair[1])
+}
+
+/// `CloseTopNavigationViewFlyout`.
+fn hide_top_overflow_menu(nav: &DependencyObject) {
+    if let Some(flyout) = with_data(nav, |data| data.top_overflow_flyout.as_ref().and_then(Weak::upgrade)).flatten()
+        && FlyoutBase::is_open(&flyout)
+    {
+        FlyoutBase::hide(&flyout);
+    }
+}
+
+/// Gives the overflow `MenuFlyout` one 08-11 `MenuFlyoutItem` per overflow item, carrying the
+/// original item in `Tag` so its `Click` invokes it. Leaves a menu that is still right alone.
+fn update_top_overflow_menu(nav: &DependencyObject) {
+    let Some(overflow) = top_overflow(nav) else { return };
+    let Some(flyout) = with_data(nav, |data| data.top_overflow_flyout.as_ref().and_then(Weak::upgrade)).flatten() else {
         return;
     };
+    let entries: Vec<(Value, String)> = values_of(&overflow)
+        .into_iter()
+        .map(|item| {
+            let content = match &item {
+                Value::Object(object) if is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), object.type_index()) => {
+                    ContentControl::content(object)
+                }
+                _ => item.clone(),
+            };
+            let text = if let Value::Str(text) = content { text.to_string() } else { String::new() };
+            (item, text)
+        })
+        .collect();
     let items = MenuFlyout::items(&flyout);
+    let shown = values_of(&items).into_iter().filter_map(|entry| match entry {
+        Value::Object(entry) => {
+            Some((entry.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)), MenuFlyoutItem::text(&entry)))
+        }
+        _ => None,
+    });
+    if shown.eq(entries.iter().cloned()) {
+        return;
+    }
     ItemCollection::clear(&items);
     let link = with_data(nav, |data| data.link).unwrap_or(0);
-    for item in overflow_items {
+    for (item, text) in entries {
         let menu_item = MenuFlyoutItem::create();
-        let text = match item.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT)) {
-            Value::Str(text) => text.to_string(),
-            _ => String::new(),
-        };
         let _ = MenuFlyoutItem::set_text(&menu_item, &text);
-        let _ = menu_item.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), Value::Object(item.clone()));
+        let _ = menu_item.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG), item);
         MenuFlyoutItem::add_click_handler(&menu_item, on_overflow_menu_item_click, link_ctx(link), None);
         ItemCollection::append(&items, Value::Object(menu_item));
     }
@@ -1610,6 +2075,7 @@ pub(crate) fn is_closed_compact(nav: &DependencyObject) -> bool {
 }
 
 fn update_footer_items_source(nav: &Strong<DependencyObject>) {
+    invalidate_top_nav_primary_layout(nav);
     let Some(source) = with_data(nav, |data| data.footer_source.clone()).flatten() else {
         return;
     };
@@ -1628,7 +2094,7 @@ fn update_footer_items_source(nav: &Strong<DependencyObject>) {
     }
 }
 
-extern "C" fn on_menu_items_changed(ctx: *mut c_void, _change: CollectionChange, _index: u32) {
+extern "C" fn on_menu_items_changed(ctx: *mut c_void, change: CollectionChange, index: u32) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
     // A removed selected item is no longer selectable: clear SelectedItem (no throw).
     if let Value::Object(selected) = selected_item(&nav)
@@ -1640,7 +2106,8 @@ extern "C" fn on_menu_items_changed(ctx: *mut c_void, _change: CollectionChange,
         let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Null);
     }
     if is_top_navigation_view(&nav) {
-        recompute_top_navigation_overflow(&nav);
+        invalidate_top_nav_primary_layout(&nav);
+        on_top_nav_data_source_changed(&nav, change, index);
     }
     update_items_visual_state(&nav);
     update_visual_state(&nav);
@@ -2485,15 +2952,10 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         }
         PROP_NAVIGATIONVIEW_MENUITEMSSOURCE => {
             on_items_source_changed(&nav, PROP_NAVIGATIONVIEW_MENUITEMSSOURCE, PROP_NAVIGATIONVIEW_MENUITEMS);
-            if is_top_navigation_view(&nav) {
-                recompute_top_navigation_overflow(&nav);
-            }
             update_items_visual_state(&nav);
         }
         PROP_NAVIGATIONVIEW_MENUITEMS => {
-            if is_top_navigation_view(&nav) {
-                recompute_top_navigation_overflow(&nav);
-            }
+            invalidate_top_nav_primary_layout(&nav);
             update_items_visual_state(&nav);
         }
         PROP_NAVIGATIONVIEW_FOOTERMENUITEMSSOURCE => {
@@ -2514,12 +2976,13 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
             update_pane_toggle_button_visibility(&nav);
             update_pane_display_mode(&nav);
             update_pane_title_framework_element_parents(&nav);
+            hide_top_overflow_menu(&nav);
+            invalidate_top_nav_primary_layout(&nav);
             bind_items_sources(&nav);
             update_pane_visibility(&nav);
             update_pane_header_content(&nav);
             update_visual_state(&nav);
             update_pane_buttons_widths(&nav);
-            recompute_top_navigation_overflow(&nav);
             update_items_visual_state(&nav);
         }
         PROP_NAVIGATIONVIEW_ISPANEVISIBLE => {
@@ -2537,7 +3000,11 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
                 open_pane(&nav);
             }
         }
-        PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE => update_visual_state(&nav),
+        PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE => {
+            update_visual_state(&nav);
+            // The button has another width.
+            invalid_width_cache(&nav);
+        }
         PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX => update_visual_state(&nav),
         PROP_NAVIGATIONVIEW_SELECTIONFOLLOWSFOCUS => {
             update_single_selection_follows_focus_template_setting(&nav);
@@ -2564,14 +3031,29 @@ fn navigation_view_property_changed(object: &DependencyObject, change: &Property
         PROP_NAVIGATIONVIEW_ISTITLEBARAUTOPADDINGENABLED => update_title_bar_padding(&nav),
         PROP_FRAMEWORKELEMENT_ACTUALWIDTH => {
             // `OnSizeChanged` (:1385-1393): the pane length, adaptive layout and buttons follow
-            // the new width; top mode recomputes the overflow split.
+            // the new width; the measure pass splits the items of the top pane.
             apply_open_pane_length(&nav, actual_width(&nav));
             update_adaptive_layout(&nav, actual_width(&nav), false);
             update_title_bar_padding(&nav);
             update_back_and_close_buttons_visibility(&nav);
-            recompute_top_navigation_overflow(&nav);
         }
         _ => {}
+    }
+    // A part of the top pane may have another width now. The layout does not report that when the
+    // pane, or the content below it, already takes the whole width.
+    if matches!(
+        change.property.0,
+        PROP_NAVIGATIONVIEW_SELECTEDITEM
+            | PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE
+            | PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE
+            | PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE
+            | PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX
+            | PROP_NAVIGATIONVIEW_PANETITLE
+            | PROP_NAVIGATIONVIEW_PANEHEADER
+            | PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT
+            | PROP_NAVIGATIONVIEW_PANEFOOTER
+    ) {
+        invalidate_top_nav_primary_layout(&nav);
     }
 }
 
@@ -2801,10 +3283,7 @@ pub(crate) fn on_item_clicked(nav: &Strong<DependencyObject>, item: &Strong<Depe
     let update_selection = is_settings
         || NavigationViewItem::selects_on_invoked(item);
     if update_selection {
-        let _ = nav.set_value(
-            PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM),
-            Value::Object(item.clone()),
-        );
+        select_item(nav, item, true);
     }
     let _ = selected_before;
     // The selection did not change (already selected, or SelectsOnInvoked is false): raise
@@ -2837,10 +3316,7 @@ pub(crate) fn on_item_is_selected_changed(item: &Strong<DependencyObject>) {
     let current = selected_item(&nav);
     if selected {
         if !matches!(&current, Value::Object(object) if object.ptr_eq(item)) {
-            let _ = nav.set_value(
-                PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM),
-                Value::Object(item.clone()),
-            );
+            select_item(&nav, item, false);
         }
     } else if matches!(&current, Value::Object(object) if object.ptr_eq(item)) {
         let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Null);
