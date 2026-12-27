@@ -12,11 +12,11 @@ provides:
   - a flyout hides the flyouts opened from it before it closes itself
 affects: [11-10, 11-11]
 actuals:
-  tokens: 21960
+  tokens: 22082
   tasks: 2
-  commits: 5
+  commits: 8
   plan_head_before: a3a057aac2cd6f4a041fb6e6d34d0f61b0280833
-  plan_head_after: afd3bab4c789bb22f2fdcb605ad3e8b525bbf529
+  plan_head_after: fcaf0273c3efee02a794049b269077cbf307be6a
 tech-stack:
   added: []
   patterns: [upstream pages loaded with XamlReader, view models as BindableObject]
@@ -53,6 +53,9 @@ completed: 2026-12-27
 | `f35ddcae` | fix: a closing popup gives the focus back |
 | `b3c7b4a9` | fix: a flyout hides its child flyouts first |
 | `afd3bab4` | test: Task 2, the rows that need a page or a binding |
+| `e14bbd30` | docs: the first version of this summary |
+| `27252a54` | fix: the child loop skips the flyout itself and closed flyouts |
+| `fcaf0273` | chore: `Given_FrameworkElement_ThemeResources.cs.json` in the order that `--capture` writes |
 
 ## Defects found
 
@@ -62,7 +65,7 @@ completed: 2026-12-27
 
 **3. `Closing` of a nested flyout came after its parent had closed (fixed, `b3c7b4a9`).** `HideImpl` hides the child flyout first (`FlyoutBase_partial.cpp:1207-1223`).
 
-**4. `FlyoutBase.XamlRoot` is null for a `ContextFlyout` that never opened (NOT fixed).** Only `Button.Flyout` gives its flyout an owner (`button.rs`, `set_attached_owner`). The fix is the same call for `PROP_UIELEMENT_CONTEXTFLYOUT` in the property-changed function of `ui_element.rs`. The row can then be ported with this test:
+**4. `FlyoutBase.XamlRoot` is null for a `ContextFlyout` that never opened (NOT fixed).** Only `Button.Flyout` gives its flyout an owner (`button.rs`, `set_attached_owner`), and the flyout has no parent to follow either. The fix is the same call for `PROP_UIELEMENT_CONTEXTFLYOUT` in the property-changed function of `ui_element.rs`. The row can then be ported with this test:
 
 ```rust
 #[test]
@@ -112,18 +115,23 @@ The other 27 rows were read again and keep their reasons. They need MenuBar, Ric
 
 | Code taken out | Failed | Passed |
 | --- | --- | --- |
-| 11-04 (`73649c37..b918cec8` in the three `src` folders) | 4 of the 12 planned rows: the MenuFlyout item under a dark app, the first-open flash, items after a theme change, and PointerOver during a theme change | the other 8 |
+| only `popup::forward_requested_theme`, made to do nothing | 10 of the 12 planned rows | `When_Flyout_Opened_From_Dark_Region_Has_Dark_Theme`, `When_Nested_Theme_Boundary_Flyout_Gets_Nearest_Theme` |
+| all of 11-04 (`73649c37..b918cec8` in the three `src` folders) | 4 of the 12: the MenuFlyout item under a dark app, the first-open flash, items after a theme change, and PointerOver during a theme change | the other 8 |
 | `e89a78f3` | the 4 editable ComboBox rows | the other 16 tests of the file |
 | the two fixes in `f35ddcae` and `b3c7b4a9` | the focus went to the other button; `closing2` to `closing5` came with fewer open popups | the rest of `flyout_pages.rs` |
 
-**The eight that stay green without 11-04 do not guard it.** They read the theme of the flyout's content or tooltip, as upstream does. My reading of the code is that the old theme walk reached that content through the `Flyout` property of the button; I did not trace it. The presenter had the wrong theme there, and `popup_theme.rs` of 11-04 checks that.
+Without all of 11-04, six more rows pass than without the forwarding alone. They read the theme of the flyout's content, as upstream does, and before 11-04 the page wrote its own theme over open flyout content (see 11-04-SUMMARY.md, Accomplishments). The two rows in the first line pass both times, so they do not guard the forwarding; `popup_theme.rs` of 11-04 does.
+
+Defects 2 and 3 are guarded only by the two own tests of `flyout_pages.rs`, because the upstream rows that show them stay excluded.
 
 ## Deviations from the plan
 
 1. **Product code changed (Rule 1).** Five source files for defects 1 to 3, none of them on the forbidden list. `set_theme_resource_animated` has one more parameter, the owner; its only caller is the visual state manager.
 2. **`Flyout_ToggleMenu_IsEnabled.xaml` uses `{Binding}` for `{x:Bind ViewModel.…}`.** The runtime loader refuses the original with `<string>:8:25: unknown markup extension 'x:Bind'`.
-3. **The FindName rows load markup.** Upstream builds the tree in code, where Uno's `FindName` looks into flyouts. Here, as in WinUI, a name belongs to the page that declares it.
+3. **The FindName rows load markup.** Upstream builds the tree in code, where Uno's `FindName` looks into flyouts. Here, as in WinUI, a name belongs to the page that declares it. The code-built form was run once for the ContextFlyout: `FindName` returns nothing.
 4. **The "without theme walk" row does not clear the themes of the elements.** Upstream does that with an internal call. Here the system settings are dark before the page exists.
+
+5. **The second-window row runs the windows one after the other.** The first headless window cannot run any more once the second exists, because the dispatcher is then that of the second.
 
 No existing test changed its assertions. `loader.rs` got a header for port-status and a small helper.
 
@@ -141,7 +149,8 @@ No existing test changed its assertions. `loader.rs` got a header for port-statu
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check` | no findings |
 | the two `grep` checks of the plan | 0 and 0 |
 | `cargo xtask port-status --check --test-log <log of five crates>` | exit 1, 544 violations, none in a test file of this plan. All are "is not passing" for tests that the log does not contain |
-| `cargo xtask port-status --capture` | the headers parse. It changed 53 inventories; all were restored. In those of this plan it only sorted the names of `Given_FrameworkElement_ThemeResources.cs.json` |
+| `cargo xtask port-status --capture` | the headers parse. It changed 53 inventories. The one of this plan, `Given_FrameworkElement_ThemeResources.cs.json`, only got its names sorted and was kept; the other 52 were restored |
+| `cargo build -p hello` | builds |
 
 **Not run:** the whole workspace suite, the catalog tests that use a real window or browser, and `compiled_reachability`, `golden_sidecars` and the compiled configuration of the other catalog tests.
 
@@ -154,4 +163,4 @@ No existing test changed its assertions. `loader.rs` got a header for port-statu
 
 ## Self-Check: PASSED
 
-The two new test files exist, the five commits are ancestors of HEAD, `Cargo.lock` is unchanged, and the worktree is clean after the commit of this file.
+The two new test files exist, the commits are ancestors of HEAD, `Cargo.lock` is unchanged, and the worktree is clean after the commit of this file.
