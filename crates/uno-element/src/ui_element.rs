@@ -1573,6 +1573,8 @@ fn to_matrix(m: &[f32; 6]) -> Matrix {
 /// about its render width (`[-1, 0, 0, 1, width, 0]`). A `TextBlock` lays its own text out in
 /// its effective FlowDirection and never mirrors its Visual matrix, however many FlowDirection
 /// layers sit above it (`Given_TextBlock.When_Layered_FlowDirection`, uno#21264).
+/// The layout of a popup child is in root coordinates, without the matrix of the popup, so the
+/// child also takes over the mirror of a popup in the tree.
 /// Whether the element's FlowDirection transform is non-identity (it is mirrored about its
 /// render width), so the layout clip moves to the mirrored side.
 pub(crate) fn should_mirror_flow_direction(element: &DependencyObject) -> bool {
@@ -1607,7 +1609,8 @@ fn flow_direction_transform(element: &DependencyObject) -> [f32; 6] {
             Value::Enum(1)
         )
     };
-    if is_rtl(element) == is_rtl(&parent) {
+    let is_popup_mirrored = crate::popup::is_popup(&parent) && crate::popup_root::is_mirrored(&parent);
+    if (is_rtl(element) != is_rtl(&parent)) == is_popup_mirrored {
         return IDENTITY_3X2;
     }
     let width = UIElement::render_size(element).width;

@@ -343,6 +343,18 @@ fn child_position(popup: &Strong<DependencyObject>, h_offset: f32, v_offset: f32
     }
 }
 
+/// Whether the space of a popup in the tree is mirrored in the window: a right-to-left page, or a
+/// right-to-left popup in another page. The child of a popup without a parent handles the
+/// direction itself (`CUIElement::GetShouldFlipRTL`, uielement.cpp:2130-2168).
+pub(crate) fn is_mirrored(popup: &Strong<DependencyObject>) -> bool {
+    if popup.parent().is_none() {
+        return false;
+    }
+    // The determinant, so that a page turned by 180 degrees does not count as mirrored.
+    let matrix = UIElement::transform_to_visual(popup, None);
+    matrix.m11 * matrix.m22 - matrix.m12 * matrix.m21 < 0.0
+}
+
 fn offset_f64(popup: &DependencyObject, property: u32) -> f32 {
     match popup.get_value(PropertyIndex(property)) {
         Value::F64(value) => value as f32,
@@ -360,8 +372,9 @@ fn finite_offset(popup: &DependencyObject, property: u32) -> f32 {
 /// `CPopupRoot::MeasureOverride` / `ArrangeOverride` (Popup.cpp:4043-4179): measures each open
 /// popup's child unconstrained, positions it against its `PlacementTarget` when
 /// `DesiredPlacement` is set (Popup_Partial.cpp:975-1310) or at the popup's transform applied to
-/// its offsets, and arranges it at its desired size. Updates `ActualPlacement` and raises
-/// `ActualPlacementChanged` when it changed.
+/// its offsets, and arranges it at its desired size. In a mirrored popup that position is the
+/// right corner of the child, because the child grows in the direction of the popup. Updates
+/// `ActualPlacement` and raises `ActualPlacementChanged` when it changed.
 pub(crate) fn layout(root: &ContentRoot) {
     let root_size = root.size();
     for popup in open_popups(root.state()) {
@@ -382,18 +395,19 @@ pub(crate) fn layout(root: &ContentRoot) {
         let outcome = popup::calculate_placement(&popup, desired, root_size);
         let h_offset = finite_offset(&popup, PROP_POPUP_HORIZONTALOFFSET);
         let v_offset = finite_offset(&popup, PROP_POPUP_VERTICALOFFSET);
+        let is_mirrored = is_mirrored(&popup);
         let position = match outcome.position {
             // The placement position is in root coordinates; HorizontalOffset/VerticalOffset
             // shift it (Popup_Partial.cpp:1258-1268 adds them to the calculated offset).
             Some(position) => PointF {
-                x: position.x + h_offset,
+                x: position.x + if is_mirrored { -h_offset } else { h_offset },
                 y: position.y + v_offset,
             },
             None => child_position(&popup, h_offset, v_offset),
         };
         popup::apply_actual_placement(&popup, outcome.actual_placement);
         let mut rect = RectF {
-            x: position.x,
+            x: position.x - if is_mirrored { desired.width } else { 0.0 },
             y: position.y,
             width: desired.width,
             height: desired.height,
