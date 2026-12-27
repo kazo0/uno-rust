@@ -1023,7 +1023,7 @@ impl Window {
         let snapshot = uno_element::composition_target::frame(self.root(), &factory, 0).expect("frame");
         let mut target = factory.create_software_target(400, 400).expect("software target");
         uno_composition::frame_snapshot::replay(&snapshot, target.session());
-        target.read_pixels().chunks_exact(4).filter(|pixel| **pixel == RED).count()
+        target.read_pixels().as_chunks::<4>().0.iter().filter(|pixel| **pixel == RED).count()
     }
 
     #[track_caller]
@@ -1593,7 +1593,8 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
     const OLD: Option<usize> = Some(0);
     const NEW: Option<usize> = Some(1);
     const OTHER: Option<usize> = Some(2);
-    let hosts: [(&str, fn() -> Element, u32); 12] = [
+    type Host = (&'static str, fn() -> Element, u32);
+    let hosts: [Host; 12] = [
         ("Border", Border::create, PROP_BORDER_CHILD),
         ("Viewbox", Viewbox::create, PROP_VIEWBOX_CHILD),
         ("UserControl", UserControl::create, PROP_USERCONTROL_CONTENT),
@@ -1631,7 +1632,7 @@ fn a_handler_may_set_another_child_while_the_old_one_leaves() {
                 let mut check = |child: Option<usize>, when: &str| {
                     window.idle();
                     let shown = child.is_some() && name != "a closed Popup";
-                    let live = all.each_ref().map(|element| is_live(element));
+                    let live = all.each_ref().map(is_live);
                     let parents = all.each_ref().map(|element| element.parent().is_some());
                     let expected = [0, 1, 2].map(|index| Some(index) == child);
                     if live != expected.map(|is_child| is_child && shown) || parents != expected {
