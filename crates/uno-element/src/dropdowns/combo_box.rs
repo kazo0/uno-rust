@@ -48,6 +48,8 @@
 //! the `SelectedItem` with `SelectedIndex` -1. Escape, a press outside the open list and losing
 //! the focus with the list open revert instead. A ComboBox that leaves the live tree gets no
 //! LostFocus here, so [`on_element_leaving`] commits an edited text.
+//! A click on the arrow (`DropDownOverlay`) opens the list, or closes it with a commit; a click
+//! elsewhere goes to the text box.
 //!
 //! **Visual states.** `ChangeVisualState` ports `ComboBox::ChangeVisualState`
 //! (`ComboBox_Partial.cpp:800-960`): `EditableModeStates`, `CommonStates`
@@ -176,6 +178,8 @@ struct ComboBoxData {
     committed_text: String,
     /// The list closes because of a press in the text box: neither commit nor revert.
     keep_edit_on_close: bool,
+    /// The press on the arrow closed the list, so its release does not open it again.
+    arrow_closed_list: bool,
     /// `m_shouldMoveFocusToTextBox`.
     should_move_focus_to_text_box: bool,
     /// The app handled the key in a preview event, so the text box part's own keys do nothing.
@@ -483,6 +487,12 @@ fn update_editable_mode(control: &Strong<DependencyObject>) {
         let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten().or_else(|| {
             let materialized = template_part(control, "DropDownOverlay", TYPE_FRAMEWORKELEMENT_ANY)?;
             with_data_mut(control, |data| data.drop_down_overlay = Some(materialized.clone()));
+            for (event, handler) in [
+                (EVENT_UIELEMENT_POINTERENTERED, on_overlay_pointer_entered as RoutedEventHandlerFn),
+                (EVENT_UIELEMENT_POINTEREXITED, on_overlay_pointer_exited as RoutedEventHandlerFn),
+            ] {
+                add_handler_record(&materialized, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+            }
             Some(materialized)
         });
         if let Some(overlay) = overlay {
@@ -947,11 +957,32 @@ fn combo_box_property_changed(object: &DependencyObject, change: &PropertyChange
                 let _ = ContentPresenter::set_content(&presenter, Value::Str(text.into()));
             }
         }
-        PROP_CONTROL_ISENABLED => change_visual_state(&control, true),
+        PROP_CONTROL_ISENABLED | PROP_UIELEMENT_VISIBILITY => {
+            if control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)) != Value::Bool(true)
+                || control.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)) != Value::Enum(0)
+            {
+                clear_state_flags(&control);
+            }
+            change_visual_state(&control, true);
+        }
         PROP_COMBOBOX_HEADER | PROP_COMBOBOX_HEADERTEMPLATE => update_header_visibility(&control),
         PROP_COMBOBOX_PLACEHOLDERTEXT => update_content_presenter(&control),
         _ => {}
     }
+}
+
+/// `ComboBox::ClearStateFlags` (ComboBox_Partial.cpp:1600-1610): a disabled or collapsed control gets
+/// no PointerExited.
+fn clear_state_flags(control: &Strong<DependencyObject>) {
+    if is_drop_down_open(control) {
+        let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
+    }
+    with_data_mut(control, |data| {
+        data.pointer_over_main = false;
+        data.pointer_over_popup = false;
+        data.pointer_over_overlay = false;
+        data.pressed = false;
+    });
 }
 
 /// `ComboBox::OnIsDropDownOpenChanged` (ComboBox.partial.mux.cs:615-743).
@@ -1187,18 +1218,21 @@ fn on_close(control: &Strong<DependencyObject>) {
 /// A press outside and Escape cancel (`OnElementOutsidePopupPointerPressed`,
 /// ComboBox_Partial.cpp:3738-3742). A closed or resized window does not (`OnPopupClosed`, :3748).
 /// In WinUI a press in the text box leaves the list open; here it closes the list and the edit
-/// goes on.
+/// goes on. A press on the arrow closes the list as its release does in WinUI: with a commit.
 extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     let mut current = sender.parent();
     while let Some(parent) = current {
         if is_combo_box(&parent) {
             if is_drop_down_open(&parent) {
                 let dismissed_by = popup::focus_state_after_closing(sender);
-                let editable = is_editable(&parent);
+                let pressed = is_editable(&parent) && dismissed_by == FocusState::Pointer;
+                let overlay = with_data(&parent, |data| data.drop_down_overlay.clone()).flatten();
+                let on_arrow = pressed && overlay.is_some_and(|overlay| is_pressed_over(&overlay));
+                let on_control = pressed && is_pressed_over(&parent);
                 with_data_mut(&parent, |data| {
-                    data.keep_edit_on_close =
-                        editable && dismissed_by == FocusState::Pointer && data.pointer_over_main;
-                    data.closing_due_to_cancel = !data.keep_edit_on_close
+                    data.arrow_closed_list = on_arrow;
+                    data.keep_edit_on_close = on_control && !on_arrow;
+                    data.closing_due_to_cancel = !on_control
                         && matches!(dismissed_by, FocusState::Pointer | FocusState::Keyboard);
                 });
                 let _ = parent.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
@@ -1207,6 +1241,17 @@ extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _arg
         }
         current = parent.parent();
     }
+}
+
+/// Whether a pressed pointer is over `element`. The flags of the pointer events do not tell it while
+/// the list closes: the last close reset them, and the mouse may not have moved since.
+fn is_pressed_over(element: &Strong<DependencyObject>) -> bool {
+    crate::content_root::root_state_for_element(element).is_some_and(|root| {
+        root.input_state().borrow().pointers.values().any(|pointer| {
+            pointer.pressed
+                && pointer.over_chain.iter().filter_map(Weak::upgrade).any(|over| over.ptr_eq(element))
+        })
+    })
 }
 
 /// `ComboBox::OnUnloaded` (ComboBox_Partial.cpp:2145): the popup closed with the tree, silently.
@@ -1350,7 +1395,24 @@ extern "C" fn on_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _a
     with_data_mut(&control, |data| {
         data.pointer_over_main = false;
         data.pressed = false;
+        data.arrow_closed_list = false;
     });
+    change_visual_state(&control, true);
+}
+
+/// `ComboBox::OnDropDownOverlayPointerEntered` (ComboBox_Partial.cpp:3616-3623).
+extern "C" fn on_overlay_pointer_entered(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over_overlay(sender, true);
+}
+
+/// `ComboBox::OnDropDownOverlayPointerExited` (ComboBox_Partial.cpp:3625-3632).
+extern "C" fn on_overlay_pointer_exited(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    set_pointer_over_overlay(sender, false);
+}
+
+fn set_pointer_over_overlay(overlay: &DependencyObject, over: bool) {
+    let Some(control) = editable_owner(overlay) else { return };
+    with_data_mut(&control, |data| data.pointer_over_overlay = over);
     change_visual_state(&control, true);
 }
 
@@ -1374,6 +1436,8 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
         return;
     }
     let Some(control) = Weak::from_ref(sender).upgrade() else { return };
+    let arrow_closed_list =
+        with_data_mut(&control, |data| std::mem::take(&mut data.arrow_closed_list)).unwrap_or(false);
     if !matches!(control.get_value(PropertyIndex(PROP_CONTROL_ISENABLED)), Value::Bool(true)) {
         return;
     }
@@ -1393,7 +1457,14 @@ extern "C" fn on_pointer_released(_ctx: *mut c_void, sender: &DependencyObject, 
         return;
     }
     args.set_handled(true);
-    perform_pointer_up_action(&control, false);
+    let on_arrow = !arrow_closed_list && is_drop_down_overlay(&control, args);
+    perform_pointer_up_action(&control, on_arrow);
+}
+
+/// `ComboBox::IsDropDownOverlay` (ComboBox_Partial.cpp:4529-4550).
+fn is_drop_down_overlay(control: &DependencyObject, args: &RoutedEventArgs) -> bool {
+    let overlay = with_data(control, |data| data.drop_down_overlay.clone()).flatten();
+    overlay.is_some_and(|overlay| args.original_source().is_some_and(|source| source.ptr_eq(&overlay)))
 }
 
 extern "C" fn on_pointer_capture_lost(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {

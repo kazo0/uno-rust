@@ -28,13 +28,13 @@ use uno_element::{
 };
 use uno_host::input_event::{
     InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
-    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY,
+    UNO_INPUT_FLAG_LEFT_BUTTON, UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
     PROP_BORDER_BACKGROUND, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_CONTROL_ISENABLED,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_VISIBILITY,
     PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
 };
 use uno_props::events::add_handler_record;
@@ -74,6 +74,14 @@ fn str_value(value: &str) -> Value {
     Value::Str(value.into())
 }
 
+/// A Border without a visible background that the hit test finds.
+fn transparent_border() -> Element {
+    let border = Border::create();
+    let transparent = Value::Object(SolidColorBrush::create());
+    border.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), transparent).expect("Background");
+    border
+}
+
 /// The parts of the Fluent template that the editable mode uses, with its `Text` binding
 /// (`ComboBox_themeresources.xaml`, `EditableText`).
 fn combo_template(cx: &mut TemplateContext) -> Element {
@@ -95,6 +103,12 @@ fn combo_template(cx: &mut TemplateContext) -> Element {
 
     let editable = TextBox::create();
     support::set_visibility(&editable, false);
+    // Without a template the hit test finds no text box.
+    let template = ControlTemplate::create_for_target(
+        TypeIndex(uno_meta::tables::TYPE_TEXTBOX),
+        TemplateFactory::new(|_| transparent_border()),
+    );
+    Control::set_template(&editable, Some(&template)).expect("template");
     let binding = Binding::with_path("Text");
     Binding::set_mode(&binding, BindingMode::TwoWay).expect("Mode");
     Binding::set_update_source_trigger(&binding, UpdateSourceTrigger::PropertyChanged).expect("Trigger");
@@ -105,12 +119,10 @@ fn combo_template(cx: &mut TemplateContext) -> Element {
     support::append_child(&root, &editable);
 
     // The arrow: 30 wide at the right, over the text box.
-    let overlay = Border::create();
+    let overlay = transparent_border();
     support::set_visibility(&overlay, false);
     support::set_f64(&overlay, PROP_FRAMEWORKELEMENT_WIDTH, 30.0);
     support::set_enum(&overlay, uno_meta::tables::PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, 2);
-    let transparent = Value::Object(SolidColorBrush::create());
-    overlay.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), transparent).expect("Background");
     cx.register_name("DropDownOverlay", &overlay).expect("DropDownOverlay");
     support::append_child(&root, &overlay);
     let group = VisualStateGroup::create_named("EditableModeStates");
@@ -1060,6 +1072,7 @@ fn a_press_in_the_text_box_keeps_the_typed_text() {
     // goes on.
     let page = six_typed_in_the_open_list();
     page.tap(50.0, 20.0);
+    assert!(!page.is_open());
     assert!(submitted().is_empty());
     assert_eq!(page.box_text(), "Six");
     page.assert_selected(1);
@@ -1316,6 +1329,41 @@ fn a_release_beside_the_arrow_does_not_change_the_next_click() {
     assert!(page.is_open());
 }
 
+#[test]
+fn a_right_click_on_the_arrow_does_not_change_the_next_click() {
+    let page = one_to_four();
+    page.tap(ARROW.0, ARROW.1);
+    let flags = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    for (kind, button) in [
+        (InputKind::PointerDown, UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON),
+        (InputKind::PointerUp, 0),
+    ] {
+        let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, ARROW.0, ARROW.1, TS)
+            .with_flags(flags | button);
+        window_input(&page.root.content_root(), &event).expect("pointer");
+        page.idle();
+    }
+    assert!(!page.is_open(), "the press dismissed the list");
+    page.click(ARROW);
+    assert!(page.is_open());
+}
+
+/// As `a_press_in_the_text_box_keeps_the_typed_text`, with the mouse at rest since the last close.
+#[test]
+fn a_press_in_the_text_box_without_a_move_keeps_the_typed_text() {
+    let page = one_to_four();
+    watch(&page, |_, _| {});
+    page.tap(50.0, 20.0);
+    page.open();
+    page.key(VK_ESCAPE);
+    page.open();
+    page.retype("Six");
+    page.click((50.0, 20.0));
+    assert!(!page.is_open());
+    assert_eq!(page.box_text(), "Six");
+    assert!(submitted().is_empty());
+}
+
 /// `OnDropDownOverlayPointerEntered`/`Exited` and `ChangeVisualState` (ComboBox_Partial.cpp:3616-3632,
 /// 832-850), and the reset when the list closes (:1801).
 #[test]
@@ -1339,9 +1387,30 @@ fn the_pointer_over_the_arrow_shows_its_state() {
     assert_eq!(page.mode_state(), "TextBoxFocusedOverlayPointerOver");
 
     // `ClearStateFlags` (:1600-1610).
-    page.combo.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false)).expect("IsEnabled");
-    page.mouse(InputKind::PointerMove, (300.0, 300.0));
-    page.combo.set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(true)).expect("IsEnabled");
-    page.idle();
-    assert!(!page.mode_state().contains("Overlay"), "{}", page.mode_state());
+    for (property, off, on) in [
+        (PROP_CONTROL_ISENABLED, Value::Bool(false), Value::Bool(true)),
+        (PROP_UIELEMENT_VISIBILITY, Value::Enum(1), Value::Enum(0)),
+    ] {
+        page.mouse(InputKind::PointerMove, ARROW);
+        assert!(page.mode_state().contains("Overlay"));
+        page.combo.set_value(PropertyIndex(property), off).expect("off");
+        page.mouse(InputKind::PointerMove, (300.0, 300.0));
+        page.combo.set_value(PropertyIndex(property), on).expect("on");
+        page.idle();
+        assert!(!page.mode_state().contains("Overlay"), "{}", page.mode_state());
+    }
+}
+
+#[test]
+fn a_combo_box_that_is_disabled_or_collapsed_with_the_open_list_commits() {
+    for (property, off) in [
+        (PROP_CONTROL_ISENABLED, Value::Bool(false)),
+        (PROP_UIELEMENT_VISIBILITY, Value::Enum(1)),
+    ] {
+        let page = six_typed_in_the_open_list();
+        page.combo.set_value(PropertyIndex(property), off).expect("off");
+        page.idle();
+        assert!(!page.is_open());
+        page.assert_custom("Six");
+    }
 }
