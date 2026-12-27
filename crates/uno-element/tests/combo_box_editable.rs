@@ -248,6 +248,13 @@ impl Page {
         }
     }
 
+    /// Types over the whole text. A commit that finds its text unchanged does not select it
+    /// (`UpdateEditableTextBox`, ComboBox_Partial.cpp:1522).
+    fn retype(&self, value: &str) {
+        TextBox::select_all(&self.text_box());
+        self.type_text(value);
+    }
+
     fn index(&self) -> i32 {
         selector::selected_index(&self.combo)
     }
@@ -681,27 +688,29 @@ fn escape_goes_back_to_the_last_value() {
     page.type_text("tw");
     page.key(VK_ENTER);
 
-    page.type_text("Six");
+    page.retype("Six");
     page.key(VK_ESCAPE);
     page.assert_selected(1);
     assert_eq!(page.box_text(), "Two");
     assert!(submitted().is_empty());
 
-    page.type_text("Six");
+    page.retype("Six");
     page.key(VK_ENTER);
-    page.type_text("Seven");
+    page.retype("Seven");
     page.key(VK_ESCAPE);
     page.assert_custom("Six");
     assert_eq!(page.box_text(), "Six");
     assert_eq!(submitted(), ["Six"]);
 
     // With the trigger Always the search already selected an item; Escape undoes that too.
+    page.retype("Tw");
+    page.key(VK_ENTER);
     support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
-    page.type_text("Fo");
+    page.retype("Fo");
     page.assert_selected(3);
     page.key(VK_ESCAPE);
-    page.assert_custom("Six");
-    assert_eq!(page.box_text(), "Six");
+    page.assert_selected(1);
+    assert_eq!(page.box_text(), "Two");
 }
 
 #[test]
@@ -717,7 +726,7 @@ fn a_deleted_completion_stays_deleted() {
     assert_eq!(submitted(), ["Th"]);
     page.assert_custom("Th");
 
-    page.type_text("Th");
+    page.retype("Th");
     page.key(VK_BACK);
     assert_eq!(page.box_text(), "Th", "Backspace is not completed again");
     page.key(VK_BACK);
@@ -898,7 +907,7 @@ fn six_typed_in_the_open_list() -> Page {
     page.assert_selected(1);
     watch(&page, |_, _| {});
     page.open();
-    page.type_text("Six");
+    page.retype("Six");
     page
 }
 
@@ -924,7 +933,7 @@ fn escape_in_the_open_list_closes_and_reverts() {
     assert_eq!(page.box_text(), "Two");
 
     // A custom value comes back too, also after the arrow keys selected an item.
-    page.type_text("Six");
+    page.retype("Six");
     page.key(VK_ENTER);
     support::set_enum(&page.combo, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, 1);
     page.open();
@@ -979,7 +988,7 @@ fn a_list_closed_by_the_app_or_the_window_commits() {
     page.assert_custom("Six");
 
     page.open();
-    page.type_text("Seven");
+    page.retype("Seven");
     page.root.content_root().set_size(SizeF { width: 500.0, height: 400.0 });
     page.idle();
     assert!(!ComboBox::is_drop_down_open(&page.combo));
@@ -1024,7 +1033,7 @@ fn a_click_on_an_item_raises_no_text_submitted() {
 
     // The item that is selected already.
     page.open();
-    page.type_text("Six");
+    page.retype("Six");
     page.tap(50.0, 90.0);
     page.assert_selected(2);
     assert_eq!(page.box_text(), "Three");
