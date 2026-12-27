@@ -11,6 +11,7 @@ pub mod auto_suggest_box_automation_peer;
 pub mod auto_suggest_box_event_args;
 pub mod combo_box;
 pub mod combo_box_automation_peer;
+pub mod combo_box_event_args;
 pub mod combo_box_item;
 
 use uno_props::ClassVTable;

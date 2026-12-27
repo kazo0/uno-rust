@@ -396,3 +396,55 @@ fn when_nb_fluent_and_theme_changed() {
     host.run_until_idle().expect("settles");
     assert_eq!(foreground_color(&placeholder), light);
 }
+
+/// The editable ComboBox of the real template, whose `EditableText` part loads late and is bound
+/// to `ComboBox.Text`: a committed text stays after another opening and a theme change.
+#[test]
+fn an_editable_combo_box_keeps_its_text() {
+    use uno_element::dropdowns::combo_box::ComboBox;
+    use uno_element::selectors::selector;
+    use uno_element::text_editing::text_box::TextBox;
+    use uno_element::{Button, Control, FocusState, ItemCollection, ItemsControl};
+    use uno_host::input_event::{InputEvent, InputKind};
+    use uno_meta::tables::PROP_FRAMEWORKELEMENT_REQUESTEDTHEME;
+
+    let combo = ComboBox::create();
+    for item in ["Red", "Green"] {
+        ItemCollection::append(&ItemsControl::items(&combo), Value::Str(item.into()));
+    }
+    ComboBox::set_is_editable(&combo, true).expect("IsEditable");
+    set(&combo, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(200.0));
+    let button = Button::create();
+    let mut frame = render(&[combo.clone(), button.clone()]);
+    let host = &mut frame._host;
+    let part = Control::get_template_child(&combo, "EditableText").expect("EditableText");
+    // The caret blinks, so the window never gets idle.
+    let shown = |host: &mut HeadlessHost, text: &str| {
+        host.pump_frames(4).expect("renders");
+        assert_eq!(TextBox::text(&part), text, "the text box");
+        assert_eq!(ComboBox::text(&combo), text, "ComboBox.Text");
+    };
+
+    UIElement::focus(&combo, FocusState::Keyboard);
+    host.pump_frames(4).expect("renders");
+    assert!(UIElement::render_size(&part).width > 100.0, "the text box shows when it has the focus");
+    host.input(&InputEvent::new(InputKind::Character, 1).with_text("Teal")).expect("text");
+    shown(host, "Teal");
+    host.input(&InputEvent::new(InputKind::KeyDown, 2).with_key(13, 0, 1)).expect("Enter");
+    shown(host, "Teal");
+    assert_eq!(selector::selected_item(&combo), Value::Str("Teal".into()));
+
+    for open in [true, false] {
+        ComboBox::set_is_drop_down_open(&combo, open).expect("IsDropDownOpen");
+        shown(host, "Teal");
+    }
+    UIElement::focus(&button, FocusState::Keyboard);
+    shown(host, "Teal");
+    set(&combo, PROP_FRAMEWORKELEMENT_REQUESTEDTHEME, Value::Enum(2));
+    shown(host, "Teal");
+    assert_eq!(selector::selected_item(&combo), Value::Str("Teal".into()));
+
+    let presenter = Control::get_template_child(&combo, "ContentPresenter").expect("ContentPresenter");
+    assert_eq!(uno_element::ContentPresenter::content(&presenter), Value::Str("Teal".into()));
+    assert!(UIElement::render_size(&presenter).width > 0.0, "the closed box draws the custom value");
+}
