@@ -15,14 +15,23 @@ mod shell;
 use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::activation::activate_type;
+use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
 use uno_element::{
-    FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutSubItem, Popup, ToolTip,
-    UIElement, VisualTreeHelper, dialogs::content_dialog::ContentDialog,
-    dropdowns::combo_box::ComboBox, get_actual_tool_tip, set_tool_tip,
+    FlyoutBase, FocusState, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutItem,
+    MenuFlyoutSubItem, Popup, ToolTip, UIElement, VisualTreeHelper,
+    dialogs::content_dialog::ContentDialog, dropdowns::combo_box::ComboBox, get_actual_tool_tip,
+    set_tool_tip,
+};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
 };
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::PROP_BUTTON_FLYOUT;
+use uno_meta::tables::{
+    PROP_BUTTON_FLYOUT, PROP_TOOLTIPSERVICE_TOOLTIP, PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_UIELEMENT_ISTABSTOP,
+};
 use uno_props::{DependencyObject, Value};
 use uno_types::{PointF, RectF};
 
@@ -173,6 +182,99 @@ fn first_sub_menu_open_matches_the_second() {
         assert!(inside_window(first), "corner {corner}: {first:?} is outside the window");
         assert!(!intersects(first, item), "corner {corner}: {first:?} covers {item:?}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Context menus and tooltips (11-14). The page has neither, so each test sets its own.
+// ---------------------------------------------------------------------------------------------
+
+fn right_click(host: &mut HeadlessHost, x: f64, y: f64) {
+    let hover = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+    let pressed = hover | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON;
+    for (kind, flags) in [(InputKind::PointerDown, pressed), (InputKind::PointerUp, hover)] {
+        let event = InputEvent::new(kind, 0)
+            .with_pointer(1, PointerDeviceKind::Mouse, x, y)
+            .with_flags(flags);
+        host.input(&event).expect("input");
+    }
+}
+
+fn shift_f10(host: &mut HeadlessHost) {
+    const VK_F10: u32 = 0x79;
+    let event = InputEvent::new(InputKind::KeyDown, 0)
+        .with_key(VK_F10, 0, 0)
+        .with_modifiers(VIRTUAL_KEY_MODIFIER_SHIFT);
+    host.input(&event).expect("input");
+}
+
+/// The panel's menu opens for a label in it, at the pointer or, from the keyboard, at the panel.
+#[test]
+fn a_context_flyout_on_the_page_opens_from_a_label_in_it() {
+    let (mut host, page) = flyouts_dialogs();
+    let panel = named(&page, "FlyoutButton").parent().expect("the StackPanel");
+    let label = VisualTreeHelper::get_child(&panel, 0).expect("the first TextBlock");
+    let menu = MenuFlyout::create();
+    let item = MenuFlyoutItem::create();
+    MenuFlyoutItem::set_text(&item, "From the page").expect("Text");
+    ItemCollection::append(&MenuFlyout::items(&menu), Value::Object(item));
+    panel
+        .set_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT), Value::Object(menu.clone()))
+        .expect("ContextFlyout");
+    // A label takes the focus only when the app asks for it.
+    label.set_value(PropertyIndex(PROP_UIELEMENT_ISTABSTOP), Value::Bool(true)).expect("IsTabStop");
+    host.run_until_idle().expect("the page settles");
+
+    let area = bounds(&label);
+    let (x, y) = (area.x + 10.0, area.y + area.height / 2.0);
+    let mut opens = Vec::new();
+    for from_keyboard in [false, true] {
+        if from_keyboard {
+            assert!(UIElement::focus(&label, FocusState::Keyboard), "the label has the focus");
+            shift_f10(&mut host);
+        } else {
+            right_click(&mut host, x.into(), y.into());
+        }
+        assert_open_popups(&host, 1);
+        let target = FlyoutBase::target(&menu).expect("a target");
+        assert!(target.ptr_eq(&panel), "keyboard {from_keyboard}: the panel has the flyout");
+        let (first_frame, settled) = topmost_bounds(&mut host);
+        assert_eq!(first_frame, settled, "keyboard {from_keyboard}: the first drawn frame");
+        assert!(settled.width > 0.0 && inside_window(settled), "{from_keyboard}: {settled:?}");
+        opens.push(settled);
+        FlyoutBase::hide(&menu);
+        host.pump_frames(FRAMES).expect("close");
+        assert_open_popups(&host, 0);
+    }
+    assert_eq!((opens[0].x, opens[0].y), (x, y), "the menu starts at the pointer");
+    // The panel is almost as tall as the window, so the menu lies over its top edge.
+    let centre = |rect: RectF| rect.x + rect.width / 2.0;
+    let distance = (centre(opens[1]) - centre(bounds(&panel))).abs();
+    assert!(distance <= 1.0, "the menu {:?} is centred on the panel", opens[1]);
+}
+
+/// Hovering shows the tooltip that the property holds, and the click still opens the flyout.
+#[test]
+fn a_tool_tip_set_as_a_property_does_not_stop_the_click() {
+    let (mut host, page) = flyouts_dialogs();
+    let button = named(&page, "FlyoutButton");
+    button
+        .set_value(PropertyIndex(PROP_TOOLTIPSERVICE_TOOLTIP), Value::Str("Opens a flyout".into()))
+        .expect("ToolTip");
+    let tooltip = get_actual_tool_tip(&button).expect("the property registers the button");
+    let area = bounds(&button);
+    let (x, y) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
+    let mut mouse = host.mouse();
+    mouse.move_to(&mut host, x.into(), y.into()).expect("hover");
+    host.pump_frames(FRAMES).expect("the hover time passes");
+    assert!(ToolTip::is_open(&tooltip), "hovering opens the tooltip");
+    assert_open_popups(&host, 1);
+
+    mouse.press(&mut host, x.into(), y.into()).expect("press");
+    mouse.release(&mut host).expect("release");
+    host.pump_frames(FRAMES).expect("the flyout settles");
+    assert!(FlyoutBase::is_open(&flyout_of(&button)), "the click opens the flyout");
+    assert!(!ToolTip::is_open(&tooltip), "the press closes the tooltip");
+    assert_open_popups(&host, 1);
 }
 
 // ---------------------------------------------------------------------------------------------

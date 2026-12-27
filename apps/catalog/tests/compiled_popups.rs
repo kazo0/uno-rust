@@ -1,5 +1,6 @@
 //! Open each catalog popup through the loader and the compiled by-use build and compare them.
 //! A popup's contents are created by the framework, so no page names their types (CR-01).
+//! The popups of FlyoutsDialogs are also reopened and recoloured (TREE-08, RES-05, A11Y-02).
 #![cfg(feature = "compiled")]
 
 #[path = "../src/pages.rs"]
@@ -45,10 +46,10 @@ struct Case {
     open: Open,
 }
 
+/// One frame and what its open popups are.
 #[derive(Debug)]
 struct Shot {
-    closed: Vec<u8>,
-    open: Vec<u8>,
+    pixels: Vec<u8>,
     /// The type of every element in the open popups, and whether a control has a template root.
     tree: Vec<String>,
     /// Pixel bounds of each open popup: left, top, right, bottom.
@@ -73,7 +74,8 @@ fn object(owner: &Element, property: u32) -> Element {
 /// because its caret timer keeps running.
 const FRAMES: u32 = 60;
 
-fn shoot(case: &Case, compiled: bool) -> Shot {
+/// The catalog page `name` in a new host, built by the compiler or read by the loader.
+fn load(name: &'static str, compiled: bool) -> (HeadlessHost, Element) {
     let mut host = HeadlessHost::new(shell::WINDOW.0, shell::WINDOW.1, 1.0).unwrap();
     if compiled {
         shell::install_fluent().unwrap();
@@ -81,23 +83,22 @@ fn shoot(case: &Case, compiled: bool) -> Shot {
     } else {
         let dictionary = uno_theme_fluent::install().unwrap();
         ResourceDictionary::merge(&Application::resources(), &dictionary).unwrap();
-        register_type(&format!("catalog.{}Page", case.page), TypeIndex(TYPE_PAGE)).unwrap();
+        register_type(&format!("catalog.{name}Page"), TypeIndex(TYPE_PAGE)).unwrap();
     }
     settings::apply(&CatalogSettings::DEFAULT);
     let frame = Frame::create();
-    Frame::navigate(&frame, pages::page_type(case.page).unwrap(), None).unwrap();
+    Frame::navigate(&frame, pages::page_type(name).unwrap(), None).unwrap();
     let Value::Object(page) = Frame::content(&frame) else {
-        panic!("no {} page", case.page)
+        panic!("no {name} page")
     };
     assert_eq!(
         Page::component(&page).is_some(),
         compiled,
-        "{} activation",
-        case.page
+        "{name} activation"
     );
     if !compiled {
-        let path = format!("{}/pages/{}.xaml", env!("CARGO_MANIFEST_DIR"), case.page);
-        let uri = format!("ms-appx:///catalog/pages/{}.xaml", case.page);
+        let path = format!("{}/pages/{name}.xaml", env!("CARGO_MANIFEST_DIR"));
+        let uri = format!("ms-appx:///catalog/pages/{name}.xaml");
         XamlReader::load_into_with_events(
             &std::fs::read_to_string(path).unwrap(),
             Some(&uri),
@@ -107,19 +108,27 @@ fn shoot(case: &Case, compiled: bool) -> Shot {
         )
         .unwrap();
     }
-    pages::load_into(&page, case.page).unwrap();
+    pages::load_into(&page, name).unwrap();
     host.set_content(frame).unwrap();
     host.run_until_idle().unwrap();
-    (case.prepare)(&mut host, &page);
-    host.pump_frames(FRAMES).unwrap();
-    assert!(VisualTreeHelper::get_open_popups(host.content_root()).is_empty());
-    let closed = host.pixels();
-    (case.open)(&mut host, &page);
-    host.pump_frames(FRAMES).unwrap();
+    (host, page)
+}
 
+/// The page of `case` before and after its popup opened.
+fn shoot(case: &Case, compiled: bool) -> [Shot; 2] {
+    let (mut host, page) = load(case.page, compiled);
+    (case.prepare)(&mut host, &page);
+    let closed = settle(&mut host);
+    assert!(VisualTreeHelper::get_open_popups(host.content_root()).is_empty());
+    (case.open)(&mut host, &page);
+    [closed, settle(&mut host)]
+}
+
+/// Runs the transitions to their end and describes the last frame.
+fn settle(host: &mut HeadlessHost) -> Shot {
+    host.pump_frames(FRAMES).unwrap();
     let mut shot = Shot {
-        closed,
-        open: host.pixels(),
+        pixels: host.pixels(),
         tree: Vec::new(),
         bounds: Vec::new(),
     };
@@ -182,8 +191,8 @@ fn differing(
     )
 }
 
-fn check(case: &'static Case) {
-    // The two scalar limits of the frozen CPU policy, as in compiled_theme_flip.
+/// The two scalar limits of the frozen CPU policy, as in compiled_theme_flip.
+fn policy() -> (u8, f64) {
     let limit = |key: &str| {
         include_str!("../../../image-diff-policy.toml")
             .lines()
@@ -193,23 +202,40 @@ fn check(case: &'static Case) {
             .1
             .trim()
     };
-    let threshold = limit("channel_threshold").parse::<u8>().unwrap();
-    let fraction = limit("max_diff_fraction").parse::<f64>().unwrap();
+    (
+        limit("channel_threshold").parse().unwrap(),
+        limit("max_diff_fraction").parse().unwrap(),
+    )
+}
+
+/// Runs `shoot` for the loader and for the compiled build.
+fn in_both_builds<const N: usize>(
+    shoot: impl Fn(bool) -> [Shot; N] + Copy + Send + 'static,
+) -> [[Shot; N]; 2] {
     // Application resources, theme caches and activation factories are thread-local.
-    let loader = std::thread::spawn(move || shoot(case, false));
-    let compiled = std::thread::spawn(move || shoot(case, true));
-    let (loader, compiled) = (loader.join().unwrap(), compiled.join().unwrap());
+    [false, true]
+        .map(|compiled| std::thread::spawn(move || shoot(compiled)))
+        .map(|build| build.join().unwrap())
+}
+
+fn check(case: &'static Case) {
+    let [[closed, loader], [_, compiled]] = in_both_builds(move |compiled| shoot(case, compiled));
     let name = case.name;
 
     // Two blank images must not pass: the loader build drew something inside each popup.
     assert!(!loader.bounds.is_empty(), "{name}: no popup is open");
     for area in &loader.bounds {
-        let (drawn, _) = differing(&loader.open, &loader.closed, *area, threshold);
+        let (drawn, _) = differing(&loader.pixels, &closed.pixels, *area, policy().0);
         assert!(drawn > 0, "{name}: the loader drew nothing in {area:?}");
     }
+    assert_same(name, &loader, &compiled);
+}
+
+fn assert_same(name: &str, loader: &Shot, compiled: &Shot) {
+    let (threshold, fraction) = policy();
     let (count, total) = differing(
-        &compiled.open,
-        &loader.open,
+        &compiled.pixels,
+        &loader.pixels,
         [0, 0, WIDTH, HEIGHT],
         threshold,
     );
@@ -224,7 +250,7 @@ fn check(case: &'static Case) {
     assert_eq!(compiled.tree, loader.tree, "{name}: popup contents");
     assert_eq!(compiled.bounds, loader.bounds, "{name}: popup bounds");
     for area in &loader.bounds {
-        let (count, total) = differing(&compiled.open, &loader.open, *area, threshold);
+        let (count, total) = differing(&compiled.pixels, &loader.pixels, *area, threshold);
         assert!(
             count as f64 / total as f64 <= fraction,
             "{name}: {count}/{total} pixels differ in {area:?}"
@@ -435,6 +461,85 @@ fn every_catalog_popup_matches_the_loader() {
         .map(|case| case.name)
         .collect();
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+fn set_theme(theme: &str) {
+    settings::apply(&CatalogSettings::DEFAULT.with_theme(theme).unwrap());
+}
+
+fn hide_flyout_of(page: &Element, button: &str) {
+    FlyoutBase::hide(&object(&named(page, button), PROP_BUTTON_FLYOUT));
+}
+
+const STEPS: [&str; 7] = [
+    "first open",
+    "closed",
+    "reopened",
+    "dark while open",
+    "closed in dark",
+    "high contrast while closed",
+    "reopened in high contrast",
+];
+
+/// The frame after each of `STEPS`, all in one host: a second open in the same session is what
+/// comparing first opens left out.
+fn reopen_and_recolour(case: &Case, close: Open, compiled: bool) -> [Shot; STEPS.len()] {
+    let (mut host, page) = load(case.page, compiled);
+    let host = &mut host;
+    let mut step = |run: &dyn Fn(&mut HeadlessHost)| {
+        run(host);
+        settle(host)
+    };
+    [
+        step(&|host| (case.open)(host, &page)),
+        step(&|host| close(host, &page)),
+        step(&|host| (case.open)(host, &page)),
+        step(&|_| set_theme("dark")),
+        step(&|host| close(host, &page)),
+        step(&|_| set_theme("highcontrast")),
+        step(&|host| (case.open)(host, &page)),
+    ]
+}
+
+/// Both builds share the popup code, so they can agree on a wrong frame. The checks inside each
+/// build see that; `popup_lifecycle.rs` compares the same steps with fresh hosts.
+#[test]
+fn popups_reopen_and_recolour_like_the_loader() {
+    let cases: [(&'static Case, Open); 3] = [
+        (&CASES[0], |_, page| hide_flyout_of(page, "FlyoutButton")),
+        (&CASES[1], |_, page| hide_flyout_of(page, "MenuButton")),
+        (&CASES[2], |_, page| {
+            ContentDialog::hide(&named(page, "SampleDialog"))
+        }),
+    ];
+    for (case, close) in cases {
+        let [loader, compiled] =
+            in_both_builds(move |compiled| reopen_and_recolour(case, close, compiled));
+        for (build, shots) in [("loader", &loader), ("compiled", &compiled)] {
+            let name = format!("{}, {build}", case.name);
+            for (step, shot) in STEPS.iter().zip(shots) {
+                let closed = step.contains("closed");
+                assert_eq!(shot.bounds.is_empty(), closed, "{name}: {step}");
+            }
+            let [first, _, reopened, dark, _, _, contrast] = shots;
+            assert_eq!(reopened.bounds, first.bounds, "{name}: first open and reopen");
+            for (theme, shot) in [("dark", dark), ("high contrast", contrast)] {
+                for area in &shot.bounds {
+                    let (changed, total) =
+                        differing(&shot.pixels, &reopened.pixels, *area, policy().0);
+                    // The popups of a dialog cover the window, and its card is a tenth of that.
+                    let part = if *area == [0, 0, WIDTH, HEIGHT] { 20 } else { 2 };
+                    assert!(
+                        changed * part > total,
+                        "{name}: only {changed}/{total} pixels in {area:?} changed to {theme}"
+                    );
+                }
+            }
+        }
+        for (step, (loader, compiled)) in STEPS.iter().zip(loader.iter().zip(&compiled)) {
+            assert_same(&format!("{}, {step}", case.name), loader, compiled);
+        }
+    }
 }
 
 #[test]

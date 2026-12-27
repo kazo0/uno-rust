@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use uno_base::live_objects;
 use uno_capi::*;
-use uno_meta::metadata_api::{TypeIndex, property_by_name};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name};
 use uno_meta::tables::{
     TYPE_BUTTON, TYPE_CANVAS, TYPE_CONTENTCONTROL, TYPE_CONTROL, TYPE_FRAMEWORKELEMENT,
     TYPE_THICKNESS, VALUE_KIND_F64, VALUE_KIND_FOREIGN, VALUE_KIND_STRING,
@@ -1168,6 +1168,42 @@ fn reveal(object: &DependencyObject, _: &PropertyChange) {
     REVEALED.set(uno_base::Weak::from_ref(object).upgrade());
 }
 
+/// A property whose changed callback gives the object behind a handle.
+fn register_probe(name: &'static str) -> u32 {
+    DependencyProperty::register(
+        TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT),
+        name,
+        VALUE_KIND_F64,
+        PropertyMetadata { default: Value::F64(0.0), changed: Some(reveal), create_default: None },
+        0,
+    )
+    .expect("probe property")
+    .0
+}
+
+fn object_behind(handle: u64, probe: u32) -> uno_base::Strong<DependencyObject> {
+    assert_eq!(uno_set_f64(handle, probe, 1.0), UNO_OK);
+    assert_eq!(uno_clear_value(handle, probe), UNO_OK);
+    REVEALED.take().expect("the object behind the handle")
+}
+
+/// A 200x100 window with `content`, after its first frame.
+fn open_window(content: u64) -> u64 {
+    let mut window = 0u64;
+    // SAFETY: `window` is a valid out pointer.
+    assert_eq!(unsafe { uno_window_create(200.0, 100.0, 1.0, &mut window) }, UNO_OK);
+    assert_eq!(uno_window_set_content(window, content), UNO_OK);
+    let mut needs_frame = 0i32;
+    // SAFETY: `needs_frame` is a valid out pointer.
+    assert_eq!(unsafe { uno_window_frame(window, 0, &mut needs_frame) }, UNO_OK);
+    window
+}
+
+fn pump_ms(ms: u64) {
+    // SAFETY: a null out pointer is allowed.
+    assert_eq!(unsafe { uno_pump(ms * 1_000_000, std::ptr::null_mut()) }, UNO_OK);
+}
+
 /// A C host has no other way to give an element a tooltip than ToolTipService.ToolTip (11-03).
 #[test]
 fn tool_tip_property_set_by_the_host_opens_the_tool_tip() {
@@ -1175,32 +1211,8 @@ fn tool_tip_property_set_by_the_host_opens_the_tool_tip() {
     use uno_meta::tables::{TYPE_TOOLTIP, TYPE_TOOLTIPSERVICE};
     init();
     let property = prop(TYPE_TOOLTIPSERVICE, "ToolTip");
-    // The changed callback of a custom property gives the object behind a handle.
-    let probe = DependencyProperty::register(
-        TypeIndex(uno_meta::tables::TYPE_DEPENDENCYOBJECT),
-        "ToolTipProbe",
-        VALUE_KIND_F64,
-        PropertyMetadata { default: Value::F64(0.0), changed: Some(reveal), create_default: None },
-        0,
-    )
-    .expect("probe property");
-    let object = |handle: u64| {
-        assert_eq!(uno_set_f64(handle, probe.0, 1.0), UNO_OK);
-        assert_eq!(uno_clear_value(handle, probe.0), UNO_OK);
-        REVEALED.take().expect("the object behind the handle")
-    };
-    let window = |content: u64| {
-        let mut window = 0u64;
-        // SAFETY: `window` is a valid out pointer.
-        assert_eq!(unsafe { uno_window_create(200.0, 100.0, 1.0, &mut window) }, UNO_OK);
-        assert_eq!(uno_window_set_content(window, content), UNO_OK);
-        let mut needs_frame = 0i32;
-        // SAFETY: `needs_frame` is a valid out pointer.
-        assert_eq!(unsafe { uno_window_frame(window, 0, &mut needs_frame) }, UNO_OK);
-        window
-    };
-    // SAFETY: a null out pointer is allowed.
-    let pump = |ms: u64| assert_eq!(unsafe { uno_pump(ms * 1_000_000, std::ptr::null_mut()) }, UNO_OK);
+    let probe = register_probe("ToolTipProbe");
+    let object = |handle: u64| object_behind(handle, probe);
     // The first round fills the framework caches of the thread.
     let mut objects_before = 0;
     for round in 0..3u64 {
@@ -1220,20 +1232,107 @@ fn tool_tip_property_set_by_the_host_opens_the_tool_tip() {
         let element = object(button);
         let tooltip = get_actual_tool_tip(&element).expect("the property registers the Button");
 
-        let window = window(button);
+        let window = open_window(button);
         let start = round * 10_000;
-        pump(start);
+        pump_ms(start);
         assert!(UIElement::focus(&element, FocusState::Keyboard), "keyboard focus");
-        pump(start);
-        pump(start + 799);
+        pump_ms(start);
+        pump_ms(start + 799);
         assert!(!ToolTip::is_open(&tooltip));
-        pump(start + 800);
+        pump_ms(start + 800);
         assert!(ToolTip::is_open(&tooltip), "keyboard focus opens the tooltip");
         drop((tooltip, element));
 
         assert_eq!(uno_window_destroy(window), UNO_OK);
         assert_eq!(uno_release(button), UNO_OK);
-        pump(start + 1000);
+        pump_ms(start + 1000);
+        assert_eq!(uno_live_handle_count(), 0);
+        if round == 0 {
+            objects_before = uno_live_object_count();
+        }
+    }
+    assert_eq!(uno_live_object_count(), objects_before, "no object outlives its handles");
+}
+
+/// The same with a page: its markup brings the first tooltip, and the host replaces it (11-14).
+#[test]
+fn tool_tip_of_a_loaded_page_is_replaced_by_the_host() {
+    use uno_element::{ToolTip, get_actual_tool_tip};
+    use uno_host::input_event::{
+        PointerDeviceKind, UNO_INPUT_FLAG_IN_RANGE, UNO_INPUT_POINTER_MOVE,
+    };
+    use uno_meta::tables::{
+        PROP_CONTENTCONTROL_CONTENT, PROP_TEXTBLOCK_TEXT, TYPE_PAGE, TYPE_TOOLTIPSERVICE,
+    };
+    init();
+    let property = prop(TYPE_TOOLTIPSERVICE, "ToolTip");
+    let content = prop(TYPE_PAGE, "Content");
+    let probe = register_probe("PageToolTipProbe");
+    let move_to = |window: u64, x: f64, ms: u64| {
+        // SAFETY: every field is a number or a pointer that may be null.
+        let mut event: UnoInputEvent = unsafe { std::mem::zeroed() };
+        event.size = size_of::<UnoInputEvent>() as u32;
+        event.kind = UNO_INPUT_POINTER_MOVE;
+        event.timestamp_ns = ms * 1_000_000;
+        event.pointer_id = 1;
+        event.device = PointerDeviceKind::Mouse as u32;
+        event.flags = UNO_INPUT_FLAG_IN_RANGE;
+        (event.x, event.y) = (x, 50.0);
+        let mut handled = 0i32;
+        // SAFETY: `event` and `handled` are valid for the call.
+        let status = unsafe { uno_window_input(window, &event, &mut handled) };
+        assert_eq!(status, UNO_OK, "{}", last_error());
+    };
+    // The first round fills the framework caches of the thread.
+    let mut objects_before = 0;
+    for round in 0..3u64 {
+        // The tooltip owner covers the left half of the page.
+        let page = xaml_load(
+            r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                 <Border Width="100" HorizontalAlignment="Left" Background="Red" ToolTipService.ToolTip="Save" />
+               </Page>"#,
+        )
+        .unwrap_or_else(|status| panic!("load failed {status}: {}", last_error()));
+        let mut owner = 0u64;
+        // SAFETY: `owner` is a valid out pointer.
+        assert_eq!(unsafe { uno_get_object(page, content, &mut owner) }, UNO_OK);
+        assert_eq!(get_string(owner, property), "Save");
+        let element = object_behind(owner, probe);
+        let window = open_window(page);
+
+        let mut now = 1000 + round * 10_000;
+        let mut hover = |text: &str| {
+            let tooltip = get_actual_tool_tip(&element).expect("the owner is registered");
+            // A string is shown by a TextBlock.
+            let Value::Object(block) = tooltip.get_value(PropertyIndex(PROP_CONTENTCONTROL_CONTENT))
+            else {
+                panic!("{text}: no content")
+            };
+            assert_eq!(block.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)), Value::Str(text.into()));
+            pump_ms(now);
+            move_to(window, 50.0, now);
+            pump_ms(now + 799);
+            assert!(!ToolTip::is_open(&tooltip), "{text}: open before the hover time");
+            pump_ms(now + 800);
+            assert!(ToolTip::is_open(&tooltip), "{text}: hovering opens it");
+            now += 1000;
+            tooltip
+        };
+        let first = hover("Save");
+        // SAFETY: the literal is valid for reads of its length.
+        assert_eq!(unsafe { uno_set_string(owner, property, b"Save all".as_ptr(), 8) }, UNO_OK);
+        assert!(!ToolTip::is_open(&first), "the replaced tooltip closes");
+        move_to(window, 150.0, 2000 + round * 10_000);
+        let second = hover("Save all");
+        assert!(!second.ptr_eq(&first));
+        drop((first, second, element));
+
+        // Shut down with the tooltip open.
+        assert_eq!(uno_window_destroy(window), UNO_OK);
+        for handle in [owner, page] {
+            assert_eq!(uno_release(handle), UNO_OK);
+        }
+        pump_ms(9000 + round * 10_000);
         assert_eq!(uno_live_handle_count(), 0);
         if round == 0 {
             objects_before = uno_live_object_count();
