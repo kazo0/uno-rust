@@ -137,7 +137,7 @@ The whole workspace suite did not run. No golden, reference, policy, threshold o
 - **ItemsRepeater still holds a borrow while app code runs.** `FlowLayoutAlgorithm` keeps its `ElementManager` borrowed while it recycles elements, so `ElementClearing` handlers and commits run inside it. The four ways back in that were found (`ItemsSource`, `Layout`, `ItemTemplate`, a layout pass) now wait or do nothing. Releasing the borrow itself means a rewrite of `ElementManager`, so another way in would panic again.
 - **A popup that is opened without a child stays invisible when it gets one.** `open_popup` returns when there is no child, and `popup_child_changed` does not open it later. WinUI does (`CPopup::SetChild` calls `Open`, Popup.cpp:2370). Found by a test setup, not by a finding, and not fixed.
 - A popup that leaves with its page is not opened again when a handler asks for it. WinUI would open it. This is in the deviation record.
-- Handlers that open and close a popup or flyout in turn end with it closed.
+- Handlers that open and close a popup or flyout in turn end with it closed. At the time of this report that held only when the reopen was asked for while the child left. From a `Closed` handler they nested without a limit. Plan 11-17 fixed that case too.
 - A child that a handler removes and adds again before its own turn in `clear` is removed with the others. No child is left behind.
 
 ---

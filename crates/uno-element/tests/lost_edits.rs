@@ -30,7 +30,7 @@ use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
     AddDeleteThemeTransition, Border, Button, CollectionError, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, DataTemplate,
-    EventIndex, Flyout, FlyoutBase, FlyoutShowOptions, FocusState,
+    EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs, FlyoutShowOptions, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPanelTemplate, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
     StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
     UserControl, Viewbox, VisualTreeHelper, is_live,
@@ -972,6 +972,8 @@ thread_local! {
     static POPUP_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
     /// Runs in every `Popup.Opened`.
     static ON_OPENED: RefCell<Option<Action>> = const { RefCell::new(None) };
+    /// Runs in every `Popup.Closed`.
+    static ON_CLOSED: RefCell<Option<Action>> = const { RefCell::new(None) };
 }
 
 extern "C" fn on_popup_opened(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -981,8 +983,11 @@ extern "C" fn on_popup_opened(_ctx: *mut c_void, sender: &DependencyObject, _arg
     }
 }
 
-extern "C" fn on_popup_closed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     POPUP_EVENTS.with_borrow_mut(|log| log.push("Closed"));
+    if let Some(action) = ON_CLOSED.with_borrow(Clone::clone) {
+        action(&Weak::from_ref(sender).upgrade().expect("sender"));
+    }
 }
 
 /// The page of [`window`] with an open popup whose child is a red square of 200 with `editor`.
@@ -1219,6 +1224,49 @@ fn a_popup_that_opens_at_each_close_does_not_hang() {
     }
 }
 
+/// `Popup.Closed` opens the popup, alone and with a `Popup.Opened` that closes it.
+#[test]
+fn a_popup_that_popup_closed_opens_again() {
+    for light_dismiss in [false, true] {
+        let case = format!("light dismiss: {light_dismiss}");
+        let (window, popup, child) = popup_window(&Button::create(), light_dismiss);
+        let as_set = Rc::new(Cell::new(true));
+        let set_open = |open: bool| -> Option<Action> {
+            let as_set = Rc::clone(&as_set);
+            Some(Rc::new(move |popup| {
+                if POPUP_EVENTS.with_borrow(Vec::len) < TOO_MANY as usize {
+                    Popup::set_is_open(popup, open).unwrap();
+                    as_set.set(as_set.get() && Popup::is_open(popup) == open);
+                }
+            }))
+        };
+        ON_CLOSED.set(set_open(true));
+        for close in 1..=3 {
+            Popup::set_is_open(&popup, false).unwrap();
+            assert_eq!(POPUP_EVENTS.take(), ["Closed", "Opened"], "{case}, close {close}");
+            window.assert_popup(&popup, &child, true, &format!("{case}, close {close}"));
+        }
+
+        ON_OPENED.set(set_open(false));
+        Popup::set_is_open(&popup, false).unwrap();
+        assert_eq!(POPUP_EVENTS.take(), ["Closed", "Opened", "Closed"], "{case}");
+        window.assert_popup(&popup, &child, false, &case);
+        Popup::set_is_open(&popup, true).unwrap();
+        assert_eq!(POPUP_EVENTS.take(), ["Opened", "Closed", "Opened", "Closed"], "{case}, opened");
+        window.assert_popup(&popup, &child, false, &format!("{case}, opened"));
+        assert!(as_set.get(), "{case}: IsOpen is what the handler has set");
+
+        // Without the handlers it opens and closes as before.
+        ON_OPENED.set(None);
+        ON_CLOSED.set(None);
+        for open in [true, false] {
+            Popup::set_is_open(&popup, open).unwrap();
+            window.assert_popup(&popup, &child, open, &format!("{case}, without handlers"));
+        }
+        assert_eq!(POPUP_EVENTS.take(), ["Opened", "Closed"], "{case}, without handlers");
+    }
+}
+
 // ---- Collections whose handlers change them while the children leave ----------------------------
 
 /// `panel` has exactly `expected`, and of `all` only these are live or have a parent.
@@ -1409,22 +1457,47 @@ fn a_handler_may_change_the_panel_before_the_child_is_replaced() {
 
 thread_local! {
     static FLYOUT_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// Runs in every flyout event. The result cancels a `Closing`.
+    static ON_FLYOUT_EVENT: RefCell<Option<FlyoutAction>> = const { RefCell::new(None) };
 }
 
-extern "C" fn on_flyout_event(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+type FlyoutAction = Rc<dyn Fn(&'static str, &Element) -> bool>;
+
+extern "C" fn on_flyout_event(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let name = ["Opened", "Closing", "Closed"][ctx.addr()];
     FLYOUT_EVENTS.with_borrow_mut(|log| log.push(name));
+    if let Some(action) = ON_FLYOUT_EVENT.with_borrow(Clone::clone)
+        && action(name, &Weak::from_ref(sender).upgrade().expect("sender"))
+    {
+        args.payload_mut::<FlyoutBaseClosingEventArgs>().expect("Closing").set_cancel(true);
+    }
+}
+
+/// Runs `action` in every flyout event, until there are too many.
+fn at_flyout_events(action: impl Fn(&'static str, &Element) -> bool + 'static) {
+    ON_FLYOUT_EVENT.set(Some(Rc::new(move |name, flyout| {
+        // Flyouts that hide each other end when a `Closing` is cancelled.
+        if FLYOUT_EVENTS.with_borrow(Vec::len) >= TOO_MANY as usize {
+            return name == "Closing";
+        }
+        action(name, flyout)
+    })));
+}
+
+fn flyout_with(content: &Element) -> Element {
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(content.clone())).expect("Content");
+    FlyoutBase::add_opened_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(0), None);
+    FlyoutBase::add_closing_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(1), None);
+    FlyoutBase::add_closed_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(2), None);
+    flyout
 }
 
 /// The page of [`window`] with a flyout of a NumberBox that is shown at `before`.
 fn flyout_window() -> (Window, Element, Element) {
     let window = window(&Button::create());
     let number = number_box(1.0);
-    let flyout = Flyout::create();
-    Flyout::set_content(&flyout, Value::Object(number.clone())).expect("Content");
-    FlyoutBase::add_opened_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(0), None);
-    FlyoutBase::add_closing_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(1), None);
-    FlyoutBase::add_closed_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(2), None);
+    let flyout = flyout_with(&number);
     FlyoutBase::show_at(&flyout, &window.before).expect("ShowAt");
     window.idle();
     window.edit(&input_of(&number), "7");
@@ -1556,6 +1629,110 @@ fn a_flyout_that_popup_closed_shows_again_opens_after_the_close() {
     FlyoutBase::hide(&flyout);
     window.assert_flyout(&flyout, &number, Some(&window.before), "Popup.Closed");
     assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"]);
+}
+
+/// `Flyout.Closed` shows the flyout, alone and with a `Flyout.Opened` that hides it.
+#[test]
+fn a_flyout_that_flyout_closed_shows_again() {
+    let (window, flyout, number) = flyout_window();
+    let show = |target: &Element, hides: bool| {
+        let target = target.clone();
+        at_flyout_events(move |name, flyout| {
+            match name {
+                "Closed" => FlyoutBase::show_at(flyout, &target).unwrap(),
+                "Opened" if hides => FlyoutBase::hide(flyout),
+                _ => {}
+            }
+            false
+        });
+    };
+    for (close, target) in [&window.other, &window.before, &window.other].into_iter().enumerate() {
+        show(target, false);
+        FlyoutBase::hide(&flyout);
+        assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"], "close {close}");
+        window.assert_flyout(&flyout, &number, Some(target), &format!("close {close}"));
+    }
+
+    show(&window.before, true);
+    FlyoutBase::hide(&flyout);
+    let once_more = ["Closing", "Closed", "Opened", "Closing", "Closed"];
+    assert_eq!(FLYOUT_EVENTS.take(), once_more);
+    window.assert_flyout(&flyout, &number, None, "hidden");
+    FlyoutBase::show_at(&flyout, &window.other).unwrap();
+    assert_eq!(FLYOUT_EVENTS.take(), [&["Opened"], &once_more[..]].concat(), "shown");
+    window.assert_flyout(&flyout, &number, None, "shown");
+
+    // Without the handlers it opens and closes as before.
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::show_at(&flyout, &window.other).unwrap();
+    window.assert_flyout(&flyout, &number, Some(&window.other), "without handlers");
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, None, "without handlers");
+    assert_eq!(FLYOUT_EVENTS.take(), ["Opened", "Closing", "Closed"]);
+}
+
+/// Two flyouts, each shown at an element of the other. A cancelled `Closing` is what makes this
+/// possible: the second one stays open while the first one moves to it.
+#[test]
+fn flyouts_that_are_shown_at_each_other_can_be_hidden() {
+    for hide_second in [false, true] {
+        let window = window(&Button::create());
+        let targets = [Button::create(), Button::create()];
+        let flyouts = targets.each_ref().map(|target| {
+            let content = Grid::create();
+            support::append_child(&content, target);
+            flyout_with(&content)
+        });
+        FlyoutBase::show_at(&flyouts[0], &window.before).unwrap();
+        window.idle();
+        FlyoutBase::show_at(&flyouts[1], &targets[0]).unwrap();
+        window.idle();
+        let second = flyouts[1].clone();
+        at_flyout_events(move |name, flyout| name == "Closing" && flyout.ptr_eq(&second));
+        FlyoutBase::show_at(&flyouts[0], &targets[1]).unwrap();
+        window.idle();
+        for (flyout, target) in flyouts.iter().zip([&targets[1], &targets[0]]) {
+            assert!(FlyoutBase::is_open(flyout) && is_live(target), "both are open");
+            assert!(FlyoutBase::target(flyout).is_some_and(|shown_at| shown_at.ptr_eq(target)), "at each other");
+        }
+
+        FLYOUT_EVENTS.take();
+        at_flyout_events(|_, _| false);
+        FlyoutBase::hide(&flyouts[usize::from(hide_second)]);
+        assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closing", "Closed", "Closed"], "second: {hide_second}");
+        window.idle();
+        assert!(!flyouts.iter().any(|flyout| FlyoutBase::is_open(flyout)), "second: {hide_second}");
+        assert_eq!(VisualTreeHelper::get_open_popups(window.root()).len(), 0);
+        ON_FLYOUT_EVENT.set(None);
+    }
+}
+
+/// A `Closing` that is cancelled keeps the flyout open, also when its handler hides it. The next `Hide`
+/// closes it.
+#[test]
+fn a_flyout_can_be_hidden_after_a_cancelled_closing() {
+    let (window, flyout, number) = flyout_window();
+    for (hides, cancels) in [(false, true), (true, true), (true, false)] {
+        let case = format!("the handler hides: {hides}, cancels: {cancels}");
+        at_flyout_events(move |name, flyout| {
+            if name == "Closing" && hides {
+                FlyoutBase::hide(flyout);
+            }
+            name == "Closing" && cancels
+        });
+        FlyoutBase::hide(&flyout);
+        let events: &[&str] = if cancels { &["Closing"] } else { &["Closing", "Closed"] };
+        assert_eq!(FLYOUT_EVENTS.take(), events, "{case}");
+        window.assert_flyout(&flyout, &number, cancels.then_some(&window.before), &case);
+    }
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::show_at(&flyout, &window.before).unwrap();
+    at_flyout_events(|name, _| name == "Closing");
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, Some(&window.before), "cancelled");
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, None, "a later Hide");
 }
 
 // ---- Hosts of one child whose handlers set another child while the old one leaves ---------------

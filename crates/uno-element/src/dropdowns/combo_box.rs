@@ -1071,7 +1071,7 @@ fn on_open(control: &Strong<DependencyObject>) {
             PropertyIndex(PROP_POPUP_ISLIGHTDISMISSENABLED),
             Value::Bool(true),
         );
-        popup::set_open(&popup, true);
+        popup::open_at_once(&popup);
         // `SetupEditableMode` (ComboBox_Partial.cpp:407): the text box stays usable. A popup of this
         // port forgets the element when it closes.
         popup::set_overlay_input_pass_through_element(&popup, is_editable(control).then_some(control));
