@@ -311,9 +311,41 @@ fn a_long_menu_scrolls_with_the_wheel() {
     });
 }
 
-// The two tests below use the system setting "Always show scrollbars". With the default setting
-// the bar of any ScrollViewer waits for `ScrollViewer::ShowIndicators`
-// (`ScrollViewer_Partial.cpp:14589-14650`) to make it hit-testable, and that is not ported.
+/// Moves the mouse onto `part` of a bar that hides itself, as a person does: to the place where the
+/// part rests, then a little further once the bar is there. The bar expands under the pointer, so
+/// the centre is taken again.
+fn move_onto_the_bar(host: &mut HeadlessHost, scroll_bar: &Element, part: &str) -> (f64, f64) {
+    let part = Control::get_template_child(scroll_bar, part).expect("the part");
+    let (x, y) = center(&part);
+    for y in [y, y + 1.0] {
+        host.mouse().move_to(host, x, y).expect("move");
+        host.pump_frames(FRAMES).expect("settle");
+    }
+    center(&part)
+}
+
+#[test]
+fn a_long_menu_scrolls_by_dragging_its_scroll_bar_that_hides_itself() {
+    scroll_a_long_menu(|host, _, scroll_bar| {
+        let (x, y) = move_onto_the_bar(host, scroll_bar, "VerticalThumb");
+        host.mouse().drag(host, (x, y), (x, y + f64::from(WINDOW.1))).expect("drag");
+    });
+}
+
+#[test]
+fn a_long_menu_scrolls_by_holding_the_arrow_of_its_scroll_bar_that_hides_itself() {
+    scroll_a_long_menu(|host, _, scroll_bar| {
+        let (x, y) = move_onto_the_bar(host, scroll_bar, "VerticalSmallIncrease");
+        let mut mouse = host.mouse();
+        mouse.press(host, x, y).expect("press");
+        // The arrow repeats while it is held.
+        host.pump_frames(600).expect("hold");
+        mouse.release(host).expect("release");
+    });
+}
+
+// The two tests below use the system setting "Always show scrollbars", where the bar does not
+// wait for the ScrollViewer to show it.
 
 #[test]
 fn a_long_menu_scrolls_by_dragging_its_scroll_bar() {
