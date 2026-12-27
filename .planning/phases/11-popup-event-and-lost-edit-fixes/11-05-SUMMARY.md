@@ -12,14 +12,14 @@ provides:
   - DisplayMemberPath as the text of an item in the text box and the search
 affects: [11-07, 11-09, 11-11, 11-13]
 actuals:
-  tokens: 29946
+  tokens: 30129
   tasks: 2
-  commits: 6
+  commits: 8
   plan_head_before: 73649c37d809805e214ce4ccb3c1bf8227767ac6
-  plan_head_after: 62063c55123e7848b10bc598fc5583344935a15b
+  plan_head_after: a74d08f70061f581a00f5c99a0ea186aab230252
 tech-stack:
   added: []
-  patterns: [one commit function that opens, closes and focuses nothing, everything read again after an event]
+  patterns: ["one commit function that opens, closes and focuses nothing", "everything read again after an event"]
 key-files:
   created:
     - crates/uno-element/src/dropdowns/combo_box_event_args.rs
@@ -37,7 +37,7 @@ key-decisions:
   - An edit without a character event (Delete, Cut, Paste, IME) is searched at the commit, so it is not lost.
   - A second commit of the unchanged text of the selected item raises no TextSubmitted.
 requirements-completed: [CTRL-02]
-duration: 18min from the first commit's base to the last check; the reading before it was not timed
+duration: 18min
 completed: 2026-12-27
 ---
 
@@ -49,7 +49,7 @@ completed: 2026-12-27
 
 - **Task 1, `932f48da`:** the closed box. `CommitRevertEditableSearch`, custom values in `Selector`, the event and its args.
 - **Task 2, `bc20fac3`:** the open list. It commits or reverts once per close, whichever of Enter, the closing popup and the lost focus comes first. The gamepad keys, Home/End and `DisplayMemberPath` work in the text box.
-- **Records, `62063c55`:** the ComboBox deviation record had stale parts on the glyph, deferred parts and the editable mode. They are rewritten, and the remaining differences are listed. It also names the 12 methods of `ComboBoxIntegrationTests.cs` that have a test of the same name, since that file has no inventory.
+- **Records, `62063c55` and `a74d08f7`:** the ComboBox deviation record had stale parts on the glyph, deferred parts and the editable mode. They are rewritten, and the remaining differences are listed. It also names the 12 methods of `ComboBoxIntegrationTests.cs` that have a test of the same name, since that file has no inventory.
 
 ## What later plans need
 
@@ -89,7 +89,7 @@ Some of my own new tests changed after they were committed red, because they exp
 | `cargo clippy -p uno-element` and `-p uno-theme-fluent`, `--all-targets -- -D warnings` | exit 0 each |
 | `cargo xtask core-purity`, `stub-gate`, `xaml-check` | exit 0 each |
 
-Not run: the full workspace suite, workspace-wide clippy (the plan asks for it, the orchestrator limited it to the touched crates), the catalog goldens and `port-status`. Nothing was tried in a real window. `Cargo.lock` did not change.
+Not run: the full workspace suite, workspace-wide clippy (the plan asks for it, the orchestrator limited it to the touched crates), the catalog goldens and `port-status`. Nothing was tried in a real window. `Cargo.lock` did not change. The duration in the header leaves out the reading before the first test.
 
 ## Deviations from Plan
 
@@ -103,12 +103,13 @@ Not run: the full workspace suite, workspace-wide clippy (the plan asks for it, 
 
 ## Left open
 
-- **A mouse click on the arrow does not open the list of an editable ComboBox.** F4, Alt+Down and `IsDropDownOpen` do. This was so before this plan: `on_pointer_released` in `combo_box.rs` never reports that the pointer is over `DropDownOverlay`. Users will notice it, and no plan I read covers it.
+- **A mouse click on the arrow does not open the list of an editable ComboBox.** F4, Alt+Down and `IsDropDownOpen` do. This was so before this plan: `on_pointer_released` in `combo_box.rs` never reports that the pointer is over `DropDownOverlay`. Users will notice it. No plan of this phase mentions `DropDownOverlay`.
 - Shift+Tab from the text box stops once on the ComboBox before it leaves. WinUI skips that stop.
 - Touch does not open the list when it focuses the text box, and does not select the text on the next touch.
+- In the text box, a commit changes the letter case of a matching text to that of the item ("tWO" becomes "Two"). WinUI leaves it.
 - The smaller differences are in the deviation record.
 - STATE.md, ROADMAP.md and REQUIREMENTS.md are for the orchestrator.
 
 ## Self-Check: PASSED
 
-The two created files exist, and `9b399f90`, `ab1fec62`, `932f48da`, `bc20fac3`, `4078afb8` and `62063c55` are ancestors of HEAD.
+The two created files exist, and `9b399f90`, `ab1fec62`, `932f48da`, `bc20fac3`, `4078afb8`, `62063c55` and `a74d08f7` are ancestors of HEAD.
