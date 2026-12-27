@@ -85,7 +85,7 @@ The new files do not compile at the commit before 11-02, because the args type d
 
 The four accelerator rows were never red: the search through a ContextFlyout came with an earlier phase, and only the rows were still excluded.
 
-The other tests that passed without the code do not depend on a raised request, or expect that nothing happens. For four that expect nothing after a touch, the code that stops the delayed request was broken on purpose, one place at a time. Each failed: two fingers held, second finger pressed, touch released before the flyout, and the own drag test. `When_Touch_Hold_On_Non_Pannable...` failed there too. The 17 rows of the first file that stayed green were not each checked this way.
+The other tests that passed without the code do not depend on a raised request, or expect that nothing happens. For four that expect nothing after a touch, the code that stops the delayed request was broken on purpose, one place at a time. Each failed: two fingers held, second finger pressed, touch released before the flyout, and the own drag test. `When_Touch_Hold_On_Non_Pannable...` failed there too. Read from the code, the 17 rows of the first file that stayed green need no request: 15 read properties, args or menu items, and two assert that nothing is raised without input. None of them sends a touch.
 
 ## Commands
 
