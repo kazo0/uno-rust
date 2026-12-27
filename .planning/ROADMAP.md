@@ -759,7 +759,7 @@ Plans:
 - [x] 11-15-PLAN.md — Grid sizes of a spanning child, and the mouse inside Fluent flyouts and menus (CTRL-01, CTRL-02)
 - [x] 11-16-PLAN.md — NavigationView back, close and toggle buttons no longer overlap (CTRL-01, CTRL-02)
 - [x] 11-17-PLAN.md — Touch hold at any pressure, handlers that loop or panic, and the last ComboBox row (CTRL-01, CTRL-02, TREE-08, RES-05)
-- [ ] 11-18-PLAN.md — Scroll bars that appear for the mouse and hide again, and the click point of the idle measurement (CTRL-01, CTRL-02)
+- [x] 11-18-PLAN.md — Scroll bars that appear for the mouse and hide again, and the click point of the idle measurement (CTRL-01, CTRL-02)
 
 ## Progress
 
@@ -778,4 +778,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | 8. Controls Wave 2 - Interactive Controls and the Catalog | 64/64 | Complete | 2026-12-20 |
 | 9. XAML Compiler and Theme Trimming | 29/29 | Complete    | 2026-12-26 |
 | 10. WebAssembly Host | 13/13 | Complete    | 2026-12-25 |
-| 11. Popup, Event and Lost-Edit Fixes | 17/18 | In Progress | - |
+| 11. Popup, Event and Lost-Edit Fixes | 18/18 | In Progress | - |
