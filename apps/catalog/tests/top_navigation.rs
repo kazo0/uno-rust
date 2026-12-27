@@ -24,7 +24,7 @@ use uno_element::repeater::ItemsRepeater;
 use uno_element::{ContentControl, Control, FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutItem, Page, UIElement};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
-use uno_meta::tables::PROP_BUTTON_FLYOUT;
+use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_UIELEMENT_OPACITY};
 use uno_props::{DependencyObject, Value};
 
 type Element = Strong<DependencyObject>;
@@ -141,4 +141,12 @@ fn a_click_in_the_overflow_menu_of_the_catalog_selects_the_item() {
     assert!(!FlyoutBase::is_open(&pane.flyout()), "a click on the entry closes the menu");
     let Value::Object(selected) = NavigationView::selected_item(&pane.nav) else { panic!("SelectedItem") };
     assert_eq!(text(&selected), "Details");
+    let (bar, _) = pane.check();
+    assert!(bar.contains(&"Details".to_string()), "the item is in the bar {bar:?}");
+    for item in pane.bar() {
+        let indicator = Control::get_template_child(&item, "NavigationViewItemPresenter")
+            .and_then(|presenter| Control::get_template_child(&presenter, "SelectionIndicator"))
+            .expect("SelectionIndicator");
+        assert_eq!(indicator.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) == Value::F64(1.0), text(&item) == "Details", "the indicator of {}", text(&item));
+    }
 }

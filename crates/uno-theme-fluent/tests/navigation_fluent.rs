@@ -31,16 +31,18 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 
 use uno_base::Strong;
+use uno_element::dropdowns::auto_suggest_box::AutoSuggestBox;
 use uno_element::focus_properties::{are_all_ancestors_visible, is_visible};
 use uno_element::navigation::{
     BACK_BUTTON_VISIBLE_COLLAPSED, BACK_BUTTON_VISIBLE_VISIBLE, NavigationView, NavigationViewItem,
     PANE_DISPLAY_MODE_AUTO, PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT,
-    PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP,
+    PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP, NavigationViewItemBase, OVERFLOW_LABEL_MODE_MORE_LABEL,
+    OVERFLOW_LABEL_MODE_NO_LABEL,
 };
 use uno_element::repeater::ItemsRepeater;
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
-    ColumnDefinition, ContentControl, Control, EventIndex, FlyoutBase, FocusManager, FocusState, Grid, ItemCollection,
+    Border, Button, FrameworkElement, ColumnDefinition, ContentControl, Control, EventIndex, FlyoutBase, FocusManager, FocusState, Grid, ItemCollection,
     MenuFlyout, MenuFlyoutItem, Popup, RoutedEventArgs, RowDefinition, RowDefinitionCollection, ToolTip, UIElement, VisualTreeHelper,
 };
 use uno_host::input_event::{InputEvent, InputKind};
@@ -54,7 +56,10 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_GRID_CORNERRADIUS,
     PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE, PROP_NAVIGATIONVIEW_OPENPANELENGTH, PROP_ROWDEFINITION_MINHEIGHT,
     TYPE_COLUMNDEFINITION, TYPE_GRID, TYPE_ROWDEFINITION, EVENT_NAVIGATIONVIEW_ITEMINVOKED,
-    EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT,
+    EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT, PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX,
+    PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
+    PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
+    PROP_NAVIGATIONVIEW_PANETITLE,
 };
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
@@ -970,6 +975,20 @@ impl TopPane {
         (0..ItemCollection::size(&items)).map(|index| text_of(&ItemCollection::get_at(&items, index).expect("item"))).collect()
     }
 
+    /// The item with `text` in `MenuItems`.
+    fn item(&self, text: &str) -> Strong<DependencyObject> {
+        let index = self.all().iter().position(|item| item == text).unwrap_or_else(|| panic!("no {text}"));
+        match ItemCollection::get_at(&self.menu_items(), index as u32) {
+            Ok(Value::Object(item)) => item,
+            other => panic!("{text}: {other:?}"),
+        }
+    }
+
+    fn set(&mut self, property: u32, value: Value) {
+        self.nav.set_value(PropertyIndex(property), value).expect("a property of the NavigationView");
+        self.settle();
+    }
+
     /// The elements in the bar.
     fn containers(&self) -> Vec<Strong<DependencyObject>> {
         let bar = self.part(BAR);
@@ -1012,8 +1031,8 @@ impl TopPane {
         }
     }
 
-    /// Every item is in the bar or in the menu, in order, and the bar fits. One more frame changes
-    /// nothing.
+    /// Every item is in the bar or in the menu, in order, and the bar fits. Only the selected item
+    /// has a selection indicator. One more frame changes nothing.
     fn check(&mut self, step: &str) -> (Vec<String>, Vec<String>) {
         let split = (self.bar(), self.menu());
         let (bar, menu) = &split;
@@ -1037,6 +1056,12 @@ impl TopPane {
                 assert!(left >= at - 0.5 && right <= pane[2] + 0.5, "{step}: {left}..{right} after {at} in the pane {pane:?}");
                 at = right;
             }
+        }
+        let selected = self.selected();
+        for container in self.containers() {
+            let shows = descendant_named(&container, "SelectionIndicator").iter().any(|indicator| opacity(indicator) == 1.0);
+            let text = text_of(&Value::Object(container));
+            assert_eq!(shows, selected.as_ref() == Some(&text), "{step}: the indicator of {text}, {selected:?} is selected");
         }
         self.host.pump_frames(1).expect("a frame");
         assert_eq!((self.bar(), self.menu()), split, "{step}: one more frame");
@@ -1121,4 +1146,323 @@ fn the_top_split_is_idle_after_the_load() {
         assert_eq!(next_frame(), None, "no frame is asked for");
     }
     assert_eq!((pane.bar(), pane.menu()), split);
+}
+
+fn text(text: &str) -> Value {
+    Value::Str(text.into())
+}
+
+fn new_item(content: &str) -> Strong<DependencyObject> {
+    let item = NavigationViewItem::create();
+    ContentControl::set_content(&item, text(content)).expect("Content");
+    item
+}
+
+fn contains(items: &[String], item: &str) -> bool {
+    items.iter().any(|other| other == item)
+}
+
+#[test]
+fn a_click_on_an_overflow_entry_moves_the_item_into_the_bar() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    pane.check("load");
+    // The item selected before goes back into the menu when the bar needs its place.
+    for item in ["Item 13", "Item 12", "Item 9"] {
+        assert_eq!(pane.click_entry(item), ["ItemInvoked", "SelectionChanged"], "{item}");
+        assert_eq!(pane.selected().as_deref(), Some(item));
+        let (bar, _) = pane.check(item);
+        assert!(contains(&bar, item), "{item} is in the bar {bar:?}");
+        assert!(pane.has_button(), "{item}: the other items are still in the menu");
+    }
+}
+
+#[test]
+fn is_selected_on_an_overflow_item_moves_it_into_the_bar() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    pane.check("load");
+    NavigationViewItemBase::set_is_selected(&pane.item("Item 13"), true);
+    pane.settle();
+    assert_eq!(EVENTS.take(), ["SelectionChanged"]);
+    assert_eq!(pane.selected().as_deref(), Some("Item 13"));
+    let (bar, _) = pane.check("IsSelected");
+    assert!(contains(&bar, "Item 13"), "Item 13 is in the bar {bar:?}");
+}
+
+/// WinUI moves an item with children when the menu closes, so `IsSelected` alone does not move it.
+#[test]
+fn an_overflow_item_with_children_moves_on_a_click_only() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    let children = NavigationViewItem::menu_items(&pane.item("Item 13")).expect("MenuItems");
+    ItemCollection::append(&children, Value::Object(new_item("Child")));
+    pane.settle();
+    let split = pane.check("load");
+    NavigationViewItemBase::set_is_selected(&pane.item("Item 13"), true);
+    pane.settle();
+    assert_eq!(pane.selected().as_deref(), Some("Item 13"));
+    assert_eq!(pane.check("IsSelected"), split);
+    NavigationView::set_selected_item(&pane.nav, Value::Null).expect("SelectedItem");
+    pane.settle();
+    pane.click_entry("Item 13");
+    let (bar, _) = pane.check("click");
+    assert!(contains(&bar, "Item 13"), "Item 13 is in the bar {bar:?}");
+}
+
+#[test]
+fn an_overflow_item_that_does_not_select_on_invoked_stays_in_the_menu() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    let split = pane.check("load");
+    NavigationViewItem::set_selects_on_invoked(&pane.item("Item 13"), false).expect("SelectsOnInvoked");
+    assert_eq!(pane.click_entry("Item 13"), ["ItemInvoked"]);
+    assert_eq!(pane.selected(), None);
+    assert_eq!(pane.check("click"), split);
+}
+
+#[test]
+fn a_selected_item_set_by_the_app_stays_in_the_overflow_menu() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    let split = pane.check("load");
+    NavigationView::set_selected_item(&pane.nav, Value::Object(pane.item("Item 13"))).expect("SelectedItem");
+    pane.settle();
+    assert_eq!(pane.selected().as_deref(), Some("Item 13"));
+    assert_eq!(pane.check("SelectedItem"), split);
+}
+
+#[test]
+fn the_top_split_follows_added_and_removed_items() {
+    let mut pane = TopPane::load(800.0, &numbered(5), "", "");
+    let items = pane.menu_items();
+    assert_eq!(pane.check("load").1, Vec::<String>::new());
+    for index in 5..14 {
+        ItemCollection::append(&items, Value::Object(new_item(&format!("Item {index}"))));
+        pane.settle();
+        pane.check(&format!("Item {index} added"));
+    }
+    assert!(pane.has_button(), "14 items do not fit in 800");
+    // The place of the change: in the bar, at the end, in front.
+    ItemCollection::insert_at(&items, 0, Value::Object(new_item("First"))).expect("insert");
+    pane.settle();
+    assert_eq!(pane.check("First added").0[0], "First");
+    ItemCollection::set_at(&items, 1, Value::Object(new_item("Second"))).expect("set");
+    pane.settle();
+    assert_eq!(pane.check("Second set").0[1], "Second");
+    while ItemCollection::size(&items) > 5 {
+        ItemCollection::remove_at(&items, ItemCollection::size(&items) - 1).expect("remove");
+        pane.settle();
+        pane.check("the last item removed");
+    }
+    assert!(!pane.has_button(), "5 items fit in 800");
+}
+
+#[test]
+fn a_cleared_top_navigation_view_has_no_overflow_button() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    pane.click_entry("Item 13");
+    let items = pane.menu_items();
+    ItemCollection::clear(&items);
+    pane.settle();
+    assert_eq!(pane.check("clear"), (vec![], vec![]));
+    for index in 0..14 {
+        ItemCollection::append(&items, Value::Object(new_item(&format!("New {index}"))));
+    }
+    pane.settle();
+    pane.check("filled again");
+    assert!(pane.has_button(), "14 items do not fit in 800");
+}
+
+#[test]
+fn the_top_split_follows_the_menu_items_source() {
+    let mut pane = TopPane::load(800.0, &[], "", "");
+    let source = ItemCollection::create();
+    for item in numbered(14) {
+        ItemCollection::append(&source, text(&item));
+    }
+    NavigationView::set_menu_items_source(&pane.nav, Value::Object(source.clone())).expect("MenuItemsSource");
+    pane.settle();
+    pane.check("MenuItemsSource");
+    assert!(pane.has_button(), "14 items do not fit in 800");
+    ItemCollection::insert_at(&source, 0, text("First")).expect("insert");
+    pane.settle();
+    assert_eq!(pane.check("First added").0[0], "First");
+    while ItemCollection::size(&source) > 5 {
+        ItemCollection::remove_at(&source, 1).expect("remove");
+        pane.settle();
+        pane.check("an item removed");
+    }
+    assert!(!pane.has_button(), "5 items fit in 800");
+    ItemCollection::clear(&source);
+    pane.settle();
+    assert_eq!(pane.check("clear"), (vec![], vec![]));
+}
+
+#[test]
+fn the_top_split_follows_the_content_of_the_items() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    let split = pane.check("load");
+    let first = pane.item("Item 0");
+    ContentControl::set_content(&first, text("A much longer text than before")).expect("Content");
+    pane.settle();
+    let (bar, _) = pane.check("a longer text");
+    assert!(bar.len() < split.0.len(), "{bar:?} has fewer items than {:?}", split.0);
+    ContentControl::set_content(&first, text("Item 0")).expect("Content");
+    pane.settle();
+    assert_eq!(pane.check("the old text"), split);
+    ContentControl::set_content(&pane.item("Item 13"), text("Other")).expect("Content");
+    pane.settle();
+    assert_eq!(pane.check("an item in the menu").1.last().map(String::as_str), Some("Other"));
+}
+
+#[test]
+fn the_top_split_follows_the_pane_display_mode() {
+    let mut pane = TopPane::load(800.0, &numbered(14), "", "");
+    let split = pane.check("load");
+    for round in 0..2 {
+        pane.set(PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, Value::Enum(PANE_DISPLAY_MODE_LEFT));
+        let first = ItemsRepeater::try_get_element(&pane.part("MenuItemsHost"), 0).expect("the first item in the left pane");
+        assert_eq!(text_of(&Value::Object(first.clone())), "Item 0", "round {round}");
+        assert!(is_visible(&first) && are_all_ancestors_visible(&first), "round {round}: the left pane shows the item");
+        pane.set(PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, Value::Enum(PANE_DISPLAY_MODE_TOP));
+        assert_eq!(pane.check(&format!("top, round {round}")), split);
+    }
+}
+
+#[test]
+fn the_selected_item_stays_in_the_bar_at_every_width() {
+    let mut pane = TopPane::load(1000.0, &numbered(14), "", "");
+    pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(1000.0));
+    let start = pane.check("load");
+    let selected = start.0[start.0.len() / 2].clone();
+    NavigationView::set_selected_item(&pane.nav, Value::Object(pane.item(&selected))).expect("SelectedItem");
+    pane.settle();
+    let widths: Vec<u32> = (0..=20).map(|step| 1000 - 40 * step).collect();
+    for width in widths.iter().chain(widths.iter().rev()) {
+        pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(f64::from(*width)));
+        let (bar, _) = pane.check(&format!("width {width}"));
+        assert!(contains(&bar, &selected), "width {width}: {selected} is in the bar {bar:?}");
+    }
+    assert_eq!(pane.check("1000 again"), start);
+}
+
+type Action = Box<dyn FnOnce(&Strong<DependencyObject>)>;
+
+thread_local! {
+    static ON_LOADING: RefCell<Option<(Strong<DependencyObject>, Action)>> = const { RefCell::new(None) };
+}
+
+extern "C" fn on_loading(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    if let Some((nav, action)) = ON_LOADING.take() {
+        action(&nav);
+    }
+}
+
+/// Adds an item whose `Loading` handler, which runs in the measure pass, calls `action`.
+fn change_in_the_measure_pass(count: usize, action: impl FnOnce(&Strong<DependencyObject>) + 'static) -> TopPane {
+    let mut pane = TopPane::load(800.0, &numbered(count), "", "");
+    pane.check("load");
+    let item = new_item("Loading");
+    UIElement::add_handler(&item, FrameworkElement::LOADING, on_loading, std::ptr::null_mut(), None, false);
+    ON_LOADING.set(Some((pane.nav.clone(), Box::new(action))));
+    ItemCollection::insert_at(&pane.menu_items(), 0, Value::Object(item)).expect("insert");
+    pane.host.run_until_idle().expect("no layout cycle");
+    assert!(ON_LOADING.take().is_none(), "the handler ran");
+    pane.settle();
+    pane
+}
+
+#[test]
+fn a_loading_handler_removes_an_item_of_the_top_pane() {
+    for count in [5, 14] {
+        let mut pane = change_in_the_measure_pass(count, |nav| {
+            let items = NavigationView::menu_items(nav).expect("MenuItems");
+            ItemCollection::remove_at(&items, 1).expect("remove");
+        });
+        pane.check(&format!("{count} items"));
+        assert_eq!(pane.all()[..2], ["Loading", "Item 1"]);
+        assert_eq!(pane.has_button(), count == 14);
+    }
+}
+
+#[test]
+fn a_loading_handler_adds_items_to_the_top_pane() {
+    for count in [5, 14] {
+        let mut pane = change_in_the_measure_pass(count, |nav| {
+            let items = NavigationView::menu_items(nav).expect("MenuItems");
+            for index in 0..9 {
+                ItemCollection::append(&items, Value::Object(new_item(&format!("Added {index}"))));
+            }
+        });
+        pane.check(&format!("{count} items"));
+        assert_eq!(pane.all().len(), count + 10);
+        assert!(pane.has_button(), "{count} items and 10 more do not fit in 800");
+    }
+}
+
+#[test]
+fn a_loading_handler_leaves_the_top_mode() {
+    let mut pane = change_in_the_measure_pass(14, |nav| {
+        NavigationView::set_pane_display_mode(nav, PANE_DISPLAY_MODE_LEFT).expect("PaneDisplayMode");
+    });
+    let left = ItemsRepeater::try_get_element(&pane.part("MenuItemsHost"), 0).expect("the first item in the left pane");
+    assert_eq!(text_of(&Value::Object(left.clone())), "Loading");
+    let [x, _, right, _] = bounds(&left);
+    assert!(is_visible(&left) && right > x && x >= 0.0, "the left pane shows the item");
+    pane.set(PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, Value::Enum(PANE_DISPLAY_MODE_TOP));
+    pane.check("top again");
+    assert!(pane.has_button(), "15 items do not fit in 800");
+}
+
+/// The two styles of the theme have the same width, so the page has a wider one.
+#[test]
+fn the_top_split_follows_the_overflow_label_mode() {
+    let wide = r#"<NavigationView.Resources>
+        <Style x:Key="NavigationViewOverflowButtonNoLabelStyleWhenPaneOnTop" TargetType="Button" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <Setter Property="Width" Value="200" />
+        </Style>
+    </NavigationView.Resources>"#;
+    let expected = TopPane::load(800.0, &numbered(14), r#"OverflowLabelMode="NoLabel""#, wide).check("NoLabel from the start");
+    let mut pane = TopPane::load(800.0, &numbered(14), "", wide);
+    let split = pane.check("load");
+    assert!(expected.0.len() < split.0.len(), "the wide button takes the place of items: {expected:?}");
+    pane.set(PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, Value::Enum(OVERFLOW_LABEL_MODE_NO_LABEL));
+    assert_eq!(pane.check("NoLabel"), expected);
+    pane.set(PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, Value::Enum(OVERFLOW_LABEL_MODE_MORE_LABEL));
+    assert_eq!(pane.check("MoreLabel"), split);
+}
+
+/// The items just fit. A part that appears in the pane takes their place, and gives it back. The
+/// content of the page is as wide as the window, so the pane does not change the size of the
+/// NavigationView's own content.
+#[test]
+fn the_top_split_follows_the_other_parts_of_the_pane() {
+    let button = || {
+        let button = Button::create();
+        ContentControl::set_content(&button, text("Button")).expect("Content");
+        Value::Object(button)
+    };
+    let rows: [(&str, u32, Value, Value); 7] = [
+        ("IsBackButtonVisible", PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, Value::Enum(BACK_BUTTON_VISIBLE_VISIBLE), Value::Enum(BACK_BUTTON_VISIBLE_COLLAPSED)),
+        ("AutoSuggestBox", PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX, Value::Object(AutoSuggestBox::create()), Value::Null),
+        ("IsSettingsVisible", PROP_NAVIGATIONVIEW_ISSETTINGSVISIBLE, Value::Bool(true), Value::Bool(false)),
+        ("PaneTitle", PROP_NAVIGATIONVIEW_PANETITLE, text("A long title"), text("")),
+        ("PaneHeader", PROP_NAVIGATIONVIEW_PANEHEADER, button(), Value::Null),
+        ("PaneCustomContent", PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT, button(), Value::Null),
+        ("PaneFooter", PROP_NAVIGATIONVIEW_PANEFOOTER, button(), Value::Null),
+    ];
+    for (name, property, on, off) in rows {
+        let mut pane = TopPane::load(1000.0, &numbered(9), r#"IsSettingsVisible="False" IsPaneToggleButtonVisible="False""#, "");
+        let content = Border::create();
+        content.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(1000.0)).expect("Width");
+        ContentControl::set_content(&pane.nav, Value::Object(content)).expect("Content");
+        let grid = pane.part("TopNavGrid");
+        let free = UIElement::render_size(&grid).width - UIElement::desired_size(&grid).width;
+        // WinUI wants 5 px more before it takes the last items back.
+        pane.set(PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(f64::from((1000.0 - free).ceil() + 10.0)));
+        assert!(!pane.has_button(), "{name}: the items fit");
+        pane.check(name);
+        pane.set(property, on);
+        pane.check(&format!("{name} on"));
+        assert!(pane.has_button(), "{name} takes the place of an item");
+        pane.set(property, off);
+        pane.check(&format!("{name} off"));
+        assert!(!pane.has_button(), "{name} gives the place back");
+    }
 }
