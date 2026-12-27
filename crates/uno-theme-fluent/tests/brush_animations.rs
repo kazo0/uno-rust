@@ -1,25 +1,30 @@
 //! Storyboards of a loaded page, and the animated brushes in it (ANIM-02, TMPL-04, RES-05). The
 //! value and the pixels are checked together: 11-VERIFICATION.md, Defect 3, saw both stay as if
-//! no state had been entered. No upstream test covers the first part of this file.
+//! no state had been entered. The last section has the upstream tests.
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/core/animation/Timeline.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/dll/xcpcore.cpp:2299-2354
+//!   uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/TestPages/ColorAnimationPage.xaml
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ColorAnimationUsingKeyFrames.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Media/Animation/Given_ObjectAnimationUsingKeyFrames.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox.cs
 
 mod support;
 
 use uno_anim::Storyboard;
 use uno_base::Strong;
-use uno_element::{FrameworkElement, UIElement, VisualStateManager};
+use uno_element::{Control, FrameworkElement, UIElement, VisualStateManager};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
-    PROP_BORDER_BACKGROUND, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_PANEL_BACKGROUND, PROP_SHAPE_FILL,
-    PROP_UIELEMENT_OPACITY,
+    PROP_BORDER_BACKGROUND, PROP_CONTENTPRESENTER_FOREGROUND, PROP_FRAMEWORKELEMENT_RESOURCES, PROP_PANEL_BACKGROUND,
+    PROP_SHAPE_FILL, PROP_TEXTBLOCK_FOREGROUND, PROP_UIELEMENT_OPACITY,
 };
 use uno_props::diagnostics::{self, DiagnosticKind};
 use uno_props::{DependencyObject, SolidColorBrush, Value};
-use uno_styling::{ResourceDictionary, ResourceKey};
+use uno_styling::application::{APPLICATION_THEME_DARK as DARK, APPLICATION_THEME_LIGHT as LIGHT};
+use uno_styling::{Application, ResourceDictionary, ResourceKey};
 use uno_types::Color;
 
 type Element = Strong<DependencyObject>;
@@ -53,9 +58,7 @@ impl Page {
     }
 
     fn with_transitions(resources: &str, content: &str, animations: &str, transitions: &str) -> Page {
-        diagnostics::take_records();
-        diagnostics::set_strict(true);
-        let (host, root) = support::load_page(
+        Page::load(
             &format!(
                 r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -69,8 +72,13 @@ impl Page {
         {content}
     </StackPanel></Page>"#
             ),
-            SIZE,
-        );
+        )
+    }
+
+    fn load(xaml: &str) -> Page {
+        diagnostics::take_records();
+        diagnostics::set_strict(true);
+        let (host, root) = support::load_page(xaml, SIZE);
         Page { host, root }
     }
 
@@ -335,6 +343,58 @@ fn a_state_in_a_control_template_animates() {
     let control = page.named("C");
     assert!(VisualStateManager::go_to_state(&control, "Lit", true));
     page.wait();
-    let part = uno_element::Control::get_template_child(&control, "Part").expect("Part");
+    let part = Control::get_template_child(&control, "Part").expect("Part");
     page.expect(&part, PROP_SHAPE_FILL, BLUE);
+}
+
+// ---- Upstream tests ----
+
+/// The upstream page, which the tests of uno-xamlc compile.
+const COLOR_ANIMATION_PAGE: &str = include_str!("../../uno-xamlc/tests/fixtures/events/ColorAnimationPage.xaml");
+const CLICK: &str = r#" Click="SetPageState""#;
+
+/// Loads the upstream page, enters State1 (upstream does it in `Loaded`) and changes the theme.
+/// A page without a component has no event handlers, so the attributes of the two buttons go.
+fn expect_the_animated_fill_to_follow_the_theme(rectangle: &str) {
+    assert_eq!(COLOR_ANIMATION_PAGE.matches(CLICK).count(), 2, "the two buttons");
+    let mut page = Page::load(&COLOR_ANIMATION_PAGE.replace(CLICK, ""));
+    page.go("State1");
+    page.expect_fill(rectangle, GREEN);
+    Application::set_requested_theme(DARK).expect("dark");
+    page.wait();
+    page.expect_fill(rectangle, BLUE);
+}
+
+#[test]
+fn when_theme_changed_with_color_binding() {
+    expect_the_animated_fill_to_follow_the_theme("Rect3");
+}
+
+#[test]
+fn when_theme_changed_with_brush_binding_and_color_path() {
+    expect_the_animated_fill_to_follow_the_theme("Rect4");
+}
+
+#[test]
+fn when_theme_changed_animated_value() {
+    let mut page = Page::new("", r#"<CheckBox x:Name="C" Content="CheckBox" IsEnabled="False"/>"#, "");
+    let presenter = Control::get_template_child(&page.named("C"), "ContentPresenter").expect("ContentPresenter");
+    assert_eq!(color(&presenter, PROP_CONTENTPRESENTER_FOREGROUND), Color { a: 0x5C, r: 0, g: 0, b: 0 });
+    Application::set_requested_theme(DARK).expect("dark");
+    page.wait();
+    assert_eq!(color(&presenter, PROP_CONTENTPRESENTER_FOREGROUND), Color { a: 0x5D, r: 255, g: 255, b: 255 });
+}
+
+#[test]
+fn when_tb_fluent_and_theme_changed() {
+    let page = Page::new("", r#"<TextBox x:Name="T" PlaceholderText="Enter..."/>"#, "");
+    let placeholder = Control::get_template_child(&page.named("T"), "PlaceholderTextContentPresenter")
+        .expect("PlaceholderTextContentPresenter");
+    let light = Color { a: 0x9E, r: 0, g: 0, b: 0 };
+    assert_eq!(color(&placeholder, PROP_TEXTBLOCK_FOREGROUND), light);
+    // Upstream reads the colors at once, without a frame in between.
+    Application::set_requested_theme(DARK).expect("dark");
+    assert_eq!(color(&placeholder, PROP_TEXTBLOCK_FOREGROUND), Color { a: 0xC5, r: 255, g: 255, b: 255 });
+    Application::set_requested_theme(LIGHT).expect("light");
+    assert_eq!(color(&placeholder, PROP_TEXTBLOCK_FOREGROUND), light);
 }
