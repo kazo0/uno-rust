@@ -21,7 +21,7 @@ use uno_dispatch::DispatcherQueue;
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
 use uno_element::layout_controls::split_view::SplitView;
-use uno_element::repeater::{ItemsRepeater, ItemsSourceView, StackLayout};
+use uno_element::repeater::{ItemsRepeater, ItemsRepeaterElementClearingEventArgs, ItemsSourceView, StackLayout};
 use uno_element::selectors::selector;
 use uno_element::text_editing::number_box::{
     NumberBoxValueChangedEventArgs, VALIDATION_MODE_DISABLED,
@@ -30,7 +30,7 @@ use uno_element::text_editing::number_box_parser::NumberBoxFormatter;
 use uno_element::text_editing::{NumberBox, TextBox};
 use uno_element::{
     AddDeleteThemeTransition, Border, Button, CollectionError, ContentControl, ContentPresenter, ContentRoot, Control, ControlTemplate, DataTemplate,
-    EventIndex, Flyout, FlyoutBase, FlyoutShowOptions, FocusState,
+    EventIndex, Flyout, FlyoutBase, FlyoutBaseClosingEventArgs, FlyoutShowOptions, FocusState,
     Frame, Grid, ItemCollection, ItemsControl, ItemsPanelTemplate, ItemsPresenter, Page, Panel, Popup, RoutedEventArgs,
     StackPanel, TemplateContext, TemplateFactory, TransitionCollection, TransitionTarget, UIElement, UIElementCollection,
     UserControl, Viewbox, VisualTreeHelper, is_live,
@@ -42,7 +42,7 @@ use uno_host::HostCallbacks;
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
+    EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_ITEMSREPEATER_ELEMENTCLEARING, EVENT_NUMBERBOX_VALUECHANGED, EVENT_POPUP_CLOSED, EVENT_POPUP_OPENED,
     PROP_BORDER_CHILD, PROP_COMBOBOX_TEXT, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_FLYOUT_CONTENT,
     PROP_FRAMEWORKELEMENT_DATACONTEXT, PROP_FRAMEWORKELEMENT_HEIGHT,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_NUMBERBOX_VALIDATIONMODE, PROP_NUMBERBOX_VALUE, PROP_PANEL_BACKGROUND,
@@ -972,6 +972,8 @@ thread_local! {
     static POPUP_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
     /// Runs in every `Popup.Opened`.
     static ON_OPENED: RefCell<Option<Action>> = const { RefCell::new(None) };
+    /// Runs in every `Popup.Closed`.
+    static ON_CLOSED: RefCell<Option<Action>> = const { RefCell::new(None) };
 }
 
 extern "C" fn on_popup_opened(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
@@ -981,8 +983,11 @@ extern "C" fn on_popup_opened(_ctx: *mut c_void, sender: &DependencyObject, _arg
     }
 }
 
-extern "C" fn on_popup_closed(_ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+extern "C" fn on_popup_closed(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
     POPUP_EVENTS.with_borrow_mut(|log| log.push("Closed"));
+    if let Some(action) = ON_CLOSED.with_borrow(Clone::clone) {
+        action(&Weak::from_ref(sender).upgrade().expect("sender"));
+    }
 }
 
 /// The page of [`window`] with an open popup whose child is a red square of 200 with `editor`.
@@ -1219,6 +1224,49 @@ fn a_popup_that_opens_at_each_close_does_not_hang() {
     }
 }
 
+/// `Popup.Closed` opens the popup, alone and with a `Popup.Opened` that closes it.
+#[test]
+fn a_popup_that_popup_closed_opens_again() {
+    for light_dismiss in [false, true] {
+        let case = format!("light dismiss: {light_dismiss}");
+        let (window, popup, child) = popup_window(&Button::create(), light_dismiss);
+        let as_set = Rc::new(Cell::new(true));
+        let set_open = |open: bool| -> Option<Action> {
+            let as_set = Rc::clone(&as_set);
+            Some(Rc::new(move |popup| {
+                if POPUP_EVENTS.with_borrow(Vec::len) < TOO_MANY as usize {
+                    Popup::set_is_open(popup, open).unwrap();
+                    as_set.set(as_set.get() && Popup::is_open(popup) == open);
+                }
+            }))
+        };
+        ON_CLOSED.set(set_open(true));
+        for close in 1..=3 {
+            Popup::set_is_open(&popup, false).unwrap();
+            assert_eq!(POPUP_EVENTS.take(), ["Closed", "Opened"], "{case}, close {close}");
+            window.assert_popup(&popup, &child, true, &format!("{case}, close {close}"));
+        }
+
+        ON_OPENED.set(set_open(false));
+        Popup::set_is_open(&popup, false).unwrap();
+        assert_eq!(POPUP_EVENTS.take(), ["Closed", "Opened", "Closed"], "{case}");
+        window.assert_popup(&popup, &child, false, &case);
+        Popup::set_is_open(&popup, true).unwrap();
+        assert_eq!(POPUP_EVENTS.take(), ["Opened", "Closed", "Opened", "Closed"], "{case}, opened");
+        window.assert_popup(&popup, &child, false, &format!("{case}, opened"));
+        assert!(as_set.get(), "{case}: IsOpen is what the handler has set");
+
+        // Without the handlers it opens and closes as before.
+        ON_OPENED.set(None);
+        ON_CLOSED.set(None);
+        for open in [true, false] {
+            Popup::set_is_open(&popup, open).unwrap();
+            window.assert_popup(&popup, &child, open, &format!("{case}, without handlers"));
+        }
+        assert_eq!(POPUP_EVENTS.take(), ["Opened", "Closed"], "{case}, without handlers");
+    }
+}
+
 // ---- Collections whose handlers change them while the children leave ----------------------------
 
 /// `panel` has exactly `expected`, and of `all` only these are live or have a parent.
@@ -1409,22 +1457,47 @@ fn a_handler_may_change_the_panel_before_the_child_is_replaced() {
 
 thread_local! {
     static FLYOUT_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// Runs in every flyout event. The result cancels a `Closing`.
+    static ON_FLYOUT_EVENT: RefCell<Option<FlyoutAction>> = const { RefCell::new(None) };
 }
 
-extern "C" fn on_flyout_event(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+type FlyoutAction = Rc<dyn Fn(&'static str, &Element) -> bool>;
+
+extern "C" fn on_flyout_event(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let name = ["Opened", "Closing", "Closed"][ctx.addr()];
     FLYOUT_EVENTS.with_borrow_mut(|log| log.push(name));
+    if let Some(action) = ON_FLYOUT_EVENT.with_borrow(Clone::clone)
+        && action(name, &Weak::from_ref(sender).upgrade().expect("sender"))
+    {
+        args.payload_mut::<FlyoutBaseClosingEventArgs>().expect("Closing").set_cancel(true);
+    }
+}
+
+/// Runs `action` in every flyout event, until there are too many.
+fn at_flyout_events(action: impl Fn(&'static str, &Element) -> bool + 'static) {
+    ON_FLYOUT_EVENT.set(Some(Rc::new(move |name, flyout| {
+        // Flyouts that hide each other end when a `Closing` is cancelled.
+        if FLYOUT_EVENTS.with_borrow(Vec::len) >= TOO_MANY as usize {
+            return name == "Closing";
+        }
+        action(name, flyout)
+    })));
+}
+
+fn flyout_with(content: &Element) -> Element {
+    let flyout = Flyout::create();
+    Flyout::set_content(&flyout, Value::Object(content.clone())).expect("Content");
+    FlyoutBase::add_opened_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(0), None);
+    FlyoutBase::add_closing_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(1), None);
+    FlyoutBase::add_closed_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(2), None);
+    flyout
 }
 
 /// The page of [`window`] with a flyout of a NumberBox that is shown at `before`.
 fn flyout_window() -> (Window, Element, Element) {
     let window = window(&Button::create());
     let number = number_box(1.0);
-    let flyout = Flyout::create();
-    Flyout::set_content(&flyout, Value::Object(number.clone())).expect("Content");
-    FlyoutBase::add_opened_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(0), None);
-    FlyoutBase::add_closing_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(1), None);
-    FlyoutBase::add_closed_handler(&flyout, on_flyout_event, std::ptr::without_provenance_mut(2), None);
+    let flyout = flyout_with(&number);
     FlyoutBase::show_at(&flyout, &window.before).expect("ShowAt");
     window.idle();
     window.edit(&input_of(&number), "7");
@@ -1556,6 +1629,110 @@ fn a_flyout_that_popup_closed_shows_again_opens_after_the_close() {
     FlyoutBase::hide(&flyout);
     window.assert_flyout(&flyout, &number, Some(&window.before), "Popup.Closed");
     assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"]);
+}
+
+/// `Flyout.Closed` shows the flyout, alone and with a `Flyout.Opened` that hides it.
+#[test]
+fn a_flyout_that_flyout_closed_shows_again() {
+    let (window, flyout, number) = flyout_window();
+    let show = |target: &Element, hides: bool| {
+        let target = target.clone();
+        at_flyout_events(move |name, flyout| {
+            match name {
+                "Closed" => FlyoutBase::show_at(flyout, &target).unwrap(),
+                "Opened" if hides => FlyoutBase::hide(flyout),
+                _ => {}
+            }
+            false
+        });
+    };
+    for (close, target) in [&window.other, &window.before, &window.other].into_iter().enumerate() {
+        show(target, false);
+        FlyoutBase::hide(&flyout);
+        assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closed", "Opened"], "close {close}");
+        window.assert_flyout(&flyout, &number, Some(target), &format!("close {close}"));
+    }
+
+    show(&window.before, true);
+    FlyoutBase::hide(&flyout);
+    let once_more = ["Closing", "Closed", "Opened", "Closing", "Closed"];
+    assert_eq!(FLYOUT_EVENTS.take(), once_more);
+    window.assert_flyout(&flyout, &number, None, "hidden");
+    FlyoutBase::show_at(&flyout, &window.other).unwrap();
+    assert_eq!(FLYOUT_EVENTS.take(), [&["Opened"], &once_more[..]].concat(), "shown");
+    window.assert_flyout(&flyout, &number, None, "shown");
+
+    // Without the handlers it opens and closes as before.
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::show_at(&flyout, &window.other).unwrap();
+    window.assert_flyout(&flyout, &number, Some(&window.other), "without handlers");
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, None, "without handlers");
+    assert_eq!(FLYOUT_EVENTS.take(), ["Opened", "Closing", "Closed"]);
+}
+
+/// Two flyouts, each shown at an element of the other. A cancelled `Closing` is what makes this
+/// possible: the second one stays open while the first one moves to it.
+#[test]
+fn flyouts_that_are_shown_at_each_other_can_be_hidden() {
+    for hide_second in [false, true] {
+        let window = window(&Button::create());
+        let targets = [Button::create(), Button::create()];
+        let flyouts = targets.each_ref().map(|target| {
+            let content = Grid::create();
+            support::append_child(&content, target);
+            flyout_with(&content)
+        });
+        FlyoutBase::show_at(&flyouts[0], &window.before).unwrap();
+        window.idle();
+        FlyoutBase::show_at(&flyouts[1], &targets[0]).unwrap();
+        window.idle();
+        let second = flyouts[1].clone();
+        at_flyout_events(move |name, flyout| name == "Closing" && flyout.ptr_eq(&second));
+        FlyoutBase::show_at(&flyouts[0], &targets[1]).unwrap();
+        window.idle();
+        for (flyout, target) in flyouts.iter().zip([&targets[1], &targets[0]]) {
+            assert!(FlyoutBase::is_open(flyout) && is_live(target), "both are open");
+            assert!(FlyoutBase::target(flyout).is_some_and(|shown_at| shown_at.ptr_eq(target)), "at each other");
+        }
+
+        FLYOUT_EVENTS.take();
+        at_flyout_events(|_, _| false);
+        FlyoutBase::hide(&flyouts[usize::from(hide_second)]);
+        assert_eq!(FLYOUT_EVENTS.take(), ["Closing", "Closing", "Closed", "Closed"], "second: {hide_second}");
+        window.idle();
+        assert!(!flyouts.iter().any(|flyout| FlyoutBase::is_open(flyout)), "second: {hide_second}");
+        assert_eq!(VisualTreeHelper::get_open_popups(window.root()).len(), 0);
+        ON_FLYOUT_EVENT.set(None);
+    }
+}
+
+/// A `Closing` that is cancelled keeps the flyout open, also when its handler hides it. The next `Hide`
+/// closes it.
+#[test]
+fn a_flyout_can_be_hidden_after_a_cancelled_closing() {
+    let (window, flyout, number) = flyout_window();
+    for (hides, cancels) in [(false, true), (true, true), (true, false)] {
+        let case = format!("the handler hides: {hides}, cancels: {cancels}");
+        at_flyout_events(move |name, flyout| {
+            if name == "Closing" && hides {
+                FlyoutBase::hide(flyout);
+            }
+            name == "Closing" && cancels
+        });
+        FlyoutBase::hide(&flyout);
+        let events: &[&str] = if cancels { &["Closing"] } else { &["Closing", "Closed"] };
+        assert_eq!(FLYOUT_EVENTS.take(), events, "{case}");
+        window.assert_flyout(&flyout, &number, cancels.then_some(&window.before), &case);
+    }
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::show_at(&flyout, &window.before).unwrap();
+    at_flyout_events(|name, _| name == "Closing");
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, Some(&window.before), "cancelled");
+    ON_FLYOUT_EVENT.set(None);
+    FlyoutBase::hide(&flyout);
+    window.assert_flyout(&flyout, &number, None, "a later Hide");
 }
 
 // ---- Hosts of one child whose handlers set another child while the old one leaves ---------------
@@ -1813,6 +1990,229 @@ fn a_handler_may_change_the_repeater_while_its_elements_leave() {
         window.idle();
         assert!(ItemsRepeater::try_get_element(&repeater, 1).is_some_and(|element| is_live(&element)), "{what}: later");
     }
+}
+
+thread_local! {
+    /// The elements of `ItemsRepeater.ElementClearing`.
+    static CLEARED: RefCell<Vec<Element>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn on_element_clearing(_ctx: *mut c_void, _sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let element = ItemsRepeaterElementClearingEventArgs::element(args.payload::<Element>().expect("args")).expect("element");
+    CLEARED.with_borrow_mut(|log| log.push(element));
+}
+
+fn cleared(element: &Element) -> usize {
+    CLEARED.with_borrow(|log| log.iter().filter(|entry| entry.ptr_eq(element)).count())
+}
+
+/// Runs `act` in a handler and gives the message of its panic. A panic that leaves the handler ends the
+/// process.
+fn panic_of(act: impl FnOnce()) -> Option<String> {
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(act));
+    caught.err().map(|payload| match payload.downcast::<String>() {
+        Ok(message) => *message,
+        Err(payload) => payload.downcast::<&str>().map_or("a panic".into(), |message| message.to_string()),
+    })
+}
+
+/// What the commit handler does with the repeater while its `Layout` changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum InHandler {
+    ItemsSource,
+    Collection,
+    LayoutPass,
+    Layout,
+    ItemTemplate,
+}
+
+/// Changes `Layout` from a `StackLayout`, or from the default one, to a `StackLayout`. The new one finds
+/// the state of the old one, if app code comes in too early.
+fn change_the_layout_while_a_handler_acts(action: InHandler, from_default: bool) {
+    let case = format!("{action:?}, from the default layout: {from_default}");
+    let window = window(&Button::create());
+    let repeater = ItemsRepeater::create();
+    let source = |items: &[&Element]| {
+        let items_source = ItemCollection::create();
+        for item in items {
+            ItemCollection::append(&items_source, Value::Object((*item).clone()));
+        }
+        items_source
+    };
+    let number = number_box(1.0);
+    let others = [Button::create(), Button::create(), Button::create()];
+    let first = source(&[&others[0], &number]);
+    if !from_default {
+        ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    }
+    ItemsRepeater::set_items_source(&repeater, Value::Object(first.clone())).expect("ItemsSource");
+    add_handler_record(
+        &repeater,
+        EventIndex(EVENT_ITEMSREPEATER_ELEMENTCLEARING),
+        on_element_clearing,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    support::append_child(&window.page, &repeater);
+    window.idle();
+    // An element with the focus is pinned and stays, so the edit has none.
+    TextBox::set_text(&input_of(&number), "7").expect("Text");
+    CLEARED.take();
+
+    let layouts = [StackLayout::create(), StackLayout::create()];
+    let next = source(&[&others[1]]);
+    let panic = Rc::new(RefCell::new(None));
+    let (target, set_layout, root, result) =
+        (repeater.clone(), layouts[1].clone(), window.root.clone(), Rc::clone(&panic));
+    let (collection, added) = (first.clone(), others[1].clone());
+    once(move |_| {
+        result.replace(panic_of(|| match action {
+            InHandler::ItemsSource => {
+                ItemsRepeater::set_items_source(&target, Value::Object(next.clone())).expect("ItemsSource");
+            }
+            InHandler::Collection => {
+                ItemCollection::append(&collection, Value::Object(added.clone()));
+            }
+            InHandler::LayoutPass => {
+                let _ = uno_element::update_layout(root.as_ref().expect("the window is open"));
+            }
+            InHandler::Layout => ItemsRepeater::set_layout(&target, Some(&set_layout)).expect("Layout"),
+            InHandler::ItemTemplate => {
+                let template = DataTemplate::create(TemplateFactory::new(grid_panel));
+                ItemsRepeater::set_item_template(&target, Some(&template)).expect("ItemTemplate");
+            }
+        }));
+    });
+    ItemsRepeater::set_layout(&repeater, Some(&layouts[0])).expect("Layout");
+    assert!(ACTION.take().is_none(), "{case}: the handler ran");
+    assert_eq!(panic.take(), None, "{case}: the panic in the handler");
+    assert_eq!([&others[0], &number].map(cleared), [1, 1], "{case}: each element is cleared once");
+
+    let assert_shown = |expected: &[&Element], when: &str| {
+        window.idle();
+        for index in 0..expected.len().max(3) {
+            let shown = ItemsRepeater::try_get_element(&repeater, index as i32);
+            let right = match (&shown, expected.get(index)) {
+                (Some(shown), Some(expected)) => is_live(shown) && shown.ptr_eq(expected),
+                (None, None) => true,
+                _ => false,
+            };
+            assert!(right, "{case}, {when}: element {index}, shown: {}", shown.is_some());
+        }
+        for (index, element) in others.iter().chain([&number]).enumerate() {
+            let expected = expected.iter().any(|shown| shown.ptr_eq(element));
+            assert_eq!(is_live(element), expected, "{case}, {when}: {index} is live");
+        }
+    };
+    match action {
+        InHandler::ItemsSource => assert_shown(&[&others[1]], "after"),
+        InHandler::Collection => assert_shown(&[&others[0], &number, &others[1]], "after"),
+        InHandler::LayoutPass | InHandler::Layout => assert_shown(&[&others[0], &number], "after"),
+        InHandler::ItemTemplate => {
+            window.idle();
+            for index in 0..2 {
+                let shown = ItemsRepeater::try_get_element(&repeater, index).expect("an element");
+                assert!(is_live(&shown) && shown.type_index() == Grid::create().type_index(), "{case}: {index}");
+            }
+            ItemsRepeater::set_item_template(&repeater, None).expect("ItemTemplate");
+        }
+    }
+
+    // The repeater still hears of its properties, and of those of the layout that was set last.
+    let later = source(&[&others[0], &others[2]]);
+    ItemsRepeater::set_items_source(&repeater, Value::Object(later.clone())).expect("ItemsSource");
+    assert_shown(&[&others[0], &others[2]], "another source");
+    ItemCollection::append(&later, Value::Object(number.clone()));
+    assert_shown(&[&others[0], &others[2], &number], "another item");
+    let last = &layouts[usize::from(action == InHandler::Layout)];
+    let top = || UIElement::transform_to_visual(&others[2], Some(&repeater)).offset_y;
+    let before = top();
+    StackLayout::set_spacing(last, 5.0).expect("Spacing");
+    window.idle();
+    assert_eq!(top() - before, 5.0, "{case}: the last layout has the elements");
+}
+
+/// Every action of an app that runs while the elements of the old layout are cleared.
+#[test]
+fn a_handler_may_change_the_repeater_while_its_layout_changes() {
+    for from_default in [false, true] {
+        for action in [InHandler::ItemsSource, InHandler::LayoutPass, InHandler::Layout, InHandler::ItemTemplate] {
+            change_the_layout_while_a_handler_acts(action, from_default);
+        }
+    }
+}
+
+/// The event of a collection comes through `extern "C"` functions, which turn a panic into an abort. So
+/// this test runs itself in a process of its own.
+#[test]
+fn a_handler_may_change_the_collection_while_the_layout_changes() {
+    const CHILD: &str = "UNO_LOST_EDITS_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        for from_default in [false, true] {
+            change_the_layout_while_a_handler_acts(InHandler::Collection, from_default);
+        }
+        return;
+    }
+    let mut child = std::process::Command::new(std::env::current_exe().expect("the test executable"))
+        .args(["--exact", "a_handler_may_change_the_collection_while_the_layout_changes", "--nocapture"])
+        .env(CHILD, "1")
+        // Its result lines do not belong in the log of this run. A panic goes to stderr.
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("the child process");
+    for _ in 0..600 {
+        if let Some(status) = child.try_wait().expect("its status") {
+            assert!(status.success(), "the child ended with {status}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    child.kill().expect("the child ends");
+    panic!("the child did not end within a minute");
+}
+
+/// An element with the focus is pinned. It is not cleared with the others, keeps the focus, and the new
+/// layout takes it as it is.
+#[test]
+fn a_change_of_the_layout_keeps_the_pinned_element() {
+    let window = window(&Button::create());
+    let repeater = ItemsRepeater::create();
+    let (focused, number) = (Button::create(), number_box(1.0));
+    let values = [&number, &focused].map(|item| Value::Object(item.clone())).to_vec();
+    ItemsRepeater::set_items_source(&repeater, Value::Object(ItemsSourceView::from_values(values))).expect("ItemsSource");
+    add_handler_record(
+        &repeater,
+        EventIndex(EVENT_ITEMSREPEATER_ELEMENTCLEARING),
+        on_element_clearing,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    support::append_child(&window.page, &repeater);
+    window.idle();
+    TextBox::set_text(&input_of(&number), "7").expect("Text");
+    window.focus(&focused);
+    window.idle();
+    let pinned = || ItemsRepeater::virtualization_info(&repeater, &focused).expect("an element").is_pinned();
+    assert!(pinned(), "before");
+    CLEARED.take();
+    let panic = Rc::new(RefCell::new(None));
+    let (target, result) = (repeater.clone(), Rc::clone(&panic));
+    once(move |_| {
+        let set = || ItemsRepeater::set_layout(&target, Some(&StackLayout::create())).expect("Layout");
+        result.replace(panic_of(set));
+    });
+    ItemsRepeater::set_layout(&repeater, Some(&StackLayout::create())).expect("Layout");
+    assert!(ACTION.take().is_none(), "the handler ran");
+    assert_eq!(panic.take(), None, "the panic in the handler");
+    assert_eq!([&number, &focused].map(cleared), [1, 0]);
+    window.idle();
+    assert_eq!(cleared(&focused), 0);
+    assert!(pinned() && is_live(&focused) && is_live(&number), "after");
+    assert_eq!(UIElement::focus_state(&focused), FocusState::Keyboard);
+    let shown = ItemsRepeater::try_get_element(&repeater, 1).expect("an element");
+    assert!(shown.ptr_eq(&focused));
 }
 
 // ---- Hosts with a state of their own that goes on after the old elements have left -------------

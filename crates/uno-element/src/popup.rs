@@ -100,6 +100,8 @@ pub(crate) struct PopupState {
     focus_state_after_closing: FocusState,
     /// `m_isClosing`: re-entrancy guard for `CPopup::Close`.
     closing: bool,
+    /// `Closed` is raised. The close is not complete before that.
+    raising_closed: bool,
     /// App code set `IsOpen` to true while the popup closed: it opens when the close is complete.
     reopen: bool,
     /// The popup opens because of `reopen`.
@@ -334,10 +336,11 @@ pub(crate) fn is_open(popup: &DependencyObject) -> bool {
     prop_bool(popup, PROP_POPUP_ISOPEN)
 }
 
-/// Whether the popup's child is leaving the tree now (`m_isClosing`). `IsOpen` may be true already.
+/// Whether the popup's child is leaving the tree now (`m_isClosing`), or `Closed` is raised. `IsOpen`
+/// may be true already.
 pub(crate) fn is_closing(popup: &DependencyObject) -> bool {
     popup
-        .class_data::<PopupState, _>(|state| state.closing)
+        .class_data::<PopupState, _>(|state| state.closing || state.raising_closed)
         .unwrap_or(false)
 }
 
@@ -353,6 +356,13 @@ pub(crate) fn is_light_dismiss_enabled(popup: &DependencyObject) -> bool {
 
 pub(crate) fn set_open(popup: &Strong<DependencyObject>, open: bool) {
     let _ = popup.set_value(PropertyIndex(PROP_POPUP_ISOPEN), Value::Bool(open));
+}
+
+/// `set_open(popup, true)` that does not wait for the end of the popup's `Closed` event. For the
+/// ComboBox: it uses the list right after the call, and it limits the reopens itself.
+pub(crate) fn open_at_once(popup: &Strong<DependencyObject>) {
+    popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = false);
+    set_open(popup, true);
 }
 
 pub(crate) fn set_focus_state_after_closing(popup: &DependencyObject, state: FocusState) {
@@ -463,10 +473,12 @@ fn popup_property_changed(object: &DependencyObject, change: &PropertyChange) {
                 .class_data::<PopupState, _>(|state| state.suppress_events)
                 .unwrap_or(false);
             // The child's edits are committed while it leaves, and WinUI raises their events after
-            // the close. So what a handler does with `IsOpen` waits for the end of the close.
+            // the close. So what a handler does with `IsOpen` waits for the end of the close, also in
+            // `Closed`, which WinUI raises later too: handlers of `Closed` and `Opened` that open and
+            // close the popup in turn would nest without an end.
             let waits = object
                 .class_data_mut::<PopupState, _>(|state| {
-                    let waits = state.closing || state.reopen;
+                    let waits = state.closing || state.raising_closed || state.reopen;
                     if waits {
                         state.reopen = new_open;
                     }
@@ -758,7 +770,9 @@ fn close_popup(popup: &Strong<DependencyObject>, silent: bool) {
     });
 
     if !silent {
+        popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = true);
         raise_popup_event(popup, EVENT_POPUP_CLOSED);
+        popup.class_data_mut::<PopupState, _>(|state| state.raising_closed = false);
     }
 }
 

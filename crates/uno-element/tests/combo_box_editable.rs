@@ -13,6 +13,10 @@ use std::rc::Rc;
 use support::TestRoot;
 use uno_base::Strong;
 use uno_binding::{Binding, BindingMode, RelativeSource, RelativeSourceMode, UpdateSourceTrigger};
+use uno_element::automation::automation_event_sink::{
+    AutomationEventSinkFns, AutomationPropertyId, EVENT_PROPERTY_CHANGED, automation_property,
+    register_automation_event_sink, unregister_automation_event_sink,
+};
 use uno_element::dropdowns::combo_box::ComboBox;
 use uno_element::dropdowns::combo_box_event_args::ComboBoxTextSubmittedEventArgs;
 use uno_element::dropdowns::combo_box_item::ComboBoxItem;
@@ -32,7 +36,7 @@ use uno_host::input_event::{
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
+    EVENT_COMBOBOX_DROPDOWNCLOSED, EVENT_COMBOBOX_DROPDOWNOPENED, EVENT_COMBOBOX_TEXTSUBMITTED, EVENT_SELECTOR_SELECTIONCHANGED,
     PROP_BORDER_BACKGROUND, PROP_COMBOBOX_SELECTIONCHANGEDTRIGGER, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_UIELEMENT_VISIBILITY,
     PROP_TEXTBOX_TEXT, TYPE_COMBOBOX, TYPE_COMBOBOXITEM,
@@ -1163,6 +1167,144 @@ fn a_handler_may_open_the_list_again() {
     page.key(VK_ESCAPE);
     assert!(!ComboBox::is_drop_down_open(&page.combo));
     assert!(!Popup::is_open(&popup));
+}
+
+/// The handlers stop here, because a loop that has no end hangs the test run.
+const TOO_MANY: usize = 20;
+
+thread_local! {
+    /// "Opened" and "Closed", in order.
+    static LIST_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    /// Whether `DropDownOpened` closes the list.
+    static CLOSES_IT: Cell<bool> = const { Cell::new(false) };
+    /// The last ExpandCollapseState that the automation clients heard.
+    static HEARD_STATE: RefCell<Value> = const { RefCell::new(Value::Null) };
+}
+
+extern "C" fn close_the_list(_ctx: *mut c_void, combo: &DependencyObject, _args: &mut RoutedEventArgs) {
+    LIST_EVENTS.with_borrow_mut(|log| log.push("Opened"));
+    if CLOSES_IT.get() && LIST_EVENTS.with_borrow(Vec::len) < TOO_MANY {
+        ComboBox::set_is_drop_down_open(combo, false).expect("IsDropDownOpen");
+    }
+}
+
+extern "C" fn open_the_list(_ctx: *mut c_void, combo: &DependencyObject, _args: &mut RoutedEventArgs) {
+    LIST_EVENTS.with_borrow_mut(|log| log.push("Closed"));
+    if LIST_EVENTS.with_borrow(Vec::len) < TOO_MANY {
+        ComboBox::set_is_drop_down_open(combo, true).expect("IsDropDownOpen");
+    }
+}
+
+fn hear_state(_ctx: usize, _peer: &Element, property: AutomationPropertyId, _old: &Value, new: &Value) {
+    if property == automation_property::EXPAND_COLLAPSE_STATE {
+        HEARD_STATE.replace(new.clone());
+    }
+}
+
+static STATE_SINK: AutomationEventSinkFns = AutomationEventSinkFns {
+    listener_exists: |_, event| event == EVENT_PROPERTY_CHANGED,
+    on_event: |_, _, _| {},
+    on_property_changed: hear_state,
+    on_structure_changed: |_, _, _, _| {},
+    on_invalidate_peer: |_, _| {},
+};
+
+/// How the list is closed.
+#[derive(Clone, Copy, Debug)]
+enum Close {
+    Property,
+    Escape,
+    PressOutside,
+    Popup,
+}
+
+const EVERY_CLOSE: [Close; 4] = [Close::Property, Close::Escape, Close::PressOutside, Close::Popup];
+
+impl Page {
+    fn popup(&self) -> Element {
+        Control::get_template_child(&self.combo, "Popup").expect("Popup")
+    }
+
+    fn close(&self, way: Close) {
+        match way {
+            Close::Property => ComboBox::set_is_drop_down_open(&self.combo, false).expect("IsDropDownOpen"),
+            Close::Escape => self.key(VK_ESCAPE),
+            Close::PressOutside => self.click((390.0, 390.0)),
+            Close::Popup => Popup::set_is_open(&self.popup(), false).expect("IsOpen"),
+        }
+    }
+
+    /// The property, the popup and the automation event say the same.
+    #[track_caller]
+    fn assert_list(&self, open: bool, case: &str) {
+        self.idle();
+        assert_eq!(self.is_open(), open, "{case}: IsDropDownOpen");
+        assert_eq!(Popup::is_open(&self.popup()), open, "{case}: the popup");
+        assert_eq!(HEARD_STATE.with_borrow(Value::clone), Value::Enum(open.into()), "{case}: the automation event");
+        let item = ItemsControl::container_from_index(&self.combo, 1);
+        assert!(!open || item.is_some_and(|item| uno_element::is_live(&item)), "{case}: the items are live");
+    }
+}
+
+/// A page with an open list whose handlers act from now on.
+fn page_whose_list_opens_again(editable: bool, closes_it: bool) -> Page {
+    let page = page(&["One", "Two", "Three", "Four"].map(combo_item), editable);
+    page.select(1);
+    page.open();
+    for (event, handler) in [
+        (EVENT_COMBOBOX_DROPDOWNOPENED, close_the_list as uno_props::events::RoutedEventHandlerFn),
+        (EVENT_COMBOBOX_DROPDOWNCLOSED, open_the_list),
+    ] {
+        add_handler_record(&page.combo, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
+    CLOSES_IT.set(closes_it);
+    LIST_EVENTS.take();
+    page
+}
+
+/// `DropDownClosed` opens the list and `DropDownOpened` closes it. Such a pair would never end.
+#[test]
+fn handlers_that_open_and_close_the_list_in_turn_leave_it_closed() {
+    let sink = register_automation_event_sink(&STATE_SINK, 0);
+    for editable in [false, true] {
+        for way in EVERY_CLOSE {
+            let case = format!("editable: {editable}, {way:?}");
+            let page = page_whose_list_opens_again(editable, true);
+            page.close(way);
+            assert_eq!(LIST_EVENTS.take(), ["Closed", "Opened", "Closed"], "{case}");
+            page.assert_list(false, &case);
+
+            // Opening it is a change of its own.
+            ComboBox::set_is_drop_down_open(&page.combo, true).expect("IsDropDownOpen");
+            assert_eq!(LIST_EVENTS.take(), ["Opened", "Closed", "Opened", "Closed"], "{case}, opened");
+            page.assert_list(false, &format!("{case}, opened"));
+        }
+    }
+    unregister_automation_event_sink(sink);
+}
+
+/// `DropDownClosed` alone opens the list each time, and the list can be used as before.
+#[test]
+fn a_handler_may_open_the_list_after_each_close() {
+    let sink = register_automation_event_sink(&STATE_SINK, 0);
+    for editable in [false, true] {
+        for way in EVERY_CLOSE {
+            let page = page_whose_list_opens_again(editable, false);
+            for close in 1..=3 {
+                let case = format!("editable: {editable}, {way:?}, close {close}");
+                page.close(way);
+                assert_eq!(LIST_EVENTS.take(), ["Closed", "Opened"], "{case}");
+                page.assert_list(true, &case);
+                let focused = if editable {
+                    page.text_box()
+                } else {
+                    ItemsControl::container_from_index(&page.combo, 1).expect("the selected item")
+                };
+                assert!(page.focused_is(&focused), "{case}: the focus");
+            }
+        }
+    }
+    unregister_automation_event_sink(sink);
 }
 
 #[test]

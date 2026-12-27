@@ -6,6 +6,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_ElementTheme.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Given_FrameworkElement_ThemeResources.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ComboBox.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_Flyout.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_MenuFlyout.cs
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ToolTip.cs
@@ -706,6 +707,27 @@ fn when_combo_box_theme_changed_after_first_open() {
     let item = open_list(&mut host, &combo);
     assert_eq!(solid_color(&item, PROP_CONTROL_FOREGROUND), Some(WHITE));
     assert_eq!(list_background(&combo), argb(255, 44, 44, 44));
+}
+
+#[test]
+fn when_cb_fluent_and_theme_changed() {
+    let combo = combo_box("Select...");
+    let numbers = ItemCollection::create();
+    for number in [1, 2, 3] {
+        ItemCollection::append(&numbers, Value::I32(number));
+    }
+    ItemsControl::set_items_source(&combo, Value::Object(numbers)).expect("ItemsSource");
+    let (mut host, harness) = show_in_harness(&combo);
+    let placeholder = Control::get_template_child(&combo, "PlaceholderTextBlock").expect("the placeholder");
+    assert_eq!(placeholder.type_index(), TypeIndex(TYPE_TEXTBLOCK));
+    let color = || solid_color(&placeholder, PROP_TEXTBLOCK_FOREGROUND);
+    let light = argb(0x9E, 0, 0, 0);
+
+    assert_eq!(color(), Some(light));
+    set_theme(&mut host, &harness, DARK);
+    assert_eq!(color(), Some(argb(0xC5, 255, 255, 255)));
+    set_theme(&mut host, &harness, LIGHT);
+    assert_eq!(color(), Some(light));
 }
 
 // ---- the text box of an editable ComboBox ----

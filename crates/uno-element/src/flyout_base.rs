@@ -158,6 +158,10 @@ pub(crate) struct FlyoutBaseState {
     show_after_close: Option<(Weak<DependencyObject>, ShowOptionsData)>,
     /// The flyout opens because of `show_after_close`.
     showing_after_close: bool,
+    /// `Closed` is raised: a `ShowAt` waits for its end.
+    raising_closed: bool,
+    /// The flyout hides: `Closing` is raised, or its child flyouts are hidden.
+    hiding: bool,
     /// `m_inputDeviceTypeUsedToOpen` (`MenuFlyout`): 0 None until a host records the device.
     pub(crate) input_device_type_used_to_open: i64,
     /// `FlyoutBase.XamlRoot`: set from the placement target on show (weak: the flyout must not
@@ -202,6 +206,8 @@ impl Default for FlyoutBaseState {
             is_open: false,
             show_after_close: None,
             showing_after_close: false,
+            raising_closed: false,
+            hiding: false,
             input_device_type_used_to_open: 0,
             xaml_root: None,
             attached_owner: None,
@@ -944,9 +950,10 @@ fn show_at_impl(
     let is_positioned_at_point = position.is_some();
 
     // The content's edits are committed while it leaves, and WinUI raises their events after the
-    // close. So a flyout that a handler shows there, or in `Popup.Closed`, opens when the close is
-    // complete.
-    if popup_of(flyout).is_some_and(|popup| {
+    // close. So a flyout that a handler shows there, or in `Popup.Closed` or `Closed`, opens when the
+    // close is complete.
+    let raising_closed = state(flyout, |state| state.raising_closed).unwrap_or(false);
+    if raising_closed || popup_of(flyout).is_some_and(|popup| {
         popup::is_closing(&popup) || (is_open(flyout) && !popup::is_open(&popup))
     }) {
         state_mut(flyout, |state| state.show_after_close = Some((target.downgrade(), options)));
@@ -1066,8 +1073,15 @@ fn open_flyout(
 /// `FlyoutBase::HideImpl` (FlyoutBase_partial.cpp:1193-1236): raises `Closing` first (which
 /// may cancel), then closes the popup (whose close raises `Closed`). Returns whether a
 /// handler cancelled the close.
+///
+/// A call that comes from a `Closing` handler, or from a child flyout that this flyout is shown at,
+/// does nothing: the running call hides the flyout. WinUI would call itself without an end there.
 fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
+    if state_mut(flyout, |state| std::mem::replace(&mut state.hiding, true)).unwrap_or(false) {
+        return false;
+    }
     if raise_closing_event(flyout) {
+        state_mut(flyout, |state| state.hiding = false);
         return true;
     }
     if is_assignable_from(TypeIndex(TYPE_MENUFLYOUT), flyout.type_index()) {
@@ -1090,6 +1104,8 @@ fn hide_internal(flyout: &Strong<DependencyObject>) -> bool {
             }
         }
     }
+    // A handler that runs from here on may have shown the flyout again, and can hide it.
+    state_mut(flyout, |state| state.hiding = false);
     let popup = state(flyout, |state| state.popup.clone()).flatten();
     if let Some(popup) = popup
         && popup::is_open(&popup)
@@ -1269,15 +1285,16 @@ pub(crate) fn on_popup_closed(flyout: &Strong<DependencyObject>, silent: bool) {
     });
     remove_open_flyout(flyout);
     if !silent && was_open {
+        state_mut(flyout, |state| state.raising_closed = true);
         raise_flyout_event(flyout, EVENT_FLYOUTBASE_CLOSED);
+        state_mut(flyout, |state| state.raising_closed = false);
     }
     show_after_close(flyout, silent);
 }
 
 /// Shows the flyout when app code asked for it during the close that is complete now, unless its
-/// content root goes away (`silent`) or a `Closed` handler has shown it. A flyout that closes while
-/// it opens for this reason stays closed, because handlers that show and hide it in turn would
-/// never end.
+/// content root goes away (`silent`). A flyout that closes while it opens for this reason stays
+/// closed, because handlers that show and hide it in turn would never end.
 fn show_after_close(flyout: &Strong<DependencyObject>, silent: bool) {
     let (request, again) = state_mut(flyout, |state| (state.show_after_close.take(), state.showing_after_close))
         .unwrap_or_default();

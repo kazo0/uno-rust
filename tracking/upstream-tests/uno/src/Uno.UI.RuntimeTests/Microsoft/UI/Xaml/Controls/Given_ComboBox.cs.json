@@ -21,7 +21,7 @@
       "name": "When_Binding_Change"
     },
     {
-      "disposition": "n/a:asserts the Fluent ComboBox PlaceholderTextBlock's ThemeResource foreground (#9E000000 / #C5FFFFFF) after a theme change; uno-element tests have no embedded Fluent corpus (the template contract suite covers the style)",
+      "disposition": "ported",
       "name": "When_CB_Fluent_And_Theme_Changed"
     },
     {

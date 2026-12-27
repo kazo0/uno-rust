@@ -992,6 +992,7 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
         return;
     }
     let mut open = open;
+    let mut reopened = false;
     loop {
         with_data_mut(control, |data| data.handling_open_change = true);
         if open {
@@ -1007,6 +1008,13 @@ fn on_drop_down_open_changed(control: &Strong<DependencyObject>, open: bool) {
         }
         // A handler of `TextSubmitted`, `DropDownOpened` or `DropDownClosed` set the property again.
         if is_drop_down_open(control) == open {
+            break;
+        }
+        // Handlers that open and close the list in turn would never end, so it opens again once.
+        if !open && std::mem::replace(&mut reopened, true) {
+            with_data_mut(control, |data| data.handling_open_change = true);
+            let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
+            with_data_mut(control, |data| data.handling_open_change = false);
             break;
         }
         open = !open;
@@ -1063,7 +1071,7 @@ fn on_open(control: &Strong<DependencyObject>) {
             PropertyIndex(PROP_POPUP_ISLIGHTDISMISSENABLED),
             Value::Bool(true),
         );
-        popup::set_open(&popup, true);
+        popup::open_at_once(&popup);
         // `SetupEditableMode` (ComboBox_Partial.cpp:407): the text box stays usable. A popup of this
         // port forgets the element when it closes.
         popup::set_overlay_input_pass_through_element(&popup, is_editable(control).then_some(control));
