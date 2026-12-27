@@ -114,7 +114,10 @@ fn any_target(timeline: &DependencyObject, test: fn(Strong<DependencyObject>) ->
     if timeline::kind(timeline) == TimelineKind::Storyboard {
         return parallel_timeline::children(timeline).iter().any(|child| any_target(child, test));
     }
-    animation::target(timeline).is_some_and(|(target, _)| test(target))
+    // Between a theme change and the next tick the owner stands for its replaced brush copy.
+    animation::target(timeline)
+        .or_else(|| animation::brush_owner(timeline))
+        .is_some_and(|(target, _)| test(target))
 }
 
 /// Whether an animation in `timeline`'s timing tree has a target on the live tree.

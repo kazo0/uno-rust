@@ -106,9 +106,9 @@ fn create_storyboard(type_index: TypeIndex) -> Strong<DependencyObject> {
 /// here they live in class data, so the storyboard forwards the walk). Each child re-resolves
 /// its `ThemeResource` references (a nested storyboard forwards again through its own listener),
 /// each key frame of a key-frame animation re-resolves its `Value`, and an initialized
-/// animation whose target is alive asks its timing parent for a tick
-/// (`CAnimation::NotifyThemeChangedCore`, animation.cpp:1030-1050), so a filling state
-/// storyboard writes its new theme values again.
+/// animation whose target is alive, or whose brush copy the walk has already replaced, asks its
+/// timing parent for a tick (`CAnimation::NotifyThemeChangedCore`, animation.cpp:1030-1050), so a
+/// filling state storyboard writes its new theme values again.
 fn on_storyboard_theme_changed(
     _ctx: *mut std::ffi::c_void,
     sender: &DependencyObject,
@@ -126,9 +126,12 @@ fn on_storyboard_theme_changed(
                 uno_props::theming::notify_theme_changed_force_refresh(&frame, new_theme);
             }
         }
-        let initialized = with_state(&child, |s| s.initialized);
+        let initialized = with_state(&child, |s| {
+            s.pending_theme_change = true;
+            s.initialized
+        });
         if initialized
-            && crate::animation::target(&child).is_some()
+            && crate::animation::target(&child).or_else(|| crate::animation::brush_owner(&child)).is_some()
             && let Some(parent) = timeline::timing_parent(&child)
         {
             timeline::request_tick_for_pending_theme_change(&parent);

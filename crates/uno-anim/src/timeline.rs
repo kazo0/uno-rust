@@ -164,6 +164,8 @@ pub(crate) struct AnimationState {
     pub is_to_animation: bool,
     pub is_zero_duration: bool,
     pub has_handoff: bool,
+    /// The element and its property that hold the private brush copy this animation targets.
+    pub brush_owner: Option<(Weak<DependencyObject>, PropertyIndex)>,
 }
 
 /// Per-timeline state kept in the object's class data (the `CTimeline` member fields).

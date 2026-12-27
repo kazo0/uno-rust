@@ -389,12 +389,16 @@ fn an_animated_themed_fill_survives_a_theme_change() {
 
 #[test]
 fn an_animated_themed_fill_from_a_style_survives_a_theme_change() {
-    expect_the_animation_to_survive(Page::new(
+    expect_the_animation_to_survive(styled_page());
+}
+
+fn styled_page() -> Page {
+    Page::new(
         THEMED,
         r#"<Rectangle x:Name="R" Style="{StaticResource Themed.Style}" Width="40" Height="40"/>
            <Rectangle x:Name="Other" Style="{StaticResource Themed.Style}" Width="40" Height="40"/>"#,
         &key_frames("R", FILL, "0", "Lime"),
-    ));
+    )
 }
 
 /// Both animations move to the same copy of the new brush.
@@ -436,15 +440,36 @@ fn an_endless_animation_of_a_themed_fill_survives_a_theme_change() {
 
 #[test]
 fn a_brush_set_by_the_app_during_the_animation_stays_through_a_theme_change() {
-    let mut page = Page::load(THEMED_FILL_PAGE);
+    // One page at a time: a thread has one dispatcher.
+    for load in [|| Page::load(THEMED_FILL_PAGE), styled_page] {
+        Application::set_requested_theme(LIGHT).expect("light");
+        let mut page = load();
+        page.go("On");
+        page.expect_fill("R", LIME);
+        let brush = SolidColorBrush::from_string("Blue").expect("Blue");
+        page.named("R").set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(brush)).expect("Fill");
+        page.set_theme(DARK);
+        page.expect_fill("R", BLUE);
+        page.go("Off");
+        page.expect_fill("R", BLUE);
+    }
+}
+
+/// The element lives on, but it no longer has a brush for the animation.
+#[test]
+fn an_endless_storyboard_ends_when_the_app_replaces_its_brush() {
+    let mut page = Page::new(
+        THEMED,
+        r#"<Rectangle x:Name="R" Fill="{ThemeResource Themed}" Width="40" Height="40"/>"#,
+        &format!(r#"<Storyboard RepeatBehavior="Forever">{}</Storyboard>"#, key_frames("R", FILL, "0:0:0.1", "Lime")),
+    );
     page.go("On");
-    page.expect_fill("R", LIME);
+    assert!(uno_anim::time_manager::next_tick_ns().is_some(), "it runs");
     let brush = SolidColorBrush::from_string("Blue").expect("Blue");
     page.named("R").set_value(PropertyIndex(PROP_SHAPE_FILL), Value::Object(brush)).expect("Fill");
-    page.set_theme(DARK);
+    page.wait();
     page.expect_fill("R", BLUE);
-    page.go("Off");
-    page.expect_fill("R", BLUE);
+    assert_eq!(uno_anim::time_manager::next_tick_ns(), None);
 }
 
 /// The control `C` of `markup`, in `state` when there is one, has the same colors in `parts` after
