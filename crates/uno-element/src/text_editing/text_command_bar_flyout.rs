@@ -242,6 +242,12 @@ pub fn buttons_for_target(target: &DependencyObject) -> Vec<TextControlButton> {
         if !read_only && TextBox::can_paste_clipboard_content(target) {
             buttons.push(TextControlButton::Paste);
         }
+        if !read_only && TextBox::can_undo(target) {
+            buttons.push(TextControlButton::Undo);
+        }
+        if !read_only && TextBox::can_redo(target) {
+            buttons.push(TextControlButton::Redo);
+        }
         if !TextBox::text(target).is_empty() {
             buttons.push(TextControlButton::SelectAll);
         }
@@ -449,8 +455,8 @@ fn button_for(flyout: &DependencyObject, command: TextControlButton) -> Strong<D
         TextControlButton::Paste => {
             ("Paste", "Insert the contents of the clipboard at the current location", Some(57709))
         }
-        TextControlButton::Undo => ("Undo", "Reverse the most recent action", Some(57671)),
-        TextControlButton::Redo => ("Redo", "Repeat the most recently undone action", Some(57670)),
+        TextControlButton::Undo => ("Undo", "Reverse the most recent action", Some(57614)),
+        TextControlButton::Redo => ("Redo", "Repeat the most recently undone action", Some(57613)),
         TextControlButton::SelectAll => ("Select All", "Select all content", None),
     };
     let button = AppBarButton::create();
@@ -808,15 +814,14 @@ impl TextCommandBarFlyout {
         }
         if is_type(&target, TYPE_TEXTBOX) {
             let command = match button {
-                TextControlButton::Cut => Some(TextCommand::Cut),
-                TextControlButton::Copy => Some(TextCommand::Copy),
-                TextControlButton::Paste => Some(TextCommand::Paste),
-                TextControlButton::SelectAll => Some(TextCommand::SelectAll),
-                TextControlButton::Undo | TextControlButton::Redo => None,
+                TextControlButton::Cut => TextCommand::Cut,
+                TextControlButton::Copy => TextCommand::Copy,
+                TextControlButton::Paste => TextCommand::Paste,
+                TextControlButton::Undo => TextCommand::Undo,
+                TextControlButton::Redo => TextCommand::Redo,
+                TextControlButton::SelectAll => TextCommand::SelectAll,
             };
-            if let Some(command) = command {
-                TextBox::execute_command(&target, command);
-            }
+            TextBox::execute_command(&target, command);
         } else if is_type(&target, TYPE_TEXTBLOCK) {
             match button {
                 TextControlButton::Copy => {
