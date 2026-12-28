@@ -43,13 +43,14 @@ use uno_element::navigation::{
     NavigationViewItemInvokedEventArgs, NavigationViewSelectionChangedEventArgs,
     PANE_DISPLAY_MODE_AUTO, PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT,
     PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP, NavigationViewItemBase, OVERFLOW_LABEL_MODE_MORE_LABEL,
-    OVERFLOW_LABEL_MODE_NO_LABEL,
+    OVERFLOW_LABEL_MODE_NO_LABEL, POSITION_LEFT_FOOTER, POSITION_LEFT_NAV, POSITION_TOP_FOOTER, POSITION_TOP_PRIMARY,
 };
-use uno_element::repeater::ItemsRepeater;
+use uno_element::repeater::{ItemsRepeater, ItemsSourceView};
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     Border, Button, FrameworkElement, ColumnDefinition, ContentControl, Control, EventIndex, FlyoutBase, FocusManager, FocusState, Grid, ItemCollection,
     MenuFlyout, MenuFlyoutItem, Popup, RoutedEventArgs, RowDefinition, RowDefinitionCollection, ToolTip, UIElement, VisualTreeHelper,
+    DataTemplateSelector, DataTemplateSelectorOverrides, VisualState, VisualStateGroup, VisualStateManager,
 };
 use uno_host::input_event::{InputEvent, InputKind};
 use uno_host_headless::HeadlessHost;
@@ -65,9 +66,10 @@ use uno_meta::tables::{
     EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT, PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX,
     PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
     PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
-    PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE,
+    PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, PROP_TEXTBLOCK_TEXT, TYPE_DATATEMPLATESELECTOR, TYPE_ITEMSREPEATER,
+    TYPE_NAVIGATIONVIEWITEM,
 };
-use uno_props::{DependencyObject, StructValue, Value};
+use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
 use uno_types::{CornerRadius, GridLength, GridUnitType, Thickness};
 use uno_xaml::uno_binding::{BindableObject, ExternalObjectReference, PropertyChangeFn, SourceError};
@@ -920,8 +922,13 @@ extern "C" fn on_selection_changed(_: *mut c_void, _: &DependencyObject, _: &mut
 fn text_of(value: &Value) -> String {
     match value {
         Value::Str(text) => text.to_string(),
+        Value::Object(item) if ExternalObjectReference::is_external_object_reference(item) => {
+            let title = ExternalObjectReference::target(item).and_then(|object| object.get("Title").ok()).flatten();
+            text_of(&title.expect("a Title"))
+        }
         Value::Object(item) => match ContentControl::content(item) {
             Value::Str(text) => text.to_string(),
+            Value::Object(data) if ExternalObjectReference::is_external_object_reference(&data) => text_of(&Value::Object(data)),
             other => panic!("the content of an item: {other:?}"),
         },
         other => panic!("an item: {other:?}"),
@@ -1672,9 +1679,9 @@ fn strings(count: usize) -> Vec<Value> {
     (0..count).map(|index| text(&format!("Data {index}"))).collect()
 }
 
-/// Objects with the names "Object 0", "Object 1", ...
+/// Objects with the titles "Title 0", "Title 1", ...
 fn objects(count: usize) -> Vec<Value> {
-    (0..count).map(|index| DataObject::wrap(&[("Name", text(&format!("Object {index}")))])).collect()
+    (0..count).map(|index| DataObject::wrap(&[("Title", text(&format!("Title {index}")))])).collect()
 }
 
 fn collection(items: &[Value]) -> Strong<DependencyObject> {
@@ -1705,12 +1712,25 @@ extern "C" fn record_data_event(_: *mut c_void, _: &DependencyObject, args: &mut
 
 /// A window with one NavigationView whose menu or footer entries come from `source`.
 struct DataPane {
-    host: HeadlessHost,
-    nav: Strong<DependencyObject>,
+    /// The window, and the overflow menu in the top mode.
+    window: TopPane,
     source: Strong<DependencyObject>,
     footer: bool,
     /// The mode and the list, for the messages.
     name: String,
+}
+
+impl std::ops::Deref for DataPane {
+    type Target = TopPane;
+    fn deref(&self) -> &TopPane {
+        &self.window
+    }
+}
+
+impl std::ops::DerefMut for DataPane {
+    fn deref_mut(&mut self) -> &mut TopPane {
+        &mut self.window
+    }
 }
 
 impl DataPane {
@@ -1737,10 +1757,11 @@ impl DataPane {
         DATA_EVENTS.take();
         let host = HeadlessHost::new(width, 500.0, 1.0).expect("host");
         let name = format!("mode {mode}, {}", if footer { "footer" } else { "menu" });
-        let mut pane = DataPane { host, nav, source, footer, name };
-        pane.set_source(&pane.source.clone());
+        let mut pane = DataPane { window: TopPane { host, nav }, source: source.clone(), footer, name };
+        pane.set_source(&source);
         before(&pane.nav);
-        pane.host.set_content(pane.nav.clone()).expect("content");
+        let nav = pane.nav.clone();
+        pane.host.set_content(nav).expect("content");
         pane.host.run_until_idle().expect("NavigationView settles");
         pane.settle();
         pane
@@ -1754,14 +1775,6 @@ impl DataPane {
         } else {
             NavigationView::set_menu_items_source(&self.nav, source).expect("MenuItemsSource");
         }
-    }
-
-    fn settle(&mut self) {
-        self.host.pump_frames(60).expect("frames");
-    }
-
-    fn part(&self, name: &str) -> Strong<DependencyObject> {
-        Control::get_template_child(&self.nav, name).unwrap_or_else(|| panic!("no part {name}"))
     }
 
     /// The repeater that shows the source in the present mode.
@@ -1857,25 +1870,16 @@ impl DataPane {
         self.check_containers(step, index.map(|index| index as i32));
     }
 
-    fn click_element(&mut self, element: &Strong<DependencyObject>) {
-        let [left, top, right, bottom] = bounds(element);
-        assert!(right > left && bottom > top, "{}: the element has a size", self.name);
-        let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
-        let mut mouse = self.host.mouse();
-        mouse.move_to(&mut self.host, x, y).expect("move");
-        self.host.pump_frames(1).expect("a frame");
-        mouse.tap(&mut self.host, x, y).expect("click");
-        self.settle();
-    }
-
     fn click(&mut self, index: i32) {
-        self.click_element(&self.container(index));
+        let container = self.container(index);
+        self.window.click(&container);
     }
 
     fn press_key(&mut self, index: i32, key: u32) {
         assert!(UIElement::focus(&self.container(index), FocusState::Keyboard), "{}: the focus", self.name);
         self.settle();
-        self.host.keyboard().press_key(&mut self.host, key).expect("a key");
+        let host = &mut self.window.host;
+        host.keyboard().press_key(host, key).expect("a key");
         self.settle();
     }
 
@@ -2018,4 +2022,577 @@ fn a_container_that_left_the_source_selects_nothing() {
         assert_eq!(pane.events(), Vec::<String>::new(), "{}", pane.name);
         pane.check_selected("a removed container", None);
     });
+}
+
+// ---- data containers that appear late ----
+
+#[test]
+fn a_data_item_selected_before_the_load_selects_its_container() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let pane = DataPane::load(mode, footer, &strings(3), |nav| {
+                NavigationView::set_selected_item(nav, text("Data 1")).expect("SelectedItem");
+            });
+            assert_eq!(pane.events(), pane.selection_changed(1), "{}", pane.name);
+            pane.check_selected("load", Some(1));
+        }
+    }
+}
+
+#[test]
+fn a_selected_item_that_is_in_no_list_has_no_container() {
+    for_each_data_pane(|mut pane| {
+        NavigationView::set_selected_item(&pane.nav, text("Unknown")).expect("SelectedItem");
+        pane.settle();
+        assert_eq!(pane.events(), ["SelectionChanged: Unknown, no container"], "{}", pane.name);
+        pane.check_containers("an unknown item", None);
+    });
+}
+
+fn data_template(root: &str) -> Value {
+    let xmlns = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+    Value::Object(support::load(&format!(r#"<DataTemplate xmlns="{xmlns}">{root}</DataTemplate>"#)))
+}
+
+/// A NavigationViewItem as the root.
+fn item_template() -> Value {
+    data_template(r#"<NavigationViewItem Content="{Binding Title}" Icon="Home" />"#)
+}
+
+fn set_item_template(nav: &Strong<DependencyObject>) {
+    NavigationView::set_menu_item_template(nav, item_template()).expect("MenuItemTemplate");
+}
+
+#[test]
+fn a_selected_data_item_keeps_its_selection_when_it_is_scrolled_away_and_back() {
+    for templated in [false, true] {
+        let mut pane = DataPane::load(PANE_DISPLAY_MODE_LEFT, false, &objects(60), |nav| {
+            if templated {
+                set_item_template(nav);
+            }
+        });
+        assert!(pane.realized(59).is_none(), "the last item is not realized at first");
+        NavigationView::set_selected_item(&pane.nav, pane.data(59)).expect("SelectedItem");
+        pane.settle();
+        assert_eq!(pane.events(), ["SelectionChanged: Object 59, no container"]);
+        pane.check_containers("not realized", None);
+        let scroll_viewer = parent_scroll_viewer(&pane.container(0)).expect("the ScrollViewer of the pane");
+        for round in 0..3 {
+            let height = ScrollViewer::scrollable_height(&scroll_viewer);
+            ScrollViewer::scroll_to_vertical_offset(&scroll_viewer, height).expect("scroll");
+            pane.settle();
+            assert!(pane.realized(0).is_none(), "the first item is not realized at the end");
+            pane.check_containers(&format!("templated {templated}, the end, round {round}"), Some(59));
+            ScrollViewer::scroll_to_vertical_offset(&scroll_viewer, 0.0).expect("scroll");
+            pane.settle();
+            assert!(pane.realized(59).is_none(), "the last item is not realized at the start");
+            pane.check_containers(&format!("templated {templated}, the start, round {round}"), None);
+        }
+        assert_eq!(pane.events(), Vec::<String>::new(), "scrolling selects nothing");
+    }
+}
+
+/// The state `group` of the presenter in `item`.
+fn presenter_state(item: &DependencyObject, group: &str) -> Option<String> {
+    let presenter = Control::get_template_child(item, "NavigationViewItemPresenter")?;
+    let root = Control::template_root(&presenter)?;
+    let group = VisualStateManager::visual_state_groups(&root)
+        .into_iter()
+        .find(|other| VisualStateGroup::name(other).as_deref() == Some(group))?;
+    VisualStateGroup::current_state(&group).and_then(|state| VisualState::name(&state))
+}
+
+#[test]
+fn every_data_container_has_the_position_and_the_state_of_its_pane() {
+    for (mode, menu, footer) in [
+        (PANE_DISPLAY_MODE_LEFT, POSITION_LEFT_NAV, POSITION_LEFT_FOOTER),
+        (PANE_DISPLAY_MODE_LEFT_COMPACT, POSITION_LEFT_NAV, POSITION_LEFT_FOOTER),
+        (PANE_DISPLAY_MODE_TOP, POSITION_TOP_PRIMARY, POSITION_TOP_FOOTER),
+    ] {
+        for (is_footer, position) in [(false, menu), (true, footer)] {
+            let pane = DataPane::load(mode, is_footer, &strings(3), |_| {});
+            let state = if mode == PANE_DISPLAY_MODE_LEFT_COMPACT { "ClosedCompactAndTopLevelItem" } else { "NotClosedCompactAndTopLevelItem" };
+            for index in 0..3 {
+                let container = pane.container(index);
+                assert_eq!(NavigationViewItemBase::position(&container), position, "{}, {index}", pane.name);
+                if mode != PANE_DISPLAY_MODE_TOP {
+                    let present = presenter_state(&container, "PaneAndTopLevelItemStates");
+                    assert_eq!(present.as_deref(), Some(state), "{}, {index}", pane.name);
+                }
+            }
+        }
+    }
+}
+
+// ---- MenuItemTemplate and MenuItemTemplateSelector ----
+
+#[test]
+fn a_template_with_a_navigation_view_item_makes_the_container() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let mut pane = DataPane::load(mode, footer, &objects(3), set_item_template);
+            for index in 0..3 {
+                let container = pane.container(index);
+                assert_eq!(ContentControl::content(&container), text(&format!("Title {index}")), "{}", pane.name);
+                assert_ne!(NavigationViewItem::icon(&container), Value::Null, "{}", pane.name);
+            }
+            for index in [1, 2] {
+                pane.click(index);
+                let expected = [
+                    format!("ItemInvoked: Title {index}, container {index}"),
+                    format!("SelectionChanged: Object {index}, container {index}"),
+                ];
+                assert_eq!(pane.events(), expected, "{}", pane.name);
+                pane.check_selected("a click", Some(index as u32));
+            }
+        }
+    }
+}
+
+/// The texts of the TextBlocks named "Templated" below `element`.
+fn templated_texts(element: &Strong<DependencyObject>) -> Vec<String> {
+    descendant_named(element, "Templated")
+        .iter()
+        .map(|part| match part.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
+            Value::Str(text) => text.to_string(),
+            other => panic!("Text: {other:?}"),
+        })
+        .collect()
+}
+
+const TEXT_BLOCK: &str = r#"<TextBlock Name="Templated" Text="{Binding Title}" />"#;
+
+#[test]
+fn a_template_with_another_root_is_the_content_of_the_container() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let mut pane = DataPane::load(mode, footer, &objects(3), |nav| {
+                NavigationView::set_menu_item_template(nav, data_template(TEXT_BLOCK)).expect("MenuItemTemplate");
+            });
+            for index in 0..3 {
+                let container = pane.container(index);
+                assert_eq!(container.type_index(), TypeIndex(TYPE_NAVIGATIONVIEWITEM), "{}", pane.name);
+                assert_eq!(ContentControl::content(&container), pane.data(index as u32), "{}", pane.name);
+                assert_eq!(templated_texts(&container), [format!("Title {index}")], "{}", pane.name);
+            }
+            pane.click(1);
+            assert_eq!(pane.events(), pane.both_events(1), "{}", pane.name);
+            pane.check_selected("a click", Some(1));
+        }
+    }
+}
+
+/// The first template is for strings, the second one for anything else.
+fn select_by_kind(selector: &DependencyObject, item: &Value, _: Option<&DependencyObject>) -> Option<Strong<DependencyObject>> {
+    let context = DataTemplateSelector::ctx(selector)?;
+    let [strings, others] = context.downcast_ref::<[Strong<DependencyObject>; 2]>()?;
+    Some(if matches!(item, Value::Str(_)) { strings.clone() } else { others.clone() })
+}
+
+static BY_KIND_OVERRIDES: DataTemplateSelectorOverrides =
+    DataTemplateSelectorOverrides { select_template_core: Some(select_by_kind), select_template_for_item_core: None };
+
+static BY_KIND_VTABLE: ClassVTable = ClassVTable {
+    type_index: TypeIndex(TYPE_DATATEMPLATESELECTOR),
+    base: Some(DataTemplateSelector::class_vtable()),
+    overrides: Some(&BY_KIND_OVERRIDES),
+    ..ClassVTable::EMPTY
+};
+
+fn by_kind_selector() -> Value {
+    let templates = [r#"<NavigationViewItem Content="{Binding}" Icon="Home" />"#, TEXT_BLOCK].map(|root| match data_template(root) {
+        Value::Object(template) => template,
+        other => panic!("a template: {other:?}"),
+    });
+    Value::Object(DataTemplateSelector::create_derived(TypeIndex(TYPE_DATATEMPLATESELECTOR), &BY_KIND_VTABLE, Some(Rc::new(templates))))
+}
+
+/// A NavigationViewItem in the source is its own container, with its own content. The settings item
+/// is no item of the app.
+#[test]
+fn a_template_selector_chooses_for_each_data_item() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let element = new_item("Element");
+            let items = [text("Text"), objects(1)[0].clone(), Value::Object(element.clone())];
+            let mut pane = DataPane::load(mode, footer, &items, |nav| {
+                NavigationView::set_menu_item_template_selector(nav, by_kind_selector()).expect("MenuItemTemplateSelector");
+            });
+            let container = pane.container(0);
+            assert_eq!(ContentControl::content(&container), text("Text"), "{}", pane.name);
+            assert_ne!(NavigationViewItem::icon(&container), Value::Null, "{}", pane.name);
+            assert_eq!(templated_texts(&pane.container(1)), ["Title 0"], "{}", pane.name);
+            assert!(pane.container(2).ptr_eq(&element), "{}", pane.name);
+            assert_eq!(ContentControl::content(&element), text("Element"), "{}", pane.name);
+            assert_eq!(NavigationViewItem::icon(&element), Value::Null, "{}", pane.name);
+            let Value::Object(settings) = NavigationView::settings_item(&pane.nav) else { panic!("SettingsItem") };
+            assert!(parent_root(&settings).is_some(), "{}: the settings item is in the footer", pane.name);
+            for index in [0, 1] {
+                pane.click(index);
+                pane.events();
+                pane.check_selected("a click", Some(index as u32));
+            }
+        }
+    }
+}
+
+/// The ItemsRepeater that shows `container`.
+fn parent_root(container: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
+    VisualTreeHelper::get_parent(container).filter(|parent| parent.type_index() == TypeIndex(TYPE_ITEMSREPEATER))
+}
+
+#[test]
+fn an_element_that_is_selected_keeps_it_when_it_is_added() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let mut pane = DataPane::load(mode, footer, &strings(3), |_| {});
+            let element = new_item("Element");
+            NavigationViewItemBase::set_is_selected(&element, true);
+            ItemCollection::append(&pane.source, Value::Object(element.clone()));
+            pane.settle();
+            assert!(parent_root(&element).is_some(), "{}: the element is in the pane", pane.name);
+            assert!(NavigationViewItemBase::is_selected(&element), "{}", pane.name);
+        }
+    }
+}
+
+#[test]
+fn a_template_item_that_does_not_select_on_invoked_is_only_invoked() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        let template = r#"<NavigationViewItem Content="{Binding Title}" SelectsOnInvoked="{Binding Selects}" />"#;
+        let items: Vec<Value> = [true, false, true]
+            .iter()
+            .enumerate()
+            .map(|(index, selects)| {
+                DataObject::wrap(&[("Title", text(&format!("Title {index}"))), ("Selects", Value::Bool(*selects))])
+            })
+            .collect();
+        let mut pane = DataPane::load(mode, false, &items, |nav| {
+            NavigationView::set_menu_item_template(nav, data_template(template)).expect("MenuItemTemplate");
+        });
+        for selected in [None, Some(2)] {
+            if let Some(index) = selected {
+                pane.click(index as i32);
+                pane.events();
+            }
+            pane.click(1);
+            assert_eq!(pane.events(), ["ItemInvoked: Title 1, container 1"], "{}", pane.name);
+            pane.check_selected("a click", selected);
+            NavigationView::set_selected_item(&pane.nav, pane.data(1)).expect("SelectedItem");
+            pane.settle();
+            pane.events();
+            pane.check_selected("SelectedItem", selected);
+        }
+    }
+}
+
+// ---- data entries of the overflow menu ----
+
+/// 14 data items in a top pane that is too narrow for them.
+fn for_each_overflow_pane(check: impl Fn(DataPane)) {
+    let load = |name: &str, items: &[Value], template: Option<Value>| {
+        let mut pane = DataPane::load_wide(600.0, PANE_DISPLAY_MODE_TOP, false, items, |nav| {
+            if let Some(template) = template {
+                NavigationView::set_menu_item_template(nav, template).expect("MenuItemTemplate");
+            }
+        });
+        pane.name = name.into();
+        assert!(pane.has_button(), "{name}: 14 items do not fit in 600");
+        check(pane);
+    };
+    let string_template = data_template(r#"<NavigationViewItem Content="{Binding}" />"#);
+    load("strings", &strings(14), None);
+    load("strings with a template", &strings(14), Some(string_template));
+    load("objects with a template", &objects(14), Some(item_template()));
+}
+
+/// Clicks the entry, and returns the index that its data item has in the bar.
+fn click_data_entry(pane: &mut DataPane, index: u32) -> i32 {
+    let item = pane.data(index);
+    pane.click_entry(&text_of(&item));
+    let bar = ItemsRepeater::items_source_view(&pane.part(BAR)).expect("ItemsSourceView");
+    ItemsSourceView::index_of(&bar, &item)
+}
+
+/// The events of a click on the entry of the item, which is now at `at` in the bar.
+fn entry_events(pane: &DataPane, index: u32, at: i32) -> [String; 2] {
+    let item = pane.data(index);
+    [
+        format!("ItemInvoked: {}, container {at}", text_of(&item)),
+        format!("SelectionChanged: {}, container {at}", pane.item_name(&item)),
+    ]
+}
+
+#[test]
+fn overflow_entries_have_the_text_of_their_data_item() {
+    for_each_overflow_pane(|mut pane| {
+        let name = pane.name.clone();
+        let (bar, menu) = pane.check(&name);
+        assert_eq!([bar, menu].concat(), pane.all(), "{name}");
+    });
+}
+
+#[test]
+fn a_click_on_a_data_entry_selects_it_and_moves_it_into_the_bar() {
+    for_each_overflow_pane(|mut pane| {
+        let name = pane.name.clone();
+        for index in [13, 12, 9] {
+            let at = click_data_entry(&mut pane, index);
+            assert!(at >= 0, "{name}: {index} is in the bar");
+            assert_eq!(pane.events(), entry_events(&pane, index, at), "{name}");
+            let selected = NavigationView::selected_item(&pane.nav);
+            assert!(selected == pane.data(index), "{name}: SelectedItem is {selected:?}");
+            pane.check_containers(&name, Some(at));
+            assert!(pane.has_button(), "{name}: the other items are still in the menu");
+            pane.check(&name);
+        }
+    });
+}
+
+#[test]
+fn an_entry_whose_data_item_left_the_source_does_nothing() {
+    for_each_overflow_pane(|mut pane| {
+        let button = pane.part(MORE);
+        pane.window.click(&button);
+        let entry = pane.entries().pop().expect("the last entry");
+        assert!(FlyoutBase::is_open(&pane.flyout()), "a click on the button opens the menu");
+        ItemCollection::remove_at(&pane.source, 13).expect("remove");
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&entry).expect("a peer");
+        uia_pattern_provider::invoke::invoke(&peer).expect("Invoke");
+        pane.settle();
+        assert_eq!(pane.events(), Vec::<String>::new(), "{}", pane.name);
+        assert_eq!(pane.selected(), None, "{}", pane.name);
+        let name = pane.name.clone();
+        pane.check(&name);
+    });
+}
+
+fn check_idle(mut pane: DataPane) {
+    // The colours of the hover state are done before.
+    pane.settle();
+    let split = (pane.bar(), pane.menu());
+    for _ in 0..60 {
+        pane.host.pump_frames(1).expect("a frame");
+        assert_eq!(next_frame(), None, "{}: no frame is asked for", pane.name);
+    }
+    assert_eq!((pane.bar(), pane.menu()), split, "{}", pane.name);
+}
+
+#[test]
+fn a_selected_data_item_leaves_the_navigation_view_idle() {
+    for_each_overflow_pane(|mut pane| {
+        click_data_entry(&mut pane, 13);
+        assert!(pane.selected().is_some(), "{}: an item is selected", pane.name);
+        check_idle(pane);
+    });
+    let mut pane = DataPane::load(PANE_DISPLAY_MODE_LEFT, false, &strings(3), |_| {});
+    pane.click(1);
+    check_idle(pane);
+}
+
+// ---- changes of the source ----
+
+fn position_of(pane: &DataPane, item: &Value) -> Option<u32> {
+    u32::try_from(ItemCollection::index_of(&pane.source, item)).ok()
+}
+
+#[test]
+fn the_selection_follows_the_data_item_in_a_changing_source() {
+    for_each_data_pane(|mut pane| {
+        pane.click(1);
+        pane.events();
+        let selected = pane.data(1);
+        let source = pane.source.clone();
+        let changes: [(&str, fn(&DependencyObject)); 5] = [
+            ("insert before it", |source| ItemCollection::insert_at(source, 0, text("First")).expect("insert")),
+            ("append", |source| {
+                ItemCollection::append(source, text("Last"));
+            }),
+            ("remove another one", |source| ItemCollection::remove_at(source, 1).expect("remove")),
+            ("replace another one", |source| ItemCollection::set_at(source, 0, text("New")).expect("set")),
+            ("remove the last one", |source| ItemCollection::remove_at_end(source).expect("remove")),
+        ];
+        for (step, change) in changes {
+            change(&source);
+            pane.settle();
+            assert_eq!(pane.events(), Vec::<String>::new(), "{}, {step}", pane.name);
+            let at = position_of(&pane, &selected);
+            assert!(at.is_some(), "{}, {step}", pane.name);
+            pane.check_selected(step, at);
+            assert_eq!(pane.containers().len(), ItemCollection::size(&source) as usize + usize::from(pane.footer), "{}, {step}", pane.name);
+        }
+        ItemCollection::remove_at(&source, position_of(&pane, &selected).expect("the item")).expect("remove");
+        pane.settle();
+        assert_eq!(pane.events(), ["SelectionChanged: null, no container"], "{}", pane.name);
+        pane.check_selected("remove it", None);
+    });
+}
+
+#[test]
+fn a_new_source_clears_a_selected_data_item_of_the_old_one() {
+    for_each_data_pane(|mut pane| {
+        pane.click(1);
+        pane.events();
+        pane.set_source(&collection(&["New 0", "New 1"].map(text)));
+        pane.settle();
+        assert_eq!(pane.events(), ["SelectionChanged: null, no container"], "{}", pane.name);
+        pane.check_selected("a new source", None);
+        // The new containers work.
+        pane.click(1);
+        assert_eq!(pane.events(), pane.both_events(1), "{}", pane.name);
+        // The next source has the selected item too.
+        pane.set_source(&collection(&["Other", "New 0", "New 1"].map(text)));
+        pane.settle();
+        assert_eq!(pane.events(), Vec::<String>::new(), "{}", pane.name);
+        pane.check_selected("a source with the item", Some(2));
+    });
+}
+
+/// SelectedItem is set first. Then come the two sources, in both orders, before the load.
+#[test]
+fn a_source_that_comes_after_the_selected_item_keeps_it() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            for other_first in [false, true] {
+                let set_other = |nav: &Strong<DependencyObject>| {
+                    let other = Value::Object(collection(&["Other"].map(text)));
+                    if footer {
+                        NavigationView::set_menu_items_source(nav, other).expect("MenuItemsSource");
+                    } else {
+                        NavigationView::set_footer_menu_items_source(nav, other).expect("FooterMenuItemsSource");
+                    }
+                };
+                let source = collection(&strings(3));
+                let mut pane = DataPane::load(mode, footer, &[], |nav| {
+                    NavigationView::set_selected_item(nav, text("Data 1")).expect("SelectedItem");
+                    if other_first {
+                        set_other(nav);
+                    }
+                    let source = Value::Object(source.clone());
+                    if footer {
+                        NavigationView::set_footer_menu_items_source(nav, source).expect("FooterMenuItemsSource");
+                    } else {
+                        NavigationView::set_menu_items_source(nav, source).expect("MenuItemsSource");
+                    }
+                    if !other_first {
+                        set_other(nav);
+                    }
+                });
+                pane.source = source;
+                assert_eq!(pane.events(), pane.selection_changed(1), "{}, {other_first}", pane.name);
+                pane.check_selected("load", Some(1));
+            }
+        }
+    }
+}
+
+#[test]
+fn an_empty_source_that_is_filled_after_the_load_keeps_the_selected_item() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let mut pane = DataPane::load(mode, footer, &[], |nav| {
+                NavigationView::set_selected_item(nav, text("Data 1")).expect("SelectedItem");
+            });
+            assert_eq!(pane.events(), ["SelectionChanged: Data 1, no container"], "{}", pane.name);
+            for item in strings(3) {
+                ItemCollection::append(&pane.source, item);
+                pane.settle();
+            }
+            assert_eq!(pane.events(), Vec::<String>::new(), "{}", pane.name);
+            pane.check_selected("filled", Some(1));
+        }
+    }
+}
+
+type SourceChange = fn(&DependencyObject);
+
+thread_local! {
+    static ON_INVOKED: RefCell<Option<(Strong<DependencyObject>, SourceChange)>> = const { RefCell::new(None) };
+}
+
+extern "C" fn change_the_source(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    if let Some((source, change)) = ON_INVOKED.take() {
+        change(&source);
+    }
+}
+
+/// T-pyl-01: app code runs between the two events.
+#[test]
+fn a_handler_of_item_invoked_changes_the_source() {
+    for_each_data_pane(|mut pane| {
+        UIElement::add_handler(&pane.nav, EventIndex(EVENT_NAVIGATIONVIEW_ITEMINVOKED), change_the_source, std::ptr::null_mut(), None, false);
+        let changes: [(&str, SourceChange); 4] = [
+            ("insert", |source| ItemCollection::insert_at(source, 0, text("First")).expect("insert")),
+            ("add and remove", |source| {
+                ItemCollection::append(source, text("Last"));
+                ItemCollection::remove_at(source, 0).expect("remove");
+            }),
+            ("remove the others", |source| {
+                while ItemCollection::size(source) > 2 {
+                    ItemCollection::remove_at_end(source).expect("remove");
+                }
+            }),
+            ("clear", |source| ItemCollection::clear(source)),
+        ];
+        for (step, change) in changes {
+            // The item that is not selected, near the start.
+            let index = i32::from(NavigationView::selected_item(&pane.nav) == pane.data(0));
+            let item = pane.data(index as u32);
+            let name = pane.item_name(&item);
+            ON_INVOKED.set(Some((pane.source.clone(), change)));
+            pane.click(index);
+            let step = format!("{}, {step}", pane.name);
+            assert!(ON_INVOKED.take().is_none(), "{step}: the handler ran");
+            if let Some(at) = position_of(&pane, &item) {
+                let expected = [format!("ItemInvoked: {name}, container {at}"), format!("SelectionChanged: {name}, container {at}")];
+                let expected = expected.map(|event| event.replace(&name, &pane.item_name(&item)));
+                // The footer makes its containers anew, so the one of the click is gone.
+                let events = pane.events();
+                assert_eq!(events[1], expected[1], "{step}");
+                if !pane.footer {
+                    assert_eq!(events, expected, "{step}");
+                }
+                pane.check_selected(&step, Some(at));
+            } else {
+                assert_eq!(NavigationView::selected_item(&pane.nav), Value::Null, "{step}");
+                pane.check_containers(&step, None);
+            }
+        }
+    });
+}
+
+// ---- children ----
+
+/// A visible child of an expanded item, an element and a data item.
+#[test]
+fn a_click_on_a_child_invokes_and_selects_it() {
+    let parent = new_item("Parent");
+    let element = new_item("Child");
+    let children = NavigationViewItem::menu_items(&parent).expect("MenuItems");
+    ItemCollection::append(&children, Value::Object(element.clone()));
+    ItemCollection::append(&children, text("Child data"));
+    let mut pane = DataPane::load(PANE_DISPLAY_MODE_LEFT, false, &[Value::Object(parent.clone()), text("Other")], |_| {});
+    NavigationViewItem::set_is_expanded(&parent, true).expect("IsExpanded");
+    pane.settle();
+    let repeater = Control::get_template_child(&parent, "NavigationViewItemMenuItemsHost").expect("the child repeater");
+    for (index, item, content) in [(0, Value::Object(element), "Child"), (1, text("Child data"), "Child data")] {
+        let container = ItemsRepeater::try_get_element(&repeater, index).expect("a visible child");
+        DATA_EVENTS.take();
+        pane.window.click(&container);
+        let events = DATA_EVENTS.take();
+        assert_eq!(events.len(), 2, "{content}: ItemInvoked and SelectionChanged");
+        assert_eq!((events[0].0, &events[0].1), ("ItemInvoked", &text(content)));
+        assert_eq!((events[1].0, &events[1].1), ("SelectionChanged", &item));
+        assert!(events.iter().all(|(_, _, c)| c.as_ref().is_some_and(|c| c.ptr_eq(&container))), "{content}: the container");
+        assert_eq!(NavigationView::selected_item(&pane.nav), item);
+        assert!(NavigationViewItemBase::is_selected(&container), "{content}: IsSelected");
+        let indicators = descendant_named(&pane.nav.clone(), "SelectionIndicator");
+        assert_eq!(indicators.iter().filter(|part| opacity(part) == 1.0).count(), 1, "{content}: one indicator");
+        // Another top-level item changes, and the child stays selected.
+        ItemCollection::append(&pane.source, text("More"));
+        pane.settle();
+        ItemCollection::remove_at_end(&pane.source).expect("remove");
+        pane.settle();
+        assert_eq!(NavigationView::selected_item(&pane.nav), item, "{content}: after a change of the source");
+    }
 }
