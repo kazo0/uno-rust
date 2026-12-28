@@ -597,6 +597,11 @@ fn text_box_validate_set(
             _ => return Ok(()),
         };
         if !raise_before_text_changing(object, &new_text) {
+            if TextBox::text(object) != new_text {
+                // WinUI writes the new text and then the old one, and each clears the history
+                // (TextBox.cpp:119-168, 380-397).
+                TextBox::clear_undo_redo_history(object);
+            }
             return Err(PropertyError::InvalidValue);
         }
     }
@@ -917,9 +922,11 @@ fn raise_cutting(text_box: &DependencyObject) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Model mutation
 
-/// Runs `op` on a scratch copy of the model; on a real change raises `BeforeTextChanging`
+/// Runs `op` on a scratch copy of the model; on a change of the text raises `BeforeTextChanging`
 /// (cancel aborts), commits the model, syncs the `Text` property and raises the text/selection
-/// events. Returns whether the model changed. `kind` says what becomes of the history.
+/// events. Returns whether the text or the selection changed. `op` returns whether the text did;
+/// an edit that puts the same text over the selection only moves the caret. `kind` says what
+/// becomes of the history.
 fn apply_model_op(
     text_box: &Strong<DependencyObject>,
     kind: EditKind,
@@ -938,7 +945,9 @@ fn apply_model_op(
         return false;
     };
     let old_pending = pending;
-    if !op(&mut scratch, &mut pending, accepts, max) {
+    if !op(&mut scratch, &mut pending, accepts, max)
+        && (scratch.selection_start(), scratch.selection_length()) == (old_start, old_len)
+    {
         // A high surrogate may be buffered even though the text did not change.
         with_data(text_box, |data| data.pending_high = pending);
         return false;
@@ -1991,11 +2000,17 @@ fn cut_selection(text_box: &Strong<DependencyObject>) {
     if raise_cutting(text_box) || is_read_only(text_box) {
         return;
     }
-    let accepts = accepts_return(text_box);
-    let max = max_length(text_box);
-    let _ = accepts;
-    let _ = max;
-    apply_model_op(text_box, EditKind::Step, |model, _, _, _| model.cut_selection_to_clipboard().is_some());
+    cut(text_box);
+}
+
+/// Cuts the selection and returns its text, or `None` when nothing was cut.
+fn cut(text_box: &Strong<DependencyObject>) -> Option<String> {
+    let mut text = None;
+    let committed = apply_model_op(text_box, EditKind::Step, |model, _, _, _| {
+        text = model.cut_selection_to_clipboard();
+        text.is_some()
+    });
+    text.filter(|_| committed)
 }
 
 fn paste_clipboard(text_box: &Strong<DependencyObject>) {
@@ -2257,7 +2272,7 @@ impl TextBox {
         if is_read_only(text_box) || raise_cutting(text_box) {
             return None;
         }
-        with_data(text_box, |data| data.model.cut_selection_to_clipboard()).flatten()
+        cut(text_box)
     }
 
     /// `TextBox.PasteFromClipboard()`.
