@@ -61,7 +61,9 @@ C++ (field initialisers such as `m_eOpacityPrivate`, and `GetDefaultValue`
 overrides in `dxaml/lib/*_Partial.cpp`); in Uno they are the `PropertyMetadata`
 / `[GeneratedDependencyProperty(DefaultValue = ...)]` values in C#. The defaults
 here are WinUI's documented defaults and must be checked against one of those
-two before Phase 2 relies on them.
+two before Phase 2 relies on them. A value that WinUI sets in `InitializeDefaults`
+(`src/dxaml/xcp/core/core/elements/DefaultValues.cpp`) is a patch in
+`overrides.json`; all of that file was compared with the model on 2026-12-28.
 
 ## Extractor rules (D-20)
 

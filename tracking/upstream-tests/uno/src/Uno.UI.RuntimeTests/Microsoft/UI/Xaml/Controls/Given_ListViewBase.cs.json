@@ -137,7 +137,7 @@
       "name": "When_Extended_Selection_SelectedIndex_Changed_Mixed"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Horizontal_Keyboard_Navigation"
     },
     {
@@ -345,11 +345,11 @@
       "name": "When_Binding_and_Item_Removed"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Focus_Tab"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Focus_Shift_Tab"
     },
     {

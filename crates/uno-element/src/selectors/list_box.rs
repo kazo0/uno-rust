@@ -35,9 +35,9 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED, PROP_LISTBOX_SELECTEDITEMS,
-    PROP_LISTBOX_SELECTIONMODE, PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS, TYPE_LISTBOX,
-    TYPE_LISTBOXITEM,
+    EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED,
+    PROP_LISTBOX_SELECTEDITEMS, PROP_LISTBOX_SELECTIONMODE,
+    PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS, TYPE_LISTBOX, TYPE_LISTBOXITEM,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
@@ -93,6 +93,14 @@ fn create_list_box(type_index: TypeIndex) -> Strong<DependencyObject> {
         &control,
         EventIndex(EVENT_UIELEMENT_KEYDOWN),
         on_key_down as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    add_handler_record(
+        &control,
+        EventIndex(EVENT_UIELEMENT_GETTINGFOCUS),
+        selector::on_getting_focus as RoutedEventHandlerFn,
         std::ptr::null_mut(),
         None,
         false,

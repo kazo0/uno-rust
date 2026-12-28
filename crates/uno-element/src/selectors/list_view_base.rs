@@ -55,9 +55,10 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED, PROP_LISTVIEWBASE_CANDRAGITEMS,
-    PROP_LISTVIEWBASE_CANREORDERITEMS, PROP_LISTVIEWBASE_ISITEMCLICKENABLED,
-    PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED, PROP_LISTVIEWBASE_ISSWIPEENABLED,
+    EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED,
+    PROP_LISTVIEWBASE_CANDRAGITEMS, PROP_LISTVIEWBASE_CANREORDERITEMS,
+    PROP_LISTVIEWBASE_ISITEMCLICKENABLED, PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED,
+    PROP_LISTVIEWBASE_ISSWIPEENABLED,
     PROP_LISTVIEWBASE_SELECTEDITEMS, PROP_LISTVIEWBASE_SELECTIONMODE,
     PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS, TYPE_GRIDVIEW, TYPE_LISTVIEWBASE,
 };
@@ -130,6 +131,14 @@ pub(crate) fn create_list_view_base_derived(
         &control,
         EventIndex(EVENT_UIELEMENT_KEYDOWN),
         on_key_down as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
+    add_handler_record(
+        &control,
+        EventIndex(EVENT_UIELEMENT_GETTINGFOCUS),
+        selector::on_getting_focus as RoutedEventHandlerFn,
         std::ptr::null_mut(),
         None,
         false,

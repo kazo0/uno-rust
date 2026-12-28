@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "6143dfaa10497716",
+  "fingerprint": "8fbd9ef82c341ad2",
   "types": [
     {
       "id": 22,
@@ -20258,6 +20258,7 @@
           "id": 1576,
           "name": "SingleSelectionFollowsFocus",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]
@@ -20493,6 +20494,7 @@
           "id": 1598,
           "name": "SingleSelectionFollowsFocus",
           "value_type": "bool",
+          "default": "true",
           "flags": [
             "dp_handle_public"
           ]

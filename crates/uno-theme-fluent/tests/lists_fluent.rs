@@ -25,7 +25,11 @@ use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_styling::{Application, ResourceDictionary};
 
 fn window(width: usize) -> HeadlessHost {
-    let host = HeadlessHost::new(width as f32, 140.0, 1.0).expect("headless host");
+    window_of(width, 140)
+}
+
+fn window_of(width: usize, height: usize) -> HeadlessHost {
+    let host = HeadlessHost::new(width as f32, height as f32, 1.0).expect("headless host");
     let dictionary = uno_theme_fluent::install().expect("Fluent theme");
     let resources = Application::resources();
     if !ResourceDictionary::merged_dictionaries(&resources)
@@ -366,4 +370,191 @@ fn a_list_box_in_an_auto_row_leaves_the_rest_to_the_star_row() {
     let items: f64 = [one, two, three].map(|item| vertical(item).1).iter().sum();
     assert_eq!(height, items, "the list is as high as its items");
     assert_eq!(vertical(next), (height, 140.0 - height), "the star row gets the rest");
+}
+
+/// Keys in a list between two Buttons (261228-g46): Tab keeps the selection and lands on the
+/// selected item, and the arrow keys go on from there.
+mod keyboard {
+    use super::*;
+    use std::cell::Cell;
+    use std::ffi::c_void;
+    use uno_element::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL as CTRL, VIRTUAL_KEY_MODIFIER_SHIFT as SHIFT};
+    use uno_element::{EventIndex, FocusManager, FrameworkElement, RoutedEventArgs, VisualTreeHelper};
+    use uno_host::input_event::{InputEvent, InputKind};
+    use uno_meta::tables::EVENT_SELECTOR_SELECTIONCHANGED;
+
+    const VK_TAB: u32 = 9;
+    const VK_DOWN: u32 = 40;
+    const LISTS: [&str; 3] = ["ListBox", "ListView", "GridView"];
+
+    thread_local! {
+        static CHANGES: Cell<u32> = const { Cell::new(0) };
+    }
+
+    extern "C" fn count_change(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+        CHANGES.set(CHANGES.get() + 1);
+    }
+
+    struct Page {
+        host: HeadlessHost,
+        root: Strong<DependencyObject>,
+        list: Strong<DependencyObject>,
+    }
+
+    impl Page {
+        /// A `kind` list of `count` items, 120 wide and 300 high, between two Buttons, with the
+        /// focus on the first one.
+        fn new(kind: &str, count: usize, attributes: &str, properties: &str) -> Page {
+            let items: String = (0..count).map(|index| format!(r#"<{kind}Item Content="{index}" />"#)).collect();
+            let root = uno_xaml::XamlReader::load(
+                &format!(
+                    r#"<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                        <Button x:Name="Before" Content="Before" />
+                        <{kind} x:Name="List" Width="120" Height="300" {attributes}>{properties}{items}</{kind}>
+                        <Button x:Name="After" Content="After" /></StackPanel>"#
+                ),
+                None,
+            )
+            .expect("XamlReader.Load");
+            let mut host = window_of(300, 500);
+            host.set_content(root.clone()).expect("content");
+            host.run_until_idle().expect("settles");
+            let list = FrameworkElement::find_name(&root, "List").expect("List");
+            UIElement::add_handler(
+                &list,
+                EventIndex(EVENT_SELECTOR_SELECTIONCHANGED),
+                count_change,
+                std::ptr::null_mut(),
+                None,
+                false,
+            );
+            let before = FrameworkElement::find_name(&root, "Before").expect("Before");
+            assert!(UIElement::focus(&before, uno_element::FocusState::Keyboard));
+            host.run_until_idle().expect("settles");
+            CHANGES.set(0);
+            Page { host, root, list }
+        }
+
+        fn press(&mut self, key: u32, modifiers: u32) {
+            for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+                let event = InputEvent::new(kind, 1_000_000).with_key(key, 0, 1).with_modifiers(modifiers);
+                self.host.input(&event).expect("key");
+            }
+            self.host.run_until_idle().expect("settles");
+        }
+
+        fn focused(&self) -> Strong<DependencyObject> {
+            FocusManager::get_focused_element(&self.host.content_root().xaml_root()).expect("focus")
+        }
+
+        fn focus_is_on(&self, name: &str) -> bool {
+            self.focused().ptr_eq(&FrameworkElement::find_name(&self.root, name).expect(name))
+        }
+
+        /// `(SelectedIndex, index of the item with the focus)`.
+        fn state(&self) -> (i32, i32) {
+            let mut current = Some(self.focused());
+            while let Some(element) = current {
+                let index = ItemsControl::index_from_container(&self.list, &element);
+                if index >= 0 {
+                    return (Selector::selected_index(&self.list), index);
+                }
+                current = VisualTreeHelper::get_parent(&element);
+            }
+            (Selector::selected_index(&self.list), -1)
+        }
+    }
+
+    #[test]
+    fn tab_lands_on_the_selected_item_and_keeps_the_selection() {
+        for kind in LISTS {
+            let mut page = Page::new(kind, 6, r#"SelectedIndex="3""#, "");
+            page.press(VK_TAB, 0);
+            assert_eq!(page.state(), (3, 3), "{kind} Tab");
+            assert_eq!(CHANGES.get(), 0, "{kind}: Tab raises no SelectionChanged");
+            page.press(VK_TAB, 0);
+            assert!(page.focus_is_on("After"), "{kind}: one tab stop");
+            page.press(VK_TAB, SHIFT);
+            assert_eq!(page.state(), (3, 3), "{kind} Shift+Tab");
+            page.press(VK_TAB, SHIFT);
+            assert!(page.focus_is_on("Before"), "{kind}: one tab stop backwards");
+            assert_eq!(CHANGES.get(), 0, "{kind}: Shift+Tab raises no SelectionChanged");
+        }
+    }
+
+    #[test]
+    fn arrows_go_on_from_the_selected_item_after_tab() {
+        for (kind, below) in [("ListBox", 4), ("ListView", 4), ("GridView", 5)] {
+            let mut page = Page::new(kind, 6, r#"SelectedIndex="3""#, "");
+            page.press(VK_TAB, 0);
+            page.press(VK_DOWN, 0);
+            assert_eq!(page.state(), (below, below), "{kind} Down");
+            page.press(VK_TAB, 0);
+            assert!(page.focus_is_on("After"), "{kind}");
+            assert_eq!(page.state().0, below, "{kind}: the selection stays");
+        }
+    }
+
+    #[test]
+    fn tab_without_a_selection_selects_nothing() {
+        // Tab goes back to the last focused item: `Selector::GetFirstFocusableElementOverride`
+        // (Selector_Partial.cpp:3921-3943) for ListBox. For ListView and GridView `OnGettingFocus`
+        // redirects only to a selected item (ListViewBase_Partial.cpp:2872-2893), but the focus
+        // search already finds the last focused one (`GetFocusableElement`, :1078-1137).
+        for (kind, down) in [("ListBox", 2), ("ListView", 2), ("GridView", 4)] {
+            let mut page = Page::new(kind, 6, "", "");
+            page.press(VK_TAB, 0);
+            assert_eq!(page.state(), (-1, 0), "{kind} Tab");
+            page.press(VK_DOWN, CTRL);
+            page.press(VK_DOWN, CTRL);
+            assert_eq!(page.state(), (-1, down), "{kind} Ctrl+Down twice");
+            page.press(VK_TAB, 0);
+            assert!(page.focus_is_on("After"), "{kind}");
+            page.press(VK_TAB, SHIFT);
+            assert_eq!(page.state(), (-1, down), "{kind} Shift+Tab");
+            assert_eq!(CHANGES.get(), 0, "{kind}");
+        }
+    }
+
+    #[test]
+    fn tab_returns_to_the_last_focused_item_when_the_selection_does_not_follow() {
+        for kind in LISTS {
+            let mut page = Page::new(kind, 6, r#"SelectedIndex="3" SingleSelectionFollowsFocus="False""#, "");
+            page.press(VK_TAB, 0);
+            assert_eq!(page.state(), (3, 3), "{kind}: SelectedIndex moved the last focused item");
+            page.press(VK_DOWN, 0);
+            let (_, focused) = page.state();
+            page.press(VK_TAB, 0);
+            page.press(VK_TAB, SHIFT);
+            assert_eq!(page.state(), (3, focused), "{kind} Shift+Tab");
+        }
+    }
+
+    #[test]
+    fn tab_goes_to_a_button_in_the_header() {
+        let mut page = Page::new(
+            "ListView",
+            6,
+            r#"SelectedIndex="3""#,
+            r#"<ListView.Header><Button x:Name="Header" Content="Header" /></ListView.Header>"#,
+        );
+        page.press(VK_TAB, 0);
+        assert!(page.focus_is_on("Header"), "the header comes before the items");
+        assert_eq!(page.state().0, 3);
+        assert_eq!(CHANGES.get(), 0);
+    }
+
+    #[test]
+    fn many_arrows_in_a_long_list_lose_no_key() {
+        // Each GridView row of 120 holds two items.
+        for (kind, step, presses) in [("ListView", 1, 60), ("GridView", 2, 60)] {
+            let mut page = Page::new(kind, 200, r#"SelectedIndex="0""#, "");
+            page.press(VK_TAB, 0);
+            for press in 1..=presses {
+                page.press(VK_DOWN, 0);
+                assert_eq!(page.state(), (press * step, press * step), "{kind} press {press}");
+            }
+        }
+    }
 }
