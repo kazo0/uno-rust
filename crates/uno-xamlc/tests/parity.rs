@@ -381,6 +381,18 @@ fn type_name(value: &Value) -> String {
     }
 }
 
+/// The type and the name of every element below `element`, in tree order.
+fn descendants(element: &Element) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for index in 0..VisualTreeHelper::get_children_count(element) {
+        let child = VisualTreeHelper::get_child(element, index as i32).unwrap();
+        let name = child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME));
+        found.push((type_name(&Value::Object(child.clone())), type_name(&name)));
+        found.extend(descendants(&child));
+    }
+    found
+}
+
 /// XAML whose content property or collection the loader could not fill before quick task
 /// 261227-vgf. [`content_and_collections_compile`] has more forms.
 #[test]
@@ -389,7 +401,7 @@ fn content_and_collections_match_the_loader() {
         ContentControl, Control, DependencyObjectCollection, commands::CommandBar,
         composition_target, repeater::ItemsRepeater,
     };
-    let (content, commands, add, items, parent, frame) = both(
+    let (content, commands, add, items, parent, template, frame) = both(
         "ContentCollections.xaml",
         || activate_type(generated::content_collections::register()).unwrap(),
         |page| {
@@ -422,9 +434,7 @@ fn content_and_collections_match_the_loader() {
             let commands: Vec<_> = (0..DependencyObjectCollection::size(&commands))
                 .map(|i| type_name(&DependencyObjectCollection::get_at(&commands, i).unwrap()))
                 .collect();
-            // The containers of the children, not the parts of their templates: the loader leaves
-            // out the chevron and the InfoBadge of every NavigationViewItem, see the record
-            // 261227-vgf-xaml-content-and-collections.md.
+            // The containers of the children. The parts of the templates are compared below.
             let host = Control::get_template_child(
                 &named(page, "Parent"),
                 "NavigationViewItemMenuItemsHost",
@@ -442,10 +452,15 @@ fn content_and_collections_match_the_loader() {
                 box_of(&named(page, "Add")),
                 items,
                 box_of(&named(page, "Parent")),
+                descendants(&named(page, "Parent")),
                 Frame(target.read_pixels()),
             )
         },
     );
+    for part in ["ExpandCollapseChevron", "ExpandCollapseChevronIcon", "InfoBadgePresenter"] {
+        let name = format!("Str({part:?})");
+        assert!(template.iter().any(|(_, other)| *other == name), "no {part} in {template:?}");
+    }
     assert_eq!(content, "TextBlock");
     assert_eq!(commands, ["AppBarButton", "AppBarSeparator", "AppBarToggleButton"]);
     let [x, y, width, height] = add;
