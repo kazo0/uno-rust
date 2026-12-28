@@ -1,8 +1,8 @@
 kind: behaviour
 files: crates/uno-element/src/navigation/navigation_view.rs
 upstream: winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:1337
-reason: The overflow menu of a top NavigationView is a `MenuFlyout` with one flat text entry for each item. WinUI uses the `Flyout` of the template with a second ItemsRepeater. Two things follow. An item with children moves into the bar on the click, because the flat menu closes then; WinUI moves it when its menu closes. An entry made from data that is not a NavigationViewItem shows its text and does nothing on a click.
-evidence: crates/uno-theme-fluent/tests/navigation_fluent.rs an_overflow_item_with_children_moves_on_a_click_only; on_overflow_menu_item_click in navigation_view.rs returns for a `Tag` that is no NavigationViewItemBase, as before
+reason: The overflow menu of a top NavigationView is a `MenuFlyout` with one flat text entry for each item. WinUI uses the `Flyout` of the template with a second ItemsRepeater. An item with children moves into the bar on the click, because the flat menu closes then; WinUI moves it when its menu closes.
+evidence: crates/uno-theme-fluent/tests/navigation_fluent.rs an_overflow_item_with_children_moves_on_a_click_only
 
 kind: behaviour
 files: crates/uno-element/src/navigation/navigation_view.rs
@@ -28,17 +28,11 @@ upstream: winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:3549
 reason: The port invalidates the measure also when PaneHeader, PaneTitle, PaneCustomContent, PaneFooter, IsPaneToggleButtonVisible, IsSettingsVisible or the footer items change. The layout does not report a wider pane when the pane or the content below it already takes the whole width, and items would be clipped.
 evidence: crates/uno-theme-fluent/tests/navigation_fluent.rs the_top_split_follows_the_other_parts_of_the_pane fails without it
 
-kind: ordering
-files: crates/uno-element/src/navigation/navigation_view.rs
-upstream: winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp:1365
-reason: The selection indicator of an item that moved into the bar is shown at the end of the arrange pass. WinUI shows it in the next LayoutUpdated event. The arrange pass of the port also covers an item that comes back because the window got wider.
-evidence: crates/uno-theme-fluent/tests/navigation_fluent.rs a_click_on_an_overflow_entry_moves_the_item_into_the_bar
-
 kind: test
 files: crates/uno-theme-fluent/tests/navigation_fluent.rs
 upstream: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_NavigationView.cs:427-600
-reason: when_top_nav_select_overflow_item_at_ten_widths uses NavigationViewItems. Upstream uses strings in MenuItemsSource with a MenuItemTemplate, which the port's menu cannot select, so the port does not cover that part of the upstream test. when_top_nav_resize_selected_item_with_the_menu_open starts at 900 px in place of 800, because ten items do not fit in 800 with the test font.
-evidence: the two tests; on_overflow_menu_item_click in navigation_view.rs
+reason: when_top_nav_resize_selected_item_with_the_menu_open starts at 900 px in place of 800, because ten items do not fit in 800 with the test font.
+evidence: the test
 
 kind: test
 files: crates/uno-theme-fluent/tests/navigation_fluent.rs

@@ -271,7 +271,7 @@ pub(crate) fn set_content_presenter_extra<T: Any>(object: &DependencyObject, ext
 
 /// `Content.ToString()` for WinUI's default `TextBlock` binding: strings verbatim, numbers and
 /// booleans in their invariant forms, a non-UIElement DependencyObject by its type name.
-fn content_text(value: &Value) -> String {
+pub(crate) fn content_text(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
         Value::Bool(value) => if *value { "True" } else { "False" }.to_string(),
