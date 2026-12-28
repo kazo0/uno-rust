@@ -20,7 +20,10 @@ use uno_element::{
     RoutedEventArgs, StackPanel, TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection, VisualTreeHelper,
     is_live, window_input,
 };
-use uno_host::input_event::{InputEvent, InputKind, PointerDeviceKind};
+use uno_host::input_event::{
+    InputEvent, InputKind, PointerDeviceKind, UNO_INPUT_FLAG_IN_CONTACT, UNO_INPUT_FLAG_IN_RANGE,
+    UNO_INPUT_FLAG_PRIMARY, UNO_INPUT_FLAG_RIGHT_BUTTON,
+};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     EVENT_FRAMEWORKELEMENT_SIZECHANGED, EVENT_POPUP_OPENED, EVENT_UIELEMENT_GOTFOCUS,
@@ -31,8 +34,9 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_POPUP_ISOPEN, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_VISIBILITY,
-    TYPE_CONTENTCONTROL, TYPE_FLYOUTPRESENTER, TYPE_MENUFLYOUTPRESENTER,
+    PROP_POPUP_ISOPEN, PROP_STACKPANEL_ORIENTATION, PROP_TEXTBLOCK_TEXT, PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_UIELEMENT_VISIBILITY,
+    TYPE_CONTENTCONTROL, TYPE_FLYOUTPRESENTER, TYPE_FLYOUTSHOWOPTIONS, TYPE_MENUFLYOUTPRESENTER,
 };
 use uno_props::events::EventList;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
@@ -2582,4 +2586,136 @@ fn a_flyout_of_a_window_that_is_gone_opens_in_another_window() {
         FlyoutBase::hide(&flyout);
         assert!(!FlyoutBase::is_open(&flyout), "{replace}: hidden");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The place of a flyout that is shown at a point (quick plan 261227-vgp)
+// ---------------------------------------------------------------------------------------------
+
+/// The middle of the window of 400 x 300, and a point near its right and its bottom edge.
+const POINTS: [(f64, f64); 3] = [(200.0, 150.0), (390.0, 150.0), (200.0, 290.0)];
+
+/// A window filled by one element that takes the right-click and has `flyout` as its
+/// `ContextFlyout`.
+fn page_with_context_flyout(flyout: &Strong<DependencyObject>) -> support::TestRoot {
+    let page = Border::create();
+    let brush = Value::Object(SolidColorBrush::create());
+    page.set_value(PropertyIndex(PROP_BORDER_BACKGROUND), brush).expect("Background");
+    page.set_value(PropertyIndex(PROP_UIELEMENT_CONTEXTFLYOUT), Value::Object(flyout.clone()))
+        .expect("ContextFlyout");
+    target_tree(&page)
+}
+
+/// Right-clicks each of `POINTS` and returns where the presenter is.
+fn places_after_a_right_click(flyout: &Strong<DependencyObject>) -> [(f32, f32, f32, f32); 3] {
+    places_on(&page_with_context_flyout(flyout), flyout, POINTS)
+}
+
+/// Right-clicks each of `points` and returns the left, top, width and height of the presenter,
+/// also of a mirrored one.
+fn places_on(
+    root: &support::TestRoot,
+    flyout: &Strong<DependencyObject>,
+    points: [(f64, f64); 3],
+) -> [(f32, f32, f32, f32); 3] {
+    points.map(|(x, y)| {
+        let hover = UNO_INPUT_FLAG_IN_RANGE | UNO_INPUT_FLAG_PRIMARY;
+        let pressed = hover | UNO_INPUT_FLAG_IN_CONTACT | UNO_INPUT_FLAG_RIGHT_BUTTON;
+        for (kind, flags) in [(InputKind::PointerDown, pressed), (InputKind::PointerUp, hover)] {
+            let event = support::pointer_event(kind, 1, PointerDeviceKind::Mouse, x, y, TS).with_flags(flags);
+            window_input(&root.content_root(), &event).expect("right click");
+        }
+        root.layout().expect("layout");
+        assert!(FlyoutBase::is_open(flyout), "the right-click at ({x}, {y}) opens the flyout");
+        let presenter = presenter_of(root);
+        let (x, y, width, height) = root_rect(&presenter);
+        let mirrored = UIElement::transform_to_visual(&presenter, None).m11 < 0.0;
+        FlyoutBase::hide(flyout);
+        (if mirrored { x - width } else { x }, y, width, height)
+    })
+}
+
+/// A Flyout without a Placement has the type default Top (FlyoutBase_partial.cpp:3254-3257): above
+/// the point and centred on it, inside the window.
+#[test]
+fn a_context_flyout_opens_above_the_pointer() {
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    assert_eq!(
+        places_after_a_right_click(&flyout),
+        [(160.0, 110.0, 80.0, 40.0), (270.0, 110.0, 80.0, 40.0), (160.0, 250.0, 80.0, 40.0)]
+    );
+}
+
+/// Options with only a position leave the placement to the flyout
+/// (FlyoutShowOptions_partial.cpp, `m_placement = Auto`; FlyoutBase_partial.cpp:1077-1081).
+/// For BottomEdgeAlignedLeft the point is the top left corner (:3279-3283).
+#[test]
+fn a_context_flyout_with_a_placement_opens_there() {
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_placement(&flyout, 7).expect("BottomEdgeAlignedLeft");
+    assert_eq!(
+        places_after_a_right_click(&flyout),
+        [(200.0, 150.0, 80.0, 40.0), (310.0, 150.0, 80.0, 40.0), (200.0, 250.0, 80.0, 40.0)]
+    );
+}
+
+#[test]
+fn new_show_options_leave_the_placement_to_the_flyout() {
+    let activated = uno_element::activation::activate_type(TypeIndex(TYPE_FLYOUTSHOWOPTIONS))
+        .expect("FlyoutShowOptions");
+    for options in [FlyoutShowOptions::create(), activated] {
+        assert_eq!(FlyoutShowOptions::placement(&options), 13, "Auto");
+    }
+}
+
+/// The points of a right-to-left page: the second is near the left edge.
+const POINTS_RIGHT_TO_LEFT: [(f64, f64); 3] = [(200.0, 150.0), (10.0, 150.0), (200.0, 290.0)];
+
+fn places_right_to_left(flyout: &Strong<DependencyObject>) -> [(f32, f32, f32, f32); 3] {
+    let root = page_with_context_flyout(flyout);
+    let page = root.content_root().root_visual().expect("the page");
+    support::set_enum(&page, PROP_FRAMEWORKELEMENT_FLOWDIRECTION, 1);
+    root.layout().expect("layout");
+    places_on(&root, flyout, POINTS_RIGHT_TO_LEFT)
+}
+
+/// WinUI takes half the width off the point and then makes that the right edge, so the default
+/// placement Top is not centred here (FlyoutBase_partial.cpp:3256-3259, 3616).
+#[test]
+fn a_context_flyout_right_to_left() {
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    assert_eq!(
+        places_right_to_left(&flyout),
+        [(80.0, 110.0, 80.0, 40.0), (0.0, 110.0, 80.0, 40.0), (80.0, 250.0, 80.0, 40.0)]
+    );
+}
+
+/// The top right corner is at the point, and near the left edge the flyout opens to the right.
+#[test]
+fn a_context_flyout_with_a_placement_right_to_left() {
+    let flyout = flyout_with(&sized_border(80.0, 40.0));
+    FlyoutBase::set_placement(&flyout, 7).expect("BottomEdgeAlignedLeft");
+    assert_eq!(
+        places_right_to_left(&flyout),
+        [(120.0, 150.0, 80.0, 40.0), (10.0, 150.0, 80.0, 40.0), (120.0, 250.0, 80.0, 40.0)]
+    );
+}
+
+#[test]
+fn a_context_menu_right_to_left() {
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    assert_eq!(
+        places_right_to_left(&menu),
+        [(120.0, 150.0, 80.0, 40.0), (10.0, 150.0, 80.0, 40.0), (120.0, 250.0, 80.0, 40.0)]
+    );
+}
+
+/// A MenuFlyout ignores Placement (FlyoutBase_partial.cpp:3247-3250): its corner is the point.
+#[test]
+fn a_context_menu_opens_with_its_corner_at_the_pointer() {
+    let menu = menu_flyout_with_presenter_size(80.0, 40.0);
+    assert_eq!(
+        places_after_a_right_click(&menu),
+        [(200.0, 150.0, 80.0, 40.0), (310.0, 150.0, 80.0, 40.0), (200.0, 250.0, 80.0, 40.0)]
+    );
 }

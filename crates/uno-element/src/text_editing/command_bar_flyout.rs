@@ -10,9 +10,10 @@
 //! (`flyout_base.rs`). `PrimaryCommands`/`SecondaryCommands` are created with the flyout as
 //! `ICommandBarElement` vectors (`DependencyObjectCollection`s it owns, kept in the base state
 //! like `MenuFlyout.Items`, as the model has no type for the vector). `CommandBarFlyout.cpp`
-//! hosts them in a `CommandBarFlyoutCommandBar` inside a `FlyoutPresenter`; the CommandBar and
-//! `AppBarButton` family is plan 08-13, so the presenter here is an empty `FlyoutPresenter`
-//! and the command collections are not yet rendered (`tracking/deviations/08-06-text-command-bar-flyout.md`).
+//! hosts them in a `CommandBarFlyoutCommandBar` inside a `FlyoutPresenter`. That control is not
+//! ported: the presenter here is an empty `FlyoutPresenter`, so a plain CommandBarFlyout does not
+//! show its commands (`tracking/deviations/261227-vgp-text-context-menu.md`).
+//! `TextCommandBarFlyout` fills the presenter itself.
 
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
@@ -56,7 +57,7 @@ fn command_bar_flyout_default_value(_object: &DependencyObject, property: Proper
 }
 
 /// `CommandBarFlyout::CreatePresenter` (CommandBarFlyout.cpp): a `FlyoutPresenter` (the
-/// `CommandBarFlyoutCommandBar` it would host is plan 08-13).
+/// `CommandBarFlyoutCommandBar` it would host is not ported).
 pub(crate) fn create_presenter(_flyout: &Strong<DependencyObject>) -> Strong<DependencyObject> {
     FlyoutPresenter::create()
 }

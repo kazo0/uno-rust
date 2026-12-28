@@ -1955,18 +1955,7 @@ fn on_caret_rect(ctx: *mut c_void) -> uno_types::RectF {
     let Some(editor) = snap.editor else {
         return fallback;
     };
-    let Some((x, y, height)) = text_block::text_block_caret_position(&editor, snap.start) else {
-        return fallback;
-    };
-    let matrix = UIElement::transform_to_visual(&editor, None);
-    let wx = matrix.m11 * f64::from(x) + matrix.m21 * f64::from(y) + matrix.offset_x;
-    let wy = matrix.m12 * f64::from(x) + matrix.m22 * f64::from(y) + matrix.offset_y;
-    uno_types::RectF {
-        x: wx as f32,
-        y: wy as f32,
-        width: 1.0,
-        height: height.max(1.0),
-    }
+    super::caret_rect(&editor, snap.start, None).unwrap_or(fallback)
 }
 
 fn on_input_scope(_ctx: *mut c_void) -> u32 {

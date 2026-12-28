@@ -681,7 +681,10 @@ fn perform_placement(flyout: &Strong<DependencyObject>, presenter_size: SizeF) {
             available,
             is_menu_flyout,
         );
-        (rect, offsets)
+        // Right to left, WinUI's offset is the right edge, because its popup has the direction
+        // of the target. The popup here is always left to right, so it takes the left edge
+        // (tracking/deviations/05-26-flyout-flow-direction-mirror.md).
+        (rect, PointF { x: rect.x, y: offsets.y })
     } else {
         let (mut effective, justification, target_bounds, allow_fallbacks, allow_resizing) =
             state(flyout, |state| {

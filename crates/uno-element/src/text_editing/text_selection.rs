@@ -558,7 +558,9 @@ pub(crate) fn on_context_requested(block: &Strong<DependencyObject>, args: &mut 
     {
         UIElement::focus(block, FocusState::Pointer);
     }
-    if crate::flyout_base::show_at(&flyout, block).is_ok() && crate::flyout_base::is_open(&flyout) {
+    if crate::context_menu_processor::show_for_request(&flyout, block, args).is_ok()
+        && crate::flyout_base::is_open(&flyout)
+    {
         set_force_focused(block, true);
         args.set_handled(true);
     }
