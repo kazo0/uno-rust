@@ -26,9 +26,10 @@
 //! - `OnCreateAutomationPeer` returns a `ListBoxAutomationPeer`
 //!   (`list_box_automation_peer.rs`).
 //!
-//! Not ported: `ScrollIntoView` (the virtualising panel's `BringIntoView` is Phase 7's; the
-//! method exists on the model and is a no-op without a scroll host), the element sound service
-//! and gamepad keys (`GamepadLeftTrigger` etc. share the navigation branch).
+//! - `ScrollIntoView` realizes the item and brings it into view (`selector::bring_into_view`).
+//!
+//! Not ported: the element sound service and gamepad keys (`GamepadLeftTrigger` etc. share the
+//! navigation branch).
 
 use std::ffi::c_void;
 
@@ -50,7 +51,6 @@ use crate::routed_event::{EventIndex, RoutedEventHandlerFn};
 use crate::selectors::list_box_automation_peer;
 use crate::selectors::list_box_item::ListBoxItem;
 use crate::selectors::selector::{self, SELECTOR_VTABLE};
-use crate::selectors::selector_item::is_selector_item;
 use crate::visual_state_manager::VisualStateManager;
 
 /// `SelectionMode.Single`.
@@ -131,12 +131,7 @@ fn clear_container(
     item: &Value,
 ) {
     ItemsControl::clear_container_for_item_override_default(control, container, item);
-    if is_selector_item(container) {
-        let _ = container.set_value(
-            PropertyIndex(uno_meta::tables::PROP_SELECTORITEM_ISSELECTED),
-            Value::Bool(false),
-        );
-    }
+    selector::clear_selector_container(control, container);
 }
 
 fn is_enabled(control: &DependencyObject) -> bool {
@@ -259,11 +254,12 @@ impl ListBox {
         selector::request_select_all(control);
     }
 
-    /// `ListBox.ScrollIntoView`: brings the item's container into view when it is realised.
+    /// `ListBox.ScrollIntoView`: realizes the item's container and brings it into view.
     pub fn scroll_into_view(control: &DependencyObject, item: Value) {
         let items = selector::item_values(control);
         if let Some(index) = items.iter().position(|value| *value == item)
-            && let Some(container) = ItemsControl::container_from_index(control, index as u32)
+            && let Some(control) = uno_base::Weak::from_ref(control).upgrade()
+            && let Some(container) = selector::bring_into_view(&control, index as i32, false)
         {
             crate::ui_element::UIElement::start_bring_into_view(&container);
         }

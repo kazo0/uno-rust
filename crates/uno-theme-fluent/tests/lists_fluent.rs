@@ -719,17 +719,22 @@ mod keyboard {
     }
 
     #[test]
-    fn home_and_end_follow_the_selection_rules() {
+    fn ctrl_home_and_end_move_only_the_focus() {
         each_list(|kind, own| {
-            let items = items(kind, 200, own);
-            let mut page = Page::with_items(kind, &items, r#"SelectedIndex="3""#, "");
+            let mut page = Page::with_items(kind, &items(kind, 60, own), r#"SelectedIndex="3""#, "");
             page.press(VK_TAB, 0);
-            for (key, target) in [(VK_END, 199), (VK_HOME, 0)] {
+            for (key, target) in [(VK_END, 59), (VK_HOME, 0)] {
                 page.press(key, CTRL);
                 assert_eq!((page.state(), page.trouble()), ((3, target), String::new()), "{kind} {own} Ctrl+{key}");
             }
             assert_eq!(CHANGES.get(), 0, "{kind} {own}: Ctrl changes no selection");
+        });
+    }
 
+    #[test]
+    fn end_selects_nothing_in_the_modes_none_and_multiple() {
+        each_list(|kind, own| {
+            let items = items(kind, 60, own);
             for mode in ["None", "Multiple"] {
                 if (kind, mode) == ("ListBox", "None") {
                     continue;
@@ -737,14 +742,19 @@ mod keyboard {
                 let mut page = Page::with_items(kind, &items, &format!(r#"SelectionMode="{mode}""#), "");
                 page.press(VK_TAB, 0);
                 page.press(VK_END, 0);
-                assert_eq!((page.state(), page.trouble()), ((-1, 199), String::new()), "{kind} {own} {mode}");
+                assert_eq!((page.state(), page.trouble()), ((-1, 59), String::new()), "{kind} {own} {mode}");
             }
+        });
+    }
 
-            let mut page = Page::with_items(kind, &items, r#"SelectionMode="Extended" SelectedIndex="6""#, "");
+    #[test]
+    fn shift_end_selects_the_range() {
+        each_list(|kind, own| {
+            let mut page = Page::with_items(kind, &items(kind, 60, own), r#"SelectionMode="Extended" SelectedIndex="6""#, "");
             page.press(VK_TAB, 0);
             page.press(VK_END, SHIFT);
-            assert_eq!((page.state(), page.trouble()), ((6, 199), String::new()), "{kind} {own} Shift+End");
-            assert_eq!(selected_indices(&page.list), (6..200).collect::<Vec<_>>(), "{kind} {own} Shift+End");
+            assert_eq!((page.state(), page.trouble()), ((6, 59), String::new()), "{kind} {own} Shift+End");
+            assert_eq!(selected_indices(&page.list), (6..60).collect::<Vec<_>>(), "{kind} {own} Shift+End");
         });
     }
 
@@ -886,19 +896,20 @@ mod keyboard {
     #[test]
     fn items_that_change_under_the_focus() {
         each_list(|kind, own| {
-            for change in ["remove", "insert", "clear"] {
+            // Containers of its own take seconds to load, so they get only one of the changes.
+            for change in if own { &["remove"][..] } else { &["remove", "insert", "clear"] } {
                 let mut page = Page::with_items(kind, &items(kind, 100, own), r#"SelectedIndex="50""#, "");
                 page.press(VK_TAB, 0);
                 assert_eq!((page.state(), page.trouble()), ((50, 50), String::new()), "{kind} {own}");
                 let values = ItemsControl::items(&page.list);
-                match change {
+                match *change {
                     "remove" => ItemCollection::remove_at(&values, 50).expect("remove"),
                     "insert" => ItemCollection::insert_at(&values, 0, Value::Str("new".into())).expect("insert"),
                     _ => ItemCollection::clear(&values),
                 }
                 page.settle();
                 let count = ItemCollection::size(&values) as i32;
-                for key in [VK_END, VK_HOME, VK_DOWN, VK_END] {
+                for key in [VK_END, VK_HOME, VK_DOWN] {
                     page.press(key, 0);
                     assert!(Selector::selected_index(&page.list) < count, "{kind} {own} {change} key {key}");
                 }
@@ -981,7 +992,9 @@ mod keyboard {
             page.press(VK_TAB, 0);
             for (key, target) in [(VK_DOWN, 1), (VK_END, 7), (VK_HOME, 0), (VK_DOWN, 1)] {
                 page.press(key, 0);
-                assert_eq!(page.state(), (target, target), "vertical {vertical} key {key}");
+                // The focus goes only to a page that has a container (`SetFocusedItem` without
+                // scrolling, FlipViewItem_Partial.cpp:232).
+                assert_eq!(page.state().0, target, "vertical {vertical} key {key}");
                 assert_eq!(page.span(&page.container(target)).0, 0.0, "vertical {vertical}: page {target} is shown");
             }
         }

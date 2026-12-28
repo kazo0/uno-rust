@@ -50,12 +50,11 @@ use uno_props::{ClassVTable, DependencyObject, PropertyChange, ScrollerViewport,
 use uno_types::{RectF, SizeF};
 
 use crate::content_presenter::{
-    CONTENT_PRESENTER_VTABLE, content_presenter_arrange, content_presenter_drain_class_data,
+    CONTENT_PRESENTER_VTABLE, content_presenter_drain_class_data,
     content_presenter_extra, content_presenter_extra_mut, content_presenter_for_each_child,
     content_presenter_measure, content_presenter_validate_set, create_content_presenter_with,
     hosted_ui_element_content, set_content_presenter_extra,
 };
-use crate::items_control::ItemsControl;
 use crate::items_presenter::ItemsPresenter;
 use crate::virtualization::oriented_virtualizing_panel::{self, OrientedVirtualizingPanel};
 use crate::scrolling::scroll_content_presenter_managed::ManagedScrollState;
@@ -157,7 +156,8 @@ pub(crate) fn can_vertically_scroll(element: &DependencyObject) -> bool {
 
 /// The `IScrollInfo` provider hosted by this presenter (WinUI `HookupScrollingComponents`,
 /// `ScrollContentPresenter_Partial.cpp:2649-2755`): the content itself when it is an
-/// `OrientedVirtualizingPanel`, or the panel of an `ItemsPresenter` / `ItemsControl` content.
+/// `OrientedVirtualizingPanel`, or the panel of an `ItemsPresenter` content or of an `ItemsControl`
+/// whose template is an `ItemsPresenter`.
 pub(crate) fn scroll_info_provider(presenter: &DependencyObject) -> Option<Strong<DependencyObject>> {
     let content = hosted_ui_element_content(presenter)?;
     if OrientedVirtualizingPanel::is_oriented_virtualizing_panel(&content) {
@@ -173,21 +173,19 @@ pub(crate) fn scroll_info_provider(presenter: &DependencyObject) -> Option<Stron
             .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
     }
     if crate::items_control::is_items_control(&content) {
-        let panel = ItemsControl::items_panel_root(&content).or_else(|| {
-            // Same as WinUI: materialize the control's ItemsPresenter before deciding whether
-            // the content is an `IScrollInfo` provider.
-            if crate::control::template_child(&content).is_none() {
-                let _ = crate::control::Control::apply_template(&content);
-            }
-            let child = crate::control::template_child(&content)?;
-            if crate::items_presenter::is_items_presenter(&child) {
-                crate::items_presenter::apply_template(&child);
-                ItemsPresenter::items_panel(&child)
-            } else {
-                None
-            }
-        });
-        return panel.filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
+        // Same as WinUI: materialize the control's ItemsPresenter before deciding whether the
+        // content is an `IScrollInfo` provider.
+        if crate::control::template_child(&content).is_none() {
+            let _ = crate::control::Control::apply_template(&content);
+        }
+        // A control with a ScrollViewer of its own, such as a ListBox, scrolls its panel itself.
+        let child = crate::control::template_child(&content)
+            .filter(|child| crate::items_presenter::is_items_presenter(child))?;
+        if ItemsPresenter::items_panel(&child).is_none() {
+            crate::items_presenter::apply_template(&child);
+        }
+        return ItemsPresenter::items_panel(&child)
+            .filter(|panel| OrientedVirtualizingPanel::is_oriented_virtualizing_panel(panel));
     }
     None
 }
@@ -398,13 +396,23 @@ fn scroll_content_presenter_measure(element: &DependencyObject, available: SizeF
 /// `ScrollContentPresenter::ArrangeOverride` (`ScrollContentPresenter_Partial.cpp:2112-2530`).
 fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: RectF) -> SizeF {
     if let Some(provider) = scroll_info_provider(element) {
-        // The provider arranges its own children at its logical offset; the presenter only
-        // arranges the content at the origin.
+        // The provider arranges its children from the start of its extent; the presenter moves the
+        // content by the offset in pixels (`ScrollViewer::ComputePixelOffsets`,
+        // ScrollViewer_Partial.cpp:5114-5146).
         hook_scroll_info_provider(element, &provider);
-        let size = content_presenter_arrange(element, final_size);
+        use oriented_virtualizing_panel as ovp;
+        let (x, y) = if ovp::is_horizontal(&provider) {
+            (ovp::compute_pixel_offset(&provider, true), ovp::vertical_offset(&provider))
+        } else {
+            (ovp::horizontal_offset(&provider), ovp::compute_pixel_offset(&provider, false))
+        };
+        if let Some(child) = hosted_ui_element_content(element) {
+            let slot = RectF { x: -(x as f32), y: -(y as f32), width: final_size.width, height: final_size.height };
+            UIElement::arrange(&child, slot);
+        }
         update_clip(element);
         sync_state_from_provider(element, &provider);
-        return size;
+        return SizeF { width: final_size.width, height: final_size.height };
     }
     let extent = scroll_state(element, |state| state.extent);
     verify_scroll_data(

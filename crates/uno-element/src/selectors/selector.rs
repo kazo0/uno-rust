@@ -66,9 +66,22 @@ use crate::focus_properties;
 use crate::item_collection::ItemCollection;
 use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
 use crate::routed_event::EventIndex;
+use crate::routed_event_args::BringIntoViewOptions;
+use crate::scrolling::scroll_viewer::{ScrollViewer, scroll_in_direction};
+use crate::scrolling::scroll_viewer_focus::{
+    VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_PAGE_DOWN, VK_PAGE_UP, VK_RIGHT, VK_UP,
+};
+use crate::selectors::selector_item::is_selector_item;
+use crate::ui_element::UIElement;
+use crate::virtualization::modern_collection_base_panel::{self as mcbp, ModernCollectionBasePanel};
 use crate::virtualization::modern_collection_base_panel_interaction::{
     KeyNavigationAction, get_target_index_from_navigation_action,
 };
+use crate::virtualization::modern_collection_base_panel_window_management::{
+    ScrollIntoViewAlignment, scroll_item_into_view,
+};
+use crate::virtualization::oriented_virtualizing_panel::OrientedVirtualizingPanel;
+use crate::virtualization::virtualizing_panel::VirtualizingPanel;
 
 /// `SelectionMode` for `ListBox` (0 Single, 1 Multiple, 2 Extended) and
 /// `ListViewSelectionMode` for `ListViewBase` (0 None, 1 Single, 2 Multiple, 3 Extended),
@@ -169,6 +182,8 @@ struct SelectorState {
     writing: bool,
     /// The selector is syncing container `IsSelected`; item notifications are ignored.
     applying: bool,
+    /// `m_inCollectionChange`: the items are changing, so nothing is scrolled into view.
+    in_collection_change: bool,
     /// Requests queued while a raise or apply was in progress.
     queued: VecDeque<Op>,
 }
@@ -215,6 +230,7 @@ fn register(control: &Strong<DependencyObject>) -> u64 {
             raising: false,
             writing: false,
             applying: false,
+            in_collection_change: false,
             queued: VecDeque::new(),
         });
     });
@@ -272,10 +288,13 @@ fn selector_validate_set(
     Ok(())
 }
 
+/// `Selector::OnApplyTemplate` (Selector_Partial.cpp:101-140): the selector moves its
+/// `ScrollViewer` part itself, so the part leaves the keys to it.
 fn selector_on_apply_template(control: &Strong<DependencyObject>) {
-    // `Selector::OnApplyTemplate`: the `ScrollViewer` template child, when the template has one
-    // (Selector_Partial.cpp:122).
     let _ = crate::control::Control::get_template_child(control, "ScrollViewer");
+    if let Some(viewer) = scroll_viewer(control) {
+        ScrollViewer::set_templated_parent_handles_scrolling(&viewer, true);
+    }
 }
 
 /// `Selector::PrepareContainerForItemOverride` (Selector.cs:505-517): the base preparation, then
@@ -304,6 +323,16 @@ pub(crate) fn prepare_selector_container(
     with_state(control, |state| state.applying = true);
     set_container_selected(container, selected);
     with_state(control, |state| state.applying = false);
+}
+
+/// The `Selector` part of clearing a container: its `IsSelected` goes, the selection of the item
+/// that it showed stays.
+pub(crate) fn clear_selector_container(control: &DependencyObject, container: &DependencyObject) {
+    if is_selector_item(container) {
+        with_state(control, |state| state.applying = true);
+        set_container_selected(container, false);
+        with_state(control, |state| state.applying = false);
+    }
 }
 
 fn set_container_selected(container: &DependencyObject, selected: bool) {
@@ -744,7 +773,9 @@ fn revalidate(control: &Strong<DependencyObject>) {
     let custom = with_state(control, |state| state.custom_value.clone())
         .flatten()
         .filter(|_| selected.is_empty());
+    with_state(control, |state| state.in_collection_change = true);
     apply_selection_or_custom(control, selected, custom, true);
+    with_state(control, |state| state.in_collection_change = false);
 }
 
 fn apply_selection(control: &Strong<DependencyObject>, new_selected: Vec<usize>, raise: bool) {
@@ -841,8 +872,8 @@ fn apply_selection_or_custom(
 
 /// `Selector::OnSelectionChanged` (Selector_Partial.cpp:976-995) and `SetFocusedItem`
 /// (:2325-2456) for `ListBox` and `ListViewBase`: Tab goes to the selected item, and while the
-/// list has the focus the focus moves there, with the state it had. Outside of `Single` mode the
-/// focus stays where it is.
+/// list has the focus the item is brought into view and the focus moves there, with the state it
+/// had. Outside of `Single` mode the focus stays where it is.
 fn focus_selected_item(control: &Strong<DependencyObject>, index: i32) {
     if !has_keyboard_selection(control) {
         return;
@@ -856,13 +887,15 @@ fn focus_selected_item(control: &Strong<DependencyObject>, index: i32) {
         return;
     };
     let previous = with_state(control, |state| std::mem::replace(&mut state.focused_index, index));
-    if previous != Some(index)
-        && let Some(container) = ItemsControl::container_from_index(control, index as u32)
-        && !has_focused_element_in(&container, &focused)
-    {
-        // A handler of the focus change may select: that request waits for this one.
+    if previous != Some(index) {
+        // App code in the layout or a handler of the focus change may select: that request waits
+        // for this one.
         with_state(control, |state| state.raising = true);
-        crate::ui_element::UIElement::focus(&container, focus_state_of(&focused));
+        if let Some(container) = bring_into_view(control, index, false)
+            && !has_focused_element_in(&container, &focused)
+        {
+            UIElement::focus(&container, focus_state_of(&focused));
+        }
         with_state(control, |state| state.raising = false);
     }
 }
@@ -902,7 +935,8 @@ pub(crate) extern "C" fn on_getting_focus(_ctx: *mut c_void, sender: &Dependency
         }
     }
     if index >= 0
-        && let Some(container) = ItemsControl::container_from_index(sender, index as u32)
+        && let Some(control) = Weak::from_ref(sender).upgrade()
+        && let Some(container) = bring_into_view(&control, index, false)
         && can_take_focus(&container)
         && !has_focused_element_in(&container, &new_focused)
         && focus_args.try_set_new_focused_element(Some(&container))
@@ -912,11 +946,13 @@ pub(crate) extern "C" fn on_getting_focus(_ctx: *mut c_void, sender: &Dependency
 }
 
 /// Whether `element` is in an item container or a group header of `control`
-/// (`ListViewBase::IdentifyParentElement`).
+/// (`ListViewBase::IdentifyParentElement`). A container that waits in the panel to be used again has
+/// no index, and the focus search can still find it.
 fn is_in_item_or_group_header(control: &DependencyObject, element: &Strong<DependencyObject>) -> bool {
     let mut current = Some(element.clone());
     while let Some(element) = current.filter(|element| !std::ptr::eq(&**element, control)) {
         if ItemsControl::index_from_container(control, &element) >= 0
+            || is_selector_item(&element) && parent_selector(&element).is_some_and(|parent| std::ptr::eq(&*parent, control))
             || is_assignable_from(TypeIndex(TYPE_LISTVIEWBASEHEADERITEM), element.type_index())
         {
             return true;
@@ -1131,6 +1167,96 @@ fn stacking_orientation(control: &DependencyObject) -> Option<i64> {
     }
 }
 
+/// The part `ScrollViewer` (`Selector::m_tpScrollViewer`).
+fn scroll_viewer(control: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    uno_props::namescope::find_template_name(control, "ScrollViewer")
+        .filter(|part| is_assignable_from(TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER), part.type_index()))
+}
+
+/// Whether the items go on horizontally from page to page
+/// (`ItemsControl::GetItemsHostOrientations`, the physical orientation).
+fn scrolls_horizontally(control: &DependencyObject) -> bool {
+    use uno_meta::tables as t;
+    if let Some(orientation) = stacking_orientation(control) {
+        return orientation == 1;
+    }
+    // A wrapping panel scrolls across its `Orientation`.
+    ItemsControl::items_panel_root(control).is_some_and(|panel| {
+        [
+            (t::TYPE_ITEMSWRAPGRID, t::PROP_ITEMSWRAPGRID_ORIENTATION),
+            (t::TYPE_WRAPGRID, t::PROP_WRAPGRID_ORIENTATION),
+            (t::TYPE_VARIABLESIZEDWRAPGRID, t::PROP_VARIABLESIZEDWRAPGRID_ORIENTATION),
+        ]
+        .into_iter()
+        .any(|(ty, property)| {
+            is_assignable_from(TypeIndex(ty), panel.type_index())
+                && panel.get_value(PropertyIndex(property)) != Value::Enum(1)
+        })
+    })
+}
+
+/// `Selector::IsOnCurrentPage` without partial visibility (Selector_Partial.cpp:3102-3200):
+/// `container` is wholly inside what `viewer` shows of the scrolling axis.
+fn is_on_page(control: &DependencyObject, viewer: &DependencyObject, container: &Strong<DependencyObject>) -> bool {
+    let Some(presenter) = ScrollViewer::presenter(viewer) else {
+        return true;
+    };
+    let position = UIElement::transform_to_visual(container, Some(&presenter));
+    let (item, page) = (UIElement::render_size(container), UIElement::render_size(&presenter));
+    let (start, length, page) = if scrolls_horizontally(control) {
+        (position.offset_x, item.width, page.width)
+    } else {
+        (position.offset_y, item.height, page.height)
+    };
+    // Layout rounding moves an edge by less than half a pixel.
+    start > -0.5 && start + f64::from(length) < f64::from(page) + 0.5
+}
+
+/// `Selector::ScrollIntoView` with `ensureContainerRealized` and the `UpdateLayout` after it
+/// (Selector_Partial.cpp:1622-1760): realizes the item at `index`, brings it into view, with
+/// `leading` to the start of the page, and returns its container. While the items change it
+/// returns the container that exists (`CanScrollIntoView`, :1596-1619).
+///
+/// The layout runs app code: the items can be others after this call.
+pub(crate) fn bring_into_view(
+    control: &Strong<DependencyObject>,
+    index: i32,
+    leading: bool,
+) -> Option<Strong<DependencyObject>> {
+    let container = || ItemsControl::container_from_index(control, index as u32);
+    let blocked = with_state(control, |state| state.in_collection_change).unwrap_or(true);
+    if let Some(viewer) = scroll_viewer(control).filter(|_| !blocked && index >= 0)
+        && let Some(panel) = ItemsControl::items_panel_root(control)
+    {
+        // An item without a container is placed by an estimated size: the second round corrects it.
+        for _ in 0..3 {
+            if !leading && container().is_some_and(|container| is_on_page(control, &viewer, &container)) {
+                break;
+            }
+            if ModernCollectionBasePanel::is_modern_collection_base_panel(&panel) {
+                let connected =
+                    mcbp::with_state(&panel, |state| state.container_manager.is_item_connected(index)) == Some(true);
+                if let Some(container) = container().filter(|_| connected && !leading) {
+                    // Cheaper than a window command, which builds the cache of the panel anew.
+                    let options = BringIntoViewOptions { animation_desired: false, ..Default::default() };
+                    let _ = UIElement::start_bring_into_view_with_options(&container, &options);
+                } else {
+                    let alignment =
+                        if leading { ScrollIntoViewAlignment::Leading } else { ScrollIntoViewAlignment::Default };
+                    scroll_item_into_view(&panel, index, alignment, 0.0);
+                }
+            } else if OrientedVirtualizingPanel::is_oriented_virtualizing_panel(&panel) {
+                VirtualizingPanel::bring_index_into_view(&panel, index);
+            } else {
+                // Any other panel realizes everything, and the focus scrolls to the container.
+                break;
+            }
+            crate::layout_manager::update_layout_of(control);
+        }
+    }
+    container()
+}
+
 /// `ItemsControl::IsFocusableHelper` (ItemsControl_Partial.cpp:3623): an enabled container that
 /// takes the focus itself or through a child.
 fn can_take_focus(container: &DependencyObject) -> bool {
@@ -1178,23 +1304,36 @@ fn arrow_target(control: &DependencyObject, from: i32, count: i32, action: KeyNa
 /// `ListViewBase::OnKeyDown` (ListViewBase_Partial_Interaction.cpp:1235-1300). A navigation key
 /// moves the focus; it also selects in `Extended` mode, and in `Single` mode when
 /// `SingleSelectionFollowsFocus` is true, but not with Ctrl. `key` is a `VirtualKey`; `modifiers`
-/// are `VirtualKeyModifiers` bits. Returns whether the key was handled.
+/// are `VirtualKeyModifiers` bits. Returns whether the key was handled: a key that moves nothing
+/// scrolls the list and goes on to an outer element (`Selector::HandleNavigationKey`,
+/// Selector_Partial.cpp:3667-3800).
 pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -> bool {
     const VK_ENTER: u32 = 13;
     const VK_SPACE: u32 = 32;
-    const VK_PAGE_UP: u32 = 33;
-    const VK_PAGE_DOWN: u32 = 34;
-    const VK_END: u32 = 35;
-    const VK_HOME: u32 = 36;
-    const VK_LEFT: u32 = 37;
-    const VK_UP: u32 = 38;
-    const VK_RIGHT: u32 = 39;
-    const VK_DOWN: u32 = 40;
     const VK_A: u32 = 65;
 
     let ctrl = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL != 0;
     let shift = modifiers & crate::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT != 0;
     let mode = selection_mode(control);
+    let scroll = |horizontal| {
+        if let Some(viewer) = scroll_viewer(control) {
+            scroll_in_direction(&viewer, key, horizontal);
+        }
+    };
+    let is_list_view_base = is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), control.type_index());
+    // From the header or the footer these keys only scroll
+    // (ListViewBase_Partial_Interaction.cpp:726-741).
+    if is_list_view_base
+        && matches!(key, VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN)
+        && focused_element_for(control).is_some_and(|focused| {
+            !std::ptr::eq(&*focused, &**control)
+                && has_focused_element_in(control, &focused)
+                && !is_in_item_or_group_header(control, &focused)
+        })
+    {
+        scroll(scrolls_horizontally(control));
+        return true;
+    }
     let count = item_values(control).len();
     if count == 0 {
         return false;
@@ -1215,7 +1354,7 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
             if index < 0 || index >= count as i32 {
                 return false;
             }
-            if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), control.type_index()) {
+            if is_list_view_base {
                 let items = item_values(control);
                 let clicked = items.get(index as usize).cloned().unwrap_or(Value::Null);
                 if matches!(
@@ -1281,9 +1420,16 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
         }
         VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN => {
             let arrow = |action| arrow_target(control, current, count as i32, action);
+            // A `ListViewBase` passes over an item that cannot take the focus
+            // (`QueryPanelForItemNavigation`, ListViewBase_Partial_Interaction.cpp:2470-2602), a
+            // `ListBox` does not look (ListBox_Partial.cpp:290-311).
+            let focusable = |index: &i32| {
+                !is_list_view_base
+                    || bring_into_view(control, *index, false).is_none_or(|container| can_take_focus(&container))
+            };
             let new_index = match key {
-                VK_HOME => Some(0),
-                VK_END => Some(last),
+                VK_HOME => (0..=last).find(focusable),
+                VK_END => (0..=last).rev().find(focusable),
                 VK_PAGE_UP => Some((current - 10).max(0)),
                 VK_PAGE_DOWN => Some((current + 10).min(last)),
                 VK_LEFT => arrow(KeyNavigationAction::Left),
@@ -1291,12 +1437,14 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
                 VK_RIGHT => arrow(KeyNavigationAction::Right),
                 _ => arrow(KeyNavigationAction::Down),
             };
-            let Some(new_index) = new_index else {
+            let Some(new_index) = new_index.filter(|index| *index != current || focused < 0) else {
+                scroll(match key {
+                    VK_LEFT | VK_RIGHT => true,
+                    VK_UP | VK_DOWN => false,
+                    _ => scrolls_horizontally(control),
+                });
                 return false;
             };
-            if new_index == current && focused >= 0 {
-                return false;
-            }
             // Before the selection is requested: the selection moves the focus only to an item that
             // is not the focused one.
             with_state(control, |state| state.focused_index = new_index);
@@ -1321,10 +1469,8 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
                     }
                 }
             }
-            if let Some(container) =
-                ItemsControl::container_from_index(control, new_index as u32)
-            {
-                crate::ui_element::UIElement::focus(&container, FocusState::Keyboard);
+            if let Some(container) = bring_into_view(control, new_index, false) {
+                UIElement::focus(&container, FocusState::Keyboard);
             }
             true
         }

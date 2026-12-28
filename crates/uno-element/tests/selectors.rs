@@ -2385,8 +2385,8 @@ mod selection_follows_focus {
         assert_eq!(state(&root, &list), (19, 19));
         let viewer = Control::get_template_child(&list, "ScrollViewer").expect("ScrollViewer");
         assert_eq!(viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(20.0), "one for each item");
-        let bottom = UIElement::transform_to_visual(&container_at(&list, 19), None).offset_y + 420.0;
-        assert!((bottom - 300.0).abs() < 1.0, "the end of the last item is shown, at {bottom}");
+        let top = UIElement::transform_to_visual(&container_at(&list, 19), None).offset_y;
+        assert!((-120.5..=0.5).contains(&top), "the last item fills the list, its top is at {top}");
         press(&root, VK_HOME, 0);
         root.layout().expect("layout");
         assert_eq!(state(&root, &list), (0, 0));

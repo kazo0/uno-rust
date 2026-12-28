@@ -1866,7 +1866,7 @@ pub(crate) fn cleanup_containers(panel: &DependencyObject, constraint: SizeF) {
         return;
     }
     adjust_cache_window(panel);
-    let (focused_child, previous_focusable, next_focusable) = find_focused_child_in_realized_children(panel);
+    let (mut focused_child, mut previous_focusable, mut next_focusable) = find_focused_child_in_realized_children(panel);
     let ignoring_transitions = st(panel, |state| state.ignoring_transitions).unwrap_or(false);
     let mut cleanup_range_start = -1i32;
     let mut cleanup_count = 0i32;
@@ -1886,7 +1886,12 @@ pub(crate) fn cleanup_containers(panel: &DependencyObject, constraint: SizeF) {
             realized = get_realized_children(panel);
             n_count = realized.len() as i32;
             child_index -= cleanup_count;
-            let _ = focused_child;
+            // The removed range moves the children after it.
+            for index in [&mut focused_child, &mut previous_focusable, &mut next_focusable] {
+                if *index > cleanup_range_start {
+                    *index -= cleanup_count;
+                }
+            }
             cleanup_count = 0;
             cleanup_range_start = -1;
         }

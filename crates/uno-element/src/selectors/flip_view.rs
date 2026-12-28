@@ -17,8 +17,8 @@
 //!   items host orientation, and its `SizeChanged` and `ViewChanged` are hooked.
 //! - `OnScrollViewerViewChanged` (:441-537): a final view change (the end of a touch swipe
 //!   through the ScrollViewer's direct-manipulation seam, or of any view change) selects the
-//!   item nearest the offset (`offset / viewport`, or `ItemsPresenter::OffsetToIndex` on a
-//!   virtualizing host).
+//!   item nearest the offset (`offset / viewport`, or the offset itself on a virtualizing
+//!   host, which counts items).
 //! - `OnPointerWheelChanged` (:639-735): one flip per wheel direction change or per pause of
 //!   more than 200 ms; Ctrl+wheel is left alone.
 //! - `OnPointerEntered`/`OnPointerMoved` (:737-794): mouse/pen shows the buttons and restarts
@@ -321,17 +321,6 @@ fn desired_item_height(control: &DependencyObject) -> f64 {
     if actual > 0.0 { actual } else { f64_of(control, PROP_FRAMEWORKELEMENT_HEIGHT) }
 }
 
-/// `ItemsPresenter::IndexToOffset` (ItemsPresenter_Partial.h:353): item-based offsets count the
-/// header and footer logical items.
-fn index_to_offset(index: i32) -> f64 {
-    if index >= 0 { f64::from(index) + 2.0 } else { 0.0 }
-}
-
-/// `ItemsPresenter::OffsetToIndex` (ItemsPresenter_Partial.h:348).
-fn offset_to_index(offset: f64) -> f64 {
-    (offset - 2.0).max(0.0)
-}
-
 fn item_count(control: &DependencyObject) -> i32 {
     ItemCollection::size(&ItemsControl::items(control)) as i32
 }
@@ -344,7 +333,7 @@ fn set_offset_to_selected_index(control: &DependencyObject) {
     }
     let vertical = is_vertical(control);
     let offset = if is_virtualizing(control) {
-        index_to_offset(index)
+        f64::from(index)
     } else if vertical {
         desired_item_height(control) * f64::from(index)
     } else {
@@ -571,7 +560,7 @@ extern "C" fn on_scroll_viewer_view_changed(ctx: *mut c_void, _sender: &Dependen
     if fix_offset_pending(&control) {
         return;
     }
-    let raw = if is_virtualizing(&control) { offset_to_index(offset) } else { offset / viewport };
+    let raw = if is_virtualizing(&control) { offset } else { offset / viewport };
     let index = raw.round() as i32;
     with_state(&control, |state| state.skip_animation_once = true);
     if index != selector::selected_index(&control) {
@@ -873,7 +862,7 @@ fn on_selected_index_changed(control: &Strong<DependencyObject>, old_index: i32,
         // Animate the ScrollViewer to the new item (`BringIntoViewport`, animated).
         let vertical = is_vertical(control);
         let offset = if is_virtualizing(control) {
-            index_to_offset(new_index)
+            f64::from(new_index)
         } else if vertical {
             desired_item_height(control) * f64::from(new_index)
         } else {
