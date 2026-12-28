@@ -495,6 +495,8 @@ fn content_and_collections_compile() {
         // RadialGradientBrush.GradientStops
         r#"<Border><Border.Background><RadialGradientBrush><GradientStop Color="Red" Offset="0"/><GradientStop Color="Green" Offset="0.5"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush></Border.Background></Border>"#,
         r#"<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>"#,
+        // NavigationViewItem.MenuItems
+        r#"<NavigationView><NavigationView.MenuItems><NavigationViewItem Content="Parent"><NavigationViewItem.MenuItems><NavigationViewItem Content="Child"/><NavigationViewItemSeparator/><NavigationViewItemHeader Content="Header"/></NavigationViewItem.MenuItems></NavigationViewItem></NavigationView.MenuItems></NavigationView>"#,
         // The collections of geometries
         r#"<Path><Path.Data><GeometryGroup><PathGeometry><PathFigure IsClosed="True"><LineSegment/><LineSegment/></PathFigure></PathGeometry><LineGeometry/><EllipseGeometry RadiusX="2" RadiusY="2"/></GeometryGroup></Path.Data></Path>"#,
         "<Path><Path.Data><GeometryGroup><GeometryGroup.Children><LineGeometry/></GeometryGroup.Children></GeometryGroup></Path.Data></Path>",
