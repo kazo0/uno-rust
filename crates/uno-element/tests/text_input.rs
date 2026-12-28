@@ -706,6 +706,7 @@ const TB_VK_HOME: u32 = 36;
 const TB_VK_LEFT: u32 = 37;
 const TB_VK_UP: u32 = 38;
 const TB_VK_RIGHT: u32 = 39;
+const TB_VK_INSERT: u32 = 45;
 const TB_VK_DELETE: u32 = 46;
 const TB_VK_A: u32 = 65;
 const TB_VK_C: u32 = 67;
@@ -1303,35 +1304,43 @@ fn when_non_ascii_characters() {
 
 #[test]
 fn when_copy_paste() {
-    let (root, text_box) = tb_tree();
-    tb_watch_key_handled(&text_box);
-    tb_focus(&text_box);
-    let mut package = DataPackage::new();
-    let text = "copied content";
-    package.set_text(text);
-    Clipboard::set_content(&package);
-    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
-    assert!(!tb_take_key_handled(), "KeyDown args stay unhandled");
-    assert_eq!(TextBox::text(&text_box), text);
-    TextBox::select(&text_box, 2, 4).expect("Select");
-    tb_key(&root, TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL);
-    assert!(!tb_take_key_handled());
-    assert_eq!(
-        Clipboard::get_content().get_text().expect("clipboard text"),
-        &text[2..6]
-    );
-    assert_eq!(TextBox::selection_start(&text_box), 2);
-    assert_eq!(TextBox::selection_length(&text_box), 4);
-    TextBox::select(&text_box, text.len() as i32 - 1, 0).expect("Select");
-    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
-    assert_eq!(TextBox::text(&text_box), "copied contenpiedt");
-    assert_eq!(TextBox::selection_start(&text_box), 17);
-    assert_eq!(TextBox::selection_length(&text_box), 0);
-    TextBox::select(&text_box, 6, 3).expect("Select");
-    tb_key(&root, TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL);
-    assert_eq!(TextBox::text(&text_box), "copiedpiedntenpiedt");
-    assert_eq!(TextBox::selection_start(&text_box), 10);
-    assert_eq!(TextBox::selection_length(&text_box), 0);
+    // `useInsert` of the upstream test.
+    for use_insert in [false, true] {
+        let (paste, copy) = if use_insert {
+            ((TB_VK_INSERT, VIRTUAL_KEY_MODIFIER_SHIFT), (TB_VK_INSERT, VIRTUAL_KEY_MODIFIER_CONTROL))
+        } else {
+            ((TB_VK_V, VIRTUAL_KEY_MODIFIER_CONTROL), (TB_VK_C, VIRTUAL_KEY_MODIFIER_CONTROL))
+        };
+        let (root, text_box) = tb_tree();
+        tb_watch_key_handled(&text_box);
+        tb_focus(&text_box);
+        let mut package = DataPackage::new();
+        let text = "copied content";
+        package.set_text(text);
+        Clipboard::set_content(&package);
+        tb_key(&root, paste.0, paste.1);
+        assert!(!tb_take_key_handled(), "KeyDown args stay unhandled");
+        assert_eq!(TextBox::text(&text_box), text);
+        TextBox::select(&text_box, 2, 4).expect("Select");
+        tb_key(&root, copy.0, copy.1);
+        assert!(!tb_take_key_handled());
+        assert_eq!(
+            Clipboard::get_content().get_text().expect("clipboard text"),
+            &text[2..6]
+        );
+        assert_eq!(TextBox::selection_start(&text_box), 2);
+        assert_eq!(TextBox::selection_length(&text_box), 4);
+        TextBox::select(&text_box, text.len() as i32 - 1, 0).expect("Select");
+        tb_key(&root, paste.0, paste.1);
+        assert_eq!(TextBox::text(&text_box), "copied contenpiedt");
+        assert_eq!(TextBox::selection_start(&text_box), 17);
+        assert_eq!(TextBox::selection_length(&text_box), 0);
+        TextBox::select(&text_box, 6, 3).expect("Select");
+        tb_key(&root, paste.0, paste.1);
+        assert_eq!(TextBox::text(&text_box), "copiedpiedntenpiedt");
+        assert_eq!(TextBox::selection_start(&text_box), 10);
+        assert_eq!(TextBox::selection_length(&text_box), 0);
+    }
 }
 
 #[test]
@@ -2293,6 +2302,11 @@ fn when_copy_cut_does_not_leak_password() {
     tb_key(&root, TB_VK_X, VIRTUAL_KEY_MODIFIER_CONTROL);
     assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
     assert_eq!(PasswordBox::password(&password_box), SECRET, "Ctrl+X must not remove the password");
+    tb_key(&root, TB_VK_INSERT, VIRTUAL_KEY_MODIFIER_CONTROL);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    tb_key(&root, TB_VK_DELETE, VIRTUAL_KEY_MODIFIER_SHIFT);
+    assert_eq!(Clipboard::get_content().get_text().expect("text"), "clipboard-sentinel");
+    assert_eq!(PasswordBox::password(&password_box), SECRET, "Shift+Delete must not remove the password");
 }
 
 /// Uno `When_Derives_From_Control_Not_TextBox`.
@@ -5891,5 +5905,331 @@ mod undo_history {
         TextBox::undo(&text_box);
         assert_eq!(TextBox::composition_text(&text_box), "ni");
         assert!(ENDED.take().is_empty());
+    }
+}
+
+// ---- the keys with Ctrl, Alt and Shift (261228-k81) ----
+
+/// `TranslateEditKey` (winui@14364e6c KeyboardUtility.cpp:85-207) in the three text controls. No
+/// upstream test covers these combinations.
+mod edit_keys {
+    use super::*;
+    use uno_element::dropdowns::auto_suggest_box::AutoSuggestBox;
+    use uno_element::dropdowns::combo_box::ComboBox;
+    use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
+    use uno_host::input_event::UNO_INPUT_FLAG_KEY_MENU;
+    use uno_meta::tables::{
+        PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_ISREADONLY, PROP_UIELEMENT_ACCESSKEY, TYPE_AUTOSUGGESTBOX, TYPE_COMBOBOX,
+    };
+
+    type Element = Strong<DependencyObject>;
+
+    const CTRL: u32 = VIRTUAL_KEY_MODIFIER_CONTROL;
+    const ALT: u32 = VIRTUAL_KEY_MODIFIER_MENU;
+    const SHIFT: u32 = VIRTUAL_KEY_MODIFIER_SHIFT;
+    const VK_DOWN: u32 = 40;
+    const LETTERS: [u32; 4] = [TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_V];
+
+    /// A key down as the Win32 host sends it, with the menu flag while Alt is down. Returns
+    /// whether it was handled.
+    fn press(root: &support::TestRoot, key: u32, modifiers: u32) -> bool {
+        let _ = tb_take_key_handled();
+        let flags = if modifiers & ALT != 0 { UNO_INPUT_FLAG_KEY_MENU } else { 0 };
+        let event = InputEvent::new(InputKind::KeyDown, TS).with_key(key, 0, 1).with_flags(flags);
+        send(root, &event.with_modifiers(modifiers));
+        tb_take_key_handled()
+    }
+
+    /// The character of a key, with the modifiers of the key.
+    fn character(root: &support::TestRoot, text: &str, modifiers: u32) {
+        send(root, &InputEvent::new(InputKind::Character, TS).with_text(text).with_modifiers(modifiers));
+    }
+
+    /// A focused TextBox with `text`, beside a button with the access key "ą".
+    fn focused(text: &str) -> (support::TestRoot, Element) {
+        let text_box = tb_create();
+        let button = Button::create();
+        button.set_value(PropertyIndex(PROP_UIELEMENT_ACCESSKEY), TbValue::Str("ą".into())).expect("AccessKey");
+        let root = tb_tree_with(&[&button, &text_box]);
+        TextBox::set_text(&text_box, text).expect("Text");
+        tb_watch_key_handled(&text_box);
+        tb_focus(&text_box);
+        (root, text_box)
+    }
+
+    fn selection(text_box: &DependencyObject) -> (i32, i32) {
+        (TextBox::selection_start(text_box), TextBox::selection_length(text_box))
+    }
+
+    /// AltGr is Ctrl+Alt. The Win32 host sends the right Alt of a layout with AltGr without a
+    /// modifier, the left Alt and the browser with both.
+    #[test]
+    fn ctrl_with_alt_is_no_edit_key() {
+        for modifiers in [CTRL | ALT, 0] {
+            for key in LETTERS {
+                for ((start, length), expected) in [((1, 0), "aąbc"), ((1, 2), "aą")] {
+                    let name = format!("{key} with {modifiers}, {length} selected");
+                    let (root, text_box) = focused("abc");
+                    ts_seed_clipboard("clip");
+                    TextBox::select(&text_box, start, length).expect("Select");
+                    assert!(!press(&root, key, modifiers), "{name}");
+                    assert_eq!(TextBox::text(&text_box), "abc", "{name}");
+                    assert_eq!(selection(&text_box), (start, length), "{name}");
+                    character(&root, "ą", modifiers);
+                    assert_eq!(TextBox::text(&text_box), expected, "{name}");
+                    assert_eq!(selection(&text_box), (2, 0), "{name}");
+                    assert_eq!(ts_clipboard_text(), "clip", "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ctrl_with_alt_does_not_move_the_caret_or_delete() {
+        let keys = [
+            TB_VK_LEFT, TB_VK_RIGHT, TB_VK_UP, VK_DOWN, TB_VK_HOME, TB_VK_END, TB_VK_BACK, TB_VK_DELETE, TB_VK_INSERT,
+        ];
+        for modifiers in [CTRL | ALT, CTRL | ALT | SHIFT] {
+            for key in keys {
+                let name = format!("{key} with {modifiers}");
+                // A ScrollViewer around the box must not scroll (08-04).
+                let handled = matches!(key, TB_VK_HOME | TB_VK_END);
+                let (root, text_box) = focused("");
+                tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+                ts_seed_clipboard("clip");
+                TextBox::set_text(&text_box, "one two\rthree four\rfive").expect("Text");
+                for range in [(13, 0), (9, 3)] {
+                    TextBox::select(&text_box, range.0, range.1).expect("Select");
+                    assert_eq!(press(&root, key, modifiers), handled, "{name}");
+                    assert_eq!(TextBox::text(&text_box), "one two\rthree four\rfive", "{name}");
+                    assert_eq!(selection(&text_box), range, "{name}");
+                    assert_eq!(ts_clipboard_text(), "clip", "{name}");
+                }
+
+                let (root, text_box) = focused("");
+                tb_type(&root, "one");
+                press(&root, key, modifiers);
+                tb_type(&root, "two");
+                assert_eq!(TextBox::text(&text_box), "onetwo", "{name}");
+                TextBox::undo(&text_box);
+                assert_eq!(TextBox::text(&text_box), "", "{name}: one undo step");
+            }
+        }
+    }
+
+    #[test]
+    fn ctrl_with_shift_is_an_edit_key_only_for_paste_and_the_caret() {
+        for key in [TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_INSERT, TB_VK_BACK, TB_VK_DELETE] {
+            let (root, text_box) = focused("one two three");
+            ts_seed_clipboard("clip");
+            for range in [(5, 0), (4, 3)] {
+                TextBox::select(&text_box, range.0, range.1).expect("Select");
+                assert!(!press(&root, key, CTRL | SHIFT), "{key}");
+                assert_eq!(TextBox::text(&text_box), "one two three", "{key}");
+                assert_eq!(selection(&text_box), range, "{key}");
+                assert_eq!(ts_clipboard_text(), "clip", "{key}");
+            }
+        }
+        let (root, text_box) = focused("one two three");
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        press(&root, TB_VK_V, CTRL | SHIFT);
+        assert_eq!(TextBox::text(&text_box), "one clip three");
+        for (key, range) in [(TB_VK_LEFT, (4, 1)), (TB_VK_RIGHT, (5, 4)), (TB_VK_HOME, (0, 5)), (TB_VK_END, (5, 9))] {
+            TextBox::select(&text_box, 5, 0).expect("Select");
+            assert!(press(&root, key, CTRL | SHIFT), "{key}");
+            assert_eq!(selection(&text_box), range, "{key}");
+        }
+    }
+
+    #[test]
+    fn shift_delete_cuts() {
+        thread_local! {
+            static CUTTING: Cell<u32> = const { Cell::new(0) };
+        }
+        extern "C" fn cutting(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+            CUTTING.with(|count| count.set(count.get() + 1));
+        }
+        let (root, text_box) = focused("");
+        tb_type(&root, "one two");
+        let event = EventIndex(EVENT_TEXTBOX_CUTTINGTOCLIPBOARD);
+        UIElement::add_handler(&text_box, event, cutting, std::ptr::null_mut(), None, false);
+        ts_seed_clipboard("clip");
+
+        TextBox::select(&text_box, 1, 0).expect("Select");
+        assert!(!press(&root, TB_VK_DELETE, SHIFT));
+        assert_eq!(TextBox::text(&text_box), "one two", "nothing selected");
+        assert_eq!(ts_clipboard_text(), "clip");
+
+        CUTTING.set(0);
+        TextBox::select(&text_box, 1, 3).expect("Select");
+        assert!(!press(&root, TB_VK_DELETE, SHIFT), "not handled, like Ctrl+X");
+        assert_eq!(TextBox::text(&text_box), "otwo");
+        assert_eq!(ts_clipboard_text(), "ne ");
+        assert_eq!(CUTTING.get(), 1);
+        TextBox::undo(&text_box);
+        assert_eq!(TextBox::text(&text_box), "one two");
+        assert_eq!(selection(&text_box), (1, 3));
+
+        tb_set_bool(&text_box, PROP_TEXTBOX_ISREADONLY, true);
+        ts_seed_clipboard("clip");
+        press(&root, TB_VK_DELETE, SHIFT);
+        assert_eq!(TextBox::text(&text_box), "one two");
+        assert_eq!(ts_clipboard_text(), "clip");
+    }
+
+    /// WinUI's table has no key with Alt; the port keeps them, like Uno.
+    #[test]
+    fn alt_without_ctrl_is_as_before() {
+        let (root, text_box) = focused("one two");
+        TextBox::select(&text_box, 7, 0).expect("Select");
+        assert!(press(&root, TB_VK_LEFT, ALT));
+        assert_eq!(selection(&text_box), (6, 0));
+        assert!(press(&root, TB_VK_BACK, ALT));
+        assert_eq!(TextBox::text(&text_box), "one to");
+        for key in [18, 164, 165] {
+            assert!(!press(&root, key, ALT), "{key}");
+            assert_eq!(TextBox::text(&text_box), "one to", "{key}");
+            assert_eq!(selection(&text_box), (5, 0), "{key}");
+        }
+    }
+
+    /// Neither key is in WinUI's table; the port keeps them, like Uno.
+    #[test]
+    fn enter_up_and_down_work_with_ctrl() {
+        let (root, text_box) = focused("");
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        for modifiers in [0, CTRL, SHIFT, CTRL | SHIFT, CTRL | ALT] {
+            TextBox::set_text(&text_box, "ab").expect("Text");
+            TextBox::select(&text_box, 1, 0).expect("Select");
+            assert!(press(&root, TB_VK_RETURN, modifiers), "{modifiers}");
+            assert_eq!(TextBox::text(&text_box), "a\rb", "{modifiers}");
+        }
+        TextBox::set_text(&text_box, "abc\rdef").expect("Text");
+        root.layout().expect("layout");
+        for modifiers in [0, CTRL] {
+            TextBox::select(&text_box, 1, 0).expect("Select");
+            assert!(press(&root, VK_DOWN, modifiers), "{modifiers}");
+            assert_eq!(selection(&text_box), (5, 0), "{modifiers}");
+            assert!(press(&root, TB_VK_UP, modifiers), "{modifiers}");
+            assert_eq!(selection(&text_box), (1, 0), "{modifiers}");
+        }
+    }
+
+    #[test]
+    fn an_accelerator_on_ctrl_alt_a_fires_and_one_on_ctrl_a_does_not() {
+        let text_box = tb_create();
+        let button = Button::create();
+        let accelerators = UIElement::keyboard_accelerators(&button);
+        // The labels of `tb_on_accelerator`: "a" for Ctrl+A, "left" for Ctrl+Alt+A.
+        for (label, modifiers) in [(1, CTRL), (2, CTRL | ALT)] {
+            let accelerator = KeyboardAccelerator::create();
+            KeyboardAccelerator::set_key(&accelerator, TB_VK_A).expect("key");
+            KeyboardAccelerator::set_modifiers(&accelerator, modifiers).expect("modifiers");
+            KeyboardAcceleratorCollection::add(&accelerators, &accelerator).expect("add");
+            KeyboardAccelerator::add_invoked_handler(
+                &accelerator,
+                tb_on_accelerator,
+                std::ptr::without_provenance_mut(label),
+                None,
+            );
+        }
+        let root = tb_tree_with(&[&button, &text_box]);
+        TextBox::set_text(&text_box, "abc").expect("Text");
+        tb_focus(&text_box);
+        TB_ACCELERATORS.take();
+        press(&root, TB_VK_A, CTRL | ALT);
+        assert_eq!(TB_ACCELERATORS.take(), ["left"]);
+        assert_eq!(selection(&text_box), (0, 0));
+    }
+
+    #[test]
+    fn a_password_box_takes_the_same_keys() {
+        for (modifiers, keys) in [
+            (CTRL | ALT, &[TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_V, TB_VK_LEFT, TB_VK_HOME, TB_VK_BACK, TB_VK_INSERT][..]),
+            (CTRL | SHIFT, &[TB_VK_A, TB_VK_C, TB_VK_X, TB_VK_INSERT, TB_VK_BACK, TB_VK_DELETE][..]),
+        ] {
+            for &key in keys {
+                let (root, password_box) = pb_tree();
+                PasswordBox::set_password(&password_box, SECRET).expect("Password");
+                tb_watch_key_handled(&password_box);
+                assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+                ts_seed_clipboard("clip");
+                for (range, expected) in [((7, 0), "hunter2ą"), ((6, 1), "hunterą")] {
+                    PasswordBox::set_password(&password_box, SECRET).expect("Password");
+                    PasswordBox::select(&password_box, range.0, range.1).expect("Select");
+                    assert_eq!(press(&root, key, modifiers), key == TB_VK_HOME, "{key} with {modifiers}");
+                    assert_eq!(PasswordBox::password(&password_box), SECRET, "{key} with {modifiers}");
+                    character(&root, "ą", modifiers);
+                    assert_eq!(PasswordBox::password(&password_box), expected, "{key} with {modifiers}");
+                }
+                assert_eq!(ts_clipboard_text(), "clip", "{key} with {modifiers}");
+            }
+        }
+        let (root, password_box) = pb_tree();
+        assert!(UIElement::focus(&password_box, FocusState::Programmatic));
+        press(&root, TB_VK_V, CTRL | SHIFT);
+        assert_eq!(PasswordBox::password(&password_box), "clip");
+    }
+
+    #[test]
+    fn a_text_block_takes_the_same_keys() {
+        let block = ts_selectable("Hello world");
+        let root = ts_load(&block);
+        let size = UIElement::render_size(&block);
+        tb_watch_key_handled(&block);
+        ts_click(&root, f64::from(size.width / 2.0), f64::from(size.height / 2.0), TS);
+        support::drain_posted_work();
+        ts_seed_clipboard("clip");
+        for modifiers in [CTRL | ALT, CTRL | SHIFT] {
+            text_selection::select(&block, 0, 0);
+            assert!(!press(&root, TB_VK_A, modifiers), "{modifiers}");
+            assert_eq!(text_selection::selected_text(&block), "", "{modifiers}");
+            text_selection::select(&block, 0, 5);
+            for key in [TB_VK_C, TB_VK_INSERT] {
+                assert!(!press(&root, key, modifiers), "{key} with {modifiers}");
+                assert_eq!(ts_clipboard_text(), "clip", "{key} with {modifiers}");
+            }
+        }
+        assert!(press(&root, TB_VK_INSERT, CTRL));
+        assert_eq!(ts_clipboard_text(), "Hello");
+    }
+
+    /// The text box inside a NumberBox, an AutoSuggestBox and an editable ComboBox.
+    #[test]
+    fn ctrl_with_alt_is_no_edit_key_inside_other_controls() {
+        fn part_template(name: &'static str) -> TemplateFactory {
+            let template: fn(&mut TemplateContext) -> Element = match name {
+                "TextBox" => |cx| part(cx, "TextBox"),
+                _ => |cx| part(cx, "EditableText"),
+            };
+            TemplateFactory::new(template)
+        }
+        fn part(cx: &mut TemplateContext, name: &str) -> Element {
+            let root = Grid::create();
+            let text_box = tb_create();
+            cx.register_name(name, &text_box).expect("part");
+            support::append_child(&root, &text_box);
+            root
+        }
+        let suggest = AutoSuggestBox::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_AUTOSUGGESTBOX), part_template("TextBox"));
+        Control::set_template(&suggest, Some(&template)).expect("Template");
+        let combo = ComboBox::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_COMBOBOX), part_template("EditableText"));
+        Control::set_template(&combo, Some(&template)).expect("Template");
+        ComboBox::set_is_editable(&combo, true).expect("IsEditable");
+
+        for (control, name) in [(nb_create(), "InputBox"), (suggest, "TextBox"), (combo, "EditableText")] {
+            let root = tb_tree_with(&[&control]);
+            let text_box = nb_part(&control, name);
+            tb_watch_key_handled(&text_box);
+            tb_focus(&text_box);
+            TextBox::set_text(&text_box, "123").expect("Text");
+            TextBox::select(&text_box, 1, 0).expect("Select");
+            assert!(!press(&root, TB_VK_A, CTRL | ALT), "{name}");
+            assert_eq!(selection(&text_box), (1, 0), "{name}");
+            character(&root, "ą", CTRL | ALT);
+            assert_eq!(TextBox::text(&text_box), "1ą23", "{name}");
+        }
     }
 }

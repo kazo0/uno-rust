@@ -1791,17 +1791,20 @@ extern "C" fn on_key_down(
     let key = key_args.key();
     let modifiers = key_args.modifiers();
     let ctrl = modifiers & MODIFIER_CONTROL != 0;
+    let alt = modifiers & MODIFIER_MENU != 0;
     let shift = modifiers & MODIFIER_SHIFT != 0;
+    let edit_key = super::takes_edit_key(key, modifiers);
     let read_only = is_read_only(&text_box);
     if !is_enabled(&text_box) {
         return;
     }
-    if matches!(key, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_UP | VK_DOWN) {
+    if edit_key && matches!(key, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_UP | VK_DOWN) {
         // Also when the caret cannot move.
         end_typing(&text_box);
     }
 
     let handled = match key {
+        _ if !edit_key => false,
         VK_BACK => {
             if read_only {
                 false
@@ -1816,6 +1819,10 @@ extern "C" fn on_key_down(
                     }
                 })
             }
+        }
+        VK_DELETE if shift && !alt => {
+            cut_selection(&text_box);
+            false
         }
         VK_DELETE => {
             if read_only {
@@ -1937,11 +1944,7 @@ extern "C" fn on_key_down(
             paste_clipboard(&text_box);
             false
         }
-        // Ctrl alone (KeyboardUtility.cpp:85-120): AltGr is Ctrl+Alt and types a character.
-        VK_Z | VK_Y
-            if modifiers & (MODIFIER_CONTROL | MODIFIER_MENU | MODIFIER_SHIFT) == MODIFIER_CONTROL
-                && !is_pointer_captured(&text_box) =>
-        {
+        VK_Z | VK_Y if ctrl && !is_pointer_captured(&text_box) => {
             undo_or_redo(&text_box, if key == VK_Z { EditKind::Undo } else { EditKind::Redo });
             true
         }
