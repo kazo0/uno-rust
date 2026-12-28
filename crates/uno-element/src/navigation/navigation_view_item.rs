@@ -164,6 +164,9 @@ fn create_navigation_view_item(type_index: TypeIndex) -> Strong<DependencyObject
     });
     LINKS.with(|links| links.borrow_mut().push((link, item.downgrade())));
     let menu_items = ItemCollection::create();
+    // `MenuItemsSource` is mirrored into this collection, so its changes arrive here too. The
+    // handler is not removed: it lives as long as the collection and finds the item by its link.
+    ItemCollection::add_vector_changed(&menu_items, on_menu_items_changed, link_ctx(link));
     item.class_data_mut::<ControlData, _>(|data| {
         data.extra = Some(Box::new(ItemData {
             menu_items: Some(menu_items),
@@ -441,7 +444,6 @@ fn item_property_changed(object: &DependencyObject, change: &PropertyChange) {
         }
         PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE => {
             on_menu_items_source_changed(&item, &change.new_value);
-            update_children_visibility(&item);
         }
         _ => {}
     }
@@ -485,6 +487,14 @@ extern "C" fn on_source_vector_changed(ctx: *mut c_void, _change: uno_props::Col
     let Some(item) = item_for_link(ctx) else { return };
     let source = with_data(&item, |data| data.source.as_ref().map(|(source, _)| Rc::clone(source))).flatten();
     mirror_menu_items_source(&item, source.as_deref());
+}
+
+/// `OnItemsSourceViewChanged` (:186-210): the children appear, and the chevron shows whether there
+/// are any.
+extern "C" fn on_menu_items_changed(ctx: *mut c_void, _change: uno_props::CollectionChange, _index: u32) {
+    let Some(item) = item_for_link(ctx) else { return };
+    update_children_visibility(&item);
+    update_visual_state_for_chevron(&item, true);
 }
 
 /// The NavigationViewItem whose presenter (or the item itself) raised a pointer event.
@@ -1011,20 +1021,16 @@ impl NavigationViewItem {
         item.get_value(PropertyIndex(PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE))
     }
 
-    /// `HasChildren` (:715-723): the item has `MenuItems`, a `MenuItemsSource`, or unrealized
-    /// children.
+    /// `HasChildren` (:715-723): the item has `MenuItems` or unrealized children. The items of a
+    /// `MenuItemsSource` are mirrored into `MenuItems`, so an empty source has no children.
     pub fn has_children(item: &DependencyObject) -> bool {
         Self::menu_items(item)
             .map(|items| ItemCollection::size(&items) > 0)
             .unwrap_or(false)
             || Self::has_unrealized_children(item)
-            || !matches!(
-                item.get_value(PropertyIndex(PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE)),
-                Value::Null
-            )
     }
 
-    /// `HasPotentialChildren` (:725-730).
+    /// `HasPotentialChildren` (:725-730): also a `MenuItemsSource` that is empty.
     pub fn has_potential_children(item: &DependencyObject) -> bool {
         Self::menu_items(item)
             .map(|items| ItemCollection::size(&items) > 0)
