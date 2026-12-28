@@ -356,6 +356,18 @@ fn a_typed_number_is_written_once_however_the_page_leaves() {
     }
 }
 
+/// The number is written again in its format, from code (D6 of 261228-g44).
+#[test]
+fn a_reformatted_number_clears_the_undo_history() {
+    let (window, number, _source) = number_window();
+    let input = input_of(&number);
+    window.edit(&input, "7.00");
+    assert!(TextBox::can_undo(&input));
+    window.key(VK_ENTER);
+    assert_eq!(TextBox::text(&input), "7");
+    assert!(!TextBox::can_undo(&input));
+}
+
 /// The binding loses its source, and with it the value, when the element is out of the panel. The
 /// edit is written before that.
 #[test]

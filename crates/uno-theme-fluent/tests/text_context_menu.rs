@@ -15,7 +15,7 @@ use std::sync::Arc;
 use uno_base::Strong;
 use uno_element::automation::{AutomationPeer, FrameworkElementAutomationPeer};
 use uno_element::commands::AppBarButton;
-use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_SHIFT;
+use uno_element::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_SHIFT};
 use uno_element::text_editing::{CommandBarFlyout, PasswordBox, TextBox, text_selection};
 use uno_element::{
     DependencyObjectCollection, EventIndex, FlyoutBase, FocusManager, FocusState, FrameworkElement, Popup,
@@ -29,7 +29,7 @@ use uno_host_headless::{HeadlessHost, apply_system_settings};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, PROP_FRAMEWORKELEMENT_MARGIN,
-    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_SYMBOLICON_SYMBOL, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
     PROP_TEXTBOX_ISREADONLY, PROP_UIELEMENT_CONTEXTFLYOUT,
     TYPE_APPBARBUTTON, TYPE_SYMBOLICON, TYPE_TEXTBLOCK, TYPE_TEXTBOX,
 };
@@ -54,6 +54,7 @@ const VK_UP: u32 = 38;
 const VK_RIGHT: u32 = 39;
 const VK_DOWN: u32 = 40;
 const VK_Q: u32 = 81;
+const VK_Z: u32 = 90;
 const VK_F10: u32 = 121;
 
 const TEXT_BOX: &str = r#"TextBox x:Name="Target" Text="Hello world""#;
@@ -767,7 +768,7 @@ fn a_command_of_the_row_leaves_the_menu_open() {
     assert_eq!(labels(&host), ["Cut", "Copy", "Paste", "Select All"], "open, with the new command");
     tap_command(&mut host, "Cut");
     assert_eq!(TextBox::text(&target), " world");
-    assert_eq!(labels(&host), ["Paste", "Select All"]);
+    assert_eq!(labels(&host), ["Paste", "Undo", "Select All"]);
     assert_eq!(focused_label(&host), "Paste", "the first command that is left");
     tap_command(&mut host, "Paste");
     assert_eq!(TextBox::text(&target), "Hello world");
@@ -787,7 +788,7 @@ fn the_focus_stays_in_the_menu_when_its_command_goes_away() {
     assert_eq!(focused_label(&host), "Cut");
     key(&mut host, VK_RETURN);
     assert_eq!(TextBox::text(&target), "");
-    assert_eq!(labels(&host), ["Paste"], "the box is empty");
+    assert_eq!(labels(&host), ["Paste", "Undo"], "the box is empty");
     assert_eq!(focused_label(&host), "Paste");
     key(&mut host, VK_ESCAPE);
     assert!(popups(&host).is_empty());
@@ -1255,4 +1256,154 @@ fn validate_unhandled_keys_on_non_transient_flyout_do_not_close_flyout() {
     }
     key(&mut host, VK_ESCAPE);
     assert!(is_focused(&target));
+}
+
+/// TextCommandBarFlyoutTests.cs:303, with a click of the mouse and typed keys.
+#[test]
+fn can_undo_and_redo_in_text_box() {
+    let (mut host, target) = lorem("TextBox");
+    TextBox::select_all(&target);
+    UIElement::focus(&target, FocusState::Keyboard);
+    type_text(&mut host, "hello");
+    assert_eq!(TextBox::text(&target), "hello");
+    open_and_click(&mut host, &target, "Undo");
+    assert_eq!(TextBox::text(&target), LOREM);
+    open_and_click(&mut host, &target, "Redo");
+    assert_eq!(TextBox::text(&target), "hello");
+}
+
+// ---- Undo and Redo (261228-g44) ----
+
+fn type_text(host: &mut HeadlessHost, text: &str) {
+    host.keyboard().type_text(host, text).expect("type");
+    host.pump_frames(1).expect("frame");
+}
+
+fn ctrl_z(host: &mut HeadlessHost) {
+    for kind in [InputKind::KeyDown, InputKind::KeyUp] {
+        let event = InputEvent::new(kind, 0).with_key(VK_Z, 0, 0).with_modifiers(VIRTUAL_KEY_MODIFIER_CONTROL);
+        host.input(&event).expect("input");
+    }
+    host.pump_frames(FRAMES).expect("settle");
+}
+
+/// Types `text` over the whole text of `target`.
+fn type_over(host: &mut HeadlessHost, target: &Element, text: &str) {
+    UIElement::focus(target, FocusState::Keyboard);
+    host.pump_frames(1).expect("frame");
+    select_all(target);
+    type_text(host, text);
+}
+
+/// The row of `label` is drawn in full: its icon, its name and `shortcut`.
+fn assert_drawn_in_full(host: &HeadlessHost, label: &str, shortcut: &str, symbol: i64) {
+    let button = button(host, label);
+    let (presenter, row) = (bounds(&menu(host)), bounds(&button));
+    assert!(window().contains(presenter) && presenter.contains(row), "{label}: {row:?} in {presenter:?}");
+    let icons = drawn(&button, TYPE_SYMBOLICON);
+    assert_eq!(icons.len(), 1, "{label}: one icon");
+    assert_eq!(icons[0].get_value(PropertyIndex(PROP_SYMBOLICON_SYMBOL)), Value::Enum(symbol), "{label}");
+    let texts = drawn(&button, TYPE_TEXTBLOCK);
+    let shown: Vec<String> = texts.iter().map(text_of).collect();
+    assert!(shown.iter().any(|text| text == label) && shown.iter().any(|text| text == shortcut), "{shown:?}");
+    let pixels = host.pixels();
+    for text in &texts {
+        assert!(row.contains(bounds(text)), "{label}, {}: {:?} in {row:?}", text_of(text), bounds(text));
+        let (contrast, strength) = contrast(&pixels, text);
+        assert!(contrast >= 4.5 && strength >= 0.5, "{label}, {}: {contrast}, {strength}", text_of(text));
+    }
+}
+
+/// With `UNO_MENU_IMAGES` set to a directory, the test also writes what it draws.
+#[test]
+fn the_menu_shows_undo_and_then_redo() {
+    let images = std::env::var_os("UNO_MENU_IMAGES").map(std::path::PathBuf::from);
+    let save = |host: &HeadlessHost, name: &str| {
+        if let Some(directory) = &images {
+            host.write_png(directory.join(format!("{name}.png"))).expect("png");
+        }
+    };
+    let (mut host, target) = page(TEXT_BOX);
+    set_clipboard("clip");
+    type_over(&mut host, &target, "one");
+    right_click(&mut host, &target);
+    assert_eq!(labels(&host), ["Paste", "Undo", "Select All"]);
+    assert_drawn_in_full(&host, "Undo", "Ctrl+Z", 57614);
+    save(&host, "undo");
+    click_command(&mut host, "Undo");
+    assert!(popups(&host).is_empty(), "Undo closes the menu");
+    assert_eq!(TextBox::text(&target), "Hello world");
+    assert_eq!(TextBox::selected_text(&target), "Hello world");
+    assert!(is_focused(&target), "the focus is back");
+
+    right_click(&mut host, &target);
+    assert_eq!(labels(&host), ["Cut", "Copy", "Paste", "Redo", "Select All"]);
+    assert_drawn_in_full(&host, "Redo", "Ctrl+Y", 57613);
+    save(&host, "redo");
+    click_command(&mut host, "Redo");
+    assert!(popups(&host).is_empty(), "Redo closes the menu");
+    assert_eq!(TextBox::text(&target), "one");
+    assert_eq!(selection(&target), (3, 0));
+    assert!(is_focused(&target), "the focus is back");
+}
+
+/// TextCommandBarFlyout.cpp:317-318: both are secondary commands with every device.
+#[test]
+fn a_cut_in_the_row_brings_undo_into_the_list() {
+    let (mut host, target) = page(TEXT_BOX);
+    select(&target, 0, 5);
+    hold(&mut host, &target);
+    tap_command(&mut host, "Cut");
+    assert_eq!(labels(&host), ["Paste", "Undo", "Select All"]);
+    let [paste, undo, all] = ["Paste", "Undo", "Select All"].map(|label| bounds(&button(&host, label)));
+    assert!(undo.top >= paste.bottom && all.top >= undo.bottom, "{paste:?}, {undo:?}, {all:?}");
+    tap_command(&mut host, "Undo");
+    assert!(popups(&host).is_empty(), "a command of the list closes the menu");
+    assert_eq!(TextBox::text(&target), "Hello world");
+    assert_eq!(selection(&target), (0, 5));
+}
+
+/// The button Undo has a Ctrl+Z of its own, which must not run beside the one of the box.
+#[test]
+fn ctrl_z_undoes_one_step_after_the_menu_was_open() {
+    let (mut host, target) = page(TEXT_BOX);
+    type_over(&mut host, &target, "one");
+    type_over(&mut host, &target, "two");
+    right_click(&mut host, &target);
+    assert!(labels(&host).contains(&"Undo".to_owned()));
+    key(&mut host, VK_ESCAPE);
+    assert!(popups(&host).is_empty() && is_focused(&target));
+    ctrl_z(&mut host);
+    assert_eq!(TextBox::text(&target), "one");
+}
+
+/// T-g44-05.
+#[test]
+fn undo_of_an_old_menu_does_nothing_when_the_box_no_longer_offers_it() {
+    let read_only = |target: &Element| {
+        target.set_value(PropertyIndex(PROP_TEXTBOX_ISREADONLY), Value::Bool(true)).expect("IsReadOnly");
+    };
+    for change in [read_only as fn(&Element), |target| TextBox::clear_undo_redo_history(target)] {
+        let (mut host, target) = page(TEXT_BOX);
+        type_over(&mut host, &target, "one");
+        right_click(&mut host, &target);
+        change(&target);
+        click_command(&mut host, "Undo");
+        assert_eq!(TextBox::text(&target), "one");
+    }
+}
+
+/// T-g44-01.
+#[test]
+fn a_password_box_never_offers_undo_or_redo() {
+    let (mut host, target) = page(PASSWORD_BOX);
+    set_clipboard("clip");
+    type_over(&mut host, &target, "one");
+    right_click(&mut host, &target);
+    assert_eq!(labels(&host), ["Paste", "Select All"]);
+    key(&mut host, VK_ESCAPE);
+    ctrl_z(&mut host);
+    assert_eq!(PasswordBox::password(&target), "one");
+    right_click(&mut host, &target);
+    assert_eq!(labels(&host), ["Paste", "Select All"]);
 }

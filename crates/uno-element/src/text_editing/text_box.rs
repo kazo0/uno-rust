@@ -30,7 +30,7 @@
 //! `ButtonCollapsed`.
 //!
 //! **Input.** KeyDown drives editing and navigation (Left/Right/Home/End/Up/Down, Backspace/
-//! Delete, Ctrl+word/line/A/C/X/V, Shift-selection, Enter when `AcceptsReturn`); CharacterReceived
+//! Delete, Ctrl+word/line/A/C/X/V/Z/Y, Shift-selection, Enter when `AcceptsReturn`); CharacterReceived
 //! inserts typed characters with surrogate pairing; the Phase 5 [`TextInputClient`] seam drives
 //! IME composition (`composition_started/updated/committed/cancelled`) and `notify_caret_changed`
 //! runs after every caret move with no class-data borrow held. The composed text is on screen, but
@@ -44,6 +44,12 @@
 //! events (a handler's `Handled` skips the default). Pasted text is plain text only, capped and
 //! truncated to `MaxLength`; no text is logged (T-08-06).
 //!
+//! **History.** Every edit goes through `apply_model_op`, which records the old text and both
+//! selections when it commits the new model, before any event. A run of typing is one step. `Text`
+//! from code, the delete button and an edit that `BeforeTextChanging` refuses clear the history, so
+//! a removed text does not come back. The rules, and where they differ from Uno, are in
+//! `tracking/deviations/261228-g44-text-box-undo-history.md`.
+//!
 //! **Context flyout.** `ContextFlyout` (from the Fluent style or the app) opens on RightTapped;
 //! the command availability and execution for `TextCommandBarFlyout` (08-06) is exposed through
 //! [`TextBox::command_bar_state`] and [`TextBox::execute_command`].
@@ -51,7 +57,7 @@
 //! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
 //! for a `HeaderTemplate` or a non-empty `Header` and collapses it otherwise.
 //!
-//! Not ported: touch grippers, undo/redo, spell-check, the description
+//! Not ported: touch grippers, spell-check, the description
 //! presenter's layout beyond its template bindings, and the OS UIA host bridge.
 
 use std::cell::RefCell;
@@ -76,7 +82,8 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_TEXTBLOCK_TEXTALIGNMENT, PROP_TEXTBLOCK_TEXTWRAPPING, PROP_TEXTBOX_ACCEPTSRETURN,
-    PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT, PROP_TEXTBOX_HEADER, PROP_TEXTBOX_HEADERTEMPLATE,
+    PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT, PROP_TEXTBOX_CANREDO, PROP_TEXTBOX_CANUNDO,
+    PROP_TEXTBOX_HEADER, PROP_TEXTBOX_HEADERTEMPLATE,
     PROP_TEXTBOX_ISREADONLY,
     PROP_TEXTBOX_MAXLENGTH, PROP_TEXTBOX_PLACEHOLDERTEXT, PROP_TEXTBOX_SELECTEDTEXT,
     PROP_TEXTBOX_SELECTIONHIGHLIGHTCOLOR, PROP_TEXTBOX_SELECTIONLENGTH, PROP_TEXTBOX_SELECTIONSTART,
@@ -323,6 +330,10 @@ pub struct TextCommandBarState {
     pub copy: bool,
     /// Paste is available (the box is not read-only and the clipboard holds text).
     pub paste: bool,
+    /// Undo is available (a step to undo and the box is not read-only).
+    pub undo: bool,
+    /// Redo is available (a step to redo and the box is not read-only).
+    pub redo: bool,
     /// Select all is available (not everything is already selected).
     pub select_all: bool,
 }
@@ -336,13 +347,98 @@ pub enum TextCommand {
     Copy,
     /// Paste the clipboard at the selection.
     Paste,
+    /// Undo the last edit.
+    Undo,
+    /// Redo the edit that was undone last.
+    Redo,
     /// Select the whole text.
     SelectAll,
+}
+
+/// How many steps the history keeps. WinUI does not set a limit on its RichEdit control; 100 is
+/// the documented default of that control (`EM_SETUNDOLIMIT`).
+const UNDO_LIMIT: usize = 100;
+
+/// What an edit does to the history.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditKind {
+    /// Extends the open run of typing, or starts one.
+    Typing,
+    /// Is a step of its own.
+    Step,
+    /// Ctrl+Delete: a step of its own that selects the word when it brings it back.
+    DeleteWord,
+    /// Clears the history.
+    Clear,
+    Undo,
+    Redo,
+}
+
+/// One undoable edit. No `Debug`: it holds what the user typed.
+struct Step {
+    /// The text on the other side of the edit: before it in `History::undo`, after it in
+    /// `History::redo`.
+    text: String,
+    /// The start and length of the selection before and after the edit.
+    before: (u32, u32),
+    after: (u32, u32),
+}
+
+/// The steps to undo and to redo, the latest last (`TextBoxCore._history`). No `Debug`, as [`Step`].
+#[derive(Default)]
+struct History {
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// A run of typing is open: the next typed character extends the last step.
+    typing: bool,
+}
+
+impl History {
+    /// Records the edit from the model `old` to the model `new`.
+    fn record(&mut self, kind: EditKind, old: TextEditModel, new: &TextEditModel) {
+        match kind {
+            EditKind::Clear => *self = History::default(),
+            EditKind::Undo | EditKind::Redo => {
+                let (from, to) = if kind == EditKind::Undo {
+                    (&mut self.undo, &mut self.redo)
+                } else {
+                    (&mut self.redo, &mut self.undo)
+                };
+                // Nothing to move when a handler cleared the history meanwhile.
+                if let Some(step) = from.pop() {
+                    to.push(Step { text: old.text, ..step });
+                }
+            }
+            _ if old.text == new.text => {}
+            _ => {
+                let mut before = (old.selection_start, old.selection_length);
+                let after = (new.selection_start, new.selection_length);
+                if kind == EditKind::Typing
+                    && self.typing
+                    && before.1 == 0
+                    && let Some(step) = self.undo.last_mut()
+                {
+                    step.after = after;
+                    return;
+                }
+                if kind == EditKind::DeleteWord && before.1 == 0 {
+                    before.1 = old.len_utf16().saturating_sub(new.len_utf16());
+                }
+                self.typing = kind == EditKind::Typing;
+                self.redo.clear();
+                self.undo.push(Step { text: old.text, before, after });
+                if self.undo.len() > UNDO_LIMIT {
+                    self.undo.remove(0);
+                }
+            }
+        }
+    }
 }
 
 /// Per-TextBox state (the `TextBoxCore`/`TextBoxView` members), in `ControlData::extra`.
 struct TextBoxData {
     model: TextEditModel,
+    history: History,
     drag: Option<super::PointerDrag>,
     pointer_focus_range: Option<(u32, u32)>,
     pending_high: Option<u16>,
@@ -368,6 +464,7 @@ impl Default for TextBoxData {
     fn default() -> Self {
         TextBoxData {
             model: TextEditModel::new(),
+            history: History::default(),
             drag: None,
             pointer_focus_range: None,
             pending_high: None,
@@ -482,6 +579,8 @@ fn text_box_default_value(object: &DependencyObject, property: PropertyIndex) ->
         PROP_TEXTBOX_CANPASTECLIPBOARDCONTENT => {
             Some(Value::Bool(TextBox::can_paste_clipboard_content(object)))
         }
+        PROP_TEXTBOX_CANUNDO => Some(Value::Bool(TextBox::can_undo(object))),
+        PROP_TEXTBOX_CANREDO => Some(Value::Bool(TextBox::can_redo(object))),
         // `TextBox::GetDefaultValue2`: a `TextCommandBarFlyout` for both text flyouts (08-06).
         PROP_UIELEMENT_CONTEXTFLYOUT | uno_meta::tables::PROP_TEXTBOX_SELECTIONFLYOUT => Some(
             super::text_command_bar_flyout::default_flyout(object, property.0),
@@ -504,6 +603,11 @@ fn text_box_validate_set(
             _ => return Ok(()),
         };
         if !raise_before_text_changing(object, &new_text) {
+            if TextBox::text(object) != new_text {
+                // WinUI writes the new text and then the old one, and each clears the history
+                // (TextBox.cpp:119-168, 380-397).
+                TextBox::clear_undo_redo_history(object);
+            }
             return Err(PropertyError::InvalidValue);
         }
     }
@@ -568,6 +672,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
                 let composition = data.model.composition_range();
                 data.pointer_focus_range = None;
                 data.model.set_text(&new_text, accepts, max);
+                data.history = History::default();
                 data.pending_high = None;
                 composition
             })
@@ -598,7 +703,7 @@ fn text_box_property_changed(object: &DependencyObject, change: &PropertyChange)
             let accepts = accepts_return(&text_box);
             let max = max_length(&text_box);
             let inserted_units = new_text.encode_utf16().count() as u32;
-            apply_model_op(&text_box, |model, _, _, _| {
+            apply_model_op(&text_box, EditKind::Step, |model, _, _, _| {
                 let changed = model.insert_str(&new_text, accepts, max);
                 model.set_selection(model.selection_start(), inserted_units);
                 changed || inserted_units > 0
@@ -823,11 +928,14 @@ fn raise_cutting(text_box: &DependencyObject) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Model mutation
 
-/// Runs `op` on a scratch copy of the model; on a real change raises `BeforeTextChanging`
+/// Runs `op` on a scratch copy of the model; on a change of the text raises `BeforeTextChanging`
 /// (cancel aborts), commits the model, syncs the `Text` property and raises the text/selection
-/// events. Returns whether the model changed.
+/// events. Returns whether the text or the selection changed. `op` returns whether the text did;
+/// an edit that puts the same text over the selection only moves the caret. `kind` says what
+/// becomes of the history.
 fn apply_model_op(
     text_box: &Strong<DependencyObject>,
+    kind: EditKind,
     op: impl FnOnce(&mut TextEditModel, &mut Option<u16>, bool, i32) -> bool,
 ) -> bool {
     let accepts = accepts_return(text_box);
@@ -835,12 +943,17 @@ fn apply_model_op(
     let (old_start, old_len) = selection(text_box);
     let old_text = data(text_box, |data| data.model.text().to_owned());
     let Some((mut scratch, mut pending)) =
-        with_data(text_box, |data| (data.model.clone(), data.pending_high))
+        with_data(text_box, |data| {
+            data.history.typing &= kind == EditKind::Typing;
+            (data.model.clone(), data.pending_high)
+        })
     else {
         return false;
     };
     let old_pending = pending;
-    if !op(&mut scratch, &mut pending, accepts, max) {
+    if !op(&mut scratch, &mut pending, accepts, max)
+        && (scratch.selection_start(), scratch.selection_length()) == (old_start, old_len)
+    {
         // A high surrogate may be buffered even though the text did not change.
         with_data(text_box, |data| data.pending_high = pending);
         return false;
@@ -848,7 +961,11 @@ fn apply_model_op(
     let new_text = scratch.text().to_owned();
     let text_changed = new_text != old_text;
     if text_changed && !raise_before_text_changing(text_box, &new_text) {
-        with_data(text_box, |data| data.pending_high = old_pending);
+        with_data(text_box, |data| {
+            data.pending_high = old_pending;
+            // "we need to clear the undo stack" (TextBox.cpp:380-397).
+            data.history = History::default();
+        });
         return false;
     }
     let new_start = scratch.selection_start();
@@ -860,7 +977,8 @@ fn apply_model_op(
             scratch.composition_cancelled();
         }
         data.pointer_focus_range = None;
-        data.model = scratch;
+        let old = std::mem::replace(&mut data.model, scratch);
+        data.history.record(kind, old, &data.model);
         data.pending_high = pending;
         composition
     })
@@ -890,6 +1008,46 @@ fn apply_model_op(
     true
 }
 
+/// Whether a press of the pointer holds the box (`HasPointerCapture`).
+fn is_pointer_captured(text_box: &DependencyObject) -> bool {
+    data(text_box, |data| data.drag.is_some_and(|drag| drag.anchor.is_some()))
+}
+
+/// `Undo` and `Redo`: brings back the text and the selection of the last step.
+fn undo_or_redo(text_box: &Strong<DependencyObject>, kind: EditKind) {
+    if is_read_only(text_box) || is_pointer_captured(text_box) {
+        return;
+    }
+    let last_step = || {
+        data(text_box, |data| {
+            let (steps, undo) = match kind {
+                EditKind::Undo => (&data.history.undo, true),
+                _ => (&data.history.redo, false),
+            };
+            steps.last().map(|step| (step.text.clone(), if undo { step.before } else { step.after }))
+        })
+    };
+    let Some((text, _)) = last_step() else {
+        return;
+    };
+    let (accepts, max) = (accepts_return(text_box), max_length(text_box));
+    if data(text_box, |data| !data.model.clone().set_text(&text, accepts, max)) {
+        // The edit itself reports an ended composition only together with a change of the text.
+        abandon_composition(text_box);
+        end_composition(text_box);
+    }
+    // Read again: a handler may have cleared the history.
+    let Some((text, (start, length))) = last_step() else {
+        return;
+    };
+    apply_model_op(text_box, kind, |model, pending, accepts, max| {
+        *pending = None;
+        model.set_text(&text, accepts, max);
+        model.set_selection(start, length);
+        true
+    });
+}
+
 /// Raises `SelectionChanging` for a text edit's selection move (not cancellable after the text
 /// already changed); returns whether the selection changed.
 fn raise_selection_changing_for_text_change(
@@ -916,7 +1074,12 @@ fn raise_selection_changing_for_text_change(
     true
 }
 
+fn end_typing(text_box: &DependencyObject) {
+    with_data(text_box, |data| data.history.typing = false);
+}
+
 fn after_selection_change(text_box: &Strong<DependencyObject>) {
+    end_typing(text_box);
     sync_selection_dps(text_box);
     raise_selection_changed(text_box);
     sync_ui(text_box);
@@ -1295,7 +1458,7 @@ extern "C" fn on_delete_clicked(
             if let Some(text_box) = Weak::from_ref(&*element).upgrade() {
                 let accepts = accepts_return(&text_box);
                 let max = max_length(&text_box);
-                apply_model_op(&text_box, |model, _, _, _| {
+                apply_model_op(&text_box, EditKind::Clear, |model, _, _, _| {
                     let mut changed = false;
                     if model.selection_length() > 0 {
                         changed |= model.delete_previous_code_point();
@@ -1379,6 +1542,7 @@ extern "C" fn on_lost_focus(
     let Some(text_box) = Weak::from_ref(sender).upgrade() else {
         return;
     };
+    end_typing(&text_box);
     stop_caret_blink(&text_box);
     update_visual_state(&text_box);
     sync_ui(&text_box);
@@ -1434,6 +1598,8 @@ impl super::PointerEditor for TextBox {
     }
 
     fn select_range(owner: &Strong<DependencyObject>, start: u32, length: u32) -> bool {
+        // A press ends the run of typing, also where the caret already is.
+        end_typing(owner);
         if selection(owner) == (start, length) {
             return true;
         }
@@ -1630,13 +1796,18 @@ extern "C" fn on_key_down(
     if !is_enabled(&text_box) {
         return;
     }
+    if matches!(key, VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_UP | VK_DOWN) {
+        // Also when the caret cannot move.
+        end_typing(&text_box);
+    }
 
     let handled = match key {
         VK_BACK => {
             if read_only {
                 false
             } else {
-                apply_model_op(&text_box, |model, pending, _, _| {
+                let kind = if ctrl { EditKind::Step } else { EditKind::Typing };
+                apply_model_op(&text_box, kind, |model, pending, _, _| {
                     *pending = None;
                     if ctrl {
                         model.delete_previous_word()
@@ -1650,7 +1821,8 @@ extern "C" fn on_key_down(
             if read_only {
                 false
             } else {
-                apply_model_op(&text_box, |model, pending, _, _| {
+                let kind = if ctrl { EditKind::DeleteWord } else { EditKind::Step };
+                apply_model_op(&text_box, kind, |model, pending, _, _| {
                     *pending = None;
                     if ctrl {
                         model.delete_next_word()
@@ -1737,7 +1909,7 @@ extern "C" fn on_key_down(
         VK_DOWN => move_vertical(&text_box, false, shift),
         VK_RETURN => {
             if accepts_return(&text_box) && !read_only {
-                apply_model_op(&text_box, |model, _, _, max| model.insert_return(max));
+                apply_model_op(&text_box, EditKind::Typing, |model, _, _, max| model.insert_return(max));
             }
             true
         }
@@ -1765,6 +1937,14 @@ extern "C" fn on_key_down(
             paste_clipboard(&text_box);
             false
         }
+        // Ctrl alone (KeyboardUtility.cpp:85-120): AltGr is Ctrl+Alt and types a character.
+        VK_Z | VK_Y
+            if modifiers & (MODIFIER_CONTROL | MODIFIER_MENU | MODIFIER_SHIFT) == MODIFIER_CONTROL
+                && !is_pointer_captured(&text_box) =>
+        {
+            undo_or_redo(&text_box, if key == VK_Z { EditKind::Undo } else { EditKind::Redo });
+            true
+        }
         VK_INSERT if ctrl => {
             copy_selection(&text_box);
             false
@@ -1780,7 +1960,7 @@ extern "C" fn on_key_down(
     if handled || matches!(key, VK_HOME | VK_END) {
         args.set_handled(true);
     }
-    let _ = (VK_SHIFT, VK_CONTROL, VK_MENU, VK_Z, VK_Y);
+    let _ = (VK_SHIFT, VK_CONTROL, VK_MENU);
 }
 
 extern "C" fn on_character_received(
@@ -1803,7 +1983,7 @@ extern "C" fn on_character_received(
     else {
         return;
     };
-    let consumed = apply_model_op(&text_box, |model, pending, _, max| {
+    let consumed = apply_model_op(&text_box, EditKind::Typing, |model, pending, _, max| {
         model.insert_code_unit(character, pending, max)
     });
     if consumed {
@@ -1826,18 +2006,24 @@ fn cut_selection(text_box: &Strong<DependencyObject>) {
     if raise_cutting(text_box) || is_read_only(text_box) {
         return;
     }
-    let accepts = accepts_return(text_box);
-    let max = max_length(text_box);
-    let _ = accepts;
-    let _ = max;
-    apply_model_op(text_box, |model, _, _, _| model.cut_selection_to_clipboard().is_some());
+    cut(text_box);
+}
+
+/// Cuts the selection and returns its text, or `None` when nothing was cut.
+fn cut(text_box: &Strong<DependencyObject>) -> Option<String> {
+    let mut text = None;
+    let committed = apply_model_op(text_box, EditKind::Step, |model, _, _, _| {
+        text = model.cut_selection_to_clipboard();
+        text.is_some()
+    });
+    text.filter(|_| committed)
 }
 
 fn paste_clipboard(text_box: &Strong<DependencyObject>) {
     if is_read_only(text_box) || raise_paste(text_box) {
         return;
     }
-    apply_model_op(text_box, |model, _, accepts, max| {
+    apply_model_op(text_box, EditKind::Step, |model, _, accepts, max| {
         model.paste_from_clipboard(accepts, max)
     });
 }
@@ -1912,7 +2098,7 @@ fn on_composition_committed(ctx: *mut c_void, text: &str) {
     // The composition closes before the text changes, so that no handler of that change ends it a
     // second time. It is `None` if a Started handler ended it; the text still goes in.
     let range = with_data(&text_box, |data| data.model.composition_cancelled()).flatten();
-    let committed = apply_model_op(&text_box, |model, _, accepts, max| {
+    let committed = apply_model_op(&text_box, EditKind::Typing, |model, _, accepts, max| {
         model.composition_range = range;
         model.composition_committed(text, accepts, max)
     });
@@ -2092,7 +2278,7 @@ impl TextBox {
         if is_read_only(text_box) || raise_cutting(text_box) {
             return None;
         }
-        with_data(text_box, |data| data.model.cut_selection_to_clipboard()).flatten()
+        cut(text_box)
     }
 
     /// `TextBox.PasteFromClipboard()`.
@@ -2100,9 +2286,35 @@ impl TextBox {
         if is_read_only(text_box) || raise_paste(text_box) {
             return false;
         }
-        apply_model_op(text_box, |model, _, accepts, max| {
+        apply_model_op(text_box, EditKind::Step, |model, _, accepts, max| {
             model.paste_from_clipboard(accepts, max)
         })
+    }
+
+    /// `TextBox.CanUndo`: the history has a step to undo, also while the box is read-only.
+    pub fn can_undo(text_box: &DependencyObject) -> bool {
+        data(text_box, |data| !data.history.undo.is_empty())
+    }
+
+    /// `TextBox.CanRedo`: the history has a step to redo, also while the box is read-only.
+    pub fn can_redo(text_box: &DependencyObject) -> bool {
+        data(text_box, |data| !data.history.redo.is_empty())
+    }
+
+    /// `TextBox.Undo()`. Does nothing on a read-only box, during a press of the pointer and with
+    /// nothing to undo.
+    pub fn undo(text_box: &Strong<DependencyObject>) {
+        undo_or_redo(text_box, EditKind::Undo);
+    }
+
+    /// `TextBox.Redo()`, with the same limits as [`TextBox::undo`].
+    pub fn redo(text_box: &Strong<DependencyObject>) {
+        undo_or_redo(text_box, EditKind::Redo);
+    }
+
+    /// `TextBox.ClearUndoRedoHistory()`.
+    pub fn clear_undo_redo_history(text_box: &DependencyObject) {
+        with_data(text_box, |data| data.history = History::default());
     }
 
     /// The open IME composition text (empty when none).
@@ -2144,6 +2356,8 @@ impl TextBox {
             cut: has_selection && !read_only,
             copy: has_selection,
             paste: Self::can_paste_clipboard_content(text_box),
+            undo: !read_only && Self::can_undo(text_box),
+            redo: !read_only && Self::can_redo(text_box),
             select_all: len > 0 && !(start == 0 && length == len),
         }
     }
@@ -2156,6 +2370,8 @@ impl TextBox {
             }
             TextCommand::Copy => copy_selection(text_box),
             TextCommand::Paste => paste_clipboard(text_box),
+            TextCommand::Undo => Self::undo(text_box),
+            TextCommand::Redo => Self::redo(text_box),
             TextCommand::SelectAll => Self::select_all(text_box),
         }
     }
