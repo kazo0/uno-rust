@@ -29,7 +29,8 @@ use uno_host_headless::{HeadlessHost, apply_system_settings};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, PROP_FRAMEWORKELEMENT_MARGIN,
-    PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBOX_ISREADONLY, PROP_UIELEMENT_CONTEXTFLYOUT,
+    PROP_SOLIDCOLORBRUSH_COLOR, PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBLOCK_FOREGROUND,
+    PROP_TEXTBOX_ISREADONLY, PROP_UIELEMENT_CONTEXTFLYOUT,
     TYPE_APPBARBUTTON, TYPE_SYMBOLICON, TYPE_TEXTBLOCK, TYPE_TEXTBOX,
 };
 use uno_props::events::{HandlerToken, RoutedEventHandlerFn, add_handler_record, remove_handler_record};
@@ -1086,13 +1087,17 @@ fn the_menu_can_be_read_in_every_theme_and_direction() {
                     let texts = drawn(&button, TYPE_TEXTBLOCK);
                     let find = |wanted: &dyn Fn(&str) -> bool| {
                         let text = texts.iter().find(|text| wanted(&text_of(text)));
-                        bounds(text.unwrap_or_else(|| panic!("{case}: {label}")))
+                        text.unwrap_or_else(|| panic!("{case}: {label}"))
                     };
-                    let (name, shortcut) = (find(&|text| text == label), find(&|text| text.starts_with("Ctrl+")));
+                    let blocks = [find(&|text| text == label), find(&|text| text.starts_with("Ctrl+"))];
+                    let [name, shortcut] = blocks.map(bounds);
                     assert!(row.contains(name) && row.contains(shortcut), "{case}: {label}");
                     assert_eq!(shortcut.right < name.left, mirrored, "{case}: {name:?} {shortcut:?}");
-                    for place in [name, shortcut] {
-                        assert!(contrast(&pixels, place) >= 4.5, "{case}: {label}, {}", contrast(&pixels, place));
+                    for block in blocks {
+                        let (contrast, strength) = contrast(&pixels, block);
+                        let what = format!("{case}: {}, contrast {contrast}, strength {strength}", text_of(block));
+                        assert!(contrast >= 4.5, "{what}");
+                        assert!(strength >= 0.5, "{what}");
                     }
                 }
             }
@@ -1101,22 +1106,37 @@ fn the_menu_can_be_read_in_every_theme_and_direction() {
     uno_styling::framework_theming::clear_system_settings();
 }
 
-/// The highest contrast (WCAG) of two pixels in `place`: that of the text and its background.
-fn contrast(pixels: &[u8], place: Bounds) -> f64 {
-    let (mut dark, mut light) = (f64::MAX, f64::MIN);
-    for y in place.top as usize..place.bottom as usize {
-        for x in place.left as usize..place.right as usize {
-            let start = (y * WINDOW.0 as usize + x) * 4;
-            let part = |offset: usize| {
-                let value = f64::from(pixels[start + offset]) / 255.0;
-                if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
-            };
-            let luminance = 0.2126 * part(0) + 0.7152 * part(1) + 0.0722 * part(2);
-            dark = dark.min(luminance);
-            light = light.max(luminance);
-        }
-    }
-    (light + 0.05) / (dark + 0.05)
+/// The contrast (WCAG) of the colour of `block` with the background beside it, and how close its
+/// strongest pixel comes to that colour, from 0 (nothing drawn) to 1. The pixels alone do not give
+/// the contrast: FreeType, on Linux, draws thin strokes lighter than DirectWrite, so small text may
+/// not reach its full colour in any pixel.
+fn contrast(pixels: &[u8], block: &Element) -> (f64, f64) {
+    let place = bounds(block);
+    let pixel = |x: usize, y: usize| {
+        let start = (y * WINDOW.0 as usize + x) * 4;
+        [0, 1, 2].map(|part| f64::from(pixels[start + part]))
+    };
+    let luminance = |color: [f64; 3]| {
+        let [r, g, b] = color.map(|part| {
+            let value = part / 255.0;
+            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let behind = pixel(place.left as usize - 2, ((place.top + place.bottom) / 2.0) as usize);
+    let Value::Object(brush) = block.get_value(PropertyIndex(PROP_TEXTBLOCK_FOREGROUND)) else { panic!("a brush") };
+    let Value::Struct(StructValue::Color(color)) = brush.get_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR)) else {
+        panic!("a colour")
+    };
+    let alpha = f64::from(color.a) / 255.0;
+    let text = [(color.r, behind[0]), (color.g, behind[1]), (color.b, behind[2])]
+        .map(|(part, behind)| f64::from(part) * alpha + behind * (1.0 - alpha));
+    let (text, behind) = (luminance(text), luminance(behind));
+    let strongest = (place.top as usize..place.bottom as usize)
+        .flat_map(|y| (place.left as usize..place.right as usize).map(move |x| (x, y)))
+        .map(|(x, y)| (luminance(pixel(x, y)) - behind) / (text - behind))
+        .fold(0.0, f64::max);
+    ((text.max(behind) + 0.05) / (text.min(behind) + 0.05), strongest)
 }
 
 // ---- TextCommandBarFlyoutTests.cs, without RichEditBox and RichTextBlock ----

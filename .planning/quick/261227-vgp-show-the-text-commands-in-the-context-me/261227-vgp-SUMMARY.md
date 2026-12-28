@@ -150,3 +150,7 @@ directions, with mouse and with touch. Labels, icons and shortcuts are complete.
 
 The created files exist, and the commits a7c6042a, e477b775, 14878f8d, 682bbe09 and 61a77d4e are on the
 branch. `commits` and `plan_head_after` do not count the last commit, which has only this file.
+
+## After the merge
+
+`the_menu_can_be_read_in_every_theme_and_direction` failed on Linux in CI (PR 16): "TextBox-light-LeftToRight: Cut, 4.03" against a limit of 4.5. The test took the contrast from the strongest pixel of the text. FreeType draws thin strokes lighter than DirectWrite; the catalog pictures of the same CI run show it (the "0" of a NumberBox has 6.1 on Linux and 8.5 on Windows, in the same colour). The test now takes the contrast from the colour of the text and the background beside it, with the same limit of 4.5, and checks on its own that the strongest pixel comes at least half way to that colour. No product code changed.
