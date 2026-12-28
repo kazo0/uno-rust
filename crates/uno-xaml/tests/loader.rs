@@ -10,7 +10,7 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, ContentRoot, FocusState, FrameworkElement, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem,
+    Border, ContentRoot, FocusState, FrameworkElement, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutItem, MenuFlyoutSubItem,
     Panel, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
@@ -22,8 +22,8 @@ use uno_meta::dynamic_metadata::register_type;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_GRID_ROWDEFINITIONS, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
-    TYPE_TEXTBLOCK,
+    PROP_GRID_ROWDEFINITIONS, PROP_ICONSOURCEELEMENT_ICONSOURCE, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    TYPE_SYMBOLICONSOURCE, TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
 use uno_props::{DependencyObject, SolidColorBrush, Value};
@@ -367,6 +367,32 @@ fn menu_flyout_and_split_view_take_bare_children() {
         panic!("SplitView.Content is the bare child");
     };
     assert!(content.ptr_eq(&body));
+}
+
+/// The object in `property` of `object`.
+fn object_in(object: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    match object.get_value(PropertyIndex(property)) {
+        Value::Object(value) => value,
+        other => panic!("no object: {other:?}"),
+    }
+}
+
+/// `[ContentProperty("IconSource")]` (XamlOM, Modules/Controls/IconSource.cs:90).
+#[test]
+fn icon_source_element_takes_its_source_as_content() {
+    let icon = load(r#"<IconSourceElement NS><SymbolIconSource Symbol="Add"/></IconSourceElement>"#);
+    assert_eq!(object_in(&icon, PROP_ICONSOURCEELEMENT_ICONSOURCE).type_index(), TypeIndex(TYPE_SYMBOLICONSOURCE));
+}
+
+/// `[ContentProperty("Text")]` on MenuFlyoutItem (XamlOM, Modules/Controls/MenuFlyout.cs:122),
+/// which the other two inherit.
+#[test]
+fn menu_flyout_items_take_text_as_content() {
+    let texts = ["MenuFlyoutItem", "ToggleMenuFlyoutItem", "RadioMenuFlyoutItem"].map(|name| {
+        let item = XamlReader::load(&with_namespaces(&format!("<{name} NS>Open</{name}>")), None);
+        item.map(|item| MenuFlyoutItem::text(&item)).map_err(|error| error.to_string())
+    });
+    assert_eq!(texts, [(); 3].map(|()| Ok("Open".to_owned())));
 }
 
 /// The `KeySpline` of a loaded `<SplineDoubleKeyFrame KeySpline="..."/>`, as its two control points.

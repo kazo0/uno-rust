@@ -355,10 +355,8 @@ fn located(error: &uno_xaml::XamlError) -> (u32, u32, String) {
     (at.line, at.column, error.message().to_owned())
 }
 
-/// Pages that `xaml-gen` would stop at, so they are not fixture files.
-#[test]
-fn items_that_a_property_cannot_take_stop_the_build() {
-    let job = uno_xamlc::Job {
+fn in_memory_job() -> uno_xamlc::Job {
+    uno_xamlc::Job {
         xaml_dir: "in-memory".into(),
         out_dir: "in-memory".into(),
         profile: Default::default(),
@@ -367,7 +365,40 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         theme: Some(Default::default()),
         rust_types_file: None,
         class_less_name: None,
-    };
+    }
+}
+
+/// The compiler takes the content and the collections that the loader takes. What they hold is
+/// checked for both builds in [`content_and_collections_match_the_loader`], and for the loader
+/// alone in the tests of uno-xaml and uno-theme-fluent.
+#[test]
+fn content_and_collections_compile() {
+    let job = in_memory_job();
+    let refused: Vec<_> = [
+        // CommandBar.PrimaryCommands
+        r#"<CommandBar><AppBarToggleButton Label="btn1"/><AppBarButton Label="btn2"/><CommandBar.SecondaryCommands><AppBarToggleButton Label="btn3"/><AppBarButton Label="btn4"/></CommandBar.SecondaryCommands></CommandBar>"#,
+        r#"<CommandBar><AppBarButton Label="Primary"/></CommandBar>"#,
+        r#"<CommandBar><CommandBar.Content><TextBlock Text="Title"/></CommandBar.Content><AppBarButton Label="Add"/><AppBarSeparator/><AppBarToggleButton Label="Favorite"/></CommandBar>"#,
+        // IconSourceElement.IconSource, MenuFlyoutItem.Text
+        r#"<IconSourceElement><SymbolIconSource Symbol="Add"/></IconSourceElement>"#,
+        "<Button><Button.Flyout><MenuFlyout><MenuFlyoutItem>Open</MenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        "<Button><Button.Flyout><MenuFlyout><ToggleMenuFlyoutItem>Open</ToggleMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        "<Button><Button.Flyout><MenuFlyout><RadioMenuFlyoutItem>Open</RadioMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+    ]
+    .into_iter()
+    .filter_map(|body| {
+        let text = format!("<Page {XMLNS}>{body}</Page>");
+        let error = uno_xamlc::compile(&job, &[("Page.xaml".into(), text)].into()).err()?;
+        Some(format!("{}: {body}", error.message()))
+    })
+    .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// Pages that `xaml-gen` would stop at, so they are not fixture files.
+#[test]
+fn items_that_a_property_cannot_take_stop_the_build() {
+    let job = in_memory_job();
     for (body, message) in [
         (
             "<NavigationViewItem><NavigationViewItem.MenuItems>\n<NavigationViewItem/></NavigationViewItem.MenuItems></NavigationViewItem>",
