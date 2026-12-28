@@ -1711,7 +1711,7 @@ mod mcbp_list_view_base {
     #[test]
     fn navigation_targets_follow_the_arranged_containers() {
         let (_root, list) = list_view(5);
-        assert!(supports_key_navigation_action(KeyNavigationAction::Next));
+        assert!(supports_key_navigation_action(KeyNavigationAction::First));
         assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down, (0, 4)), (2, true));
         assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up, (0, 4)), (0, true));
         assert_eq!(
@@ -1726,17 +1726,6 @@ mod mcbp_list_view_base {
         );
         assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First, (0, 4)), (0, true));
         assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last, (0, 4)), (4, true));
-        assert_eq!(
-            get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Next, (0, 2)),
-            (2, true),
-            "PageDown goes to the last visible item first"
-        );
-        assert_eq!(
-            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Next, (0, 2)),
-            (4, true),
-            "then one page further"
-        );
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Previous, (2, 4)), (0, true));
     }
 
     #[test]

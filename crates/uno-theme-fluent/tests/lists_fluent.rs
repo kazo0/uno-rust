@@ -387,8 +387,13 @@ mod keyboard {
     use uno_meta::tables::EVENT_SELECTOR_SELECTIONCHANGED;
 
     const VK_TAB: u32 = 9;
+    const VK_PAGE_UP: u32 = 33;
+    const VK_PAGE_DOWN: u32 = 34;
     const VK_END: u32 = 35;
     const VK_HOME: u32 = 36;
+    const VK_LEFT: u32 = 37;
+    const VK_UP: u32 = 38;
+    const VK_RIGHT: u32 = 39;
     const VK_DOWN: u32 = 40;
     const LISTS: [&str; 3] = ["ListBox", "ListView", "GridView"];
 
@@ -529,7 +534,7 @@ mod keyboard {
             FrameworkElement::find_name(&self.root, name).expect(name)
         }
 
-        /// The ScrollViewer in the template of the list.
+        /// The ScrollViewer in the template of the list, for a ComboBox the one in its popup.
         fn viewer(&self) -> Strong<DependencyObject> {
             fn find(element: &Strong<DependencyObject>) -> Option<Strong<DependencyObject>> {
                 if element.type_index() == uno_meta::metadata_api::TypeIndex(uno_meta::tables::TYPE_SCROLLVIEWER) {
@@ -538,7 +543,15 @@ mod keyboard {
                 (0..VisualTreeHelper::get_children_count(element))
                     .find_map(|index| find(&VisualTreeHelper::get_child(element, index as i32)?))
             }
-            find(&self.list).expect("ScrollViewer")
+            // The items of a ComboBox are in the popup, not below the ComboBox.
+            let ancestor = || {
+                let mut current = self.focused();
+                while current.type_index().0 != uno_meta::tables::TYPE_SCROLLVIEWER {
+                    current = VisualTreeHelper::get_parent(&current)?;
+                }
+                Some(current)
+            };
+            find(&self.list).or_else(ancestor).expect("ScrollViewer")
         }
 
         fn offset(&self) -> f64 {
@@ -997,6 +1010,393 @@ mod keyboard {
                 assert_eq!(page.state().0, target, "vertical {vertical} key {key}");
                 assert_eq!(page.span(&page.container(target)).0, 0.0, "vertical {vertical}: page {target} is shown");
             }
+        }
+    }
+
+    /// What the page keys do in a list of equal lines: `line` long, `columns` items in each, of
+    /// which `viewport` is shown from `offset` on. A ListBox stays on the page that it scrolled to;
+    /// the other panels scroll back first and then only as far as the target needs.
+    struct Paging {
+        line: f64,
+        columns: i32,
+        viewport: f64,
+        offset: f64,
+        stays: bool,
+    }
+
+    impl Paging {
+        fn of(page: &Page, kind: &str) -> Paging {
+            let (start, _) = page.span(&page.container(0));
+            let next = if kind == "GridView" { 3 } else { 1 };
+            let line = page.span(&page.container(next)).0 - start;
+            Paging { line, columns: next, viewport: page.viewport(), offset: 0.0, stays: kind == "ListBox" }
+        }
+
+        fn press(&mut self, forward: bool, from: i32, last: i32) -> i32 {
+            let max = (f64::from(last / self.columns + 1) * self.line - self.viewport).max(0.0);
+            let edge = |offset: f64| {
+                if forward {
+                    ((offset + self.viewport + 0.5) / self.line).floor() as i32 * self.columns - 1
+                } else {
+                    ((offset - 0.5) / self.line).ceil() as i32 * self.columns
+                }
+                .clamp(0, last)
+            };
+            let mut target = edge(self.offset);
+            if target == from {
+                let page = (self.offset + if forward { self.viewport } else { -self.viewport }).clamp(0.0, max);
+                target = edge(page);
+                if self.stays {
+                    self.offset = page;
+                }
+            }
+            let start = f64::from(target / self.columns) * self.line;
+            self.offset = self.offset.max(start + self.line - self.viewport).min(start).clamp(0.0, max);
+            target
+        }
+    }
+
+    #[test]
+    fn page_keys_move_by_what_the_list_shows() {
+        each_list(|kind, own| {
+            // Three columns in the GridView.
+            let items: String = if own {
+                (0..200).map(|index| format!(r#"<{kind}Item Content="{index}" />"#)).collect()
+            } else {
+                (0..200).map(|index| format!("<x:String>{index}</x:String>")).collect()
+            };
+            let mut page = Page::show(&format!(
+                r#"<{kind} x:Name="List" Width="150" Height="300">{items}</{kind}>"#
+            ));
+            page.press(VK_TAB, 0);
+            page.press(VK_HOME, 0);
+            let mut expected = Paging::of(&page, kind);
+            let mut seen = Vec::new();
+            let mut at = 0;
+            for key in [VK_PAGE_DOWN, VK_PAGE_DOWN, VK_PAGE_DOWN, VK_PAGE_UP, VK_PAGE_UP, VK_PAGE_UP] {
+                at = expected.press(key == VK_PAGE_DOWN, at, 199);
+                page.press(key, 0);
+                assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "{kind} {own} key {key} after {seen:?}");
+                seen.push(at);
+            }
+            let pinned = match kind {
+                "ListBox" => [6, 13, 20, 15, 8, 0],
+                "ListView" => [6, 14, 21, 15, 7, 0],
+                _ => [17, 35, 53, 36, 18, 0],
+            };
+            assert_eq!(seen, pinned, "{kind} {own}");
+
+            page.press(VK_END, 0);
+            let mut before = 199;
+            for key in [VK_PAGE_UP, VK_PAGE_UP, VK_PAGE_DOWN, VK_PAGE_DOWN, VK_PAGE_DOWN] {
+                page.press(key, 0);
+                let (selected, focused) = page.state();
+                assert_eq!((selected, page.trouble()), (focused, String::new()), "{kind} {own} key {key} from {before}");
+                assert!(if key == VK_PAGE_UP { focused < before } else { focused >= before }, "{kind} {own} {before} {focused}");
+                before = focused;
+                if kind == "ListView" {
+                    assert!([193, 185, 191, 199].contains(&focused), "{kind} {own}: {focused}");
+                }
+            }
+            assert_eq!(before, 199, "{kind} {own}");
+        });
+    }
+
+    #[test]
+    fn page_keys_in_a_horizontal_list() {
+        each_list(|kind, own| {
+            let mut page = Page::horizontal(kind, &items(kind, 60, own), "");
+            page.press(VK_TAB, 0);
+            for key in [VK_PAGE_DOWN, VK_PAGE_UP] {
+                let (mut before, end) = if key == VK_PAGE_DOWN { (0, 59) } else { (59, 0) };
+                let mut presses = 0;
+                while before != end {
+                    let shown = page.end_of_page(key == VK_PAGE_DOWN);
+                    page.press(key, 0);
+                    let at = page.state().1;
+                    assert!(shown == before || shown == at, "{kind} {own} key {key}: {at} of a page to {shown}");
+                    let moved = if key == VK_PAGE_DOWN { at - before } else { before - at };
+                    assert!((1..30).contains(&moved), "{kind} {own} key {key}: from {before} to {at}");
+                    assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "{kind} {own} key {key}");
+                    before = at;
+                    presses += 1;
+                }
+                assert!((3..=20).contains(&presses), "{kind} {own} key {key}: {presses} pages");
+            }
+        });
+    }
+
+    #[test]
+    fn page_keys_follow_the_selection_rules() {
+        each_list(|kind, own| {
+            let items = items(kind, 60, own);
+            let mut page = Page::with_items(kind, &items, r#"SelectedIndex="0""#, "");
+            page.press(VK_TAB, 0);
+            let shown = page.end_of_page(true);
+            page.press(VK_PAGE_DOWN, CTRL);
+            assert_eq!((page.state(), page.trouble()), ((0, shown), String::new()), "{kind} {own} Ctrl+PageDown");
+            assert_eq!(CHANGES.get(), 0, "{kind} {own}");
+
+            let mut page = Page::with_items(kind, &items, r#"SelectionMode="Extended" SelectedIndex="6""#, "");
+            page.press(VK_TAB, 0);
+            page.press(VK_PAGE_DOWN, SHIFT);
+            page.press(VK_PAGE_DOWN, SHIFT);
+            let focused = page.state().1 as usize;
+            assert!(focused > 13, "{kind} {own}: {focused}");
+            assert_eq!(selected_indices(&page.list), (6..=focused).collect::<Vec<_>>(), "{kind} {own} Shift+PageDown");
+            page.press(VK_PAGE_UP, CTRL | SHIFT);
+            let back = page.state().1 as usize;
+            assert!(back < focused, "{kind} {own}: {back}");
+            assert_eq!(page.trouble(), "", "{kind} {own}");
+            let all = (back.min(6)..=focused).collect::<Vec<_>>();
+            assert_eq!(selected_indices(&page.list), all, "{kind} {own}: Ctrl+Shift keeps the old range");
+        });
+    }
+
+    #[test]
+    fn page_keys_pass_over_disabled_items() {
+        for kind in ["ListView", "GridView"] {
+            // The first page ends in the disabled items; behind item 40 all are disabled.
+            let items: String = (0..60)
+                .map(|index| format!(r#"<{kind}Item Content="{index}" IsEnabled="{}" />"#, !matches!(index, 5..=16 | 41..)))
+                .collect();
+            let mut page = Page::with_items(kind, &items, r#"SelectedIndex="0""#, "");
+            page.press(VK_TAB, 0);
+            page.press(VK_PAGE_DOWN, 0);
+            let (selected, focused) = page.state();
+            assert_eq!((selected, page.trouble()), (focused, String::new()), "{kind}");
+            assert!((17..=40).contains(&focused), "{kind}: {focused}");
+
+            Selector::set_selected_index(&page.list, 40).expect("SelectedIndex");
+            page.settle();
+            assert_eq!(page.state(), (40, 40), "{kind}");
+            CHANGES.set(0);
+            page.press(VK_PAGE_DOWN, 0);
+            assert_eq!((page.state(), CHANGES.get()), ((40, 40), 0), "{kind}: no item takes the key");
+        }
+        let items: String = (0..30)
+            .map(|index| format!(r#"<ListViewItem Content="{index}" IsEnabled="{}" />"#, index < 3))
+            .collect();
+        let mut page = Page::show(&format!(
+            r#"<ScrollViewer x:Name="Outer" Height="200"><StackPanel>
+                <ListView x:Name="List" Width="120" SelectedIndex="2">{items}</ListView></StackPanel></ScrollViewer>"#
+        ));
+        let outer = page.named("Outer");
+        page.press(VK_TAB, 0);
+        page.press(VK_PAGE_DOWN, 0);
+        assert_eq!(page.state(), (2, 2));
+        assert!(ScrollViewer::vertical_offset(&outer) > 100.0, "the key goes on to the outer ScrollViewer");
+    }
+
+    #[test]
+    fn page_keys_over_items_taller_than_the_list() {
+        for kind in LISTS {
+            let items: String = (0..8).map(|index| format!(r#"<{kind}Item Content="{index}" Height="420" />"#)).collect();
+            let mut page = Page::with_items(kind, &items, r#"SelectedIndex="0""#, "");
+            page.press(VK_TAB, 0);
+            let mut before = 0;
+            while before < 7 {
+                page.press(VK_PAGE_DOWN, 0);
+                let at = page.state().1;
+                assert_eq!(page.state(), (before + 1, before + 1), "{kind}: one item is more than a page");
+                let (start, end) = page.span(&page.focused());
+                if at < 7 {
+                    assert!(start.abs() < 5.0, "{kind}: item {at} starts at {start}");
+                } else {
+                    assert!(start < 5.0 && end > page.viewport() - 5.0, "{kind}: the last item is at {start}..{end}");
+                }
+                before = at;
+            }
+            while before > 0 {
+                page.press(VK_PAGE_UP, 0);
+                before -= 1;
+                assert_eq!(page.state(), (before, before), "{kind}: one item is more than a page");
+            }
+        }
+    }
+
+    #[test]
+    fn sixty_arrows_on_and_back_keep_the_item_in_view() {
+        each_list(|kind, own| {
+            for horizontal in [false, true] {
+                let items = items(kind, 200, own);
+                let mut page = if horizontal {
+                    Page::horizontal(kind, &items, "")
+                } else {
+                    Page::with_items(kind, &items, "", "")
+                };
+                page.press(VK_TAB, 0);
+                let (on, back) = if horizontal { (VK_RIGHT, VK_LEFT) } else { (VK_DOWN, VK_UP) };
+                // A GridView has two items in each line.
+                let step = if kind == "GridView" { 2 } else { 1 };
+                for press in (1..=60).chain((0..60).rev()) {
+                    let key = if page.state().1 < press * step { on } else { back };
+                    page.press(key, 0);
+                    let at = press * step;
+                    let case = format!("{kind}, own {own}, horizontal {horizontal}, item {at}");
+                    assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "{case}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn keys_go_on_from_an_item_that_was_scrolled_away() {
+        each_list(|kind, own| {
+            for key in [VK_DOWN, VK_UP, VK_PAGE_DOWN, VK_PAGE_UP] {
+                let mut page = Page::with_items(kind, &items(kind, 200, own), r#"SelectedIndex="100""#, "");
+                page.press(VK_TAB, 0);
+                for offset in [0.0, ScrollViewer::scrollable_height(&page.viewer())] {
+                    let from = page.state().1;
+                    page.scroll_to(offset);
+                    page.press(key, 0);
+                    let (selected, at) = page.state();
+                    let case = format!("{kind} {own} key {key} from {from} at offset {offset}");
+                    assert_eq!((selected, page.trouble()), (at, String::new()), "{case}");
+                    let step = if kind == "GridView" { 2 } else { 1 };
+                    match key {
+                        VK_DOWN => assert_eq!(at, from + step, "{case}"),
+                        VK_UP => assert_eq!(at, from - step, "{case}"),
+                        VK_PAGE_DOWN => assert!((3..=20).contains(&(at - from)), "{case} to {at}"),
+                        _ => assert!((3..=20).contains(&(from - at)), "{case} to {at}"),
+                    }
+                }
+            }
+        });
+    }
+
+    /// 20 groups of 8 items with a header above each.
+    fn grouped(kind: &str) -> Page {
+        use uno_element::GroupStyle;
+        use uno_element::selectors::collection_view_source::CollectionViewSource;
+
+        let collection = |values: Vec<Value>| {
+            let collection = ItemCollection::create();
+            for value in values {
+                ItemCollection::append(&collection, value);
+            }
+            Value::Object(collection)
+        };
+        let groups = (0..20)
+            .map(|group| collection((0..8).map(|item| Value::Str(format!("{group}.{item}").into())).collect()))
+            .collect();
+        let source = CollectionViewSource::create();
+        CollectionViewSource::set_is_source_grouped(&source, true).expect("IsSourceGrouped");
+        CollectionViewSource::set_source(&source, collection(groups)).expect("Source");
+        let header = uno_xaml::XamlReader::load(
+            r#"<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="Group" /></DataTemplate>"#,
+            None,
+        )
+        .expect("DataTemplate");
+        let style = GroupStyle::create();
+        GroupStyle::set_header_template(&style, Some(&header)).expect("HeaderTemplate");
+        let mut page = Page::with_items(kind, "", "", "");
+        uno_element::DependencyObjectCollection::append(&ItemsControl::group_style(&page.list), Value::Object(style))
+            .expect("GroupStyle");
+        ItemsControl::set_items_source(&page.list, Value::Object(source)).expect("ItemsSource");
+        page.settle();
+        page
+    }
+
+    impl Page {
+        /// The last item that is wholly in view, counted on (or back) from the focused one.
+        fn end_of_page(&self, forward: bool) -> i32 {
+            let step = if forward { 1 } else { -1 };
+            let mut index = self.state().1;
+            while (0..60).contains(&(index + step)) && self.trouble_with(index + step).is_empty() {
+                index += step;
+            }
+            index
+        }
+
+        /// [`Page::trouble`], also when a group header covers the focused item.
+        fn trouble_under_headers(&self) -> String {
+            fn headers(element: &Strong<DependencyObject>, found: &mut Vec<Strong<DependencyObject>>) {
+                use uno_meta::tables::{TYPE_GRIDVIEWHEADERITEM, TYPE_LISTVIEWHEADERITEM};
+                if [TYPE_GRIDVIEWHEADERITEM, TYPE_LISTVIEWHEADERITEM].contains(&element.type_index().0) {
+                    found.push(element.clone());
+                    return;
+                }
+                for index in 0..VisualTreeHelper::get_children_count(element) {
+                    if let Some(child) = VisualTreeHelper::get_child(element, index as i32) {
+                        headers(&child, found);
+                    }
+                }
+            }
+            let trouble = self.trouble();
+            if !trouble.is_empty() {
+                return trouble;
+            }
+            let mut found = Vec::new();
+            headers(&self.list, &mut found);
+            assert!(!found.is_empty(), "the list has group headers");
+            let (start, end) = self.span(&self.focused());
+            for header in found {
+                let (top, bottom) = self.span(&header);
+                if top < end - 0.5 && bottom > start + 0.5 {
+                    return format!("a header at {top}..{bottom} covers the item at {start}..{end}");
+                }
+            }
+            String::new()
+        }
+    }
+
+    #[test]
+    fn keys_in_a_grouped_list() {
+        for kind in ["ListView", "GridView"] {
+            let mut page = grouped(kind);
+            page.press(VK_TAB, 0);
+            for (key, target) in [(VK_END, 159), (VK_HOME, 0), (VK_END, 159), (VK_HOME, 0)] {
+                page.press(key, 0);
+                assert_eq!((page.state(), page.trouble_under_headers()), ((target, target), String::new()), "{kind} key {key}");
+            }
+            for (key, end) in [(VK_PAGE_DOWN, 159), (VK_PAGE_UP, 0)] {
+                let mut before = page.state().1;
+                while before != end {
+                    page.press(key, 0);
+                    let at = page.state().1;
+                    let moved = if key == VK_PAGE_DOWN { at - before } else { before - at };
+                    assert!((1..=20).contains(&moved), "{kind} key {key}: from {before} to {at}");
+                    assert_eq!((page.state().0, page.trouble_under_headers()), (at, String::new()), "{kind} key {key}");
+                    before = at;
+                }
+            }
+            for press in (1..=60).chain((0..60).rev()) {
+                let key = if page.state().1 < press { VK_DOWN } else { VK_UP };
+                page.press(key, 0);
+                assert_eq!((page.state(), page.trouble_under_headers()), ((press, press), String::new()), "{kind} item {press}");
+            }
+        }
+    }
+
+    #[test]
+    fn page_keys_in_an_open_combo_box() {
+        use uno_element::dropdowns::combo_box::ComboBox;
+
+        let mut page = Page::new("ComboBox", 60, "", "");
+        page.press(VK_TAB, 0);
+        ComboBox::set_is_drop_down_open(&page.list, true).expect("IsDropDownOpen");
+        page.settle();
+        let shown = |page: &Page| (page.span(&page.container(1)).0 - page.span(&page.container(0)).0, page.viewport());
+        let (line, viewport) = shown(&page);
+        let mut seen = Vec::new();
+        for key in [VK_DOWN, VK_PAGE_DOWN, VK_PAGE_DOWN, VK_END, VK_PAGE_UP, VK_HOME] {
+            page.press(key, 0);
+            assert_eq!((page.state().0, page.trouble()), (-1, String::new()), "key {key} after {seen:?}");
+            seen.push(page.state().1);
+        }
+        let page_of = (viewport / line) as i32;
+        assert_eq!((seen[0], seen[3], seen[5]), (1, 59, 0));
+        assert!((seen[1] - page_of).abs() <= 1, "a page has {page_of} items: {seen:?}");
+        assert!((seen[2] - seen[1] - page_of).abs() <= 1, "a page has {page_of} items: {seen:?}");
+        assert!((59 - seen[4] - page_of).abs() <= 1, "a page has {page_of} items: {seen:?}");
+        page.press(VK_PAGE_DOWN, 0);
+        let chosen = page.state().1;
+        page.press(13, 0);
+        assert_eq!(Selector::selected_index(&page.list), chosen, "Enter selects");
+        for (key, target) in [(VK_END, 59), (VK_HOME, 0)] {
+            page.press(key, 0);
+            assert_eq!(Selector::selected_index(&page.list), target, "closed, key {key}");
         }
     }
 }
