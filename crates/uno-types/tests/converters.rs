@@ -6,8 +6,8 @@ use uno_types::known_colors::KNOWN_COLORS;
 use uno_types::{
     Color, CornerRadius, Duration, FillRule, FontWeight, GridLength, GridUnitType, KeyTime, Matrix,
     PathSegment, Point, Rect, Size, Thickness, Uri, color_from_string, corner_radius_from_string,
-    duration_from_string, font_weight_from_string, grid_length_from_string, key_time_from_string,
-    matrix_from_string, parse_geometry, point_from_string, rect_from_string, size_from_string,
+    doubles_from_string, duration_from_string, font_weight_from_string, grid_length_from_string, key_time_from_string,
+    matrix_from_string, parse_geometry, point_from_string, points_from_string, rect_from_string, size_from_string,
     thickness_from_string,
 };
 
@@ -223,6 +223,47 @@ fn when_string_matches_winui_grid_length_from_string() {
 fn assert_eq_grid_length(actual: GridLength, value: f64, unit: GridUnitType) {
     assert_eq!(actual.value, value);
     assert_eq!(actual.unit, unit);
+}
+
+// ---------------------------------------------------------------------------
+// Lists (winui@14364e6c src/dxaml/xcp/components/Collection/PointCollection.cpp:36,
+// DoubleCollection.cpp:237)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn points_from_string_takes_pairs() {
+    for (text, expected) in [
+        ("0,0 10,10", &[(0.0, 0.0), (10.0, 10.0)][..]),
+        ("0 0 10 10", &[(0.0, 0.0), (10.0, 10.0)]),
+        (" 0 , 0\t10\n,10 ", &[(0.0, 0.0), (10.0, 10.0)]),
+        ("1e1,-2.5,3,4,", &[(10.0, -2.5), (3.0, 4.0)]),
+        ("", &[]),
+    ] {
+        let expected: Vec<Point> = expected.iter().map(|&(x, y)| Point { x, y }).collect();
+        assert_eq!(points_from_string(text), Ok(expected), "{text:?}");
+    }
+    for text in ["1", "0,0 1", "1,2,3", "0,,0", "0,0,,1,1", "0,0 1,1,,", ",0,0", "0,0;1,1", "NaN,0", "Infinity,0", "1e999,0", " "] {
+        assert!(points_from_string(text).is_err(), "{text:?}");
+    }
+    assert_eq!(points_from_string("0,0 1,x").unwrap_err().offset, 6);
+}
+
+#[test]
+fn doubles_from_string_takes_a_list() {
+    for (text, expected) in [
+        ("2,1", &[2.0, 1.0][..]),
+        ("2 1", &[2.0, 1.0]),
+        (" 2 , 1e1 ,", &[2.0, 10.0]),
+        ("5", &[5.0]),
+        ("", &[]),
+        ("  ", &[]),
+    ] {
+        assert_eq!(doubles_from_string(text), Ok(expected.to_vec()), "{text:?}");
+    }
+    for text in ["2;1", "2,,1", ",2", "2,1,,", "NaN", "Infinity", "1e999", "x"] {
+        assert!(doubles_from_string(text).is_err(), "{text:?}");
+    }
+    assert_eq!(doubles_from_string("2, 1;3").unwrap_err().offset, 4);
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,7 +1139,9 @@ fn no_panic_corpus_over_all_converters() {
             parse_geometry(s).is_ok(),
             Uri::parse(s).is_ok(),
             base.combine(s).is_ok(),
+            points_from_string(s).is_ok(),
+            doubles_from_string(s).is_ok(),
         ];
-        assert_eq!(outcomes.len(), 14);
+        assert_eq!(outcomes.len(), 16);
     }
 }

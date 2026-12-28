@@ -130,9 +130,16 @@ pub fn attribute(prop: PropertyIndex, text: &str) -> Result<Literal, String> {
         Some(Converter::KeySpline) => {
             format!("uno_anim::KeySpline::from_string({text:?}).expect(\"compiled spline\")")
         }
+        Some(Converter::Collection { value_type }) => collection(value_type, text),
         _ => return Err("unsupported object conversion".into()),
     };
     Ok(Literal::object(expr))
+}
+
+/// A PointCollection or DoubleCollection from text that the loader's converter took.
+fn collection(ty: u32, text: &str) -> String {
+    let name = if ty == TYPE_POINTCOLLECTION { "PointCollection" } else { "DoubleCollection" };
+    format!("uno_element::{name}::from_string({text:?}).expect(\"compiled collection\")")
 }
 
 fn image(text: &str) -> String {
@@ -152,6 +159,7 @@ pub fn element(node: &ObjectNode) -> Result<Option<Literal>, String> {
     let text = node.text_content().unwrap_or("");
     Ok(Some(Literal::object(match node.ty.map(|ty| ty.0) {
         Some(TYPE_FONTFAMILY) => format!("uno_element::FontFamily::create({text:?})"),
+        Some(ty @ (TYPE_POINTCOLLECTION | TYPE_DOUBLECOLLECTION)) => collection(ty, text),
         _ => image(text),
     })))
 }
@@ -181,6 +189,9 @@ pub fn element_value(node: &ObjectNode) -> Result<Option<Value>, String> {
     }
     if ty.0 == TYPE_IMAGESOURCE && node.text_content().is_some() {
         return type_registry::convert_image_source(text).map(Some);
+    }
+    if type_registry::takes_collection_text(ty) && node.only_text().is_some() {
+        return type_registry::convert_string_to_object(text, ty.0).ok_or_else(bad).map(Some);
     }
     let kind = match type_info(ty).map(|info| info.kind()) {
         Some(TypeKind::Struct) => VALUE_KIND_STRUCT,

@@ -14,7 +14,7 @@ use uno_base::Strong;
 use uno_gfx::{PathCommand, PathData, PointF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_POLYLINE_FILLRULE, PROP_POLYLINE_POINTS, TYPE_POLYLINE};
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
 use crate::geometry::{GeometryCollections, object_property};
@@ -37,8 +37,11 @@ pub(crate) static POLYLINE_VTABLE: ClassVTable = ClassVTable {
 /// A new Polyline owns an empty `Points` collection (Uno `Polyline()`).
 fn create_polyline(type_index: TypeIndex) -> Strong<DependencyObject> {
     let shape = create_shape(type_index, &POLYLINE_VTABLE);
+    // WinUI makes this collection on demand, as a default value that a Style Setter replaces. The
+    // level of the built-in style, which a shape does not have, is the one below a Style.
     // A fresh shape accepts its own collection.
-    let _ = shape.set_value(PropertyIndex(PROP_POLYLINE_POINTS), Value::Object(PointCollection::create()));
+    let points = Value::Object(PointCollection::create());
+    let _ = shape.set_value_with_source(PropertyIndex(PROP_POLYLINE_POINTS), points, BaseSource::BuiltInStyle);
     shape
 }
 

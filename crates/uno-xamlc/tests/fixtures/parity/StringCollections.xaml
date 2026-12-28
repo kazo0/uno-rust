@@ -1,0 +1,33 @@
+<Page x:Class="fixtures.StringCollections" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <PointCollection x:Key="Points">0,0 100,0 0,100</PointCollection>
+        <DoubleCollection x:Key="Dashes">2 1</DoubleCollection>
+        <x:String x:Key="PointText">0,0 100,0 0,100</x:String>
+        <x:String x:Key="DashText">2,1</x:String>
+        <Style x:Key="Shape" TargetType="Polygon">
+            <Setter Property="Points" Value="0,0 100,0 0,100"/>
+            <Setter Property="StrokeDashArray" Value="2,1"/>
+        </Style>
+    </Page.Resources>
+    <StackPanel>
+        <!-- Seven forms of the same three points and two dashes. -->
+        <StackPanel x:Name="Shapes">
+            <Polygon Points="0,0 100,0 0,100" StrokeDashArray="2,1"/>
+            <Polygon>
+                <Polygon.Points>0 0 100 0 0 100</Polygon.Points>
+                <Polygon.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Polygon.StrokeDashArray>
+            </Polygon>
+            <Polygon Points="{StaticResource Points}" StrokeDashArray="{StaticResource Dashes}"/>
+            <Polygon>
+                <Polygon.Points><StaticResource ResourceKey="Points"/></Polygon.Points>
+                <Polygon.StrokeDashArray><StaticResource ResourceKey="Dashes"/></Polygon.StrokeDashArray>
+            </Polygon>
+            <Polygon Style="{StaticResource Shape}"/>
+            <Polygon Points="{StaticResource PointText}" StrokeDashArray="{StaticResource DashText}"/>
+            <Polygon>
+                <Polygon.Points><PointCollection>0,0,100,0,0,100,</PointCollection></Polygon.Points>
+                <Polygon.StrokeDashArray><DoubleCollection>2 , 1</DoubleCollection></Polygon.StrokeDashArray>
+            </Polygon>
+        </StackPanel>
+    </StackPanel>
+</Page>

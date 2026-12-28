@@ -600,6 +600,9 @@ impl<'a> Graph<'a> {
                 [ValueNode::Object(child)] if target != 0 => child
                     .ty
                     .is_some_and(|ty| metadata_api::is_assignable_from(TypeIndex(target), ty)),
+                [ValueNode::Attribute(..) | ValueNode::Text(..)] => {
+                    type_registry::takes_collection_text(TypeIndex(target))
+                }
                 _ => false,
             };
             let collection = member.collection && !whole;

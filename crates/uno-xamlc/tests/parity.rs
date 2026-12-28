@@ -504,6 +504,45 @@ fn content_and_collections_match_the_loader() {
     assert!(top <= parent[1] + parent[3], "{items:?} in {parent:?}");
 }
 
+/// The string forms of PointCollection and DoubleCollection, one Polygon for each.
+#[test]
+fn string_collections_match_the_loader() {
+    use uno_element::GeometryCollections;
+    let (shapes, errors) = both(
+        "StringCollections.xaml",
+        || activate_type(generated::string_collections::register()).unwrap(),
+        |page| {
+            let items = |shape: &Element, property| match shape.get_value(PropertyIndex(property)) {
+                Value::Object(collection) => GeometryCollections::items(&collection)
+                    .iter()
+                    .map(|item| match item {
+                        Value::Struct(uno_props::StructValue::Point(point)) => format!("{},{}", point.x, point.y),
+                        Value::F64(value) => value.to_string(),
+                        other => panic!("{other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                other => panic!("no collection: {other:?}"),
+            };
+            let panel = named(page, "Shapes");
+            let count = UIElementCollection::size(&Panel::children(&panel).unwrap());
+            let shapes: Vec<_> = (0..count)
+                .map(|index| child(&panel, index))
+                .map(|shape| (items(&shape, PROP_POLYGON_POINTS), items(&shape, PROP_SHAPE_STROKEDASHARRAY)))
+                .collect();
+            // The loader records the unported types of the theme as well.
+            let errors: Vec<_> = uno_xaml::take_deferred_errors()
+                .iter()
+                .map(|error| error.to_string())
+                .filter(|error| !error.starts_with("ms-appx:///Microsoft.UI.Xaml/Themes/"))
+                .collect();
+            (shapes, errors)
+        },
+    );
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(shapes, vec![("0,0 100,0 0,100".to_owned(), "2 1".to_owned()); 7]);
+}
+
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
 
 /// Line, column and message of an error. The two builds name the file differently.
