@@ -1651,6 +1651,8 @@ fn verify_clearing_items_collection_does_not_crash_when_item_selected_on_top_nav
 
 const VK_ENTER: u32 = 13;
 const VK_SPACE: u32 = 32;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
 
 /// A plain object of the app with fields that a template can bind to.
 struct DataObject(Vec<(&'static str, Value)>);
@@ -2591,5 +2593,39 @@ fn a_click_on_a_child_invokes_and_selects_it() {
         ItemCollection::remove_at_end(&pane.source).expect("remove");
         pane.settle();
         assert_eq!(NavigationView::selected_item(&pane.nav), item, "{content}: after a change of the source");
+    }
+}
+
+// ---- Home and End ----
+
+/// `KeyboardFocusFirstItemFromItem` and `KeyboardFocusLastItemFromItem` (NavigationView.cpp:2824-2850).
+#[test]
+fn home_and_end_focus_the_first_and_the_last_data_item() {
+    let check = |mut pane: DataPane| {
+        let last = ItemCollection::size(&pane.source) as i32 - 1;
+        let mut from = 1;
+        for (key, target) in [(VK_END, last), (VK_HOME, 0), (VK_END, last), (VK_HOME, 0)] {
+            pane.press_key(from, key);
+            let step = format!("{}, {} items, key {key} on {from}", pane.name, last + 1);
+            let focused = FocusManager::get_focused_element(&pane.host.content_root().xaml_root()).expect("focus");
+            assert_eq!(pane.container_name(&focused), format!("container {target}"), "{step}");
+            if last > 10 {
+                let scroll_viewer = parent_scroll_viewer(&focused).expect("the ScrollViewer of the pane");
+                let top = top_in(&focused, &scroll_viewer);
+                let bottom = top + UIElement::render_size(&focused).height as f64;
+                let viewport = UIElement::render_size(&scroll_viewer).height as f64;
+                assert!(top >= -0.5 && bottom <= viewport + 0.5, "{step}: in view, {top}..{bottom} in 0..{viewport}");
+            }
+            assert_eq!(pane.events(), Vec::<String>::new(), "{step}: nothing is invoked");
+            from = target;
+        }
+    };
+    for_each_data_pane(check);
+    for templated in [false, true] {
+        check(DataPane::load(PANE_DISPLAY_MODE_LEFT, false, &objects(60), |nav| {
+            if templated {
+                set_item_template(nav);
+            }
+        }));
     }
 }
