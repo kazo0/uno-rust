@@ -29,5 +29,6 @@
                 <Polygon.StrokeDashArray><DoubleCollection>2 , 1</DoubleCollection></Polygon.StrokeDashArray>
             </Polygon>
         </StackPanel>
+        <Grid x:Name="Cells" ColumnDefinitions="1*, 2*, Auto, *, 300" RowDefinitions="1*, Auto, 25, 14, 20"/>
     </StackPanel>
 </Page>

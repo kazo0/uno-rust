@@ -29,8 +29,8 @@ pub use key_time::key_time_from_string;
 pub use matrix::matrix_from_string;
 pub use repeat_behavior::repeat_behavior_from_string;
 pub use string_conversions::{
-    array_from_string, doubles_from_string, font_weight_from_string, point_from_string, points_from_string,
-    rect_from_string, size_from_string, thickness_from_string,
+    array_from_string, doubles_from_string, font_weight_from_string, grid_lengths_from_string, point_from_string,
+    points_from_string, rect_from_string, size_from_string, thickness_from_string,
 };
 pub use types::{
     Color, ConvertError, ConvertErrorKind, CornerRadius, Duration, FontWeight, GridLength,

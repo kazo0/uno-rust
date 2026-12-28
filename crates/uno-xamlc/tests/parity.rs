@@ -504,11 +504,18 @@ fn content_and_collections_match_the_loader() {
     assert!(top <= parent[1] + parent[3], "{items:?} in {parent:?}");
 }
 
-/// The string forms of PointCollection and DoubleCollection, one Polygon for each.
+/// The string forms of PointCollection and DoubleCollection, one Polygon for each, and those of
+/// the definitions of a Grid (Uno When_Grid_Uses_New_Succinct_Syntax.xamltest).
 #[test]
 fn string_collections_match_the_loader() {
-    use uno_element::GeometryCollections;
-    let (shapes, errors) = both(
+    use uno_element::{
+        GeometryCollections, Grid,
+        grid_definitions::{
+            ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
+        },
+    };
+    use uno_types::{GridLength, GridUnitType};
+    let (shapes, rows, columns, errors) = both(
         "StringCollections.xaml",
         || activate_type(generated::string_collections::register()).unwrap(),
         |page| {
@@ -536,11 +543,25 @@ fn string_collections_match_the_loader() {
                 .map(|error| error.to_string())
                 .filter(|error| !error.starts_with("ms-appx:///Microsoft.UI.Xaml/Themes/"))
                 .collect();
-            (shapes, errors)
+            let grid = named(page, "Cells");
+            let (rows, columns) = (Grid::row_definitions(&grid), Grid::column_definitions(&grid));
+            let rows: Vec<_> = (0..)
+                .map_while(|index| RowDefinitionCollection::get(&rows, index))
+                .map(|row| RowDefinition::height(&row))
+                .collect();
+            let columns: Vec<_> = (0..)
+                .map_while(|index| ColumnDefinitionCollection::get(&columns, index))
+                .map(|column| ColumnDefinition::width(&column))
+                .collect();
+            (shapes, rows, columns, errors)
         },
     );
     assert_eq!(errors, Vec::<String>::new());
     assert_eq!(shapes, vec![("0,0 100,0 0,100".to_owned(), "2 1".to_owned()); 7]);
+    let star = |value| GridLength { value, unit: GridUnitType::Star };
+    let pixel = |value| GridLength { value, unit: GridUnitType::Pixel };
+    assert_eq!(rows, [star(1.0), GridLength::AUTO, pixel(25.0), pixel(14.0), pixel(20.0)]);
+    assert_eq!(columns, [star(1.0), star(2.0), GridLength::AUTO, star(1.0), pixel(300.0)]);
 }
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;

@@ -11,6 +11,7 @@ pub struct StringCollections {
     page: Weak<DependencyObject>,
     __content_loaded: std::cell::Cell<bool>,
     pub shapes: Strong<DependencyObject>,
+    pub cells: Strong<DependencyObject>,
 }
 
 impl StringCollections {
@@ -84,6 +85,11 @@ impl StringCollections {
         helpers::set_object(&obj15, PropertyIndex(4169), uno_element::DoubleCollection::from_string("2 , 1").expect("compiled collection"));
         helpers::add_item(&obj8, PropertyIndex(76), uno_props::Value::Object(obj15));
         helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj8));
+        let obj16 = self.cells.clone();
+        helpers::register_name(&page, "Cells", &obj16);
+        uno_element::Grid::append_definitions_from_string(&obj16, PropertyIndex(43), "1*, 2*, Auto, *, 300").expect("compiled definitions");
+        uno_element::Grid::append_definitions_from_string(&obj16, PropertyIndex(48), "1*, Auto, 25, 14, 20").expect("compiled definitions");
+        helpers::add_item(&obj7, PropertyIndex(76), uno_props::Value::Object(obj16));
         helpers::set_object(&page, PropertyIndex(107), obj7);
     }
 }
@@ -95,6 +101,7 @@ fn init(page: &Strong<DependencyObject>) {
         page: page.downgrade(),
         __content_loaded: std::cell::Cell::new(false),
         shapes: helpers::activate(TypeIndex(12)),
+        cells: helpers::activate(TypeIndex(6)),
     });
     uno_element::Page::set_component(page, component.clone());
     component.initialize_component();

@@ -595,6 +595,23 @@ impl<'a> Graph<'a> {
                 setter_property = self.style_member(member, schema, var)?;
                 continue;
             }
+            // `<Grid ColumnDefinitions="*,Auto">` fills the collection of the Grid.
+            if matches!(prop.0, PROP_GRID_ROWDEFINITIONS | PROP_GRID_COLUMNDEFINITIONS)
+                && metadata_api::is_assignable_from(TypeIndex(TYPE_GRID), ty)
+                && let [ValueNode::Attribute(text, pos) | ValueNode::Text(text, pos)] =
+                    member.values.as_slice()
+                && !text.trim_start().starts_with('{')
+            {
+                let append = uno_element::Grid::append_definitions_from_string;
+                append(&uno_element::Grid::create(), prop, text).map_err(|_| {
+                    let name = metadata_api::property_info(prop)
+                        .map(|info| info.name().to_owned())
+                        .unwrap_or_default();
+                    schema.error(*pos, format!("'{text}' is not a valid value for {name}"))
+                })?;
+                self.line(format!("uno_element::Grid::append_definitions_from_string({args}, {text:?}).expect(\"compiled definitions\")"));
+                continue;
+            }
             // The collection itself can be supplied as a single property element.
             let whole = match member.values.as_slice() {
                 [ValueNode::Object(child)] if target != 0 => child

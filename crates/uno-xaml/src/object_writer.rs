@@ -692,6 +692,17 @@ fn apply_member(
             }
             return Ok(());
         }
+        // `<Grid ColumnDefinitions="*,Auto">` fills the collection of the Grid.
+        uno_meta::tables::PROP_GRID_ROWDEFINITIONS | uno_meta::tables::PROP_GRID_COLUMNDEFINITIONS
+            if metadata_api::is_assignable_from(TypeIndex(uno_meta::tables::TYPE_GRID), object.type_index())
+                && matches!(member.values.as_slice(), [ValueNode::Attribute(t, _) | ValueNode::Text(t, _)] if !t.trim_start().starts_with('{')) =>
+        {
+            let text = single_text(member, env)?;
+            return uno_element::Grid::append_definitions_from_string(object, prop, &text).map_err(|_| {
+                let name = metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+                env.doc.error(value_pos(&member.values[0]), format!("'{text}' is not a valid value for {name}"))
+            });
+        }
         PROP_SETTER_TARGET => {
             let text = single_text(member, env)?;
             return Setter::set_target(object, Some(Value::Str(text.as_str().into())))

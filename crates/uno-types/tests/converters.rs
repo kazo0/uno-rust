@@ -6,7 +6,7 @@ use uno_types::known_colors::KNOWN_COLORS;
 use uno_types::{
     Color, CornerRadius, Duration, FillRule, FontWeight, GridLength, GridUnitType, KeyTime, Matrix,
     PathSegment, Point, Rect, Size, Thickness, Uri, color_from_string, corner_radius_from_string,
-    doubles_from_string, duration_from_string, font_weight_from_string, grid_length_from_string, key_time_from_string,
+    doubles_from_string, duration_from_string, font_weight_from_string, grid_length_from_string, grid_lengths_from_string, key_time_from_string,
     matrix_from_string, parse_geometry, point_from_string, points_from_string, rect_from_string, size_from_string,
     thickness_from_string,
 };
@@ -264,6 +264,24 @@ fn doubles_from_string_takes_a_list() {
         assert!(doubles_from_string(text).is_err(), "{text:?}");
     }
     assert_eq!(doubles_from_string("2, 1;3").unwrap_err().offset, 4);
+}
+
+/// StringConversions.cpp:1757 (`ParseGridDefinitionCollectionInitializationString`).
+#[test]
+fn grid_lengths_from_string_takes_a_list() {
+    let star = |value| GridLength { value, unit: GridUnitType::Star };
+    let pixel = |value| GridLength { value, unit: GridUnitType::Pixel };
+    for (text, expected) in [
+        ("*, 500px,Auto", vec![star(1.0), pixel(500.0), GridLength::AUTO]),
+        (" 2 * , 1e2", vec![star(2.0), pixel(100.0)]),
+        ("auto", vec![GridLength::AUTO]),
+    ] {
+        assert_eq!(grid_lengths_from_string(text), Ok(expected), "{text:?}");
+    }
+    for text in ["", " ", "*,", ",*", "*,,*", "Auto, ", "-1", "*,-2*", "NaN", "*,x", "*;*2"] {
+        assert!(grid_lengths_from_string(text).is_err(), "{text:?}");
+    }
+    assert_eq!(grid_lengths_from_string("*, Auto, x").unwrap_err().offset, 9);
 }
 
 // ---------------------------------------------------------------------------
@@ -1141,7 +1159,8 @@ fn no_panic_corpus_over_all_converters() {
             base.combine(s).is_ok(),
             points_from_string(s).is_ok(),
             doubles_from_string(s).is_ok(),
+            grid_lengths_from_string(s).is_ok(),
         ];
-        assert_eq!(outcomes.len(), 16);
+        assert_eq!(outcomes.len(), 17);
     }
 }

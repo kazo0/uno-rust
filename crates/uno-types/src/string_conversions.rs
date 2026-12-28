@@ -7,7 +7,8 @@
 //!   winui@14364e6c src/dxaml/xcp/components/Collection/DoubleCollection.cpp
 //! Implements: Microsoft.UI.Xaml.Thickness, Windows.Foundation.Point, Windows.Foundation.Size, Windows.Foundation.Rect, Windows.UI.Text.FontWeight
 
-use crate::types::{ConvertError, ConvertErrorKind, FontWeight, Point, Rect, Size, Thickness};
+use crate::grid_length::grid_length_from_string;
+use crate::types::{ConvertError, ConvertErrorKind, FontWeight, GridLength, Point, Rect, Size, Thickness};
 
 /// C-locale `isspace`: the six ASCII whitespace bytes WinUI's `xisspace` accepts.
 pub(crate) fn is_space(b: u8) -> bool {
@@ -318,6 +319,26 @@ pub fn doubles_from_string(input: &str) -> Result<Vec<f64>, ConvertError> {
         i = skip_separator(s, end);
     }
     Ok(values)
+}
+
+/// The lengths in the text of a `RowDefinitionCollection` or `ColumnDefinitionCollection`
+/// (`ParseGridDefinitionCollectionInitializationString`, StringConversions.cpp:1757-1812, and
+/// `CGridLength::Validate` for each length): one between each two commas, and at least one.
+pub fn grid_lengths_from_string(input: &str) -> Result<Vec<GridLength>, ConvertError> {
+    let mut offset = 0;
+    input
+        .split(',')
+        .map(|piece| {
+            let start = offset;
+            offset += piece.len() + 1;
+            let length = grid_length_from_string(piece)
+                .map_err(|error| ConvertError { offset: start + error.offset, ..error })?;
+            if !length.is_valid() {
+                return Err(ConvertError { offset: start, kind: ConvertErrorKind::InvalidNumber });
+            }
+            Ok(length)
+        })
+        .collect()
 }
 
 /// WinUI `ThicknessFromString`: four values (left, top, right, bottom), two values
