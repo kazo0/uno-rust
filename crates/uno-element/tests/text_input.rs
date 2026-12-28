@@ -4657,7 +4657,7 @@ mod editor_pointer {
         viewer
     }
 
-    fn load(text: &str, wrap: bool) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
+    pub(super) fn load(text: &str, wrap: bool) -> (support::TestRoot, Strong<DependencyObject>, Strong<DependencyObject>) {
         let field = TextBox::create();
         let template = ControlTemplate::create_for_target(
             TypeIndex(TYPE_TEXTBOX),
@@ -4693,7 +4693,7 @@ mod editor_pointer {
         point
     }
 
-    fn mouse(root: &support::TestRoot, kind: InputKind, (x, y): Point, step: u64) {
+    pub(super) fn mouse(root: &support::TestRoot, kind: InputKind, (x, y): Point, step: u64) {
         send(root, &ts_mouse(kind, x, y, TS + step * TS_MS));
         root.pump();
         root.layout().unwrap();
@@ -4932,5 +4932,329 @@ mod editor_pointer {
                 assert!(PasswordBox::display_text(&field) == Some(DEFAULT_PASSWORD_CHAR.repeat(3)));
             }
         }
+    }
+}
+
+// ---- undo and redo (261228-g44) ----
+
+/// Ported from Uno Given_TextBox.skia.cs:3142-3232, 4437-5505. A key of the upstream tests is a
+/// KeyDown and the character that it types here.
+mod undo_history {
+    use super::*;
+    use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
+    use uno_meta::tables::{
+        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_TEXTCHANGING, PROP_TEXTBOX_CANREDO,
+        PROP_TEXTBOX_CANUNDO, PROP_TEXTBOX_ISREADONLY,
+    };
+
+    type Element = Strong<DependencyObject>;
+    type Action = std::rc::Rc<dyn Fn(&Element, &str, &mut RoutedEventArgs)>;
+
+    const VK_Y: u32 = 89;
+    const VK_Z: u32 = 90;
+    const CTRL: u32 = VIRTUAL_KEY_MODIFIER_CONTROL;
+
+    thread_local! {
+        static EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        static ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
+    }
+
+    const NAMES: [&str; 4] = ["before", "changing", "changed", "selection"];
+
+    extern "C" fn record(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+        let name = NAMES[ctx.addr()];
+        EVENTS.with(|log| log.borrow_mut().push(name));
+        if let Some(action) = ACTION.with(|slot| slot.borrow().clone()) {
+            action(&uno_base::Weak::from_ref(sender).upgrade().expect("sender"), name, args);
+        }
+    }
+
+    /// Records the events of an edit and runs `action` in each of them.
+    fn watch(text_box: &Element, action: impl Fn(&Element, &str, &mut RoutedEventArgs) + 'static) {
+        ACTION.with(|slot| *slot.borrow_mut() = Some(std::rc::Rc::new(action)));
+        for (index, event) in [
+            EVENT_TEXTBOX_BEFORETEXTCHANGING,
+            EVENT_TEXTBOX_TEXTCHANGING,
+            EVENT_TEXTBOX_TEXTCHANGED,
+            EVENT_TEXTBOX_SELECTIONCHANGED,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let ctx = std::ptr::without_provenance_mut(index);
+            UIElement::add_handler(text_box, EventIndex(event), record, ctx, None, false);
+        }
+        take_events();
+    }
+
+    fn take_events() -> Vec<&'static str> {
+        EVENTS.take()
+    }
+
+    /// Presses the key of each character.
+    fn type_keys(root: &support::TestRoot, text: &str) {
+        for character in text.chars() {
+            tb_key(root, character.to_ascii_uppercase() as u32, 0);
+            tb_type(root, character.encode_utf8(&mut [0; 4]));
+        }
+    }
+
+    /// A focused TextBox with `text`.
+    fn focused(text: &str) -> (support::TestRoot, Element) {
+        let (root, text_box) = tb_tree();
+        TextBox::set_text(&text_box, text).expect("Text");
+        tb_focus(&text_box);
+        (root, text_box)
+    }
+
+    fn selection(text_box: &DependencyObject) -> (i32, i32) {
+        (TextBox::selection_start(text_box), TextBox::selection_length(text_box))
+    }
+
+    #[track_caller]
+    fn undo(text_box: &Element, expected: &str) {
+        TextBox::undo(text_box);
+        assert_eq!(TextBox::text(text_box), expected, "after Undo");
+        assert_eq!(TextBox::editor_text(text_box).as_deref(), Some(expected), "the display after Undo");
+    }
+
+    #[track_caller]
+    fn redo(text_box: &Element, expected: &str) {
+        TextBox::redo(text_box);
+        assert_eq!(TextBox::text(text_box), expected, "after Redo");
+        assert_eq!(TextBox::editor_text(text_box).as_deref(), Some(expected), "the display after Redo");
+    }
+
+    /// `CanUndo` and `CanRedo`, also as properties.
+    #[track_caller]
+    fn can(text_box: &DependencyObject) -> (bool, bool) {
+        let can = (TextBox::can_undo(text_box), TextBox::can_redo(text_box));
+        assert_eq!(text_box.get_value(PropertyIndex(PROP_TEXTBOX_CANUNDO)), TbValue::Bool(can.0));
+        assert_eq!(text_box.get_value(PropertyIndex(PROP_TEXTBOX_CANREDO)), TbValue::Bool(can.1));
+        can
+    }
+
+    /// UT 4437.
+    #[test]
+    fn when_undo_redo_basic() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+    }
+
+    /// UT 4476.
+    #[test]
+    fn when_undo_redo_keyboard_basic() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        tb_key(&root, VK_Z, CTRL);
+        assert_eq!(TextBox::text(&text_box), "");
+        tb_key(&root, VK_Y, CTRL);
+        assert_eq!(TextBox::text(&text_box), "hello");
+    }
+
+    /// UT 4605.
+    #[test]
+    fn when_undo_redo_context_menu_basic() {
+        Clipboard::clear();
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        let flyout = cf_flyout(&text_box, PROP_UIELEMENT_CONTEXTFLYOUT);
+        for (step, key, expected) in [(0, VK_Z, ""), (1, VK_Y, "hello")] {
+            let ts = TS + step * 1200 * TS_MS;
+            ts_right_click(&root, &text_box, ts);
+            assert!(FlyoutBase::is_open(&flyout));
+            let (x, y) = ts_command_point(&root, key);
+            ts_click(&root, x, y, ts + 600 * TS_MS);
+            root.pump();
+            assert!(!FlyoutBase::is_open(&flyout));
+            assert_eq!(TextBox::text(&text_box), expected);
+        }
+    }
+
+    /// UT 4747.
+    #[test]
+    fn when_text_changed_history_cleared() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        TextBox::set_text(&text_box, "Changed").expect("Text");
+        assert_eq!(TextBox::text(&text_box), "Changed");
+        undo(&text_box, "Changed");
+        redo(&text_box, "Changed");
+    }
+
+    /// UT 4790.
+    #[test]
+    fn when_clear_undo_redo_history() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        TextBox::clear_undo_redo_history(&text_box);
+        assert_eq!(TextBox::text(&text_box), "hello");
+        undo(&text_box, "hello");
+        redo(&text_box, "hello");
+        // It also ends the run.
+        type_keys(&root, "s");
+        undo(&text_box, "hello");
+    }
+
+    /// UT 4989.
+    #[test]
+    fn when_can_redo_can_undo() {
+        let (root, text_box) = focused("");
+        assert_eq!(can(&text_box), (false, false));
+        type_keys(&root, "hello");
+        tb_key(&root, TB_VK_RIGHT, 0); // break typing run
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hellohello");
+        assert_eq!(can(&text_box), (true, false));
+        undo(&text_box, "hello");
+        assert_eq!(can(&text_box), (true, true));
+        undo(&text_box, "");
+        assert_eq!(can(&text_box), (false, true));
+        TextBox::redo(&text_box);
+        assert_eq!(can(&text_box), (true, true));
+    }
+
+    /// D1: the step exists from the first character. Uno adds it when the run ends.
+    #[test]
+    fn undo_and_redo_restore_the_text_and_the_selection() {
+        let (root, text_box) = focused("one two");
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        type_keys(&root, "s");
+        assert_eq!(can(&text_box), (true, false), "while the run is open");
+        type_keys(&root, "ix");
+        assert_eq!(TextBox::text(&text_box), "one six");
+        undo(&text_box, "one two");
+        assert_eq!(selection(&text_box), (4, 3));
+        assert_eq!(can(&text_box), (false, true));
+        redo(&text_box, "one six");
+        assert_eq!(selection(&text_box), (7, 0));
+        assert_eq!(can(&text_box), (true, false));
+    }
+
+    #[test]
+    fn a_new_edit_after_undo_removes_the_steps_to_redo() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        undo(&text_box, "");
+        type_keys(&root, "two");
+        assert_eq!(can(&text_box), (true, false));
+        redo(&text_box, "two");
+        undo(&text_box, "");
+    }
+
+    /// D7: Ctrl alone (KeyboardUtility.cpp:85-120). AltGr is Ctrl+Alt.
+    #[test]
+    fn only_ctrl_alone_undoes_and_redoes() {
+        let (root, text_box) = focused("");
+        tb_watch_key_handled(&text_box);
+        for key in [VK_Z, VK_Y] {
+            tb_key(&root, key, CTRL);
+            assert!(tb_take_key_handled(), "handled with an empty history");
+        }
+        type_keys(&root, "one");
+        tb_key(&root, TB_VK_HOME, 0);
+        type_keys(&root, "two");
+        undo(&text_box, "one");
+        for (key, modifiers) in [
+            (VK_Z, CTRL | VIRTUAL_KEY_MODIFIER_MENU),
+            (VK_Z, CTRL | VIRTUAL_KEY_MODIFIER_SHIFT),
+            (VK_Y, CTRL | VIRTUAL_KEY_MODIFIER_MENU),
+            (VK_Y, CTRL | VIRTUAL_KEY_MODIFIER_SHIFT),
+        ] {
+            tb_key(&root, key, modifiers);
+            assert!(!tb_take_key_handled(), "{key} with {modifiers}");
+            assert_eq!(TextBox::text(&text_box), "one", "{key} with {modifiers}");
+        }
+        tb_key(&root, VK_Y, CTRL);
+        assert!(tb_take_key_handled());
+        assert_eq!(TextBox::text(&text_box), "twoone");
+        tb_key(&root, VK_Z, CTRL);
+        assert!(tb_take_key_handled());
+        assert_eq!(TextBox::text(&text_box), "one");
+    }
+
+    /// D8.
+    #[test]
+    fn a_read_only_box_does_not_undo_or_redo() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        tb_key(&root, TB_VK_HOME, 0);
+        type_keys(&root, "two");
+        undo(&text_box, "one");
+        tb_set_bool(&text_box, PROP_TEXTBOX_ISREADONLY, true);
+        assert_eq!(can(&text_box), (true, true));
+        tb_watch_key_handled(&text_box);
+        for key in [VK_Z, VK_Y] {
+            tb_key(&root, key, CTRL);
+            assert!(tb_take_key_handled());
+        }
+        for command in [TextCommand::Undo, TextCommand::Redo] {
+            TextBox::execute_command(&text_box, command);
+        }
+        undo(&text_box, "one");
+        redo(&text_box, "one");
+        let state = TextBox::command_bar_state(&text_box);
+        assert!(!state.undo && !state.redo);
+        tb_set_bool(&text_box, PROP_TEXTBOX_ISREADONLY, false);
+        let state = TextBox::command_bar_state(&text_box);
+        assert!(state.undo && state.redo);
+        TextBox::execute_command(&text_box, TextCommand::Undo);
+        assert_eq!(TextBox::text(&text_box), "");
+        TextBox::execute_command(&text_box, TextCommand::Redo);
+        assert_eq!(TextBox::text(&text_box), "one");
+    }
+
+    #[test]
+    fn undo_and_redo_raise_the_events_of_an_edit_once() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        watch(&text_box, |_, _, _| {});
+        undo(&text_box, "");
+        assert_eq!(take_events(), NAMES);
+        redo(&text_box, "one");
+        assert_eq!(take_events(), NAMES);
+        redo(&text_box, "one");
+        assert!(take_events().is_empty(), "nothing to redo");
+    }
+
+    #[test]
+    fn a_handler_of_undo_can_set_the_text() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        tb_key(&root, TB_VK_HOME, 0);
+        type_keys(&root, "two");
+        watch(&text_box, |text_box, name, _| {
+            if name == "changed" && TextBox::text(text_box) != "mine" {
+                TextBox::set_text(text_box, "mine").expect("Text");
+            }
+        });
+        undo(&text_box, "mine");
+        assert_eq!(can(&text_box), (false, false));
+    }
+
+    /// D9.
+    #[test]
+    fn the_history_keeps_100_steps() {
+        let (root, text_box) = focused(&"a".repeat(101));
+        for _ in 0..101 {
+            tb_key(&root, TB_VK_DELETE, 0);
+        }
+        assert_eq!(TextBox::text(&text_box), "");
+        for count in 1..=100 {
+            assert!(TextBox::can_undo(&text_box));
+            undo(&text_box, &"a".repeat(count));
+        }
+        assert_eq!(can(&text_box), (false, true));
+        for count in (0..100).rev() {
+            redo(&text_box, &"a".repeat(count));
+        }
+        assert_eq!(can(&text_box), (true, false));
     }
 }
