@@ -60,29 +60,29 @@ use std::ffi::c_void;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_BORDER_BACKGROUND, PROP_CONTROL_FOREGROUND, PROP_SOLIDCOLORBRUSH_COLOR, TYPE_SOLIDCOLORBRUSH};
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
-use uno_types::Color;
+use uno_types::{Color, Point, PointF, RectF};
 
 use uno_appmodel::clipboard::Clipboard;
 use uno_appmodel::data_package::DataPackage;
 use uno_base::{Strong, Weak};
-use crate::{FocusState, PointerRoutedEventArgs, RoutedEventArgs, UIElement};
+use crate::{FocusState, PointerDeviceType, PointerRoutedEventArgs, RoutedEventArgs, TappedRoutedEventArgs, UIElement};
 
 /// TextBoxCore.OnPointerPressedPartial. The display's transform already includes
 /// the scroll presenter's negative arrange offset, padding and template chrome.
 fn pointer_hit(
     owner: &Strong<DependencyObject>,
     editor: &Strong<DependencyObject>,
-    args: &PointerRoutedEventArgs,
+    position: &dyn Fn(&Strong<DependencyObject>) -> Point,
     dragging: bool,
 ) -> Option<u32> {
-    let mut point = args.get_current_point(Some(editor)).position;
+    let mut point = position(editor);
     if !point.x.is_finite() || !point.y.is_finite() {
         return None;
     }
     // A captured drag can cross the entire viewport between layout passes.
     // Extend past the line edge even if the previous sample scrolled it away.
     if dragging {
-        let local = args.get_current_point(Some(owner)).position;
+        let local = position(owner);
         if local.x < 0.0 {
             point.x = -1.0;
         } else if local.x >= f64::from(UIElement::render_size(owner).width) {
@@ -94,7 +94,9 @@ fn pointer_hit(
 
 fn primary_press(args: &PointerRoutedEventArgs) -> bool {
     let buttons = args.current_point().properties;
-    buttons.is_primary && !buttons.is_right_button_pressed && !buttons.is_canceled
+    // Neither the right button nor the barrel button of a pen moves the caret: they ask for the
+    // context menu (`!IsRightButtonPressed`, TextBoxCore.pointers.cs).
+    buttons.is_primary && !buttons.is_right_button_pressed && !buttons.is_barrel_button_pressed && !buttons.is_canceled
         && (buttons.is_left_button_pressed
             || (args.pointer().pointer_device_type() != crate::PointerDeviceType::Mouse
                 && args.pointer().is_in_contact()))
@@ -104,7 +106,8 @@ fn primary_press(args: &PointerRoutedEventArgs) -> bool {
 #[derive(Clone, Copy)]
 struct PointerDrag {
     pointer: crate::Pointer,
-    anchor: u32,
+    /// `None` for a touch, which selects nothing and waits for its Tapped.
+    anchor: Option<u32>,
 }
 
 /// Both editors have the same input geometry but different selection notifications.
@@ -124,6 +127,7 @@ fn install_pointer_input<E: PointerEditor>(owner: &Strong<DependencyObject>) {
     use uno_meta::tables::{
         EVENT_UIELEMENT_POINTERCANCELED, EVENT_UIELEMENT_POINTERCAPTURELOST,
         EVENT_UIELEMENT_POINTERMOVED, EVENT_UIELEMENT_POINTERPRESSED, EVENT_UIELEMENT_POINTERRELEASED,
+        EVENT_UIELEMENT_TAPPED,
     };
 
     for (event, handler) in [
@@ -132,6 +136,7 @@ fn install_pointer_input<E: PointerEditor>(owner: &Strong<DependencyObject>) {
         (EVENT_UIELEMENT_POINTERRELEASED, pointer_dragged::<E> as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCANCELED, pointer_lost::<E> as RoutedEventHandlerFn),
         (EVENT_UIELEMENT_POINTERCAPTURELOST, pointer_lost::<E> as RoutedEventHandlerFn),
+        (EVENT_UIELEMENT_TAPPED, tapped::<E> as RoutedEventHandlerFn),
         (crate::FrameworkElement::UNLOADED.0, pointer_lost::<E> as RoutedEventHandlerFn),
     ] {
         UIElement::add_handler(owner, EventIndex(event), handler, std::ptr::null_mut(), None,
@@ -150,7 +155,17 @@ fn can_select(owner: &DependencyObject) -> bool {
 extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(owner) = Weak::from_ref(sender).upgrade() else { return };
     let Some(sample) = args.payload::<PointerRoutedEventArgs>() else { return };
-    if !primary_press(sample) || !enabled(sender) || E::input(sender, |_, drag| drag.is_some()) {
+    if !primary_press(sample)
+        || !enabled(sender)
+        || E::input(sender, |_, drag| drag.is_some_and(|drag| drag.anchor.is_some()))
+    {
+        return;
+    }
+    if sample.pointer().pointer_device_type() == PointerDeviceType::Touch {
+        // "We handle touch on the PointerReleased end" (TextBoxCore.pointers.cs). A press in a
+        // button of the template is handled before and does not come here.
+        let press = PointerDrag { pointer: sample.pointer(), anchor: None };
+        E::input(sender, |_, drag| *drag = Some(press));
         return;
     }
     let gaining_focus = UIElement::focus_state(sender) == FocusState::Unfocused;
@@ -158,11 +173,11 @@ extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &Depende
     // Resolve the live display after focus callbacks, which can replace the template.
     let pointer = sample.pointer();
     if can_select(sender)
-        && let Some(anchor) = apply_sample::<E>(&owner, sample, None)
+        && let Some(anchor) = apply_sample::<E>(&owner, &|to| sample.get_current_point(Some(to)).position, None)
         && can_select(sender)
         && UIElement::capture_pointer(&owner, &pointer)
     {
-        E::input(sender, |_, drag| *drag = Some(PointerDrag { pointer, anchor }));
+        E::input(sender, |_, drag| *drag = Some(PointerDrag { pointer, anchor: Some(anchor) }));
         if gaining_focus {
             E::pointer_focused(&owner);
         }
@@ -170,14 +185,29 @@ extern "C" fn pointer_pressed<E: PointerEditor>(_: *mut c_void, sender: &Depende
     }
 }
 
+/// The tap of a touch gives the focus and places the caret.
+extern "C" fn tapped<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(tap) = args.payload::<TappedRoutedEventArgs>().copied() else { return };
+    let is_tap = |drag: &mut PointerDrag| drag.anchor.is_none() && drag.pointer.pointer_id() == tap.pointer_id();
+    if E::input(sender, |_, drag| drag.take_if(is_tap)).is_none() || !enabled(sender) {
+        return;
+    }
+    let Some(owner) = Weak::from_ref(sender).upgrade() else { return };
+    let gaining_focus = UIElement::focus_state(sender) == FocusState::Unfocused;
+    UIElement::focus(&owner, FocusState::Pointer);
+    if can_select(sender) && apply_sample::<E>(&owner, &|to| tap.get_position(Some(to)), None).is_some() && gaining_focus {
+        E::pointer_focused(&owner);
+    }
+}
+
 extern "C" fn pointer_dragged<E: PointerEditor>(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some(sample) = args.payload::<PointerRoutedEventArgs>() else { return };
     let Some(drag) = E::input(sender, |_, drag| *drag) else { return };
-    if drag.pointer.pointer_id() != sample.pointer().pointer_id() {
+    if drag.anchor.is_none() || drag.pointer.pointer_id() != sample.pointer().pointer_id() {
         return;
     }
     if can_select(sender) && let Some(owner) = Weak::from_ref(sender).upgrade() {
-        apply_sample::<E>(&owner, sample, Some(drag.anchor));
+        apply_sample::<E>(&owner, &|to| sample.get_current_point(Some(to)).position, drag.anchor);
         args.set_handled(true);
     }
     // process_up releases capture and raises PointerCaptureLost after the final sample.
@@ -192,18 +222,18 @@ extern "C" fn pointer_lost<E: PointerEditor>(_: *mut c_void, sender: &Dependency
 
 fn end_drag<E: PointerEditor>(owner: &Strong<DependencyObject>, id: Option<i32>) {
     let previous = E::input(owner, |_, drag| drag.take_if(|d| id.is_none_or(|i| d.pointer.pointer_id() == i)));
-    if let Some(drag) = previous {
+    if let Some(drag) = previous && drag.anchor.is_some() {
         UIElement::release_pointer_capture(owner, &drag.pointer);
     }
 }
 
 fn apply_sample<E: PointerEditor>(
     owner: &Strong<DependencyObject>,
-    sample: &PointerRoutedEventArgs,
+    position: &dyn Fn(&Strong<DependencyObject>) -> Point,
     anchor: Option<u32>,
 ) -> Option<u32> {
     let display = E::display(owner)?;
-    let hit = pointer_hit(owner, &display, sample, anchor.is_some())?;
+    let hit = pointer_hit(owner, &display, position, anchor.is_some())?;
     let (fixed, moving) = E::input(owner, |model, _| (model.floor(anchor.unwrap_or(hit)), model.floor(hit)));
     if !E::select_range(owner, fixed.min(moving), fixed.abs_diff(moving)) {
         return None;
@@ -239,6 +269,42 @@ fn follow_pointer(owner: &DependencyObject, display: &Strong<DependencyObject>, 
             None,
             true,
         );
+    }
+}
+
+/// The caret before `index` in the text of `editor`, relative to `to`.
+fn caret_rect(editor: &Strong<DependencyObject>, index: u32, to: Option<&Strong<DependencyObject>>) -> Option<RectF> {
+    let (x, y, height) = crate::text_block::text_block_caret_position(editor, index)?;
+    let matrix = UIElement::transform_to_visual(editor, to);
+    Some(RectF {
+        x: (matrix.m11 * f64::from(x) + matrix.m21 * f64::from(y) + matrix.offset_x) as f32,
+        y: (matrix.m12 * f64::from(x) + matrix.m22 * f64::from(y) + matrix.offset_y) as f32,
+        width: 1.0,
+        height: height.max(1.0),
+    })
+}
+
+/// `GetContextMenuShowPosition` (TextBoxCore.Input.cs:932-954): where the keyboard opens the
+/// context menu of a TextBox or PasswordBox, relative to it. `None` for another element, and
+/// before the text has a layout.
+pub(crate) fn context_menu_show_position(owner: &Strong<DependencyObject>) -> Option<PointF> {
+    fn position<E: PointerEditor>(owner: &Strong<DependencyObject>) -> Option<PointF> {
+        let (start, length) = E::input(owner, |model, _| (model.selection_start(), model.selection_length()));
+        let right_to_left = matches!(
+            owner.get_value(PropertyIndex(uno_meta::tables::PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+            Value::Enum(1)
+        );
+        let index = if right_to_left && length > 0 { start } else { start + length };
+        let caret = caret_rect(&E::display(owner)?, index, Some(owner))?;
+        Some(PointF { x: caret.x, y: caret.y + caret.height })
+    }
+    let is = |ty| uno_meta::metadata_api::is_assignable_from(TypeIndex(ty), owner.type_index());
+    if is(uno_meta::tables::TYPE_TEXTBOX) {
+        position::<TextBox>(owner)
+    } else if is(uno_meta::tables::TYPE_PASSWORDBOX) {
+        position::<PasswordBox>(owner)
+    } else {
+        None
     }
 }
 

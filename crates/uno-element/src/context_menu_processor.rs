@@ -295,7 +295,8 @@ pub(crate) fn show_context_flyout(
     }
 }
 
-/// Shows `flyout` on `target`, at the position of the context request if it has one.
+/// Shows `flyout` on `target`, at the position of the context request. A request of the keyboard
+/// has none: a text editor then gives the place of its caret (UIElement.ContextRequested.cs).
 pub(crate) fn show_for_request(
     flyout: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
@@ -303,9 +304,11 @@ pub(crate) fn show_for_request(
 ) -> Result<(), PropertyError> {
     let point = args
         .payload::<ContextRequestedEventArgs>()
-        .and_then(|request| request.try_get_position(Some(target)));
+        .and_then(|request| request.try_get_position(Some(target)))
+        .map(|point| PointF { x: point.x as f32, y: point.y as f32 })
+        .or_else(|| crate::text_editing::context_menu_show_position(target));
     match point {
-        Some(point) => show_at_point(flyout, target, point),
+        Some(position) => show_at_point(flyout, target, position),
         None => FlyoutBase::show_at(flyout, target),
     }
 }
@@ -313,12 +316,8 @@ pub(crate) fn show_for_request(
 fn show_at_point(
     flyout: &Strong<DependencyObject>,
     target: &Strong<DependencyObject>,
-    point: Point,
+    position: PointF,
 ) -> Result<(), PropertyError> {
-    let position = PointF {
-        x: point.x as f32,
-        y: point.y as f32,
-    };
     let options = FlyoutShowOptions::create();
     FlyoutShowOptions::set_position(&options, Some(position))?;
     FlyoutShowOptions::set_show_mode(&options, SHOW_MODE_STANDARD)?;

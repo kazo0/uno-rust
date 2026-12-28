@@ -32,6 +32,7 @@ use uno_meta::tables::{
     PROP_TEXTBLOCK_FONTFAMILY, PROP_TEXTBLOCK_FONTSIZE, PROP_TEXTBOX_ISREADONLY, PROP_UIELEMENT_CONTEXTFLYOUT,
     TYPE_APPBARBUTTON, TYPE_SYMBOLICON, TYPE_TEXTBLOCK, TYPE_TEXTBOX,
 };
+use uno_props::events::{HandlerToken, RoutedEventHandlerFn, add_handler_record, remove_handler_record};
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_styling::framework_theming::FixedSystemSettings;
 use uno_types::{Color, SizeF};
@@ -515,11 +516,12 @@ fn shift_f10_opens_the_menu_of_a_right_to_left_control_at_the_start_of_the_selec
     UIElement::focus(&target, FocusState::Keyboard);
     select(&target, 6, 5);
     host.pump_frames(FRAMES).expect("settle");
-    // The Latin text runs to the right also here, so its sixth character is right of "Hello ".
-    let (block, width) = display(&target, "Hello world", "world");
+    // The Latin text runs to the right also here, from the left edge of the block.
+    let (block, whole) = display(&target, "Hello world", "Hello world");
+    let width = whole - display(&target, "Hello world", "world").1;
     shift_f10(&mut host);
     let menu = bounds(&menu(&host));
-    assert!((menu.right - (block.right - width)).abs() <= 2.0, "{menu:?}, {block:?} - {width}");
+    assert!((menu.right - block.left - width).abs() <= 2.0, "{menu:?}, {block:?} + {width}");
     assert!((menu.top - block.bottom).abs() <= 1.5, "{menu:?} under {block:?}");
 }
 
@@ -840,9 +842,9 @@ extern "C" fn count_click(_: *mut c_void, _: &DependencyObject, _: &mut RoutedEv
     CLICKS.set(CLICKS.get() + 1);
 }
 
-fn handle(object: &Element, event: u32, handler: uno_props::events::RoutedEventHandlerFn, ctx: usize) {
+fn handle(object: &Element, event: u32, handler: RoutedEventHandlerFn, ctx: usize) -> HandlerToken {
     let ctx = std::ptr::without_provenance_mut::<c_void>(ctx);
-    uno_props::events::add_handler_record(object, EventIndex(event), handler, ctx, None, false);
+    add_handler_record(object, EventIndex(event), handler, ctx, None, false)
 }
 
 const EMPTY_TEXT_BOX: &str = r#"TextBox x:Name="Target""#;
@@ -889,7 +891,8 @@ fn verify_text_command_bar_remains_open_with_items() {
     for primary in [0, 1] {
         let (mut host, target) = page(EMPTY_TEXT_BOX);
         let custom = custom_button();
-        handle(&context_flyout(&target), EVENT_FLYOUTBASE_OPENING, add_custom, primary);
+        let flyout = context_flyout(&target);
+        let handler = handle(&flyout, EVENT_FLYOUTBASE_OPENING, add_custom, primary);
         for opening in 1..=3 {
             right_click(&mut host, &target);
             assert_eq!(labels(&host), ["Custom"], "opening {opening}");
@@ -901,6 +904,8 @@ fn verify_text_command_bar_remains_open_with_items() {
             assert!(popups(&host).is_empty());
         }
         CUSTOM.with(|custom| custom.borrow_mut().take());
+        // The style of TextBox gives every box the same flyout.
+        remove_handler_record(&flyout, handler);
     }
 }
 
@@ -953,6 +958,17 @@ fn the_look_follows_the_device_that_opened_the_menu() {
 
 // ---- the screen reader ----
 
+/// The children in the control view. The ScrollViewer of the list has the view Raw.
+fn menu_items(peer: &Element) -> Vec<Element> {
+    let children = AutomationPeer::get_children(peer).expect("children");
+    children
+        .into_iter()
+        .flat_map(|child| {
+            if AutomationPeer::is_control_element(&child).expect("the view") { vec![child] } else { menu_items(&child) }
+        })
+        .collect()
+}
+
 #[test]
 fn the_menu_is_a_menu_of_menu_items() {
     use uno_element::automation::uia_pattern_provider::{PATTERN_INVOKE, invoke};
@@ -969,13 +985,13 @@ fn the_menu_is_a_menu_of_menu_items() {
         let peer = FrameworkElementAutomationPeer::create(&menu(&host));
         assert_eq!(AutomationPeer::get_automation_control_type(&peer).expect("type"), MENU);
         assert_eq!(AutomationPeer::get_localized_control_type(&peer).expect("type"), "menu");
-        let items = AutomationPeer::get_children(&peer).expect("children");
+        let items = menu_items(&peer);
         let read: Vec<_> = items
             .iter()
             .map(|item| {
                 assert_eq!(AutomationPeer::get_automation_control_type(item).expect("type"), MENU_ITEM);
                 assert_eq!(AutomationPeer::get_localized_control_type(item).expect("type"), "menu item");
-                assert!(AutomationPeer::get_children(item).expect("children").is_empty(), "no peers inside");
+                assert!(menu_items(item).is_empty(), "nothing more to read inside");
                 (
                     AutomationPeer::get_name(item).expect("name"),
                     AutomationPeer::get_help_text(item).expect("help"),

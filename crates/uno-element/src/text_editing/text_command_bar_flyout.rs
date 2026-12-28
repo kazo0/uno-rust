@@ -25,9 +25,12 @@
 //! for the primary commands and a `CommandBarOverflowPresenter` for the secondary ones, in place
 //! of WinUI's `CommandBarFlyoutCommandBar` (`tracking/deviations/261227-vgp-text-context-menu.md`).
 //!
+//! Cut, Copy and Paste are primary commands when touch or pen opened the flyout, else secondary
+//! ones, as Select All always is.
+//!
 //! **Execution.** `Execute*Command` runs the command on the target (TextBox and PasswordBox
-//! through their command entry points, TextBlock through its selection manager), and a click on
-//! a secondary command closes the flyout.
+//! through their command entry points, TextBlock through its selection manager). A click on a
+//! secondary command closes the flyout. A primary command updates the buttons and leaves it open.
 //!
 //! **Defaults.** `TextBox`, `PasswordBox` and `TextBlock` report a `TextCommandBarFlyout` as the
 //! default value of `ContextFlyout` and `SelectionFlyout` (`GetDefaultValue2`), created on first
@@ -40,13 +43,15 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, EVENT_TOGGLEBUTTON_CHECKED,
-    EVENT_TOGGLEBUTTON_UNCHECKED, PROP_APPBARBUTTON_LABEL, PROP_BUTTON_FLYOUT, PROP_CONTENTCONTROL_CONTENT,
+    EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENED, EVENT_FLYOUTBASE_OPENING,
+    EVENT_TOGGLEBUTTON_CHECKED, EVENT_TOGGLEBUTTON_UNCHECKED, EVENT_UIELEMENT_KEYDOWN, PROP_APPBARBUTTON_LABEL,
+    PROP_AUTOMATIONPROPERTIES_POSITIONINSET, PROP_AUTOMATIONPROPERTIES_SIZEOFSET, PROP_BUTTON_FLYOUT, PROP_CONTENTCONTROL_CONTENT,
     PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH, PROP_CONTROL_PADDING,
-    PROP_CONTROL_TEMPLATE, PROP_FLYOUTBASE_PLACEMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_CONTROL_TEMPLATE, PROP_FLYOUTBASE_PLACEMENT, PROP_FRAMEWORKELEMENT_FLOWDIRECTION,
+    PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
     PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_STACKPANEL_ORIENTATION, PROP_SYMBOLICON_SYMBOL, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_ISREADONLY,
-    PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK, TYPE_TEXTBOX, TYPE_TEXTCOMMANDBARFLYOUT,
+    PROP_UIELEMENT_CONTEXTFLYOUT, PROP_UIELEMENT_ISTABSTOP, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK, TYPE_TEXTBOX, TYPE_TEXTCOMMANDBARFLYOUT,
 };
 use uno_props::events::{self, EventIndex};
 use uno_props::{
@@ -58,13 +63,16 @@ use super::command_bar_flyout::{COMMAND_BAR_FLYOUT_VTABLE, CommandBarFlyout, cre
 use super::password_box::PasswordBox;
 use super::text_box::{TextBox, TextCommand};
 use super::text_selection;
+use crate::automation::automation_properties;
 use crate::commands::{
     AppBarButton, CommandBarOverflowPresenter, ElementKind, app_bar_button, app_bar_button_helpers,
     app_bar_toggle_button, element_kind, set_use_overflow_style,
 };
+use crate::dropdowns::combo_box;
 use crate::flyout_base::flyout_base_drain_class_data;
+use crate::focus_events::FocusInputDeviceKind;
 use crate::flyout_base_placement::{PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT, PLACEMENT_TOP_EDGE_ALIGNED_LEFT};
-use crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL;
+use crate::keyboard::{KeyRoutedEventArgs, VIRTUAL_KEY_MODIFIER_CONTROL};
 use crate::{
     ContentControl, ContentPresenter, ControlTemplate, DependencyObjectCollection, FocusManager,
     FocusState, ItemsControl, KeyboardAccelerator, KeyboardAcceleratorCollection, Panel, StackPanel, SymbolIcon,
@@ -116,8 +124,14 @@ impl TextControlButton {
     }
 }
 
+/// `AutomationControlType.Menu`.
+const CONTROL_TYPE_MENU: i64 = 9;
+/// `AutomationControlType.MenuItem`.
+const CONTROL_TYPE_MENU_ITEM: i64 = 11;
 /// `Orientation.Horizontal`.
 const ORIENTATION_HORIZONTAL: i64 = 1;
+/// `FlowDirection.RightToLeft`.
+const FLOW_DIRECTION_RIGHT_TO_LEFT: i64 = 1;
 /// `HorizontalAlignment.Stretch`.
 const HORIZONTAL_ALIGNMENT_STRETCH: i64 = 3;
 /// The width of a primary command (`CommandBarFlyoutAppBarButtonStyleBase`).
@@ -136,15 +150,12 @@ thread_local! {
 
 fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
     let flyout = create_command_bar_flyout_with(type_index, &TEXT_COMMAND_BAR_FLYOUT_VTABLE);
-    // Class handler before app handlers: `Opening` lays out the buttons first.
-    events::add_handler_record(
-        &flyout,
-        EventIndex(EVENT_FLYOUTBASE_OPENING),
-        on_opening,
-        std::ptr::null_mut(),
-        None,
-        false,
-    );
+    // Class handlers before app handlers: `Opening` lays out the buttons first.
+    let handlers: [(u32, events::RoutedEventHandlerFn); 2] =
+        [(EVENT_FLYOUTBASE_OPENING, on_opening), (EVENT_FLYOUTBASE_OPENED, on_opened)];
+    for (event, handler) in handlers {
+        events::add_handler_record(&flyout, EventIndex(event), handler, std::ptr::null_mut(), None, false);
+    }
     // Entries whose flyout is gone are dropped after the borrow ends (ADR 0003).
     let (id, dead) = MENUS.with(|menus| {
         let mut menus = menus.borrow_mut();
@@ -160,6 +171,7 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
             commands: Vec::new(),
             buttons: Vec::new(),
             hooked: Vec::new(),
+            device: FocusInputDeviceKind::None,
         });
         (id, dead)
     });
@@ -190,6 +202,8 @@ struct Menu {
     buttons: Vec<(TextControlButton, Strong<DependencyObject>)>,
     /// The secondary commands that have the handler that closes the flyout.
     hooked: Vec<Weak<DependencyObject>>,
+    /// The device that opened the flyout, also for the updates while it is open.
+    device: FocusInputDeviceKind,
 }
 
 thread_local! {
@@ -251,24 +265,93 @@ pub fn buttons_for_target(target: &DependencyObject) -> Vec<TextControlButton> {
 
 /// `TextCommandBarFlyout`'s `Opening` handler: `UpdateButtons`.
 extern "C" fn on_opening(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let device = crate::flyout_base::target(sender).map(|target| combo_box::last_input_device(&target));
+    with_menu(sender, |menu| menu.device = device.unwrap_or_default());
+    // A button may change its place, so it leaves the old one first.
+    DependencyObjectCollection::clear(&CommandBarFlyout::primary_commands(sender));
+    DependencyObjectCollection::clear(&CommandBarFlyout::secondary_commands(sender));
     update_buttons(sender);
 }
 
-/// `UpdateButtons` (TextCommandBarFlyout.cpp:148-320): clears both command collections and lays
-/// out the buttons for the current placement target.
+/// The `Opened` handler (TextCommandBarFlyout.cpp:28-46): a flyout with nothing to show closes,
+/// so that it leaves no light dismiss layer. Handlers of `Opening` have added their commands.
+extern "C" fn on_opened(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let is_empty = [CommandBarFlyout::primary_commands(sender), CommandBarFlyout::secondary_commands(sender)]
+        .iter()
+        .all(|commands| DependencyObjectCollection::size(commands) == 0);
+    if is_empty && let Some(flyout) = Weak::from_ref(sender).upgrade() {
+        crate::flyout_base::hide(&flyout);
+    }
+}
+
+/// `UpdateButtons` (TextCommandBarFlyout.cpp:148-320): lays out the buttons for the current
+/// placement target. WinUI clears both collections and appends. Here the buttons that stay are
+/// not removed, so that the focus stays in the open flyout.
 fn update_buttons(flyout: &DependencyObject) {
     let commands = crate::flyout_base::target(flyout).as_deref().map(buttons_for_target).unwrap_or_default();
     if let Some(presenter) = crate::flyout_base::presenter(flyout) {
         ensure_content(flyout, &presenter);
     }
-    DependencyObjectCollection::clear(&CommandBarFlyout::primary_commands(flyout));
-    let secondary = CommandBarFlyout::secondary_commands(flyout);
-    DependencyObjectCollection::clear(&secondary);
+    // `InputDevicePrefersPrimaryCommands` (FlyoutBase_partial.cpp:2144-2160).
+    let device = with_menu(flyout, |menu| menu.device).unwrap_or_default();
+    let prefers_primary = matches!(device, FocusInputDeviceKind::Touch | FocusInputDeviceKind::Pen);
+    let (mut primary, mut secondary) = (Vec::new(), Vec::new());
     for &command in &commands {
         let button = button_for(flyout, command);
-        let _ = DependencyObjectCollection::append(&secondary, Value::Object(button));
+        if prefers_primary && command.is_primary() {
+            // In the row, the text of the shortcut would become a tooltip.
+            let _ = AppBarButton::set_keyboard_accelerator_text_override(&button, "");
+            primary.push(button);
+        } else {
+            set_use_overflow_style(&button, true);
+            let shortcut = format!("Ctrl+{}", command.accelerator_key() as u8 as char);
+            let _ = AppBarButton::set_keyboard_accelerator_text_override(&button, &shortcut);
+            secondary.push(button);
+        }
     }
     with_menu(flyout, |menu| menu.commands = commands);
+    let lists = [
+        (CommandBarFlyout::primary_commands(flyout), primary),
+        (CommandBarFlyout::secondary_commands(flyout), secondary),
+    ];
+    for (collection, wanted) in &lists {
+        for (index, button) in wanted.iter().enumerate() {
+            let button = Value::Object(button.clone());
+            if DependencyObjectCollection::index_of(collection, &button) < 0 {
+                let _ = DependencyObjectCollection::insert_at(collection, index as u32, button);
+            }
+        }
+    }
+    let is_wanted = |element: &Strong<DependencyObject>| {
+        lists.iter().any(|(_, wanted)| wanted.iter().any(|button| button.ptr_eq(element)))
+    };
+    // The focus goes to the first command that is left, before its own command leaves the tree.
+    // Otherwise Control::LeaveImpl can tab out of the flyout.
+    let loses_focus = lists
+        .iter()
+        .flat_map(|(collection, _)| elements(collection))
+        .any(|element| !is_wanted(&element) && UIElement::focus_state(&element) != FocusState::Unfocused);
+    if loses_focus {
+        // Not the state of the old button: `AllowFocusOnInteraction` refuses `Pointer`.
+        let mut buttons = lists.iter().flat_map(|(_, wanted)| wanted);
+        buttons.any(|button| UIElement::focus(button, FocusState::Programmatic));
+    }
+    for (collection, _) in &lists {
+        for (index, element) in elements(collection).iter().enumerate().rev() {
+            if !is_wanted(element) {
+                let _ = DependencyObjectCollection::remove_at(collection, index as u32);
+            }
+        }
+    }
+}
+
+/// The primary commands, and with `all` then the secondary ones.
+fn commands_of(flyout: &DependencyObject, all: bool) -> Vec<Strong<DependencyObject>> {
+    let mut commands = elements(&CommandBarFlyout::primary_commands(flyout));
+    if all {
+        commands.extend(elements(&CommandBarFlyout::secondary_commands(flyout)));
+    }
+    commands
 }
 
 // The flyout measures before entering the live tree. Supply fallback templates at built-in
@@ -320,9 +403,12 @@ fn ensure_content(flyout: &DependencyObject, presenter: &DependencyObject) {
     set(presenter, PROP_CONTROL_PADDING, Value::Struct(StructValue::Thickness(Thickness::default())));
     set(presenter, PROP_FRAMEWORKELEMENT_MINWIDTH, Value::F64(0.0));
     set(presenter, PROP_FRAMEWORKELEMENT_MINHEIGHT, Value::F64(0.0));
+    // CommandBarOverflowPresenter has no peer, so the presenter is the menu.
+    let _ = automation_properties::set_automation_control_type(presenter, CONTROL_TYPE_MENU);
     let row = StackPanel::create();
     set(&row, PROP_STACKPANEL_ORIENTATION, Value::Enum(ORIENTATION_HORIZONTAL));
     let list = CommandBarOverflowPresenter::create();
+    set(&list, PROP_UIELEMENT_ISTABSTOP, Value::Bool(false));
     set(&list, PROP_CONTROL_BACKGROUND, Value::Null);
     set(&list, PROP_CONTROL_BORDERBRUSH, Value::Null);
     set(&list, PROP_FRAMEWORKELEMENT_MINWIDTH, Value::F64(LIST_MIN_WIDTH));
@@ -332,6 +418,8 @@ fn ensure_content(flyout: &DependencyObject, presenter: &DependencyObject) {
         let _ = UIElementCollection::append(&children, Value::Object(row));
         let _ = UIElementCollection::append(&children, Value::Object(list));
     }
+    let key_down = EventIndex(EVENT_UIELEMENT_KEYDOWN);
+    events::add_handler_record(&content, key_down, on_key_down, std::ptr::null_mut(), None, false);
     let _ = ContentControl::set_content(presenter, Value::Object(content));
 }
 
@@ -355,13 +443,15 @@ fn button_for(flyout: &DependencyObject, command: TextControlButton) -> Strong<D
     if let Some(button) = known.flatten() {
         return button;
     }
-    let (label, shortcut, symbol) = match command {
-        TextControlButton::Cut => ("Cut", "Ctrl+X", Some(57707)),
-        TextControlButton::Copy => ("Copy", "Ctrl+C", Some(57711)),
-        TextControlButton::Paste => ("Paste", "Ctrl+V", Some(57709)),
-        TextControlButton::Undo => ("Undo", "Ctrl+Z", Some(57671)),
-        TextControlButton::Redo => ("Redo", "Ctrl+Y", Some(57670)),
-        TextControlButton::SelectAll => ("Select All", "Ctrl+A", None),
+    let (label, help, symbol) = match command {
+        TextControlButton::Cut => ("Cut", "Remove the selected content and put it on the clipboard", Some(57707)),
+        TextControlButton::Copy => ("Copy", "Copy the selected content to the clipboard", Some(57711)),
+        TextControlButton::Paste => {
+            ("Paste", "Insert the contents of the clipboard at the current location", Some(57709))
+        }
+        TextControlButton::Undo => ("Undo", "Reverse the most recent action", Some(57671)),
+        TextControlButton::Redo => ("Redo", "Repeat the most recently undone action", Some(57670)),
+        TextControlButton::SelectAll => ("Select All", "Select all content", None),
     };
     let button = AppBarButton::create();
     fallback_template(&button, TemplateFactory::new(command_template));
@@ -371,9 +461,7 @@ fn button_for(flyout: &DependencyObject, command: TextControlButton) -> Strong<D
         set(&icon, PROP_SYMBOLICON_SYMBOL, Value::Enum(symbol));
         let _ = AppBarButton::set_icon(&button, Value::Object(icon));
     }
-    // The overflow style first: in a bar, the shortcut would become a tooltip.
-    set_use_overflow_style(&button, true);
-    let _ = AppBarButton::set_keyboard_accelerator_text_override(&button, shortcut);
+    let _ = automation_properties::set_help_text(&button, help);
     let accelerator = KeyboardAccelerator::create();
     let _ = KeyboardAccelerator::set_key(&accelerator, command.accelerator_key());
     let _ = KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL);
@@ -409,14 +497,19 @@ extern "C" fn on_primary_commands_changed(ctx: *mut c_void, change: CollectionCh
         (CollectionChange::ItemChanged, Ok(element)) => UIElementCollection::set_at(&row, index, element),
         _ => UIElementCollection::replace_all(&row, elements(&primary).into_iter().map(Value::Object).collect()),
     };
-    for element in elements(&primary) {
-        set_use_overflow_style(&element, false);
-        if matches!(element_kind(&element), Some(ElementKind::Button | ElementKind::ToggleButton)) {
+    let elements = elements(&primary);
+    for (index, element) in elements.iter().enumerate() {
+        set_use_overflow_style(element, false);
+        if matches!(element_kind(element), Some(ElementKind::Button | ElementKind::ToggleButton)) {
             app_bar_button_helpers::set_default_label_position(
-                &element,
+                element,
                 app_bar_button_helpers::DEFAULT_LABEL_POSITION_COLLAPSED,
             );
-            set_width(&element, ROW_BUTTON_WIDTH);
+            set_width(element, ROW_BUTTON_WIDTH);
+            set_menu_item(element);
+            // `EnsureAutomationSetCountAndPosition` (CommandBarFlyoutCommandBar.cpp:930-985).
+            let _ = automation_properties::set_position_in_set(element, index as i32 + 1);
+            let _ = automation_properties::set_size_of_set(element, elements.len() as i32);
         }
     }
 }
@@ -425,6 +518,7 @@ extern "C" fn on_primary_commands_changed(ctx: *mut c_void, change: CollectionCh
 /// (`SetOverflowStyleParams`, CommandBar_Partial.cpp:1579-1668), and lets them close the flyout.
 extern "C" fn on_secondary_commands_changed(ctx: *mut c_void, _: CollectionChange, _: u32) {
     let Some(flyout) = observed_flyout(ctx) else { return };
+    let device = with_menu(&flyout, |menu| menu.device).unwrap_or_default();
     let elements = elements(&CommandBarFlyout::secondary_commands(&flyout));
     let buttons: Vec<_> = elements
         .iter()
@@ -450,8 +544,19 @@ extern "C" fn on_secondary_commands_changed(ctx: *mut c_void, _: CollectionChang
         } else {
             app_bar_button::set_overflow_style_params(button, icons, toggles, shortcuts);
         }
+        app_bar_button_helpers::set_input_mode(button, device as i64);
+        set_menu_item(button);
+        for property in [PROP_AUTOMATIONPROPERTIES_POSITIONINSET, PROP_AUTOMATIONPROPERTIES_SIZEOFSET] {
+            let _ = button.clear_value(PropertyIndex(property));
+        }
         close_when_executed(&flyout, button, toggle);
     }
+}
+
+/// Makes a screen reader read `button` as a menu item (`SetKnownCommandLocalizedControlTypes`).
+fn set_menu_item(button: &DependencyObject) {
+    let _ = automation_properties::set_automation_control_type(button, CONTROL_TYPE_MENU_ITEM);
+    let _ = automation_properties::set_localized_control_type(button, "menu item");
 }
 
 /// Sets the width that the style of `CommandBarFlyoutCommandBar` gives a button. A width that
@@ -521,6 +626,49 @@ extern "C" fn on_secondary_command(_: *mut c_void, sender: &DependencyObject, _:
     if is_secondary && !has_flyout {
         close(&flyout);
     }
+}
+
+/// `CommandBarFlyoutCommandBar::OnKeyDown` (CommandBarFlyoutCommandBar.cpp:1098-1235), without
+/// the More button. Tab goes through the commands too, because each stays a tab stop.
+extern "C" fn on_key_down(_: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    const ESCAPE: u32 = 0x1B;
+    const LEFT: u32 = 0x25;
+    const UP: u32 = 0x26;
+    const RIGHT: u32 = 0x27;
+    const DOWN: u32 = 0x28;
+    if args.handled() {
+        return;
+    }
+    let Some(key) = args.payload::<KeyRoutedEventArgs>().map(KeyRoutedEventArgs::key) else { return };
+    let Some(flyout) = flyout_around(sender) else { return };
+    match key {
+        ESCAPE => close(&flyout),
+        LEFT | UP | RIGHT | DOWN => {
+            let right_to_left = matches!(
+                sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_FLOWDIRECTION)),
+                Value::Enum(FLOW_DIRECTION_RIGHT_TO_LEFT)
+            );
+            let vertical = matches!(key, UP | DOWN);
+            let forward = key == DOWN || (!vertical && (key == RIGHT) != right_to_left);
+            move_focus(&flyout, vertical, forward);
+        }
+        _ => return,
+    }
+    args.set_handled(true);
+}
+
+/// Moves the focus to the next command: `vertical` through all of them and around, else through
+/// the row to its end.
+fn move_focus(flyout: &DependencyObject, vertical: bool, forward: bool) {
+    let mut commands = commands_of(flyout, vertical);
+    let is_focused = |command: &Strong<DependencyObject>| UIElement::focus_state(command) != FocusState::Unfocused;
+    if !forward {
+        commands.reverse();
+    }
+    let Some(focused) = commands.iter().position(is_focused) else { return };
+    let (before, after) = commands.split_at(focused);
+    let around = if vertical { before } else { &[] };
+    after[1..].iter().chain(around).any(|command| UIElement::focus(command, FocusState::Keyboard));
 }
 
 /// Hides the open `flyout` and gives the focus back to its target.
@@ -649,8 +797,8 @@ impl TextCommandBarFlyout {
     }
 
     /// `ExecuteCutCommand`/`ExecuteCopyCommand`/`ExecutePasteCommand`/`ExecuteSelectAllCommand`:
-    /// runs `button` on the placement target, then closes the flyout. A button the target does
-    /// not offer does nothing.
+    /// runs `button` on the placement target. In the primary commands it then updates the buttons,
+    /// else it closes the flyout. A button the target does not offer does nothing.
     pub fn execute(flyout: &Strong<DependencyObject>, button: TextControlButton) {
         let Some(target) = crate::flyout_base::target(flyout) else {
             return;
@@ -686,6 +834,13 @@ impl TextCommandBarFlyout {
                 _ => {}
             }
         }
-        close(flyout);
+        let in_row = elements(&CommandBarFlyout::primary_commands(flyout))
+            .iter()
+            .any(|element| element.ptr_eq(&button_for(flyout, button)));
+        if !in_row {
+            close(flyout);
+        } else if crate::flyout_base::is_open(flyout) {
+            update_buttons(flyout);
+        }
     }
 }

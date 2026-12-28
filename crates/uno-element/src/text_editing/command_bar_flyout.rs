@@ -12,7 +12,7 @@
 //! like `MenuFlyout.Items`, as the model has no type for the vector). `CommandBarFlyout.cpp`
 //! hosts them in a `CommandBarFlyoutCommandBar` inside a `FlyoutPresenter`. That control is not
 //! ported: the presenter here is an empty `FlyoutPresenter`, so a plain CommandBarFlyout does not
-//! show its commands (`tracking/deviations/08-06-text-command-bar-flyout.md`).
+//! show its commands (`tracking/deviations/261227-vgp-text-context-menu.md`).
 //! `TextCommandBarFlyout` fills the presenter itself.
 
 use uno_base::Strong;
