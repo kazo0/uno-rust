@@ -38,9 +38,9 @@ requirements-completed: []
 actuals:
   tokens: 32883
   tasks: 2
-  commits: 5
+  commits: 7
 plan_head_before: a8f550be3e0d2106d1e02eb8320f060ad17e917a
-plan_head_after: 61a77d4ec4c51e8a693823643566f1350844a545
+plan_head_after: 18628282e8bd206eafae59e938df2f72f661bdbb
 completed: 2026-12-28
 status: complete
 ---
@@ -51,7 +51,8 @@ A right-click, a hold, a pen's barrel button or Shift+F10 on a TextBox, Password
 opens a menu with WinUI's commands in full, at the pointer or the caret, and each command works (N8).
 
 Tasks 1 and 2 are done. Task 3 (undo history) was not part of this run, so the menu has no Undo and
-Redo. All checks ran on `61a77d4e`. The commit of this file is the only later one. CTRL-02 is not
+Redo. All checks ran on `61a77d4e`. Later
+commits have only this file and two line numbers in comments of `flyout.rs`. CTRL-02 is not
 ticked. STATE.md, ROADMAP.md and REQUIREMENTS.md are not changed.
 
 ## What changed
@@ -86,7 +87,7 @@ WinUI source of the new positions (`src/dxaml/xcp/dxaml/lib` at 14364e6c):
 - `FlyoutShowOptions_partial.cpp:16`: Placement is `Auto` at first. `FlyoutBase_partial.cpp:1077-1081`:
   `Auto` takes the Placement of the flyout. The plain Flyout keeps its place because its own Placement
   is `Top`.
-- `FlyoutBase_partial.cpp:3253-3256` (Top: half the width off the point) and `3273-3277`
+- `FlyoutBase_partial.cpp:3256-3259` (Top: half the width off the point) and `3279-3283`
   (BottomEdgeAlignedLeft: the corner at the point).
 - `FlyoutBase_partial.cpp:3616` with 3139-3153: right to left the offset is the right edge of the popup.
 - Right to left with Placement Top, WinUI first moves half the width to the left and then takes that
@@ -127,10 +128,9 @@ directions, with mouse and with touch. Labels, icons and shortcuts are complete.
   removes only what changed. The result is the same and the focus stays in the menu.
 - **`context_requested.rs` and `text_input.rs` did not change.** The new cases are in
   `text_context_menu.rs`, where the Fluent templates apply, and in `flyout.rs`.
-- **Four tests were corrected after their first commit**, because the test was wrong: two Fluent
+- **Three tests were corrected after their first commit**, because the test was wrong: two Fluent
   TextBoxes share one flyout, so the handler of the first page still ran; the peer test read raw
-  elements, which a screen reader skips; the place of right to left text was assumed at the right edge;
-  the high contrast test used no palette.
+  elements, which a screen reader skips; the place of right to left text was assumed at the right edge.
 
 ## Known differences and open points
 
