@@ -3,6 +3,7 @@
 //!   winui@14364e6c src/dxaml/xcp/dxaml/themes/generic.xaml
 //!   winui@14364e6c src/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_CheckBox.cs
+//! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListViewBase.cs
 
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
@@ -1439,5 +1440,63 @@ mod keyboard {
             page.press(key, 0);
             assert_eq!(Selector::selected_index(&page.list), target, "closed, key {key}");
         }
+    }
+
+    /// Given_ListViewBase.cs:2399-2428. Three Fluent items of 40 fit in 120, so the last offset of
+    /// the upstream test is 0; one more Down sees a scroll.
+    #[test]
+    fn when_arrow_keys_list_view_only_scrolled_as_needed() {
+        let mut page = Page::show(&format!(
+            r#"<ListView x:Name="List" Height="120">{}</ListView>"#,
+            [1, 2, 3, 4, 5].map(|item| format!("<x:String>{item}</x:String>")).concat()
+        ));
+        let item = page.container(0);
+        assert!(UIElement::focus(&item, uno_element::FocusState::Programmatic));
+        page.settle();
+        assert_eq!(page.offset(), 0.0);
+        page.press(VK_DOWN, 0);
+        assert_eq!(page.offset(), 0.0);
+        page.press(VK_DOWN, 0);
+        let height = f64::from(UIElement::render_size(&item).height);
+        assert!((page.offset() - (height * 3.0 - 120.0)).abs() <= 2.0, "{}", page.offset());
+
+        page.press(VK_DOWN, 0);
+        assert_eq!(page.offset(), 40.0, "the fourth item needs one line");
+    }
+
+    /// Given_ListViewBase.cs:4922-4938, with `GetItemCutOffAtBottom`.
+    #[test]
+    fn when_selection_changed_with_focus_partially_visible_item_is_scrolled_minimally() {
+        let mut page = Page::show(&format!(
+            r#"<ListView x:Name="List" Width="400" Height="220">{}</ListView>"#,
+            numbers("ListView", 100, false)
+        ));
+        assert!(UIElement::focus(&page.container(0), uno_element::FocusState::Programmatic));
+        page.settle();
+        let viewport = page.viewport();
+        let (edge, hidden) = (0..100)
+            .find_map(|index| {
+                let (top, bottom) = page.span(&page.container(index));
+                (top < viewport && bottom > viewport + 1.0).then_some((index, bottom - viewport))
+            })
+            .expect("an item is cut off at the bottom of the viewport");
+        Selector::set_selected_index(&page.list, edge).expect("SelectedIndex");
+        page.settle();
+        assert!(page.offset() > 0.0, "the selected item is brought into view");
+        assert!((page.offset() - hidden).abs() <= 1.0, "scrolled by {} to show {hidden} more", page.offset());
+    }
+
+    /// Given_ListViewBase.cs:4875-4889. The focus is on the Button before the list.
+    #[test]
+    fn when_selection_changed_without_focus_item_is_not_brought_into_view() {
+        let mut page = Page::show(&format!(
+            r#"<ListView x:Name="List" Width="400" Height="200">{}</ListView>"#,
+            numbers("ListView", 100, false)
+        ));
+        let item = ItemCollection::get_at(&ItemsControl::items(&page.list), 50).expect("item 50");
+        Selector::set_selected_item(&page.list, item).expect("SelectedItem");
+        page.settle();
+        assert_eq!(Selector::selected_index(&page.list), 50);
+        assert_eq!(page.offset(), 0.0, "selecting from code must not scroll a list that has no focus");
     }
 }
