@@ -12,9 +12,9 @@ use std::cell::Cell;
 use uno_base::Strong;
 use uno_composition::Compositor;
 use uno_element::{
-    AcrylicBrush, Border, Canvas, GradientBrush, GradientStop, GradientStopCollection, Grid, LinearGradientBrush,
-    Panel, RadialGradientBrush, RotateTransform, StackPanel, TranslateTransform, UIElement,
-    UIElementCollection, XamlCompositionBrushBase, composition_target,
+    AcrylicBrush, Border, Canvas, ContentControl, GradientBrush, GradientStop, GradientStopCollection, Grid, LinearGradientBrush,
+    Page, Panel, RadialGradientBrush, RotateTransform, StackPanel, TranslateTransform, UIElement,
+    UIElementCollection, UserControl, XamlCompositionBrushBase, composition_target, hit_test_point,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -22,8 +22,8 @@ use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_BORDER_BACKGROUND, PROP_BORDER_BORDERBRUSH, PROP_BORDER_BORDERTHICKNESS,
     PROP_BORDER_CORNERRADIUS, PROP_BRUSH_OPACITY, PROP_BRUSH_RELATIVETRANSFORM, PROP_CANVAS_LEFT,
-    PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
-    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
+    PROP_CONTROL_BACKGROUND, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MARGIN, PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_WIDTH, PROP_PANEL_BACKGROUND,
     PROP_SOLIDCOLORBRUSH_COLOR, TYPE_XAMLCOMPOSITIONBRUSHBASE,
 };
 use uno_props::{ClassVTable, DependencyObject, SolidColorBrush, StructValue, Value};
@@ -1030,4 +1030,50 @@ fn acrylic_brush_defaults_match_the_idl() {
     assert_eq!(AcrylicBrush::tint_opacity(&brush), 1.0);
     assert!(!AcrylicBrush::always_use_fallback(&brush));
     assert_eq!(AcrylicBrush::tint_luminosity_opacity(&brush), None);
+}
+
+/// `BaseContentRenderer.cpp:1232-1270`: a Page fills its own box with `Background`, without its
+/// margin, and follows the brush. The pointer does not hit it there (`uielement.cpp:14326-14350`).
+#[test]
+fn a_page_paints_its_background() {
+    let root = support::TestRoot::new(SizeF { width: 200.0, height: 100.0 }, 1.0);
+    let page = Page::create();
+    let brush = solid(RED);
+    set_brush(&page, PROP_CONTROL_BACKGROUND, &brush);
+    let margin = Thickness { left: 20.0, top: 20.0, right: 20.0, bottom: 20.0 };
+    support::set_thickness(&page, PROP_FRAMEWORKELEMENT_MARGIN, margin);
+    root.set_content(&page);
+    let factory = SkiaDrawingFactory::load_default().expect("load skia");
+    let mut now_ns = 0;
+    let mut check = |expected: [u8; 4], what: &str| {
+        let frame = render(&root, &factory, now_ns, 200, 100);
+        now_ns += 16_666_667;
+        for (x, y) in [(20, 20), (179, 20), (20, 79), (179, 79)] {
+            assert_rgba(pixel(&frame, 200, x, y), expected, 0, what);
+        }
+        for (x, y) in [(19, 50), (180, 50), (100, 19), (100, 80)] {
+            assert_rgba(pixel(&frame, 200, x, y), [0; 4], 0, "the margin");
+        }
+    };
+
+    check([255, 0, 0, 255], "the first frame");
+    let hits = hit_test_point(&root.content_root(), Point { x: 100.0, y: 50.0 }, false);
+    assert!(!hits.iter().any(|hit| hit.ptr_eq(&page)), "a Page is not hit through its Background");
+    set_color(&brush, BLUE);
+    check([0, 0, 255, 255], "a new colour of the brush");
+    page.set_value(PropertyIndex(PROP_CONTROL_BACKGROUND), Value::Null).expect("no Background");
+    check([0; 4], "no brush");
+    set_brush(&page, PROP_CONTROL_BACKGROUND, &solid(0xFF00_8000));
+    check([0, 128, 0, 255], "another brush");
+}
+
+/// `Page_Partial.cpp:532-533` turns the background on for a Page only.
+#[test]
+fn only_a_page_paints_its_background() {
+    for control in [UserControl::create(), ContentControl::create()] {
+        set_brush(&control, PROP_CONTROL_BACKGROUND, &solid(RED));
+        let frame = render_root(&control, 40.0, 40.0, 1.0);
+        assert_eq!(UIElement::render_size(&control).width, 40.0);
+        assert!(frame.iter().all(|&channel| channel == 0), "nothing is painted");
+    }
 }

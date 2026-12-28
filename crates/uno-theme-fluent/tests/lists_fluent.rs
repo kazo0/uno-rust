@@ -306,3 +306,64 @@ fn when_list_view_item_disabled_after_load_content_dimmed() {
     host.run_until_idle().expect("enabled");
     assert_fill(&screenshot(&host, &root), point, enabled);
 }
+
+/// A list with three items before a Button in `panel`, in a window 140 high.
+fn free_list_box(panel: &str) -> (HeadlessHost, Vec<Strong<DependencyObject>>) {
+    let root = uno_xaml::XamlReader::load(
+        &format!(
+            r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">{panel}</Grid>"#
+        ),
+        None,
+    )
+    .expect("XamlReader.Load");
+    let mut host = window(300);
+    host.set_content(root.clone()).expect("content");
+    host.run_until_idle().expect("settles");
+    let elements = ["List", "One", "Two", "Three", "Next"]
+        .map(|name| uno_element::FrameworkElement::find_name(&root, name).expect(name));
+    (host, elements.into())
+}
+
+const FREE_LIST_BOX: &str = r#"<ListBox x:Name="List" SelectedIndex="0">
+    <ListBoxItem x:Name="One" Content="One" /><ListBoxItem x:Name="Two" Content="Two" />
+    <ListBoxItem x:Name="Three" Content="Three" /></ListBox>"#;
+
+/// The top and the height in the window.
+fn vertical(element: &Strong<DependencyObject>) -> (f64, f64) {
+    (UIElement::transform_to_visual(element, None).offset_y, f64::from(UIElement::render_size(element).height))
+}
+
+/// `OrientedVirtualizingPanel_Partial.cpp:1235-1237`: unlimited height leaves the offset at 0, so
+/// the list is as large as its items.
+#[test]
+fn a_list_box_in_a_stack_panel_is_drawn() {
+    let (host, elements) =
+        free_list_box(&format!(r#"<StackPanel>{FREE_LIST_BOX}<Button x:Name="Next" Content="Next" /></StackPanel>"#));
+    let [list, one, two, three, next] = &elements[..] else { panic!("five elements") };
+    let (top, height) = vertical(list);
+    let items: f64 = [one, two, three].map(|item| vertical(item).1).iter().sum();
+    assert!(items > 0.0, "the items have a height");
+    assert_eq!((top, height), (0.0, items), "the list is as high as its items");
+    assert_eq!(vertical(next).0, height, "the Button starts where the list ends");
+    let frame = host.pixels();
+    let right_of_text = |item| {
+        let (top, height) = vertical(item);
+        pixel(&frame, 300, 250, (top + height / 2.0) as usize)
+    };
+    assert_ne!(right_of_text(one), right_of_text(two), "the selected item is painted");
+    assert!(right_of_text(one)[3] > 0, "the selected item is painted");
+}
+
+#[test]
+fn a_list_box_in_an_auto_row_leaves_the_rest_to_the_star_row() {
+    let (_host, elements) = free_list_box(&format!(
+        r#"<Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+           {FREE_LIST_BOX}<Border x:Name="Next" Grid.Row="1" />"#
+    ));
+    let [list, one, two, three, next] = &elements[..] else { panic!("five elements") };
+    let height = vertical(list).1;
+    let items: f64 = [one, two, three].map(|item| vertical(item).1).iter().sum();
+    assert_eq!(height, items, "the list is as high as its items");
+    assert_eq!(vertical(next), (height, 140.0 - height), "the star row gets the rest");
+}

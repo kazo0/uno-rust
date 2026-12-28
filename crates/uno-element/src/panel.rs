@@ -150,13 +150,28 @@ fn panel_record(
         );
         return;
     }
+    paint_background(element, PROP_PANEL_BACKGROUND, session, factory);
+}
+
+/// Fills the render size of `element` with the brush in `property`, without border or corners
+/// (Panel and Page).
+pub(crate) fn paint_background(
+    element: &DependencyObject,
+    property: u32,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    let size = UIElement::render_size(element);
+    if !(size.width > 0.0 && size.height > 0.0) {
+        return;
+    }
     let rect = RectF {
         x: 0.0,
         y: 0.0,
         width: size.width,
         height: size.height,
     };
-    if let Some(paint) = property_paint(element, PROP_PANEL_BACKGROUND, rect, factory) {
+    if let Some(paint) = property_paint(element, property, rect, factory) {
         let zero = PointF { x: 0.0, y: 0.0 };
         let round_rect = RoundRect {
             rect,

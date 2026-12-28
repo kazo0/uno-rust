@@ -84,6 +84,7 @@ use uno_meta::tables::{
     PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOPENEDHEIGHT, PROP_COMBOBOXTEMPLATESETTINGS_DROPDOWNOFFSET,
     PROP_COMBOBOXTEMPLATESETTINGS_SELECTEDITEMDIRECTION, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT,
+    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH,
     PROP_FRAMEWORKELEMENT_WIDTH, PROP_ITEMSCONTROL_DISPLAYMEMBERPATH, PROP_POPUP_DESIREDPLACEMENT, PROP_POPUP_ISLIGHTDISMISSENABLED,
     PROP_POPUP_PLACEMENTTARGET, PROP_POPUP_SHOULDCONSTRAINTOROOTBOUNDS,
     PROP_SELECTORITEM_ISSELECTED, PROP_UIELEMENT_VISIBILITY, TYPE_COMBOBOX,
@@ -461,6 +462,11 @@ fn update_editable_mode(control: &Strong<DependencyObject>) {
         let editable = editable_text(control).or_else(|| {
             let materialized = template_part(control, "EditableText", TYPE_TEXTBOX)?;
             with_data_mut(control, |data| data.editable_text = Some(materialized.clone()));
+            // Width and Height of 0 hide the part, and a minimum size would win over them. The
+            // built-in TextBox style of WinUI (generic.xaml:21358-21376) sets no minimum; the one
+            // of the port is the Fluent style, whose minimum is 64 by 32.
+            let _ = materialized.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MINWIDTH), Value::F64(0.0));
+            let _ = materialized.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_MINHEIGHT), Value::F64(0.0));
             for (event, handler) in [
                 (EVENT_UIELEMENT_PREVIEWKEYDOWN, on_text_box_preview_key_down as RoutedEventHandlerFn),
                 (EVENT_UIELEMENT_KEYDOWN, on_text_box_key_down as RoutedEventHandlerFn),
@@ -472,7 +478,7 @@ fn update_editable_mode(control: &Strong<DependencyObject>) {
             Some(materialized)
         });
         if let Some(editable) = &editable {
-            update_editable_text_box(control, &selector::selected_item(control), true);
+            update_editable_text_box(control, &selector::selected_item(control), false, false);
             let _ = editable.set_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY), Value::Enum(0));
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(0.0));
             let _ = editable.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_HEIGHT), Value::F64(0.0));
@@ -587,9 +593,9 @@ fn selection_content(item: &Value) -> Value {
 }
 
 /// `ComboBox::UpdateEditableTextBox` (ComboBox_Partial.cpp:1495-1555): shows `item` in the text
-/// box, with all of it selected, or only what the search added to the typed text. No item leaves
-/// the text alone, and so does a text that differs only in case.
-fn update_editable_text_box(control: &DependencyObject, item: &Value, select_all: bool) {
+/// box. With `select_text` all of it is selected, or only what the search added to the typed text.
+/// No item leaves the text alone, and so does a text that differs only in case.
+fn update_editable_text_box(control: &DependencyObject, item: &Value, select_text: bool, select_all: bool) {
     let Some(editable) = editable_text(control) else { return };
     if *item == Value::Null {
         return;
@@ -602,6 +608,9 @@ fn update_editable_text_box(control: &DependencyObject, item: &Value, select_all
     let start = TextBox::selection_start(&editable);
     // `BeforeTextChanging` may refuse the text.
     let _ = TextBox::set_text(&editable, &text);
+    if !select_text {
+        return;
+    }
     if select_all {
         TextBox::select_all(&editable);
     } else {
@@ -668,7 +677,7 @@ fn on_editable_selection_changed(control: &Strong<DependencyObject>) {
     if index == -1 && item != Value::Null {
         with_data_mut(control, |data| data.custom_value = Some(item.clone()));
     }
-    update_editable_text_box(control, &item, true);
+    update_editable_text_box(control, &item, true, true);
     if item != Value::Null {
         note_committed_text(control);
     }
@@ -730,7 +739,7 @@ pub(crate) fn commit_revert_editable_search(control: &Strong<DependencyObject>, 
         let _ = TextBox::set_text(&editable, "");
         TextBox::select_all(&editable);
     } else {
-        update_editable_text_box(control, &item, true);
+        update_editable_text_box(control, &item, true, true);
     }
     // Last, because the new text shows itself in the presenter (`PROP_COMBOBOX_TEXT`).
     update_content_presenter(control);
@@ -1325,7 +1334,7 @@ pub(crate) fn on_item_clicked(control: &Strong<DependencyObject>) {
     // typed text.
     let index = selector::selected_index(control);
     if is_editable(control) && index > -1 {
-        update_editable_text_box(control, &selector::selected_item(control), true);
+        update_editable_text_box(control, &selector::selected_item(control), true, true);
         set_search_result_index(control, Some(index));
     }
     let _ = control.set_value(PropertyIndex(PROP_COMBOBOX_ISDROPDOWNOPEN), Value::Bool(false));
@@ -1895,7 +1904,7 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
 fn move_search_result(control: &Strong<DependencyObject>, index: usize, gamepad: bool) {
     set_search_result_index(control, Some(index as i32));
     if let Some(item) = selector::item_values(control).get(index) {
-        update_editable_text_box(control, item, true);
+        update_editable_text_box(control, item, true, true);
     }
     if gamepad {
         focus_item(control, index);
@@ -2042,7 +2051,7 @@ fn search_editable_text(control: &Strong<DependencyObject>, editable: &Dependenc
         && !exact
         && let Some(item) = selector::item_values(control).get(index)
     {
-        update_editable_text_box(control, item, false);
+        update_editable_text_box(control, item, true, false);
     }
     let index = found.map_or(-1, |index| index as i32);
     set_search_result_index(control, Some(index));

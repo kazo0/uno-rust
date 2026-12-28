@@ -918,9 +918,10 @@ pub(crate) fn update_logical_scroll_data(
         }
     }
 
-    // Coerce the viewport offset.
-    offset_x = offset_x.max(0.0).min(f64::from(extent.width) - f64::from(viewport.width));
-    offset_y = offset_y.max(0.0).min(f64::from(extent.height) - f64::from(viewport.height));
+    // Coerce the viewport offset (`:1235-1237`). The limit of 0 comes last: extent minus an infinite
+    // viewport (unlimited space) is negative.
+    offset_x = offset_x.min(f64::from(extent.width) - f64::from(viewport.width)).max(0.0);
+    offset_y = offset_y.min(f64::from(extent.height) - f64::from(viewport.height)).max(0.0);
 
     // Never larger than the parent suggestion.
     stack_desired_size.width = stack_desired_size.width.min(constraint.width);
