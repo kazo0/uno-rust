@@ -22,10 +22,11 @@ use std::any::Any;
 use std::rc::Rc;
 
 use uno_base::{Strong, Weak};
+use uno_gfx::{DrawingFactory, DrawingSession};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
-    EVENT_FRAMEWORKELEMENT_LOADED, PROP_PAGE_FRAME, PROP_PAGE_NAVIGATIONCACHEMODE,
-    PROP_USERCONTROL_CONTENT, TYPE_PAGE,
+    EVENT_FRAMEWORKELEMENT_LOADED, PROP_CONTROL_BACKGROUND, PROP_PAGE_FRAME,
+    PROP_PAGE_NAVIGATIONCACHEMODE, PROP_USERCONTROL_CONTENT, TYPE_PAGE,
 };
 use uno_props::{ClassVTable, DependencyObject, PropertyChange, PropertyError, Value};
 
@@ -92,8 +93,19 @@ pub(crate) static PAGE_VTABLE: ClassVTable = ClassVTable {
     for_each_child: USER_CONTROL_VTABLE.for_each_child,
     drain_class_data: USER_CONTROL_VTABLE.drain_class_data,
     overrides: Some(&DEFAULT_PAGE_OVERRIDES),
+    record: Some(page_record),
     ..ClassVTable::EMPTY
 };
+
+/// A Page paints its own `Background`; no other `UserControl` does (Page_Partial.cpp:532-533,
+/// `BaseContentRenderer.cpp:1232-1270`). It is not hit there, so there is no `hit_test_local`.
+fn page_record(
+    element: &DependencyObject,
+    session: &mut dyn DrawingSession,
+    factory: &dyn DrawingFactory,
+) {
+    crate::panel::paint_background(element, PROP_CONTROL_BACKGROUND, session, factory);
+}
 
 /// Allocates a Page-shaped object (a Page or a subclass whose vtable chains here).
 pub(crate) fn create_page_with(
