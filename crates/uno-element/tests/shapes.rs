@@ -1625,7 +1625,8 @@ fn a_style_sets_the_points_of_a_polygon_and_a_polyline() {
         Value::Object(collection) => GeometryCollections::points(&collection).len(),
         other => panic!("Points: {other:?}"),
     };
-    let shapes: [(fn() -> Strong<DependencyObject>, u32, u32); 2] = [
+    type Create = fn() -> Strong<DependencyObject>;
+    let shapes: [(Create, u32, u32); 2] = [
         (Polygon::create, TYPE_POLYGON, PROP_POLYGON_POINTS),
         (Polyline::create, TYPE_POLYLINE, PROP_POLYLINE_POINTS),
     ];
