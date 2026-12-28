@@ -196,6 +196,32 @@ fn shell_shift_tab_enters_menu_on_selected_item() {
     assert!(!is_menu_item(&after), "Tab from the selected item leaves the shell menu, got {:?}", shell_tag(&after));
 }
 
+/// A walk with Tab through the Lists page changes no selection, and an arrow key goes on from the
+/// selected item (`SingleSelectionFollowsFocus`, 261228-g46).
+#[test]
+fn tab_through_the_lists_page_keeps_every_selection() {
+    use uno_element::FrameworkElement;
+    use uno_element::selectors::selector::Selector;
+
+    let mut host = show("Lists");
+    let page = shell::current_page().expect("Lists page");
+    let lists = ["SampleListBox", "SampleListView", "SampleGridView"]
+        .map(|name| FrameworkElement::find_name(&page, name).unwrap_or_else(|| panic!("no {name}")));
+    let selections = || lists.each_ref().map(|list| Selector::selected_index(list));
+    assert_eq!(selections(), [1, 0, 2]);
+
+    for list in &lists {
+        tab_until(&mut host, "a list", |now| is_within(now, list));
+        assert_eq!(selections(), [1, 0, 2]);
+    }
+    tab_until(&mut host, "the end of the page", |now| !is_within(now, &page));
+    assert_eq!(selections(), [1, 0, 2], "Tab through the page changes no selection");
+
+    tab_until(&mut host, "SampleListBox", |now| is_within(now, &lists[0]));
+    key(&mut host, VK_DOWN);
+    assert_eq!(selections(), [2, 0, 2], "Down goes on from the selected item");
+}
+
 // G13. Keep these routed pointer checks separate from the keyboard-only shell walks.
 mod pointer {
     use super::*;

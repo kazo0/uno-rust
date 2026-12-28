@@ -2267,6 +2267,47 @@ mod selection_follows_focus {
         assert_eq!(take_item_clicks(), vec![text("item 1")]);
     }
 
+    #[test]
+    fn selection_by_code_moves_the_focus_inside_the_list() {
+        // `Selector::OnSelectionChanged` -> `SetFocusedItem` (Selector_Partial.cpp:976-995, 2369).
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            focus(&list, 0);
+            Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (3, 3), "{kind}");
+            press(&root, VK_DOWN, 0);
+            assert_eq!(state(&root, &list), (4, 4), "{kind} Down");
+        }
+    }
+
+    #[test]
+    fn selection_by_code_takes_no_focus_from_outside() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (3, -1), "{kind}");
+            assert!(FocusManager::get_focused_element(&root.content_root().xaml_root()).is_none(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_item_added_before_the_selection_moves_no_focus() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            Selector::set_selected_index(&list, 1).expect("SelectedIndex");
+            focus(&list, 1);
+            press(&root, VK_DOWN, CTRL);
+            press(&root, VK_DOWN, CTRL);
+            assert_eq!(state(&root, &list), (1, 3), "{kind}");
+            ItemCollection::insert_at(&ItemsControl::items(&list), 0, text("new")).expect("insert");
+            root.layout().expect("layout");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (2, 4), "{kind}: the same items have the selection and the focus");
+        }
+    }
+
     /// A GridView with seven items in an ItemsWrapGrid of three columns.
     fn wrapping_grid() -> (TestRoot, Strong<DependencyObject>) {
         fn wrap_grid(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
