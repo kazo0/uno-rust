@@ -38,9 +38,9 @@ requirements-completed: []
 actuals:
   tokens: 32883
   tasks: 2
-  commits: 7
+  commits: 9
 plan_head_before: a8f550be3e0d2106d1e02eb8320f060ad17e917a
-plan_head_after: 18628282e8bd206eafae59e938df2f72f661bdbb
+plan_head_after: 1b65fc0308a5b489bed133da4d6d02c7fabe2de2
 completed: 2026-12-28
 status: complete
 ---
@@ -52,8 +52,8 @@ opens a menu with WinUI's commands in full, at the pointer or the caret, and eac
 
 Tasks 1 and 2 are done. Task 3 (undo history) was not part of this run, so the menu has no Undo and
 Redo. All checks ran on `61a77d4e`. Later
-commits have only this file and two line numbers in comments of `flyout.rs`. CTRL-02 is not
-ticked. STATE.md, ROADMAP.md and REQUIREMENTS.md are not changed.
+commits change only records and comments in two test files; `flyout` (75) and `text_context_menu` (39)
+ran again after them. CTRL-02 is not ticked. STATE.md, ROADMAP.md and REQUIREMENTS.md are not changed.
 
 ## What changed
 
@@ -101,7 +101,7 @@ Base for the comparison: `a8f550be`, as asked, in place of `3619d042`.
 | Check | Result |
 |---|---|
 | Task 1 tests before the fix | text_context_menu 6 of 8 and flyout 5 of 75 failed, as expected |
-| Task 1 verify block | pass |
+| Task 1 verify block | pass: flyout_mouse 12, popups_right_to_left 2, text_context_menu 8, text_input_fluent 11 (each also compiled), created_controls 4, size_report 1, context_requested 42, flyout 75, lost_edits 53, text_input 184 |
 | Task 2 tests before the fix | 18 of 39 failed, as expected |
 | Task 2 verify block | pass: text_context_menu 39, flyout_mouse 12, command_bar_overflow 19, commands_fluent 6 (each also compiled), context_requested 42, flyout 75, text_input 184, catalog_a11y 11, catalog_focus 7, compiled_popups 5 |
 | uno-element, all | 3400 passed, 0 failed, 1 ignored (a doc example in control_template.rs, not from this plan) |
@@ -128,20 +128,25 @@ directions, with mouse and with touch. Labels, icons and shortcuts are complete.
   removes only what changed. The result is the same and the focus stays in the menu.
 - **`context_requested.rs` and `text_input.rs` did not change.** The new cases are in
   `text_context_menu.rs`, where the Fluent templates apply, and in `flyout.rs`.
-- **Three tests were corrected after their first commit**, because the test was wrong: two Fluent
-  TextBoxes share one flyout, so the handler of the first page still ran; the peer test read raw
-  elements, which a screen reader skips; the place of right to left text was assumed at the right edge.
+- **Three new tests were changed after their first commit.** Two were wrong: Fluent TextBoxes share one
+  flyout, so the handler of the first page still ran; and the peer test read raw elements, which a
+  screen reader skips. The third, Shift+F10 right to left, now follows where the port draws the text of
+  a TextBox. Its first expectation was probably right about WinUI, see the next section.
 
 ## Known differences and open points
 
 - What still differs from WinUI is in `tracking/deviations/261227-vgp-text-context-menu.md`, ten points.
 - Not corrected, found on the way: a flyout with Placement Left or Right shown at a target that is right
   to left opens on the unswapped side (measured; WinUI swaps).
-- Seen in the PNGs and not checked against WinUI: Latin text in a right to left TextBox starts at the
-  left edge, and selected text in a TextBox stays black where a TextBlock makes it white.
+- Probably a present fault, not from this plan and not corrected: right to left, a TextBox and a
+  PasswordBox draw Latin text from the left edge, a TextBlock from the right edge. It was not compared
+  with WinUI. The menu follows the caret, so it is at the text in both cases. When this is corrected,
+  `shift_f10_opens_the_menu_of_a_right_to_left_control_at_the_start_of_the_selection` needs its first
+  expectation back (measured from the right edge of the block).
+- Selected text in a TextBox stays black, where a TextBlock makes it white. Not compared with WinUI.
 - The keyboard position of the menu follows Uno, because the pinned WinUI source has only a declaration.
 
 ## Self-Check: PASSED
 
 The created files exist, and the commits a7c6042a, e477b775, 14878f8d, 682bbe09 and 61a77d4e are on the
-branch.
+branch. `commits` and `plan_head_after` do not count the last commit, which has only this file.
