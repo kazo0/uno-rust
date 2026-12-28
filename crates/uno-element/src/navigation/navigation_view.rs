@@ -461,6 +461,8 @@ struct NavigationViewData {
     pending_selection_changed: Option<Value>,
     /// `m_selectedItemLayoutUpdatedRevoker`.
     layout_updated: Option<HandlerToken>,
+    /// The item that Home or End made: it comes into view after its first layout.
+    bring_into_view: Option<Weak<DependencyObject>>,
     /// `MenuItems` or `FooterMenuItems` takes over a whole source.
     is_mirroring_source: bool,
     /// `m_shouldRaiseItemInvokedAfterSelection`.
@@ -1839,36 +1841,22 @@ pub(crate) fn on_item_got_focus(item: &Strong<DependencyObject>) {
     on_item_clicked(&nav, item);
 }
 
-/// The focusable items of the collection `item` belongs to, and `item`'s index in it.
-fn sibling_items(
-    nav: &DependencyObject,
-    item: &Strong<DependencyObject>,
-) -> Option<(Vec<Strong<DependencyObject>>, usize)> {
-    let mut candidates: Vec<Strong<DependencyObject>> = Vec::new();
-    if let Some(parent) = crate::navigation::find_item_ancestor(item)
-        && let Some(children) = NavigationViewItem::menu_items(&parent)
-    {
-        candidates.push(children);
-    }
-    if is_top_navigation_view(nav) {
-        candidates.extend(with_data(nav, |data| data.top_primary.clone()).flatten());
-    }
-    candidates.extend(menu_items(nav));
-    candidates.extend(with_data(nav, |data| data.footer_source.clone()).flatten());
-    for collection in candidates {
-        let mut entries = Vec::new();
-        for index in 0..ItemCollection::size(&collection) {
-            if let Ok(Value::Object(entry)) = ItemCollection::get_at(&collection, index)
-                && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), entry.type_index())
-            {
-                entries.push(entry);
-            }
-        }
-        if let Some(index) = entries.iter().position(|entry| entry.ptr_eq(item)) {
-            return Some((entries, index));
-        }
-    }
-    None
+/// The repeater that shows `item`, the index of `item` in it and the number of its entries.
+fn sibling_items(item: &DependencyObject) -> Option<(Strong<DependencyObject>, i32, i32)> {
+    let repeater = crate::VisualTreeHelper::get_parent(item)
+        .filter(|parent| is_assignable_from(TypeIndex(TYPE_ITEMSREPEATER), parent.type_index()))?;
+    let index = ItemsRepeater::get_element_index(&repeater, item);
+    let view = ItemsRepeater::items_source_view(&repeater)?;
+    let count = ItemsSourceView::count(&view);
+    (index >= 0).then_some((repeater, index, count))
+}
+
+/// Focuses the first realized item of `indexes` that takes the focus.
+fn focus_realized_item(repeater: &Strong<DependencyObject>, mut indexes: impl Iterator<Item = i32>) -> bool {
+    indexes.any(|index| {
+        ItemsRepeater::try_get_element(repeater, index)
+            .is_some_and(|element| is_navigation_view_item(&element) && focus_item(&element))
+    })
 }
 
 fn focus_item(item: &Strong<DependencyObject>) -> bool {
@@ -1890,40 +1878,46 @@ pub(crate) fn handle_item_key_down(item: &Strong<DependencyObject>, key: u32, al
             true
         }
         VK_HOME | VK_END => {
-            let Some((entries, _)) = sibling_items(&nav, item) else { return false };
-            let target = if key == VK_HOME { entries.first() } else { entries.last() };
-            target.is_some_and(focus_item)
-        }
-        VK_LEFT if is_top_navigation_view(&nav) => focus_sibling(&nav, item, -1),
-        VK_RIGHT if is_top_navigation_view(&nav) => focus_sibling(&nav, item, 1),
-        VK_UP => focus_sibling(&nav, item, -1),
-        VK_DOWN => {
-            if NavigationViewItem::is_expanded(item)
-                && NavigationViewItem::has_children(item)
-                && let Some(children) = NavigationViewItem::menu_items(item)
-            {
-                for index in 0..ItemCollection::size(&children) {
-                    if let Ok(Value::Object(child)) = ItemCollection::get_at(&children, index)
-                        && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEM), child.type_index())
-                        && focus_item(&child)
-                    {
-                        return true;
-                    }
-                }
+            let Some((repeater, _, count)) = sibling_items(item) else { return false };
+            // The items of the pane are virtualized, unlike in WinUI, so the target may not exist yet.
+            let target = (0..count)
+                .map(|index| if key == VK_HOME { index } else { count - 1 - index })
+                .filter_map(|index| {
+                    let realized = ItemsRepeater::try_get_element(&repeater, index);
+                    let is_new = realized.is_none();
+                    Some((realized.or_else(|| ItemsRepeater::get_or_create_element(&repeater, index))?, is_new))
+                })
+                .find(|(element, _)| is_navigation_view_item(element));
+            let Some((target, is_new)) = target else { return false };
+            let focused = focus_item(&target);
+            if focused && is_new {
+                with_data_mut(&nav, |data| data.bring_into_view = Some(target.downgrade()));
+                wait_for_layout_updated(&nav);
             }
-            focus_sibling(&nav, item, 1)
+            focused
+        }
+        VK_LEFT if is_top_navigation_view(&nav) => focus_sibling(item, -1),
+        VK_RIGHT if is_top_navigation_view(&nav) => focus_sibling(item, 1),
+        VK_UP => focus_sibling(item, -1),
+        VK_DOWN => {
+            let children = NavigationViewItem::repeater(item)
+                .filter(|_| NavigationViewItem::is_expanded(item) && NavigationViewItem::has_children(item));
+            if let Some(children) = children
+                && let Some(view) = ItemsRepeater::items_source_view(&children)
+                && focus_realized_item(&children, 0..ItemsSourceView::count(&view))
+            {
+                return true;
+            }
+            focus_sibling(item, 1)
         }
         _ => false,
     }
 }
 
-fn focus_sibling(nav: &DependencyObject, item: &Strong<DependencyObject>, delta: i32) -> bool {
-    let Some((entries, index)) = sibling_items(nav, item) else { return false };
-    let next = index as i32 + delta;
-    if next < 0 || next as usize >= entries.len() {
-        return false;
-    }
-    focus_item(&entries[next as usize])
+fn focus_sibling(item: &Strong<DependencyObject>, delta: i32) -> bool {
+    let Some((repeater, index, count)) = sibling_items(item) else { return false };
+    let steps = if delta < 0 { index } else { count - 1 - index };
+    focus_realized_item(&repeater, (1..=steps).map(|step| index + delta * step))
 }
 
 /// Focus restoration when the pane closes: a focused item inside the closing pane hands focus
@@ -3285,6 +3279,12 @@ extern "C" fn on_layout_updated(ctx: *mut c_void, _sender: &DependencyObject, _a
         UIElement::remove_handler(&nav, token);
     }
     complete_pending_selection_change(&nav);
+    let made = with_data_mut(&nav, |data| data.bring_into_view.take()).flatten().and_then(|weak| weak.upgrade());
+    if let Some(item) = made
+        && UIElement::focus_state(&item) != FocusState::Unfocused
+    {
+        UIElement::start_bring_into_view_from_focus(&item, false);
+    }
 }
 
 /// `CompletePendingSelectionChange` (:2429-2449): shows the indicator and raises the
