@@ -386,9 +386,10 @@ fn type_name(value: &Value) -> String {
 #[test]
 fn content_and_collections_match_the_loader() {
     use uno_element::{
-        ContentControl, DependencyObjectCollection, commands::CommandBar, composition_target,
+        ContentControl, Control, DependencyObjectCollection, commands::CommandBar,
+        composition_target, repeater::ItemsRepeater,
     };
-    let (content, commands, add, frame) = both(
+    let (content, commands, add, items, parent, frame) = both(
         "ContentCollections.xaml",
         || activate_type(generated::content_collections::register()).unwrap(),
         |page| {
@@ -421,10 +422,26 @@ fn content_and_collections_match_the_loader() {
             let commands: Vec<_> = (0..DependencyObjectCollection::size(&commands))
                 .map(|i| type_name(&DependencyObjectCollection::get_at(&commands, i).unwrap()))
                 .collect();
+            // The containers of the children, not the parts of their templates: the loader leaves
+            // out the chevron and the InfoBadge of every NavigationViewItem, see the record
+            // 261227-vgf-xaml-content-and-collections.md.
+            let host = Control::get_template_child(
+                &named(page, "Parent"),
+                "NavigationViewItemMenuItemsHost",
+            );
+            let items: Vec<_> = (0..)
+                .map_while(|i| ItemsRepeater::try_get_element(host.as_ref().unwrap(), i))
+                .map(|item| {
+                    let content = type_name(&ContentControl::content(&item));
+                    (type_name(&Value::Object(item.clone())), content, box_of(&item))
+                })
+                .collect();
             (
                 type_name(&ContentControl::content(&bar)),
                 commands,
                 box_of(&named(page, "Add")),
+                items,
+                box_of(&named(page, "Parent")),
                 Frame(target.read_pixels()),
             )
         },
@@ -453,6 +470,23 @@ fn content_and_collections_match_the_loader() {
     }
     assert_eq!(frame.at(410, 110), red, "the outer shape");
     assert_eq!(frame.at(450, 150), nothing, "the hole");
+
+    let names: Vec<_> = items.iter().map(|(name, content, _)| (&name[..], &content[..])).collect();
+    assert_eq!(
+        names,
+        [
+            ("NavigationViewItem", "Str(\"Child\")"),
+            ("NavigationViewItemSeparator", "Null"),
+            ("NavigationViewItemHeader", "Str(\"Header\")"),
+        ]
+    );
+    // One below the other, under the row of the parent and inside it.
+    let mut top = parent[1] + 30.0;
+    for (name, _, at) in &items {
+        assert!(at[1] >= top && at[2] > 0.0 && at[3] > 0.0, "{name}: {at:?} below {top}");
+        top = at[1] + at[3];
+    }
+    assert!(top <= parent[1] + parent[3], "{items:?} in {parent:?}");
 }
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
@@ -523,8 +557,8 @@ fn items_that_a_property_cannot_take_stop_the_build() {
     let job = in_memory_job();
     for (body, message) in [
         (
-            "<NavigationViewItem><NavigationViewItem.MenuItems>\n<NavigationViewItem/></NavigationViewItem.MenuItems></NavigationViewItem>",
-            "NavigationViewItem.MenuItems: the property has no collection to add to",
+            "<ListView><ListView.GroupStyle>\n<GroupStyle/></ListView.GroupStyle></ListView>",
+            "ListView.GroupStyle: the property has no collection to add to",
         ),
         (
             "<StackPanel><TextBlock/>\n<SolidColorBrush/></StackPanel>",

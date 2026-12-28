@@ -43,5 +43,17 @@
                 </RadialGradientBrush>
             </Border.Background>
         </Border>
+        <NavigationView Canvas.Top="200" Width="600" Height="400" PaneDisplayMode="Left">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="Parent" Content="Parent" IsExpanded="True">
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="Child"/>
+                        <NavigationViewItemSeparator/>
+                        <NavigationViewItemHeader Content="Header"/>
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Other"/>
+            </NavigationView.MenuItems>
+        </NavigationView>
     </Canvas>
 </Page>

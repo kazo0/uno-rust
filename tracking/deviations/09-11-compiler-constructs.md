@@ -33,7 +33,7 @@ This describes the compiler after 09-29. Compilation stops at the first error wi
 
 | Member shape | Owner | Handling |
 | --- | --- | --- |
-| Attribute, attached member, property element, text, implicit content | 09-02, 09-27 | Metadata lookup, literal conversion, escaped braces, scalar assignment, object activation and collection append. Unknown members and duplicate explicit assignments fail. So does an item that a collection cannot take, an item for a property without a collection (`NavigationViewItem.MenuItems`, which WinUI has and the port does not implement yet) and an object that a property cannot take. The compiler asks the loader's own function about new objects, so position and message are the loader's. |
+| Attribute, attached member, property element, text, implicit content | 09-02, 09-27 | Metadata lookup, literal conversion, escaped braces, scalar assignment, object activation and collection append. Unknown members and duplicate explicit assignments fail. So does an item that a collection cannot take, an item for a property without a collection (`ListView.GroupStyle`, which WinUI has and the port does not implement yet) and an object that a property cannot take. The compiler asks the loader's own function about new objects, so position and message are the loader's. |
 | Intrinsic values, structs and enums | 09-02 | String, Double, Single, Int32, Int64 and Boolean intrinsic elements, typed conversion and positioned failures. |
 | Resources, merged and theme dictionaries, styles and setters | 09-03, 09-10 | Scoped recipes, URI registration, target types and setter values. |
 | Dictionary `Source` | 09-21 | A literal Source must name a dictionary of the compile set, or its ResourceDictionary must have `xamlc:Compile="False"`. |

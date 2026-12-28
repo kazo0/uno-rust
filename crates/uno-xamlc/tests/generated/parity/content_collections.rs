@@ -12,6 +12,7 @@ pub struct ContentCollections {
     pub bar: Strong<DependencyObject>,
     pub title: Strong<DependencyObject>,
     pub add: Strong<DependencyObject>,
+    pub parent: Strong<DependencyObject>,
 }
 
 impl ContentCollections {
@@ -125,6 +126,28 @@ impl ContentCollections {
         helpers::add_item(&obj26, PropertyIndex(5418), uno_props::Value::Object(obj28));
         helpers::set_object(&obj25, PropertyIndex(2), obj26);
         helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj25));
+        let obj29 = helpers::activate(TypeIndex(1076));
+        helpers::set_f64(&obj29, PropertyIndex(1112), 200.0);
+        helpers::set_f64(&obj29, PropertyIndex(132), 600.0);
+        helpers::set_f64(&obj29, PropertyIndex(120), 400.0);
+        helpers::set_enum(&obj29, PropertyIndex(5205), 1);
+        let obj30 = self.parent.clone();
+        helpers::register_name(&page, "Parent", &obj30);
+        helpers::set_str(&obj30, PropertyIndex(10), "Parent");
+        helpers::set_bool(&obj30, PropertyIndex(5241), true);
+        let obj31 = helpers::activate(TypeIndex(1081));
+        helpers::set_str(&obj31, PropertyIndex(10), "Child");
+        helpers::add_item(&obj30, PropertyIndex(5242), uno_props::Value::Object(obj31));
+        let obj32 = helpers::activate(TypeIndex(1087));
+        helpers::add_item(&obj30, PropertyIndex(5242), uno_props::Value::Object(obj32));
+        let obj33 = helpers::activate(TypeIndex(1085));
+        helpers::set_str(&obj33, PropertyIndex(10), "Header");
+        helpers::add_item(&obj30, PropertyIndex(5242), uno_props::Value::Object(obj33));
+        helpers::add_item(&obj29, PropertyIndex(5200), uno_props::Value::Object(obj30));
+        let obj34 = helpers::activate(TypeIndex(1081));
+        helpers::set_str(&obj34, PropertyIndex(10), "Other");
+        helpers::add_item(&obj29, PropertyIndex(5200), uno_props::Value::Object(obj34));
+        helpers::add_item(&obj1, PropertyIndex(76), uno_props::Value::Object(obj29));
         helpers::set_object(&page, PropertyIndex(107), obj1);
     }
 }
@@ -138,6 +161,7 @@ fn init(page: &Strong<DependencyObject>) {
         bar: helpers::activate(TypeIndex(240)),
         title: helpers::activate(TypeIndex(13)),
         add: helpers::activate(TypeIndex(204)),
+        parent: helpers::activate(TypeIndex(1081)),
     });
     uno_element::Page::set_component(page, component.clone());
     component.initialize_component();

@@ -218,8 +218,11 @@ fn with_data_mut<R>(item: &DependencyObject, f: impl FnOnce(&mut ItemData) -> R)
 
 /// `NavigationViewItem` metadata defaults (`NavigationViewItem.Properties.cs`): a 48px compact
 /// pane length and `SelectsOnInvoked = true`.
-fn item_default_value(_object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+fn item_default_value(object: &DependencyObject, property: PropertyIndex) -> Option<Value> {
     match property.0 {
+        // The get-only `MenuItems` vector: a read returns the collection the item was created
+        // with, so `<NavigationViewItem.MenuItems>` in XAML adds to it.
+        PROP_NAVIGATIONVIEWITEM_MENUITEMS => NavigationViewItem::menu_items(object).map(Value::Object),
         PROP_NAVIGATIONVIEWITEM_COMPACTPANELENGTH => Some(Value::F64(48.0)),
         PROP_NAVIGATIONVIEWITEM_SELECTSONINVOKED => Some(Value::Bool(true)),
         _ => None,
