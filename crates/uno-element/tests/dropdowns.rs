@@ -2048,6 +2048,49 @@ mod auto_suggest_box {
         Clipboard::clear();
     }
 
+    /// Uno Given_AutoSuggestBox.cs:314.
+    #[test]
+    fn when_user_input_undo_redo() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        watch_asb(&asb);
+        asb_focus(&asb);
+        let text_box = asb_text_box(&asb);
+        type_text(&root, "a");
+        let mut package = DataPackage::new();
+        package.set_text("a");
+        Clipboard::set_content(&package);
+        type_text(&root, "a");
+        for action in [TextBox::undo, TextBox::redo] {
+            press_key(&root, VK_ESCAPE, 0); // close the popup
+            root.layout().expect("layout");
+            assert!(!Popup::is_open(&asb_popup(&asb)));
+            clear_logs();
+            action(&text_box);
+            root.layout().expect("layout");
+            assert!(Popup::is_open(&asb_popup(&asb)));
+            assert_eq!(
+                text_changes().last().map(|(reason, _)| *reason),
+                Some(AUTO_SUGGESTION_BOX_TEXT_CHANGE_REASON_USER_INPUT)
+            );
+        }
+        Clipboard::clear();
+    }
+
+    /// D6 of 261228-g44: the chosen suggestion is a text from code.
+    #[test]
+    fn a_chosen_suggestion_clears_the_undo_history() {
+        let asb = asb_new(&["ab", "abc", "abcde"]);
+        let root = asb_load(&asb);
+        asb_focus(&asb);
+        let text_box = asb_text_box(&asb);
+        type_text(&root, "a");
+        assert!(TextBox::can_undo(&text_box));
+        AutoSuggestBox::choose_item(&asb, text("abc"));
+        assert_eq!(TextBox::text(&text_box), "abc");
+        assert!(!TextBox::can_undo(&text_box));
+    }
+
     #[test]
     fn when_text_changed_sequence() {
         let asb = asb_new(&["ab", "abc", "abcde"]);

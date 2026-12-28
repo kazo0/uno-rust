@@ -4943,8 +4943,9 @@ mod undo_history {
     use super::*;
     use uno_element::keyboard::VIRTUAL_KEY_MODIFIER_MENU;
     use uno_meta::tables::{
-        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_TEXTCHANGING, PROP_TEXTBOX_CANREDO,
-        PROP_TEXTBOX_CANUNDO, PROP_TEXTBOX_ISREADONLY,
+        EVENT_TEXTBOX_SELECTIONCHANGED, EVENT_TEXTBOX_TEXTCHANGED, EVENT_TEXTBOX_TEXTCHANGING,
+        EVENT_TEXTBOX_TEXTCOMPOSITIONENDED, PROP_TEXTBOX_ACCEPTSRETURN, PROP_TEXTBOX_CANREDO, PROP_TEXTBOX_CANUNDO,
+        PROP_TEXTBOX_ISREADONLY, PROP_TEXTBOX_MAXLENGTH, PROP_TEXTBOX_TEXT,
     };
 
     type Element = Strong<DependencyObject>;
@@ -4997,6 +4998,7 @@ mod undo_history {
             tb_key(root, character.to_ascii_uppercase() as u32, 0);
             tb_type(root, character.encode_utf8(&mut [0; 4]));
         }
+        root.layout().expect("layout"); // the next press hits this text
     }
 
     /// A focused TextBox with `text`.
@@ -5256,5 +5258,632 @@ mod undo_history {
             redo(&text_box, &"a".repeat(count));
         }
         assert_eq!(can(&text_box), (true, false));
+    }
+
+    // ---- a run of typing ----
+
+    /// UT 4515.
+    #[test]
+    fn when_typing_with_backspace_undo_redo() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "helo");
+        tb_key(&root, TB_VK_BACK, 0);
+        type_keys(&root, "lo");
+        assert_eq!(TextBox::text(&text_box), "hello");
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+    }
+
+    /// UT 4558.
+    #[test]
+    fn when_typing_over_selection_undo_redo() {
+        let (root, text_box) = focused("hello world");
+        TextBox::select(&text_box, 6, 5).expect("Select");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello hello");
+        undo(&text_box, "hello world");
+        assert_eq!(selection(&text_box), (6, 5));
+        redo(&text_box, "hello hello");
+        assert_eq!(selection(&text_box), (11, 0));
+    }
+
+    /// UT 4833.
+    #[test]
+    fn when_typing_nothing() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "he");
+        tb_key(&root, TB_VK_RIGHT, 0); // break typing run
+        type_keys(&root, "llo");
+        for _ in 0..3 {
+            tb_key(&root, TB_VK_BACK, 0);
+        }
+        assert_eq!(TextBox::text(&text_box), "he");
+        undo(&text_box, "he");
+        undo(&text_box, "");
+    }
+
+    /// UT 5321.
+    #[test]
+    fn when_caret_moves_typing_ends() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "hello");
+        tb_key(&root, TB_VK_LEFT, 0);
+        type_keys(&root, "ll");
+        assert_eq!(TextBox::text(&text_box), "hellllo");
+        undo(&text_box, "hello");
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+        redo(&text_box, "hellllo");
+    }
+
+    /// The other ways to move the caret, also where it does not move.
+    #[test]
+    fn every_way_to_move_the_caret_ends_the_run() {
+        type Way = fn(&support::TestRoot, &Element);
+        let ways: [(&str, Way); 6] = [
+            ("End", |root, _| tb_key(root, TB_VK_END, 0)),
+            ("Up", |root, _| tb_key(root, TB_VK_UP, 0)),
+            ("Down", |root, _| tb_key(root, 40, 0)),
+            ("Ctrl+A", |root, _| {
+                tb_key(root, TB_VK_A, CTRL);
+                tb_key(root, TB_VK_RIGHT, 0);
+            }),
+            ("Select", |_, text_box| {
+                TextBox::select(text_box, 0, 0).expect("Select");
+                TextBox::select(text_box, 3, 0).expect("Select");
+            }),
+            ("Undo and Redo", |_, text_box| {
+                TextBox::undo(text_box);
+                TextBox::redo(text_box);
+            }),
+        ];
+        for (name, way) in ways {
+            let (root, text_box) = focused("");
+            type_keys(&root, "one");
+            way(&root, &text_box);
+            type_keys(&root, "two");
+            assert_eq!(TextBox::text(&text_box), "onetwo", "{name}");
+            undo(&text_box, "one");
+            undo(&text_box, "");
+        }
+    }
+
+    /// An empty TextBox with the focus that the pointer can press everywhere.
+    fn pressable() -> (support::TestRoot, Element) {
+        let (root, text_box, viewer) = editor_pointer::load("", false);
+        let border = Control::template_root(&viewer).expect("the border of the viewer");
+        let transparent = TbValue::Object(uno_props::SolidColorBrush::create());
+        border.set_value(PropertyIndex(uno_meta::tables::PROP_BORDER_BACKGROUND), transparent).expect("Background");
+        tb_focus(&text_box);
+        (root, text_box)
+    }
+
+    /// The point in the middle of the box, which is after a short text.
+    fn center(text_box: &DependencyObject) -> (f64, f64) {
+        let size = UIElement::render_size(text_box);
+        (f64::from(size.width) / 2.0, f64::from(size.height) / 2.0)
+    }
+
+    /// UT 5058.
+    #[test]
+    fn when_pointer_clicked_typing_ends() {
+        let (root, text_box) = pressable();
+        type_keys(&root, "hello");
+        assert_eq!(selection(&text_box), (5, 0));
+        editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
+        editor_pointer::mouse(&root, InputKind::PointerUp, center(&text_box), 2);
+        assert_eq!(selection(&text_box), (5, 0), "the caret stays");
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hellohello");
+        undo(&text_box, "hello");
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+        redo(&text_box, "hellohello");
+    }
+
+    #[test]
+    fn a_tap_ends_the_run() {
+        let (root, text_box) = pressable();
+        type_keys(&root, "one");
+        ts_finger(&root, center(&text_box), (0.0, 0.0), TS, None);
+        assert_eq!(selection(&text_box), (3, 0), "the caret stays");
+        type_keys(&root, "two");
+        undo(&text_box, "one");
+    }
+
+    /// UT 5253. The upstream test waits five seconds; nothing here depends on the time.
+    #[test]
+    fn when_unfocused_typing_ends() {
+        let (text_box, other) = (tb_create(), tb_create());
+        TextBox::set_text(&other, "focus dummy").expect("Text");
+        let root = tb_tree_with(&[&text_box, &other]);
+        tb_focus(&text_box);
+        type_keys(&root, "hello");
+        tb_focus(&other);
+        tb_focus(&text_box);
+        type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hellohello");
+        undo(&text_box, "hello");
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+        redo(&text_box, "hellohello");
+    }
+
+    /// UT 4881, each data row.
+    #[test]
+    fn when_redo_copy_does_not_break_typing() {
+        for key in [VK_Y, TB_VK_C] {
+            let (root, text_box) = focused("");
+            type_keys(&root, "he");
+            tb_key(&root, key, CTRL);
+            type_keys(&root, "llo");
+            assert_eq!(TextBox::text(&text_box), "hello");
+            undo(&text_box, "");
+        }
+    }
+
+    /// UT 4920, each data row: the run ends even with nothing to cut or to paste.
+    #[test]
+    fn when_cut_paste_breaks_typing() {
+        for key in [TB_VK_X, TB_VK_V] {
+            ts_seed_clipboard("");
+            let (root, text_box) = focused("");
+            type_keys(&root, "he");
+            tb_key(&root, key, CTRL);
+            type_keys(&root, "llo");
+            assert_eq!(TextBox::text(&text_box), "hello");
+            undo(&text_box, "he");
+            undo(&text_box, "");
+            redo(&text_box, "he");
+            redo(&text_box, "hello");
+        }
+    }
+
+    #[test]
+    fn enter_is_part_of_the_run() {
+        let (root, text_box) = focused("");
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        type_keys(&root, "one");
+        tb_key(&root, TB_VK_RETURN, 0);
+        type_keys(&root, "two");
+        assert_eq!(TextBox::text(&text_box), "one\rtwo");
+        undo(&text_box, "");
+        redo(&text_box, "one\rtwo");
+    }
+
+    #[test]
+    fn a_surrogate_pair_is_undone_as_a_whole() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "a");
+        tb_key(&root, TB_VK_RIGHT, 0);
+        tb_type(&root, "\u{1F600}");
+        assert_eq!(TextBox::text(&text_box), "a\u{1F600}");
+        undo(&text_box, "a");
+        redo(&text_box, "a\u{1F600}");
+        assert_eq!(selection(&text_box), (3, 0));
+    }
+
+    /// The character moves the caret, so its key is handled, but there is nothing to undo.
+    #[test]
+    fn a_character_over_the_same_character_makes_no_step() {
+        let (root, text_box) = focused("a");
+        TextBox::select(&text_box, 0, 1).expect("Select");
+        watch(&text_box, |_, _, _| {});
+        let typed = send(&root, &InputEvent::new(InputKind::Character, TS).with_text("a"));
+        assert!(typed.handled);
+        assert_eq!(TextBox::text(&text_box), "a");
+        assert_eq!(selection(&text_box), (1, 0));
+        assert_eq!(take_events(), ["selection"]);
+        assert_eq!(can(&text_box), (false, false));
+    }
+
+    // ---- the pointer is pressed ----
+
+    /// UT 5127.
+    #[test]
+    fn when_pointer_pressed_undo() {
+        let (root, text_box) = pressable();
+        type_keys(&root, "hello");
+        editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
+        // Shouldn't be able to undo
+        undo(&text_box, "hello");
+        tb_watch_key_handled(&text_box);
+        tb_key(&root, VK_Z, CTRL);
+        assert!(!tb_take_key_handled());
+        assert_eq!(TextBox::text(&text_box), "hello");
+        editor_pointer::mouse(&root, InputKind::PointerUp, center(&text_box), 2);
+        undo(&text_box, "");
+        redo(&text_box, "hello");
+    }
+
+    /// UT 5185.
+    #[test]
+    fn when_pointer_pressed_redo() {
+        let (root, text_box) = pressable();
+        type_keys(&root, "hello");
+        undo(&text_box, "");
+        editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
+        // Shouldn't be able to redo
+        redo(&text_box, "");
+        editor_pointer::mouse(&root, InputKind::PointerUp, center(&text_box), 2);
+        redo(&text_box, "hello");
+        undo(&text_box, "");
+    }
+
+    // ---- deleting ----
+
+    /// UT 5379.
+    #[test]
+    fn when_repeated_delete_undo_redo() {
+        let (root, text_box) = focused("hello");
+        for _ in 0..4 {
+            tb_key(&root, TB_VK_DELETE, 0);
+        }
+        for text in ["lo", "llo", "ello", "hello"] {
+            undo(&text_box, text);
+        }
+        for text in ["ello", "llo", "lo", "o"] {
+            redo(&text_box, text);
+        }
+    }
+
+    /// UT 5433.
+    #[test]
+    fn when_ctrl_delete_undo_redo() {
+        let (root, text_box) = focused("hello world");
+        tb_key(&root, TB_VK_DELETE, CTRL);
+        undo(&text_box, "hello world");
+        assert_eq!(selection(&text_box), (0, 6), "When Ctrl-delete is undone, we select what was (un)deleted!!!");
+        redo(&text_box, "world");
+    }
+
+    #[test]
+    fn ctrl_backspace_is_a_step_of_its_own() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one two");
+        tb_key(&root, TB_VK_BACK, CTRL);
+        type_keys(&root, "six");
+        assert_eq!(TextBox::text(&text_box), "one six");
+        undo(&text_box, "one ");
+        undo(&text_box, "one two");
+        assert_eq!(selection(&text_box), (7, 0));
+        undo(&text_box, "");
+    }
+
+    // ---- the clipboard ----
+
+    /// UT 3142.
+    #[test]
+    fn when_paste_history_remains_intact() {
+        let (_root, text_box) = focused("initial");
+        ts_seed_clipboard("copied content");
+        TextBox::paste_from_clipboard(&text_box);
+        assert_eq!(TextBox::text(&text_box), "copied contentinitial");
+        ts_seed_clipboard("copied content 2");
+        TextBox::paste_from_clipboard(&text_box);
+        assert_eq!(TextBox::text(&text_box), "copied contentcopied content 2initial");
+        undo(&text_box, "copied contentinitial");
+        undo(&text_box, "initial");
+    }
+
+    /// UT 3198.
+    #[test]
+    fn when_paste_the_same_text() {
+        let (_root, text_box) = tb_tree();
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        TextBox::set_text(&text_box, "copied\r\ncontent").expect("Text");
+        tb_focus(&text_box);
+        ts_seed_clipboard("copied\r\ncontent");
+        TextBox::select_all(&text_box);
+        TextBox::paste_from_clipboard(&text_box);
+        assert_eq!(selection(&text_box), ("copied\rcontent".len() as i32, 0));
+    }
+
+    /// UT 5467.
+    #[test]
+    fn when_paste_does_not_change_text() {
+        let (root, text_box) = focused("t");
+        tb_key(&root, TB_VK_END, 0);
+        tb_key(&root, TB_VK_LEFT, VIRTUAL_KEY_MODIFIER_SHIFT);
+        assert_eq!(selection(&text_box), (0, 1));
+        ts_seed_clipboard("t");
+        TextBox::paste_from_clipboard(&text_box);
+        assert_eq!(selection(&text_box), (1, 0));
+    }
+
+    type Cut = fn(&support::TestRoot, &Element);
+    const CUTS: [(&str, Cut); 3] = [
+        ("key", |root, _| tb_key(root, TB_VK_X, CTRL)),
+        ("menu", |_, text_box| TextBox::execute_command(text_box, TextCommand::Cut)),
+        ("CutSelectionToClipboard", |_, text_box| {
+            TextBox::cut_selection_to_clipboard(text_box);
+        }),
+    ];
+
+    /// D2: Uno clears the history.
+    #[test]
+    fn a_cut_is_a_step() {
+        for (name, cut) in CUTS {
+            let (root, text_box) = focused("");
+            type_keys(&root, "one two");
+            TextBox::select(&text_box, 1, 3).expect("Select");
+            watch(&text_box, |_, _, _| {});
+            cut(&root, &text_box);
+            assert_eq!(ts_clipboard_text(), "ne ", "{name}");
+            assert_eq!(TextBox::text(&text_box), "otwo", "{name}");
+            assert_eq!(TextBox::editor_text(&text_box).as_deref(), Some("otwo"), "{name}");
+            assert_eq!(take_events(), NAMES, "{name}");
+            undo(&text_box, "one two");
+            assert_eq!(selection(&text_box), (1, 3), "{name}");
+            undo(&text_box, "");
+            redo(&text_box, "one two");
+            redo(&text_box, "otwo");
+        }
+    }
+
+    #[test]
+    fn a_cut_that_is_not_allowed_keeps_the_text() {
+        extern "C" fn handle(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            args.payload_mut::<TextControlCuttingToClipboardEventArgs>().expect("payload").set_handled(true);
+        }
+        let read_only: fn(&Element) = |text_box| tb_set_bool(text_box, PROP_TEXTBOX_ISREADONLY, true);
+        let handled: fn(&Element) = |text_box| {
+            let event = EventIndex(EVENT_TEXTBOX_CUTTINGTOCLIPBOARD);
+            UIElement::add_handler(text_box, event, handle, std::ptr::null_mut(), None, false);
+        };
+        for refuse in [read_only, handled] {
+            for (name, cut) in CUTS {
+                ts_seed_clipboard("clip");
+                let (root, text_box) = focused("one");
+                TextBox::select_all(&text_box);
+                refuse(&text_box);
+                cut(&root, &text_box);
+                assert_eq!(TextBox::text(&text_box), "one", "{name}");
+                assert_eq!(selection(&text_box), (0, 3), "{name}");
+                assert_eq!(can(&text_box), (false, false), "{name}");
+                assert_eq!(ts_clipboard_text(), "clip", "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn cut_selection_to_clipboard_returns_the_text_only_when_it_was_cut() {
+        let (_root, text_box) = focused("one");
+        assert_eq!(TextBox::cut_selection_to_clipboard(&text_box), None);
+        TextBox::select(&text_box, 0, 2).expect("Select");
+        assert_eq!(TextBox::cut_selection_to_clipboard(&text_box).as_deref(), Some("on"));
+        TextBox::select_all(&text_box);
+        watch(&text_box, refuse);
+        assert_eq!(TextBox::cut_selection_to_clipboard(&text_box), None);
+        assert_eq!(TextBox::text(&text_box), "e");
+    }
+
+    // ---- text from code, and the delete button ----
+
+    /// D4: Uno clears the history.
+    #[test]
+    fn selected_text_from_code_is_a_step() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one two");
+        TextBox::select(&text_box, 4, 3).expect("Select");
+        TextBox::set_selected_text(&text_box, "three").expect("SelectedText");
+        assert_eq!(TextBox::text(&text_box), "one three");
+        let after = selection(&text_box);
+        undo(&text_box, "one two");
+        assert_eq!(selection(&text_box), (4, 3));
+        undo(&text_box, "");
+        redo(&text_box, "one two");
+        redo(&text_box, "one three");
+        assert_eq!(selection(&text_box), after);
+    }
+
+    /// D3, T-g44-02.
+    #[test]
+    fn the_delete_button_clears_the_history() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        let delete = Control::get_template_child(&text_box, "DeleteButton").expect("DeleteButton");
+        uno_element::raise_direct_event(&delete, EventIndex(EVENT_BUTTONBASE_CLICK), &mut RoutedEventArgs::new());
+        assert_eq!(TextBox::text(&text_box), "");
+        assert_eq!(can(&text_box), (false, false));
+        undo(&text_box, "");
+    }
+
+    /// D6, T-g44-02.
+    #[test]
+    fn text_from_code_clears_the_history_when_it_differs() {
+        use uno_binding::Binding;
+        let (root, text_box) = focused("");
+        type_keys(&root, "one");
+        TextBox::set_text(&text_box, "one").expect("Text");
+        assert_eq!(can(&text_box), (true, false), "the same text");
+        let (_peer, provider) = tb_peer(&text_box);
+        patterns::value::set_value(&provider, "two").expect("SetValue");
+        undo(&text_box, "two");
+        assert_eq!(can(&text_box), (false, false), "SetValue of the peer");
+
+        let source = TextBox::create();
+        TextBox::set_text(&source, "three").expect("Text");
+        let binding = Binding::with_path("Text");
+        Binding::set_source(&binding, TbValue::Object(source.clone())).expect("Source");
+        uno_binding::set_binding(&text_box, PropertyIndex(PROP_TEXTBOX_TEXT), &binding);
+        assert_eq!(TextBox::text(&text_box), "three");
+        TextBox::set_selected_text(&text_box, "s").expect("SelectedText");
+        assert_eq!(can(&text_box), (true, false));
+        TextBox::set_text(&source, "four").expect("Text");
+        undo(&text_box, "four");
+        assert_eq!(can(&text_box), (false, false), "a binding");
+    }
+
+    /// A handler that refuses every edit.
+    fn refuse(_: &Element, name: &str, args: &mut RoutedEventArgs) {
+        if name == "before" {
+            args.payload_mut::<TextBoxBeforeTextChangingEventArgs>().expect("payload").set_cancel(true);
+        }
+    }
+
+    /// D5: Uno keeps the history.
+    #[test]
+    fn a_refused_edit_clears_the_history() {
+        type Edit = fn(&support::TestRoot, &Element);
+        let edits: [(&str, Edit); 4] = [
+            ("a character", |root, _| type_keys(root, "x")),
+            ("Undo", |_, text_box| TextBox::undo(text_box)),
+            ("Redo", |_, text_box| TextBox::redo(text_box)),
+            ("Text", |_, text_box| assert!(TextBox::set_text(text_box, "x").is_err())),
+        ];
+        for (name, edit) in edits {
+            let (root, text_box) = focused("");
+            type_keys(&root, "one");
+            tb_key(&root, TB_VK_HOME, 0);
+            type_keys(&root, "two");
+            undo(&text_box, "one");
+            TextBox::select(&text_box, 1, 2).expect("Select");
+            assert_eq!(can(&text_box), (true, true));
+            watch(&text_box, refuse);
+            edit(&root, &text_box);
+            assert_eq!(take_events(), ["before"], "{name}");
+            assert_eq!(TextBox::text(&text_box), "one", "{name}");
+            assert_eq!(selection(&text_box), (1, 2), "{name}");
+            assert_eq!(can(&text_box), (false, false), "{name}");
+        }
+    }
+
+    /// T-g44-04.
+    #[test]
+    fn a_handler_can_clear_the_history_or_set_the_text_before_an_undo() {
+        let clear: fn(&Element) = |text_box| TextBox::clear_undo_redo_history(text_box);
+        let set: fn(&Element) = |text_box| TextBox::set_text(text_box, "a longer text").expect("Text");
+        for change in [clear, set] {
+            for delete_word in [false, true] {
+                let (root, text_box) = focused("one two");
+                tb_key(&root, TB_VK_DELETE, 0);
+                let done = std::cell::Cell::new(false);
+                watch(&text_box, move |text_box, name, _| {
+                    if name == "before" && !done.replace(true) {
+                        change(text_box);
+                    }
+                });
+                if delete_word {
+                    tb_key(&root, TB_VK_DELETE, CTRL);
+                    assert_eq!(TextBox::text(&text_box), "two");
+                } else {
+                    undo(&text_box, "one two");
+                    assert_eq!(can(&text_box), (false, false));
+                }
+                TextBox::undo(&text_box);
+                TextBox::redo(&text_box);
+            }
+        }
+    }
+
+    #[test]
+    fn max_length_limits_the_history_too() {
+        let set_max = |text_box: &Element, max: i32| {
+            text_box.set_value(PropertyIndex(PROP_TEXTBOX_MAXLENGTH), TbValue::I32(max)).expect("MaxLength");
+        };
+        let (root, text_box) = focused("");
+        set_max(&text_box, 3);
+        type_keys(&root, "one");
+        tb_key(&root, TB_VK_RIGHT, 0);
+        type_keys(&root, "x");
+        assert_eq!(TextBox::text(&text_box), "one");
+        undo(&text_box, "");
+        assert_eq!(can(&text_box), (false, true), "a character that does not fit makes no step");
+
+        set_max(&text_box, 0);
+        type_keys(&root, "one two");
+        TextBox::select_all(&text_box);
+        tb_key(&root, TB_VK_DELETE, 0);
+        set_max(&text_box, 3);
+        undo(&text_box, "one");
+        assert_eq!(selection(&text_box), (0, 3));
+    }
+
+    // ---- input method ----
+
+    thread_local! {
+        static ENDED: RefCell<Vec<(i32, i32)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn watch_composition_ended(text_box: &Element) {
+        extern "C" fn ended(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+            let args = args
+                .payload::<uno_element::text_editing::text_event_args::TextCompositionEndedEventArgs>()
+                .expect("payload");
+            ENDED.with(|log| log.borrow_mut().push((args.start_index(), args.length())));
+        }
+        ENDED.take();
+        let event = EventIndex(EVENT_TEXTBOX_TEXTCOMPOSITIONENDED);
+        UIElement::add_handler(text_box, event, ended, std::ptr::null_mut(), None, false);
+    }
+
+    fn compose(root: &support::TestRoot, text: &str) {
+        send(root, &InputEvent::new(InputKind::CompositionStart, TS));
+        send(root, &composition(InputKind::CompositionUpdate, text, 0, 0));
+    }
+
+    fn commit(root: &support::TestRoot, text: &str) {
+        compose(root, "ni");
+        send(root, &composition(InputKind::CompositionCommit, text, 0, 0));
+    }
+
+    #[test]
+    fn a_commit_is_typing() {
+        let (root, text_box) = focused("");
+        type_keys(&root, "a");
+        commit(&root, "\u{4F60}");
+        type_keys(&root, "b");
+        assert_eq!(TextBox::text(&text_box), "a\u{4F60}b");
+        undo(&text_box, "");
+        redo(&text_box, "a\u{4F60}b");
+        TextBox::select(&text_box, 1, 1).expect("Select");
+        commit(&root, "c");
+        assert_eq!(TextBox::text(&text_box), "acb");
+        undo(&text_box, "a\u{4F60}b");
+        assert_eq!(selection(&text_box), (1, 1));
+    }
+
+    #[test]
+    fn a_cancelled_composition_makes_no_step() {
+        let (root, text_box) = focused("");
+        compose(&root, "ni");
+        send(&root, &InputEvent::new(InputKind::CompositionCancel, TS));
+        assert_eq!(can(&text_box), (false, false));
+        type_keys(&root, "one");
+        undo(&text_box, "");
+        compose(&root, "ni");
+        send(&root, &InputEvent::new(InputKind::CompositionCancel, TS));
+        assert_eq!(can(&text_box), (false, true));
+        redo(&text_box, "one");
+    }
+
+    #[test]
+    fn undo_ends_an_open_composition_and_undoes_the_step_before_it() {
+        for typed in ["one", ""] {
+            let (root, text_box) = focused("");
+            type_keys(&root, if typed.is_empty() { "x" } else { typed });
+            if typed.is_empty() {
+                // A run that is typed and deleted again: the step changes nothing.
+                tb_key(&root, TB_VK_BACK, 0);
+            }
+            compose(&root, "ni");
+            watch_composition_ended(&text_box);
+            undo(&text_box, "");
+            assert_eq!(ENDED.take(), [(typed.len() as i32, 0)], "{typed:?}");
+            assert_eq!(TextBox::composition_text(&text_box), "");
+            assert_eq!(can(&text_box), (false, true));
+            redo(&text_box, typed);
+        }
+    }
+
+    #[test]
+    fn undo_with_an_empty_history_leaves_the_composition_open() {
+        let (root, text_box) = focused("");
+        compose(&root, "ni");
+        watch_composition_ended(&text_box);
+        TextBox::undo(&text_box);
+        assert_eq!(TextBox::composition_text(&text_box), "ni");
+        assert!(ENDED.take().is_empty());
     }
 }
