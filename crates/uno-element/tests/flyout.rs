@@ -2648,7 +2648,7 @@ fn a_context_flyout_opens_above_the_pointer() {
 
 /// Options with only a position leave the placement to the flyout
 /// (FlyoutShowOptions_partial.cpp, `m_placement = Auto`; FlyoutBase_partial.cpp:1077-1081).
-/// For BottomEdgeAlignedLeft the point is the top left corner (:3273-3277).
+/// For BottomEdgeAlignedLeft the point is the top left corner (:3279-3283).
 #[test]
 fn a_context_flyout_with_a_placement_opens_there() {
     let flyout = flyout_with(&sized_border(80.0, 40.0));
@@ -2680,7 +2680,7 @@ fn places_right_to_left(flyout: &Strong<DependencyObject>) -> [(f32, f32, f32, f
 }
 
 /// WinUI takes half the width off the point and then makes that the right edge, so the default
-/// placement Top is not centred here (FlyoutBase_partial.cpp:3253-3256, 3616).
+/// placement Top is not centred here (FlyoutBase_partial.cpp:3256-3259, 3616).
 #[test]
 fn a_context_flyout_right_to_left() {
     let flyout = flyout_with(&sized_border(80.0, 40.0));
