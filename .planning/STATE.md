@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 current_phase: 11
 current_phase_name: Popup, Event and Lost-Edit Fixes
 status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-stopped_at: Phase 11 merged; second milestone audit found five older defects (N1 to N5)
+stopped_at: The blockers of the second milestone audit are fixed; human checks and the milestone close are open
 last_updated: "2026-12-27T04:14:31.277Z"
-last_activity: 2026-12-27
-last_activity_desc: Second milestone audit; NavigationView data items fixed as quick task 261227-pyl
+last_activity: 2026-12-28
+last_activity_desc: Second milestone audit; its six blockers, N7 and N8 fixed as quick tasks 261227-vgd, 261227-vgf and 261227-vgp
 state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
   total_phases: 11
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 11 (Popup, Event and Lost-Edit Fixes) — merged, human checks open
 Plan: 18 of 18
 Status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-Last activity: 2026-12-27 — second milestone audit (v1.0-MILESTONE-AUDIT.md); quick task 261227-pyl fixed NavigationView data items
+Last activity: 2026-12-28 — quick tasks 261227-vgd, 261227-vgf and 261227-vgp fixed the six blockers of the second milestone audit, and N7 and N8
 
 Progress: 293/293 plans ([█████████░] 91%).
 
@@ -192,6 +192,9 @@ None yet.
 | 261227-f74 | Split the items of a top NavigationView in the measure pass, so the overflow menu is right on load | 2026-12-27 | b02894cf | [261227-f74-top-navigation-overflow-on-load](./quick/261227-f74-top-navigation-overflow-on-load/) |
 | 261227-f75 | Let storyboards on a loaded page find their targets, and keep animated brush colors in a theme change | 2026-12-27 | ce54632a | [261227-f75-brush-color-animation-in-visual-states](./quick/261227-f75-brush-color-animation-in-visual-states/) |
 | 261227-pyl | Let NavigationView entries from data be clicked, selected and templated | 2026-12-27 | 9e74b320 | [261227-pyl-make-navigationview-items-from-menuitems](./quick/261227-pyl-make-navigationview-items-from-menuitems/) |
+| 261227-vgd | Draw lists without a height limit, paint the background of a Page, show the value of an editable ComboBox once | 2026-12-28 | 8ed06d14 | [261227-vgd-fix-audit-blockers-in-layout-and-paintin](./quick/261227-vgd-fix-audit-blockers-in-layout-and-paintin/) |
+| 261227-vgf | Let XAML fill CommandBar, RadialGradientBrush, geometries and NavigationViewItem.MenuItems | 2026-12-28 | 1b1a8f7d | [261227-vgf-fix-audit-blockers-in-xaml-commandbar-co](./quick/261227-vgf-fix-audit-blockers-in-xaml-commandbar-co/) |
+| 261227-vgp | Show the text commands in the context menu of TextBox, PasswordBox and TextBlock (undo left out, waits for the owner) | 2026-12-28 | 51a74c47 | [261227-vgp-show-the-text-commands-in-the-context-me](./quick/261227-vgp-show-the-text-commands-in-the-context-me/) |
 
 ### Roadmap Evolution
 

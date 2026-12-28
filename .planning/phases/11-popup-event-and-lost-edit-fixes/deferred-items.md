@@ -25,3 +25,10 @@ Defects found while executing plans that did not cause them.
 | 261227-vgf | `ItemsControl.GroupStyle` cannot be filled in XAML: "the property has no collection to add to". | crates/uno-xamlc/tests/parity.rs items_that_a_property_cannot_take_stop_the_build |
 | 261227-vgf | Finding N6, the part that is left: `<Grid ColumnDefinitions="*,Auto">`, and text inside a TextBox. The WinUI IDL declares no content property for TextBox. | 261227-vgf-PLAN, "Not in this plan" |
 | 261227-vgf | The extractor (tools/xamlom-extract) drops every `[ContentProperty]`. The content properties are patches in api/sources/overrides.json, kept by hand, so one that is missing shows only when somebody writes that XAML. | 261227-vgf-PLAN, "Root causes" |
+| 261227-vgd | `SingleSelectionFollowsFocus` of ListBox, ListView and GridView is false by default; in WinUI it is true (DefaultValues.cpp 54-62). The arrow keys move the focus and not the selection. | 261227-vgd-SUMMARY, open points |
+| 261227-vgd | A TextBox draws its selection also without the focus. Uno draws it only with the focus. | 261227-vgd-SUMMARY, open points |
+| 261227-vgp | A TextBox has no undo history, so no Ctrl+Z and no Undo and Redo in its menu. Planned as task 3 of 261227-vgp; waits for the owner. | tracking/deviations/261227-vgp-text-context-menu.md |
+| 261227-vgp | Right to left, TextBox and PasswordBox draw Latin text from the left edge, a TextBlock from the right. Not compared with WinUI. | 261227-vgp-SUMMARY, open points |
+| 261227-vgp | Selected text in a TextBox stays black, in a TextBlock it becomes white. Not compared with WinUI. | 261227-vgp-SUMMARY, open points |
+| 261227-vgp | A flyout with Placement Left or Right at a right-to-left target does not swap sides, as WinUI does. | tracking/deviations/261227-vgp-text-context-menu.md |
+| 261227-vgp | A plain CommandBarFlyout of an app shows none of its commands. | tracking/deviations/261227-vgp-text-context-menu.md |
