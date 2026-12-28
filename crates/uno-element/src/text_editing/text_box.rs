@@ -30,7 +30,7 @@
 //! `ButtonCollapsed`.
 //!
 //! **Input.** KeyDown drives editing and navigation (Left/Right/Home/End/Up/Down, Backspace/
-//! Delete, Ctrl+word/line/A/C/X/V, Shift-selection, Enter when `AcceptsReturn`); CharacterReceived
+//! Delete, Ctrl+word/line/A/C/X/V/Z/Y, Shift-selection, Enter when `AcceptsReturn`); CharacterReceived
 //! inserts typed characters with surrogate pairing; the Phase 5 [`TextInputClient`] seam drives
 //! IME composition (`composition_started/updated/committed/cancelled`) and `notify_caret_changed`
 //! runs after every caret move with no class-data borrow held. The composed text is on screen, but
@@ -44,6 +44,12 @@
 //! events (a handler's `Handled` skips the default). Pasted text is plain text only, capped and
 //! truncated to `MaxLength`; no text is logged (T-08-06).
 //!
+//! **History.** Every edit goes through `apply_model_op`, which records the old text and both
+//! selections when it commits the new model, before any event. A run of typing is one step. `Text`
+//! from code, the delete button and an edit that `BeforeTextChanging` refuses clear the history, so
+//! a removed text does not come back. The rules, and where they differ from Uno, are in
+//! `tracking/deviations/261228-g44-text-box-undo-history.md`.
+//!
 //! **Context flyout.** `ContextFlyout` (from the Fluent style or the app) opens on RightTapped;
 //! the command availability and execution for `TextCommandBarFlyout` (08-06) is exposed through
 //! [`TextBox::command_bar_state`] and [`TextBox::execute_command`].
@@ -51,7 +57,7 @@
 //! **Header.** `UpdateHeaderPresenterVisibility` realizes the deferred `HeaderContentPresenter`
 //! for a `HeaderTemplate` or a non-empty `Header` and collapses it otherwise.
 //!
-//! Not ported: touch grippers, undo/redo, spell-check, the description
+//! Not ported: touch grippers, spell-check, the description
 //! presenter's layout beyond its template bindings, and the OS UIA host bridge.
 
 use std::cell::RefCell;

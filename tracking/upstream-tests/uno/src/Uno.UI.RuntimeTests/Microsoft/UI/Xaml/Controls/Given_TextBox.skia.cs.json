@@ -102,15 +102,15 @@
     },
     {
       "name": "When_CanPasteClipboardContent_Changes_With_Peer_Then_Peer_Is_Invalidated",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "n/a:the port does not invalidate the automation peer on Clipboard.ContentChanged"
     },
     {
       "name": "When_CanPasteClipboardContent_Changes_Without_Peer_Then_No_Peer_Is_Created",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "n/a:the port does not invalidate the automation peer on Clipboard.ContentChanged"
     },
     {
       "name": "When_CanRedo_CanUndo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_CaretDrag_Beyond_Viewport_Then_Scrolls_To_Follow_Preview",
@@ -186,7 +186,7 @@
     },
     {
       "name": "When_Caret_Moves_Typing_Ends",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Caret_Positioning_With_Complex_Transformations",
@@ -222,7 +222,7 @@
     },
     {
       "name": "When_ClearUndoRedoHistory",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Copy_Paste",
@@ -242,7 +242,7 @@
     },
     {
       "name": "When_Ctrl_Delete_Undo_Redo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Ctrl_End_ScrollViewer_Vertical_Offset",
@@ -262,7 +262,7 @@
     },
     {
       "name": "When_Cut_Paste_Breaks_Typing",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Cut_While_Pointer_Held",
@@ -542,15 +542,15 @@
     },
     {
       "name": "When_Paste_Does_Not_Change_Text",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Paste_History_Remains_Intact",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Paste_The_Same_Text",
-      "disposition": "n/a:undo history, typing-run and peer invalidation on Clipboard.ContentChanged are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Paste_While_Pointer_Held",
@@ -562,7 +562,7 @@
     },
     {
       "name": "When_Pointer_Clicked_Typing_Ends",
-      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
+      "disposition": "ported"
     },
     {
       "name": "When_Pointer_Hold_Drag",
@@ -574,11 +574,11 @@
     },
     {
       "name": "When_Pointer_Pressed_Redo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Pointer_Pressed_Undo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Pointer_RightClick_No_Selection",
@@ -614,11 +614,11 @@
     },
     {
       "name": "When_Redo_Copy_DoesNot_Break_Typing",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Repeated_Delete_Undo_Redo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_RightClick_Flyout_Copy_Closes_Flyout",
@@ -730,11 +730,11 @@
     },
     {
       "name": "When_Text_Changed_Events",
-      "disposition": "n/a:undo history cleared on TextChanged is not ported"
+      "disposition": "n/a:checks that TextChanged comes after SelectionChanged; Uno queues TextChanged (TextBoxCore.cs:525), the port raises it at once (tracking/deviations/11-10-text-composition-events.md)"
     },
     {
       "name": "When_Text_Changed_History_Cleared",
-      "disposition": "n/a:undo history cleared on TextChanged is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Text_Cleared_No_Paint",
@@ -1114,23 +1114,23 @@
     },
     {
       "name": "When_Typing_After_Caret_Tap_Flyout_Stays_Closed_iOS",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "n/a:native input view (invisible text input) behaviour is not ported"
     },
     {
       "name": "When_Typing_Nothing",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Typing_Over_Selection_Undo_Redo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Typing_Raises_CharacterReceived_After_KeyDown",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "n/a:Uno makes the character from the injected key event; here the host sends the character as an event of its own"
     },
     {
       "name": "When_Typing_Then_Invisible_Input_Tracks_ContentElement_Not_Text",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "n/a:native input view (invisible text input) behaviour is not ported"
     },
     {
       "name": "When_Typing_While_Pointer_Held",
@@ -1138,23 +1138,23 @@
     },
     {
       "name": "When_Typing_with_Backspace_Undo_Redo",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Undo_Redo_Basic",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Undo_Redo_ContextMenu_Basic",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Undo_Redo_Keyboard_Basic",
-      "disposition": "n/a:undo/redo history is not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Unfocused_Typing_Ends",
-      "disposition": "n/a:typing-run tracking and native input view (invisible text input) behaviour are not ported"
+      "disposition": "ported"
     },
     {
       "name": "When_Up_WithWithout_Shift",
