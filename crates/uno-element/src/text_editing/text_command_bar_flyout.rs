@@ -8,9 +8,8 @@
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_TextBox.ContextFlyout.cs
 //!
 //! **Buttons.** `Opening` runs `UpdateButtons`, which asks the placement target what it
-//! supports (`GetButtonsToAdd`, TextCommandBarFlyout.cpp:322-510) and lays the buttons out:
-//! Mouse menus put Cut, Copy and Paste in overflow alongside Select All. The rules
-//! are WinUI's per target type:
+//! supports (`GetButtonsToAdd`, TextCommandBarFlyout.cpp:322-510) and puts the buttons into the
+//! command collections. The rules are WinUI's per target type:
 //!
 //! - `TextBox`: Cut (not read-only, selection), Paste (not read-only, `CanPasteClipboardContent`),
 //!   Copy (selection), Select All (non-empty text);
@@ -19,13 +18,16 @@
 //!   Cut or Copy (T-08-07).
 //!
 //! Each button carries its keyboard accelerator (`TextCommandKeyboardAcceleratorKey*`: Ctrl+X,
-//! C, V, Z, Y, A), which is how callers and the ported tests identify it. The TextBlock mouse
-//! menu presents its secondary commands as an expanded list of AppBarButtons. Editable targets
-//! still expose the typed [`TextControlButton`] list (`tracking/deviations/08-06-text-command-bar-flyout.md`).
+//! C, V, A), which is how callers and the ported tests identify it.
+//!
+//! **Content.** The two command collections are the only source of what is shown, so a button
+//! that an app adds in its own `Opening` handler is shown too. The `FlyoutPresenter` holds a row
+//! for the primary commands and a `CommandBarOverflowPresenter` for the secondary ones, in place
+//! of WinUI's `CommandBarFlyoutCommandBar` (`tracking/deviations/261227-vgp-text-context-menu.md`).
 //!
 //! **Execution.** `Execute*Command` runs the command on the target (TextBox and PasswordBox
-//! through their command entry points, TextBlock through its selection manager) and the flyout
-//! closes, as a CommandBarFlyout does when a command is invoked.
+//! through their command entry points, TextBlock through its selection manager), and a click on
+//! a secondary command closes the flyout.
 //!
 //! **Defaults.** `TextBox`, `PasswordBox` and `TextBlock` report a `TextCommandBarFlyout` as the
 //! default value of `ContextFlyout` and `SelectionFlyout` (`GetDefaultValue2`), created on first
@@ -38,25 +40,35 @@ use std::ffi::c_void;
 use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, PROP_APPBARBUTTON_LABEL,
-    PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_TEMPLATE,
-    PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_ISREADONLY, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK,
-    TYPE_TEXTBOX, TYPE_TEXTCOMMANDBARFLYOUT,
+    EVENT_BUTTONBASE_CLICK, EVENT_FLYOUTBASE_CLOSED, EVENT_FLYOUTBASE_OPENING, EVENT_TOGGLEBUTTON_CHECKED,
+    EVENT_TOGGLEBUTTON_UNCHECKED, PROP_APPBARBUTTON_LABEL, PROP_BUTTON_FLYOUT, PROP_CONTENTCONTROL_CONTENT,
+    PROP_CONTENTPRESENTER_CONTENT, PROP_CONTROL_BACKGROUND, PROP_CONTROL_BORDERBRUSH, PROP_CONTROL_PADDING,
+    PROP_CONTROL_TEMPLATE, PROP_FLYOUTBASE_PLACEMENT, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT,
+    PROP_FRAMEWORKELEMENT_MINHEIGHT, PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_WIDTH,
+    PROP_STACKPANEL_ORIENTATION, PROP_SYMBOLICON_SYMBOL, PROP_TEXTBLOCK_TEXT, PROP_TEXTBOX_ISREADONLY,
+    PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_PASSWORDBOX, TYPE_TEXTBLOCK, TYPE_TEXTBOX, TYPE_TEXTCOMMANDBARFLYOUT,
 };
 use uno_props::events::{self, EventIndex};
-use uno_props::{BaseSource, ClassVTable, DependencyObject, RoutedEventArgs, Value};
+use uno_props::{
+    BaseSource, ClassVTable, CollectionChange, DependencyObject, LocalValue, RoutedEventArgs, StructValue, Value,
+};
+use uno_types::Thickness;
 
 use super::command_bar_flyout::{COMMAND_BAR_FLYOUT_VTABLE, CommandBarFlyout, create_command_bar_flyout_with};
 use super::password_box::PasswordBox;
 use super::text_box::{TextBox, TextCommand};
 use super::text_selection;
-use crate::commands::{AppBarButton, CommandBarOverflowPresenter};
+use crate::commands::{
+    AppBarButton, CommandBarOverflowPresenter, ElementKind, app_bar_button, app_bar_button_helpers,
+    app_bar_toggle_button, element_kind, set_use_overflow_style,
+};
 use crate::flyout_base::flyout_base_drain_class_data;
+use crate::flyout_base_placement::{PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT, PLACEMENT_TOP_EDGE_ALIGNED_LEFT};
 use crate::keyboard::VIRTUAL_KEY_MODIFIER_CONTROL;
 use crate::{
     ContentControl, ContentPresenter, ControlTemplate, DependencyObjectCollection, FocusManager,
-    FocusState, ItemsControl, KeyboardAccelerator, KeyboardAcceleratorCollection, TemplateContext,
-    TemplateFactory, TextBlock, UIElement,
+    FocusState, ItemsControl, KeyboardAccelerator, KeyboardAcceleratorCollection, Panel, StackPanel, SymbolIcon,
+    TemplateContext, TemplateFactory, TextBlock, UIElement, UIElementCollection,
 };
 
 pub(crate) static TEXT_COMMAND_BAR_FLYOUT_VTABLE: ClassVTable = ClassVTable {
@@ -104,6 +116,15 @@ impl TextControlButton {
     }
 }
 
+/// `Orientation.Horizontal`.
+const ORIENTATION_HORIZONTAL: i64 = 1;
+/// `HorizontalAlignment.Stretch`.
+const HORIZONTAL_ALIGNMENT_STRETCH: i64 = 3;
+/// The width of a primary command (`CommandBarFlyoutAppBarButtonStyleBase`).
+const ROW_BUTTON_WIDTH: f64 = 40.0;
+/// The minimum width of the list (`CommandBarFlyout_themeresources.xaml`:531).
+const LIST_MIN_WIDTH: f64 = 136.0;
+
 /// One cached default flyout: (owner, property, flyout). The owner is held weakly.
 type DefaultFlyout = (Weak<DependencyObject>, u32, Strong<DependencyObject>);
 
@@ -115,8 +136,7 @@ thread_local! {
 
 fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObject> {
     let flyout = create_command_bar_flyout_with(type_index, &TEXT_COMMAND_BAR_FLYOUT_VTABLE);
-    // Class handler before app handlers: `Opening` lays out the buttons first. The button list
-    // lives in a side table keyed by the flyout, as the class data slot is `FlyoutBaseState`.
+    // Class handler before app handlers: `Opening` lays out the buttons first.
     events::add_handler_record(
         &flyout,
         EventIndex(EVENT_FLYOUTBASE_OPENING),
@@ -125,14 +145,60 @@ fn create_text_command_bar_flyout(type_index: TypeIndex) -> Strong<DependencyObj
         None,
         false,
     );
+    // Entries whose flyout is gone are dropped after the borrow ends (ADR 0003).
+    let (id, dead) = MENUS.with(|menus| {
+        let mut menus = menus.borrow_mut();
+        let (alive, dead) = std::mem::take(&mut *menus)
+            .into_iter()
+            .partition::<Vec<_>, _>(|menu: &Menu| menu.flyout.upgrade().is_some());
+        *menus = alive;
+        // The ids only grow, so the last entry has the largest.
+        let id = menus.last().map_or(1, |menu| menu.id + 1);
+        menus.push(Menu {
+            id,
+            flyout: flyout.downgrade(),
+            commands: Vec::new(),
+            buttons: Vec::new(),
+            hooked: Vec::new(),
+        });
+        (id, dead)
+    });
+    drop(dead);
+    let ctx = std::ptr::without_provenance_mut::<c_void>(id);
+    DependencyObjectCollection::add_vector_changed(
+        &CommandBarFlyout::primary_commands(&flyout),
+        on_primary_commands_changed,
+        ctx,
+    );
+    DependencyObjectCollection::add_vector_changed(
+        &CommandBarFlyout::secondary_commands(&flyout),
+        on_secondary_commands_changed,
+        ctx,
+    );
     flyout
 }
 
+/// The fields of a `TextCommandBarFlyout`. They live in a side table, as the class data slot of
+/// the flyout is `FlyoutBaseState`.
+struct Menu {
+    /// The context of the `VectorChanged` handlers.
+    id: usize,
+    flyout: Weak<DependencyObject>,
+    /// What the last `UpdateButtons` laid out.
+    commands: Vec<TextControlButton>,
+    /// `m_buttons`: the buttons created so far.
+    buttons: Vec<(TextControlButton, Strong<DependencyObject>)>,
+    /// The secondary commands that have the handler that closes the flyout.
+    hooked: Vec<Weak<DependencyObject>>,
+}
+
 thread_local! {
-    /// The laid-out buttons per flyout (weak key), in `UpdateButtons` order, replaced on each
-    /// `Opening`.
-    static BUTTONS: RefCell<Vec<(Weak<DependencyObject>, Vec<TextControlButton>)>> =
-        const { RefCell::new(Vec::new()) };
+    static MENUS: RefCell<Vec<Menu>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` on the fields of `flyout`. `f` must not call out.
+fn with_menu<R>(flyout: &DependencyObject, f: impl FnOnce(&mut Menu) -> R) -> Option<R> {
+    MENUS.with(|menus| menus.borrow_mut().iter_mut().find(|menu| refers_to(&menu.flyout, flyout)).map(f))
 }
 
 /// Whether `weak` still refers to `object`.
@@ -188,28 +254,21 @@ extern "C" fn on_opening(_ctx: *mut c_void, sender: &DependencyObject, _args: &m
     update_buttons(sender);
 }
 
-/// `UpdateButtons`: clears and re-lays out the buttons for the current placement target.
+/// `UpdateButtons` (TextCommandBarFlyout.cpp:148-320): clears both command collections and lays
+/// out the buttons for the current placement target.
 fn update_buttons(flyout: &DependencyObject) {
-    let target = crate::flyout_base::target(flyout);
-    let buttons = target.as_deref().map(buttons_for_target).unwrap_or_default();
+    let commands = crate::flyout_base::target(flyout).as_deref().map(buttons_for_target).unwrap_or_default();
     if let Some(presenter) = crate::flyout_base::presenter(flyout) {
-        let secondary = CommandBarFlyout::secondary_commands(flyout);
-        DependencyObjectCollection::clear(&secondary);
-        if target.is_some_and(|target| is_type(&target, TYPE_TEXTBLOCK)) {
-            show_text_block_commands(&presenter, &secondary, &buttons);
-        } else if matches!(ContentControl::content(&presenter), Value::Object(_)) {
-            let _ = ContentControl::set_content(&presenter, Value::Null);
-        }
+        ensure_content(flyout, &presenter);
     }
-    let key = Weak::from_ref(flyout);
-    BUTTONS.with(|table| {
-        let mut table = table.borrow_mut();
-        table.retain(|(weak, _)| weak.upgrade().is_some());
-        match table.iter_mut().find(|(weak, _)| refers_to(weak, flyout)) {
-            Some((_, laid_out)) => *laid_out = buttons,
-            None => table.push((key, buttons)),
-        }
-    });
+    DependencyObjectCollection::clear(&CommandBarFlyout::primary_commands(flyout));
+    let secondary = CommandBarFlyout::secondary_commands(flyout);
+    DependencyObjectCollection::clear(&secondary);
+    for &command in &commands {
+        let button = button_for(flyout, command);
+        let _ = DependencyObjectCollection::append(&secondary, Value::Object(button));
+    }
+    with_menu(flyout, |menu| menu.commands = commands);
 }
 
 // The flyout measures before entering the live tree. Supply fallback templates at built-in
@@ -243,64 +302,244 @@ fn fallback_template(control: &DependencyObject, factory: TemplateFactory) {
     );
 }
 
-/// A mouse-opened TextBlock menu places both Copy and Select All in SecondaryCommands.
-/// Host the expanded list directly in the FlyoutPresenter in the absence of a
-/// CommandBarFlyoutCommandBar template.
-fn show_text_block_commands(
-    presenter: &DependencyObject,
-    secondary: &Strong<DependencyObject>,
-    commands: &[TextControlButton],
-) {
+fn set(object: &DependencyObject, property: u32, value: Value) {
+    let _ = object.set_value(PropertyIndex(property), value);
+}
+
+/// Gives the presenter its content, once: the row of the primary commands above the list of the
+/// secondary ones.
+fn ensure_content(flyout: &DependencyObject, presenter: &DependencyObject) {
+    if matches!(ContentControl::content(presenter), Value::Object(_)) {
+        return;
+    }
     if crate::Control::template(presenter).is_none() {
         fallback_template(presenter, TemplateFactory::new(presenter_template));
     }
-    if !matches!(ContentControl::content(presenter), Value::Object(_)) {
-        let overflow = CommandBarOverflowPresenter::create();
-        let _ = ItemsControl::set_items_source(&overflow, Value::Object(secondary.clone()));
-        let _ = ContentControl::set_content(presenter, Value::Object(overflow));
+    // `CommandBarFlyout::CreatePresenter`. The background and the border stay, because no
+    // CommandBarFlyoutCommandBar draws them here.
+    set(presenter, PROP_CONTROL_PADDING, Value::Struct(StructValue::Thickness(Thickness::default())));
+    set(presenter, PROP_FRAMEWORKELEMENT_MINWIDTH, Value::F64(0.0));
+    set(presenter, PROP_FRAMEWORKELEMENT_MINHEIGHT, Value::F64(0.0));
+    let row = StackPanel::create();
+    set(&row, PROP_STACKPANEL_ORIENTATION, Value::Enum(ORIENTATION_HORIZONTAL));
+    let list = CommandBarOverflowPresenter::create();
+    set(&list, PROP_CONTROL_BACKGROUND, Value::Null);
+    set(&list, PROP_CONTROL_BORDERBRUSH, Value::Null);
+    set(&list, PROP_FRAMEWORKELEMENT_MINWIDTH, Value::F64(LIST_MIN_WIDTH));
+    let _ = ItemsControl::set_items_source(&list, Value::Object(CommandBarFlyout::secondary_commands(flyout)));
+    let content = StackPanel::create();
+    if let Some(children) = Panel::children(&content) {
+        let _ = UIElementCollection::append(&children, Value::Object(row));
+        let _ = UIElementCollection::append(&children, Value::Object(list));
     }
-    for &command in commands {
-        let (label, click): (&str, uno_props::events::RoutedEventHandlerFn) = match command {
-            TextControlButton::Copy => ("Copy", on_copy),
-            TextControlButton::SelectAll => ("Select all", on_select_all),
-            _ => continue,
-        };
-        let button = AppBarButton::create();
-        fallback_template(&button, TemplateFactory::new(command_template));
-        let _ = AppBarButton::set_label(&button, label);
-        crate::commands::set_use_overflow_style(&button, true);
-        let accelerator = KeyboardAccelerator::create();
-        let _ = KeyboardAccelerator::set_key(&accelerator, command.accelerator_key());
-        let _ = KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL);
-        let _ = KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&button), &accelerator);
-        events::add_handler_record(
-            &button, EventIndex(EVENT_BUTTONBASE_CLICK), click, std::ptr::null_mut(), None, false,
-        );
-        let _ = DependencyObjectCollection::append(secondary, Value::Object(button));
+    let _ = ContentControl::set_content(presenter, Value::Object(content));
+}
+
+/// The children of the row of primary commands.
+fn row_children(flyout: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let Value::Object(content) = ContentControl::content(&*crate::flyout_base::presenter(flyout)?) else {
+        return None;
+    };
+    match UIElementCollection::get_at(&*Panel::children(&content)?, 0) {
+        Ok(Value::Object(row)) => Panel::children(&row),
+        _ => None,
     }
 }
 
-extern "C" fn on_copy(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
-    execute_from_button(sender, TextControlButton::Copy);
+/// `GetButton` (TextCommandBarFlyout.cpp:812-930): the button of `command`, created once, with
+/// the en-us strings of its `StandardUICommand`.
+fn button_for(flyout: &DependencyObject, command: TextControlButton) -> Strong<DependencyObject> {
+    let known = with_menu(flyout, |menu| {
+        menu.buttons.iter().find(|(known, _)| *known == command).map(|(_, button)| button.clone())
+    });
+    if let Some(button) = known.flatten() {
+        return button;
+    }
+    let (label, shortcut, symbol) = match command {
+        TextControlButton::Cut => ("Cut", "Ctrl+X", Some(57707)),
+        TextControlButton::Copy => ("Copy", "Ctrl+C", Some(57711)),
+        TextControlButton::Paste => ("Paste", "Ctrl+V", Some(57709)),
+        TextControlButton::Undo => ("Undo", "Ctrl+Z", Some(57671)),
+        TextControlButton::Redo => ("Redo", "Ctrl+Y", Some(57670)),
+        TextControlButton::SelectAll => ("Select All", "Ctrl+A", None),
+    };
+    let button = AppBarButton::create();
+    fallback_template(&button, TemplateFactory::new(command_template));
+    let _ = AppBarButton::set_label(&button, label);
+    if let Some(symbol) = symbol {
+        let icon = SymbolIcon::create();
+        set(&icon, PROP_SYMBOLICON_SYMBOL, Value::Enum(symbol));
+        let _ = AppBarButton::set_icon(&button, Value::Object(icon));
+    }
+    // The overflow style first: in a bar, the shortcut would become a tooltip.
+    set_use_overflow_style(&button, true);
+    let _ = AppBarButton::set_keyboard_accelerator_text_override(&button, shortcut);
+    let accelerator = KeyboardAccelerator::create();
+    let _ = KeyboardAccelerator::set_key(&accelerator, command.accelerator_key());
+    let _ = KeyboardAccelerator::set_modifiers(&accelerator, VIRTUAL_KEY_MODIFIER_CONTROL);
+    let _ = KeyboardAcceleratorCollection::add(&UIElement::keyboard_accelerators(&button), &accelerator);
+    let click = EventIndex(EVENT_BUTTONBASE_CLICK);
+    events::add_handler_record(&button, click, on_command_click, std::ptr::null_mut(), None, false);
+    with_menu(flyout, |menu| menu.buttons.push((command, button.clone())));
+    button
 }
 
-extern "C" fn on_select_all(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
-    execute_from_button(sender, TextControlButton::SelectAll);
+/// The flyout of the `VectorChanged` handler with the context `ctx`.
+fn observed_flyout(ctx: *mut c_void) -> Option<Strong<DependencyObject>> {
+    MENUS.with(|menus| menus.borrow().iter().find(|menu| menu.id == ctx.addr()).and_then(|menu| menu.flyout.upgrade()))
 }
 
-fn execute_from_button(sender: &DependencyObject, command: TextControlButton) {
-    // Resolve the owning flyout through the popup's weak association, without retaining it
-    // from the button or letting detached buttons invoke a later menu.
-    let mut parent = sender.parent();
+fn elements(collection: &DependencyObject) -> Vec<Strong<DependencyObject>> {
+    (0..DependencyObjectCollection::size(collection))
+        .filter_map(|index| match DependencyObjectCollection::get_at(collection, index) {
+            Ok(Value::Object(element)) => Some(element),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Forwards a change of `PrimaryCommands` to the row (`SharedHelpers::ForwardVectorChange`).
+extern "C" fn on_primary_commands_changed(ctx: *mut c_void, change: CollectionChange, index: u32) {
+    let Some(flyout) = observed_flyout(ctx) else { return };
+    let Some(row) = row_children(&flyout) else { return };
+    let primary = CommandBarFlyout::primary_commands(&flyout);
+    let _ = match (change, DependencyObjectCollection::get_at(&primary, index)) {
+        (CollectionChange::ItemRemoved, _) => UIElementCollection::remove_at(&row, index),
+        (CollectionChange::ItemInserted, Ok(element)) => UIElementCollection::insert_at(&row, index, element),
+        (CollectionChange::ItemChanged, Ok(element)) => UIElementCollection::set_at(&row, index, element),
+        _ => UIElementCollection::replace_all(&row, elements(&primary).into_iter().map(Value::Object).collect()),
+    };
+    for element in elements(&primary) {
+        set_use_overflow_style(&element, false);
+        if matches!(element_kind(&element), Some(ElementKind::Button | ElementKind::ToggleButton)) {
+            app_bar_button_helpers::set_default_label_position(
+                &element,
+                app_bar_button_helpers::DEFAULT_LABEL_POSITION_COLLAPSED,
+            );
+            set_width(&element, ROW_BUTTON_WIDTH);
+        }
+    }
+}
+
+/// Gives the secondary commands the look of a list, as CommandBar does for its overflow menu
+/// (`SetOverflowStyleParams`, CommandBar_Partial.cpp:1579-1668), and lets them close the flyout.
+extern "C" fn on_secondary_commands_changed(ctx: *mut c_void, _: CollectionChange, _: u32) {
+    let Some(flyout) = observed_flyout(ctx) else { return };
+    let elements = elements(&CommandBarFlyout::secondary_commands(&flyout));
+    let buttons: Vec<_> = elements
+        .iter()
+        .filter_map(|element| match element_kind(element) {
+            Some(ElementKind::Button) => Some((element, false)),
+            Some(ElementKind::ToggleButton) => Some((element, true)),
+            _ => None,
+        })
+        .collect();
+    let icons = buttons.iter().any(|(button, _)| app_bar_button_helpers::has_icon(button));
+    let toggles = buttons.iter().any(|(_, toggle)| *toggle);
+    let shortcuts = buttons.iter().any(|(button, _)| {
+        app_bar_button_helpers::keyboard_accelerator_text(button).is_some_and(|text| !text.is_empty())
+    });
+    for element in &elements {
+        set_use_overflow_style(element, true);
+    }
+    for (button, toggle) in buttons {
+        set_width(button, f64::NAN);
+        set(button, PROP_FRAMEWORKELEMENT_HORIZONTALALIGNMENT, Value::Enum(HORIZONTAL_ALIGNMENT_STRETCH));
+        if toggle {
+            app_bar_toggle_button::set_overflow_style_params(button, icons, shortcuts);
+        } else {
+            app_bar_button::set_overflow_style_params(button, icons, toggles, shortcuts);
+        }
+        close_when_executed(&flyout, button, toggle);
+    }
+}
+
+/// Sets the width that the style of `CommandBarFlyoutCommandBar` gives a button. A width that
+/// the app set stays.
+fn set_width(button: &DependencyObject, width: f64) {
+    let app_set = match button.read_local_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH)) {
+        LocalValue::Value(Value::F64(local)) => !local.is_nan() && local != ROW_BUTTON_WIDTH,
+        LocalValue::Unset => false,
+        _ => true,
+    };
+    if !app_set {
+        set(button, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(width));
+    }
+}
+
+/// `SetSecondaryCommandsToCloseWhenExecuted` for one button. An app can keep the button and add
+/// it at each `Opening`, so it gets the handler only the first time.
+fn close_when_executed(flyout: &DependencyObject, button: &Strong<DependencyObject>, toggle: bool) {
+    let is_new = with_menu(flyout, |menu| {
+        menu.hooked.retain(|known| known.upgrade().is_some());
+        let is_new = !menu.hooked.iter().any(|known| refers_to(known, button));
+        if is_new {
+            menu.hooked.push(button.downgrade());
+        }
+        is_new
+    });
+    if is_new != Some(true) {
+        return;
+    }
+    let events: &[u32] =
+        if toggle { &[EVENT_TOGGLEBUTTON_CHECKED, EVENT_TOGGLEBUTTON_UNCHECKED] } else { &[EVENT_BUTTONBASE_CLICK] };
+    for &event in events {
+        events::add_handler_record(button, EventIndex(event), on_secondary_command, std::ptr::null_mut(), None, false);
+    }
+}
+
+/// The open TextCommandBarFlyout around `element`, through the weak association of the popup.
+fn flyout_around(element: &DependencyObject) -> Option<Strong<DependencyObject>> {
+    let mut parent = element.parent();
     while let Some(node) = parent {
         if let Some(flyout) = crate::popup::associated_flyout(&node) {
-            if TextCommandBarFlyout::is_text_command_bar_flyout(&flyout) {
-                TextCommandBarFlyout::execute(&flyout, command);
-            }
-            return;
+            return TextCommandBarFlyout::is_text_command_bar_flyout(&flyout).then_some(flyout);
         }
         parent = node.parent();
     }
+    None
+}
+
+extern "C" fn on_command_click(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    let Some(flyout) = flyout_around(sender) else { return };
+    let command = with_menu(&flyout, |menu| {
+        menu.buttons.iter().find(|(_, button)| std::ptr::eq(&**button, sender)).map(|(command, _)| *command)
+    });
+    if let Some(command) = command.flatten() {
+        TextCommandBarFlyout::execute(&flyout, command);
+    }
+}
+
+/// `closeFlyoutFunc` (CommandBarFlyout.cpp): a button with a flyout only opens that.
+extern "C" fn on_secondary_command(_: *mut c_void, sender: &DependencyObject, _: &mut RoutedEventArgs) {
+    let Some(flyout) = flyout_around(sender) else { return };
+    let is_secondary = elements(&CommandBarFlyout::secondary_commands(&flyout))
+        .iter()
+        .any(|element| std::ptr::eq(&**element, sender));
+    let has_flyout = element_kind(sender) == Some(ElementKind::Button)
+        && matches!(sender.get_value(PropertyIndex(PROP_BUTTON_FLYOUT)), Value::Object(_));
+    if is_secondary && !has_flyout {
+        close(&flyout);
+    }
+}
+
+/// Hides the open `flyout` and gives the focus back to its target.
+fn close(flyout: &Strong<DependencyObject>) {
+    if !crate::flyout_base::is_open(flyout) {
+        return;
+    }
+    // Return focus before removing the focused command from the tree. Otherwise
+    // Control::LeaveImpl can tab to an unrelated control before Popup restores focus.
+    // Respect a handler that already moved focus outside the menu.
+    if let Some(target) = crate::flyout_base::target(flyout)
+        && let Some(presenter) = crate::flyout_base::presenter(flyout)
+        && let Some(root) = UIElement::xaml_root(&target)
+        && let Some(focused) = FocusManager::get_focused_element(&root)
+        && crate::ui_element::is_self_or_ancestor(&focused, &presenter)
+    {
+        UIElement::focus(&target, FocusState::Pointer);
+    }
+    crate::flyout_base::hide(flyout);
 }
 
 // The popup clears Target before Closed. Resolve the default owner through the weak cache.
@@ -343,6 +582,13 @@ pub(crate) fn default_flyout(owner: &DependencyObject, property: u32) -> Value {
     let flyout = cached.unwrap_or_else(|| {
         // Created with no table borrow held (ADR 0003).
         let flyout = TextCommandBarFlyout::create();
+        // DependencyProperty.cpp:253, 268.
+        let placement = if property == PROP_UIELEMENT_CONTEXTFLYOUT {
+            PLACEMENT_BOTTOM_EDGE_ALIGNED_LEFT
+        } else {
+            PLACEMENT_TOP_EDGE_ALIGNED_LEFT
+        };
+        set(&flyout, PROP_FLYOUTBASE_PLACEMENT, Value::Enum(placement));
         if is_type(owner, TYPE_TEXTBLOCK) {
             events::add_handler_record(
                 &flyout,
@@ -391,16 +637,9 @@ impl TextCommandBarFlyout {
         is_type(object, TYPE_TEXTCOMMANDBARFLYOUT)
     }
 
-    /// The buttons the last `Opening` laid out (`PrimaryCommands` then `SecondaryCommands`).
+    /// The buttons that the last `UpdateButtons` laid out.
     pub fn buttons(flyout: &DependencyObject) -> Vec<TextControlButton> {
-        BUTTONS.with(|table| {
-            table
-                .borrow()
-                .iter()
-                .find(|(weak, _)| refers_to(weak, flyout))
-                .map(|(_, buttons)| buttons.clone())
-                .unwrap_or_default()
-        })
+        with_menu(flyout, |menu| menu.commands.clone()).unwrap_or_default()
     }
 
     /// Whether a laid-out button has `key` (with the command modifier) as its accelerator, the
@@ -438,16 +677,6 @@ impl TextCommandBarFlyout {
                 TextControlButton::SelectAll => text_selection::select_all(&target),
                 _ => {}
             }
-            // Return focus before removing the focused command from the tree. Otherwise
-            // Control::LeaveImpl can tab to an unrelated control before Popup restores focus.
-            // Respect a SelectionChanged handler that already moved focus outside the menu.
-            if let Some(presenter) = crate::flyout_base::presenter(flyout)
-                && let Some(root) = UIElement::xaml_root(&target)
-                && let Some(focused) = FocusManager::get_focused_element(&root)
-                && crate::ui_element::is_self_or_ancestor(&focused, &presenter)
-            {
-                UIElement::focus(&target, FocusState::Pointer);
-            }
         } else if is_type(&target, TYPE_PASSWORDBOX) {
             match button {
                 TextControlButton::Paste => {
@@ -457,6 +686,6 @@ impl TextCommandBarFlyout {
                 _ => {}
             }
         }
-        crate::flyout_base::hide(flyout);
+        close(flyout);
     }
 }

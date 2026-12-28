@@ -367,7 +367,7 @@ fn a_click_runs_the_command_once_and_closes_the_menu() {
         assert_eq!(clipboard(), clip, "{command}");
         assert!(is_focused(&target), "{command}: the focus is back");
     }
-    for (command, password, selection) in [("Paste", "secretclip", (10, 10)), ("Select All", "secret", (0, 6))] {
+    for (command, password, selection) in [("Paste", "secretclip", (10, 0)), ("Select All", "secret", (0, 6))] {
         let (mut host, target) = page(PASSWORD_BOX);
         set_clipboard("clip");
         PasswordBox::select(&target, 6, 0).expect("Select");

@@ -18,7 +18,7 @@ use uno_meta::tables::{
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
     PROP_UIELEMENT_CANDRAG, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_GRIDVIEWITEM, TYPE_LISTVIEWBASE,
-    TYPE_LISTVIEWITEM, TYPE_PASSWORDBOX, TYPE_SCROLLVIEWER, TYPE_TEXTBLOCK, TYPE_TEXTBOX,
+    TYPE_LISTVIEWITEM, TYPE_SCROLLVIEWER, TYPE_TEXTBLOCK,
 };
 use uno_props::events::{EventIndex, RoutedEventArgs, invoke_handlers};
 use uno_props::{BaseSource, DependencyObject, PropertyError, Value};
@@ -290,18 +290,23 @@ pub(crate) fn show_context_flyout(
         Value::Object(flyout) if FlyoutBase::is_flyout_base(&flyout) => flyout,
         _ => return,
     };
-    // The menu of an editable text control is placed at the control, not at the pointer.
-    let is_text_edit = is_a(target, TYPE_TEXTBOX) || is_a(target, TYPE_PASSWORDBOX);
+    if show_for_request(&flyout, target, args).is_ok() {
+        args.set_handled(true);
+    }
+}
+
+/// Shows `flyout` on `target`, at the position of the context request if it has one.
+pub(crate) fn show_for_request(
+    flyout: &Strong<DependencyObject>,
+    target: &Strong<DependencyObject>,
+    args: &RoutedEventArgs,
+) -> Result<(), PropertyError> {
     let point = args
         .payload::<ContextRequestedEventArgs>()
-        .filter(|_| !is_text_edit)
         .and_then(|request| request.try_get_position(Some(target)));
-    let shown = match point {
-        Some(point) => show_at_point(&flyout, target, point),
-        None => FlyoutBase::show_at(&flyout, target),
-    };
-    if shown.is_ok() {
-        args.set_handled(true);
+    match point {
+        Some(point) => show_at_point(flyout, target, point),
+        None => FlyoutBase::show_at(flyout, target),
     }
 }
 
