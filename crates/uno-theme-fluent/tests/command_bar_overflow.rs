@@ -20,7 +20,7 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_element::commands::{CommandBar, CommandBarTemplateSettings};
 use uno_element::{
-    Control, EventIndex, FocusState, FrameworkElement, Popup, RoutedEventArgs, UIElement, VisualState,
+    ContentControl, Control, DependencyObjectCollection, EventIndex, FocusState, FrameworkElement, Popup, RoutedEventArgs, UIElement, VisualState,
     VisualStateGroup, VisualStateManager, VisualTreeHelper,
 };
 use uno_host_headless::HeadlessHost;
@@ -28,7 +28,8 @@ use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MAXHEIGHT, PROP_FRAMEWORKELEMENT_MAXWIDTH,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_GRID_BORDERTHICKNESS,
-    PROP_UIELEMENT_VISIBILITY,
+    PROP_APPBARBUTTON_LABEL, PROP_APPBARTOGGLEBUTTON_LABEL, PROP_UIELEMENT_VISIBILITY, TYPE_APPBARBUTTON,
+    TYPE_APPBARTOGGLEBUTTON,
 };
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_types::Thickness;
@@ -595,6 +596,56 @@ fn does_not_show_menu_if_secondary_elements_are_collapsed() {
     set_open(&mut host, &bar, true);
     let root = part(&bar, "OverflowContentRoot");
     assert_eq!(root.get_value(PropertyIndex(PROP_UIELEMENT_VISIBILITY)), Value::Enum(1));
+}
+
+/// The type and the label of each command in `commands`.
+fn labels(commands: &Element) -> Vec<(u32, String)> {
+    let size = DependencyObjectCollection::size(commands);
+    let commands = (0..size).map(|index| match DependencyObjectCollection::get_at(commands, index) {
+        Ok(Value::Object(command)) => command,
+        other => panic!("command {index}: {other:?}"),
+    });
+    commands
+        .map(|command| {
+            let label = match command.type_index().0 {
+                TYPE_APPBARBUTTON => PROP_APPBARBUTTON_LABEL,
+                TYPE_APPBARTOGGLEBUTTON => PROP_APPBARTOGGLEBUTTON_LABEL,
+                other => panic!("a command of type {other}"),
+            };
+            let Value::Str(text) = command.get_value(PropertyIndex(label)) else { panic!("no label") };
+            (command.type_index().0, text.to_string())
+        })
+        .collect()
+}
+
+/// The parser half of the upstream test (385-416). The other half needs no XAML.
+#[test]
+fn can_add_to_and_remove_from_command_collections() {
+    let bar = support::load(&format!(
+        r#"<CommandBar {NAMESPACES}>
+            <AppBarToggleButton Label="btn1"/>
+            <AppBarButton Label="btn2"/>
+            <CommandBar.SecondaryCommands>
+                <AppBarToggleButton Label="btn3"/>
+                <AppBarButton Label="btn4"/>
+            </CommandBar.SecondaryCommands>
+        </CommandBar>"#
+    ));
+    let (toggle, button) = (TYPE_APPBARTOGGLEBUTTON, TYPE_APPBARBUTTON);
+    let primary = labels(&CommandBar::primary_commands(&bar));
+    assert_eq!(primary, [(toggle, "btn1".to_owned()), (button, "btn2".to_owned())]);
+    let secondary = labels(&CommandBar::secondary_commands(&bar));
+    assert_eq!(secondary, [(toggle, "btn3".to_owned()), (button, "btn4".to_owned())]);
+}
+
+/// Not in the upstream tests.
+#[test]
+fn one_direct_child_is_a_primary_command_and_not_the_content() {
+    let (_host, page) = page();
+    let bar = named(&page, "Bar");
+    let primary = labels(&CommandBar::primary_commands(&bar));
+    assert_eq!(primary, [(TYPE_APPBARBUTTON, "Primary".to_owned())]);
+    assert_eq!(ContentControl::content(&bar), Value::Null);
 }
 
 // ---- ports of Given_CommandBar.cs ----

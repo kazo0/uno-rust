@@ -22,6 +22,7 @@ use uno_props::{ClassVTable, DependencyObject, LocalValue, PropertyError, Struct
 use uno_types::{Point, PointF, Rect, RectF};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
+use crate::flyout_base_placement::PLACEMENT_AUTO;
 
 pub(crate) static FLYOUT_SHOW_OPTIONS_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_FLYOUTSHOWOPTIONS),
@@ -30,8 +31,12 @@ pub(crate) static FLYOUT_SHOW_OPTIONS_VTABLE: ClassVTable = ClassVTable {
     ..ClassVTable::EMPTY
 };
 
+/// `FlyoutShowOptions::FlyoutShowOptions` (FlyoutShowOptions_partial.cpp:16): `Placement` starts
+/// as `Auto`, which leaves it to the flyout. The default of its type is `Top`.
 fn create_flyout_show_options(type_index: TypeIndex) -> Strong<DependencyObject> {
-    DependencyObject::with_type(type_index, &FLYOUT_SHOW_OPTIONS_VTABLE)
+    let options = DependencyObject::with_type(type_index, &FLYOUT_SHOW_OPTIONS_VTABLE);
+    let _ = options.set_value(PropertyIndex(PROP_FLYOUTSHOWOPTIONS_PLACEMENT), Value::Enum(PLACEMENT_AUTO));
+    options
 }
 
 fn has_local_value(options: &DependencyObject, property: u32) -> bool {
@@ -125,7 +130,7 @@ impl FlyoutShowOptions {
     pub fn placement(options: &DependencyObject) -> i64 {
         match options.get_value(PropertyIndex(PROP_FLYOUTSHOWOPTIONS_PLACEMENT)) {
             Value::Enum(value) => value,
-            _ => crate::flyout_base_placement::PLACEMENT_AUTO,
+            _ => PLACEMENT_AUTO,
         }
     }
 

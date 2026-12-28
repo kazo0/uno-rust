@@ -890,10 +890,18 @@
             "flags": [
               "dp_handle_public"
             ]
+          },
+          {
+            "name": "GradientStops",
+            "value_type": "Windows.Foundation.Collections.IObservableVector",
+            "flags": [
+              "read_only"
+            ]
           }
-        ]
+        ],
+        "content_property": "GradientStops"
       },
-      "reason": "Not present in XamlOM at 14364e6c: RadialGradientBrush is a WinUI controls runtimeclass (winui@14364e6c src/controls/dev/RadialGradientBrush/RadialGradientBrush.idl, unsealed, derives from XamlCompositionBrushBase, defaults Center/GradientOrigin 0.5,0.5, RadiusX/RadiusY 0.5, MappingMode RelativeToBoundingBox, SpreadMethod Pad) outside the Microsoft.UI.Xaml core extraction. Uno src/Uno.UI/UI/Xaml/Media/RadialGradientBrush.cs declares the same DPs; crates/uno-element/src/radial_gradient_brush.rs Implements it (LAYT-08). InterpolationSpace (Microsoft.UI.Composition.CompositionColorSpace, [NotImplemented] in Uno) and the GradientStops IObservableVector (not a DP) are not modelled."
+      "reason": "Not present in XamlOM at 14364e6c: RadialGradientBrush is a WinUI controls runtimeclass (winui@14364e6c src/controls/dev/RadialGradientBrush/RadialGradientBrush.idl, unsealed, derives from XamlCompositionBrushBase, defaults Center/GradientOrigin 0.5,0.5, RadiusX/RadiusY 0.5, MappingMode RelativeToBoundingBox, SpreadMethod Pad) outside the Microsoft.UI.Xaml core extraction. Uno src/Uno.UI/UI/Xaml/Media/RadialGradientBrush.cs declares the same DPs; crates/uno-element/src/radial_gradient_brush.rs Implements it (LAYT-08). GradientStops is the get-only IObservableVector<GradientStop> and the contentproperty of that IDL and has no DependencyProperty, so it is read_only without dp_handle_public (quick task 261227-vgf). InterpolationSpace (Microsoft.UI.Composition.CompositionColorSpace, [NotImplemented] in Uno) is not modelled."
     },
     {
       "type": "Microsoft.UI.Xaml.Application",
@@ -7895,6 +7903,24 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter is a public unsealed runtimeclass (DependencyObject, IValueConverter) at winui@14364e6c src/controls/dev/Common/CornerRadiusFilterConverters.idl:7, transcribed from that block (D-09): the parameterless constructor sets `activatable` and each static `XProperty` sets `dp_handle_public` on X. Defaults are the IDL's MUX_DEFAULT_VALUEs (Filter None, Scale 1.0). The model has no interface list; IValueConverter is implemented through uno_binding::ValueConverter. Plan 08-55 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.CommandBar",
+      "op": "set_content_property",
+      "member": "PrimaryCommands",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"PrimaryCommands\")] on CommandBar (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/CommandBar.cs:157) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:2122); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.IconSourceElement",
+      "op": "set_content_property",
+      "member": "IconSource",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"IconSource\")] on IconSourceElement (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/IconSource.cs:90) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:1389); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+      "op": "set_content_property",
+      "member": "Text",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Text\")] on MenuFlyoutItem (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/MenuFlyout.cs:122) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:1886); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
     }
   ]
 }

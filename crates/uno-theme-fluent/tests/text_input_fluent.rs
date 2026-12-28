@@ -519,3 +519,72 @@ fn the_arrow_of_an_editable_combo_box_opens_and_closes_its_list() {
     }
     assert_eq!(selector::selected_item(&combo), Value::Str("Teal".into()));
 }
+
+/// `ComboBox::SetupEditableMode` (ComboBox_Partial.cpp:315-335) keeps the text box of a closed
+/// editable ComboBox 0 by 0 and selects nothing in it, so the value shows once.
+#[test]
+fn a_closed_editable_combo_box_shows_its_value_once() {
+    use uno_element::dropdowns::combo_box::ComboBox;
+    use uno_element::focus_properties::is_visible;
+    use uno_element::selectors::selector::Selector;
+    use uno_element::text_editing::text_box::TextBox;
+    use uno_element::{Control, FrameworkElement};
+
+    let page = uno_xaml::XamlReader::load(
+        r#"<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <StackPanel>
+                <Button x:Name="Other" Content="Other" />
+                <ComboBox x:Name="Editable" IsEditable="True" SelectedIndex="1" Width="200">
+                    <ComboBoxItem Content="One" /><ComboBoxItem Content="Two" /><ComboBoxItem Content="Three" />
+                </ComboBox>
+                <ComboBox x:Name="Plain" SelectedIndex="1" Width="200">
+                    <ComboBoxItem Content="One" /><ComboBoxItem Content="Two" />
+                </ComboBox>
+            </StackPanel>
+        </Page>"#,
+        None,
+    )
+    .expect("XamlReader.Load");
+    let named = |name: &str| FrameworkElement::find_name(&page, name).expect(name);
+    let (other, combo, plain) = (named("Other"), named("Editable"), named("Plain"));
+    let mut frame = render(std::slice::from_ref(&page));
+    let host = &mut frame._host;
+    let part = Control::get_template_child(&combo, "EditableText").expect("EditableText");
+    let presenter = Control::get_template_child(&combo, "ContentPresenter").expect("ContentPresenter");
+    let size = |element: &DependencyObject| {
+        let size = UIElement::render_size(element);
+        (size.width, size.height)
+    };
+    let center = |element: &Strong<DependencyObject>| {
+        let (x, y, width, height) = bounds(element);
+        ((x + width / 2) as f64, (y + height / 2) as f64)
+    };
+
+    assert!(is_visible(&part), "UI Automation finds the text box");
+    assert_eq!(TextBox::text(&part), "Two");
+    assert_eq!(size(&part), (0.0, 0.0), "the text box of the closed ComboBox");
+    assert_eq!(TextBox::selected_text(&part), "", "the setup selects nothing");
+    assert!(is_visible(&presenter), "the ContentPresenter shows the value");
+    assert_eq!((size(&plain).1, size(&combo).1), (32.0, 32.0), "the height of a closed ComboBox");
+
+    let mut mouse = host.mouse();
+    let (x, y) = center(&combo);
+    mouse.tap(host, x, y).expect("click");
+    host.pump_frames(60).expect("renders");
+    assert!(!ComboBox::is_drop_down_open(&combo), "a click beside the arrow does not open the list");
+    assert_eq!(size(&part).0, 200.0, "the text box covers the ComboBox");
+    assert_eq!(size(&combo).1, 33.0, "the height with the text box shown");
+
+    let (x, y) = center(&other);
+    mouse.tap(host, x, y).expect("click the Button");
+    mouse.move_to(host, 290.0, 290.0).expect("the pointer leaves");
+    host.pump_frames(60).expect("renders");
+    assert_eq!(size(&part), (0.0, 0.0), "the text box after the focus left");
+    assert!(host.pixels() == frame.pixels, "the ComboBox looks as in the first frame");
+
+    // ComboBox_Partial.cpp:1345.
+    Selector::set_selected_index(&combo, 2).expect("SelectedIndex");
+    host.pump_frames(4).expect("renders");
+    assert_eq!(TextBox::selected_text(&part), "Three", "a new selection selects its text in the hidden box");
+}

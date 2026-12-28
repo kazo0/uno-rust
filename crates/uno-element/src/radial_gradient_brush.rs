@@ -17,13 +17,14 @@
 //! This port builds that shader directly at record time; relative values scale by the painted
 //! bounds, `Brush.Opacity` is folded into the stop alphas (Uno `ConvertGradientColorStops`) and
 //! the brush transform is the local matrix. `GradientStops` is an observable vector owned by the
-//! brush (not a DP); `InterpolationSpace` is not modelled (`[NotImplemented]` in Uno).
+//! brush: a get-only property, not a DP. `InterpolationSpace` is not modelled (`[NotImplemented]` in Uno).
 
 use uno_base::Strong;
 use uno_gfx::{DrawingFactory, PointF, RectF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_RADIALGRADIENTBRUSH_CENTER, PROP_RADIALGRADIENTBRUSH_GRADIENTORIGIN,
+    PROP_RADIALGRADIENTBRUSH_GRADIENTSTOPS,
     PROP_RADIALGRADIENTBRUSH_MAPPINGMODE, PROP_RADIALGRADIENTBRUSH_RADIUSX,
     PROP_RADIALGRADIENTBRUSH_RADIUSY, PROP_RADIALGRADIENTBRUSH_SPREADMETHOD,
     TYPE_RADIALGRADIENTBRUSH,
@@ -43,8 +44,16 @@ pub(crate) static RADIAL_GRADIENT_BRUSH_VTABLE: ClassVTable = ClassVTable {
     base: Some(&XAML_COMPOSITION_BRUSH_BASE_VTABLE),
     create: Some(create_radial_gradient_brush),
     drain_class_data: Some(drain_brush_data),
+    default_value: Some(radial_gradient_brush_default_value),
     ..ClassVTable::EMPTY
 };
+
+/// The get-only `GradientStops`: a read returns the collection the brush was created with, so
+/// XAML and the C ABI add to it.
+fn radial_gradient_brush_default_value(brush: &DependencyObject, property: PropertyIndex) -> Option<Value> {
+    (property.0 == PROP_RADIALGRADIENTBRUSH_GRADIENTSTOPS)
+        .then(|| Value::Object(RadialGradientBrush::gradient_stops(brush)))
+}
 
 fn create_radial_gradient_brush(type_index: TypeIndex) -> Strong<DependencyObject> {
     let object = DependencyObject::with_type(type_index, &RADIAL_GRADIENT_BRUSH_VTABLE);

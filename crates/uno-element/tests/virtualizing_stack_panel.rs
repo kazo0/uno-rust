@@ -12,7 +12,7 @@ use uno_base::Strong;
 use uno_element::scrolling::ScrollViewer;
 use uno_element::{
     ContentPresenter, Control, ControlTemplate, DataTemplate, Grid, ItemCollection, ItemsControl,
-    ItemsPanelTemplate, OrientedVirtualizingPanel, ScrollContentPresenter, TemplateContext,
+    ItemsPanelTemplate, OrientedVirtualizingPanel, ScrollContentPresenter, StackPanel, TemplateContext,
     TemplateFactory, TextBlock, VirtualizingStackPanel,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
@@ -21,7 +21,7 @@ use uno_meta::tables::{
     PROP_FRAMEWORKELEMENT_VERTICALALIGNMENT, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
     PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, PROP_SCROLLVIEWER_VERTICALSCROLLMODE,
-    PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
+    PROP_STACKPANEL_ORIENTATION, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, TYPE_SCROLLVIEWER,
 };
 use uno_props::{DependencyObject, Value};
 use uno_types::SizeF;
@@ -472,6 +472,41 @@ fn horizontal_orientation_scrolls_logically_along_x() {
     );
     assert!(ItemsControl::container_from_index(&control, 200).is_none());
     assert_eq!(OrientedVirtualizingPanel::vertical_offset(&panel), 0.0);
+}
+
+/// Unlimited space along the panel's axis: the viewport is infinite, and the coerced offset stays 0
+/// (`OrientedVirtualizingPanel_Partial.cpp:1235-1237`), so the panel is as large as its items.
+#[test]
+fn unlimited_space_gives_the_size_of_the_items() {
+    let measured = [false, true].map(|horizontal| {
+        let panel = VirtualizingStackPanel::create();
+        let control = items_control(3, &panel);
+        ItemsControl::set_item_template(&control, Some(&DataTemplate::create(TemplateFactory::new(sized_item_template))))
+            .expect("ItemTemplate");
+        let stack = StackPanel::create();
+        let sv = if horizontal {
+            set(&panel, PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION, Value::Enum(1));
+            set(&stack, PROP_STACKPANEL_ORIENTATION, Value::Enum(1));
+            let sv = scroll_viewer(f64::NAN, 200.0, &control);
+            set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLBARVISIBILITY, Value::Enum(1)); // Auto
+            set(&sv, PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE, Value::Enum(1)); // Enabled
+            set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLBARVISIBILITY, Value::Enum(0)); // Disabled
+            set(&sv, PROP_SCROLLVIEWER_VERTICALSCROLLMODE, Value::Enum(0)); // Disabled
+            sv
+        } else {
+            scroll_viewer(200.0, f64::NAN, &control)
+        };
+        support::append_child(&stack, &sv);
+        let _root = load(&stack);
+
+        let desired = uno_element::UIElement::desired_size(&panel);
+        (
+            if horizontal { desired.width } else { desired.height },
+            OrientedVirtualizingPanel::horizontal_offset(&panel),
+            OrientedVirtualizingPanel::vertical_offset(&panel),
+        )
+    });
+    assert_eq!(measured, [(90.0, 0.0, 0.0), (120.0, 0.0, 0.0)], "size and offsets, vertical and horizontal");
 }
 
 // --- Collection changes, layout boundary and BringIndexIntoView (07-29 Task 3) ------------

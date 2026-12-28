@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0xc042c12c987b86b1;
+pub const API_FINGERPRINT: u64 = 0x6143dfaa10497716;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -5837,6 +5837,7 @@ pub const METHOD_VISUALCOLLECTION_REMOVEALL: u32 = 4713;
 pub const TYPE_RADIALGRADIENTBRUSH: u32 = 974;
 pub const PROP_RADIALGRADIENTBRUSH_CENTER: u32 = 4714;
 pub const PROP_RADIALGRADIENTBRUSH_GRADIENTORIGIN: u32 = 4715;
+pub const PROP_RADIALGRADIENTBRUSH_GRADIENTSTOPS: u32 = 5418;
 pub const PROP_RADIALGRADIENTBRUSH_MAPPINGMODE: u32 = 4716;
 pub const PROP_RADIALGRADIENTBRUSH_RADIUSX: u32 = 4717;
 pub const PROP_RADIALGRADIENTBRUSH_RADIUSY: u32 = 4718;
@@ -6990,7 +6991,7 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 8,
         properties: &[
             PropInfo { id: 57, name: "DisplayMemberPath", value_kind: 6, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 1515, name: "GroupStyle", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1515, name: "GroupStyle", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1516, name: "GroupStyleSelector", value_kind: 7, value_type: 287, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 58, name: "IsGrouping", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1517, name: "ItemContainerGenerator", value_kind: 7, value_type: 320, flags: 2, target_type: 0, default: DefaultValue::Zero },
@@ -27229,6 +27230,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 4714, name: "Center", value_kind: 10, value_type: 933, flags: 8, target_type: 0, default: DefaultValue::Struct(&[0.5, 0.5]) },
             PropInfo { id: 4715, name: "GradientOrigin", value_kind: 10, value_type: 933, flags: 8, target_type: 0, default: DefaultValue::Struct(&[0.5, 0.5]) },
+            PropInfo { id: 5418, name: "GradientStops", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 4716, name: "MappingMode", value_kind: 9, value_type: 769, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 4717, name: "RadiusX", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(0.5) },
             PropInfo { id: 4718, name: "RadiusY", value_kind: 1, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::F64(0.5) },
@@ -29015,8 +29017,8 @@ pub static TYPES: &[TypeInfo] = &[
         flags: 8,
         properties: &[
             PropInfo { id: 5136, name: "AlwaysExpanded", value_kind: 5, value_type: 0, flags: 0, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 5137, name: "PrimaryCommands", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
-            PropInfo { id: 5138, name: "SecondaryCommands", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5137, name: "PrimaryCommands", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 5138, name: "SecondaryCommands", value_kind: 8, value_type: 0, flags: 66, target_type: 0, default: DefaultValue::Zero },
         ],
         events: &[
         ],
@@ -34219,6 +34221,7 @@ pub static PROPS_BY_ID: &[(u32, u32)] = &[
     (5408, 1121),
     (5409, 1122),
     (5410, 1122),
+    (5418, 974),
 ];
 
 /// Members flagged `unsupported` (D-08), by member ID: the ABI returns
@@ -34241,10 +34244,13 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (14, "Content"),
     (21, "Setters"),
     (234, "Width"),
+    (240, "PrimaryCommands"),
     (259, "Content"),
     (264, "Header"),
     (275, "Content"),
+    (307, "IconSource"),
     (343, "Items"),
+    (344, "Text"),
     (348, "Items"),
     (392, "Child"),
     (420, "Blocks"),
@@ -34281,6 +34287,7 @@ pub static CONTENT_PROPERTIES: &[(u32, &str)] = &[
     (912, "States"),
     (914, "Storyboard"),
     (915, "Content"),
+    (974, "GradientStops"),
     (1004, "ItemTemplate"),
     (1025, "ScrollViewer"),
     (1037, "Templates"),

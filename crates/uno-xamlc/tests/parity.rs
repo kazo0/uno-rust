@@ -347,6 +347,148 @@ fn an_items_control_matches_the_loader() {
     assert_eq!(shown.matches("ItemsPresenter\n").count(), 2, "{shown}");
 }
 
+/// A window of 600x600 with its RGBA pixels, which no assertion prints.
+#[derive(PartialEq)]
+struct Frame(Vec<u8>);
+
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "a frame of {} bytes", self.0.len())
+    }
+}
+
+impl Frame {
+    fn at(&self, x: usize, y: usize) -> [u8; 4] {
+        let at = (y * 600 + x) * 4;
+        self.0[at..at + 4].try_into().unwrap()
+    }
+}
+
+/// Left, top, width and height in the window.
+fn box_of(element: &Element) -> [f64; 4] {
+    let at = uno_element::UIElement::transform_to_visual(element, None);
+    let size = uno_element::UIElement::render_size(element);
+    [at.offset_x, at.offset_y, size.width.into(), size.height.into()]
+}
+
+fn type_name(value: &Value) -> String {
+    match value {
+        Value::Object(object) => {
+            let info = type_info(object.type_index()).unwrap();
+            info.name().rsplit('.').next().unwrap().to_owned()
+        }
+        value => format!("{value:?}"),
+    }
+}
+
+/// XAML whose content property or collection the loader could not fill before quick task
+/// 261227-vgf. [`content_and_collections_compile`] has more forms.
+#[test]
+fn content_and_collections_match_the_loader() {
+    use uno_element::{
+        ContentControl, Control, DependencyObjectCollection, commands::CommandBar,
+        composition_target, repeater::ItemsRepeater,
+    };
+    let (content, commands, add, items, parent, frame) = both(
+        "ContentCollections.xaml",
+        || activate_type(generated::content_collections::register()).unwrap(),
+        |page| {
+            use uno_gfx::DrawingFactory;
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(uno_element::ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 600.0,
+                height: 600.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            // 20 frames, so that the transitions of the templates have ended.
+            for now in (0..20).map(|frame| frame * 16_000_000) {
+                queue.pump(now).unwrap();
+                composition_target::prepare_frame(&root, now).unwrap();
+            }
+            let factory = uno_gfx_skia::SkiaDrawingFactory::load_default().unwrap();
+            let snapshot = composition_target::frame(&root, &factory, 320_000_000).unwrap();
+            let mut target = factory.create_software_target(600, 600).unwrap();
+            uno_composition::frame_snapshot::replay(&snapshot, target.session());
+
+            let bar = named(page, "Bar");
+            let commands = CommandBar::primary_commands(&bar);
+            let commands: Vec<_> = (0..DependencyObjectCollection::size(&commands))
+                .map(|i| type_name(&DependencyObjectCollection::get_at(&commands, i).unwrap()))
+                .collect();
+            // The containers of the children, not the parts of their templates: the loader leaves
+            // out the chevron and the InfoBadge of every NavigationViewItem, see the record
+            // 261227-vgf-xaml-content-and-collections.md.
+            let host = Control::get_template_child(
+                &named(page, "Parent"),
+                "NavigationViewItemMenuItemsHost",
+            );
+            let items: Vec<_> = (0..)
+                .map_while(|i| ItemsRepeater::try_get_element(host.as_ref().unwrap(), i))
+                .map(|item| {
+                    let content = type_name(&ContentControl::content(&item));
+                    (type_name(&Value::Object(item.clone())), content, box_of(&item))
+                })
+                .collect();
+            (
+                type_name(&ContentControl::content(&bar)),
+                commands,
+                box_of(&named(page, "Add")),
+                items,
+                box_of(&named(page, "Parent")),
+                Frame(target.read_pixels()),
+            )
+        },
+    );
+    assert_eq!(content, "TextBlock");
+    assert_eq!(commands, ["AppBarButton", "AppBarSeparator", "AppBarToggleButton"]);
+    let [x, y, width, height] = add;
+    assert!(width > 20.0 && height > 20.0, "{add:?}");
+    let middle = frame.at((x + width / 2.0) as usize, y as usize + 8);
+    assert_eq!(middle, [255, 0, 0, 255], "the background of the button at {add:?}");
+
+    let (red, blue, nothing) = ([255, 0, 0, 255], [0, 0, 255, 255], [0; 4]);
+    // The tolerance is that of the radial gradient in brushes.rs of uno-element.
+    let close = |x, y, expected: [u8; 4]| {
+        let pixel = frame.at(x, y);
+        assert!(pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 6), "{x},{y}: {pixel:?}");
+    };
+    for left in [0, 500] {
+        close(left + 50, 150, red);
+        close(left + 99, 150, blue);
+        close(left + 50, 100, blue);
+    }
+    for left in [100, 200, 300] {
+        assert_eq!(frame.at(left + 25, 125), red, "inside the triangle at {left}");
+        assert_eq!(frame.at(left + 75, 175), nothing, "outside the triangle at {left}");
+    }
+    assert_eq!(frame.at(410, 110), red, "the outer shape");
+    assert_eq!(frame.at(450, 150), nothing, "the hole");
+
+    let names: Vec<_> = items.iter().map(|(name, content, _)| (&name[..], &content[..])).collect();
+    assert_eq!(
+        names,
+        [
+            ("NavigationViewItem", "Str(\"Child\")"),
+            ("NavigationViewItemSeparator", "Null"),
+            ("NavigationViewItemHeader", "Str(\"Header\")"),
+        ]
+    );
+    // One below the other, under the row of the parent and inside it.
+    let mut top = parent[1] + 30.0;
+    for (name, _, at) in &items {
+        assert!(at[1] >= top && at[2] > 0.0 && at[3] > 0.0, "{name}: {at:?} below {top}");
+        top = at[1] + at[3];
+    }
+    assert!(top <= parent[1] + parent[3], "{items:?} in {parent:?}");
+}
+
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
 
 /// Line, column and message of an error. The two builds name the file differently.
@@ -355,10 +497,8 @@ fn located(error: &uno_xaml::XamlError) -> (u32, u32, String) {
     (at.line, at.column, error.message().to_owned())
 }
 
-/// Pages that `xaml-gen` would stop at, so they are not fixture files.
-#[test]
-fn items_that_a_property_cannot_take_stop_the_build() {
-    let job = uno_xamlc::Job {
+fn in_memory_job() -> uno_xamlc::Job {
+    uno_xamlc::Job {
         xaml_dir: "in-memory".into(),
         out_dir: "in-memory".into(),
         profile: Default::default(),
@@ -367,11 +507,58 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         theme: Some(Default::default()),
         rust_types_file: None,
         class_less_name: None,
-    };
+    }
+}
+
+/// The compiler takes the content and the collections that the loader takes. What they hold is
+/// checked for both builds in [`content_and_collections_match_the_loader`], and for the loader
+/// alone in the tests of uno-xaml and uno-theme-fluent.
+#[test]
+fn content_and_collections_compile() {
+    let job = in_memory_job();
+    let refused: Vec<_> = [
+        // CommandBar.PrimaryCommands
+        r#"<CommandBar><AppBarToggleButton Label="btn1"/><AppBarButton Label="btn2"/><CommandBar.SecondaryCommands><AppBarToggleButton Label="btn3"/><AppBarButton Label="btn4"/></CommandBar.SecondaryCommands></CommandBar>"#,
+        r#"<CommandBar><AppBarButton Label="Primary"/></CommandBar>"#,
+        r#"<CommandBar><CommandBar.Content><TextBlock Text="Title"/></CommandBar.Content><AppBarButton Label="Add"/><AppBarSeparator/><AppBarToggleButton Label="Favorite"/></CommandBar>"#,
+        // IconSourceElement.IconSource, MenuFlyoutItem.Text
+        r#"<IconSourceElement><SymbolIconSource Symbol="Add"/></IconSourceElement>"#,
+        "<Button><Button.Flyout><MenuFlyout><MenuFlyoutItem>Open</MenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        "<Button><Button.Flyout><MenuFlyout><ToggleMenuFlyoutItem>Open</ToggleMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        "<Button><Button.Flyout><MenuFlyout><RadioMenuFlyoutItem>Open</RadioMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        // RadialGradientBrush.GradientStops
+        r#"<Border><Border.Background><RadialGradientBrush><GradientStop Color="Red" Offset="0"/><GradientStop Color="Green" Offset="0.5"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush></Border.Background></Border>"#,
+        r#"<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>"#,
+        // NavigationViewItem.MenuItems
+        r#"<NavigationView><NavigationView.MenuItems><NavigationViewItem Content="Parent"><NavigationViewItem.MenuItems><NavigationViewItem Content="Child"/><NavigationViewItemSeparator/><NavigationViewItemHeader Content="Header"/></NavigationViewItem.MenuItems></NavigationViewItem></NavigationView.MenuItems></NavigationView>"#,
+        // The collections of geometries
+        r#"<Path><Path.Data><GeometryGroup><PathGeometry><PathFigure IsClosed="True"><LineSegment/><LineSegment/></PathFigure></PathGeometry><LineGeometry/><EllipseGeometry RadiusX="2" RadiusY="2"/></GeometryGroup></Path.Data></Path>"#,
+        "<Path><Path.Data><GeometryGroup><GeometryGroup.Children><LineGeometry/></GeometryGroup.Children></GeometryGroup></Path.Data></Path>",
+        "<Path><Path.Data><PathGeometry><PathGeometry.Figures><PathFigure/><PathFigure/></PathGeometry.Figures></PathGeometry></Path.Data></Path>",
+        r#"<Path><Path.Data><PathGeometry><PathGeometry.Figures><PathFigureCollection><PathFigure StartPoint="50,5"><PathFigure.Segments><PathSegmentCollection><ArcSegment IsLargeArc="True" SweepDirection="Clockwise" Size="45,45" Point="49.99,5"/></PathSegmentCollection></PathFigure.Segments></PathFigure></PathFigureCollection></PathGeometry.Figures></PathGeometry></Path.Data></Path>"#,
+        "<Path><Path.Data><PathGeometry><PathFigure><PolyLineSegment><PolyLineSegment.Points><Point>1,2</Point><Point>3,4</Point></PolyLineSegment.Points></PolyLineSegment></PathFigure></PathGeometry></Path.Data></Path>",
+        "<Polyline><Polyline.Points><Point>1,2</Point><Point>3,4</Point></Polyline.Points></Polyline>",
+        "<Polygon><Polygon.Points><Point>1,2</Point><Point>3,4</Point></Polygon.Points></Polygon>",
+        "<Rectangle><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>",
+    ]
+    .into_iter()
+    .filter_map(|body| {
+        let text = format!("<Page {XMLNS}>{body}</Page>");
+        let error = uno_xamlc::compile(&job, &[("Page.xaml".into(), text)].into()).err()?;
+        Some(format!("{}: {body}", error.message()))
+    })
+    .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// Pages that `xaml-gen` would stop at, so they are not fixture files.
+#[test]
+fn items_that_a_property_cannot_take_stop_the_build() {
+    let job = in_memory_job();
     for (body, message) in [
         (
-            "<NavigationViewItem><NavigationViewItem.MenuItems>\n<NavigationViewItem/></NavigationViewItem.MenuItems></NavigationViewItem>",
-            "NavigationViewItem.MenuItems: the property has no collection to add to",
+            "<ListView><ListView.GroupStyle>\n<GroupStyle/></ListView.GroupStyle></ListView>",
+            "ListView.GroupStyle: the property has no collection to add to",
         ),
         (
             "<StackPanel><TextBlock/>\n<SolidColorBrush/></StackPanel>",
@@ -408,6 +595,14 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         (
             "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
             "Border.Style: TypeMismatch",
+        ),
+        (
+            "<Path><Path.Data><GeometryGroup>\n<Border/></GeometryGroup></Path.Data></Path>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops>\n<GradientStopCollection/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>",
+            "RadialGradientBrush.GradientStops: TypeMismatch",
         ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");
