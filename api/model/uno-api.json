@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "c042c12c987b86b1",
+  "fingerprint": "cf3caf45ca4b06d9",
   "types": [
     {
       "id": 22,
@@ -12564,7 +12564,8 @@
           "name": "SecondaryItemsControl",
           "type": "Microsoft.UI.Xaml.Controls.ItemsControl"
         }
-      ]
+      ],
+      "content_property": "PrimaryCommands"
     },
     {
       "id": 241,
@@ -17412,7 +17413,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "IconSource"
     },
     {
       "id": 7,
@@ -21374,7 +21376,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "Text"
     },
     {
       "id": 345,

@@ -7895,6 +7895,24 @@
         ]
       },
       "reason": "Not in XamlOM at winui@14364e6c: XamlOM does not cover src/controls/dev (D-16). Microsoft.UI.Xaml.Controls.Primitives.CornerRadiusFilterConverter is a public unsealed runtimeclass (DependencyObject, IValueConverter) at winui@14364e6c src/controls/dev/Common/CornerRadiusFilterConverters.idl:7, transcribed from that block (D-09): the parameterless constructor sets `activatable` and each static `XProperty` sets `dp_handle_public` on X. Defaults are the IDL's MUX_DEFAULT_VALUEs (Filter None, Scale 1.0). The model has no interface list; IValueConverter is implemented through uno_binding::ValueConverter. Plan 08-55 (CTRL-02, CTRL-03)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.CommandBar",
+      "op": "set_content_property",
+      "member": "PrimaryCommands",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"PrimaryCommands\")] on CommandBar (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/CommandBar.cs:157) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:2122); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.IconSourceElement",
+      "op": "set_content_property",
+      "member": "IconSource",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"IconSource\")] on IconSourceElement (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/IconSource.cs:90) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:1389); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+      "op": "set_content_property",
+      "member": "Text",
+      "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Text\")] on MenuFlyoutItem (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/MenuFlyout.cs:122) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:1886); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
     }
   ]
 }

@@ -347,6 +347,96 @@ fn an_items_control_matches_the_loader() {
     assert_eq!(shown.matches("ItemsPresenter\n").count(), 2, "{shown}");
 }
 
+/// A window of 600x600 with its RGBA pixels, which no assertion prints.
+#[derive(PartialEq)]
+struct Frame(Vec<u8>);
+
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "a frame of {} bytes", self.0.len())
+    }
+}
+
+impl Frame {
+    fn at(&self, x: usize, y: usize) -> [u8; 4] {
+        let at = (y * 600 + x) * 4;
+        self.0[at..at + 4].try_into().unwrap()
+    }
+}
+
+/// Left, top, width and height in the window.
+fn box_of(element: &Element) -> [f64; 4] {
+    let at = uno_element::UIElement::transform_to_visual(element, None);
+    let size = uno_element::UIElement::render_size(element);
+    [at.offset_x, at.offset_y, size.width.into(), size.height.into()]
+}
+
+fn type_name(value: &Value) -> String {
+    match value {
+        Value::Object(object) => {
+            let info = type_info(object.type_index()).unwrap();
+            info.name().rsplit('.').next().unwrap().to_owned()
+        }
+        value => format!("{value:?}"),
+    }
+}
+
+/// XAML whose content property or collection the loader could not fill before quick task
+/// 261227-vgf. [`content_and_collections_compile`] has more forms.
+#[test]
+fn content_and_collections_match_the_loader() {
+    use uno_element::{
+        ContentControl, DependencyObjectCollection, commands::CommandBar, composition_target,
+    };
+    let (content, commands, add, frame) = both(
+        "ContentCollections.xaml",
+        || activate_type(generated::content_collections::register()).unwrap(),
+        |page| {
+            use uno_gfx::DrawingFactory;
+            extern "C" fn noop(_: *mut std::ffi::c_void) {}
+            let queue =
+                uno_dispatch::DispatcherQueue::create_on_current_thread(uno_host::HostCallbacks {
+                    ctx: std::ptr::null_mut(),
+                    wake: noop,
+                    request_frame: noop,
+                });
+            let root = Rc::new(uno_element::ContentRoot::new());
+            root.set_size(uno_types::SizeF {
+                width: 600.0,
+                height: 600.0,
+            });
+            root.set_root_visual(Some(page.clone())).unwrap();
+            // 20 frames, so that the transitions of the templates have ended.
+            for now in (0..20).map(|frame| frame * 16_000_000) {
+                queue.pump(now).unwrap();
+                composition_target::prepare_frame(&root, now).unwrap();
+            }
+            let factory = uno_gfx_skia::SkiaDrawingFactory::load_default().unwrap();
+            let snapshot = composition_target::frame(&root, &factory, 320_000_000).unwrap();
+            let mut target = factory.create_software_target(600, 600).unwrap();
+            uno_composition::frame_snapshot::replay(&snapshot, target.session());
+
+            let bar = named(page, "Bar");
+            let commands = CommandBar::primary_commands(&bar);
+            let commands: Vec<_> = (0..DependencyObjectCollection::size(&commands))
+                .map(|i| type_name(&DependencyObjectCollection::get_at(&commands, i).unwrap()))
+                .collect();
+            (
+                type_name(&ContentControl::content(&bar)),
+                commands,
+                box_of(&named(page, "Add")),
+                Frame(target.read_pixels()),
+            )
+        },
+    );
+    assert_eq!(content, "TextBlock");
+    assert_eq!(commands, ["AppBarButton", "AppBarSeparator", "AppBarToggleButton"]);
+    let [x, y, width, height] = add;
+    assert!(width > 20.0 && height > 20.0, "{add:?}");
+    let middle = frame.at((x + width / 2.0) as usize, y as usize + 8);
+    assert_eq!(middle, [255, 0, 0, 255], "the background of the button at {add:?}");
+}
+
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
 
 /// Line, column and message of an error. The two builds name the file differently.
