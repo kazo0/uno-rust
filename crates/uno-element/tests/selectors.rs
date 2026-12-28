@@ -1220,7 +1220,7 @@ mod flip_view {
         border
     }
 
-    fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    pub(super) fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
         let grid = Grid::create();
         let presenter = uno_element::ScrollContentPresenter::create();
         cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
@@ -2340,6 +2340,58 @@ mod selection_follows_focus {
         assert_eq!(state(&root, &list), (6, 6));
         assert!(!press(&root, VK_RIGHT, 0), "the last item, in a row that is not full");
         assert_eq!(state(&root, &list), (6, 6));
+    }
+
+    #[test]
+    fn a_list_box_scrolls_over_items_taller_than_itself() {
+        use uno_element::scrolling::ScrollViewer;
+        use uno_element::{ItemsPresenter, VirtualizingStackPanel};
+        use uno_meta::tables::{PROP_SCROLLVIEWER_EXTENTHEIGHT, TYPE_SCROLLVIEWER};
+
+        fn list_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            let viewer = ScrollViewer::create();
+            let factory = TemplateFactory::new(super::flip_view::scroll_viewer_template);
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), factory);
+            Control::set_template(&viewer, Some(&template)).expect("ScrollViewer template");
+            ContentControl::set_content(&viewer, Value::Object(ItemsPresenter::create())).expect("Content");
+            cx.register_name("ScrollViewer", &viewer).expect("ScrollViewer");
+            viewer
+        }
+        fn virtualizing_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            VirtualizingStackPanel::create()
+        }
+
+        let root = window();
+        let list = ListBox::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_LISTBOX), TemplateFactory::new(list_box_template));
+        Control::set_template(&list, Some(&template)).expect("ListBox template");
+        let panel = ItemsPanelTemplate::create(TemplateFactory::new(virtualizing_recipe));
+        ItemsControl::set_items_panel(&list, Some(&panel)).expect("ItemsPanel");
+        for index in 0..20 {
+            let item = ListBoxItem::create();
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, if index % 2 == 0 { 100.0 } else { 420.0 });
+            ItemCollection::append(&ItemsControl::items(&list), Value::Object(item));
+        }
+        let style = item_style(TypeIndex(TYPE_LISTBOXITEM), item_border_template);
+        ItemsControl::set_item_container_style(&list, Some(&style)).expect("ItemContainerStyle");
+        set_size(&list, 200.0, 300.0);
+        set_top_left(&list);
+        root.set_content(&list);
+        root.layout().expect("layout");
+
+        focus(&list, 0);
+        press(&root, VK_END, 0);
+        root.layout().expect("layout");
+        assert_eq!(state(&root, &list), (19, 19));
+        let viewer = Control::get_template_child(&list, "ScrollViewer").expect("ScrollViewer");
+        assert_eq!(viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(20.0), "one for each item");
+        let bottom = UIElement::transform_to_visual(&container_at(&list, 19), None).offset_y + 420.0;
+        assert!((bottom - 300.0).abs() < 1.0, "the end of the last item is shown, at {bottom}");
+        press(&root, VK_HOME, 0);
+        root.layout().expect("layout");
+        assert_eq!(state(&root, &list), (0, 0));
+        assert_eq!(viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(20.0));
+        assert_eq!(UIElement::transform_to_visual(&container_at(&list, 0), None).offset_y, 0.0);
     }
 
     #[test]
