@@ -67,7 +67,7 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
     PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
     PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, PROP_TEXTBLOCK_TEXT, TYPE_DATATEMPLATESELECTOR, TYPE_ITEMSREPEATER,
-    TYPE_NAVIGATIONVIEWITEM,
+    TYPE_NAVIGATIONVIEWITEM, EVENT_FRAMEWORKELEMENT_LOADED,
 };
 use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
@@ -1512,7 +1512,6 @@ fn when_top_nav_resize_selected_item_with_the_menu_open() {
 }
 
 /// uno@2644c82a6f Given_NavigationView.cs When_TopNav_Select_Overflow_Item_Overflow_Button_Remains.
-/// The items are NavigationViewItems: a string does nothing on a click in the port's menu.
 #[test]
 fn when_top_nav_select_overflow_item_at_ten_widths() {
     let titles = [
@@ -1522,11 +1521,15 @@ fn when_top_nav_select_overflow_item_at_ten_widths() {
         "Fourth Tab with large text",
         "Fifth Tab with large text and the last is larger then the other",
     ]
-    .map(String::from);
+    .map(text);
     let mut selected = 0;
     for target in [1240, 1180, 1120, 1060, 1000, 940, 880, 820, 760, 700] {
-        let mut pane =
-            TopPane::load(1400.0, &titles, r#"IsSettingsVisible="False" IsPaneToggleButtonVisible="False""#, "");
+        let mut pane = DataPane::load_wide(1400.0, PANE_DISPLAY_MODE_TOP, false, &titles, |nav| {
+            let template = data_template(r#"<NavigationViewItem Content="{Binding}" />"#);
+            NavigationView::set_menu_item_template(nav, template).expect("MenuItemTemplate");
+            NavigationView::set_is_settings_visible(nav, false).expect("IsSettingsVisible");
+            nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE), Value::Bool(false)).expect("the toggle button");
+        });
         // Shrink gradually, like a user dragging the window edge.
         for width in (target..=1380).rev().step_by(20) {
             pane.nav.set_value(PropertyIndex(PROP_FRAMEWORKELEMENT_WIDTH), Value::F64(f64::from(width))).expect("Width");
@@ -1538,8 +1541,8 @@ fn when_top_nav_select_overflow_item_at_ten_widths() {
             continue; // All items fit at this width, nothing to test.
         }
         selected += 1;
-        pane.click_entry(&titles[4]);
-        assert_eq!(pane.selected().as_ref(), Some(&titles[4]), "{target}");
+        pane.click_entry(&text_of(&titles[4]));
+        assert_eq!(NavigationView::selected_item(&pane.nav), titles[4], "{target}");
         assert!(pane.has_button(), "{target}: the five items cannot fit");
         pane.check(&format!("{target}, selected"));
     }
@@ -2151,9 +2154,13 @@ fn a_template_with_a_navigation_view_item_makes_the_container() {
     }
 }
 
-/// The texts of the TextBlocks named "Templated" below `element`.
 fn templated_texts(element: &Strong<DependencyObject>) -> Vec<String> {
-    descendant_named(element, "Templated")
+    texts_of(element, "Templated")
+}
+
+/// The texts of the TextBlocks called `name` below `element`.
+fn texts_of(element: &Strong<DependencyObject>, name: &str) -> Vec<String> {
+    descendant_named(element, name)
         .iter()
         .map(|part| match part.get_value(PropertyIndex(PROP_TEXTBLOCK_TEXT)) {
             Value::Str(text) => text.to_string(),
@@ -2602,7 +2609,9 @@ fn a_click_on_a_child_invokes_and_selects_it() {
 #[test]
 fn home_and_end_focus_the_first_and_the_last_data_item() {
     let check = |mut pane: DataPane| {
-        let last = ItemCollection::size(&pane.source) as i32 - 1;
+        // The settings item is the last one of the footer.
+        let view = ItemsRepeater::items_source_view(&pane.repeater()).expect("ItemsSourceView");
+        let last = ItemsSourceView::count(&view) - 1;
         let mut from = 1;
         for (key, target) in [(VK_END, last), (VK_HOME, 0), (VK_END, last), (VK_HOME, 0)] {
             pane.press_key(from, key);
@@ -2628,4 +2637,148 @@ fn home_and_end_focus_the_first_and_the_last_data_item() {
             }
         }));
     }
+}
+
+// ---- upstream tests of data items ----
+
+/// The names of the containers in the repeater, as automation finds them upstream.
+fn names(repeater: &Strong<DependencyObject>) -> Vec<String> {
+    let containers = (0..100).filter_map(|index| ItemsRepeater::try_get_element(repeater, index));
+    containers.map(|container| text_of(&Value::Object(container))).collect()
+}
+
+/// TestUI/Common/NavigationViewInitPage.xaml.cs: strings in both sources, and the first one selected.
+fn init_page() -> (DataPane, Strong<DependencyObject>) {
+    let items = ["Menu Item 1", "Menu Item 2", "Menu Item 3", "Music"].map(text);
+    let footer = collection(&["Footer Item 1", "Footer Item 2", "Footer Item 3"].map(text));
+    let pane = DataPane::load_wide(1200.0, PANE_DISPLAY_MODE_AUTO, false, &items, |nav| {
+        NavigationView::set_is_settings_visible(nav, false).expect("IsSettingsVisible");
+        NavigationView::set_footer_menu_items_source(nav, Value::Object(footer.clone())).expect("FooterMenuItemsSource");
+        NavigationView::set_selected_item(nav, text("Menu Item 1")).expect("SelectedItem");
+    });
+    (pane, footer)
+}
+
+/// TestUI/CustomResources/NavigationViewItemTemplatePage.xaml: customers under a StackPanel.
+fn item_template_page() -> DataPane {
+    let customer = |first, last| DataObject::wrap(&[("FirstName", text(first)), ("LastName", text(last))]);
+    let customers =
+        [customer("Michael", "Anderberg"), customer("Chris", "Ashton"), customer("Seo-yun", "Jun"), customer("Guido", "Pica")];
+    let template = data_template(
+        r#"<StackPanel Orientation="Horizontal">
+            <TextBlock Name="LastName" Text="{Binding LastName}" />
+            <TextBlock Name="FirstName" Text="{Binding FirstName}" />
+        </StackPanel>"#,
+    );
+    DataPane::load(PANE_DISPLAY_MODE_TOP, false, &customers, |nav| {
+        NavigationView::set_menu_item_template(nav, template).expect("MenuItemTemplate");
+    })
+}
+
+/// TestUI/Common/NavigationViewMenuItemsSourcePage.xaml: seven pages under a NavigationViewItem.
+fn menu_items_source_page() -> DataPane {
+    let pages = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"];
+    let pages = pages.map(|name| DataObject::wrap(&[("Title", text(&format!("{name} Item")))]));
+    DataPane::load_wide(1200.0, PANE_DISPLAY_MODE_AUTO, false, &pages, set_item_template)
+}
+
+fn page_data(name: &str) -> Value {
+    DataObject::wrap(&[("Title", text(name))])
+}
+
+/// winui@14364e6c EventTests.cs:114 VerifyEventsReturnExpectedDataTypesMenuItemsSource.
+#[test]
+fn verify_events_return_expected_data_types_menu_items_source() {
+    let (mut pane, _) = init_page();
+    assert_eq!(pane.events(), ["SelectionChanged: Menu Item 1, container 0"]);
+    pane.click(3);
+    assert_eq!(pane.events(), ["ItemInvoked: Music, container 3", "SelectionChanged: Music, container 3"]);
+    assert_eq!(pane.container(3).type_index(), TypeIndex(TYPE_NAVIGATIONVIEWITEM));
+}
+
+/// winui@14364e6c EventTests.cs:142 VerifyEventsReturnExpectedDataTypesItemTemplate.
+#[test]
+fn verify_events_return_expected_data_types_item_template() {
+    let mut pane = item_template_page();
+    let michael = descendant_named(&pane.container(0), "FirstName").pop().expect("the first name");
+    pane.window.click(&michael);
+    assert_eq!(pane.events(), ["ItemInvoked: Object 0, container 0", "SelectionChanged: Object 0, container 0"]);
+    let container = pane.container(0);
+    assert_eq!(container.type_index(), TypeIndex(TYPE_NAVIGATIONVIEWITEM));
+    // The page reads the Content of the container as a Customer.
+    assert_eq!(ContentControl::content(&container), pane.data(0));
+}
+
+/// winui@14364e6c SelectionTests.cs:519 ModifyCollectionOnItemInvokeTest.
+#[test]
+fn modify_collection_on_item_invoke_test() {
+    let mut pane = menu_items_source_page();
+    UIElement::add_handler(&pane.nav, EventIndex(EVENT_NAVIGATIONVIEW_ITEMINVOKED), change_the_source, std::ptr::null_mut(), None, false);
+    ON_INVOKED.set(Some((pane.source.clone(), |source| {
+        ItemCollection::append(source, page_data("Menu Item NEW"));
+        ItemCollection::remove_at(source, 0).expect("remove");
+    })));
+    pane.click(4);
+    let expected = ["Second Item", "Third Item", "Fourth Item", "Fifth Item", "Sixth Item", "Seventh Item", "Menu Item NEW"];
+    assert_eq!(names(&pane.repeater()), expected);
+    pane.check_selected("the invoked item", Some(3));
+}
+
+/// winui@14364e6c CommonTests.cs:312 ItemSourceTest.
+#[test]
+fn item_source_test() {
+    let (mut pane, footer) = init_page();
+    pane.check_selected("load", Some(0));
+    let menu = pane.source.clone();
+    for (list, host, name) in [(menu, "MenuItemsHost", "New Menu Item"), (footer, "FooterMenuItemsHost", "New Footer Item")] {
+        let before = names(&pane.part(host));
+        ItemCollection::append(&list, text(name));
+        pane.settle();
+        assert_eq!(names(&pane.part(host)), [before.clone(), vec![name.into()]].concat());
+        ItemCollection::remove_at_end(&list).expect("remove");
+        pane.settle();
+        assert_eq!(names(&pane.part(host)), before);
+        pane.check_selected(name, Some(0));
+    }
+}
+
+/// winui@14364e6c CommonTests.cs:1908 VerifyAddingNewItemsFromIndexZero.
+#[test]
+fn verify_adding_new_items_from_index_zero() {
+    let mut pane = menu_items_source_page();
+    let before = names(&pane.repeater());
+    for name in ["Item 1", "Item 0"] {
+        assert!(!before.contains(&name.to_string()));
+        ItemCollection::insert_at(&pane.source, 0, page_data(name)).expect("insert");
+    }
+    pane.settle();
+    assert_eq!(names(&pane.repeater()), [vec!["Item 0".to_string(), "Item 1".into()], before].concat());
+}
+
+/// winui@14364e6c TopModeTests.cs:454 TopNavigationMenuItemTemplateBindingTest.
+#[test]
+fn top_navigation_menu_item_template_binding_test() {
+    let pane = item_template_page();
+    assert_eq!(texts_of(&pane.container(0), "LastName"), ["Anderberg"]);
+    assert_eq!(texts_of(&pane.container(0), "FirstName"), ["Michael"]);
+}
+
+extern "C" fn set_the_source(_: *mut c_void, nav: &DependencyObject, _: &mut RoutedEventArgs) {
+    NavigationView::set_menu_items_source(nav, Value::Object(collection(&objects(1)))).expect("MenuItemsSource");
+}
+
+/// winui@14364e6c NavigationViewTests.cs:770 VerifyClosedCompactVisualState: the source comes in a
+/// Loaded handler. The window is in the compact mode: in a wider one the port opens the pane.
+#[test]
+fn verify_closed_compact_visual_state() {
+    let pane = DataPane::load(PANE_DISPLAY_MODE_AUTO, false, &[], |nav| {
+        NavigationView::set_menu_items_source(nav, Value::Null).expect("MenuItemsSource");
+        NavigationView::set_menu_item_template(nav, data_template(r#"<NavigationViewItem Content="Item" Icon="Home" />"#))
+            .expect("MenuItemTemplate");
+        NavigationView::set_is_pane_open(nav, false).expect("IsPaneOpen");
+        NavigationView::set_is_settings_visible(nav, false).expect("IsSettingsVisible");
+        UIElement::add_handler(nav, EventIndex(EVENT_FRAMEWORKELEMENT_LOADED), set_the_source, std::ptr::null_mut(), None, false);
+    });
+    let state = presenter_state(&pane.container(0), "PaneAndTopLevelItemStates");
+    assert_eq!(state.as_deref(), Some("ClosedCompactAndTopLevelItem"));
 }
