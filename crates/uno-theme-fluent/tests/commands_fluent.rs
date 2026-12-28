@@ -110,6 +110,47 @@ fn app_bar_button_draws_icon_and_label() {
     assert!(UIElement::render_size(&favorite).width > 68.0, "the width storyboard lets Favorite size to its label");
 }
 
+/// Direct children of a CommandBar are its PrimaryCommands (`[ContentProperty("PrimaryCommands")]`,
+/// XamlOM Modules/Controls/CommandBar.cs:157), beside `<CommandBar.Content>`.
+#[test]
+fn direct_children_of_a_command_bar_are_drawn_beside_its_content() {
+    use uno_element::commands::CommandBar;
+    use uno_element::{ContentControl, DependencyObjectCollection};
+    let xaml = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Margin="24" Width="560" HorizontalAlignment="Left">
+    <CommandBar x:Name="Bar" DefaultLabelPosition="Right">
+        <CommandBar.Content><TextBlock x:Name="Title" Text="Title" /></CommandBar.Content>
+        <AppBarButton x:Name="AddButton" Label="Add" Icon="Add" />
+        <AppBarSeparator x:Name="Separator" />
+        <AppBarToggleButton x:Name="FavoriteToggle" Label="Favorite" Icon="Favorite" />
+    </CommandBar>
+</StackPanel>"#;
+    let (host, root) = support::load_page(xaml, SIZE);
+    let named = |name| FrameworkElement::find_name(&root, name).expect(name);
+    let (bar, title) = (named("Bar"), named("Title"));
+    assert_eq!(ContentControl::content(&bar), uno_props::Value::Object(title.clone()));
+    let commands = ["AddButton", "Separator", "FavoriteToggle"].map(named);
+    let primary = CommandBar::primary_commands(&bar);
+    let items = (0..DependencyObjectCollection::size(&primary)).map(|i| DependencyObjectCollection::get_at(&primary, i));
+    assert!(items.eq(commands.iter().map(|command| Ok(uno_props::Value::Object(command.clone())))));
+
+    let box_of = |element: &Strong<DependencyObject>| {
+        let (at, size) = (UIElement::transform_to_visual(element, None), UIElement::render_size(element));
+        (at.offset_x, at.offset_y, at.offset_x + f64::from(size.width), at.offset_y + f64::from(size.height))
+    };
+    assert!(draws(&host, &title), "the content draws");
+    let outer = box_of(&bar);
+    let mut left = box_of(&title).2;
+    for command in &commands {
+        let at = box_of(command);
+        assert!(at.0 >= left && at.2 > at.0 && at.2 <= outer.2, "{at:?} after {left} in {outer:?}");
+        assert!(at.1 >= outer.1 && at.3 > at.1 && at.3 <= outer.3, "{at:?} in {outer:?}");
+        assert!(draws(&host, command), "the command at {at:?} draws");
+        left = at.2;
+    }
+}
+
 fn current_state(control: &DependencyObject, group_name: &str) -> Option<String> {
     use uno_element::{VisualState, VisualStateGroup, VisualStateManager};
     let root = Control::template_root(control)?;

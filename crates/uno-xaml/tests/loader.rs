@@ -10,8 +10,8 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, ContentRoot, FocusState, FrameworkElement, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutSubItem,
-    Panel, TextBlock, UIElement, UIElementCollection,
+    Border, ContentRoot, FocusState, FrameworkElement, GeometryCollections, GradientStopCollection, Grid, IconElement, ItemCollection, ItemsControl, MenuFlyout, MenuFlyoutItem, MenuFlyoutSubItem,
+    Panel, RadialGradientBrush, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
 use uno_element::grid_definitions::RowDefinitionCollection;
@@ -19,16 +19,18 @@ use uno_element::text_editing::TextBox;
 use uno_host::HostCallbacks;
 use uno_imaging::{PackagePath, install_package_provider};
 use uno_meta::dynamic_metadata::register_type;
-use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+use uno_meta::metadata_api::{PropertyIndex, TypeIndex, property_by_name, type_info};
 use uno_meta::tables::{
     PROP_APPBARBUTTON_ICON, PROP_BORDER_BACKGROUND, PROP_BUTTON_FLYOUT, PROP_FRAMEWORKELEMENT_WIDTH,
-    PROP_GRID_ROWDEFINITIONS, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
-    TYPE_TEXTBLOCK,
+    PROP_GRID_ROWDEFINITIONS, PROP_ICONSOURCEELEMENT_ICONSOURCE, PROP_SPLITVIEW_CONTENT, PROP_SYMBOLICON_SYMBOL, PROP_UIELEMENT_CONTEXTFLYOUT, TYPE_ANIMATEDICON, TYPE_BORDER, TYPE_STACKPANEL, TYPE_SYMBOLICON,
+    PROP_GEOMETRYGROUP_CHILDREN, PROP_GRADIENTSTOP_COLOR, PROP_GRADIENTSTOP_OFFSET, PROP_PATHFIGURE_SEGMENTS,
+    PROP_PATHGEOMETRY_FIGURES, PROP_PATH_DATA, PROP_POLYGON_POINTS, PROP_POLYLINESEGMENT_POINTS, PROP_POLYLINE_POINTS,
+    PROP_SHAPE_STROKEDASHARRAY, TYPE_GEOMETRYGROUP, TYPE_PATHFIGURE, TYPE_PATHGEOMETRY, TYPE_SYMBOLICONSOURCE, TYPE_TEXTBLOCK,
 };
 use uno_props::namescope;
-use uno_props::{DependencyObject, SolidColorBrush, Value};
+use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_styling::Application;
-use uno_types::Color;
+use uno_types::{Color, Point};
 use uno_xaml::{XamlError, XamlReader, resolve_uri};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -367,6 +369,184 @@ fn menu_flyout_and_split_view_take_bare_children() {
         panic!("SplitView.Content is the bare child");
     };
     assert!(content.ptr_eq(&body));
+}
+
+/// The object in `property` of `object`.
+fn object_in(object: &DependencyObject, property: u32) -> Strong<DependencyObject> {
+    match object.get_value(PropertyIndex(property)) {
+        Value::Object(value) => value,
+        other => panic!("no object: {other:?}"),
+    }
+}
+
+/// `[ContentProperty("IconSource")]` (XamlOM, Modules/Controls/IconSource.cs:90).
+#[test]
+fn icon_source_element_takes_its_source_as_content() {
+    let icon = load(r#"<IconSourceElement NS><SymbolIconSource Symbol="Add"/></IconSourceElement>"#);
+    assert_eq!(object_in(&icon, PROP_ICONSOURCEELEMENT_ICONSOURCE).type_index(), TypeIndex(TYPE_SYMBOLICONSOURCE));
+}
+
+/// `[ContentProperty("Text")]` on MenuFlyoutItem (XamlOM, Modules/Controls/MenuFlyout.cs:122),
+/// which the other two inherit.
+#[test]
+fn menu_flyout_items_take_text_as_content() {
+    let texts = ["MenuFlyoutItem", "ToggleMenuFlyoutItem", "RadioMenuFlyoutItem"].map(|name| {
+        let item = XamlReader::load(&with_namespaces(&format!("<{name} NS>Open</{name}>")), None);
+        item.map(|item| MenuFlyoutItem::text(&item)).map_err(|error| error.to_string())
+    });
+    assert_eq!(texts, [(); 3].map(|()| Ok("Open".to_owned())));
+}
+
+/// The colours and offsets of the stops of a RadialGradientBrush.
+fn radial_stops(brush: &DependencyObject) -> Vec<(Value, Value)> {
+    let stops = GradientStopCollection::items(&RadialGradientBrush::gradient_stops(brush));
+    let value = |stop: &DependencyObject, property| stop.get_value(PropertyIndex(property));
+    stops.iter().map(|stop| (value(stop, PROP_GRADIENTSTOP_COLOR), value(stop, PROP_GRADIENTSTOP_OFFSET))).collect()
+}
+
+/// The three stops of winui@14364e6c src/controls/dev/RadialGradientBrush/TestUI/RadialGradientBrushPage.xaml:15-19.
+const RADIAL_STOPS: &str = r#"<GradientStop Color="Red" Offset="0" />
+    <GradientStop Color="Green" Offset="0.5" />
+    <GradientStop Color="Blue" Offset="1" />"#;
+
+fn check_radial_stops(brush: &DependencyObject) {
+    let color = |r, g, b| Value::Struct(StructValue::Color(Color { a: 0xFF, r, g, b }));
+    let expected = [(color(255, 0, 0), 0.0), (color(0, 128, 0), 0.5), (color(0, 0, 255), 1.0)];
+    assert_eq!(radial_stops(brush), expected.map(|(color, offset)| (color, Value::F64(offset))));
+}
+
+#[test]
+fn radial_gradient_brush_takes_its_stops_as_content() {
+    check_radial_stops(&load(&format!(r#"<RadialGradientBrush NS FallbackColor="Orange">{RADIAL_STOPS}</RadialGradientBrush>"#)));
+}
+
+#[test]
+fn radial_gradient_brush_takes_its_stops_in_a_property_element() {
+    check_radial_stops(&load(&format!(
+        "<RadialGradientBrush NS><RadialGradientBrush.GradientStops>{RADIAL_STOPS}</RadialGradientBrush.GradientStops></RadialGradientBrush>"
+    )));
+}
+
+/// T-vgf-02: the vector is get-only (RadialGradientBrush.idl).
+#[test]
+fn the_stops_of_a_radial_gradient_brush_cannot_be_replaced() {
+    let brush = RadialGradientBrush::create();
+    let stops = RadialGradientBrush::gradient_stops(&brush);
+    let property = property_by_name(brush.type_index(), "GradientStops").expect("GradientStops");
+    assert_eq!(brush.get_value(property), Value::Object(stops.clone()));
+    let other = Value::Object(GradientStopCollection::create());
+    assert_eq!(brush.set_value(property, other), Err(PropertyError::ReadOnly));
+    assert!(RadialGradientBrush::gradient_stops(&brush).ptr_eq(&stops));
+}
+
+/// The type of a geometry, a figure or a segment, with what it holds.
+fn outline(object: &Strong<DependencyObject>) -> String {
+    let name = type_info(object.type_index()).expect("a type").name().rsplit('.').next().expect("a name").to_owned();
+    let children = match object.type_index().0 {
+        TYPE_GEOMETRYGROUP => PROP_GEOMETRYGROUP_CHILDREN,
+        TYPE_PATHGEOMETRY => PROP_PATHGEOMETRY_FIGURES,
+        TYPE_PATHFIGURE => PROP_PATHFIGURE_SEGMENTS,
+        _ => return name,
+    };
+    let children = GeometryCollections::objects(&object_in(object, children));
+    format!("{name}[{}]", children.iter().map(outline).collect::<Vec<_>>().join(", "))
+}
+
+/// The three Path.Data below are those of uno@2644c82a6f
+/// src/SourceGenerators/XamlGenerationTests/PathTest.xaml:26-81, without the TemplateBindings,
+/// which stand outside a template there.
+#[test]
+fn geometry_group_takes_geometries_as_content() {
+    let path = load(
+        r#"<Path NS x:Name="PART_Path">
+            <Path.Data>
+                <GeometryGroup>
+                    <PathGeometry>
+                        <PathFigure x:Name="PART_ArrowHead" IsClosed="True">
+                            <LineSegment x:Name="PART_ArrowBottom" />
+                            <LineSegment x:Name="PART_ArrowTop" />
+                        </PathFigure>
+                    </PathGeometry>
+                    <LineGeometry x:Name="PART_ArrowShaft" />
+                    <EllipseGeometry x:Name="PART_ArrowTail" RadiusX="2" RadiusY="2" />
+                </GeometryGroup>
+            </Path.Data>
+        </Path>"#,
+    );
+    let data = object_in(&path, PROP_PATH_DATA);
+    assert_eq!(
+        outline(&data),
+        "GeometryGroup[PathGeometry[PathFigure[LineSegment, LineSegment]], LineGeometry, EllipseGeometry]"
+    );
+}
+
+#[test]
+fn path_geometry_takes_figures_in_a_property_element() {
+    let path = load(
+        r#"<Path NS x:Name="PART_Path2">
+            <Path.Data>
+                <PathGeometry>
+                    <PathGeometry.Figures>
+                        <PathFigure x:Name="PART_Figure2" />
+                        <PathFigure x:Name="PART_Figure3" />
+                    </PathGeometry.Figures>
+                </PathGeometry>
+            </Path.Data>
+        </Path>"#,
+    );
+    assert_eq!(outline(&object_in(&path, PROP_PATH_DATA)), "PathGeometry[PathFigure[], PathFigure[]]");
+}
+
+#[test]
+fn path_geometry_takes_explicit_collections() {
+    let path = load(
+        r#"<Path NS x:Name="OutlinePath" StrokeThickness="10">
+            <Path.Data>
+                <PathGeometry>
+                    <PathGeometry.Figures>
+                        <PathFigureCollection>
+                            <PathFigure StartPoint="50,5">
+                                <PathFigure.Segments>
+                                    <PathSegmentCollection>
+                                        <ArcSegment IsLargeArc="True" SweepDirection="Clockwise" Size="45,45" Point="49.99,5" />
+                                    </PathSegmentCollection>
+                                </PathFigure.Segments>
+                            </PathFigure>
+                        </PathFigureCollection>
+                    </PathGeometry.Figures>
+                </PathGeometry>
+            </Path.Data>
+        </Path>"#,
+    );
+    assert_eq!(outline(&object_in(&path, PROP_PATH_DATA)), "PathGeometry[PathFigure[ArcSegment]]");
+}
+
+#[test]
+fn point_and_double_collections_take_items() {
+    let mut errors = Vec::new();
+    for (name, property) in [
+        ("Polyline", PROP_POLYLINE_POINTS),
+        ("Polygon", PROP_POLYGON_POINTS),
+        ("PolyLineSegment", PROP_POLYLINESEGMENT_POINTS),
+    ] {
+        let xaml = format!("<{name} NS><{name}.Points><Point>1,2</Point><Point>3,4</Point></{name}.Points></{name}>");
+        match XamlReader::load(&with_namespaces(&xaml), None) {
+            Ok(shape) => {
+                let points = GeometryCollections::points(&object_in(&shape, property));
+                assert_eq!(points, [Point { x: 1.0, y: 2.0 }, Point { x: 3.0, y: 4.0 }], "{name}");
+            }
+            Err(error) => errors.push(error.to_string()),
+        }
+    }
+    let dashes = "<Rectangle NS><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>";
+    match XamlReader::load(&with_namespaces(dashes), None) {
+        Ok(shape) => {
+            let dashes = GeometryCollections::items(&object_in(&shape, PROP_SHAPE_STROKEDASHARRAY));
+            assert_eq!(dashes, [Value::F64(2.0), Value::F64(1.0)]);
+        }
+        Err(error) => errors.push(error.to_string()),
+    }
+    assert!(errors.is_empty(), "{errors:#?}");
 }
 
 /// The `KeySpline` of a loaded `<SplineDoubleKeyFrame KeySpline="..."/>`, as its two control points.

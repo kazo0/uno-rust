@@ -1,0 +1,59 @@
+<Page x:Class="fixtures.ContentCollections" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Canvas>
+        <CommandBar x:Name="Bar" Width="600" DefaultLabelPosition="Right">
+            <CommandBar.Content><TextBlock x:Name="Title" Text="Title"/></CommandBar.Content>
+            <AppBarButton x:Name="Add" Label="Add" Icon="Add" Background="Red"/>
+            <AppBarSeparator/>
+            <AppBarToggleButton Label="Favorite" Icon="Favorite"/>
+        </CommandBar>
+        <!-- A row of boxes of 100x100, from the left. -->
+        <Border Canvas.Top="100" Width="100" Height="100">
+            <Border.Background>
+                <RadialGradientBrush><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush>
+            </Border.Background>
+        </Border>
+        <Path Canvas.Left="100" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <PathGeometry><PathFigure IsClosed="True"><LineSegment Point="100,0"/><LineSegment Point="0,100"/></PathFigure></PathGeometry>
+            </Path.Data>
+        </Path>
+        <Path Canvas.Left="200" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <PathGeometry>
+                    <PathGeometry.Figures>
+                        <PathFigure IsClosed="True">
+                            <PolyLineSegment><PolyLineSegment.Points><Point>100,0</Point><Point>0,100</Point></PolyLineSegment.Points></PolyLineSegment>
+                        </PathFigure>
+                    </PathGeometry.Figures>
+                </PathGeometry>
+            </Path.Data>
+        </Path>
+        <Polygon Canvas.Left="300" Canvas.Top="100" Fill="Red">
+            <Polygon.Points><Point>0,0</Point><Point>100,0</Point><Point>0,100</Point></Polygon.Points>
+        </Polygon>
+        <Path Canvas.Left="400" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <GeometryGroup FillRule="EvenOdd"><RectangleGeometry Rect="0,0,100,100"/><EllipseGeometry Center="50,50" RadiusX="25" RadiusY="25"/></GeometryGroup>
+            </Path.Data>
+        </Path>
+        <Border Canvas.Left="500" Canvas.Top="100" Width="100" Height="100">
+            <Border.Background>
+                <RadialGradientBrush>
+                    <RadialGradientBrush.GradientStops><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush.GradientStops>
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
+        <NavigationView Canvas.Top="200" Width="600" Height="400" PaneDisplayMode="Left">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="Parent" Content="Parent" IsExpanded="True">
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="Child"/>
+                        <NavigationViewItemSeparator/>
+                        <NavigationViewItemHeader Content="Header"/>
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Other"/>
+            </NavigationView.MenuItems>
+        </NavigationView>
+    </Canvas>
+</Page>

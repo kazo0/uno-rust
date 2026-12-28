@@ -22,6 +22,8 @@
 //! 261227-pyl (CTRL-03) adds the entries that `MenuItemsSource` and `FooterMenuItemsSource` make from
 //! data: invoked, selected and templated in every pane.
 //!
+//! 261227-vgf (CTRL-03, XAML-01) adds the items in `<NavigationViewItem.MenuItems>`.
+//!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
@@ -67,7 +69,7 @@ use uno_meta::tables::{
     PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
     PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
     PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, PROP_TEXTBLOCK_TEXT, TYPE_DATATEMPLATESELECTOR, TYPE_ITEMSREPEATER,
-    TYPE_NAVIGATIONVIEWITEM, EVENT_FRAMEWORKELEMENT_LOADED,
+    TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMSEPARATOR, EVENT_FRAMEWORKELEMENT_LOADED,
 };
 use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
@@ -2600,6 +2602,171 @@ fn a_click_on_a_child_invokes_and_selects_it() {
         ItemCollection::remove_at_end(&pane.source).expect("remove");
         pane.settle();
         assert_eq!(NavigationView::selected_item(&pane.nav), item, "{content}: after a change of the source");
+    }
+}
+
+// ---- children written in XAML (261227-vgf) ----
+
+/// winui@14364e6c src/controls/dev/NavigationView/TestUI/Hierarchical/HierarchicalNavigationViewMarkup.xaml:14-93,
+/// without the event handlers and the x:Bind.
+const HIERARCHICAL_MARKUP: &str = r#"<muxcontrols:NavigationView x:Name="navview" PaneDisplayMode="Left" IsSettingsVisible="False">
+    <muxcontrols:NavigationView.MenuItems>
+        <muxcontrols:NavigationViewItem Content="Menu Item 1" x:Name="MI1" Icon="Home" IsSelected="True">
+        <muxcontrols:NavigationViewItem.Resources>
+            <SolidColorBrush x:Key="NavigationViewItemIconBackground" Color="Red" />
+        </muxcontrols:NavigationViewItem.Resources>
+            <muxcontrols:NavigationViewItem.MenuItems>
+                <muxcontrols:NavigationViewItem Content="Menu Item 2" x:Name="MI2" SelectsOnInvoked="False" Icon="Save">
+                    <muxcontrols:NavigationViewItem.MenuItems>
+                        <muxcontrols:NavigationViewItem Content="Menu Item 4" x:Name="MI4" Icon="Cut" />
+                        <muxcontrols:NavigationViewItemSeparator />
+                        <muxcontrols:NavigationViewItem Content="Menu Item 5" x:Name="MI5" Icon="Paste" />
+                    </muxcontrols:NavigationViewItem.MenuItems>
+                </muxcontrols:NavigationViewItem>
+                <muxcontrols:NavigationViewItem Content="Menu Item 3" x:Name="MI3" Icon="Save" />
+                <muxcontrols:NavigationViewItemHeader Content="HEADER 2"/>
+                <muxcontrols:NavigationViewItem Content="Menu Item A" x:Name="MIA" Icon="Cut" />
+                <muxcontrols:NavigationViewItemSeparator />
+                <muxcontrols:NavigationViewItem Content="Menu Item B" x:Name="MIB" Icon="Paste" />
+            </muxcontrols:NavigationViewItem.MenuItems>
+        </muxcontrols:NavigationViewItem>
+        <muxcontrols:NavigationViewItemHeader Content="HEADER 1"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 6 (Selectable)" x:Name="MI6" SelectsOnInvoked="True" Icon="Cut">
+            <muxcontrols:NavigationViewItem.MenuItems>
+                <muxcontrols:NavigationViewItem Content="Menu Item 7 (Selectable)" x:Name="MI7" SelectsOnInvoked="True">
+                    <muxcontrols:NavigationViewItem.MenuItems>
+                        <muxcontrols:NavigationViewItem Content="Menu Item 8" x:Name="MI8" />
+                        <muxcontrols:NavigationViewItem Content="Menu Item 9" x:Name="MI9" />
+                    </muxcontrols:NavigationViewItem.MenuItems>
+                </muxcontrols:NavigationViewItem>
+            </muxcontrols:NavigationViewItem.MenuItems>
+        </muxcontrols:NavigationViewItem>
+        <muxcontrols:NavigationViewItem Content="Menu Item 10" Icon="Save" x:Name="MI10"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 11" x:Name="MI11" SelectsOnInvoked="False" Icon="Paste">
+            <muxcontrols:NavigationViewItem.MenuItems>
+                <muxcontrols:NavigationViewItem Content="Menu Item 12" Icon="Save" x:Name="MI12" SelectsOnInvoked="False">
+                    <muxcontrols:NavigationViewItem.MenuItems>
+                        <muxcontrols:NavigationViewItem Content="Menu Item 13" Icon="Cut" x:Name="MI13" />
+                        <muxcontrols:NavigationViewItem Content="Menu Item 14" Icon="Paste" x:Name="MI14" />
+                    </muxcontrols:NavigationViewItem.MenuItems>
+                </muxcontrols:NavigationViewItem>
+            </muxcontrols:NavigationViewItem.MenuItems>
+        </muxcontrols:NavigationViewItem>
+        <muxcontrols:NavigationViewItem Content="Menu Item 15" x:Name="MI15" SelectsOnInvoked="False" Icon="Shuffle">
+            <muxcontrols:NavigationViewItem.MenuItems>
+                <muxcontrols:NavigationViewItem Content="Menu Item 16" Icon="Save" x:Name="MI16" />
+                <muxcontrols:NavigationViewItem Content="Menu Item 17" Icon="Cut" x:Name="MI17" />
+                <muxcontrols:NavigationViewItem Content="Menu Item 18" Icon="Paste" x:Name="MI18" />
+            </muxcontrols:NavigationViewItem.MenuItems>
+        </muxcontrols:NavigationViewItem>
+        <muxcontrols:NavigationViewItem Content="Menu Item 19" x:Name="MI19" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 20" x:Name="MI20" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 21" x:Name="MI21" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 22" x:Name="MI22" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 23" x:Name="MI23" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 24" x:Name="MI24" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 25" x:Name="MI25" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 26" x:Name="MI26" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 27" x:Name="MI27" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 28" x:Name="MI28" SelectsOnInvoked="True"/>
+        <muxcontrols:NavigationViewItem Content="Menu Item 29 (Selectable)" x:Name="MI29" SelectsOnInvoked="True">
+            <muxcontrols:NavigationViewItem.MenuItems>
+                <muxcontrols:NavigationViewItem Content="Menu Item 30 (Selectable)" Icon="Save" x:Name="MI30">
+                    <muxcontrols:NavigationViewItem.MenuItems>
+                        <muxcontrols:NavigationViewItem Content="Menu Item 31" Icon="Cut" x:Name="MI31" />
+                        <muxcontrols:NavigationViewItem Content="Menu Item 32" Icon="Paste" x:Name="MI32" />
+                    </muxcontrols:NavigationViewItem.MenuItems>
+                </muxcontrols:NavigationViewItem>
+            </muxcontrols:NavigationViewItem.MenuItems>
+        </muxcontrols:NavigationViewItem>
+    </muxcontrols:NavigationView.MenuItems>"#;
+
+/// The page above, with one more list that is not in it.
+fn hierarchical_page() -> (TopPane, Strong<DependencyObject>) {
+    let page = format!(
+        r#"<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxcontrols="using:Microsoft.UI.Xaml.Controls">{HIERARCHICAL_MARKUP}
+    <muxcontrols:NavigationView.FooterMenuItems>
+        <muxcontrols:NavigationViewItem Content="Footer" x:Name="Footer" />
+    </muxcontrols:NavigationView.FooterMenuItems>
+</muxcontrols:NavigationView></Grid>"#
+    );
+    let (host, root) = support::load_page(&page, (800.0, 900.0));
+    let nav = FrameworkElement::find_name(&root, "navview").expect("navview");
+    for event in [EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED] {
+        UIElement::add_handler(&nav, EventIndex(event), record_data_event, std::ptr::null_mut(), None, false);
+    }
+    let mut pane = TopPane { host, nav };
+    pane.settle();
+    DATA_EVENTS.take();
+    (pane, root)
+}
+
+/// The names of the items, each with its own items. A header is its text, a separator a dash.
+fn item_tree(items: &DependencyObject) -> String {
+    let items = (0..ItemCollection::size(items)).map(|index| match ItemCollection::get_at(items, index) {
+        Ok(Value::Object(item)) if item.type_index().0 == TYPE_NAVIGATIONVIEWITEM => {
+            let Value::Str(name) = item.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME)) else { panic!("no name") };
+            match item_tree(&NavigationViewItem::menu_items(&item).expect("MenuItems")) {
+                children if children.is_empty() => name.to_string(),
+                children => format!("{name}({children})"),
+            }
+        }
+        Ok(Value::Object(item)) if item.type_index().0 == TYPE_NAVIGATIONVIEWITEMSEPARATOR => "-".into(),
+        Ok(item) => text_of(&item),
+        Err(error) => panic!("item {index}: {error:?}"),
+    });
+    items.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn hierarchical_navigation_view_markup_fills_the_menu_items() {
+    let (pane, _) = hierarchical_page();
+    assert_eq!(
+        item_tree(&pane.menu_items()),
+        "MI1(MI2(MI4 - MI5) MI3 HEADER 2 MIA - MIB) HEADER 1 MI6(MI7(MI8 MI9)) MI10 MI11(MI12(MI13 MI14)) \
+         MI15(MI16 MI17 MI18) MI19 MI20 MI21 MI22 MI23 MI24 MI25 MI26 MI27 MI28 MI29(MI30(MI31 MI32))"
+    );
+    assert_eq!(item_tree(&NavigationView::footer_menu_items(&pane.nav).expect("FooterMenuItems")), "Footer");
+}
+
+/// The box of `element` in the window has more than one colour.
+fn is_drawn(host: &HeadlessHost, element: &Strong<DependencyObject>) -> bool {
+    let [left, top, right, bottom] = bounds(element).map(|at| at.round() as usize);
+    let mut pixels = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))).map(|(x, y)| pixel(host, 800, x, y));
+    let first = pixels.next().expect("a size");
+    pixels.any(|pixel| pixel != first)
+}
+
+/// Three levels: MI1 is expanded by a click, then MI2 in it.
+#[test]
+fn a_click_expands_an_item_from_markup_and_a_click_on_its_child_selects_that() {
+    let (mut pane, root) = hierarchical_page();
+    let named = |name: &str| FrameworkElement::find_name(&root, name).unwrap_or_else(|| panic!("no {name}"));
+    for (parent, children) in [("MI1", ["MI2", "MI3", "MIA", "MIB"].as_slice()), ("MI2", &["MI4", "MI5"])] {
+        let parent_item = named(parent);
+        assert!(!NavigationViewItem::is_expanded(&parent_item), "{parent}: collapsed");
+        pane.click(&Control::get_template_child(&parent_item, "NavigationViewItemPresenter").expect("the presenter"));
+        assert!(NavigationViewItem::is_expanded(&parent_item), "{parent}: a click expands it");
+        let events: Vec<_> = DATA_EVENTS.take().into_iter().map(|(name, ..)| name).collect();
+        assert_eq!(events, ["ItemInvoked"], "{parent}: it is selected already, or does not select");
+        let mut last = bounds(&parent_item)[1] + 30.0;
+        for child in children {
+            let at = bounds(&named(child));
+            assert!(at[1] >= last && at[3] > at[1] && at[2] > at[0], "{child}: {at:?} below {last}");
+            assert!(is_drawn(&pane.host, &named(child)), "{child} at {at:?} is drawn");
+            last = at[3];
+        }
+    }
+    for name in ["MI5", "MI3"] {
+        let child = named(name);
+        pane.click(&child);
+        let events = DATA_EVENTS.take();
+        let names: Vec<_> = events.iter().map(|(name, ..)| *name).collect();
+        assert_eq!(names, ["ItemInvoked", "SelectionChanged"], "{name}");
+        assert_eq!(events[1].1, Value::Object(child.clone()), "{name}: SelectedItem of the event");
+        assert_eq!(NavigationView::selected_item(&pane.nav), Value::Object(child.clone()), "{name}: SelectedItem");
+        assert!(NavigationViewItemBase::is_selected(&child), "{name}: IsSelected");
     }
 }
 

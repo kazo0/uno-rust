@@ -5819,6 +5819,7 @@
     "Microsoft.UI.Xaml.Media.QuadraticBezierSegment.Point2": 4008,
     "Microsoft.UI.Xaml.Media.RadialGradientBrush.Center": 4714,
     "Microsoft.UI.Xaml.Media.RadialGradientBrush.GradientOrigin": 4715,
+    "Microsoft.UI.Xaml.Media.RadialGradientBrush.GradientStops": 5418,
     "Microsoft.UI.Xaml.Media.RadialGradientBrush.MappingMode": 4716,
     "Microsoft.UI.Xaml.Media.RadialGradientBrush.RadiusX": 4717,
     "Microsoft.UI.Xaml.Media.RadialGradientBrush.RadiusY": 4718,
