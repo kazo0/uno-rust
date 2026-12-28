@@ -516,7 +516,8 @@ fn shift_f10_opens_the_menu_of_a_right_to_left_control_at_the_start_of_the_selec
     UIElement::focus(&target, FocusState::Keyboard);
     select(&target, 6, 5);
     host.pump_frames(FRAMES).expect("settle");
-    // The Latin text runs to the right also here, from the left edge of the block.
+    // The Latin text runs to the right also here. The editors draw it from the left edge of the
+    // block, a TextBlock from the right edge. If that is corrected, this is measured from there.
     let (block, whole) = display(&target, "Hello world", "Hello world");
     let width = whole - display(&target, "Hello world", "world").1;
     shift_f10(&mut host);
