@@ -19,6 +19,9 @@
 //! 261227-f74 (CTRL-03) adds the top pane: its items split between the bar and the overflow menu in
 //! the measure pass, from the first frame on.
 //!
+//! 261227-pyl (CTRL-03) adds the entries that `MenuItemsSource` and `FooterMenuItemsSource` make from
+//! data: invoked, selected and templated in every pane.
+//!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
@@ -29,12 +32,15 @@ mod support;
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::rc::Rc;
 
 use uno_base::Strong;
+use uno_element::automation::{FrameworkElementAutomationPeer, uia_pattern_provider};
 use uno_element::dropdowns::auto_suggest_box::AutoSuggestBox;
 use uno_element::focus_properties::{are_all_ancestors_visible, is_visible};
 use uno_element::navigation::{
     BACK_BUTTON_VISIBLE_COLLAPSED, BACK_BUTTON_VISIBLE_VISIBLE, NavigationView, NavigationViewItem,
+    NavigationViewItemInvokedEventArgs, NavigationViewSelectionChangedEventArgs,
     PANE_DISPLAY_MODE_AUTO, PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT,
     PANE_DISPLAY_MODE_LEFT_MINIMAL, PANE_DISPLAY_MODE_TOP, NavigationViewItemBase, OVERFLOW_LABEL_MODE_MORE_LABEL,
     OVERFLOW_LABEL_MODE_NO_LABEL,
@@ -64,6 +70,7 @@ use uno_meta::tables::{
 use uno_props::{DependencyObject, StructValue, Value};
 use uno_styling::{ResourceDictionary, ResourceKey};
 use uno_types::{CornerRadius, GridLength, GridUnitType, Thickness};
+use uno_xaml::uno_binding::{BindableObject, ExternalObjectReference, PropertyChangeFn, SourceError};
 
 const VK_DOWN: u32 = 40;
 
@@ -1631,4 +1638,384 @@ fn verify_clearing_items_collection_does_not_crash_when_item_selected_on_top_nav
     ItemCollection::clear(&source);
     pane.settle();
     assert_eq!(pane.check("clear"), (vec![], vec![]));
+}
+
+// ---- entries made from data (261227-pyl) ----
+
+const VK_ENTER: u32 = 13;
+const VK_SPACE: u32 = 32;
+
+/// A plain object of the app with fields that a template can bind to.
+struct DataObject(Vec<(&'static str, Value)>);
+
+impl DataObject {
+    fn wrap(fields: &[(&'static str, Value)]) -> Value {
+        Value::Object(ExternalObjectReference::wrap(Rc::new(DataObject(fields.to_vec()))))
+    }
+}
+
+impl BindableObject for DataObject {
+    fn get(&self, name: &str) -> Result<Option<Value>, SourceError> {
+        Ok(self.0.iter().find(|(field, _)| *field == name).map(|(_, value)| value.clone()))
+    }
+    fn set(&self, _: &str, _: Value) -> Result<(), SourceError> {
+        Err(SourceError::Unsupported)
+    }
+    fn subscribe(&self, _: &str, _: PropertyChangeFn, _: *mut c_void) -> u64 {
+        0
+    }
+    fn unsubscribe(&self, _: &str, _: u64) {}
+}
+
+/// "Data 0", "Data 1", ...
+fn strings(count: usize) -> Vec<Value> {
+    (0..count).map(|index| text(&format!("Data {index}"))).collect()
+}
+
+/// Objects with the names "Object 0", "Object 1", ...
+fn objects(count: usize) -> Vec<Value> {
+    (0..count).map(|index| DataObject::wrap(&[("Name", text(&format!("Object {index}")))])).collect()
+}
+
+fn collection(items: &[Value]) -> Strong<DependencyObject> {
+    let collection = ItemCollection::create();
+    for item in items {
+        ItemCollection::append(&collection, item.clone());
+    }
+    collection
+}
+
+type DataEvent = (&'static str, Value, Option<Strong<DependencyObject>>);
+
+thread_local! {
+    static DATA_EVENTS: RefCell<Vec<DataEvent>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn record_data_event(_: *mut c_void, _: &DependencyObject, args: &mut RoutedEventArgs) {
+    let event = if let Some(invoked) = args.payload::<NavigationViewItemInvokedEventArgs>() {
+        assert!(!invoked.is_settings_invoked);
+        ("ItemInvoked", invoked.invoked_item.clone(), invoked.invoked_item_container.clone())
+    } else {
+        let changed = args.payload::<NavigationViewSelectionChangedEventArgs>().expect("SelectionChanged");
+        assert!(!changed.is_settings_selected);
+        ("SelectionChanged", changed.selected_item.clone(), changed.selected_item_container.clone())
+    };
+    DATA_EVENTS.with_borrow_mut(|events| events.push(event));
+}
+
+/// A window with one NavigationView whose menu or footer entries come from `source`.
+struct DataPane {
+    host: HeadlessHost,
+    nav: Strong<DependencyObject>,
+    source: Strong<DependencyObject>,
+    footer: bool,
+    /// The mode and the list, for the messages.
+    name: String,
+}
+
+impl DataPane {
+    fn load(mode: i64, footer: bool, items: &[Value], before: impl FnOnce(&Strong<DependencyObject>)) -> DataPane {
+        DataPane::load_wide(800.0, mode, footer, items, before)
+    }
+
+    /// `before` runs before the load, with the source set.
+    fn load_wide(
+        width: f32,
+        mode: i64,
+        footer: bool,
+        items: &[Value],
+        before: impl FnOnce(&Strong<DependencyObject>),
+    ) -> DataPane {
+        support::install_fluent();
+        let nav = NavigationView::create();
+        NavigationView::set_pane_display_mode(&nav, mode).expect("PaneDisplayMode");
+        NavigationView::set_is_back_button_visible(&nav, BACK_BUTTON_VISIBLE_COLLAPSED).expect("IsBackButtonVisible");
+        let source = collection(items);
+        for event in [EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED] {
+            UIElement::add_handler(&nav, EventIndex(event), record_data_event, std::ptr::null_mut(), None, false);
+        }
+        DATA_EVENTS.take();
+        let host = HeadlessHost::new(width, 500.0, 1.0).expect("host");
+        let name = format!("mode {mode}, {}", if footer { "footer" } else { "menu" });
+        let mut pane = DataPane { host, nav, source, footer, name };
+        pane.set_source(&pane.source.clone());
+        before(&pane.nav);
+        pane.host.set_content(pane.nav.clone()).expect("content");
+        pane.host.run_until_idle().expect("NavigationView settles");
+        pane.settle();
+        pane
+    }
+
+    fn set_source(&mut self, source: &Strong<DependencyObject>) {
+        self.source = source.clone();
+        let source = Value::Object(source.clone());
+        if self.footer {
+            NavigationView::set_footer_menu_items_source(&self.nav, source).expect("FooterMenuItemsSource");
+        } else {
+            NavigationView::set_menu_items_source(&self.nav, source).expect("MenuItemsSource");
+        }
+    }
+
+    fn settle(&mut self) {
+        self.host.pump_frames(60).expect("frames");
+    }
+
+    fn part(&self, name: &str) -> Strong<DependencyObject> {
+        Control::get_template_child(&self.nav, name).unwrap_or_else(|| panic!("no part {name}"))
+    }
+
+    /// The repeater that shows the source in the present mode.
+    fn repeater(&self) -> Strong<DependencyObject> {
+        let top = NavigationView::pane_display_mode(&self.nav) == PANE_DISPLAY_MODE_TOP;
+        self.part(match (top, self.footer) {
+            (false, false) => "MenuItemsHost",
+            (false, true) => "FooterMenuItemsHost",
+            (true, false) => "TopNavMenuItemsHost",
+            (true, true) => "TopFooterMenuItemsHost",
+        })
+    }
+
+    fn data(&self, index: u32) -> Value {
+        ItemCollection::get_at(&self.source, index).expect("a data item")
+    }
+
+    fn realized(&self, index: i32) -> Option<Strong<DependencyObject>> {
+        ItemsRepeater::try_get_element(&self.repeater(), index)
+    }
+
+    fn container(&self, index: i32) -> Strong<DependencyObject> {
+        self.realized(index).unwrap_or_else(|| panic!("{}: no container {index}", self.name))
+    }
+
+    /// Every realized container of the repeater, with its index.
+    fn containers(&self) -> Vec<(i32, Strong<DependencyObject>)> {
+        (0..100).filter_map(|index| Some((index, self.realized(index)?))).collect()
+    }
+
+    fn container_name(&self, element: &Strong<DependencyObject>) -> String {
+        match self.containers().iter().find(|(_, container)| container.ptr_eq(element)) {
+            Some((index, _)) => format!("container {index}"),
+            None => "another container".into(),
+        }
+    }
+
+    fn item_name(&self, item: &Value) -> String {
+        match item {
+            Value::Null => "null".into(),
+            Value::Str(text) => text.to_string(),
+            Value::Object(object) => match ItemCollection::index_of(&self.source, item) {
+                -1 => self.container_name(object),
+                index => format!("Object {index}"),
+            },
+            other => panic!("an item: {other:?}"),
+        }
+    }
+
+    /// The events since the last call, as "name: item, container".
+    fn events(&self) -> Vec<String> {
+        let events = DATA_EVENTS.take();
+        let container = |container: &Option<_>| container.as_ref().map_or("no container".into(), |c| self.container_name(c));
+        events.iter().map(|(name, item, c)| format!("{name}: {}, {}", self.item_name(item), container(c))).collect()
+    }
+
+    /// ItemInvoked and SelectionChanged, with the item and the container at `index`.
+    fn both_events(&self, index: u32) -> [String; 2] {
+        let item = self.item_name(&self.data(index));
+        ["ItemInvoked", "SelectionChanged"].map(|event| format!("{event}: {item}, container {index}"))
+    }
+
+    fn invoked(&self, index: u32) -> [String; 1] {
+        [self.both_events(index)[0].clone()]
+    }
+
+    fn selection_changed(&self, index: u32) -> [String; 1] {
+        [self.both_events(index)[1].clone()]
+    }
+
+    /// Only the container at `index` is selected and shows the indicator.
+    fn check_containers(&self, step: &str, index: Option<i32>) {
+        let mut shown = 0;
+        for name in ["MenuItemsHost", "FooterMenuItemsHost", "TopNavMenuItemsHost", "TopFooterMenuItemsHost"] {
+            let repeater = self.part(name);
+            for (at, container) in (0..100).filter_map(|at| Some((at, ItemsRepeater::try_get_element(&repeater, at)?))) {
+                let expected = repeater.ptr_eq(&self.repeater()) && index == Some(at);
+                let step = format!("{}, {step}: {name} {at}", self.name);
+                assert_eq!(NavigationViewItemBase::is_selected(&container), expected, "{step}: IsSelected");
+                let shows = descendant_named(&container, "SelectionIndicator").iter().any(|part| opacity(part) == 1.0);
+                assert_eq!(shows, expected, "{step}: the indicator");
+                shown += usize::from(shows);
+            }
+        }
+        assert_eq!(shown, usize::from(index.is_some()), "{}, {step}: one container is selected", self.name);
+    }
+
+    /// SelectedItem is the item at `index` of the source, and its container is selected.
+    fn check_selected(&self, step: &str, index: Option<u32>) {
+        let selected = self.item_name(&NavigationView::selected_item(&self.nav));
+        let expected = index.map_or(Value::Null, |index| self.data(index));
+        assert_eq!(selected, self.item_name(&expected), "{}, {step}: SelectedItem", self.name);
+        self.check_containers(step, index.map(|index| index as i32));
+    }
+
+    fn click_element(&mut self, element: &Strong<DependencyObject>) {
+        let [left, top, right, bottom] = bounds(element);
+        assert!(right > left && bottom > top, "{}: the element has a size", self.name);
+        let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+        let mut mouse = self.host.mouse();
+        mouse.move_to(&mut self.host, x, y).expect("move");
+        self.host.pump_frames(1).expect("a frame");
+        mouse.tap(&mut self.host, x, y).expect("click");
+        self.settle();
+    }
+
+    fn click(&mut self, index: i32) {
+        self.click_element(&self.container(index));
+    }
+
+    fn press_key(&mut self, index: i32, key: u32) {
+        assert!(UIElement::focus(&self.container(index), FocusState::Keyboard), "{}: the focus", self.name);
+        self.settle();
+        self.host.keyboard().press_key(&mut self.host, key).expect("a key");
+        self.settle();
+    }
+
+    fn peer(&self, index: i32) -> Strong<DependencyObject> {
+        FrameworkElementAutomationPeer::create_peer_for_element(&self.container(index)).expect("a peer")
+    }
+}
+
+/// Three strings in the menu and in the footer of the left, the compact and the top pane, and
+/// three plain objects in each of the panes.
+fn for_each_data_pane(check: impl Fn(DataPane)) {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            check(DataPane::load(mode, footer, &strings(3), |_| {}));
+        }
+        check(DataPane::load(mode, false, &objects(3), |_| {}));
+    }
+}
+
+/// `invoke` acts on the container 1.
+fn check_invoke(invoke: impl Fn(&mut DataPane)) {
+    for_each_data_pane(|mut pane| {
+        invoke(&mut pane);
+        pane.settle();
+        assert_eq!(pane.events(), pane.both_events(1), "{}", pane.name);
+        pane.check_selected("invoked", Some(1));
+    });
+}
+
+#[test]
+fn a_click_invokes_and_selects_a_data_item() {
+    check_invoke(|pane| pane.click(1));
+}
+
+#[test]
+fn enter_invokes_and_selects_a_data_item() {
+    check_invoke(|pane| pane.press_key(1, VK_ENTER));
+}
+
+#[test]
+fn space_invokes_and_selects_a_data_item() {
+    check_invoke(|pane| pane.press_key(1, VK_SPACE));
+}
+
+#[test]
+fn automation_invoke_invokes_and_selects_a_data_item() {
+    check_invoke(|pane| uia_pattern_provider::invoke::invoke(&pane.peer(1)).expect("Invoke"));
+}
+
+#[test]
+fn automation_select_invokes_and_selects_a_data_item() {
+    check_invoke(|pane| uia_pattern_provider::selection_item::select(&pane.peer(1)).expect("Select"));
+}
+
+#[test]
+fn is_selected_on_a_data_container_selects_its_data_item() {
+    for_each_data_pane(|mut pane| {
+        NavigationViewItemBase::set_is_selected(&pane.container(1), true);
+        pane.settle();
+        assert_eq!(pane.events(), pane.selection_changed(1), "{}", pane.name);
+        pane.check_selected("IsSelected", Some(1));
+        NavigationViewItemBase::set_is_selected(&pane.container(1), false);
+        pane.settle();
+        assert_eq!(pane.events(), ["SelectionChanged: null, no container"], "{}", pane.name);
+        pane.check_selected("not IsSelected", None);
+    });
+}
+
+#[test]
+fn a_selected_item_set_to_a_data_item_selects_its_container() {
+    for_each_data_pane(|mut pane| {
+        NavigationView::set_selected_item(&pane.nav, pane.data(1)).expect("SelectedItem");
+        pane.settle();
+        assert_eq!(pane.events(), pane.selection_changed(1), "{}", pane.name);
+        pane.check_selected("SelectedItem", Some(1));
+    });
+}
+
+#[test]
+fn a_second_click_on_a_data_item_only_invokes_it() {
+    for_each_data_pane(|mut pane| {
+        pane.click(1);
+        pane.events();
+        pane.click(1);
+        assert_eq!(pane.events(), pane.invoked(1), "{}", pane.name);
+        pane.check_selected("the second click", Some(1));
+    });
+}
+
+#[test]
+fn a_click_on_another_data_item_unselects_the_first_one() {
+    for_each_data_pane(|mut pane| {
+        for index in [1, 2, 0] {
+            pane.click(index);
+            assert_eq!(pane.events(), pane.both_events(index as u32), "{}", pane.name);
+            pane.check_selected("a click", Some(index as u32));
+        }
+    });
+}
+
+#[test]
+fn a_click_on_the_second_of_two_equal_strings_selects_that_container() {
+    for mode in [PANE_DISPLAY_MODE_LEFT, PANE_DISPLAY_MODE_LEFT_COMPACT, PANE_DISPLAY_MODE_TOP] {
+        for footer in [false, true] {
+            let mut pane = DataPane::load(mode, footer, &["Other", "Same", "Same"].map(text), |_| {});
+            pane.click(2);
+            assert_eq!(pane.events(), pane.both_events(2), "{}", pane.name);
+            pane.check_selected("a click", Some(2));
+            // SelectedItem has the same value for the first one, so nothing but the event follows.
+            pane.click(1);
+            assert_eq!(pane.events(), pane.invoked(1), "{}", pane.name);
+            pane.check_selected("a click on the first one", Some(2));
+            pane.click(0);
+            assert_eq!(pane.events(), pane.both_events(0), "{}", pane.name);
+            pane.check_selected("a click on another one", Some(0));
+        }
+    }
+}
+
+#[test]
+fn the_automation_selection_is_the_container_of_the_selected_data_item() {
+    for_each_data_pane(|mut pane| {
+        pane.click(1);
+        let peer = FrameworkElementAutomationPeer::create_peer_for_element(&pane.nav).expect("a peer");
+        let selection = uia_pattern_provider::selection::get_selection(&peer).expect("GetSelection");
+        assert_eq!(selection.len(), 1, "{}", pane.name);
+        assert!(selection[0].ptr_eq(&pane.peer(1)), "{}", pane.name);
+    });
+}
+
+/// T-08-18: a container without an item cannot select anything.
+#[test]
+fn a_container_that_left_the_source_selects_nothing() {
+    for_each_data_pane(|mut pane| {
+        let container = pane.container(1);
+        ItemCollection::remove_at(&pane.source, 1).expect("remove");
+        pane.settle();
+        NavigationViewItemBase::set_is_selected(&container, true);
+        pane.settle();
+        assert_eq!(pane.events(), Vec::<String>::new(), "{}", pane.name);
+        pane.check_selected("a removed container", None);
+    });
 }
