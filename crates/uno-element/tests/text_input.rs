@@ -5307,6 +5307,7 @@ mod undo_history {
     fn when_caret_moves_typing_ends() {
         let (root, text_box) = focused("");
         type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
         tb_key(&root, TB_VK_LEFT, 0);
         type_keys(&root, "ll");
         assert_eq!(TextBox::text(&text_box), "hellllo");
@@ -5369,6 +5370,7 @@ mod undo_history {
     fn when_pointer_clicked_typing_ends() {
         let (root, text_box) = pressable();
         type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
         assert_eq!(selection(&text_box), (5, 0));
         editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
         editor_pointer::mouse(&root, InputKind::PointerUp, center(&text_box), 2);
@@ -5399,6 +5401,7 @@ mod undo_history {
         let root = tb_tree_with(&[&text_box, &other]);
         tb_focus(&text_box);
         type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
         tb_focus(&other);
         tb_focus(&text_box);
         type_keys(&root, "hello");
@@ -5484,6 +5487,7 @@ mod undo_history {
     fn when_pointer_pressed_undo() {
         let (root, text_box) = pressable();
         type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
         editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
         // Shouldn't be able to undo
         undo(&text_box, "hello");
@@ -5501,6 +5505,7 @@ mod undo_history {
     fn when_pointer_pressed_redo() {
         let (root, text_box) = pressable();
         type_keys(&root, "hello");
+        assert_eq!(TextBox::text(&text_box), "hello");
         undo(&text_box, "");
         editor_pointer::mouse(&root, InputKind::PointerDown, center(&text_box), 1);
         // Shouldn't be able to redo

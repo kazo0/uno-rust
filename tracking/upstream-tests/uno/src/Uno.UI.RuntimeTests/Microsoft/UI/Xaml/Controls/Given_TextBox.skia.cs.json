@@ -1114,7 +1114,7 @@
     },
     {
       "name": "When_Typing_After_Caret_Tap_Flyout_Stays_Closed_iOS",
-      "disposition": "n/a:native input view (invisible text input) behaviour is not ported"
+      "disposition": "n/a:pointer/touch selection, caret drag and grippers are not ported (TextBox pointer selection is deferred)"
     },
     {
       "name": "When_Typing_Nothing",
