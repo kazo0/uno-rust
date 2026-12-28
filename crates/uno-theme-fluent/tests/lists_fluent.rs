@@ -610,9 +610,7 @@ mod keyboard {
                 return format!("the container of {index} shows {:?}", ContentControl::content(&container));
             }
             let (start, end) = self.span(&container);
-            // A horizontal ListBox counts its offset in items: the rounded widths add up to a pixel.
-            let rounding = if self.horizontal { 1.5 } else { 0.5 };
-            if start < -rounding || end > self.viewport() + rounding {
+            if start < -0.5 || end > self.viewport() + 0.5 {
                 return format!("item {index} is at {start}..{end} of {}", self.viewport());
             }
             String::new()

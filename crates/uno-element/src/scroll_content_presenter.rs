@@ -407,7 +407,10 @@ fn scroll_content_presenter_arrange(element: &DependencyObject, final_size: Rect
             (ovp::horizontal_offset(&provider), ovp::compute_pixel_offset(&provider, false))
         };
         if let Some(child) = hosted_ui_element_content(element) {
-            let slot = RectF { x: -(x as f32), y: -(y as f32), width: final_size.width, height: final_size.height };
+            // Rounded as the items are: a negated half rounds the other way, and all of them stand a
+            // pixel off.
+            let back = |offset: f64| -UIElement::layout_round(element, offset as f32);
+            let slot = RectF { x: back(x), y: back(y), width: final_size.width, height: final_size.height };
             UIElement::arrange(&child, slot);
         }
         update_clip(element);
