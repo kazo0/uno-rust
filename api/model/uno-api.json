@@ -1,7 +1,7 @@
 {
   "format": "uno-api/2",
   "abi_version": 1,
-  "fingerprint": "cf3caf45ca4b06d9",
+  "fingerprint": "6143dfaa10497716",
   "types": [
     {
       "id": 22,
@@ -52661,6 +52661,14 @@
           ]
         },
         {
+          "id": 5418,
+          "name": "GradientStops",
+          "value_type": "Windows.Foundation.Collections.IObservableVector",
+          "flags": [
+            "read_only"
+          ]
+        },
+        {
           "id": 4716,
           "name": "MappingMode",
           "value_type": "Microsoft.UI.Xaml.Media.BrushMappingMode",
@@ -52702,7 +52710,8 @@
       "overridables": [],
       "enum_values": [],
       "fields": [],
-      "template_parts": []
+      "template_parts": [],
+      "content_property": "GradientStops"
     },
     {
       "id": 833,

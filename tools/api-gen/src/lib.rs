@@ -53,7 +53,8 @@ pub const PROP_FLAG_BITS: &[(&str, u32)] = &[
     ("UNSUPPORTED", 128),
 ];
 /// Computed at emit time, not read from sources: the value type is a XAML collection
-/// (`*Collection`, `ResourceDictionary` or `IVector`), so objects inside it are implicit adds.
+/// (`*Collection`, `ResourceDictionary`, `IVector` or `IObservableVector`), so objects inside it
+/// are implicit adds.
 /// Taken from the value type's name because many collection types sit outside the model.
 pub const PROP_FLAG_COLLECTION: u32 = 64;
 
@@ -62,6 +63,7 @@ fn collection_flag(value_type: &str) -> u32 {
     if short.ends_with("Collection")
         || short == "ResourceDictionary"
         || value_type == "Windows.Foundation.Collections.IVector"
+        || value_type == "Windows.Foundation.Collections.IObservableVector"
     {
         PROP_FLAG_COLLECTION
     } else {

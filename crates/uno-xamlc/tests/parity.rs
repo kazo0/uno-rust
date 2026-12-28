@@ -435,6 +435,24 @@ fn content_and_collections_match_the_loader() {
     assert!(width > 20.0 && height > 20.0, "{add:?}");
     let middle = frame.at((x + width / 2.0) as usize, y as usize + 8);
     assert_eq!(middle, [255, 0, 0, 255], "the background of the button at {add:?}");
+
+    let (red, blue, nothing) = ([255, 0, 0, 255], [0, 0, 255, 255], [0; 4]);
+    // The tolerance is that of the radial gradient in brushes.rs of uno-element.
+    let close = |x, y, expected: [u8; 4]| {
+        let pixel = frame.at(x, y);
+        assert!(pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 6), "{x},{y}: {pixel:?}");
+    };
+    for left in [0, 500] {
+        close(left + 50, 150, red);
+        close(left + 99, 150, blue);
+        close(left + 50, 100, blue);
+    }
+    for left in [100, 200, 300] {
+        assert_eq!(frame.at(left + 25, 125), red, "inside the triangle at {left}");
+        assert_eq!(frame.at(left + 75, 175), nothing, "outside the triangle at {left}");
+    }
+    assert_eq!(frame.at(410, 110), red, "the outer shape");
+    assert_eq!(frame.at(450, 150), nothing, "the hole");
 }
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;

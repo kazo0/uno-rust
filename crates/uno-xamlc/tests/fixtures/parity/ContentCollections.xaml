@@ -6,5 +6,42 @@
             <AppBarSeparator/>
             <AppBarToggleButton Label="Favorite" Icon="Favorite"/>
         </CommandBar>
+        <!-- A row of boxes of 100x100, from the left. -->
+        <Border Canvas.Top="100" Width="100" Height="100">
+            <Border.Background>
+                <RadialGradientBrush><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush>
+            </Border.Background>
+        </Border>
+        <Path Canvas.Left="100" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <PathGeometry><PathFigure IsClosed="True"><LineSegment Point="100,0"/><LineSegment Point="0,100"/></PathFigure></PathGeometry>
+            </Path.Data>
+        </Path>
+        <Path Canvas.Left="200" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <PathGeometry>
+                    <PathGeometry.Figures>
+                        <PathFigure IsClosed="True">
+                            <PolyLineSegment><PolyLineSegment.Points><Point>100,0</Point><Point>0,100</Point></PolyLineSegment.Points></PolyLineSegment>
+                        </PathFigure>
+                    </PathGeometry.Figures>
+                </PathGeometry>
+            </Path.Data>
+        </Path>
+        <Polygon Canvas.Left="300" Canvas.Top="100" Fill="Red">
+            <Polygon.Points><Point>0,0</Point><Point>100,0</Point><Point>0,100</Point></Polygon.Points>
+        </Polygon>
+        <Path Canvas.Left="400" Canvas.Top="100" Fill="Red">
+            <Path.Data>
+                <GeometryGroup FillRule="EvenOdd"><RectangleGeometry Rect="0,0,100,100"/><EllipseGeometry Center="50,50" RadiusX="25" RadiusY="25"/></GeometryGroup>
+            </Path.Data>
+        </Path>
+        <Border Canvas.Left="500" Canvas.Top="100" Width="100" Height="100">
+            <Border.Background>
+                <RadialGradientBrush>
+                    <RadialGradientBrush.GradientStops><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush.GradientStops>
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
     </Canvas>
 </Page>

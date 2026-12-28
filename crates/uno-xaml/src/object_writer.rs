@@ -38,7 +38,7 @@ use uno_imaging::BitmapImage;
 use uno_element::items_panel_template::ItemsPanelTemplate;
 use uno_element::{
     Border, ColumnDefinitionCollection, ControlTemplate, DataTemplate, DependencyObjectCollection,
-    FontFamily, FrameworkTemplate, GradientStopCollection, InlineCollection, ItemCollection,
+    FontFamily, FrameworkTemplate, GeometryCollections, GradientStopCollection, InlineCollection, ItemCollection,
     RowDefinitionCollection, Run, TemplateContext, TemplateFactory,
     TransformCollection, UIElementCollection, VisualState, VisualStateGroup, VisualStateManager,
 };
@@ -1121,6 +1121,17 @@ pub(crate) fn add_to_collection(collection: &Strong<DependencyObject>, item: &Va
         GradientStopCollection::append(collection, item).map(drop)
     } else if is(TYPE_TRANSFORMCOLLECTION) {
         TransformCollection::append(collection, item).map(drop)
+    } else if [
+        uno_meta::tables::TYPE_PATHFIGURECOLLECTION,
+        uno_meta::tables::TYPE_PATHSEGMENTCOLLECTION,
+        uno_meta::tables::TYPE_GEOMETRYCOLLECTION,
+        uno_meta::tables::TYPE_POINTCOLLECTION,
+        uno_meta::tables::TYPE_DOUBLECOLLECTION,
+    ]
+    .into_iter()
+    .any(is)
+    {
+        GeometryCollections::append(collection, item).map(drop)
     } else if is(TYPE_DEPENDENCYOBJECTCOLLECTION) {
         DependencyObjectCollection::append(collection, item).map(drop)
     } else if is(TYPE_ITEMCOLLECTION) {
