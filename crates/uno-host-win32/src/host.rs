@@ -33,6 +33,7 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
+use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use uno_base::Strong;
 use uno_props::DependencyObject;
 use winit::window::{Window, WindowId};
@@ -270,7 +271,8 @@ impl Core {
             self.pressed_keys.release(key);
         }
         self.deliver_input(&key_event);
-        if let Some(text) = event.text.as_deref().and_then(|text| {
+        // What WM_CHAR carried. `event.text` leaves Ctrl out: "a" for Ctrl+A.
+        if let Some(text) = event.text_with_all_modifiers().and_then(|text| {
             key_map::character_for_press(pressed, crate::ime::composition_open(), key, text)
         }) {
             let character = key_map::character_event(text, modifiers, now);
@@ -938,9 +940,11 @@ pub fn run_with_input<A: 'static>(
     input: Option<InputCallback<A>>,
     config: HostConfig,
 ) -> Result<(), String> {
-    let event_loop = EventLoop::<HostEvent>::with_user_event()
-        .build()
-        .map_err(|e| format!("event loop: {e}"))?;
+    let mut builder = EventLoop::<HostEvent>::with_user_event();
+    // A unit test does not run on the main thread.
+    #[cfg(test)]
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    let event_loop = builder.build().map_err(|e| format!("event loop: {e}"))?;
     // Leaked: lives as long as the process, which is the dispatcher's and render thread's lifetime.
     let proxy: &'static EventLoopProxy<HostEvent> = Box::leak(Box::new(event_loop.create_proxy()));
     let proxy_ctx = proxy as *const EventLoopProxy<HostEvent> as usize;
@@ -1001,14 +1005,26 @@ pub fn run_with_input<A: 'static>(
 
 #[cfg(test)]
 mod tests {
-    //! The Win32 bind seam without a live window (a winit event loop cannot run in a unit
-    //! test): `ApplicationHost::launch` starts the app through `Application::start` and binds
-    //! the core `Window`; the close and resize paths the event loop calls are driven directly.
+    //! The Win32 bind seam without a live window: `ApplicationHost::launch` starts the app through
+    //! `Application::start` and binds the core `Window`; the close and resize paths the event loop
+    //! calls are driven directly. One test runs the event loop with a real window: winit allows
+    //! one loop per process.
 
     use super::*;
-    use uno_meta::metadata_api::TypeIndex;
-    use uno_meta::tables::TYPE_APPLICATION;
+    use uno_element::text_editing::TextBox;
+    use uno_element::{FocusState, UIElement};
+    use uno_host::input_event::InputKind;
+    use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
+    use uno_meta::tables::{PROP_TEXTBOX_ACCEPTSRETURN, TYPE_APPLICATION};
     use uno_props::{ClassVTable, LaunchActivatedEventArgs, RoutedEventArgs};
+    use windows_sys::Win32::Foundation::LPARAM;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, GetKeyboardState, SetKeyboardState, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL,
+        VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_CHAR, WM_KEYDOWN,
+    };
 
     static APP_VTABLE: ClassVTable = ClassVTable {
         type_index: TypeIndex(TYPE_APPLICATION),
@@ -1068,5 +1084,171 @@ mod tests {
         assert_eq!(CLOSED.with(Cell::get), 2);
         BOUND_WINDOW.with(|bound| bound.borrow_mut().take());
         assert!(close_bound_window(), "no bound window: close the native window");
+    }
+
+    /// One key press: the modifiers that are down, the key and its scan code, and the unit that
+    /// Windows posts as WM_CHAR.
+    struct Press {
+        name: &'static str,
+        down: &'static [VIRTUAL_KEY],
+        key: VIRTUAL_KEY,
+        scan_code: u32,
+        character: u16,
+        /// The text and the selection after the press.
+        expected: (&'static str, (i32, i32)),
+    }
+
+    const A: VIRTUAL_KEY = b'A' as VIRTUAL_KEY;
+    const PRESSES: [Press; 5] = [
+        Press {
+            name: "Ctrl+A",
+            down: &[VK_CONTROL, VK_LCONTROL],
+            key: A,
+            scan_code: 0x1E,
+            character: 0x01,
+            expected: ("abc", (0, 3)),
+        },
+        Press {
+            name: "Ctrl+left Alt+A",
+            down: &[VK_CONTROL, VK_LCONTROL, VK_MENU, VK_LMENU],
+            key: A,
+            scan_code: 0x1E,
+            character: 0x105,
+            expected: ("abcą", (4, 0)),
+        },
+        Press {
+            name: "Ctrl+right Alt+A",
+            down: &[VK_CONTROL, VK_LCONTROL, VK_MENU, VK_RMENU],
+            key: A,
+            scan_code: 0x1E,
+            character: 0x105,
+            expected: ("abcą", (4, 0)),
+        },
+        Press { name: "B", down: &[], key: A + 1, scan_code: 0x30, character: b'b' as u16, expected: ("abcb", (4, 0)) },
+        Press { name: "Enter", down: &[], key: VK_RETURN, scan_code: 0x1C, character: 0x0D, expected: ("abc\r", (4, 0)) },
+    ];
+
+    /// Frames before the first press, and from one press to the next: winit delivers the events
+    /// of a press after the frame callback returns.
+    const FRAMES: usize = 4;
+
+    /// The key events that the core got: kind, key, modifiers and text.
+    type Events = Vec<(InputKind, u32, u32, String)>;
+    /// The text, the selection and the events after a press.
+    type Outcome = (String, (i32, i32), Events);
+
+    thread_local! {
+        static EVENTS: RefCell<Events> = const { RefCell::new(Vec::new()) };
+        static RESULTS: RefCell<Vec<Outcome>> = const { RefCell::new(Vec::new()) };
+    }
+
+    struct KeyApp {
+        host: ElementHost,
+        text_box: Strong<DependencyObject>,
+        frame: usize,
+    }
+
+    /// Sends `press` to the window as the message loop does: WM_KEYDOWN with its WM_CHAR behind it
+    /// in the queue. Nothing goes through TranslateMessage, so the keyboard layout adds no
+    /// character. The keyboard state is that of this thread and is restored.
+    fn send_key(hwnd: HWND, press: &Press) {
+        let lparam = (press.scan_code << 16 | 1) as LPARAM;
+        let mut saved = [0u8; 256];
+        // SAFETY: hwnd is a live window of this thread, the state buffers hold 256 bytes and `msg`
+        // is only read after PeekMessageW has filled it.
+        unsafe {
+            GetKeyboardState(saved.as_mut_ptr());
+            let mut state = saved;
+            for key in [
+                VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_MENU, VK_LMENU, VK_RMENU,
+                VK_LWIN, VK_RWIN, VK_CAPITAL,
+            ] {
+                state[usize::from(key)] = if press.down.contains(&key) { 0x80 } else { 0 };
+            }
+            SetKeyboardState(state.as_ptr());
+            PostMessageW(hwnd, WM_CHAR, press.character.into(), lparam);
+            SendMessageW(hwnd, WM_KEYDOWN, press.key.into(), lparam);
+            let mut msg: MSG = std::mem::zeroed();
+            if PeekMessageW(&mut msg, hwnd, WM_CHAR, WM_CHAR, PM_REMOVE) != 0 {
+                DispatchMessageW(&msg);
+            }
+            SetKeyboardState(saved.as_ptr());
+        }
+    }
+
+    fn key_frame(app: &mut KeyApp, info: FrameInfo) -> Option<FrameSnapshot> {
+        let (index, step) = (app.frame / FRAMES, app.frame % FRAMES);
+        app.frame += 1;
+        if step == 0 && (2..PRESSES.len() + 2).contains(&index) {
+            let selection = (TextBox::selection_start(&app.text_box), TextBox::selection_length(&app.text_box));
+            RESULTS.with(|results| {
+                results.borrow_mut().push((TextBox::text(&app.text_box), selection, EVENTS.take()));
+            });
+        }
+        if step == 0 && let Some(press) = index.checked_sub(1).and_then(|index| PRESSES.get(index)) {
+            assert!(UIElement::focus(&app.text_box, FocusState::Programmatic));
+            TextBox::set_text(&app.text_box, "abc").expect("Text");
+            TextBox::select(&app.text_box, 3, 0).expect("Select");
+            EVENTS.take();
+            let handle = REDRAW_WINDOW.with(|window| {
+                window.borrow().as_ref().expect("window").window_handle().expect("handle").as_raw()
+            });
+            let RawWindowHandle::Win32(win32) = handle else { panic!("{handle:?}") };
+            send_key(win32.hwnd.get() as HWND, press);
+        }
+        Some(app.host.frame(info).expect("frame"))
+    }
+
+    fn key_input(app: &mut KeyApp, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        if matches!(event.kind, InputKind::KeyDown | InputKind::Character) {
+            let text = event.text.to_owned();
+            EVENTS.with(|events| events.borrow_mut().push((event.kind, event.key, event.modifiers, text)));
+        }
+        app.host.set_host_window(window);
+        app.host.input(event)
+    }
+
+    /// Ctrl+A comes with the character U+0001. winit's `KeyEvent::text` gives "a" for it, which
+    /// replaced the text that Ctrl+A had selected.
+    #[test]
+    fn a_real_window_types_no_letter_for_a_ctrl_key() {
+        let make = || {
+            let host = ElementHost::new(&ElementHostOptions { committed_fonts: true, package_root: None })?;
+            let text_box = TextBox::create();
+            text_box
+                .set_value(PropertyIndex(PROP_TEXTBOX_ACCEPTSRETURN), uno_props::Value::Bool(true))
+                .map_err(|error| format!("{error:?}"))?;
+            host.set_content(text_box.clone())?;
+            Ok(KeyApp { host, text_box, frame: 0 })
+        };
+        let config = HostConfig {
+            title: "Uno keyboard test".to_string(),
+            width: 240,
+            height: 120,
+            max_frames: Some((FRAMES * (PRESSES.len() + 2)) as u64),
+            continuous: true,
+            ..HostConfig::default()
+        };
+        if let Err(error) = run_with_input(make, key_frame, Some(key_input), config) {
+            assert!(error.starts_with("create window") || error.starts_with("event loop"), "{error}");
+            println!("SKIPPED: {error}");
+            return;
+        }
+        // SAFETY: a query for this thread without pointers.
+        println!("keyboard layout {:?}", unsafe { GetKeyboardLayout(0) });
+        let results = RESULTS.take();
+        for (press, result) in PRESSES.iter().zip(&results) {
+            println!("{}: {result:?}", press.name);
+        }
+        assert_eq!(results.len(), PRESSES.len());
+        for (press, (text, selection, events)) in PRESSES.iter().zip(&results) {
+            assert_eq!((text.as_str(), *selection), press.expected, "{}", press.name);
+            assert_eq!((events[0].0, events[0].1), (InputKind::KeyDown, press.key.into()), "{}", press.name);
+        }
+        assert_eq!(results[0].2.len(), 1, "no character for Ctrl+A");
+        assert_eq!(results[0].2[0].2, key_map::MODIFIER_CONTROL);
+        let both = key_map::MODIFIER_CONTROL | key_map::MODIFIER_MENU;
+        assert_eq!(results[1].2[0].2, both);
+        assert_eq!(results[1].2[1..], [(InputKind::Character, 0, both, "ą".to_owned())]);
     }
 }
