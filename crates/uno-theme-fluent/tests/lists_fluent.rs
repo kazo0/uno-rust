@@ -1384,6 +1384,26 @@ mod keyboard {
     }
 
     #[test]
+    fn code_and_tab_reach_any_item_of_a_grouped_list() {
+        for kind in ["ListView", "GridView"] {
+            let mut page = grouped(kind);
+            page.press(VK_TAB, 0);
+            for index in [70, 12, 131, 72, 159, 1] {
+                Selector::set_selected_index(&page.list, index).expect("SelectedIndex");
+                page.settle();
+                assert_eq!((page.state(), page.trouble_under_headers()), ((index, index), String::new()), "{kind}");
+            }
+            page.press(VK_TAB, 0);
+            Selector::set_selected_index(&page.list, 90).expect("SelectedIndex");
+            page.settle();
+            page.press(VK_TAB, SHIFT);
+            assert_eq!((page.state(), page.trouble_under_headers()), ((90, 90), String::new()), "{kind} Shift+Tab");
+            page.press(VK_DOWN, 0);
+            assert_eq!((page.state(), page.trouble_under_headers()), ((91, 91), String::new()), "{kind} Down");
+        }
+    }
+
+    #[test]
     fn keys_in_a_grouped_list() {
         for kind in ["ListView", "GridView"] {
             let mut page = grouped(kind);

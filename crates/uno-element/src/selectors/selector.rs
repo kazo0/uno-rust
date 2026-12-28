@@ -1232,6 +1232,41 @@ fn is_connected(panel: &DependencyObject, index: i32) -> bool {
     mcbp::with_state(panel, |state| state.container_manager.is_item_connected(index)) == Some(true)
 }
 
+/// Scrolls until the item at `index` of a grouped list has a container: first to where it would be
+/// among equal lines, which is exact at both ends, then by halves.
+// ponytail: one layout for each step, at most 16; the grouped branches of `DoScrollItemIntoView`
+// (ModernCollectionBasePanel_WindowManagement_Partial.cpp:2292-2568) go there at once.
+fn search_grouped_item(
+    control: &Strong<DependencyObject>,
+    viewer: &Strong<DependencyObject>,
+    panel: &DependencyObject,
+    index: i32,
+) {
+    let horizontal = scrolls_horizontally(control);
+    let end = || {
+        if horizontal { ScrollViewer::scrollable_width(viewer) } else { ScrollViewer::scrollable_height(viewer) }
+    };
+    let last = ItemCollection::size(&ItemsControl::items(control)).max(2) - 1;
+    let (mut low, mut high) = (0.0, end());
+    let mut offset = high * f64::from(index) / f64::from(last);
+    for _ in 0..16 {
+        let (x, y) = if horizontal { (Some(offset), None) } else { (None, Some(offset)) };
+        let _ = ScrollViewer::change_view_with_animation(viewer, x, y, None, true);
+        crate::layout_manager::update_layout_of(control);
+        if is_connected(panel, index) {
+            return;
+        }
+        if ModernCollectionBasePanel::first_realized_index(panel) > index {
+            high = offset;
+        } else {
+            low = offset;
+            // The extent is an estimate, which each layout corrects.
+            high = high.max(end());
+        }
+        offset = (low + high) / 2.0;
+    }
+}
+
 /// `Selector::ScrollIntoView` with `ensureContainerRealized` and the `UpdateLayout` after it
 /// (Selector_Partial.cpp:1622-1760): realizes the item at `index`, brings it into view, with
 /// `leading` to the start of the page, and returns its container. While the items change it
@@ -1269,15 +1304,7 @@ pub(crate) fn bring_into_view(
                     };
                     let _ = UIElement::start_bring_into_view_with_options(&container, &options);
                 } else if ItemsControl::is_grouping(control) {
-                    // ponytail: the grouped branches of `DoScrollItemIntoView` are not ported, so an item
-                    // without a container is reached only near an end of the list. Every key moves
-                    // from an item in view, or to an end; port the branches for jumps to the middle.
-                    let end = if (index as u32) < ItemCollection::size(&ItemsControl::items(control)) / 2 {
-                        VK_HOME
-                    } else {
-                        VK_END
-                    };
-                    scroll_in_direction(&viewer, end, scrolls_horizontally(control));
+                    search_grouped_item(control, &viewer, &panel, index);
                 } else {
                     let alignment =
                         if leading { ScrollIntoViewAlignment::Leading } else { ScrollIntoViewAlignment::Default };
