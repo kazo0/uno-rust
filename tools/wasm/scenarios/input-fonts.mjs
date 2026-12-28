@@ -23,8 +23,8 @@
 //             repeats each. A package copy with one corrupt font byte must not start; its page
 //             shows a message and calls nothing in the module again.
 //   page      raster at DPR 1: the page takes the keyboard before any click, the browser's context
-//             menu stays closed, Shift+Insert pastes once from the system clipboard, keys without a
-//             code and edits that arrive only as input reach the core once, committed IME text
+//             menu stays closed, Shift+Insert pastes once from the system clipboard, Shift+Delete
+//             cuts once to it, keys without a code and edits that arrive only as input reach the core once, committed IME text
 //             leaves the hidden textarea, and the DPR media query is well formed.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input

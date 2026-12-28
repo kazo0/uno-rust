@@ -17,8 +17,8 @@
 //
 // Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert, Shift+Insert and Shift+Delete are not sent to the
 // core; the trusted copy, cut and paste events that follow run the command inside a one-event
-// clipboard scope (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
-// event's clipboardData. A paste without text/plain is refused before the core could fall back
+// clipboard scope (uno_clipboard_command), so the core reads the event's text/plain and its writes
+// go to the event's clipboardData. A paste without text/plain is refused before the core could fall back
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
 // events are ignored. Counts are kept; payloads are never logged.
 //

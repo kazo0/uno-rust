@@ -6093,6 +6093,28 @@ mod edit_keys {
         }
     }
 
+    /// Neither key is in WinUI's table; the port keeps them, like Uno.
+    #[test]
+    fn enter_up_and_down_work_with_ctrl() {
+        let (root, text_box) = focused("");
+        tb_set_bool(&text_box, PROP_TEXTBOX_ACCEPTSRETURN, true);
+        for modifiers in [0, CTRL, SHIFT, CTRL | SHIFT, CTRL | ALT] {
+            TextBox::set_text(&text_box, "ab").expect("Text");
+            TextBox::select(&text_box, 1, 0).expect("Select");
+            assert!(press(&root, TB_VK_RETURN, modifiers), "{modifiers}");
+            assert_eq!(TextBox::text(&text_box), "a\rb", "{modifiers}");
+        }
+        TextBox::set_text(&text_box, "abc\rdef").expect("Text");
+        root.layout().expect("layout");
+        for modifiers in [0, CTRL] {
+            TextBox::select(&text_box, 1, 0).expect("Select");
+            assert!(press(&root, VK_DOWN, modifiers), "{modifiers}");
+            assert_eq!(selection(&text_box), (5, 0), "{modifiers}");
+            assert!(press(&root, TB_VK_UP, modifiers), "{modifiers}");
+            assert_eq!(selection(&text_box), (1, 0), "{modifiers}");
+        }
+    }
+
     #[test]
     fn an_accelerator_on_ctrl_alt_a_fires_and_one_on_ctrl_a_does_not() {
         let text_box = tb_create();
