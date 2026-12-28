@@ -14,7 +14,7 @@ use uno_element::{
     Panel, RadialGradientBrush, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
-use uno_element::grid_definitions::RowDefinitionCollection;
+use uno_element::grid_definitions::{ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection};
 use uno_element::text_editing::TextBox;
 use uno_host::HostCallbacks;
 use uno_imaging::{PackagePath, install_package_provider};
@@ -30,7 +30,7 @@ use uno_meta::tables::{
 use uno_props::namescope;
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_styling::Application;
-use uno_types::{Color, Point};
+use uno_types::{Color, GridLength, GridUnitType, Point};
 use uno_xaml::{XamlError, XamlReader, resolve_uri};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -679,4 +679,40 @@ fn stroke_dash_array_takes_items_without_a_collection() {
     let rectangle = load("<Rectangle NS><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>");
     let dashes = GeometryCollections::items(&object_in(&rectangle, PROP_SHAPE_STROKEDASHARRAY));
     assert_eq!(dashes, [Value::F64(2.0), Value::F64(1.0)]);
+}
+
+/// The row heights and the column widths of `grid`.
+fn definitions(grid: &DependencyObject) -> [Vec<GridLength>; 2] {
+    let rows = Grid::row_definitions(grid);
+    let columns = Grid::column_definitions(grid);
+    [
+        (0..).map_while(|index| RowDefinitionCollection::get(&rows, index)).map(|row| RowDefinition::height(&row)).collect(),
+        (0..).map_while(|index| ColumnDefinitionCollection::get(&columns, index)).map(|column| ColumnDefinition::width(&column)).collect(),
+    ]
+}
+
+/// Uno Given_XamlReader.When_Grid_Uses_New_Succinct_Syntax
+/// (uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml_Markup/XamlReaderTests/Given_XamlReader.cs:817),
+/// with the XAML of When_Grid_Uses_New_Succinct_Syntax.xamltest, and the column definitions of the
+/// WinUI sample (winui@14364e6c src/controls/dev/Breadcrumb/TestUI/BreadcrumbBarPage.xaml:88).
+#[test]
+fn when_grid_uses_new_succinct_syntax() {
+    let star = |value| GridLength { value, unit: GridUnitType::Star };
+    let pixel = |value| GridLength { value, unit: GridUnitType::Pixel };
+    let page = load(
+        r#"<Page NS Name="rootPage">
+          <Grid
+            x:Name="grid"
+            ColumnDefinitions="1*, 2*, Auto, *, 300"
+            RowDefinitions="1*, Auto, 25, 14, 20"
+            />
+        </Page>"#,
+    );
+    let grid = FrameworkElement::find_name(&page, "grid").expect("grid");
+    let [rows, columns] = definitions(&grid);
+    assert_eq!(rows, [star(1.0), GridLength::AUTO, pixel(25.0), pixel(14.0), pixel(20.0)]);
+    assert_eq!(columns, [star(1.0), star(2.0), GridLength::AUTO, star(1.0), pixel(300.0)]);
+
+    let grid = load(r#"<Grid NS ColumnDefinitions="*, 500px"><Grid.RowDefinitions>Auto,*</Grid.RowDefinitions></Grid>"#);
+    assert_eq!(definitions(&grid), [vec![GridLength::AUTO, star(1.0)], vec![star(1.0), pixel(500.0)]]);
 }

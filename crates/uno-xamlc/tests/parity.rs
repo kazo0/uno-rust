@@ -601,6 +601,8 @@ fn content_and_collections_compile() {
         "<Rectangle><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>",
         r#"<Border><Border.Resources><Style x:Key="S" TargetType="Polygon"><Setter Property="Points" Value="0,0 10,10"/><Setter Property="StrokeDashArray" Value="2,1"/></Style></Border.Resources></Border>"#,
         r#"<Path><Path.Data><PathGeometry><PathFigure><PolyLineSegment Points="1,2 3,4"/><PolyBezierSegment Points="1,2 3,4 5,6"/><PolyQuadraticBezierSegment Points="1,2 3,4"/></PathFigure></PathGeometry></Path.Data></Path>"#,
+        // Grid definitions as text
+        r#"<Grid ColumnDefinitions="*, 500px"><Grid.RowDefinitions>1*, Auto, 25</Grid.RowDefinitions></Grid>"#,
     ]
     .into_iter()
     .filter_map(|body| {
@@ -689,6 +691,23 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         (
             "<Path><Path.Data><PathGeometry\nFigures=\"M0,0 L10,10\"/></Path.Data></Path>",
             "Figures: no string converter for 'Microsoft.UI.Xaml.Media.PathFigureCollection'",
+        ),
+        (
+            "<Grid\nColumnDefinitions=\"*,\"/>",
+            "'*,' is not a valid value for ColumnDefinitions",
+        ),
+        (
+            "<Grid\nRowDefinitions=\"\"/>",
+            "'' is not a valid value for RowDefinitions",
+        ),
+        (
+            "<Grid\nColumnDefinitions=\"*,-1\"/>",
+            "'*,-1' is not a valid value for ColumnDefinitions",
+        ),
+        // The definitions belong to the Grid, so a Setter has no value to hold.
+        (
+            "<Border><Border.Style><Style TargetType=\"Grid\"><Setter Property=\"ColumnDefinitions\"\nValue=\"*,*\"/></Style></Border.Style></Border>",
+            "ColumnDefinitions: no string converter for 'Microsoft.UI.Xaml.Controls.ColumnDefinitionCollection'",
         ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");
