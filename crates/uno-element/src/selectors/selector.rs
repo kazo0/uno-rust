@@ -3,6 +3,8 @@
 //!
 //! Port of:
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/Selector_Partial.cpp
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListBox_Partial.cpp (keyboard)
+//!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ListViewBase_Partial_Interaction.cpp (keyboard, item focus)
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Controls/Primitives/Selector.cs
 //! Implements: Microsoft.UI.Xaml.Controls.Primitives.Selector
 //! Tests: uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_ListBox.cs
@@ -57,9 +59,13 @@ use uno_props::{
 };
 
 use crate::event_manager::raise_routed_event;
+use crate::focus_properties;
 use crate::item_collection::ItemCollection;
 use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
 use crate::routed_event::EventIndex;
+use crate::virtualization::modern_collection_base_panel_interaction::{
+    KeyNavigationAction, get_target_index_from_navigation_action,
+};
 
 /// `SelectionMode` for `ListBox` (0 Single, 1 Multiple, 2 Extended) and
 /// `ListViewSelectionMode` for `ListViewBase` (0 None, 1 Single, 2 Multiple, 3 Extended),
@@ -893,8 +899,10 @@ pub(crate) fn on_item_is_selected_changed(item: &Strong<DependencyObject>, selec
     }
 }
 
-/// `SelectorItem` focus notification: tracks the focused index and applies
-/// `SingleSelectionFollowsFocus` for a single-selection selector.
+/// `SelectorItem` focus notification (`Selector::ItemFocused`): tracks the focused index. The
+/// focus alone selects only in a single-selection `ListViewBase` that follows the focus and whose
+/// `TabNavigation` is not `Once` (`ListViewBase::ItemFocused`,
+/// ListViewBase_Partial_Interaction.cpp:164-190); the default styles set `Once`.
 pub(crate) fn on_item_focused(item: &Strong<DependencyObject>, focused: bool) {
     let Some(selector) = parent_selector(item) else {
         return;
@@ -911,6 +919,8 @@ pub(crate) fn on_item_focused(item: &Strong<DependencyObject>, focused: bool) {
         }
     });
     if focused
+        && is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), selector.type_index())
+        && focus_properties::tab_navigation(&selector) != focus_properties::KEYBOARD_NAVIGATION_ONCE
         && single_selection_follows_focus(&selector)
         && selection_mode(&selector) == SelectionModeKind::Single
     {
@@ -1014,9 +1024,71 @@ pub(crate) fn on_selection_mode_changed(control: &Strong<DependencyObject>) {
     }
 }
 
+/// The `Orientation` of a stacking items panel, `None` for any other panel.
+fn stacking_orientation(control: &DependencyObject) -> Option<i64> {
+    use uno_meta::tables as t;
+    let panel = ItemsControl::items_panel_root(control)?;
+    let property = [
+        (t::TYPE_ITEMSSTACKPANEL, t::PROP_ITEMSSTACKPANEL_ORIENTATION),
+        (t::TYPE_VIRTUALIZINGSTACKPANEL, t::PROP_VIRTUALIZINGSTACKPANEL_ORIENTATION),
+        (t::TYPE_STACKPANEL, t::PROP_STACKPANEL_ORIENTATION),
+    ]
+    .into_iter()
+    .find_map(|(ty, property)| is_assignable_from(TypeIndex(ty), panel.type_index()).then_some(property))?;
+    match panel.get_value(PropertyIndex(property)) {
+        Value::Enum(orientation) => Some(orientation),
+        _ => Some(0),
+    }
+}
+
+/// `ItemsControl::IsFocusableHelper` (ItemsControl_Partial.cpp:3623): an enabled container that
+/// takes the focus itself or through a child.
+fn can_take_focus(container: &DependencyObject) -> bool {
+    focus_properties::is_enabled(container)
+        && (focus_properties::is_focusable(container)
+            || focus_properties::can_have_focusable_children(container))
+}
+
+/// The item that an arrow key moves to, or `None` when no item in that direction takes the
+/// focus. A stacking panel moves by one item in its own direction only
+/// (`Selector::HandleNavigationKey`, Selector_Partial.cpp:3667-3800); any other panel answers for
+/// itself (ListViewBase_Partial_Interaction.cpp:1740-1920), except in a grouped list. An item
+/// that cannot take the focus is passed over (`SelectItemHelper`, Selector_Partial.cpp:2570-2612);
+/// one without a container counts as focusable.
+fn arrow_target(control: &DependencyObject, from: i32, count: i32, action: KeyNavigationAction) -> Option<i32> {
+    let step = match action {
+        KeyNavigationAction::Left | KeyNavigationAction::Up => -1,
+        _ => 1,
+    };
+    let horizontal = matches!(action, KeyNavigationAction::Left | KeyNavigationAction::Right);
+    let orientation = stacking_orientation(control);
+    if orientation.is_some_and(|orientation| (orientation == 1) != horizontal) {
+        return None;
+    }
+    let ask_panel = orientation.is_none() && !ItemsControl::is_grouping(control);
+    let mut index = from;
+    loop {
+        let next = if ask_panel && ItemsControl::container_from_index(control, index as u32).is_some() {
+            get_target_index_from_navigation_action(control, index, action, (0, 0)).0
+        } else {
+            index + step
+        };
+        // The panel's nearest item can lie behind the source, in the full row above a last row.
+        if (next - index) * step <= 0 || !(0..count).contains(&next) {
+            return None;
+        }
+        index = next;
+        if ItemsControl::container_from_index(control, index as u32).is_none_or(|container| can_take_focus(&container)) {
+            return Some(index);
+        }
+    }
+}
+
 /// Keyboard handling shared by `ListBox::OnKeyDown` (ListBox_Partial.cpp:248-410) and
-/// `ListViewBase`'s keyboard selection. `key` is a `VirtualKey`; `modifiers` are
-/// `VirtualKeyModifiers` bits. Returns whether the key was handled.
+/// `ListViewBase::OnKeyDown` (ListViewBase_Partial_Interaction.cpp:1235-1300). A navigation key
+/// moves the focus; it also selects in `Extended` mode, and in `Single` mode when
+/// `SingleSelectionFollowsFocus` is true, but not with Ctrl. `key` is a `VirtualKey`; `modifiers`
+/// are `VirtualKeyModifiers` bits. Returns whether the key was handled.
 pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers: u32) -> bool {
     const VK_ENTER: u32 = 13;
     const VK_SPACE: u32 = 32;
@@ -1118,21 +1190,28 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
             true
         }
         VK_HOME | VK_END | VK_PAGE_UP | VK_PAGE_DOWN | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN => {
+            let arrow = |action| arrow_target(control, current, count as i32, action);
             let new_index = match key {
-                VK_HOME => 0,
-                VK_END => last,
-                VK_PAGE_UP => (current - 10).max(0),
-                VK_PAGE_DOWN => (current + 10).min(last),
-                VK_LEFT | VK_UP => (current - 1).max(0),
-                _ => (current + 1).min(last),
+                VK_HOME => Some(0),
+                VK_END => Some(last),
+                VK_PAGE_UP => Some((current - 10).max(0)),
+                VK_PAGE_DOWN => Some((current + 10).min(last)),
+                VK_LEFT => arrow(KeyNavigationAction::Left),
+                VK_UP => arrow(KeyNavigationAction::Up),
+                VK_RIGHT => arrow(KeyNavigationAction::Right),
+                _ => arrow(KeyNavigationAction::Down),
+            };
+            let Some(new_index) = new_index else {
+                return false;
             };
             if new_index == current && focused >= 0 {
                 return false;
             }
+            with_state(control, |state| state.focused_index = new_index);
             match mode {
                 SelectionModeKind::None => {}
                 SelectionModeKind::Single => {
-                    if single_selection_follows_focus(control) {
+                    if !ctrl && single_selection_follows_focus(control) {
                         with_state(control, |state| state.anchor = new_index);
                         request(control, Op::SetIndex(new_index));
                     }
@@ -1150,7 +1229,6 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
                     }
                 }
             }
-            with_state(control, |state| state.focused_index = new_index);
             if let Some(container) =
                 ItemsControl::container_from_index(control, new_index as u32)
             {

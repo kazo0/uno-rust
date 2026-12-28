@@ -2033,7 +2033,7 @@ mod selection_follows_focus {
     use uno_meta::tables::{
         PROP_CONTROL_ISENABLED, PROP_CONTROL_TABNAVIGATION, PROP_ITEMSSTACKPANEL_ORIENTATION,
         PROP_ITEMSWRAPGRID_ITEMWIDTH, PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS,
-        PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS, PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS,
+        PROP_ITEMSWRAPGRID_ORIENTATION, PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS, PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS,
     };
 
     const VK_ENTER: u32 = 13;
@@ -2271,6 +2271,7 @@ mod selection_follows_focus {
     fn wrapping_grid() -> (TestRoot, Strong<DependencyObject>) {
         fn wrap_grid(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
             let panel = ItemsWrapGrid::create();
+            support::set_enum(&panel, PROP_ITEMSWRAPGRID_ORIENTATION, 1);
             support::set_f64(&panel, PROP_ITEMSWRAPGRID_ITEMWIDTH, 50.0);
             panel
                 .set_value(PropertyIndex(PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS), Value::I32(3))
