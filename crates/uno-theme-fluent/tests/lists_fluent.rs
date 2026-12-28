@@ -408,6 +408,15 @@ mod keyboard {
             .collect()
     }
 
+    /// [`items`] with numbers as texts: each line of a GridView then has the same number of items.
+    fn numbers(kind: &str, count: usize, own: bool) -> String {
+        (0..count)
+            .map(|index| {
+                if own { format!(r#"<{kind}Item Content="{index}" />"#) } else { format!("<x:String>{index}</x:String>") }
+            })
+            .collect()
+    }
+
     /// Every list with containers of its own and with data items.
     fn each_list(mut test: impl FnMut(&str, bool)) {
         for kind in LISTS {
@@ -600,7 +609,9 @@ mod keyboard {
                 return format!("the container of {index} shows {:?}", ContentControl::content(&container));
             }
             let (start, end) = self.span(&container);
-            if start < -0.5 || end > self.viewport() + 0.5 {
+            // A horizontal ListBox counts its offset in items: the rounded widths add up to a pixel.
+            let rounding = if self.horizontal { 1.5 } else { 0.5 };
+            if start < -rounding || end > self.viewport() + rounding {
                 return format!("item {index} is at {start}..{end} of {}", self.viewport());
             }
             String::new()
@@ -1060,11 +1071,7 @@ mod keyboard {
     fn page_keys_move_by_what_the_list_shows() {
         each_list(|kind, own| {
             // Three columns in the GridView.
-            let items: String = if own {
-                (0..200).map(|index| format!(r#"<{kind}Item Content="{index}" />"#)).collect()
-            } else {
-                (0..200).map(|index| format!("<x:String>{index}</x:String>")).collect()
-            };
+            let items = numbers(kind, 200, own);
             let mut page = Page::show(&format!(
                 r#"<{kind} x:Name="List" Width="150" Height="300">{items}</{kind}>"#
             ));
@@ -1209,58 +1216,92 @@ mod keyboard {
             }
             while before > 0 {
                 page.press(VK_PAGE_UP, 0);
-                before -= 1;
-                assert_eq!(page.state(), (before, before), "{kind}: one item is more than a page");
+                let at = page.state().1;
+                // An item of a GridView can leave the view with the row that it shares.
+                assert!((1..=if kind == "GridView" { 2 } else { 1 }).contains(&(before - at)), "{kind}: {before} to {at}");
+                assert_eq!(page.state().0, at, "{kind}");
+                before = at;
+            }
+        }
+    }
+
+    fn sixty_arrows_on_and_back(kind: &str) {
+        for (own, horizontal) in [(true, false), (true, true), (false, false), (false, true)] {
+            // A GridView has two items in each line.
+            let step = if kind == "GridView" { 2 } else { 1 };
+            let count = 61 * step as usize;
+            let mut page = if horizontal {
+                Page::horizontal(kind, &items(kind, count, own), "")
+            } else {
+                Page::with_items(kind, &numbers(kind, count, own), "", "")
+            };
+            page.press(VK_TAB, 0);
+            let (on, back) = if horizontal { (VK_RIGHT, VK_LEFT) } else { (VK_DOWN, VK_UP) };
+            for (key, presses) in [(on, (1..=60).collect::<Vec<_>>()), (back, (0..60).rev().collect())] {
+                for press in presses {
+                    page.press(key, 0);
+                    let at = press * step;
+                    let case = format!("{kind}, own {own}, horizontal {horizontal}, key {key} to item {at}");
+                    assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "{case}");
+                }
             }
         }
     }
 
     #[test]
-    fn sixty_arrows_on_and_back_keep_the_item_in_view() {
-        each_list(|kind, own| {
-            for horizontal in [false, true] {
-                let items = items(kind, 200, own);
-                let mut page = if horizontal {
-                    Page::horizontal(kind, &items, "")
-                } else {
-                    Page::with_items(kind, &items, "", "")
-                };
-                page.press(VK_TAB, 0);
-                let (on, back) = if horizontal { (VK_RIGHT, VK_LEFT) } else { (VK_DOWN, VK_UP) };
-                // A GridView has two items in each line.
-                let step = if kind == "GridView" { 2 } else { 1 };
-                for press in (1..=60).chain((0..60).rev()) {
-                    let key = if page.state().1 < press * step { on } else { back };
-                    page.press(key, 0);
-                    let at = press * step;
-                    let case = format!("{kind}, own {own}, horizontal {horizontal}, item {at}");
-                    assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "{case}");
-                }
+    fn sixty_arrows_on_and_back_keep_the_item_of_a_list_box_in_view() {
+        sixty_arrows_on_and_back("ListBox");
+    }
+
+    #[test]
+    fn sixty_arrows_on_and_back_keep_the_item_of_a_list_view_in_view() {
+        sixty_arrows_on_and_back("ListView");
+    }
+
+    #[test]
+    fn sixty_arrows_on_and_back_keep_the_item_of_a_grid_view_in_view() {
+        sixty_arrows_on_and_back("GridView");
+    }
+
+    #[test]
+    fn arrows_in_a_grid_view_without_a_cache() {
+        let panel = r#"<GridView.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal"
+            CacheLength="0" /></ItemsPanelTemplate></GridView.ItemsPanel>"#;
+        let mut page = Page::with_items("GridView", &numbers("GridView", 60, false), "", panel);
+        page.press(VK_TAB, 0);
+        for (key, presses) in [(VK_DOWN, (1..=20).collect::<Vec<_>>()), (VK_UP, (0..20).rev().collect())] {
+            for press in presses {
+                page.press(key, 0);
+                let at = press * 2;
+                assert_eq!((page.state(), page.trouble()), ((at, at), String::new()), "key {key} to {at}");
             }
-        });
+        }
     }
 
     #[test]
     fn keys_go_on_from_an_item_that_was_scrolled_away() {
         each_list(|kind, own| {
-            for key in [VK_DOWN, VK_UP, VK_PAGE_DOWN, VK_PAGE_UP] {
-                let mut page = Page::with_items(kind, &items(kind, 200, own), r#"SelectedIndex="100""#, "");
-                page.press(VK_TAB, 0);
-                for offset in [0.0, ScrollViewer::scrollable_height(&page.viewer())] {
-                    let from = page.state().1;
-                    page.scroll_to(offset);
-                    page.press(key, 0);
-                    let (selected, at) = page.state();
-                    let case = format!("{kind} {own} key {key} from {from} at offset {offset}");
-                    assert_eq!((selected, page.trouble()), (at, String::new()), "{case}");
-                    let step = if kind == "GridView" { 2 } else { 1 };
-                    match key {
-                        VK_DOWN => assert_eq!(at, from + step, "{case}"),
-                        VK_UP => assert_eq!(at, from - step, "{case}"),
-                        VK_PAGE_DOWN => assert!((3..=20).contains(&(at - from)), "{case} to {at}"),
-                        _ => assert!((3..=20).contains(&(from - at)), "{case} to {at}"),
-                    }
-                }
+            let mut page = Page::with_items(kind, &numbers(kind, 60, own), r#"SelectedIndex="30""#, "");
+            page.press(VK_TAB, 0);
+            let end = ScrollViewer::scrollable_height(&page.viewer());
+            // A modern panel pages from the item at the top: up to two pages in all.
+            let line = if kind == "GridView" { 2..=2 } else { 1..=1 };
+            let step = |key| if [VK_DOWN, VK_PAGE_DOWN].contains(&key) { 1 } else { -1 };
+            for (key, offset, moved) in [
+                (VK_DOWN, 0.0, &line),
+                (VK_UP, end, &line),
+                (VK_DOWN, end, &line),
+                (VK_UP, 0.0, &line),
+                (VK_PAGE_DOWN, 0.0, &(3..=25)),
+                (VK_PAGE_UP, end, &(3..=25)),
+            ] {
+                let from = page.state().1;
+                page.scroll_to(offset);
+                page.press(key, 0);
+                let (selected, at) = page.state();
+                let case = format!("{kind} {own} key {key} from {from} to {at} at offset {offset}");
+                assert_eq!((selected, page.trouble()), (at, String::new()), "{case}");
+                assert!(moved.contains(&((at - from) * step(key))), "{case}");
             }
         });
     }

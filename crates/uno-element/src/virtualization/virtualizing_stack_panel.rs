@@ -237,7 +237,7 @@ fn vsp_measure(panel: &DependencyObject, available_size: SizeF) -> SizeF {
         state.last_set_child_layout_slot_size = layout_slot_size;
     });
 
-    let (visible_start, mut first_item_offset) = compute_index_of_first_visible_item(panel, is_horizontal_orientation);
+    let (mut visible_start, mut first_item_offset) = compute_index_of_first_visible_item(panel, is_horizontal_orientation);
     st_mut(panel, |state| state.visible_start = visible_start);
     if is_virtualizing(panel) {
         cleanup_containers(panel, available);
@@ -252,7 +252,12 @@ fn vsp_measure(panel: &DependencyObject, available_size: SizeF) -> SizeF {
             is_horizontal_orientation,
             layout_slot_size,
         );
-        st_mut(panel, |state| state.index_to_ensure_in_view = -1);
+        // It moves the start with the offset.
+        visible_start = st_mut(panel, |state| {
+            state.index_to_ensure_in_view = -1;
+            state.visible_start
+        })
+        .unwrap_or(visible_start);
     }
     let max_num_of_items_to_generate = items_count as i32;
     let mut start_pos = GeneratorPosition::new(-1, 0);

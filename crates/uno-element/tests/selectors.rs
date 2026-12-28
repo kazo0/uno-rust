@@ -1712,20 +1712,20 @@ mod mcbp_list_view_base {
     fn navigation_targets_follow_the_arranged_containers() {
         let (_root, list) = list_view(5);
         assert!(supports_key_navigation_action(KeyNavigationAction::First));
-        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down, (0, 4)), (2, true));
-        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up, (0, 4)), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down), (2, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up), (0, true));
         assert_eq!(
-            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up, (0, 4)),
+            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up),
             (0, false),
             "no wrap above the first item"
         );
         assert_eq!(
-            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right, (0, 4)),
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right),
             (2, false),
             "a vertical list has nothing to the right"
         );
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First, (0, 4)), (0, true));
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last, (0, 4)), (4, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last), (4, true));
     }
 
     #[test]

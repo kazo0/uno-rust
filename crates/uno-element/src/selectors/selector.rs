@@ -58,6 +58,7 @@ use uno_props::events::RoutedEventArgs;
 use uno_props::{
     ClassVTable, CollectionChange, DependencyObject, PropertyChange, PropertyError, Value,
 };
+use uno_types::Rect;
 
 use crate::event_manager::raise_routed_event;
 use crate::focus_events::{FocusNavigationDirection, FocusState, GettingFocusEventArgs};
@@ -77,6 +78,7 @@ use crate::virtualization::modern_collection_base_panel::{self as mcbp, ModernCo
 use crate::virtualization::modern_collection_base_panel_interaction::{
     KeyNavigationAction, get_target_index_from_navigation_action,
 };
+use crate::virtualization::modern_collection_base_panel_sticky_headers::tallest_sticky_header;
 use crate::virtualization::modern_collection_base_panel_window_management::{
     ScrollIntoViewAlignment, scroll_item_into_view,
 };
@@ -1195,9 +1197,20 @@ fn scrolls_horizontally(control: &DependencyObject) -> bool {
     })
 }
 
-/// `Selector::IsOnCurrentPage` without partial visibility (Selector_Partial.cpp:3102-3200):
-/// `container` is wholly inside what `viewer` shows of the scrolling axis.
-fn is_on_page(control: &DependencyObject, viewer: &DependencyObject, container: &Strong<DependencyObject>) -> bool {
+/// The height that a sticky group header takes from the top of the page.
+fn sticky_header_height(control: &DependencyObject) -> f64 {
+    ItemsControl::items_panel_root(control).map_or(0.0, |panel| tallest_sticky_header(&panel))
+}
+
+/// `Selector::IsOnCurrentPage` (Selector_Partial.cpp:3102-3200): `container` is wholly, or with
+/// `partially` at least in part, inside what `viewer` shows of the scrolling axis, below a sticky
+/// group header (`m_lastVisibleWindowClippingHeight`, ModernCollectionBasePanel_Partial.cpp:2486).
+fn is_on_page(
+    control: &DependencyObject,
+    viewer: &DependencyObject,
+    container: &Strong<DependencyObject>,
+    partially: bool,
+) -> bool {
     let Some(presenter) = ScrollViewer::presenter(viewer) else {
         return true;
     };
@@ -1208,8 +1221,15 @@ fn is_on_page(control: &DependencyObject, viewer: &DependencyObject, container: 
     } else {
         (position.offset_y, item.height, page.height)
     };
+    let (end, top, page) = (start + f64::from(length), sticky_header_height(control), f64::from(page));
     // Layout rounding moves an edge by less than half a pixel.
-    start > -0.5 && start + f64::from(length) < f64::from(page) + 0.5
+    if partially { end > top + 0.5 && start < page - 0.5 } else { start > top - 0.5 && end < page + 0.5 }
+}
+
+/// Whether a modern `panel` shows the item at `index` in its own container; one that waits to be
+/// used again can still have the index.
+fn is_connected(panel: &DependencyObject, index: i32) -> bool {
+    mcbp::with_state(panel, |state| state.container_manager.is_item_connected(index)) == Some(true)
 }
 
 /// `Selector::ScrollIntoView` with `ensureContainerRealized` and the `UpdateLayout` after it
@@ -1229,17 +1249,35 @@ pub(crate) fn bring_into_view(
         && let Some(panel) = ItemsControl::items_panel_root(control)
     {
         // An item without a container is placed by an estimated size: the second round corrects it.
-        for _ in 0..3 {
-            if !leading && container().is_some_and(|container| is_on_page(control, &viewer, &container)) {
+        for _ in 0..if leading { 1 } else { 3 } {
+            if !leading && container().is_some_and(|container| is_on_page(control, &viewer, &container, false)) {
                 break;
             }
             if ModernCollectionBasePanel::is_modern_collection_base_panel(&panel) {
-                let connected =
-                    mcbp::with_state(&panel, |state| state.container_manager.is_item_connected(index)) == Some(true);
-                if let Some(container) = container().filter(|_| connected && !leading) {
+                if let Some(container) = container().filter(|_| !leading && is_connected(&panel, index)) {
                     // Cheaper than a window command, which builds the cache of the panel anew.
-                    let options = BringIntoViewOptions { animation_desired: false, ..Default::default() };
+                    let (size, above) = (UIElement::render_size(&container), sticky_header_height(control));
+                    let options = BringIntoViewOptions {
+                        animation_desired: false,
+                        target_rect: Some(Rect {
+                            x: 0.0,
+                            y: -above,
+                            width: size.width.into(),
+                            height: f64::from(size.height) + above,
+                        }),
+                        ..Default::default()
+                    };
                     let _ = UIElement::start_bring_into_view_with_options(&container, &options);
+                } else if ItemsControl::is_grouping(control) {
+                    // ponytail: the grouped branches of `DoScrollItemIntoView` are not ported, so an item
+                    // without a container is reached only near an end of the list. Every key moves
+                    // from an item in view, or to an end; port the branches for jumps to the middle.
+                    let end = if (index as u32) < ItemCollection::size(&ItemsControl::items(control)) / 2 {
+                        VK_HOME
+                    } else {
+                        VK_END
+                    };
+                    scroll_in_direction(&viewer, end, scrolls_horizontally(control));
                 } else {
                     let alignment =
                         if leading { ScrollIntoViewAlignment::Leading } else { ScrollIntoViewAlignment::Default };
@@ -1265,13 +1303,130 @@ fn can_take_focus(container: &DependencyObject) -> bool {
             || focus_properties::can_have_focusable_children(container))
 }
 
+/// `Selector::GetFirstItemOnCurrentPage` (Selector_Partial.cpp:2902-2979): from `from` on, the first
+/// item that is in view at least in part, and then the last one of those that are wholly in view
+/// behind it. `from` when no item is in view. The first one can be in a row of which all items are
+/// cut (`ModernCollectionBasePanel::GetLastVisibleContainer` passes over them).
+fn end_of_page(
+    control: &DependencyObject,
+    viewer: &DependencyObject,
+    from: i32,
+    count: i32,
+    forward: bool,
+) -> i32 {
+    let step = if forward { 1 } else { -1 };
+    let on_page = |index: i32, partially| {
+        (0..count).contains(&index)
+            && ItemsControl::container_from_index(control, index as u32)
+                .is_some_and(|container| is_on_page(control, viewer, &container, partially))
+    };
+    let mut index = from;
+    while !on_page(index, true) {
+        index += step;
+        if !(0..count).contains(&index) {
+            return from;
+        }
+    }
+    let mut next = index + step;
+    while on_page(next, true) {
+        if on_page(next, false) {
+            index = next;
+        } else if on_page(index, false) {
+            break;
+        }
+        next += step;
+    }
+    index
+}
+
+/// The item that a page key moves to from `from`, `None` when there is none
+/// (`Selector::NavigateByPage`, Selector_Partial.cpp:2982-3095;
+/// `ModernCollectionBasePanel::GetTargetIndexFromNavigationActionByPage`,
+/// ModernCollectionBasePanel_Interaction_Partial.cpp:222-342): the last item in view, or from there
+/// the last one of the next page, at least one item on. A `ListViewBase` goes on from an item that
+/// cannot take the focus. A modern panel scrolls back afterwards: only the target decides how far
+/// the list scrolls.
+pub(crate) fn page_target(control: &Strong<DependencyObject>, from: i32, count: i32, forward: bool) -> Option<i32> {
+    let viewer = scroll_viewer(control)?;
+    let (step, end) = if forward { (1, count - 1) } else { (-1, 0) };
+    let key = if forward { VK_PAGE_DOWN } else { VK_PAGE_UP };
+    let horizontal = scrolls_horizontally(control);
+    let is_list_view_base = is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), control.type_index());
+    let scrolls_back = !ItemsControl::is_grouping(control)
+        && ItemsControl::items_panel_root(control)
+            .is_some_and(|panel| ModernCollectionBasePanel::is_modern_collection_base_panel(&panel));
+    let offset = || {
+        if horizontal { ScrollViewer::horizontal_offset(&viewer) } else { ScrollViewer::vertical_offset(&viewer) }
+    };
+    let old_offset = offset();
+    let mut target = None;
+    // Code can have removed the items from there on.
+    let mut index = from.clamp(0, count - 1);
+    // Each round moves on by at least one item.
+    while target.is_none() && index != end {
+        let source = index;
+        let shown = ItemsControl::container_from_index(control, source as u32)
+            .is_some_and(|container| is_on_page(control, &viewer, &container, true));
+        if !shown {
+            bring_into_view(control, source, scrolls_back);
+        }
+        if shown || !scrolls_back {
+            index = end_of_page(control, &viewer, source, count, forward);
+        }
+        if index == source {
+            scroll_in_direction(&viewer, key, horizontal);
+            crate::layout_manager::update_layout_of(control);
+            index = end_of_page(control, &viewer, source, count, forward);
+        }
+        if index == source {
+            index += step;
+        }
+        if !is_list_view_base || bring_into_view(control, index, false).is_none_or(|item| can_take_focus(&item)) {
+            target = Some(index);
+        }
+    }
+    if scrolls_back && offset() != old_offset {
+        let (x, y) = if horizontal { (Some(old_offset), None) } else { (None, Some(old_offset)) };
+        let _ = ScrollViewer::change_view_with_animation(&viewer, x, y, None, true);
+        crate::layout_manager::update_layout_of(control);
+    }
+    target
+}
+
+/// Brings the line that follows `from` into view when it has no containers. The layout strategy of
+/// WinUI computes the target of an arrow key, the port looks for it among the containers
+/// (`get_target_index_from_navigation_action`), which end at the edge of the page with
+/// `CacheLength` 0.
+fn realize_next_line(control: &Strong<DependencyObject>, from: i32, count: i32, step: i32, horizontal: bool) {
+    let Some(panel) = ItemsControl::items_panel_root(control)
+        .filter(|panel| ModernCollectionBasePanel::is_modern_collection_base_panel(panel))
+    else {
+        return;
+    };
+    let line_of = |index: i32| {
+        let container = ItemsControl::container_from_index(control, index as u32)?;
+        UIElement::layout_slot(&container).map(|slot| if horizontal { slot.x } else { slot.y })
+    };
+    let mut next = from + step;
+    while (0..count).contains(&next) {
+        if !is_connected(&panel, next) {
+            bring_into_view(control, next, false);
+            return;
+        }
+        if line_of(next) != line_of(from) {
+            return;
+        }
+        next += step;
+    }
+}
+
 /// The item that an arrow key moves to, or `None` when no item in that direction takes the
 /// focus. A stacking panel moves by one item in its own direction only
 /// (`Selector::HandleNavigationKey`, Selector_Partial.cpp:3667-3800); any other panel answers for
 /// itself (ListViewBase_Partial_Interaction.cpp:1740-1920), except in a grouped list. An item
 /// that cannot take the focus is passed over (`SelectItemHelper`, Selector_Partial.cpp:2570-2612);
 /// one without a container counts as focusable.
-fn arrow_target(control: &DependencyObject, from: i32, count: i32, action: KeyNavigationAction) -> Option<i32> {
+fn arrow_target(control: &Strong<DependencyObject>, from: i32, count: i32, action: KeyNavigationAction) -> Option<i32> {
     let step = match action {
         KeyNavigationAction::Left | KeyNavigationAction::Up => -1,
         _ => 1,
@@ -1281,11 +1436,20 @@ fn arrow_target(control: &DependencyObject, from: i32, count: i32, action: KeyNa
     if orientation.is_some_and(|orientation| (orientation == 1) != horizontal) {
         return None;
     }
-    let ask_panel = orientation.is_none() && !ItemsControl::is_grouping(control);
+    let grouping = ItemsControl::is_grouping(control);
+    let ask_panel = orientation.is_none() && !grouping;
+    if ask_panel || grouping {
+        // The panel answers from the containers around the item, which it has only near the page.
+        bring_into_view(control, from, false);
+    }
     let mut index = from;
+    let along = scrolls_horizontally(control) == horizontal;
     loop {
+        if ask_panel && along {
+            realize_next_line(control, index, count, step, horizontal);
+        }
         let next = if ask_panel && ItemsControl::container_from_index(control, index as u32).is_some() {
-            get_target_index_from_navigation_action(control, index, action, (0, 0)).0
+            get_target_index_from_navigation_action(control, index, action).0
         } else {
             index + step
         };
@@ -1430,8 +1594,7 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
             let new_index = match key {
                 VK_HOME => (0..=last).find(focusable),
                 VK_END => (0..=last).rev().find(focusable),
-                VK_PAGE_UP => Some((current - 10).max(0)),
-                VK_PAGE_DOWN => Some((current + 10).min(last)),
+                VK_PAGE_UP | VK_PAGE_DOWN => page_target(control, current, count as i32, key == VK_PAGE_DOWN),
                 VK_LEFT => arrow(KeyNavigationAction::Left),
                 VK_UP => arrow(KeyNavigationAction::Up),
                 VK_RIGHT => arrow(KeyNavigationAction::Right),
