@@ -13,12 +13,12 @@
 //!   uno@2644c82a6f src/Uno.UI/UI/Xaml/Markup/Reader/XamlTypeResolver.cs
 
 use uno_binding::default_value_converter;
-use uno_element::{FontFamily, PathGeometry, SymbolIcon};
+use uno_element::{DoubleCollection, FontFamily, PathGeometry, PointCollection, SymbolIcon};
 use uno_imaging::{BitmapImage, ImageSource};
 use uno_meta::metadata_api::{self, PropertyIndex, TypeIndex, TypeRef};
 use uno_meta::tables::{
-    PROP_SYMBOLICON_SYMBOL, TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_ICONELEMENT,
-    TYPE_IMAGESOURCE, TYPE_KEYSPLINE, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
+    PROP_SYMBOLICON_SYMBOL, TYPE_BRUSH, TYPE_DEPENDENCYOBJECT, TYPE_DOUBLECOLLECTION, TYPE_FONTFAMILY, TYPE_GEOMETRY, TYPE_ICONELEMENT,
+    TYPE_IMAGESOURCE, TYPE_KEYSPLINE, TYPE_POINTCOLLECTION, TYPE_SYMBOL, TYPE_URI, VALUE_KIND_ENUM, VALUE_KIND_F32, VALUE_KIND_F64, VALUE_KIND_OBJECT,
     VALUE_KIND_STRING, EventInfo,
 };
 use uno_props::{SolidColorBrush, Value};
@@ -131,6 +131,11 @@ pub fn takes_initialization_content(ty: TypeIndex) -> bool {
         )
 }
 
+/// The collection types that WinUI also takes as one text: `0,0 10,10` and `2,1`.
+pub fn takes_collection_text(ty: TypeIndex) -> bool {
+    matches!(ty.0, TYPE_POINTCOLLECTION | TYPE_DOUBLECOLLECTION)
+}
+
 /// XAML intrinsic types written as elements (`<x:Double>`) that the object writer builds.
 pub fn is_intrinsic_element(local: &str) -> bool {
     matches!(local, "String" | "Double" | "Single" | "Int32" | "Int64" | "Boolean")
@@ -159,6 +164,8 @@ pub enum Converter {
     IconElement,
     /// `KeySpline` from its four control-point numbers (`CKeySpline::Create`).
     KeySpline,
+    /// A collection from its text ([`takes_collection_text`]).
+    Collection { value_type: u32 },
     /// `Windows.Foundation.Uri` from an absolute URI string. The value is the canonical text;
     /// the object writer stores the parsed `Uri` in the owner's class data.
     Uri,
@@ -182,6 +189,7 @@ pub fn converter_for(prop: PropertyIndex) -> Option<Converter> {
         VALUE_KIND_OBJECT if is(TYPE_IMAGESOURCE) => Converter::ImageSource,
         VALUE_KIND_OBJECT if is(TYPE_ICONELEMENT) => Converter::IconElement,
         VALUE_KIND_OBJECT if value_type == TYPE_KEYSPLINE => Converter::KeySpline,
+        VALUE_KIND_OBJECT if takes_collection_text(TypeIndex(value_type)) => Converter::Collection { value_type },
         VALUE_KIND_OBJECT => Converter::Unknown { value_type },
         _ => Converter::Core { kind, value_type },
     })
@@ -206,6 +214,7 @@ pub fn convert_string(prop: PropertyIndex, text: &str) -> Result<Value, String> 
         Converter::ImageSource => convert_image_source(text),
         Converter::IconElement => convert_icon_element(text),
         Converter::KeySpline => uno_anim::KeySpline::from_string(text).map(Value::Object),
+        Converter::Collection { value_type } => convert_string_to_object(text, value_type).ok_or_else(bad),
         Converter::Uri => convert_uri(text).map(|uri| Value::Str(uri.to_string().into())),
         Converter::Unknown { value_type } => Err(format!(
             "{name}: no string converter for '{}'",
@@ -242,7 +251,7 @@ pub fn convert_uri(text: &str) -> Result<Uri, String> {
     }
 }
 
-/// The XAML string form of an object type (`ImageSource`, `Brush`, `FontFamily`, `Geometry`),
+/// The XAML string form of an object type (`ImageSource`, `Brush`, `FontFamily`, `Geometry`, a collection),
 /// for the binding's string-to-object conversion.
 pub fn convert_string_to_object(text: &str, value_type: u32) -> Option<Value> {
     let is = |base: u32| metadata_api::is_assignable_from(TypeIndex(base), TypeIndex(value_type));
@@ -256,6 +265,10 @@ pub fn convert_string_to_object(text: &str, value_type: u32) -> Option<Value> {
         PathGeometry::parse(text).ok().map(Value::Object)
     } else if is(TYPE_ICONELEMENT) {
         convert_icon_element(text).ok()
+    } else if value_type == TYPE_POINTCOLLECTION {
+        PointCollection::from_string(text).ok().map(Value::Object)
+    } else if value_type == TYPE_DOUBLECOLLECTION {
+        DoubleCollection::from_string(text).ok().map(Value::Object)
     } else {
         None
     }

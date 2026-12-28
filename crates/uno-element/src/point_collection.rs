@@ -15,7 +15,7 @@ use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_POINTCOLLECTION;
 use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
-use uno_types::Point;
+use uno_types::{ConvertError, Point, points_from_string};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::geometry::{GeometryCollections, create_node, drain_node, node_property_changed};
@@ -57,5 +57,11 @@ impl PointCollection {
             );
         }
         collection
+    }
+
+    /// Creates a collection from its XAML text, such as `0,0 10,10` (`CPointCollection::Create`).
+    pub fn from_string(text: &str) -> Result<Strong<DependencyObject>, ConvertError> {
+        let points: Vec<_> = points_from_string(text)?.into_iter().map(|point| (point.x, point.y)).collect();
+        Ok(Self::from_points(&points))
     }
 }

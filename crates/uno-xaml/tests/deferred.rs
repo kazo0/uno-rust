@@ -8,7 +8,7 @@ use uno_meta::tables::{PROP_BORDER_BACKGROUND, TYPE_BORDER};
 use uno_props::{DependencyObject, SolidColorBrush, Value};
 use uno_base::Strong;
 use uno_types::Color;
-use uno_xaml::XamlReader;
+use uno_xaml::{ParseOptions, XamlReader};
 
 const NS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
 
@@ -125,4 +125,44 @@ fn a_deferred_template_part_realizes_into_the_template_namescope() {
         panic!("the TemplateBinding attached");
     };
     assert_eq!(SolidColorBrush::color(&brush), Some(Color { a: 0xFF, r: 0xFF, g: 0, b: 0 }));
+}
+
+/// An element of a type that does not exist, below an element with `x:Load="False"`.
+const UNPORTED_BELOW_DEFERRED: &str = r#"<StackPanel NS>
+    <Border x:Name="deferred" x:Load="False"><StackPanel>
+        <NoSuchElement/>
+        <Border/>
+    </StackPanel></Border>
+    <Border x:Name="beside"/>
+</StackPanel>"#;
+
+#[test]
+fn an_unported_type_below_a_deferred_element_fails_a_user_document() {
+    let Err(error) = XamlReader::load(&UNPORTED_BELOW_DEFERRED.replace("NS", NS), None) else {
+        panic!("loads an unknown type")
+    };
+    assert_eq!((error.position().line, error.message()), (3, "unknown type 'NoSuchElement'"));
+}
+
+#[test]
+fn embedded_theme_data_keeps_a_deferred_element_without_its_unported_type() {
+    let options = ParseOptions { drop_unresolved_entries: true, ..ParseOptions::untrusted() };
+    let panel = XamlReader::load_with_options(&UNPORTED_BELOW_DEFERRED.replace("NS", NS), None, &options).expect("loads");
+    let children = Panel::children(&panel).expect("children");
+    assert_eq!(UIElementCollection::size(&children), 2);
+    assert!(ElementStub::is_element_stub(&child(&panel, 0)));
+
+    let deferred = FrameworkElement::find_name(&panel, "deferred").expect("deferred");
+    assert_eq!(deferred.type_index(), TypeIndex(TYPE_BORDER));
+    let Value::Object(inner) = deferred.get_value(PropertyIndex(uno_meta::tables::PROP_BORDER_CHILD)) else {
+        panic!("the child of the deferred element");
+    };
+    let inner = Panel::children(&inner).expect("a panel");
+    for index in 0..UIElementCollection::size(&inner) {
+        let Ok(Value::Object(element)) = UIElementCollection::get_at(&inner, index) else { panic!("child {index}") };
+        assert_eq!(element.type_index(), TypeIndex(TYPE_BORDER), "the unknown element is left out");
+    }
+    assert!(FrameworkElement::find_name(&panel, "beside").is_some_and(|beside| beside.ptr_eq(&child(&panel, 1))));
+    let errors = uno_xaml::take_deferred_errors();
+    assert!(!errors.is_empty() && errors.iter().all(|error| error.message() == "unknown type 'NoSuchElement'"), "{errors:?}");
 }

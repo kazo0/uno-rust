@@ -381,6 +381,18 @@ fn type_name(value: &Value) -> String {
     }
 }
 
+/// The type and the name of every element below `element`, in tree order.
+fn descendants(element: &Element) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for index in 0..VisualTreeHelper::get_children_count(element) {
+        let child = VisualTreeHelper::get_child(element, index as i32).unwrap();
+        let name = child.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_NAME));
+        found.push((type_name(&Value::Object(child.clone())), type_name(&name)));
+        found.extend(descendants(&child));
+    }
+    found
+}
+
 /// XAML whose content property or collection the loader could not fill before quick task
 /// 261227-vgf. [`content_and_collections_compile`] has more forms.
 #[test]
@@ -389,7 +401,7 @@ fn content_and_collections_match_the_loader() {
         ContentControl, Control, DependencyObjectCollection, commands::CommandBar,
         composition_target, repeater::ItemsRepeater,
     };
-    let (content, commands, add, items, parent, frame) = both(
+    let (content, commands, add, items, parent, template, frame) = both(
         "ContentCollections.xaml",
         || activate_type(generated::content_collections::register()).unwrap(),
         |page| {
@@ -422,9 +434,7 @@ fn content_and_collections_match_the_loader() {
             let commands: Vec<_> = (0..DependencyObjectCollection::size(&commands))
                 .map(|i| type_name(&DependencyObjectCollection::get_at(&commands, i).unwrap()))
                 .collect();
-            // The containers of the children, not the parts of their templates: the loader leaves
-            // out the chevron and the InfoBadge of every NavigationViewItem, see the record
-            // 261227-vgf-xaml-content-and-collections.md.
+            // The containers of the children. The parts of the templates are compared below.
             let host = Control::get_template_child(
                 &named(page, "Parent"),
                 "NavigationViewItemMenuItemsHost",
@@ -442,10 +452,15 @@ fn content_and_collections_match_the_loader() {
                 box_of(&named(page, "Add")),
                 items,
                 box_of(&named(page, "Parent")),
+                descendants(&named(page, "Parent")),
                 Frame(target.read_pixels()),
             )
         },
     );
+    for part in ["ExpandCollapseChevron", "ExpandCollapseChevronIcon", "InfoBadgePresenter"] {
+        let name = format!("Str({part:?})");
+        assert!(template.iter().any(|(_, other)| *other == name), "no {part} in {template:?}");
+    }
     assert_eq!(content, "TextBlock");
     assert_eq!(commands, ["AppBarButton", "AppBarSeparator", "AppBarToggleButton"]);
     let [x, y, width, height] = add;
@@ -487,6 +502,66 @@ fn content_and_collections_match_the_loader() {
         top = at[1] + at[3];
     }
     assert!(top <= parent[1] + parent[3], "{items:?} in {parent:?}");
+}
+
+/// The string forms of PointCollection and DoubleCollection, one Polygon for each, and those of
+/// the definitions of a Grid (Uno When_Grid_Uses_New_Succinct_Syntax.xamltest).
+#[test]
+fn string_collections_match_the_loader() {
+    use uno_element::{
+        GeometryCollections, Grid,
+        grid_definitions::{
+            ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection,
+        },
+    };
+    use uno_types::{GridLength, GridUnitType};
+    let (shapes, rows, columns, errors) = both(
+        "StringCollections.xaml",
+        || activate_type(generated::string_collections::register()).unwrap(),
+        |page| {
+            let items = |shape: &Element, property| match shape.get_value(PropertyIndex(property)) {
+                Value::Object(collection) => GeometryCollections::items(&collection)
+                    .iter()
+                    .map(|item| match item {
+                        Value::Struct(uno_props::StructValue::Point(point)) => format!("{},{}", point.x, point.y),
+                        Value::F64(value) => value.to_string(),
+                        other => panic!("{other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                other => panic!("no collection: {other:?}"),
+            };
+            let panel = named(page, "Shapes");
+            let count = UIElementCollection::size(&Panel::children(&panel).unwrap());
+            let shapes: Vec<_> = (0..count)
+                .map(|index| child(&panel, index))
+                .map(|shape| (items(&shape, PROP_POLYGON_POINTS), items(&shape, PROP_SHAPE_STROKEDASHARRAY)))
+                .collect();
+            // The loader records the unported types of the theme as well.
+            let errors: Vec<_> = uno_xaml::take_deferred_errors()
+                .iter()
+                .map(|error| error.to_string())
+                .filter(|error| !error.starts_with("ms-appx:///Microsoft.UI.Xaml/Themes/"))
+                .collect();
+            let grid = named(page, "Cells");
+            let (rows, columns) = (Grid::row_definitions(&grid), Grid::column_definitions(&grid));
+            let rows: Vec<_> = (0..)
+                .map_while(|index| RowDefinitionCollection::get(&rows, index))
+                .map(|row| RowDefinition::height(&row))
+                .collect();
+            let columns: Vec<_> = (0..)
+                .map_while(|index| ColumnDefinitionCollection::get(&columns, index))
+                .map(|column| ColumnDefinition::width(&column))
+                .collect();
+            (shapes, rows, columns, errors)
+        },
+    );
+    assert_eq!(errors, Vec::<String>::new());
+    assert_eq!(shapes, vec![("0,0 100,0 0,100".to_owned(), "2 1".to_owned()); 7]);
+    let star = |value| GridLength { value, unit: GridUnitType::Star };
+    let pixel = |value| GridLength { value, unit: GridUnitType::Pixel };
+    assert_eq!(rows, [star(1.0), GridLength::AUTO, pixel(25.0), pixel(14.0), pixel(20.0)]);
+    assert_eq!(columns, [star(1.0), star(2.0), GridLength::AUTO, star(1.0), pixel(300.0)]);
 }
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
@@ -540,6 +615,15 @@ fn content_and_collections_compile() {
         "<Polyline><Polyline.Points><Point>1,2</Point><Point>3,4</Point></Polyline.Points></Polyline>",
         "<Polygon><Polygon.Points><Point>1,2</Point><Point>3,4</Point></Polygon.Points></Polygon>",
         "<Rectangle><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>",
+        // PointCollection and DoubleCollection as text
+        r#"<Polygon Points="0,0 10,10 0,10" StrokeDashArray="2,1"/>"#,
+        "<Polygon><Polygon.Points>0,0 10,10 0,10</Polygon.Points><Polygon.StrokeDashArray>2 1</Polygon.StrokeDashArray></Polygon>",
+        "<Polygon><Polygon.Points><PointCollection>0,0 10,10</PointCollection></Polygon.Points></Polygon>",
+        "<Rectangle><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>",
+        r#"<Border><Border.Resources><Style x:Key="S" TargetType="Polygon"><Setter Property="Points" Value="0,0 10,10"/><Setter Property="StrokeDashArray" Value="2,1"/></Style></Border.Resources></Border>"#,
+        r#"<Path><Path.Data><PathGeometry><PathFigure><PolyLineSegment Points="1,2 3,4"/><PolyBezierSegment Points="1,2 3,4 5,6"/><PolyQuadraticBezierSegment Points="1,2 3,4"/></PathFigure></PathGeometry></Path.Data></Path>"#,
+        // Grid definitions as text
+        r#"<Grid ColumnDefinitions="*, 500px"><Grid.RowDefinitions>1*, Auto, 25</Grid.RowDefinitions></Grid>"#,
     ]
     .into_iter()
     .filter_map(|body| {
@@ -603,6 +687,48 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         (
             "<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops>\n<GradientStopCollection/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>",
             "RadialGradientBrush.GradientStops: TypeMismatch",
+        ),
+        (
+            "<Polygon\nPoints=\"0,0 1\"/>",
+            "'0,0 1' is not a valid value for Points",
+        ),
+        (
+            "<Polygon\nPoints=\" \"/>",
+            "' ' is not a valid value for Points",
+        ),
+        (
+            "<Rectangle\nStrokeDashArray=\"2;1\"/>",
+            "'2;1' is not a valid value for StrokeDashArray",
+        ),
+        (
+            "<Polygon><Polygon.Points>\n<PointCollection>1,2,3</PointCollection></Polygon.Points></Polygon>",
+            "'1,2,3' is not a valid PointCollection",
+        ),
+        (
+            "<Border><Border.Style><Style TargetType=\"Polygon\"><Setter Property=\"Points\"\nValue=\"1\"/></Style></Border.Style></Border>",
+            "'1' is not a valid value for Points",
+        ),
+        // WinUI has no converter for PathFigureCollection either (ObjectWriter.cpp:887-930).
+        (
+            "<Path><Path.Data><PathGeometry\nFigures=\"M0,0 L10,10\"/></Path.Data></Path>",
+            "Figures: no string converter for 'Microsoft.UI.Xaml.Media.PathFigureCollection'",
+        ),
+        (
+            "<Grid\nColumnDefinitions=\"*,\"/>",
+            "'*,' is not a valid value for ColumnDefinitions",
+        ),
+        (
+            "<Grid\nRowDefinitions=\"\"/>",
+            "'' is not a valid value for RowDefinitions",
+        ),
+        (
+            "<Grid\nColumnDefinitions=\"*,-1\"/>",
+            "'*,-1' is not a valid value for ColumnDefinitions",
+        ),
+        // The definitions belong to the Grid, so a Setter has no value to hold.
+        (
+            "<Border><Border.Style><Style TargetType=\"Grid\"><Setter Property=\"ColumnDefinitions\"\nValue=\"*,*\"/></Style></Border.Style></Border>",
+            "ColumnDefinitions: no string converter for 'Microsoft.UI.Xaml.Controls.ColumnDefinitionCollection'",
         ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");

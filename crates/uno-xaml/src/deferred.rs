@@ -105,7 +105,9 @@ pub(crate) fn build_stub(
     deferred
         .directives
         .retain(|(kind, ..)| !matches!(kind, DirectiveKind::Load | DirectiveKind::DeferLoadStrategy));
-    validate(&deferred, &env.doc, false)?;
+    // Embedded theme data drops an element of an unported type here too: without this the whole
+    // deferred part is lost (`ExpandCollapseChevron` of NavigationViewItemPresenter).
+    validate(&deferred, &env.doc, env.doc.drop_unresolved_entries)?;
     validate_events(&deferred, &env.doc)?;
     let recipe: Rc<dyn std::any::Any> = Rc::new(DeferredRecipe {
         doc: env.doc.clone(),

@@ -3,9 +3,12 @@
 //!   winui@14364e6c src/dxaml/xcp/components/xstring/inc/StringConversions.h
 //!   winui@14364e6c src/dxaml/xcp/components/xstring/trimwhitespace.cpp
 //!   winui@14364e6c src/dxaml/xcp/core/inc/EnumValueTable.h
+//!   winui@14364e6c src/dxaml/xcp/components/Collection/PointCollection.cpp
+//!   winui@14364e6c src/dxaml/xcp/components/Collection/DoubleCollection.cpp
 //! Implements: Microsoft.UI.Xaml.Thickness, Windows.Foundation.Point, Windows.Foundation.Size, Windows.Foundation.Rect, Windows.UI.Text.FontWeight
 
-use crate::types::{ConvertError, ConvertErrorKind, FontWeight, Point, Rect, Size, Thickness};
+use crate::grid_length::grid_length_from_string;
+use crate::types::{ConvertError, ConvertErrorKind, FontWeight, GridLength, Point, Rect, Size, Thickness};
 
 /// C-locale `isspace`: the six ASCII whitespace bytes WinUI's `xisspace` accepts.
 pub(crate) fn is_space(b: u8) -> bool {
@@ -240,11 +243,10 @@ pub(crate) fn non_signed_from_string_prefix(s: &[u8]) -> Result<(f64, usize), Co
     Ok((value, i))
 }
 
-/// WinUI `ArrayFromString`: parses exactly `elements` floats separated by whitespace
-/// and/or a single comma, and requires the whole string to be consumed.
-pub fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertError> {
+/// WinUI `ArrayFromString` without `bConsumeString`: `elements` floats from byte `i` on, and the
+/// index after the white space that follows them.
+fn array_prefix_from_string(s: &[u8], mut i: usize, elements: usize) -> Result<(Vec<f64>, usize), ConvertError> {
     let mut out = Vec::with_capacity(elements);
-    let mut i = 0usize;
     let mut b_comma = false;
     while i < s.len() && out.len() < elements {
         i = skip_ws(s, i);
@@ -271,7 +273,13 @@ pub fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertE
             kind: ConvertErrorKind::InvalidFormat,
         });
     }
-    i = skip_ws(s, i);
+    Ok((out, skip_ws(s, i)))
+}
+
+/// WinUI `ArrayFromString`: parses exactly `elements` floats separated by whitespace
+/// and/or a single comma, and requires the whole string to be consumed.
+pub fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertError> {
+    let (out, i) = array_prefix_from_string(s, 0, elements)?;
     if i < s.len() {
         return Err(ConvertError {
             offset: i,
@@ -279,6 +287,58 @@ pub fn array_from_string(s: &[u8], elements: usize) -> Result<Vec<f64>, ConvertE
         });
     }
     Ok(out)
+}
+
+/// Skips white space with at most one comma in it.
+fn skip_separator(s: &[u8], i: usize) -> usize {
+    let i = skip_ws(s, i);
+    if s.get(i) == Some(&b',') { skip_ws(s, i + 1) } else { i }
+}
+
+/// The points of a `PointCollection` (`CPointCollection::Create`,
+/// components/Collection/PointCollection.cpp:36-85): pairs of floats. The empty string has none.
+pub fn points_from_string(input: &str) -> Result<Vec<Point>, ConvertError> {
+    let s = input.as_bytes();
+    let (mut points, mut i) = (Vec::new(), 0);
+    while i < s.len() {
+        let (pair, end) = array_prefix_from_string(s, i, 2)?;
+        points.push(Point { x: pair[0], y: pair[1] });
+        i = skip_separator(s, end);
+    }
+    Ok(points)
+}
+
+/// The values of a `DoubleCollection` (`CDoubleCollection::InitFromString`,
+/// components/Collection/DoubleCollection.cpp:237-285). Unlike points, white space alone has none.
+pub fn doubles_from_string(input: &str) -> Result<Vec<f64>, ConvertError> {
+    let s = input.as_bytes();
+    let (mut values, mut i) = (Vec::new(), skip_ws(s, 0));
+    while i < s.len() {
+        let (value, end) = array_prefix_from_string(s, i, 1)?;
+        values.extend(value);
+        i = skip_separator(s, end);
+    }
+    Ok(values)
+}
+
+/// The lengths in the text of a `RowDefinitionCollection` or `ColumnDefinitionCollection`
+/// (`ParseGridDefinitionCollectionInitializationString`, StringConversions.cpp:1757-1812, and
+/// `CGridLength::Validate` for each length): one between each two commas, and at least one.
+pub fn grid_lengths_from_string(input: &str) -> Result<Vec<GridLength>, ConvertError> {
+    let mut offset = 0;
+    input
+        .split(',')
+        .map(|piece| {
+            let start = offset;
+            offset += piece.len() + 1;
+            let length = grid_length_from_string(piece)
+                .map_err(|error| ConvertError { offset: start + error.offset, ..error })?;
+            if !length.is_valid() {
+                return Err(ConvertError { offset: start, kind: ConvertErrorKind::InvalidNumber });
+            }
+            Ok(length)
+        })
+        .collect()
 }
 
 /// WinUI `ThicknessFromString`: four values (left, top, right, bottom), two values

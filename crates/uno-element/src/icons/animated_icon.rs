@@ -48,6 +48,7 @@ use crate::icons::icon_element::{
     icon_element_for_each_child, init_icon_element_data, remove_child_element, set_child_element,
 };
 use crate::icons::icon_source::IconSource;
+use crate::live_tree::is_live_object;
 
 pub(crate) static ANIMATED_ICON_VTABLE: ClassVTable = ClassVTable {
     type_index: TypeIndex(TYPE_ANIMATEDICON),
@@ -173,8 +174,13 @@ extern "C" fn on_loaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mu
     set_root_panel_child_to_fallback_icon(&icon);
 }
 
+/// AnimatedIcon.cpp has no Unloaded handler; this one ends the subscription of an icon that left
+/// the tree. An icon that came back by now has its new subscription from `on_loaded`: Unloaded is
+/// queued, so it can arrive after the Loaded of the same pass.
 extern "C" fn on_unloaded(_ctx: *mut c_void, sender: &DependencyObject, _args: &mut RoutedEventArgs) {
-    unsubscribe_ancestor_state(sender);
+    if !is_live_object(sender) {
+        unsubscribe_ancestor_state(sender);
+    }
 }
 
 fn animated_icon_drain_class_data(

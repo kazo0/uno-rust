@@ -1610,3 +1610,44 @@ fn when_collapsed_shape_in_small_scroll_viewer() {
     assert_eq!(ScrollViewer::scrollable_width(&sut), 0.0, "ScrollViewer should not be horizontally scrollable");
     assert_eq!(ScrollViewer::scrollable_height(&sut), 0.0, "ScrollViewer should not be vertically scrollable");
 }
+
+/// The empty collection of a new shape is a default value: WinUI makes it on demand
+/// (winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Shapes.cs:238
+/// and 269).
+#[test]
+fn a_style_sets_the_points_of_a_polygon_and_a_polyline() {
+    use uno_element::PointCollection;
+    use uno_meta::tables::{
+        PROP_FRAMEWORKELEMENT_STYLE, PROP_POLYGON_POINTS, PROP_POLYLINE_POINTS, TYPE_POLYGON, TYPE_POLYLINE,
+    };
+    use uno_styling::{Setter, SetterBaseCollection, Style};
+    let points = |shape: &DependencyObject, property| match shape.get_value(PropertyIndex(property)) {
+        Value::Object(collection) => GeometryCollections::points(&collection).len(),
+        other => panic!("Points: {other:?}"),
+    };
+    type Create = fn() -> Strong<DependencyObject>;
+    let shapes: [(Create, u32, u32); 2] = [
+        (Polygon::create, TYPE_POLYGON, PROP_POLYGON_POINTS),
+        (Polyline::create, TYPE_POLYLINE, PROP_POLYLINE_POINTS),
+    ];
+    for (create, ty, property) in shapes {
+        let style = Style::create_for_target(uno_meta::metadata_api::TypeIndex(ty));
+        let three = PointCollection::from_points(&[(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)]);
+        let setter = Setter::create_with(PropertyIndex(property), Value::Object(three));
+        SetterBaseCollection::add(&Style::setters(&style), &setter).expect("add setter");
+
+        let styled = create();
+        set_object(&styled, PROP_FRAMEWORKELEMENT_STYLE, &style);
+        let root = window(100.0, 100.0, 1.0);
+        root.set_content(&styled);
+        root.pump();
+        assert_eq!(points(&styled, property), 3, "the Setter");
+        set_object(&styled, property, &PointCollection::from_points(&[(1.0, 1.0)]));
+        assert_eq!(points(&styled, property), 1, "a local value");
+
+        let [plain, other] = [create(), create()];
+        let Value::Object(own) = plain.get_value(PropertyIndex(property)) else { panic!("no collection") };
+        add_points(&own, &[(1.0, 2.0), (3.0, 4.0)]);
+        assert_eq!((points(&plain, property), points(&other, property)), (2, 0), "its own collection");
+    }
+}

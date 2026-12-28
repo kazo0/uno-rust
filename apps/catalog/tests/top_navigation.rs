@@ -1,6 +1,7 @@
 //! The top NavigationView of the catalog in a window that is too narrow for its items (CTRL-03): the
 //! overflow menu is there after the load, and the mouse reaches the items in it. The loader reads
-//! the page, or the compiler generated it (feature `compiled`).
+//! the page, or the compiler generated it (feature `compiled`). The same two builds of the theme draw
+//! the expand arrow of an item with children.
 //!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
@@ -19,9 +20,9 @@ use settings::CatalogSettings;
 use uno_base::Strong;
 use uno_element::activation::activate_type;
 use uno_element::focus_properties::is_visible;
-use uno_element::navigation::NavigationView;
+use uno_element::navigation::{NavigationView, NavigationViewItem, PANE_DISPLAY_MODE_LEFT};
 use uno_element::repeater::ItemsRepeater;
-use uno_element::{ContentControl, Control, FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutItem, Page, UIElement};
+use uno_element::{AnimatedIcon, ContentControl, Control, FlyoutBase, FrameworkElement, ItemCollection, MenuFlyout, MenuFlyoutItem, Page, UIElement};
 use uno_host_headless::HeadlessHost;
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{PROP_BUTTON_FLYOUT, PROP_UIELEMENT_OPACITY};
@@ -149,4 +150,66 @@ fn a_click_in_the_overflow_menu_of_the_catalog_selects_the_item() {
             .expect("SelectionIndicator");
         assert_eq!(indicator.get_value(PropertyIndex(PROP_UIELEMENT_OPACITY)) == Value::F64(1.0), text(&item) == "Details", "the indicator of {}", text(&item));
     }
+}
+
+/// The pixels of `element` in the last frame of a window at scale 1.
+fn pixels_of(host: &HeadlessHost, width: usize, element: &Element) -> Vec<[u8; 4]> {
+    let at = UIElement::transform_to_visual(element, None);
+    let size = UIElement::render_size(element);
+    assert!(size.width >= 12.0 && size.height >= 12.0, "the element has a size: {size:?}");
+    let (left, top) = (at.offset_x.floor() as usize, at.offset_y.floor() as usize);
+    let frame = host.pixels();
+    (top..top + size.height as usize)
+        .flat_map(|y| (left..left + size.width as usize).map(move |x| (y * width + x) * 4))
+        .map(|at| frame[at..at + 4].try_into().expect("a pixel"))
+        .collect()
+}
+
+#[test]
+fn the_arrow_of_a_parent_item_is_drawn_and_follows_the_expansion() {
+    let mut host = HeadlessHost::new(400.0, 300.0, 1.0).expect("host");
+    shell::install_fluent().expect("Fluent theme");
+    let [parent, child, leaf] = ["Parent", "Child", "Leaf"].map(|name| {
+        let item = NavigationViewItem::create();
+        ContentControl::set_content(&item, Value::Str(name.into())).expect("Content");
+        item
+    });
+    let children = NavigationViewItem::menu_items(&parent).expect("MenuItems");
+    ItemCollection::append(&children, Value::Object(child));
+    let nav = NavigationView::create();
+    NavigationView::set_pane_display_mode(&nav, PANE_DISPLAY_MODE_LEFT).expect("PaneDisplayMode");
+    let items = NavigationView::menu_items(&nav).expect("MenuItems");
+    for item in [&parent, &leaf] {
+        ItemCollection::append(&items, Value::Object(item.clone()));
+    }
+    host.set_content(nav).expect("content");
+    host.run_until_idle().expect("the NavigationView settles");
+
+    let part = |item: &Element, name: &str| {
+        let presenter = Control::get_template_child(item, "NavigationViewItemPresenter").expect("NavigationViewItemPresenter");
+        Control::get_template_child(&presenter, name).unwrap_or_else(|| panic!("no part {name}"))
+    };
+    let arrow = part(&parent, "ExpandCollapseChevron");
+    let icon = part(&parent, "ExpandCollapseChevronIcon");
+    part(&parent, "InfoBadgePresenter");
+    assert!(is_visible(&arrow), "the arrow of the parent");
+    assert!(!is_visible(&part(&leaf, "ExpandCollapseChevron")), "the arrow of the leaf");
+
+    let drawn = |host: &HeadlessHost| {
+        let pixels = pixels_of(host, 400, &icon);
+        pixels.iter().any(|pixel| *pixel != pixels[0])
+    };
+    assert!(drawn(&host), "the arrow is drawn");
+    assert_eq!(AnimatedIcon::get_state(&icon), "NormalOff");
+    for (expanded, state) in [(true, "NormalOn"), (false, "NormalOff")] {
+        NavigationViewItem::set_is_expanded(&parent, expanded).expect("IsExpanded");
+        host.pump_frames(FRAMES).expect("settle");
+        assert_eq!(AnimatedIcon::get_state(&icon), state);
+        assert!(drawn(&host), "{state}: the arrow is drawn");
+    }
+
+    ItemCollection::clear(&children);
+    host.pump_frames(FRAMES).expect("settle");
+    assert!(!is_visible(&arrow), "an item without children");
+    assert!(!drawn(&host), "the pixels came from the arrow");
 }

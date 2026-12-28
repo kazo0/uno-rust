@@ -39,10 +39,11 @@ use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{
     PROP_GRID_COLUMN, PROP_GRID_COLUMNDEFINITIONS, PROP_GRID_COLUMNSPACING, PROP_GRID_COLUMNSPAN,
-    PROP_GRID_ROW, PROP_GRID_ROWDEFINITIONS, PROP_GRID_ROWSPACING, PROP_GRID_ROWSPAN, TYPE_GRID,
+    PROP_GRID_ROW, PROP_GRID_ROWDEFINITIONS, PROP_GRID_ROWSPACING, PROP_GRID_ROWSPAN,
+    PROP_COLUMNDEFINITION_WIDTH, PROP_ROWDEFINITION_HEIGHT, TYPE_GRID,
 };
-use uno_props::{ClassVTable, DependencyObject, PropertyChange, Value};
-use uno_types::{GridUnitType, RectF, SizeF};
+use uno_props::{ClassVTable, DependencyObject, PropertyChange, StructValue, Value};
+use uno_types::{ConvertError, GridUnitType, RectF, SizeF, grid_lengths_from_string};
 
 use crate::border::{helper_get_combined_thickness, helper_get_inner_rect};
 use crate::grid_definitions::{
@@ -1348,5 +1349,30 @@ impl Grid {
             Value::Object(collection) => collection,
             _ => column_definitions_collection(grid),
         }
+    }
+
+    /// Appends a definition for each length in `text`, such as `*,Auto`, to the `RowDefinitions`
+    /// or `ColumnDefinitions` of `grid`, as `property` says (`CRowDefinitionCollection::FromString`,
+    /// GridDefinitionCollections.cpp:78-115). Bad text appends nothing.
+    pub fn append_definitions_from_string(
+        grid: &DependencyObject,
+        property: PropertyIndex,
+        text: &str,
+    ) -> Result<(), ConvertError> {
+        let is_rows = property.0 == PROP_GRID_ROWDEFINITIONS;
+        for length in grid_lengths_from_string(text)? {
+            let length = Value::Struct(StructValue::GridLength(length));
+            // A new definition takes a valid length, and the collection a new definition.
+            if is_rows {
+                let row = RowDefinition::create();
+                let _ = row.set_value(PropertyIndex(PROP_ROWDEFINITION_HEIGHT), length);
+                let _ = RowDefinitionCollection::append(&Self::row_definitions(grid), Value::Object(row));
+            } else {
+                let column = ColumnDefinition::create();
+                let _ = column.set_value(PropertyIndex(PROP_COLUMNDEFINITION_WIDTH), length);
+                let _ = ColumnDefinitionCollection::append(&Self::column_definitions(grid), Value::Object(column));
+            }
+        }
+        Ok(())
     }
 }

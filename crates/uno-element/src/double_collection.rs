@@ -15,6 +15,7 @@ use uno_base::Strong;
 use uno_meta::metadata_api::TypeIndex;
 use uno_meta::tables::TYPE_DOUBLECOLLECTION;
 use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_types::{ConvertError, doubles_from_string};
 
 use crate::dependency_object_collection::DEPENDENCY_OBJECT_VTABLE;
 use crate::geometry::{GeometryCollections, create_node, drain_node, node_property_changed};
@@ -53,6 +54,11 @@ impl DoubleCollection {
             let _ = GeometryCollections::append(&collection, Value::F64(value));
         }
         collection
+    }
+
+    /// Creates a collection from its XAML text, such as `2,1` (`CDoubleCollection::InitFromString`).
+    pub fn from_string(text: &str) -> Result<Strong<DependencyObject>, ConvertError> {
+        Ok(Self::from_values(&doubles_from_string(text)?))
     }
 
     /// The values, in order.
