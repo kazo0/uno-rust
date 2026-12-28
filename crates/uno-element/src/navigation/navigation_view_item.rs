@@ -129,6 +129,8 @@ pub(crate) struct ItemData {
     restore_to_expanded_state: bool,
     /// `m_isClosedCompact`: the pane is closed in a compact display mode.
     is_closed_compact: bool,
+    /// `CreatedByNavigationViewItemsFactory`: the container is not an entry of the app itself.
+    created_by_items_factory: bool,
     /// `m_suggestedToolTipContent`: the content, when it is a text.
     suggested_tool_tip: Option<Rc<str>>,
 }
@@ -357,12 +359,7 @@ fn sync_presenter_from_item(item: &DependencyObject) {
 
 /// `UpdateRepeaterItemsSource` (:186-207): the children repeater shows `MenuItems`.
 fn update_repeater_items_source(item: &DependencyObject) {
-    let Some(host) = with_data(item, |data| {
-        data.parts.menu_items_host.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten() else {
-        return;
-    };
+    let Some(host) = NavigationViewItem::repeater(item) else { return };
     let menu_items = with_data(item, |data| data.menu_items.clone()).flatten();
     let _ = ItemsRepeater::set_items_source(
         &host,
@@ -375,12 +372,7 @@ fn update_repeater_items_source(item: &DependencyObject) {
 
 /// `ShowHideChildren` (:796-831): the children repeater is visible while expanded.
 fn update_children_visibility(item: &DependencyObject) {
-    let Some(host) = with_data(item, |data| {
-        data.parts.menu_items_host.as_ref().and_then(Weak::upgrade)
-    })
-    .flatten() else {
-        return;
-    };
+    let Some(host) = NavigationViewItem::repeater(item) else { return };
     let has_children = NavigationViewItem::has_children(item);
     if has_children {
         with_data_mut(item, |data| data.has_had_children = true);
@@ -920,6 +912,20 @@ impl NavigationViewItem {
     pub(crate) fn selection_indicator(item: &DependencyObject) -> Option<Strong<DependencyObject>> {
         let presenter = with_data(item, |data| data.parts.presenter.as_ref().and_then(Weak::upgrade)).flatten()?;
         crate::control::Control::get_template_child(&presenter, "SelectionIndicator")
+    }
+
+    /// `GetRepeater`: the repeater of the children.
+    pub(crate) fn repeater(item: &DependencyObject) -> Option<Strong<DependencyObject>> {
+        with_data(item, |data| data.parts.menu_items_host.as_ref().and_then(Weak::upgrade)).flatten()
+    }
+
+    /// `CreatedByNavigationViewItemsFactory`.
+    pub(crate) fn created_by_items_factory(item: &DependencyObject) -> bool {
+        with_data(item, |data| data.created_by_items_factory).unwrap_or(false)
+    }
+
+    pub(crate) fn set_created_by_items_factory(item: &DependencyObject) {
+        with_data_mut(item, |data| data.created_by_items_factory = true);
     }
 
     /// `Icon`.

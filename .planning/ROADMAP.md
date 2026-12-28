@@ -140,7 +140,7 @@ Plans:
 **Depends on**: Phase 2
 **Requirements**: LAYT-01, LAYT-02, LAYT-06, LAYT-07, LAYT-08, LAYT-09, LAYT-10, REND-01, REND-02, REND-03, APP-03, APP-04
 **Success Criteria** (what must be TRUE):
-  1. A Grid, StackPanel, Canvas, Border, RelativePanel and WrapGrid tree measures and arranges with results matching the ported upstream layout tests at 100, 125, 150 and 175 percent scale with layout rounding, and a handler that re-dirties layout on every pass is stopped by the cycle guard instead of hanging.
+  1. A Grid, StackPanel, Canvas, Border, RelativePanel and VariableSizedWrapGrid tree measures and arranges with results matching the ported upstream layout tests at 100, 125, 150 and 175 percent scale with layout rounding, and a handler that re-dirties layout on every pass is stopped by the cycle guard instead of hanging.
   2. A TextBlock scene (wrapping, trimming, MaxLines, line height, inlines, right-to-left text, font fallback) measures to the same widths and heights as Uno on the SPIKE-05 corpus at two DPIs.
   3. One scene with shapes, solid, gradient and image brushes, PNG, JPEG, WebP and GIF images, clips, transforms, CornerRadius clipping and opacity renders within the diff tolerance identically in the headless host and in a live Win32 window, and changing a brush color repaints its owners without a tree rebuild.
   4. The headless host, driven by a fake clock, produces deterministic frames for golden-image tests through the Phase 1 harness, and the Win32 host paces frames from the display. In both, the core creates no thread, never blocks and never reads the clock directly.
@@ -179,7 +179,7 @@ Plans:
 - [x] 03-16-PLAN.md — TextBlock with inlines, corpus metrics through the element, text golden (REND-03)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [x] 03-17-PLAN.md — RelativePanel and VariableSizedWrapGrid (WrapGrid per D-21) (LAYT-02)
+- [x] 03-17-PLAN.md — RelativePanel and VariableSizedWrapGrid (LAYT-02; WrapGrid moved to LAYT-11, a later version)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [x] 03-18-PLAN.md — Viewbox, ContentPresenter, ItemsPresenter, ScrollContentPresenter (LAYT-02)
