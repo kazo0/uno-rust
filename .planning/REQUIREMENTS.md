@@ -45,7 +45,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 ### Layout (LAYT)
 
 - [x] **LAYT-01**: `Measure`/`Arrange` two-pass layout with overrides, `LayoutUpdated`, invalidation, layout-cycle guard, `UseLayoutRounding`, margin/alignment/min/max.
-- [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `VariableSizedWrapGrid`, `Viewbox`/`Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
+- [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `VariableSizedWrapGrid`, `Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
 - [x] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
 - [x] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
 - [x] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
@@ -320,7 +320,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 **Mapping notes:**
 - The milestone audit of 2026-12-26 reopened seven requirements and moved them to Phase 11. Their earlier work stays in the phases that built it.
 - A requirement is mapped to the phase where it becomes fully true. TOOL-03 closes in Phase 10 (its Desktop leg is built in Phase 8), and XAML-06 closes in Phase 9 (the IR is designed in Phase 6, the second backend arrives in Phase 9).
-- TOOL-01, TOOL-02 and CTRL-04 are method gates. They are mapped to the phase that establishes them (Phase 2 and Phase 7) and stay as success conditions in every later phase.
+- TOOL-01, TOOL-02 and CTRL-04 are method gates. They are mapped to the phase that establishes them (Phase 2 and Phase 7; the audit moved CTRL-04 on to Phase 11) and stay as success conditions in every later phase.
 - LAYT-07 and LAYT-09 (shape and image semantics) land in Phase 3; CTRL-01 in Phase 7 adds the peers, parts and tests for the same classes.
 
 ---
