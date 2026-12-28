@@ -92,6 +92,22 @@ fn pointer_hit(
     parsed_text::get_index_at(editor, point.x, point.y, true)
 }
 
+/// Whether a text control may act on `key` while Ctrl is down
+/// (`InputUtility::Keyboard::TranslateEditKey`, winui KeyboardUtility.cpp:85-200). Ctrl with Alt is
+/// AltGr and types a character; the table has no key with both. Enter is not in the table. Alt
+/// without Ctrl is not decided here.
+pub(crate) fn takes_edit_key(key: u32, modifiers: u32) -> bool {
+    use crate::keyboard::{VIRTUAL_KEY_MODIFIER_CONTROL, VIRTUAL_KEY_MODIFIER_MENU, VIRTUAL_KEY_MODIFIER_SHIFT};
+    if modifiers & VIRTUAL_KEY_MODIFIER_CONTROL == 0 {
+        return true;
+    }
+    if modifiers & VIRTUAL_KEY_MODIFIER_MENU != 0 {
+        return key == 13; // Enter
+    }
+    // Back, Insert, Delete, A, C, X, Y and Z: `bCtrlOnly`.
+    modifiers & VIRTUAL_KEY_MODIFIER_SHIFT == 0 || !matches!(key, 8 | 45 | 46 | 65 | 67 | 88 | 89 | 90)
+}
+
 fn primary_press(args: &PointerRoutedEventArgs) -> bool {
     let buttons = args.current_point().properties;
     // Neither the right button nor the barrel button of a pen moves the caret: they ask for the

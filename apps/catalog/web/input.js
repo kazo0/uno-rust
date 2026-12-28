@@ -15,9 +15,9 @@
 // cancels an open composition. Text crosses as UTF-16 through one owned staging buffer, at
 // most 1 MiB, and is scrubbed after the call.
 //
-// Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert and Shift+Insert are not sent to the core; the
-// trusted copy, cut and paste events that follow run the command inside a one-event clipboard scope
-// (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
+// Clipboard (10-04-2): Ctrl+C/X/V, Ctrl+Insert, Shift+Insert and Shift+Delete are not sent to the
+// core; the trusted copy, cut and paste events that follow run the command inside a one-event
+// clipboard scope (uno_clipboard_command), so the core reads the event's text/plain and its writes go to the
 // event's clipboardData. A paste without text/plain is refused before the core could fall back
 // to its own older clipboard; a cut first checks that the event can be written. Untrusted
 // events are ignored. Counts are kept; payloads are never logged.
@@ -201,12 +201,14 @@
     rest();
   }
 
-  // Ctrl+C/X/V, Ctrl+Insert (copy) and Shift+Insert (paste): let the browser raise the trusted
-  // clipboard event instead of sending the key. The core would paste its own older clipboard.
+  // Ctrl+C/X/V, Ctrl+Insert (copy), Shift+Insert (paste) and Shift+Delete (cut): let the browser
+  // raise the trusted clipboard event instead of sending the key. The core would paste its own
+  // older clipboard, and the text of a cut would be lost. Without an event the text stays.
   input.clipboardKey = function (kind, e) {
     var c = e.code || e.key, ctrl = e.ctrlKey || e.metaKey;
     if (e.altKey) return false;
-    if (!(ctrl && (c === 'KeyC' || c === 'KeyX' || c === 'KeyV')) && !(c === 'Insert' && ctrl !== e.shiftKey)) return false;
+    if (!(ctrl && (c === 'KeyC' || c === 'KeyX' || c === 'KeyV')) && !(c === 'Insert' && ctrl !== e.shiftKey)
+      && !(c === 'Delete' && e.shiftKey && !ctrl)) return false;
     if (kind === K.KEY_DOWN) input.stats.clipboardKeys++;
     return true;
   };
