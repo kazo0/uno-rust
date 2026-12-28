@@ -1934,3 +1934,50 @@ fn getting_focus_from_outside_redirects_to_selected_item() {
     press_key_with(&root, VK_TAB, 0);
     assert!(is_focused(&items[0]), "with the selection in the footer, Tab enters the menu at its first item");
 }
+
+// ---- the mapping between a container and its item (261227-pyl) ----
+
+/// winui@14364e6c NavigationViewTests.cs:970 VerifyMenuItemAndContainerMappingMenuItemsSource.
+#[test]
+fn verify_menu_item_and_container_mapping_menu_items_source() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let source = ItemCollection::create();
+    for item in ["Item 1", "Item 2"] {
+        ItemCollection::append(&source, Value::Str(item.into()));
+    }
+    NavigationView::set_menu_items_source(&nav, Value::Object(source)).expect("MenuItemsSource");
+    let _root = layout(&nav);
+
+    let menu_item = Value::Str("Item 2".into());
+    let container = NavigationView::container_from_menu_item(&nav, &menu_item)
+        .expect("Correct container should be returned for passed in menu item.");
+    assert_eq!(ContentControl::content(&container), menu_item);
+    assert_eq!(
+        NavigationView::menu_item_from_container(&nav, &container),
+        menu_item,
+        "Correct item should be returned for passed in container."
+    );
+}
+
+/// winui@14364e6c NavigationViewTests.cs:998 VerifyMenuItemAndContainerMappingMenuItems.
+#[test]
+fn verify_menu_item_and_container_mapping_menu_items() {
+    let nav = make_nav(PANE_DISPLAY_MODE_LEFT);
+    let items = ["Item 1", "Item 2"].map(make_item);
+    for item in &items {
+        add_menu_item(&nav, item);
+    }
+    let _root = layout(&nav);
+
+    let menu_item = Value::Object(items[1].clone());
+    let container = NavigationView::container_from_menu_item(&nav, &menu_item)
+        .expect("Correct container should be returned for passed in menu item.");
+    assert!(container.ptr_eq(&items[1]));
+    assert_eq!(
+        NavigationView::menu_item_from_container(&nav, &items[1]),
+        menu_item,
+        "Correct item should be returned for passed in container."
+    );
+    // An item that is not in the NavigationView.
+    assert_eq!(NavigationView::menu_item_from_container(&nav, &make_item("Item 3")), Value::Null, "Returned item should be null.");
+}
