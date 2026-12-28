@@ -29,7 +29,7 @@
 //! `PaneCustomContentBorder`, `FooterContentBorder`, `ContentPresenter`, ...), hooks the button
 //! `Click` handlers and sets each `ItemsRepeater`'s `ItemsSource` to the menu collections with a
 //! `NavigationViewItemsFactory`-style element factory that returns a `NavigationViewItem` item
-//! as its own container (`NavigationViewItemsFactory.cpp`). Every part is optional: a template
+//! as its own container, and makes one for a data item (`NavigationViewItemsFactory.cpp`). Every part is optional: a template
 //! without it (or a partially built one) leaves that feature off, never panics.
 //!
 //! **Display modes** (`UpdateAdaptiveLayout`, :1412-1491). `Left` is `Expanded`, `LeftCompact`
@@ -46,6 +46,12 @@
 //! `ItemInvoked` (before `SelectionChanged`), toggles `IsExpanded` when the item has children,
 //! and closes the pane in a non-`Expanded` mode when the item is a leaf. The settings item is a
 //! typed `NavigationViewItem` sentinel compared by identity, never a string path (T-08-18).
+//!
+//! **Data items** (:3166-3190, 4985-5061). The entries of `MenuItemsSource` and
+//! `FooterMenuItemsSource` may be anything. `SelectedItem` and the events hold the data item;
+//! `data_from_container` and `container_from_data` map between it and the container that a repeater
+//! shows for it. A container may come later than the selection: `on_repeater_element_prepared`
+//! selects it then, and `SelectionChanged` waits for it (`change_selection`).
 //!
 //! **The top pane** (`MeasureOverride`, :1337-1363; :3549-4018). The measure pass splits the
 //! `MenuItems` between the bar and the overflow menu, before the template is measured with the
@@ -75,13 +81,15 @@ use uno_base::{Strong, Weak};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_BUTTONBASE_CLICK, EVENT_FRAMEWORKELEMENT_LOADED, EVENT_FRAMEWORKELEMENT_SIZECHANGED,
+    EVENT_ITEMSREPEATER_ELEMENTPREPARED,
     EVENT_NAVIGATIONVIEW_BACKREQUESTED, EVENT_UIELEMENT_GETTINGFOCUS,
     EVENT_UIELEMENT_KEYDOWN, EVENT_UIELEMENT_PREVIEWKEYDOWN, PROP_UIELEMENT_ISTABSTOP, EVENT_NAVIGATIONVIEW_COLLAPSED,
     EVENT_NAVIGATIONVIEW_DISPLAYMODECHANGED, EVENT_NAVIGATIONVIEW_EXPANDING,
     EVENT_NAVIGATIONVIEW_ITEMINVOKED, EVENT_NAVIGATIONVIEW_PANECLOSED,
     EVENT_NAVIGATIONVIEW_PANECLOSING, EVENT_NAVIGATIONVIEW_PANEOPENED,
     EVENT_NAVIGATIONVIEW_PANEOPENING, EVENT_NAVIGATIONVIEW_SELECTIONCHANGED,
-    PROP_BUTTON_FLYOUT, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTENTCONTROL_CONTENT, PROP_CONTROL_ISENABLED,
+    PROP_BUTTON_FLYOUT, PROP_COLUMNDEFINITION_WIDTH, PROP_CONTENTCONTROL_CONTENT, PROP_CONTENTCONTROL_CONTENTTEMPLATE,
+    PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, PROP_CONTROL_ISENABLED,
     PROP_FRAMEWORKELEMENT_ACTUALWIDTH, PROP_FRAMEWORKELEMENT_HEIGHT, PROP_FRAMEWORKELEMENT_MARGIN,
     PROP_FRAMEWORKELEMENT_MINWIDTH, PROP_FRAMEWORKELEMENT_TAG, PROP_FRAMEWORKELEMENT_WIDTH,
     PROP_NAVIGATIONVIEW_ALWAYSSHOWHEADER,
@@ -121,6 +129,7 @@ use crate::content_control::{
     CONTENT_CONTROL_VTABLE, ContentControl, content_control_for_each_child,
     content_control_validate_set,
 };
+use crate::content_presenter::content_text;
 use crate::control::{Control, ControlData, control_drain_class_data, create_control_with};
 use crate::event_manager::add_handler_record;
 use crate::flyout_base::FlyoutBase;
@@ -129,6 +138,7 @@ use crate::focus_events::{
 };
 use crate::focus_manager::{FindNextElementOptions, FocusManager};
 use crate::focus_properties::is_visible;
+use crate::framework_element::FrameworkElement;
 use crate::grid::Grid;
 use crate::grid_definitions::RowDefinitionCollection;
 use crate::keyboard::KeyRoutedEventArgs;
@@ -144,8 +154,10 @@ use crate::navigation::navigation_view_item_base::{
 use crate::navigation::navigation_view_template_settings::{
     COLLAPSED, NavigationViewTemplateSettings, VISIBLE,
 };
-use crate::repeater::{ItemsRepeater, ItemsSourceView, StackLayout};
+use crate::repeater::{ItemsRepeater, ItemsRepeaterElementPreparedEventArgs, ItemsSourceView, StackLayout};
 use crate::repeater::element_factory::{ElementFactory, ElementFactoryError, ElementFactoryOverrides};
+use crate::repeater::item_template_wrapper::ItemTemplateWrapper;
+use crate::repeater::recycle_pool::RecyclePool;
 use crate::routed_event::EventIndex;
 use crate::tool_tip::ToolTip;
 use crate::tool_tip_service::{get_tool_tip, set_tool_tip};
@@ -386,25 +398,27 @@ struct Parts {
 
 /// One of the `MenuItems` in the top pane: the flag and the attached width that
 /// `TopNavigationViewDataProvider` keeps for it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct TopItem {
     in_primary: bool,
     /// The width it last had in the bar, or `INVALID_WIDTH`.
     cached_width: f32,
+    /// The text that the container of a data item last had in the bar, for the overflow menu.
+    text: Option<String>,
 }
 
 /// `InvalidWidthCache` (TopNavigationViewDataProvider.cpp:257-260).
 const INVALID_WIDTH: f32 = -1.0;
 
 impl TopItem {
-    const NEW: TopItem = TopItem { in_primary: true, cached_width: INVALID_WIDTH };
+    const NEW: TopItem = TopItem { in_primary: true, cached_width: INVALID_WIDTH, text: None };
 
-    fn has_valid_width(self) -> bool {
+    fn has_valid_width(&self) -> bool {
         self.cached_width >= 0.0
     }
 
     /// `GetWidthForItem`: 0 for an item without a width.
-    fn width(self) -> f32 {
+    fn width(&self) -> f32 {
         self.cached_width.max(0.0)
     }
 }
@@ -443,6 +457,12 @@ struct NavigationViewData {
     item_factory: Option<Strong<DependencyObject>>,
     /// `m_shouldIgnoreNextSelectionChange`: an internal `IsSelected` write.
     updating_selection: bool,
+    /// `m_pendingSelectionChangedItem`, with `m_isSelectionChangedPending`.
+    pending_selection_changed: Option<Value>,
+    /// `m_selectedItemLayoutUpdatedRevoker`.
+    layout_updated: Option<HandlerToken>,
+    /// `MenuItems` or `FooterMenuItems` takes over a whole source.
+    is_mirroring_source: bool,
     /// `m_shouldRaiseItemInvokedAfterSelection`.
     should_raise_item_invoked_after_selection: bool,
     /// The container that `select_item` selects, for `change_selection`: equal data items have
@@ -711,8 +731,8 @@ fn template_part(
 }
 
 /// The item element factory (`NavigationViewItemsFactory.cpp`): a `NavigationViewItemBase` data
-/// item is its own container; any other item is wrapped in a `NavigationViewItem` with
-/// `Content = item`.
+/// item is its own container. For any other item, `MenuItemTemplate` or `MenuItemTemplateSelector`
+/// makes the container, or the content of a `NavigationViewItem` with `Content = item`.
 static ITEM_FACTORY_OVERRIDES: ElementFactoryOverrides = ElementFactoryOverrides {
     get_element_core: Some(factory_get_element_core),
     recycle_element_core: Some(factory_recycle_element_core),
@@ -731,36 +751,76 @@ fn factory_get_element_core(
     parent: Option<&Strong<DependencyObject>>,
 ) -> Result<Option<Strong<DependencyObject>>, ElementFactoryError> {
     if let Value::Object(object) = data
-        && is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), object.type_index())
+        && is_item_base(data)
     {
         return Ok(Some(object.clone()));
+    }
+    // `UpdateNavigationViewItemsFactory` (:4190-4199): the template, else the selector.
+    let nav = parent.and_then(|parent| crate::navigation::find_navigation_view(parent));
+    let object_property = |property| match nav.as_ref()?.get_value(PropertyIndex(property)) {
+        Value::Object(object) => Some(object),
+        _ => None,
+    };
+    let template = object_property(PROP_NAVIGATIONVIEW_MENUITEMTEMPLATE);
+    let selector = object_property(PROP_NAVIGATIONVIEW_MENUITEMTEMPLATESELECTOR).filter(|_| template.is_none());
+    let wrapper = match (&template, &selector) {
+        (Some(template), _) => Some(ItemTemplateWrapper::from_template(template.clone())),
+        (_, Some(selector)) => Some(ItemTemplateWrapper::from_selector(selector.clone())),
+        _ => None,
+    };
+    // A selector may have no template for the item: it is shown as without one.
+    if let Some(wrapper) = &wrapper
+        && let Ok(root) = wrapper.get_element(data, parent)
+    {
+        if is_item_base(&Value::Object(root.clone())) {
+            NavigationViewItem::set_created_by_items_factory(&root);
+            return Ok(Some(root));
+        }
+        // The NavigationViewItem makes its own copy of the content.
+        wrapper.recycle_element(&root, None)?;
     }
     let item = NavigationViewItem::create();
     NavigationViewItem::set_created_by_items_factory(&item);
     let _ = ContentControl::set_content(&item, data.clone());
-    // `OnRepeaterElementPrepared` (:1106-1140): the position decides on the template of the item, so
-    // the item has it before the bar measures it.
-    if let Some(parent) = parent
-        && let Some(nav) = crate::navigation::find_navigation_view(parent)
-        && part(&nav, |p| p.top_nav_menu_items_host.clone()).is_some_and(|host| host.ptr_eq(parent))
-    {
-        let compact_length = f64_property(&nav, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH);
-        configure_container(&nav, &item, POSITION_TOP_PRIMARY, is_closed_compact(&nav), compact_length);
+    for (property, value) in [
+        (PROP_CONTENTCONTROL_CONTENTTEMPLATE, template),
+        (PROP_CONTENTCONTROL_CONTENTTEMPLATESELECTOR, selector),
+    ] {
+        if let Some(value) = value {
+            let _ = item.set_value(PropertyIndex(property), Value::Object(value));
+        }
     }
     Ok(Some(item))
 }
 
 /// `RecycleElementCore` -> `UnlinkElementFromParent` (NavigationViewItemsFactory.cpp:93-146): the
-/// item leaves its repeater, because another repeater or the overflow menu may take it.
+/// item leaves its repeater, because another repeater or the overflow menu may take it. An element
+/// that a template made goes back to the pool of the template.
 fn factory_recycle_element_core(
     _factory: &DependencyObject,
     element: &Strong<DependencyObject>,
     parent: Option<&Strong<DependencyObject>>,
 ) -> Result<(), ElementFactoryError> {
+    // The container of a data item may show another item next.
+    if NavigationViewItem::created_by_items_factory(element)
+        && let Some(nav) = NavigationViewItemBase::navigation_view(element)
+    {
+        set_is_selected(&nav, element, false);
+        let active = with_data(&nav, |data| data.active_indicator.as_ref().and_then(Weak::upgrade)).flatten();
+        if active.is_some_and(|active| {
+            NavigationViewItem::selection_indicator(element).is_some_and(|indicator| indicator.ptr_eq(&active))
+        }) {
+            animate_selection_changed(&nav, None);
+        }
+        NavigationViewItemBase::set_navigation_view_parent(element, None);
+    }
     if let Some(parent) = parent {
         crate::repeater::view_manager::detach_recycled_element(parent, element);
     }
-    Ok(())
+    match RecyclePool::get_origin_template(element) {
+        Some(template) => ItemTemplateWrapper::from_template(template).recycle_element(element, None),
+        None => Ok(()),
+    }
 }
 
 /// Creates the element factory the menu and footer repeaters use for their items.
@@ -852,41 +912,21 @@ fn navigation_view_on_apply_template_core(nav: &Strong<DependencyObject>) {
         );
         handlers.push((element.downgrade(), token));
     }
-    // `m_leftNavItemsRepeaterLoadedRevoker` and its top/footer siblings (:465-575).
+    // `m_leftNavItemsRepeaterLoadedRevoker`, `m_leftNavItemsRepeaterElementPreparedRevoker`,
+    // `m_leftNavRepeaterGettingFocusRevoker` and their top/footer siblings (:465-575).
     for part in [
         &parts.menu_items_host,
         &parts.top_nav_menu_items_host,
         &parts.footer_menu_items_host,
         &parts.top_footer_menu_items_host,
     ] {
-        if let Some(element) = part.as_ref().and_then(Weak::upgrade) {
-            let token = add_handler_record(
-                &element,
-                EventIndex(EVENT_FRAMEWORKELEMENT_LOADED),
-                on_repeater_loaded,
-                link_ctx(link),
-                None,
-                false,
-            );
-            handlers.push((element.downgrade(), token));
-        }
-    }
-    // `m_leftNavRepeaterGettingFocusRevoker` and its top/footer siblings (:465-575).
-    for part in [
-        &parts.menu_items_host,
-        &parts.top_nav_menu_items_host,
-        &parts.footer_menu_items_host,
-        &parts.top_footer_menu_items_host,
-    ] {
-        if let Some(element) = part.as_ref().and_then(Weak::upgrade) {
-            let token = add_handler_record(
-                &element,
-                EventIndex(EVENT_UIELEMENT_GETTINGFOCUS),
-                on_repeater_getting_focus,
-                link_ctx(link),
-                None,
-                false,
-            );
+        let Some(element) = part.as_ref().and_then(Weak::upgrade) else { continue };
+        for (event, handler) in [
+            (EVENT_FRAMEWORKELEMENT_LOADED, on_repeater_loaded as RoutedEventHandlerFn),
+            (EVENT_ITEMSREPEATER_ELEMENTPREPARED, on_repeater_element_prepared),
+            (EVENT_UIELEMENT_GETTINGFOCUS, on_repeater_getting_focus),
+        ] {
+            let token = add_handler_record(&element, EventIndex(event), handler, link_ctx(link), None, false);
             handlers.push((element.downgrade(), token));
         }
     }
@@ -1218,19 +1258,9 @@ fn navigation_view_arrange(element: &DependencyObject, final_size: RectF) -> Siz
         (std::mem::take(&mut data.invalidate_after_split), std::mem::take(&mut data.bind_after_split))
     })
     .unwrap_or_default();
-    if let Some(nav) = Weak::from_ref(element).upgrade() {
-        // `OnLayoutUpdated` (:1365-1383): an item that moved into the bar has the template with its
-        // selection indicator only now.
-        if is_top_navigation_view(&nav)
-            && let Some(selected) = selected_container(&nav)
-            && NavigationViewItemBase::position(&selected) != POSITION_TOP_OVERFLOW
-        {
-            animate_selection_changed(&nav, Some(&selected));
-        }
-        if bind {
-            bind_items_sources(&nav);
-            update_items_visual_state(&nav);
-        }
+    if bind && let Some(nav) = Weak::from_ref(element).upgrade() {
+        bind_items_sources(&nav);
+        update_items_visual_state(&nav);
     }
     if invalidate || bind {
         UIElement::invalidate_measure(element);
@@ -1444,13 +1474,18 @@ fn selected_top_item_index(nav: &DependencyObject) -> Option<usize> {
 /// `UpdateTopNavigationWidthCache` (:4001-4023).
 fn update_top_navigation_width_cache(nav: &DependencyObject) {
     let Some(host) = part(nav, |p| p.top_nav_menu_items_host.clone()) else { return };
-    let widths: Vec<f32> = (0..)
+    let containers: Vec<_> = (0..)
         .map_while(|index| ItemsRepeater::try_get_element(&host, index))
-        .map(|container| UIElement::desired_size(&container).width)
+        .map(|container| {
+            let is_data = menu_item_from_container(&container) != Some(Value::Object(container.clone()));
+            let text = is_data.then(|| content_text(&ContentControl::content(&container)));
+            (UIElement::desired_size(&container).width, text)
+        })
         .collect();
     with_data_mut(nav, |data| {
-        for (item, width) in data.top_items.iter_mut().filter(|item| item.in_primary).zip(widths) {
+        for (item, (width, text)) in data.top_items.iter_mut().filter(|item| item.in_primary).zip(containers) {
             item.cached_width = width;
+            item.text = text;
         }
     });
 }
@@ -1464,7 +1499,7 @@ pub(crate) fn top_navigation_view_item_content_changed(nav: &DependencyObject) {
 }
 
 /// Selects `item`, shown by `container`. `SelectOverflowItem` (:3663-3766) moves it into the bar
-/// when it is in the overflow menu. An item with children moves only on a click (`moves_parent`):
+/// when it is in the overflow menu, where a data item has no `container`. An item with children moves only on a click (`moves_parent`):
 /// in WinUI that is when the menu closes.
 fn select_item(nav: &Strong<DependencyObject>, item: &Value, container: Option<&Strong<DependencyObject>>, moves_parent: bool) {
     let index = menu_items(nav).and_then(|items| usize::try_from(ItemCollection::index_of(&items, item)).ok());
@@ -1480,6 +1515,10 @@ fn select_item(nav: &Strong<DependencyObject>, item: &Value, container: Option<&
             if !exchange_overflow_item(nav, index) {
                 // Not all items have known width, or the bar would have a gap: redo the layout.
                 move_all_items_to_primary_list(nav);
+            }
+            if container.is_none() {
+                // The bar makes the container of a data item, for the events.
+                measure_top_navigation_view_desired_width(nav);
             }
         });
     }
@@ -1536,16 +1575,17 @@ fn update_top_overflow_menu(nav: &DependencyObject) {
     let Some(flyout) = with_data(nav, |data| data.top_overflow_flyout.as_ref().and_then(Weak::upgrade)).flatten() else {
         return;
     };
+    let texts = top_items(nav).into_iter().filter(|item| !item.in_primary).map(|item| item.text);
     let entries: Vec<(Value, String)> = values_of(&overflow)
         .into_iter()
-        .map(|item| {
-            let content = match &item {
+        .zip(texts)
+        .map(|(item, text)| {
+            let text = match &item {
                 Value::Object(object) if is_assignable_from(TypeIndex(TYPE_CONTENTCONTROL), object.type_index()) => {
-                    ContentControl::content(object)
+                    if let Value::Str(text) = ContentControl::content(object) { text.to_string() } else { String::new() }
                 }
-                _ => item.clone(),
+                _ => text.unwrap_or_else(|| content_text(&item)),
             };
-            let text = if let Value::Str(text) = content { text.to_string() } else { String::new() };
             (item, text)
         })
         .collect();
@@ -1570,22 +1610,19 @@ fn update_top_overflow_menu(nav: &DependencyObject) {
     }
 }
 
-/// An overflow menu item's `Click`: invoke the original `NavigationViewItem` (validated against
-/// `MenuItems`, T-08-19). The `MenuFlyoutItem` closes its own menu after raising `Click`.
+/// An overflow menu item's `Click`: invoke the original item (validated against `MenuItems`,
+/// T-08-19). The `MenuFlyoutItem` closes its own menu after raising `Click`.
 extern "C" fn on_overflow_menu_item_click(
     ctx: *mut c_void,
     sender: &DependencyObject,
     _args: &mut RoutedEventArgs,
 ) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
-    let Value::Object(item) = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG)) else { return };
-    if !is_assignable_from(TypeIndex(TYPE_NAVIGATIONVIEWITEMBASE), item.type_index()) {
-        return;
+    let item = sender.get_value(PropertyIndex(PROP_FRAMEWORKELEMENT_TAG));
+    if is_enabled(&nav) && collection_contains(menu_items(&nav), &item) {
+        // A data item has no container before it is in the bar.
+        on_item_invoked(&nav, &item, container_from_data(&nav, &item).as_ref());
     }
-    if !collection_contains(menu_items(&nav), &Value::Object(item.clone())) {
-        return;
-    }
-    on_item_clicked(&nav, &item);
 }
 
 /// `OnPreviewKeyDown` (:2997-3001).
@@ -2107,15 +2144,7 @@ fn update_footer_items_source(nav: &Strong<DependencyObject>) {
 
 extern "C" fn on_menu_items_changed(ctx: *mut c_void, change: CollectionChange, index: u32) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
-    // A removed selected item is no longer selectable: clear SelectedItem (no throw).
-    let selected = selected_item(&nav);
-    if is_item_base(&selected)
-        && !is_settings_item_value(&nav, &selected)
-        && !collection_contains(menu_items(&nav), &selected)
-        && !collection_contains(footer_menu_items(&nav), &selected)
-    {
-        let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Null);
-    }
+    clear_removed_selected_item(&nav, change);
     if is_top_navigation_view(&nav) {
         invalidate_top_nav_primary_layout(&nav);
         on_top_nav_data_source_changed(&nav, change, index);
@@ -2124,10 +2153,42 @@ extern "C" fn on_menu_items_changed(ctx: *mut c_void, change: CollectionChange, 
     update_visual_state(&nav);
 }
 
-extern "C" fn on_footer_items_changed(ctx: *mut c_void, _change: CollectionChange, _index: u32) {
+extern "C" fn on_footer_items_changed(ctx: *mut c_void, change: CollectionChange, _index: u32) {
     let Some(nav) = nav_for_ctx(ctx) else { return };
+    clear_removed_selected_item(&nav, change);
     update_footer_items_source(&nav);
     update_items_visual_state(&nav);
+}
+
+/// `OnSelectionModelSelectionChanged` (:275-330) after `change` of the lists: a selected item that
+/// was removed is no longer selectable, so `SelectedItem` becomes null (no throw).
+fn clear_removed_selected_item(nav: &Strong<DependencyObject>, change: CollectionChange) {
+    let (is_mirroring, applied_template) =
+        with_data(nav, |data| (data.is_mirroring_source, data.applied_template)).unwrap_or_default();
+    let selected = selected_item(nav);
+    if is_mirroring || change == CollectionChange::ItemInserted || is_settings_item_value(nav, &selected) {
+        return;
+    }
+    // A data item in neither list may still come before the load, or be the child of an item.
+    let is_elsewhere = || {
+        let mut roots = root_items_repeaters(nav).into_iter();
+        !applied_template || roots.any(|root| search_entire_tree_for_container(&root, &selected).is_some())
+    };
+    if !lists_contain(nav, &selected) && (is_item_base(&selected) || !is_elsewhere()) {
+        let _ = nav.set_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM), Value::Null);
+    }
+}
+
+/// Whether `item`, or the outermost item that it is a child of, is in the lists.
+fn lists_contain(nav: &DependencyObject, item: &Value) -> bool {
+    let mut top_level = item.clone();
+    while let Value::Object(object) = &top_level
+        && is_item_base(&top_level)
+        && let Some(parent) = crate::navigation::find_item_ancestor(object)
+    {
+        top_level = Value::Object(parent);
+    }
+    collection_contains(menu_items(nav), &top_level) || collection_contains(footer_menu_items(nav), &top_level)
 }
 
 fn collection_contains(collection: Option<Strong<DependencyObject>>, item: &Value) -> bool {
@@ -2155,7 +2216,8 @@ fn on_items_source_changed(nav: &Strong<DependencyObject>, source_property: u32,
     };
     let link = with_data(nav, |data| data.link).unwrap_or(0);
     if let Some(source) = &source {
-        let token = source.add_vector_changed(on_source_vector_changed, link_ctx(link));
+        let callback = if is_menu { on_menu_source_vector_changed } else { on_footer_source_vector_changed };
+        let token = source.add_vector_changed(callback, link_ctx(link));
         with_data_mut(nav, |data| {
             if is_menu {
                 data.menu_source = Some((Rc::clone(source), token));
@@ -2168,7 +2230,7 @@ fn on_items_source_changed(nav: &Strong<DependencyObject>, source_property: u32,
 }
 
 fn mirror_source_into_items(
-    nav: &DependencyObject,
+    nav: &Strong<DependencyObject>,
     items_property: u32,
     source: Option<&dyn CollectionSource>,
 ) {
@@ -2180,26 +2242,57 @@ fn mirror_source_into_items(
     let Some(items) = items else {
         return;
     };
+    // Only an item that the old list had is removed: the app may set `SelectedItem` first and the
+    // sources after it.
+    let was_there = lists_contain(nav, &selected_item(nav));
+    with_data_mut(nav, |data| data.is_mirroring_source = true);
     match source {
-        Some(source) => {
-            let snapshot: Vec<Value> = (0..source.size())
-                .filter_map(|index| source.get_at(index))
-                .collect();
-            ItemCollection::replace_all(&items, snapshot);
-        }
+        Some(source) => ItemCollection::replace_all(&items, source_values(source)),
         None => ItemCollection::clear(&items),
+    }
+    with_data_mut(nav, |data| data.is_mirroring_source = false);
+    if was_there {
+        clear_removed_selected_item(nav, CollectionChange::Reset);
     }
 }
 
-extern "C" fn on_source_vector_changed(ctx: *mut c_void, _change: CollectionChange, _index: u32) {
-    let Some(nav) = nav_for_ctx(ctx) else { return };
-    let menu_source = with_data(&nav, |data| data.menu_source.as_ref().map(|(source, _)| Rc::clone(source))).flatten();
-    if menu_source.is_some() {
-        mirror_source_into_items(&nav, PROP_NAVIGATIONVIEW_MENUITEMS, menu_source.as_deref());
+fn source_values(source: &dyn CollectionSource) -> Vec<Value> {
+    (0..source.size()).filter_map(|index| source.get_at(index)).collect()
+}
+
+extern "C" fn on_menu_source_vector_changed(ctx: *mut c_void, change: CollectionChange, index: u32) {
+    if let Some(nav) = nav_for_ctx(ctx) {
+        let source = with_data(&nav, |data| data.menu_source.clone()).flatten();
+        on_source_vector_changed(&nav, PROP_NAVIGATIONVIEW_MENUITEMS, menu_items(&nav), source, change, index);
     }
-    let footer_source = with_data(&nav, |data| data.footer_menu_source.as_ref().map(|(source, _)| Rc::clone(source))).flatten();
-    if footer_source.is_some() {
-        mirror_source_into_items(&nav, PROP_NAVIGATIONVIEW_FOOTERMENUITEMS, footer_source.as_deref());
+}
+
+extern "C" fn on_footer_source_vector_changed(ctx: *mut c_void, change: CollectionChange, index: u32) {
+    if let Some(nav) = nav_for_ctx(ctx) {
+        let source = with_data(&nav, |data| data.footer_menu_source.clone()).flatten();
+        on_source_vector_changed(&nav, PROP_NAVIGATIONVIEW_FOOTERMENUITEMS, footer_menu_items(&nav), source, change, index);
+    }
+}
+
+/// The item list takes the change of its source at the same place, so the other containers stay.
+fn on_source_vector_changed(
+    nav: &Strong<DependencyObject>,
+    items_property: u32,
+    items: Option<Strong<DependencyObject>>,
+    source: Option<(Rc<dyn CollectionSource>, u64)>,
+    change: CollectionChange,
+    index: u32,
+) {
+    let (Some(items), Some((source, _))) = (items, source) else { return };
+    let _ = match (change, source.get_at(index)) {
+        (CollectionChange::ItemInserted, Some(value)) => ItemCollection::insert_at(&items, index, value),
+        (CollectionChange::ItemRemoved, _) => ItemCollection::remove_at(&items, index),
+        (CollectionChange::ItemChanged, Some(value)) => ItemCollection::set_at(&items, index, value),
+        _ => Ok(()),
+    };
+    // A reset, or app code changed the source again.
+    if values_of(&items) != source_values(&*source) {
+        mirror_source_into_items(nav, items_property, Some(&*source));
     }
 }
 
@@ -3144,6 +3237,84 @@ fn configure_container(
     }
 }
 
+/// `OnRepeaterElementPrepared` (:1185-1266) for the root repeaters. It runs inside their layout and
+/// raises no event of the NavigationView.
+extern "C" fn on_repeater_element_prepared(ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    let Some(container) = args
+        .payload::<Strong<DependencyObject>>()
+        .and_then(|args| ItemsRepeaterElementPreparedEventArgs::element(args))
+        .filter(|element| is_item_base(&Value::Object(element.clone())))
+    else {
+        return;
+    };
+    let is_part = |pick| part(&nav, pick).is_some_and(|part| std::ptr::eq(&*part, sender));
+    let position = if is_part(|p| p.top_nav_menu_items_host.clone()) {
+        POSITION_TOP_PRIMARY
+    } else if is_part(|p| p.top_footer_menu_items_host.clone()) {
+        POSITION_TOP_FOOTER
+    } else if is_part(|p| p.footer_menu_items_host.clone()) {
+        POSITION_LEFT_FOOTER
+    } else {
+        POSITION_LEFT_NAV
+    };
+    let compact_length = f64_property(&nav, PROP_NAVIGATIONVIEW_COMPACTPANELENGTH);
+    configure_container(&nav, &container, position, is_closed_compact(&nav), compact_length);
+
+    let selected = selected_item(&nav);
+    if selected != Value::Null && data_from_container(&container) == Some(selected) {
+        set_is_selected(&nav, &container, true);
+        // Its template, with the selection indicator, comes with the measure.
+        wait_for_layout_updated(&nav);
+    }
+}
+
+/// Calls `on_layout_updated` once, at the end of the layout.
+fn wait_for_layout_updated(nav: &Strong<DependencyObject>) {
+    let link = with_data(nav, |data| data.link).unwrap_or(0);
+    if with_data(nav, |data| data.layout_updated.is_none()).unwrap_or(false) {
+        let token = add_handler_record(nav, FrameworkElement::LAYOUT_UPDATED, on_layout_updated, link_ctx(link), None, false);
+        with_data_mut(nav, |data| data.layout_updated = Some(token));
+    }
+}
+
+/// `OnSelectedItemLayoutUpdated` (:5678-5699).
+extern "C" fn on_layout_updated(ctx: *mut c_void, _sender: &DependencyObject, _args: &mut RoutedEventArgs) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    if let Some(token) = with_data_mut(&nav, |data| data.layout_updated.take()).flatten() {
+        UIElement::remove_handler(&nav, token);
+    }
+    complete_pending_selection_change(&nav);
+}
+
+/// `CompletePendingSelectionChange` (:2429-2449): shows the indicator and raises the
+/// `SelectionChanged` that waits for a container.
+fn complete_pending_selection_change(nav: &Strong<DependencyObject>) {
+    animate_selection_changed(nav, selected_container(nav).as_ref());
+    if let Some(item) = with_data_mut(nav, |data| data.pending_selection_changed.take()).flatten() {
+        let container = container_from_data(nav, &item);
+        raise_selection_changed(nav, &item, container.as_ref(), is_settings_item_value(nav, &item));
+    }
+}
+
+/// The work item of `ChangeSelection` (:2411-2424). The hosts run it before the layout of the
+/// frame, which may make the container: then the event waits for the end of that layout.
+extern "C" fn on_pending_selection_change(ctx: *mut c_void) {
+    let Some(nav) = nav_for_ctx(ctx) else { return };
+    if with_data(&nav, |data| data.pending_selection_changed.is_none()).unwrap_or(true) {
+        return;
+    }
+    let mut root = nav.clone();
+    while let Some(parent) = root.parent() {
+        root = parent;
+    }
+    if crate::content_root::root_state_for_element(&nav).is_some() && UIElement::requires_layout(&root) {
+        wait_for_layout_updated(&nav);
+    } else {
+        complete_pending_selection_change(&nav);
+    }
+}
+
 fn selected_item(nav: &DependencyObject) -> Value {
     nav.get_value(PropertyIndex(PROP_NAVIGATIONVIEW_SELECTEDITEM))
 }
@@ -3272,39 +3443,49 @@ fn change_selection(nav: &Strong<DependencyObject>, old: &Value, new: &Value) {
         selecting.or_else(|| container_from_data(nav, new))
     };
     let is_settings = is_settings_item_value(nav, new);
+    let raise_invoked = with_data_mut(nav, |data| {
+        std::mem::take(&mut data.should_raise_item_invoked_after_selection)
+    });
     if is_selection_suppressed(new_container().as_ref()) {
-        // Only when the app selects such an item: `on_item_clicked` does not.
+        // When the app selects such an item, or a click in the overflow menu, where the item has no
+        // container that tells.
         undo_selection_and_revert_selection_to(nav, old, new_container().as_ref());
         raise_item_invoked(nav, new_container().as_ref(), new, is_settings);
         return;
     }
-    let raise_invoked = with_data_mut(nav, |data| {
-        std::mem::take(&mut data.should_raise_item_invoked_after_selection)
-    });
     if raise_invoked == Some(true) {
         raise_item_invoked(nav, new_container().as_ref(), new, is_settings);
-        // "Selection was modified inside ItemInvoked, skip everything here!"
-        if selected_item(nav) != *new {
-            return;
-        }
     }
 
-    // `UnselectPrevItem` (:3403-3416).
-    if old != new {
+    // `UnselectPrevItem` (:3403-3416), also when ItemInvoked selected a third item.
+    let selected = selected_item(nav);
+    if *old != selected {
         for container in containers_from_data(nav, old) {
             set_is_selected(nav, &container, false);
         }
+    }
+    // "Selection was modified inside ItemInvoked, skip everything here!"
+    if selected != *new {
+        return;
     }
     let container = new_container();
     if let Some(container) = &container {
         set_is_selected(nav, container, true);
     }
-    // "If this item has an associated container ... AnimateSelectionChanged(nvi)" (:2396-2399);
-    // with none, the pending path hides the previous indicator (:2437).
     animate_selection_changed(nav, container.as_ref());
-    raise_selection_changed(nav, new, container.as_ref(), is_settings);
     if let Some(container) = container.filter(|container| is_navigation_view_item(container)) {
+        raise_selection_changed(nav, new, Some(&container), is_settings);
         close_pane_if_necessary_after_item_is_clicked(nav, &container);
+        return;
+    }
+    // "Otherwise, we'll wait until a container gets realized for this item and raise it then."
+    with_data_mut(nav, |data| data.pending_selection_changed = Some(new.clone()));
+    let link = with_data(nav, |data| data.link).unwrap_or(0);
+    let queued = uno_dispatch::DispatcherQueue::get_for_current_thread().is_some_and(|queue| {
+        queue.try_enqueue(uno_dispatch::DispatcherQueuePriority::Low, on_pending_selection_change, link_ctx(link))
+    });
+    if !queued {
+        complete_pending_selection_change(nav);
     }
 }
 
@@ -3380,15 +3561,16 @@ pub(crate) fn on_item_clicked(nav: &Strong<DependencyObject>, container: &Strong
         return;
     }
     if let Some(item) = data_from_container(container) {
-        on_item_invoked(nav, &item, container);
+        on_item_invoked(nav, &item, Some(container));
     }
 }
 
-/// `OnNavigationViewItemInvoked` (:1021-1052).
-fn on_item_invoked(nav: &Strong<DependencyObject>, item: &Value, container: &Strong<DependencyObject>) {
+/// `OnNavigationViewItemInvoked` (:1021-1052). An entry of the overflow menu made from data has no
+/// `container` yet.
+fn on_item_invoked(nav: &Strong<DependencyObject>, item: &Value, container: Option<&Strong<DependencyObject>>) {
     with_data_mut(nav, |data| data.should_raise_item_invoked_after_selection = true);
-    if NavigationViewItem::selects_on_invoked(container) {
-        select_item(nav, item, Some(container), true);
+    if container.is_none_or(|container| NavigationViewItem::selects_on_invoked(container)) {
+        select_item(nav, item, container, true);
     }
     // The selection did not change (already selected, or SelectsOnInvoked is false): raise
     // ItemInvoked here (`OnNavigationViewItemInvoked`, :1040-1043).
@@ -3396,8 +3578,10 @@ fn on_item_invoked(nav: &Strong<DependencyObject>, item: &Value, container: &Str
         std::mem::take(&mut data.should_raise_item_invoked_after_selection)
     });
     if still_pending == Some(true) {
-        raise_item_invoked(nav, Some(container), item, is_settings_item(nav, container));
+        let is_settings = container.is_some_and(|container| is_settings_item(nav, container));
+        raise_item_invoked(nav, container, item, is_settings);
     }
+    let Some(container) = container else { return };
     if NavigationViewItem::has_children(container) {
         let expanded = NavigationViewItem::is_expanded(container);
         let _ = NavigationViewItem::set_is_expanded(container, !expanded);

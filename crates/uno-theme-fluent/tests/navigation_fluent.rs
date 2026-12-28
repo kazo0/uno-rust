@@ -2392,6 +2392,8 @@ fn a_selected_data_item_leaves_the_navigation_view_idle() {
 
 // ---- changes of the source ----
 
+type SourceChange = fn(&DependencyObject);
+
 fn position_of(pane: &DataPane, item: &Value) -> Option<u32> {
     u32::try_from(ItemCollection::index_of(&pane.source, item)).ok()
 }
@@ -2403,7 +2405,7 @@ fn the_selection_follows_the_data_item_in_a_changing_source() {
         pane.events();
         let selected = pane.data(1);
         let source = pane.source.clone();
-        let changes: [(&str, fn(&DependencyObject)); 5] = [
+        let changes: [(&str, SourceChange); 5] = [
             ("insert before it", |source| ItemCollection::insert_at(source, 0, text("First")).expect("insert")),
             ("append", |source| {
                 ItemCollection::append(source, text("Last"));
@@ -2504,8 +2506,6 @@ fn an_empty_source_that_is_filled_after_the_load_keeps_the_selected_item() {
     }
 }
 
-type SourceChange = fn(&DependencyObject);
-
 thread_local! {
     static ON_INVOKED: RefCell<Option<(Strong<DependencyObject>, SourceChange)>> = const { RefCell::new(None) };
 }
@@ -2538,22 +2538,19 @@ fn a_handler_of_item_invoked_changes_the_source() {
             // The item that is not selected, near the start.
             let index = i32::from(NavigationView::selected_item(&pane.nav) == pane.data(0));
             let item = pane.data(index as u32);
-            let name = pane.item_name(&item);
             ON_INVOKED.set(Some((pane.source.clone(), change)));
             pane.click(index);
             let step = format!("{}, {step}", pane.name);
             assert!(ON_INVOKED.take().is_none(), "{step}: the handler ran");
             if let Some(at) = position_of(&pane, &item) {
-                let expected = [format!("ItemInvoked: {name}, container {at}"), format!("SelectionChanged: {name}, container {at}")];
-                let expected = expected.map(|event| event.replace(&name, &pane.item_name(&item)));
+                let (events, expected) = (pane.events(), pane.both_events(at));
                 // The footer makes its containers anew, so the one of the click is gone.
-                let events = pane.events();
-                assert_eq!(events[1], expected[1], "{step}");
-                if !pane.footer {
-                    assert_eq!(events, expected, "{step}");
-                }
+                let from = usize::from(pane.footer);
+                assert_eq!((events.len(), &events[from..]), (2, &expected[from..]), "{step}");
                 pane.check_selected(&step, Some(at));
             } else {
+                // The handler removed the item itself.
+                assert_eq!(pane.events()[1..], ["SelectionChanged: null, no container"], "{step}");
                 assert_eq!(NavigationView::selected_item(&pane.nav), Value::Null, "{step}");
                 pane.check_containers(&step, None);
             }
