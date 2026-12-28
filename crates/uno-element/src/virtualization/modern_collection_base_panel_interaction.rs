@@ -10,10 +10,9 @@
 //!
 //! Ported:
 //! - `SupportsKeyNavigationAction` (Interaction_Partial.cpp:19-27): every action.
-//! - `GetTargetIndexFromNavigationAction` (:29-155): `First`/`Last`, `Next`/`Previous` by page
-//!   (`GetTargetIndexFromNavigationActionByPage` :222-426: the last/first fully visible item,
-//!   then one viewport further), and `Left`/`Right`/`Up`/`Down` with the no-wrap check on the
-//!   containers' bounds. The arrow targets come from the realised containers' arranged bounds
+//! - `GetTargetIndexFromNavigationAction` (:29-155): `First`/`Last`, and `Left`/`Right`/`Up`/`Down`
+//!   with the no-wrap check on the containers' bounds. `Next`/`Previous`, by page, are
+//!   `selector::page_target`, which `ListBox` and `ComboBox` share. The arrow targets come from the realised containers' arranged bounds
 //!   (the nearest container on the next line in that direction) rather than from the layout
 //!   strategy's `GetTargetIndexFromNavigationAction`, which the port's strategies do not carry
 //!   yet; for a stacking or wrapping layout both answer the same container.
@@ -50,8 +49,6 @@ use crate::ui_element::UIElement;
 /// `KeyNavigationAction` (the subset the panel answers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyNavigationAction {
-    Previous,
-    Next,
     First,
     Last,
     Left,
@@ -143,40 +140,17 @@ fn arrow_target(control: &DependencyObject, source: i32, action: KeyNavigationAc
     best.map_or(source, |(_, _, index)| index)
 }
 
-/// `GetTargetIndexFromNavigationActionByPage` (:222-426): the first/last item of the visible
-/// window, or one window further when the source already is that item.
-fn page_target(control: &DependencyObject, source: i32, forward: bool, visible: (i32, i32)) -> i32 {
-    let (first, last) = visible;
-    let count = count_of(control);
-    if count == 0 {
-        return source;
-    }
-    let page = (last - first).max(0);
-    let target = if forward {
-        if source < last { last } else { source + page.max(1) }
-    } else if source > first {
-        first
-    } else {
-        source - page.max(1)
-    };
-    target.clamp(0, count - 1)
-}
-
 /// `GetTargetIndexFromNavigationAction` (:29-155) for item containers: the target item index
-/// and whether the action moves (`actionValidForSourceIndex`). `visible` is the panel's first
-/// and last visible index.
+/// and whether the action moves (`actionValidForSourceIndex`).
 pub fn get_target_index_from_navigation_action(
     control: &DependencyObject,
     source: i32,
     action: KeyNavigationAction,
-    visible: (i32, i32),
 ) -> (i32, bool) {
     let count = count_of(control);
     let target = match action {
         KeyNavigationAction::First => 0,
         KeyNavigationAction::Last => count - 1,
-        KeyNavigationAction::Next => page_target(control, source, true, visible),
-        KeyNavigationAction::Previous => page_target(control, source, false, visible),
         _ => arrow_target(control, source, action),
     };
     (target, target != source)

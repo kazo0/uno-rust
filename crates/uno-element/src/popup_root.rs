@@ -375,9 +375,9 @@ fn finite_offset(popup: &DependencyObject, property: u32) -> f32 {
 /// its offsets, and arranges it at its desired size. In a mirrored popup that position is the
 /// right corner of the child, because the child grows in the direction of the popup. Updates
 /// `ActualPlacement` and raises `ActualPlacementChanged` when it changed.
-pub(crate) fn layout(root: &ContentRoot) {
+pub(crate) fn layout(root: &ContentRootState) {
     let root_size = root.size();
-    for popup in open_popups(root.state()) {
+    for popup in open_popups(root) {
         if !popup::is_open(&popup) {
             continue;
         }

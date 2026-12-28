@@ -89,6 +89,16 @@ impl ContentRootState {
         self.size.get()
     }
 
+    /// The window size the last `update_layout` pass ran with, or `None` before the first pass.
+    pub(crate) fn previous_layout_size(&self) -> Option<SizeF> {
+        self.previous_layout_size.get()
+    }
+
+    /// Records the window size of the layout pass that just ran.
+    pub(crate) fn set_previous_layout_size(&self, size: SizeF) {
+        self.previous_layout_size.set(Some(size));
+    }
+
     pub(crate) fn changed_handlers(&self) -> &RefCell<XamlRootChangedHandlerList> {
         &self.changed_handlers
     }
@@ -364,16 +374,6 @@ impl ContentRoot {
 
     pub(crate) fn set_visual_sync_counts(&self, counts: VisualSyncCounts) {
         self.state.visual_sync_counts.set(counts);
-    }
-
-    /// The window size the last `update_layout` pass ran with, or `None` before the first pass.
-    pub(crate) fn previous_layout_size(&self) -> Option<SizeF> {
-        self.state.previous_layout_size.get()
-    }
-
-    /// Records the window size of the layout pass that just ran.
-    pub(crate) fn set_previous_layout_size(&self, size: SizeF) {
-        self.state.previous_layout_size.set(Some(size));
     }
 
     /// Replaces the root visual. The old tree leaves (Unloaded queued parent first), the new

@@ -784,8 +784,8 @@ pub(crate) fn update_dimension_properties(scroll_viewer: &DependencyObject, own_
         };
         (viewport_width, viewport_height, extent_width, extent_height)
     };
-    if viewport_width == 0.0 || viewport_height == 0.0 {
-        // No valid size yet (:689-699).
+    if viewport_width == 0.0 && viewport_height == 0.0 {
+        // No valid size yet. A panel that counts items shows 0 of them before a much taller item.
         return;
     }
     let old_viewport_width = get_f64(scroll_viewer, PROP_SCROLLVIEWER_VIEWPORTWIDTH);
@@ -1129,6 +1129,8 @@ fn offset_with_minimal_change(
 /// presenter retargeted it into the presenter's (viewport) space (ui_element.rs). Compute the
 /// target offsets from the target rect, alignment ratios and offsets, scroll with ChangeView
 /// (animated when `AnimationDesired`), and hand an adjusted request upward for outer scrollers.
+/// An `IScrollInfo` provider keeps its offsets, which count items: its `MakeVisible` does nothing
+/// (OrientedVirtualizingPanel_Partial.cpp:484-504), and the list scrolls it.
 fn scroll_viewer_on_bring_into_view_requested(
     scroll_viewer: &Strong<DependencyObject>,
     args: &mut RoutedEventArgs,
@@ -1215,7 +1217,9 @@ fn scroll_viewer_on_bring_into_view_requested(
         target_y -= applied_y;
     }
 
-    if target_x != offset_x || target_y != offset_y {
+    if crate::scroll_content_presenter::scroll_info_provider(&presenter).is_some() {
+        (target_x, target_y, applied_x, applied_y) = (offset_x, offset_y, 0.0, 0.0);
+    } else if target_x != offset_x || target_y != offset_y {
         // `Scroller.ChangeView` (ScrollContentPresenter.mux.cs:131): a programmatic request that
         // arms the offset intents.
         change_view_unchecked(scroll_viewer, Some(target_x), Some(target_y), None, !animation_desired);
@@ -1263,6 +1267,59 @@ fn arrow_key_delta(length: f64) -> f64 {
     result as f64
 }
 
+/// Scrolls one axis as an arrow, page, Home or End key does, and returns whether the offset
+/// changed; `None` when the axis cannot scroll. Shared by [`on_key_down`] and the lists
+/// (`Selector::ElementScrollViewerScrollInDirection`, Selector_Partial.cpp:3556-3664). An
+/// `IScrollInfo` provider moves by its own line and page
+/// (OrientedVirtualizingPanel_Partial.cpp:100-220).
+pub(crate) fn scroll_in_direction(scroll_viewer: &DependencyObject, key: u32, horizontal: bool) -> Option<bool> {
+    use crate::virtualization::oriented_virtualizing_panel as ovp;
+    let presenter = presenter(scroll_viewer)?;
+    let can_scroll = if horizontal {
+        crate::scroll_content_presenter::can_horizontally_scroll(&presenter)
+    } else {
+        crate::scroll_content_presenter::can_vertically_scroll(&presenter)
+    };
+    if !can_scroll {
+        return None;
+    }
+    let size = UIElement::render_size(scroll_viewer);
+    let offset = || {
+        let (x, y) = scroll_content_presenter_managed::target_offsets(&presenter);
+        if horizontal { x } else { y }
+    };
+    let old = offset();
+    let (length, scrollable) = if horizontal {
+        (f64::from(size.width), ScrollViewer::scrollable_width(scroll_viewer))
+    } else {
+        (f64::from(size.height), ScrollViewer::scrollable_height(scroll_viewer))
+    };
+    let provider = crate::scroll_content_presenter::scroll_info_provider(&presenter);
+    let back = matches!(key, VK_UP | VK_LEFT | VK_PAGE_UP);
+    let sign = if back { -1.0 } else { 1.0 };
+    let new = match (key, &provider) {
+        (VK_HOME, _) => 0.0,
+        (VK_END, _) => scrollable,
+        (VK_PAGE_UP | VK_PAGE_DOWN, Some(panel)) => {
+            old + sign * if horizontal { ovp::viewport_width(panel) } else { ovp::viewport_height(panel) }
+        }
+        (VK_PAGE_UP | VK_PAGE_DOWN, None) => old + sign * length,
+        (_, Some(panel)) => {
+            let mut line = sign * 16.0;
+            if horizontal {
+                ovp::translate_horizontal_pixel_delta_to_offset(panel, &mut line)
+            } else {
+                ovp::translate_vertical_pixel_delta_to_offset(panel, &mut line)
+            }
+        }
+        (_, None) => old + sign * arrow_key_delta(length),
+    };
+    let new = if back { new.max(0.0) } else { new.min(scrollable) };
+    let (x, y) = if horizontal { (Some(new), None) } else { (None, Some(new)) };
+    change_view_unchecked(scroll_viewer, x, y, None, true);
+    Some(!scroll_content_presenter_managed::are_close(old, offset()))
+}
+
 /// `OnKeyDown` (:1766-1876).
 extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
     let Some((key, original_key)) = args.payload::<KeyRoutedEventArgs>().map(|key| (key.key(), key.original_key())) else {
@@ -1272,44 +1329,24 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
     let Some(scroll_viewer) = Weak::from_ref(sender).upgrade() else {
         return;
     };
-    let Some(presenter) = presenter(&scroll_viewer) else {
+    if presenter(&scroll_viewer).is_none() {
         return;
-    };
+    }
     // WinUI stops keyboard scrolling when the templated parent handles it.
     if scroll_viewer_mux_internal::templated_parent_handles_scrolling(&scroll_viewer) {
         return;
     }
-    let (old_horizontal, old_vertical) = scroll_content_presenter_managed::target_offsets(&presenter);
     let (should_scroll, should_move_focus) = handle_key_down_for_xy_navigation(&scroll_viewer, original_key);
     if !should_scroll {
         return;
     }
-    let size = UIElement::render_size(&scroll_viewer);
-    let (width, height) = (f64::from(size.width), f64::from(size.height));
-    let scrollable_height = ScrollViewer::scrollable_height(&scroll_viewer);
-    let scrollable_width = ScrollViewer::scrollable_width(&scroll_viewer);
-    let new_offset = match key {
-        VK_UP => 0f64.max(old_vertical - arrow_key_delta(height)),
-        VK_DOWN => (old_vertical + arrow_key_delta(height)).min(scrollable_height),
-        VK_LEFT => 0f64.max(old_horizontal - arrow_key_delta(width)),
-        VK_RIGHT => (old_horizontal + arrow_key_delta(width)).min(scrollable_width),
-        VK_PAGE_UP => 0f64.max(old_vertical - height),
-        VK_PAGE_DOWN => (old_vertical + height).min(scrollable_height),
-        VK_HOME => 0.0,
-        VK_END => scrollable_height,
-        _ => return,
-    };
+    if !matches!(key, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_PAGE_UP | VK_PAGE_DOWN | VK_HOME | VK_END) {
+        return;
+    }
     let mut handled = args.handled();
     if matches!(ContentControl::content(&scroll_viewer), Value::Object(ref content) if crate::ui_element::is_ui_element(content)) {
-        let horizontal_key = matches!(key, VK_LEFT | VK_RIGHT);
-        if crate::scroll_content_presenter::can_horizontally_scroll(&presenter) && horizontal_key {
-            change_view_unchecked(&scroll_viewer, Some(new_offset), None, None, true);
-            let now = scroll_content_presenter_managed::target_offsets(&presenter).0;
-            handled = !scroll_content_presenter_managed::are_close(old_horizontal, now);
-        } else if crate::scroll_content_presenter::can_vertically_scroll(&presenter) && !horizontal_key {
-            change_view_unchecked(&scroll_viewer, None, Some(new_offset), None, true);
-            let now = scroll_content_presenter_managed::target_offsets(&presenter).1;
-            handled = !scroll_content_presenter_managed::are_close(old_vertical, now);
+        if let Some(scrolled) = scroll_in_direction(&scroll_viewer, key, matches!(key, VK_LEFT | VK_RIGHT)) {
+            handled = scrolled;
         }
         handled |= matches!(key, VK_PAGE_UP | VK_PAGE_DOWN);
     }

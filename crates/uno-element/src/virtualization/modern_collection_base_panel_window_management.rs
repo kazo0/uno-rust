@@ -49,11 +49,13 @@
 //! scrollable size lags this pass's measure (it refreshes after its own arrange); the hand-back
 //! is retried once after the next dispatcher turn.
 //!
-//! Not ported yet: `ScrollRectIntoView`, `ScrollGroupHeaderIntoView`, `GenerateAnchorForGroup`,
+//! Not ported: `ScrollRectIntoView`, `ScrollGroupHeaderIntoView`, `GenerateAnchorForGroup`,
 //! the animated `DoScrollItemIntoView`, `FlushWindowStateCommand`, `GetFocusCandidate`
-//! (`:1369-1427`, `:1962-2008`, `:2118-2226`, `:2570-2752`) and `CoerceWindowToExtent`
-//! (`:3054-3095`) have no caller until ListViewBase's ScrollIntoView and keyboard navigation
-//! (08-04); the grouped branches land with 08-04.
+//! (`:1369-1427`, `:1962-2008`, `:2118-2226`, `:2570-2752`), `CoerceWindowToExtent`
+//! (`:3054-3095`) and the grouped branches of `DoScrollItemIntoView`. The keyboard navigation of
+//! the lists goes without them: `selector::page_target` scrolls back through the ScrollViewer, and
+//! `selector::bring_into_view` reaches the items of a grouped list
+//! (tracking/deviations/261228-k83-list-page-keys.md).
 //! `CanIncreaseCacheLength`'s manipulation, tree-builder and budget checks have no source here
 //! (there is no tree-builder registration or budget manager) and pass.
 

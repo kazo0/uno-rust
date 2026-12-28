@@ -82,6 +82,22 @@ pub fn uses_sticky_headers(panel: &DependencyObject) -> bool {
         && direction(panel) == Orientation::Vertical
 }
 
+/// The height of the tallest group header of `panel`, which can cover an item at the top of the view;
+/// 0 when the headers do not stick (`m_lastVisibleWindowClippingHeight`,
+/// ModernCollectionBasePanel_Partial.cpp:2486).
+pub(crate) fn tallest_sticky_header(panel: &DependencyObject) -> f64 {
+    if !uses_sticky_headers(panel) {
+        return 0.0;
+    }
+    HEADERS.with(|headers| {
+        let headers = headers.borrow();
+        headers
+            .iter()
+            .filter(|entry| same(&entry.panel, panel) && entry.header.upgrade().is_some())
+            .fold(0.0, |height, entry| f64::from(entry.desired_bounds.height).max(height))
+    })
+}
+
 /// `ConfigureStickyHeader` (:28-126): registers `header` for group `group_index` at
 /// `desired_bounds` (panel coordinates). `group_bottom` is the group's bottom when known
 /// (`None` estimates it from the visible window and the cache length).

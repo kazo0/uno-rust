@@ -164,18 +164,18 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // WinUI's `Tick` runs the event queue, which holds Unloaded and IsEnabledChanged, before `NWDrawTree`. A host may
     // draw before it pumps, and a moved element gets Unloaded before Loaded.
     crate::event_manager::raise_queued_events();
-    layout_pass(root)?;
+    layout_pass(root.state())?;
     // Loaded after layout, "so any templates will have been applied", and before rendering, "to
     // prevent flashing if the Loaded handlers modify the tree"; then lay out again
     // (xcpcore.cpp:6166-6177). A layout error above leaves the entries for a later frame.
     if crate::event_manager::raise_loaded_events(&mut |owner| Rc::ptr_eq(owner, root.state())) {
-        layout_pass(root)?;
+        layout_pass(root.state())?;
     }
     // Rendering runs after layout with the time manager's last tick time (`GetLastTickTime`,
     // which `tick` just set to `now_ns`). "User could have changed layout in the callback":
     // lay out again when a handler ran.
     if raise_rendering(now_ns) {
-        layout_pass(root)?;
+        layout_pass(root.state())?;
     }
     // Uno `CoreServices`: the undisplayed images now due are released once the pass is laid out.
     uno_imaging::pending_image_releases::on_layout_pass_completed();
@@ -183,7 +183,7 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     // framework could have changed layout in the callback", so lay out again when any ran.
     let (phased_ran, phased_work_remains) = perform_phased_work(now_ns);
     if phased_ran {
-        layout_pass(root)?;
+        layout_pass(root.state())?;
     }
     // KeyTip popups are created and positioned after layout (plan 05-23).
     let key_tips_changed = crate::key_tip_manager::update_key_tips(root);

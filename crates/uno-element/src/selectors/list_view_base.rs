@@ -174,12 +174,7 @@ fn clear_container(
     item: &Value,
 ) {
     ItemsControl::clear_container_for_item_override_default(control, container, item);
-    if is_selector_item(container) {
-        let _ = container.set_value(
-            PropertyIndex(uno_meta::tables::PROP_SELECTORITEM_ISSELECTED),
-            Value::Bool(false),
-        );
-    }
+    selector::clear_selector_container(control, container);
     container_content_changing::on_container_cleared(control, container, item);
 }
 
@@ -542,6 +537,7 @@ fn list_base_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     }
 
     let scroll_viewer = ScrollViewer::create();
+    let _ = cx.register_name("ScrollViewer", &scroll_viewer);
     for property in [
         PROP_CONTROL_TABNAVIGATION,
         PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,
