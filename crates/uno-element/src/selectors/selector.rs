@@ -51,7 +51,8 @@ use uno_meta::tables::{
     PROP_LISTBOX_SELECTIONMODE, PROP_LISTVIEWBASE_SELECTEDITEMS, PROP_LISTVIEWBASE_SELECTIONMODE,
     PROP_SELECTOR_ISSYNCHRONIZEDWITHCURRENTITEM, PROP_SELECTOR_SELECTEDINDEX,
     PROP_SELECTOR_SELECTEDITEM, PROP_SELECTOR_SELECTEDVALUE, PROP_SELECTOR_SELECTEDVALUEPATH,
-    PROP_SELECTORITEM_ISSELECTED, TYPE_LISTBOX, TYPE_LISTVIEWBASE, TYPE_SELECTOR,
+    PROP_SELECTORITEM_ISSELECTED, TYPE_LISTBOX, TYPE_LISTVIEWBASE,
+    TYPE_LISTVIEWBASEHEADERITEM, TYPE_SELECTOR,
 };
 use uno_props::events::RoutedEventArgs;
 use uno_props::{
@@ -59,6 +60,8 @@ use uno_props::{
 };
 
 use crate::event_manager::raise_routed_event;
+use crate::focus_events::{FocusNavigationDirection, FocusState, GettingFocusEventArgs};
+use crate::focus_manager::{focus_state_of, focused_element_for, has_focused_element_in};
 use crate::focus_properties;
 use crate::item_collection::ItemCollection;
 use crate::items_control::{ITEMS_CONTROL_VTABLE, ItemsControl, ItemsControlOverrides};
@@ -154,6 +157,8 @@ struct SelectorState {
     anchor: i32,
     /// The focused item index (`m_iFocusedIndex`), -1 when none.
     focused_index: i32,
+    /// The item that Tab goes back to (`m_lastFocusedIndex`); it stays when the focus leaves.
+    last_focused_index: i32,
     /// An index set before any item existed (`m_selectedIndexValueSetBeforeItemsAvailable`).
     pending_index: Option<i32>,
     /// An item set before the items existed (`m_itemPendingSelection`).
@@ -204,6 +209,7 @@ fn register(control: &Strong<DependencyObject>) -> u64 {
             old_index: -1,
             anchor: -1,
             focused_index: -1,
+            last_focused_index: 0,
             pending_index: None,
             pending_selection: None,
             raising: false,
@@ -413,17 +419,7 @@ fn update_selected_value(control: &DependencyObject, selected_item: &Value) {
 /// `Selector.GetIsSelectionActive` (`GetIsSelectionActiveImpl`, Selector_Partial.cpp:4053-4066):
 /// the selector or one of its descendants holds focus.
 pub fn get_is_selection_active(control: &DependencyObject) -> bool {
-    let Some(focused) = crate::focus_manager::focused_element_for(control) else {
-        return false;
-    };
-    let mut current = Some(focused);
-    while let Some(element) = current {
-        if std::ptr::eq(&*element, control) {
-            return true;
-        }
-        current = element.parent();
-    }
-    false
+    focused_element_for(control).is_some_and(|focused| has_focused_element_in(control, &focused))
 }
 
 /// The selector's current selection, as sorted indices.
@@ -774,12 +770,15 @@ fn apply_selection_or_custom(
         .iter()
         .filter_map(|index| items.get(*index).cloned())
         .collect();
-    let (old, old_custom) = with_state(control, |state| {
+    let (old, old_custom, item_changed) = with_state(control, |state| {
+        // An item added before the selected one moves only its index. Equal items count as one.
+        let item_changed = state.selected_values.first() != selected_values.first();
         state.selected_values = selected_values;
         state.old_index = state.selected.first().map_or(-1, |index| *index as i32);
         (
             std::mem::replace(&mut state.selected, selected.clone()),
             std::mem::replace(&mut state.custom_value, custom.clone()),
+            item_changed,
         )
     })
     .unwrap_or_default();
@@ -832,9 +831,99 @@ fn apply_selection_or_custom(
     }
     with_state(control, |state| state.applying = false);
 
+    if item_changed && let Some(index) = first {
+        focus_selected_item(control, index as i32);
+    }
     if raise && (old != selected || custom_changed) {
         raise_selection_changed(control, added, removed);
     }
+}
+
+/// `Selector::OnSelectionChanged` (Selector_Partial.cpp:976-995) and `SetFocusedItem`
+/// (:2325-2456) for `ListBox` and `ListViewBase`: Tab goes to the selected item, and while the
+/// list has the focus the focus moves there, with the state it had. Outside of `Single` mode the
+/// focus stays where it is.
+fn focus_selected_item(control: &Strong<DependencyObject>, index: i32) {
+    if !has_keyboard_selection(control) {
+        return;
+    }
+    let focused = focused_element_for(control).filter(|focused| has_focused_element_in(control, focused));
+    if focused.is_some() && selection_mode(control) != SelectionModeKind::Single {
+        return;
+    }
+    with_state(control, |state| state.last_focused_index = index);
+    let Some(focused) = focused else {
+        return;
+    };
+    let previous = with_state(control, |state| std::mem::replace(&mut state.focused_index, index));
+    if previous != Some(index)
+        && let Some(container) = ItemsControl::container_from_index(control, index as u32)
+        && !has_focused_element_in(&container, &focused)
+    {
+        // A handler of the focus change may select: that request waits for this one.
+        with_state(control, |state| state.raising = true);
+        crate::ui_element::UIElement::focus(&container, focus_state_of(&focused));
+        with_state(control, |state| state.raising = false);
+    }
+}
+
+/// Whether `control` is a `ListBox` or a `ListViewBase`, the selectors that use [`handle_key`].
+fn has_keyboard_selection(control: &DependencyObject) -> bool {
+    [TYPE_LISTBOX, TYPE_LISTVIEWBASE].into_iter().any(|ty| is_assignable_from(TypeIndex(ty), control.type_index()))
+}
+
+/// `GettingFocus` of a `ListBox` or a `ListViewBase`: Tab from outside goes to one item.
+/// - `ListBox`: the last focused item (`Selector::GetFirstFocusableElementOverride`,
+///   Selector_Partial.cpp:3917-3958).
+/// - `ListViewBase` with `TabNavigation` `Once`: the selected item when the selection follows the
+///   focus (`ListViewBase::OnGettingFocus`, ListViewBase_Partial.cpp:2837-2965), else the last
+///   focused item (`GetFocusableElement`, :1078-1137). Its header and footer keep the focus.
+pub(crate) extern "C" fn on_getting_focus(_ctx: *mut c_void, sender: &DependencyObject, args: &mut RoutedEventArgs) {
+    let Some(focus_args) = args.payload_mut::<GettingFocusEventArgs>() else { return };
+    if !matches!(focus_args.direction(), FocusNavigationDirection::Next | FocusNavigationDirection::Previous)
+        || focus_args.old_focused_element().is_some_and(|old| has_focused_element_in(sender, old))
+    {
+        return;
+    }
+    let Some(new_focused) = focus_args.new_focused_element().cloned() else { return };
+    let mut index = with_state(sender, |state| state.last_focused_index).unwrap_or(-1);
+    if is_assignable_from(TypeIndex(TYPE_LISTVIEWBASE), sender.type_index()) {
+        if focus_properties::tab_navigation(sender) != focus_properties::KEYBOARD_NAVIGATION_ONCE
+            || !is_in_item_or_group_header(sender, &new_focused)
+        {
+            return;
+        }
+        let selected = selected_index(sender);
+        if selected >= 0
+            && selection_mode(sender) == SelectionModeKind::Single
+            && single_selection_follows_focus(sender)
+        {
+            index = selected;
+        }
+    }
+    if index >= 0
+        && let Some(container) = ItemsControl::container_from_index(sender, index as u32)
+        && can_take_focus(&container)
+        && !has_focused_element_in(&container, &new_focused)
+        && focus_args.try_set_new_focused_element(Some(&container))
+    {
+        args.set_handled(true);
+    }
+}
+
+/// Whether `element` is in an item container or a group header of `control`
+/// (`ListViewBase::IdentifyParentElement`).
+fn is_in_item_or_group_header(control: &DependencyObject, element: &Strong<DependencyObject>) -> bool {
+    let mut current = Some(element.clone());
+    while let Some(element) = current.filter(|element| !std::ptr::eq(&**element, control)) {
+        if ItemsControl::index_from_container(control, &element) >= 0
+            || is_assignable_from(TypeIndex(TYPE_LISTVIEWBASEHEADERITEM), element.type_index())
+        {
+            return true;
+        }
+        current = element.parent();
+    }
+    false
 }
 
 fn raise_selection_changed(
@@ -914,6 +1003,7 @@ pub(crate) fn on_item_focused(item: &Strong<DependencyObject>, focused: bool) {
     with_state(&selector, |state| {
         if focused {
             state.focused_index = index;
+            state.last_focused_index = index;
         } else if state.focused_index == index {
             state.focused_index = -1;
         }
@@ -1207,6 +1297,8 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
             if new_index == current && focused >= 0 {
                 return false;
             }
+            // Before the selection is requested: the selection moves the focus only to an item that
+            // is not the focused one.
             with_state(control, |state| state.focused_index = new_index);
             match mode {
                 SelectionModeKind::None => {}
@@ -1232,10 +1324,7 @@ pub(crate) fn handle_key(control: &Strong<DependencyObject>, key: u32, modifiers
             if let Some(container) =
                 ItemsControl::container_from_index(control, new_index as u32)
             {
-                crate::ui_element::UIElement::focus(
-                    &container,
-                    crate::focus_events::FocusState::Keyboard,
-                );
+                crate::ui_element::UIElement::focus(&container, FocusState::Keyboard);
             }
             true
         }
