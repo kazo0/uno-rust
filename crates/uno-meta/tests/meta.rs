@@ -228,9 +228,9 @@ fn dynamic_ids_are_consecutive() {
 #[test]
 fn content_property_is_declared_per_type_and_collections_are_flagged() {
     use uno_meta::tables::{
-        PROP_CONTENTCONTROL_CONTENT, PROP_FLAG_COLLECTION, PROP_PANEL_CHILDREN, TYPE_BUTTON,
+        PROP_CONTENTCONTROL_CONTENT, PROP_FLAG_COLLECTION, PROP_FLAG_READ_ONLY, PROP_PANEL_CHILDREN, TYPE_BUTTON,
         TYPE_COMMANDBAR, TYPE_CONTENTCONTROL, TYPE_ICONSOURCEELEMENT, TYPE_MENUFLYOUTITEM, TYPE_PANEL,
-        TYPE_TOGGLEMENUFLYOUTITEM, content_property,
+        TYPE_RADIALGRADIENTBRUSH, TYPE_TOGGLEMENUFLYOUTITEM, content_property,
     };
     assert_eq!(content_property(TypeIndex(TYPE_PANEL)), Some("Children"));
     assert_eq!(content_property(TypeIndex(TYPE_CONTENTCONTROL)), Some("Content"));
@@ -243,6 +243,11 @@ fn content_property_is_declared_per_type_and_collections_are_flagged() {
     let flags = |p| property_info(PropertyIndex(p)).unwrap().flags();
     assert_ne!(flags(PROP_PANEL_CHILDREN) & PROP_FLAG_COLLECTION, 0);
     assert_eq!(flags(PROP_CONTENTCONTROL_CONTENT) & PROP_FLAG_COLLECTION, 0);
+    // An IObservableVector, without a DependencyProperty.
+    let brush = TypeIndex(TYPE_RADIALGRADIENTBRUSH);
+    assert_eq!(content_property(brush), Some("GradientStops"));
+    let stops = property_by_name(brush, "GradientStops").expect("GradientStops").0;
+    assert_eq!(flags(stops), PROP_FLAG_COLLECTION | PROP_FLAG_READ_ONLY);
 }
 
 /// The generated types by ID, built from `TYPES` alone: the reference the lookups are compared

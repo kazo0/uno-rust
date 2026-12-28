@@ -474,6 +474,18 @@ fn content_and_collections_compile() {
         "<Button><Button.Flyout><MenuFlyout><MenuFlyoutItem>Open</MenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
         "<Button><Button.Flyout><MenuFlyout><ToggleMenuFlyoutItem>Open</ToggleMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
         "<Button><Button.Flyout><MenuFlyout><RadioMenuFlyoutItem>Open</RadioMenuFlyoutItem></MenuFlyout></Button.Flyout></Button>",
+        // RadialGradientBrush.GradientStops
+        r#"<Border><Border.Background><RadialGradientBrush><GradientStop Color="Red" Offset="0"/><GradientStop Color="Green" Offset="0.5"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush></Border.Background></Border>"#,
+        r#"<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops><GradientStop Color="Red"/><GradientStop Color="Blue" Offset="1"/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>"#,
+        // The collections of geometries
+        r#"<Path><Path.Data><GeometryGroup><PathGeometry><PathFigure IsClosed="True"><LineSegment/><LineSegment/></PathFigure></PathGeometry><LineGeometry/><EllipseGeometry RadiusX="2" RadiusY="2"/></GeometryGroup></Path.Data></Path>"#,
+        "<Path><Path.Data><GeometryGroup><GeometryGroup.Children><LineGeometry/></GeometryGroup.Children></GeometryGroup></Path.Data></Path>",
+        "<Path><Path.Data><PathGeometry><PathGeometry.Figures><PathFigure/><PathFigure/></PathGeometry.Figures></PathGeometry></Path.Data></Path>",
+        r#"<Path><Path.Data><PathGeometry><PathGeometry.Figures><PathFigureCollection><PathFigure StartPoint="50,5"><PathFigure.Segments><PathSegmentCollection><ArcSegment IsLargeArc="True" SweepDirection="Clockwise" Size="45,45" Point="49.99,5"/></PathSegmentCollection></PathFigure.Segments></PathFigure></PathFigureCollection></PathGeometry.Figures></PathGeometry></Path.Data></Path>"#,
+        "<Path><Path.Data><PathGeometry><PathFigure><PolyLineSegment><PolyLineSegment.Points><Point>1,2</Point><Point>3,4</Point></PolyLineSegment.Points></PolyLineSegment></PathFigure></PathGeometry></Path.Data></Path>",
+        "<Polyline><Polyline.Points><Point>1,2</Point><Point>3,4</Point></Polyline.Points></Polyline>",
+        "<Polygon><Polygon.Points><Point>1,2</Point><Point>3,4</Point></Polygon.Points></Polygon>",
+        "<Rectangle><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>",
     ]
     .into_iter()
     .filter_map(|body| {
@@ -529,6 +541,14 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         (
             "<Border><Border.Style>\n<Style TargetType=\"Button\"/></Border.Style></Border>",
             "Border.Style: TypeMismatch",
+        ),
+        (
+            "<Path><Path.Data><GeometryGroup>\n<Border/></GeometryGroup></Path.Data></Path>",
+            "Children: TypeMismatch",
+        ),
+        (
+            "<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops>\n<GradientStopCollection/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>",
+            "RadialGradientBrush.GradientStops: TypeMismatch",
         ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");
