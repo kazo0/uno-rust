@@ -625,3 +625,58 @@ fn loaded_two_way_text_binding_writes_when_the_focus_is_lost() {
     queue.pump(0).expect("pump");
     assert_eq!(TextBlock::text(&shown), Value::Str("new".into()));
 }
+
+/// The points in a list of coordinates.
+fn points_of(numbers: &[f64]) -> Vec<Point> {
+    numbers.chunks(2).map(|pair| Point { x: pair[0], y: pair[1] }).collect()
+}
+
+/// Uno Given_XamlReader.When_DoubleCollection
+/// (uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Markup/Given_XamlReader.cs:28). The
+/// half that calls XamlBindingHelper.ConvertValue calls `convert_string_to_object`, which a
+/// binding uses too; the port has no XamlBindingHelper.
+#[test]
+fn when_double_collection() {
+    let rectangle = load(r#"<Rectangle NS StrokeDashArray="1,2" />"#);
+    let dashes = GeometryCollections::items(&object_in(&rectangle, PROP_SHAPE_STROKEDASHARRAY));
+    assert_eq!(dashes, [Value::F64(1.0), Value::F64(2.0)]);
+
+    let converted = uno_xaml::type_registry::convert_string_to_object("1,2", uno_meta::tables::TYPE_DOUBLECOLLECTION);
+    let Some(Value::Object(converted)) = converted else { panic!("no DoubleCollection") };
+    assert_eq!(GeometryCollections::items(&converted), [Value::F64(1.0), Value::F64(2.0)]);
+}
+
+/// Uno Given_XamlReader.When_PointCollection (the same file, line 110), with the same change.
+#[test]
+fn when_point_collection() {
+    let expected = points_of(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    let polygon = load(r#"<Polygon NS Points="0,1 2,3 4,5" />"#);
+    assert_eq!(GeometryCollections::points(&object_in(&polygon, PROP_POLYGON_POINTS)), expected);
+
+    let converted = uno_xaml::type_registry::convert_string_to_object("0,1 2,3 4,5", uno_meta::tables::TYPE_POINTCOLLECTION);
+    let Some(Value::Object(converted)) = converted else { panic!("no PointCollection") };
+    assert_eq!(GeometryCollections::points(&converted), expected);
+}
+
+#[test]
+fn every_property_of_type_point_collection_takes_text() {
+    for (name, property) in [
+        ("Polyline", PROP_POLYLINE_POINTS),
+        ("PolyLineSegment", PROP_POLYLINESEGMENT_POINTS),
+        ("PolyBezierSegment", uno_meta::tables::PROP_POLYBEZIERSEGMENT_POINTS),
+        ("PolyQuadraticBezierSegment", uno_meta::tables::PROP_POLYQUADRATICBEZIERSEGMENT_POINTS),
+    ] {
+        let shape = load(&format!(r#"<{name} NS Points="1,2 3 4"/>"#));
+        let points = GeometryCollections::points(&object_in(&shape, property));
+        assert_eq!(points, points_of(&[1.0, 2.0, 3.0, 4.0]), "{name}");
+    }
+}
+
+/// WinUI makes the collection of an unset StrokeDashArray on demand
+/// (winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Shapes.cs:99).
+#[test]
+fn stroke_dash_array_takes_items_without_a_collection() {
+    let rectangle = load("<Rectangle NS><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>");
+    let dashes = GeometryCollections::items(&object_in(&rectangle, PROP_SHAPE_STROKEDASHARRAY));
+    assert_eq!(dashes, [Value::F64(2.0), Value::F64(1.0)]);
+}

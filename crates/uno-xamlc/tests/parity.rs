@@ -555,6 +555,13 @@ fn content_and_collections_compile() {
         "<Polyline><Polyline.Points><Point>1,2</Point><Point>3,4</Point></Polyline.Points></Polyline>",
         "<Polygon><Polygon.Points><Point>1,2</Point><Point>3,4</Point></Polygon.Points></Polygon>",
         "<Rectangle><Rectangle.StrokeDashArray><DoubleCollection><x:Double>2</x:Double><x:Double>1</x:Double></DoubleCollection></Rectangle.StrokeDashArray></Rectangle>",
+        // PointCollection and DoubleCollection as text
+        r#"<Polygon Points="0,0 10,10 0,10" StrokeDashArray="2,1"/>"#,
+        "<Polygon><Polygon.Points>0,0 10,10 0,10</Polygon.Points><Polygon.StrokeDashArray>2 1</Polygon.StrokeDashArray></Polygon>",
+        "<Polygon><Polygon.Points><PointCollection>0,0 10,10</PointCollection></Polygon.Points></Polygon>",
+        "<Rectangle><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>",
+        r#"<Border><Border.Resources><Style x:Key="S" TargetType="Polygon"><Setter Property="Points" Value="0,0 10,10"/><Setter Property="StrokeDashArray" Value="2,1"/></Style></Border.Resources></Border>"#,
+        r#"<Path><Path.Data><PathGeometry><PathFigure><PolyLineSegment Points="1,2 3,4"/><PolyBezierSegment Points="1,2 3,4 5,6"/><PolyQuadraticBezierSegment Points="1,2 3,4"/></PathFigure></PathGeometry></Path.Data></Path>"#,
     ]
     .into_iter()
     .filter_map(|body| {
@@ -618,6 +625,31 @@ fn items_that_a_property_cannot_take_stop_the_build() {
         (
             "<Border><Border.Background><RadialGradientBrush><RadialGradientBrush.GradientStops>\n<GradientStopCollection/></RadialGradientBrush.GradientStops></RadialGradientBrush></Border.Background></Border>",
             "RadialGradientBrush.GradientStops: TypeMismatch",
+        ),
+        (
+            "<Polygon\nPoints=\"0,0 1\"/>",
+            "'0,0 1' is not a valid value for Points",
+        ),
+        (
+            "<Polygon\nPoints=\" \"/>",
+            "' ' is not a valid value for Points",
+        ),
+        (
+            "<Rectangle\nStrokeDashArray=\"2;1\"/>",
+            "'2;1' is not a valid value for StrokeDashArray",
+        ),
+        (
+            "<Polygon><Polygon.Points>\n<PointCollection>1,2,3</PointCollection></Polygon.Points></Polygon>",
+            "'1,2,3' is not a valid PointCollection",
+        ),
+        (
+            "<Border><Border.Style><Style TargetType=\"Polygon\"><Setter Property=\"Points\"\nValue=\"1\"/></Style></Border.Style></Border>",
+            "'1' is not a valid value for Points",
+        ),
+        // WinUI has no converter for PathFigureCollection either (ObjectWriter.cpp:887-930).
+        (
+            "<Path><Path.Data><PathGeometry\nFigures=\"M0,0 L10,10\"/></Path.Data></Path>",
+            "Figures: no string converter for 'Microsoft.UI.Xaml.Media.PathFigureCollection'",
         ),
     ] {
         let text = format!("<Page {XMLNS}>{body}</Page>");
