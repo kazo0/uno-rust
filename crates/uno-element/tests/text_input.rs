@@ -5524,6 +5524,7 @@ mod undo_history {
         for _ in 0..4 {
             tb_key(&root, TB_VK_DELETE, 0);
         }
+        assert_eq!(TextBox::text(&text_box), "o");
         for text in ["lo", "llo", "ello", "hello"] {
             undo(&text_box, text);
         }

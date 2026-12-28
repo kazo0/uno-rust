@@ -2368,8 +2368,8 @@ mod selection_follows_focus {
 
     /// The body of `When_Focus_Tab` and `When_Focus_Shift_Tab`: a ListView with TabNavigation
     /// Local and two items between two buttons. The upstream tests check only the focus; the
-    /// selection goes with it (`ListViewBase::ItemFocused`).
-    fn focus_tab(from: usize, direction: FocusNavigationDirection, to: usize) {
+    /// selection goes with it (`ListViewBase::ItemFocused`). Gives the focused item and SelectedIndex.
+    fn focus_tab(from: usize, direction: FocusNavigationDirection) -> (Option<usize>, i32) {
         let root = window();
         let stack = StackPanel::create();
         let button = |content: &str| {
@@ -2404,19 +2404,18 @@ mod selection_follows_focus {
         assert!(FocusManager::try_move_focus_with_options(direction, FocusState::Keyboard, &options));
         support::drain_posted_work();
         let focused = FocusManager::get_focused_element(&root.content_root().xaml_root()).expect("focus");
-        assert!(focused.ptr_eq(&items[to]));
-        assert_eq!(Selector::selected_index(&sut), to as i32, "the selection goes with the focus");
+        (items.iter().position(|item| focused.ptr_eq(item)), Selector::selected_index(&sut))
     }
 
     #[test]
     fn when_focus_tab() {
         // Given_ListViewBase.cs: When_Focus_Tab
-        focus_tab(0, FocusNavigationDirection::Next, 1);
+        assert_eq!(focus_tab(0, FocusNavigationDirection::Next), (Some(1), 1), "the selection goes with the focus");
     }
 
     #[test]
     fn when_focus_shift_tab() {
         // Given_ListViewBase.cs: When_Focus_Shift_Tab
-        focus_tab(1, FocusNavigationDirection::Previous, 0);
+        assert_eq!(focus_tab(1, FocusNavigationDirection::Previous), (Some(0), 0), "the selection goes with the focus");
     }
 }
