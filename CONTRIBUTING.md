@@ -196,7 +196,8 @@ Write the plan by hand:
 3. Commit it in the same PR as the code.
 
 A `SUMMARY.md` is optional for the gate. If you add one with `status: complete`, it
-needs a `## Self-Check: PASSED` heading that covers the whole plan.
+needs a `## Self-Check: PASSED` heading that covers the whole plan. A summary that only
+moves, without a change, is not judged again.
 
 ### Naming the plan in the PR
 
