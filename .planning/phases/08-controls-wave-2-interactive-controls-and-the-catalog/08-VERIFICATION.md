@@ -50,6 +50,10 @@ human_verification:
   - test: "Read the 47 judgment statements (MUST NOT) of plans 08-01 to 08-21 against the code"
     expected: "Each one is accepted or gets a follow-up"
     why_human: "They are marked for human review and no person has done it. 08-REVIEW is an automatic reading: 42 supported, 5 in conflict and fixed since"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: gaps_found
 ---
 
 # Phase 8 verification report

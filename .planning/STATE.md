@@ -211,7 +211,23 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| *(none)* | | | | |
+| debug_sessions | gif-not-animating-win32 | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | gl-backend-render-target-null | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | gl-capture-diff-gpu | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | observable-vector-borrow-across-drop | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | win32-frame-pacing-slow | diagnosed | 2026-12-29 | v1.0 |
+| quick_tasks | 261220-p2b-repair-grouped-headers-in-an-isolated-pi | unknown | 2026-12-29 | v1.0 |
+| quick_tasks | 261224-tmp-clean-api-gen-tests | missing | 2026-12-29 | v1.0 |
+| seeds | SEED-261222-h7f | dormant | 2026-12-29 | v1.0 |
+| uat_gaps | 02/02-UAT.md | diagnosed | 2026-12-29 | v1.0 |
+| verification_gaps | 03/03-VERIFICATION.md | human_needed | 2026-12-29 | v1.0 |
+| verification_gaps | 04/04-VERIFICATION.md | gaps_found | 2026-12-29 | v1.0 |
+| verification_gaps | 05/05-VERIFICATION.md | gaps_found | 2026-12-29 | v1.0 |
+| verification_gaps | 07/07-VERIFICATION.md | gaps_found | 2026-12-29 | v1.0 |
+| verification_gaps | 08/08-VERIFICATION.md | gaps_found | 2026-12-29 | v1.0 |
+| verification_gaps | 10/10-VERIFICATION.md | human_needed | 2026-12-29 | v1.0 |
+| verification_gaps | 11/11-VERIFICATION.md | human_needed | 2026-12-29 | v1.0 |
+| deferred_items | 105 entries of phases 3 to 11, each one with its outcome in `.planning/research/v1.0-CARRYOVER.md` (appendix). 29 are marked in their files. 76 are rows of tables, which the audit can only mark as resolved, so it will list them again. | acknowledged | 2026-12-29 | v1.0 |
 
 ## Session Continuity
 

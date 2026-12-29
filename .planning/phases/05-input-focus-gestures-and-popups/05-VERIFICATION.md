@@ -221,6 +221,10 @@ human_verification:
   - test: "Japanese IME typing in apps/hello (D-07, SC5, 05-16 must-have 7)"
     expected: "Composition shows underlined in the SampleEdit at the caret, the candidate window sits at the caret, commit inserts once; Backspace deletes"
     why_human: "The live IMM32 path and candidate-window placement need a person typing on an interactive desktop; recorded WM_IME_* sequences only cover the state machine. Skipped on 2026-12-18; no record that anybody did it since"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: gaps_found
 ---
 
 # Phase 5: Input, Focus, Gestures and Popups Verification Report

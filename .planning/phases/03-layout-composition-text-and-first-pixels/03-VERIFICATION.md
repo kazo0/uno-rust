@@ -124,6 +124,10 @@ human_verification:
   - test: "Run `cargo run -p hello` with two monitors that use different display scales. Drag the window from one to the other, and resize it there."
     expected: "The scene lays out again at the new scale and looks sharp. The window does not go blank or freeze, and the GIF at the bottom left keeps moving."
     why_human: "Plan 03-23 and UAT test 2 ask for this, but no record says that anybody moved the window between monitors. Tests cover the scale event and the new layout, not a real window on two monitors."
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: human_needed
 ---
 
 # Phase 3: Layout, Composition, Text and First Pixels Verification Report

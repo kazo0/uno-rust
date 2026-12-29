@@ -1,3 +1,10 @@
+---
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: unknown
+---
+
 # 261220-p2b · Managed ListView inline group headers
 
 **Review candidate only.** The patch targets one file in Uno's managed

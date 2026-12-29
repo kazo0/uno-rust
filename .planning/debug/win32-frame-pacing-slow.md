@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "win32-frame-pacing-slow: Present interval tracks the display refresh (UAT test 3) — software context intervals 37-74 ms (~20 fps), jittery"
 created: 2026-12-16
 updated: 2026-12-16
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: diagnosed
 ---
 
 ## Current Focus

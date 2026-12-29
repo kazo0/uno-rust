@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "gif-not-animating-win32: GIF frames advance in the live Win32 window"
 created: 2026-12-16
 updated: 2026-12-16
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -10,6 +10,7 @@ Out-of-scope discoveries logged during plan execution; not fixed by the plan tha
   after `03-11-SUMMARY.md` exists. Re-disposition it (port or `n/a`) in the plan that owns the
   Compositor tests. 03-13 does not touch that file and its own verification list does not run
   `port-status --check`.
+  status: acknowledged
 
 ## Found during 03-17
 
@@ -20,6 +21,7 @@ Out-of-scope discoveries logged during plan execution; not fixed by the plan tha
   exists. Both tests need TextBlock measure (now ported by 03-16) and belong to the Grid suite in
   `panels_grid.rs`; 03-17 does not touch that file. `port-status --check --test-log` otherwise
   reports zero violations for the 03-17 files.
+  status: acknowledged
 
 ## Found during 03-21
 
@@ -39,6 +41,7 @@ Out-of-scope discoveries logged during plan execution; not fixed by the plan tha
   `viewbox.rs`, `wrap_grid.rs`, `unicode_text.rs`, `corpus_metrics.rs`, `fonts.rs`,
   `float_types.rs`); capture also rewrites `Given_ContentPresenter.cs.json` and the unit-test
   `Given_Grid.cs.json` for unrelated reasons (reverted, not committed).
+  status: acknowledged
 
 ## Found during 03-23
 
@@ -62,3 +65,4 @@ Out-of-scope discoveries logged during plan execution; not fixed by the plan tha
   uno-element test named in the reason.
 - **Linux size budget** not re-measured (no Linux Rust toolchain here); the ubuntu `size` job's next
   run gives the number.
+  status: acknowledged

@@ -9,6 +9,7 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
   - This was already broken and is unrelated to 06-04. The seven inventories 06-04 edited already existed, and only their `disposition` fields changed.
   - `port-status --check` passes.
 - `uno_imaging::ms_appx::percent_decode` refuses a valid `%XX` escape at the very end of a path (`index + 2 >= len` should be `>`). Escapes in the middle of a path are not affected.
+  status: acknowledged
 
 ## From 06-05
 
@@ -17,12 +18,14 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
   - `Given_MenuFlyout.cs.json` `When_MenuFlyout_DataContext_Changes_In_Opening`
   - Both are `awaiting:06-04`, and 06-04 is complete. They were added by `44e2e13` (phase 05). The two inventories 06-05 edits report no violations.
 - A VisualState `Setter.Value` that is a `{Binding ...}` is applied as data, not as a live binding, and the same goes for `DoubleAnimation.To`. Two Given_VisualStateManager rows wait on this as `awaiting:phase7:xaml-binding-in-*`.
+  status: acknowledged
 
 ## From 06-07
 
 - The 06-04 `percent_decode` note was wrong. `index + 2 >= len` correctly refuses a truncated escape, and `ms-appx:///a%41` decodes to `aA`. Changing it to `>` would index out of bounds. A regression test now covers this: `ms_appx::tests::a_percent_escape_at_the_very_end_of_the_path_decodes`.
 - `BitmapImage` still loads only through the asynchronous host `AssetLoader`, as D-18 requires. To show images embedded in the package, a host loader has to answer from `uno_imaging::package_provider::lookup_bytes`, which is what the 06-07 tests do. Fonts already read the package provider synchronously.
 - The two `awaiting:06-04` flyout rows logged by 06-05 still fail `port-status --check`.
+  status: acknowledged
 
 ## From 06-08
 
@@ -31,6 +34,7 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
   - 4 `Given_ResourceDictionary.cs.json` rows marked `awaiting:06-07` (`When_Created_From_Local_Source_In_Codebehind`, `..._Ensure_Lazy`, `When_External_Source_Miscased`, `When_Resource_In_Merged_Source_Xaml_Check_Source`). 06-07 is complete, so they need porting or a new disposition.
 - (Resolved in 06-10) The C ABI's `UnoHostServices` mirror (`crates/uno-capi/src/host_contract.rs`) does not carry the Phase 6 `HostServices` slots yet: `uno_host_services_install` installs a first-version-sized table, so a C host's clipboard/launcher/app-data/display entries read as absent. 06-10 (C readiness gate) should append them and regenerate `uno_generic.h`.
 - The Win32 clipboard (`CF_UNICODETEXT`) and `ShellExecuteW` launcher entries have no automated test; a unit test would change the developer's real clipboard or open a browser. The data-root and display entries are tested.
+  status: acknowledged
 
 ## From 06-09
 
@@ -40,6 +44,7 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
 - WinUI framework theme resources that Uno defines outside `Uno.UI.FluentTheme` are not embedded (`ContentControlThemeFontFamily` is the one the Fluent Button style uses). Its `FontFamily` setter stays unresolved; the template-contract suite lists it in `framework_keys`.
 - `crates/uno-element/src/popup.rs:803` and `popup_root.rs:343` compare a stored enum value with `ENUM_LIGHTDISMISSOVERLAYMODE_ON` (1573), which is the member id in the generated tables, not the value (`On` = 1). Code that sets `Popup::LIGHT_DISMISS_OVERLAY_ON` and code that compares it agree, but a value converted from XAML (`On` = 1) would not match. 06-09's Button uses local `CLICK_MODE_*` values for this reason.
 - `cargo xtask size` on the 06-09 tree: see the 06-09 SUMMARY for the measured numbers against the base.
+  status: acknowledged
 
 ## From 06-10
 
@@ -47,3 +52,4 @@ Out-of-scope findings logged during execution. These were not fixed in the plan 
 - The first frame of a window with Control content creates 7-8 thread-lifetime framework objects (style/theme resolution caches); a second identical frame creates none. The C readiness gate and its Rust counterpart therefore take the live-object baseline after one warm-up frame. Which caches these are was not identified.
 - Foreign classes: callbacks set with `uno_class_set_callback` apply to instances created afterwards (each set re-registers a leaked vtable; `ponytail:` in `foreign_class.rs`). A foreign subclass of a foreign class that fills the same chained slot (`on_property_changed`, `validate_set`, `on_apply_template`, `on_enter_tree`, `on_created`) skips its foreign base's callback.
 - `uno_create_foreign_bindable` values cross as null/F64/I32/BOOL/STRING only; an object-valued view-model property (a nested view-model) has no wire shape yet.
+  status: acknowledged

@@ -38,6 +38,10 @@ advisory:
     category: other
     reason: "Known limit, recorded in deferred-items.md. Not measured again at 7945ad94."
     evidence_status: "reproduced on the CI Release package of 8827d295; cause inferred from source"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: human_needed
 ---
 
 # Phase 10: WebAssembly Host verification report

@@ -246,6 +246,10 @@ advisory:
     category: other
     reason: "Known and recorded in 11 deferred-items.md (261227-f75). It comes back when the state is entered again"
     evidence_status: "temporary test of 261227-f75"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: gaps_found
 ---
 
 # Phase 4: Styling, Templating, Animation and Binding Verification Report

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "Resolve the flagged 02-09 prohibition (REVIEW WR-03): confirm whether dropping a removed or replaced Value while ObservableVector's items RefCell borrow is held can run a Foreign release callback that re-enters the collection and panics"
 created: 2026-12-16T16:22:50Z
 updated: 2026-12-16T16:22:50Z
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: diagnosed
 ---
 
 ## Current Focus

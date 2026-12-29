@@ -31,6 +31,7 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   are skipped. The ported Rust tests for the other six rows (`when_animate`, `when_stop`,
   `when_pause_resume`, `when_repeat_count`, `when_repeat_duration`, `when_repeat_forever`)
   exist in `crates/uno-anim/tests/key_frames.rs` but have no inventory row to mark `ported`.
+  status: acknowledged
 
 ## From plan 04-07 (binding expressions and diagnostics)
 
@@ -44,6 +45,7 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   file plus removing these inventories from the uno-props headers.
 - **BindingFailed message text is not WinUI's string table** (research A2): messages follow
   the `TEXT_BINDINGTRACE_*` shape but the resource strings were not located.
+  status: acknowledged
 
 ## From plan 04-08 (styles, setters and default styles)
 
@@ -63,6 +65,7 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   the same as the 04-07 binding-host note above.
 - **`Given_StyleHelper.cs` rows are not applicable in Phase 4.** Both rows toggle Fluent/UWP
   style dictionaries (`XamlControlsResources`); Fluent `Generic.xaml` data is Phase 6 (RES-06).
+  status: acknowledged
 
 ## From plan 04-14 (phase close: awaiting:04-14 rows resolved)
 
@@ -88,3 +91,4 @@ Out-of-scope issues discovered during execution, not fixed by the discovering pl
   `awaiting:phase5:popups` (Popup/Flyout/MenuFlyout hosts), `awaiting:phase7:controls`
   (Button/ComboBox/CheckBox/Slider/NumberBox/TextBox/ToolTip) and two `n/a:` (Uno-only
   `IsThemeSetExplicitly` / `ActualElementTheme` APIs).
+  status: acknowledged

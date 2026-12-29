@@ -44,6 +44,10 @@ known_open:
     note: "Phase 8 was to port the 2 zoom rows. It moved them, and 10 viewport rows of FrameworkElement, to awaiting:v2. No phase owns them. SC2 speaks of the ported tests, and those pass, so this does not decide SC2"
   - item: "The XAML loader rejects a *ThemeAnimation as a Storyboard child"
     note: "Covered by the owner's override for ToolTip. Still open in 08-52-SUMMARY"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: gaps_found
 ---
 
 # Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery Verification Report

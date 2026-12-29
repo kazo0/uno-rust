@@ -69,3 +69,4 @@ If app code holds `self.code.borrow_mut()` while it raises a change, the generat
 - **`x:Bind` inside an `x:Load` or `x:DeferLoadStrategy` subtree:** the build fails with a position and this reason. Moving the subtree into a UserControl avoids it. WinUI supports it.
 - **`x:DefaultBindMode`:** the build fails with a position. Writing `Mode` on each `x:Bind` gives the same result.
 - **Popup rows for DatePicker, TimePicker and CalendarDatePicker in `compiled_popups.rs`:** `uno-element` does not implement these controls yet. `picker_popups_need_rows_once_the_pickers_are_ported` fails as soon as it does.
+  status: acknowledged

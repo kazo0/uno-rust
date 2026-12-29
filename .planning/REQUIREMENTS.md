@@ -37,7 +37,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **TREE-03**: Routed events — bubbling, direct, `Handled`, `OriginalSource`, `AddHandler(handledEventsToo)`.
 - [x] **TREE-04**: Pointer input — mouse/touch/pen, capture, enter/exit/move/pressed/released/wheel, cursor.
 - [x] **TREE-05**: Gestures (Tapped, DoubleTapped, RightTapped, Holding) and manipulation with inertia.
-- [x] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
+- [ ] **TREE-06**: Keyboard input, `KeyboardAccelerator`, access keys, `FocusManager`, tab and XY focus, `FocusState`.
 - [x] **TREE-07**: Hit testing — `IsHitTestVisible`, clip- and transform-aware, shape geometry.
 - [x] **TREE-08**: Popup layer — `Popup`, `XamlRoot`, light dismiss, `ToolTip`, `Flyout`/`MenuFlyout` placement.
 - [x] **TREE-09**: Text input / IME on Win32 (IMM32).
@@ -48,7 +48,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 - [x] **LAYT-02**: Core panels — `Grid`, `StackPanel`, `Canvas`, `Border`, `RelativePanel`, `VariableSizedWrapGrid`, `Viewbox`, `ContentPresenter`, `ItemsPresenter`, `ScrollContentPresenter`.
 - [x] **LAYT-03**: Virtualisation — `ItemsStackPanel`, `ItemsWrapGrid`, `VirtualizingStackPanel`, `ItemContainerGenerator`.
 - [x] **LAYT-04**: `ItemsRepeater` and the `Layout` abstraction (`StackLayout`, `UniformGridLayout`, `FlowLayout`), `ElementFactory`, `RecyclePool`.
-- [x] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
+- [ ] **LAYT-05**: `ScrollViewer` (+ `ScrollBar`, `ScrollPresenter`, snap points, chaining, `BringIntoView`, `EffectiveViewport`). (ScrollPresenter: deviation tracking/deviations/07-06-no-scroll-presenter.md, D-19)
 - [x] **LAYT-06**: Transforms and clipping — `RenderTransform`, origin, `CompositeTransform`, `Clip`, `Opacity`, `FlowDirection` mirroring, `CornerRadius` clipping.
 - [x] **LAYT-07**: Shapes and geometry — Rectangle, Ellipse, Line, Polyline, Polygon, Path, `StreamGeometry` parser, stroke styles.
 - [x] **LAYT-08**: Brushes — Solid, LinearGradient, RadialGradient, Image, `XamlCompositionBrushBase`, live `ThemeResource` brushes.
@@ -91,7 +91,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **XAML-01**: Parser front end — XML to typed object graph, property-element syntax, content properties, implicit collection adds, `xmlns`/`using:`, all `x:` directives.
 - [x] **XAML-02**: Markup extensions — `StaticResource`, `ThemeResource`, `Binding`, `TemplateBinding`, `RelativeSource`, `x:Null`, `x:Type`, custom `MarkupExtension`.
-- [x] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
+- [ ] **XAML-03**: Conditional XAML — `mc:Ignorable` and platform prefixes resolved before object-graph building, per target.
 - [x] **XAML-04**: Runtime XAML loader (`XamlReader.Load`, `Application.LoadComponent`, dictionary-from-URI/string) with the full type registry.
 - [x] **XAML-05**: Build-time XAML-to-Rust compiler honouring `Style`/`ControlTemplate`/`VisualStateManager`/`ThemeResource`/part names, emitting `x:Name` fields, `InitializeComponent`, event wiring and `x:Bind`.
 - [x] **XAML-06**: One shared front end / intermediate form for the loader and the compiler.
@@ -99,8 +99,8 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 ### Controls (CTRL)
 
-- [x] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
-- [x] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
+- [ ] **CTRL-01**: Tier 1 primitives — Control, ContentControl, ContentPresenter, UserControl, Page, Frame, Border, TextBlock, Image, shapes, Panel family, ScrollViewer/ScrollBar/Thumb/RepeatButton, Popup, ToolTip, icon controls, Viewbox.
+- [ ] **CTRL-02**: Tier 2 basic interactive — Button, HyperlinkButton, ToggleButton, CheckBox, RadioButton, ToggleSwitch, Slider, ProgressBar, ProgressRing, TextBox, PasswordBox, ComboBox, ListBox, ListView/GridView, FlipView, Flyout/MenuFlyout, ContentDialog, CommandBar/AppBarButton, SplitView, Expander, InfoBar, NumberBox, AutoSuggestBox.
 - [x] **CTRL-03**: NavigationView and TabView.
 - [x] **CTRL-04**: Every ported control ships its `AutomationPeer`, `TemplateSettings`, exact part names, `GoToState` call sites, keyboard/pointer/focus behaviour and upstream tests in the same pass.
 
@@ -108,7 +108,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **ANIM-01**: `Storyboard` and `Timeline` semantics (`BeginTime`, `Duration`, `AutoReverse`, `RepeatBehavior`, `FillBehavior`, `SpeedRatio`, Begin/Stop/Pause/Seek, `Completed`).
 - [x] **ANIM-02**: `DoubleAnimation`, `ColorAnimation`, `PointAnimation`, `ObjectAnimationUsingKeyFrames`, easing functions.
-- [x] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
+- [ ] **ANIM-03**: Theme animations and transitions used by the Fluent templates (FadeIn/Out, PopIn/Out, Reposition, Entrance/Content transitions, `TransitionCollection`).
 - [x] **ANIM-04**: UI-thread animation everywhere, with the dependent/independent seam kept for a later compositor thread.
 
 ### Accessibility (A11Y)
@@ -120,7 +120,7 @@ Milestone one: a Rust-only core with a control catalog on Skia Desktop, then Web
 
 - [x] **APP-01**: `Application` (`OnLaunched`, `Resources`, `RequestedTheme`, `UnhandledException`) and `Window`/`XamlRoot` lifecycle.
 - [x] **APP-02**: `Frame`/`Page` navigation with back stack and `NavigationCacheMode`.
-- [x] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
+- [ ] **APP-03**: Skia surface hosting on Win32 — GL/Vulkan/software contexts, frame pacing, render thread.
 - [x] **APP-04**: Headless host with the real renderer, enabling image comparison without a display.
 - [x] **APP-05**: Minimal `Uno.UWP`/`Uno.WinRT` subset — Clipboard, DataPackage, UISettings, DisplayInformation, Launcher, ApplicationData/StorageFile basics, ResourceLoader, DispatcherQueue, `Windows.Foundation` value types. (The browser host services: APP-13.)
 - [x] **APP-06**: WASM host (Emscripten) — WebGL/software renderer, requestAnimationFrame frame source, gated on SPIKE-02/03.
@@ -229,7 +229,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TREE-03 | Phase 11 | Complete |
 | TREE-04 | Phase 5 | Complete |
 | TREE-05 | Phase 5 | Complete |
-| TREE-06 | Phase 5 | Complete |
+| TREE-06 | Phase 5 | Partial, rest in v2 (CO-05, CO-158) |
 | TREE-07 | Phase 5 | Complete |
 | TREE-08 | Phase 11 | Complete |
 | TREE-09 | Phase 5 | Complete |
@@ -237,7 +237,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LAYT-02 | Phase 3 | Complete |
 | LAYT-03 | Phase 7 | Complete |
 | LAYT-04 | Phase 7 | Complete |
-| LAYT-05 | Phase 7 | Complete |
+| LAYT-05 | Phase 7 | Partial, rest in v2 (CO-15) |
 | LAYT-06 | Phase 3 | Complete |
 | LAYT-07 | Phase 3 | Complete |
 | LAYT-08 | Phase 3 | Complete |
@@ -265,24 +265,24 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BIND-04 | Phase 4 | Complete |
 | XAML-01 | Phase 6 | Complete |
 | XAML-02 | Phase 6 | Complete |
-| XAML-03 | Phase 6 | Complete |
+| XAML-03 | Phase 6 | Partial, rest in v2 (CO-156) |
 | XAML-04 | Phase 6 | Complete |
 | XAML-05 | Phase 9 | Complete |
 | XAML-06 | Phase 9 | Complete |
 | XAML-07 | Phase 6 | Complete |
-| CTRL-01 | Phase 11 | Complete |
-| CTRL-02 | Phase 11 | Complete |
+| CTRL-01 | Phase 11 | Partial, rest in v2 (CO-15) |
+| CTRL-02 | Phase 11 | Partial, rest in v2 (CO-03, CO-04, CO-155) |
 | CTRL-03 | Phase 8 | Complete |
 | CTRL-04 | Phase 11 | Complete |
 | ANIM-01 | Phase 4 | Complete |
 | ANIM-02 | Phase 4 | Complete |
-| ANIM-03 | Phase 4 | Complete |
+| ANIM-03 | Phase 4 | Partial, rest in v2 (CO-41) |
 | ANIM-04 | Phase 4 | Complete |
 | A11Y-01 | Phase 7 | Complete |
 | A11Y-02 | Phase 11 | Complete |
 | APP-01 | Phase 6 | Complete |
 | APP-02 | Phase 7 | Complete |
-| APP-03 | Phase 3 | Complete |
+| APP-03 | Phase 3 | Partial, rest in v2 (CO-162) |
 | APP-04 | Phase 3 | Complete |
 | APP-05 | Phase 6 | Complete |
 | APP-06 | Phase 10 | Complete |
@@ -326,3 +326,19 @@ Which phases cover which requirements. Updated during roadmap creation.
 ---
 *Requirements defined: 2026-12-14*
 *Last updated: 2026-12-14 after roadmap creation (traceability filled)*
+
+## Outcome at the close of v1.0 (2026-12-29)
+
+All phases were verified again before the close. 7 requirements are shipped only in part. What is
+missing goes to v2, by the owner on 2026-12-29. The ids are those of `.planning/research/v1.0-CARRYOVER.md`.
+
+| Requirement | What is missing | Id |
+|---|---|---|
+| ANIM-03 | Theme animations inside a Storyboard are dropped, so many Fluent parts open and close without their fade | CO-41 |
+| TREE-06 | App shortcuts on Ctrl with a caret key do not run while a TextBox has the focus; the access key of a Button does not click it | CO-05, CO-158 |
+| LAYT-05, CTRL-01 | Touch and scroll bar clicks move too far in panels that scroll by item (found by reading the code) | CO-15 |
+| CTRL-02 | The same in a FlipView; caret after a paste of several lines; `SelectedText` selects the wrong text | CO-155, CO-03, CO-04 |
+| APP-03 | No Vulkan surface; decision D-05 of phase 3 deferred it | CO-162 |
+| XAML-03 | Platform prefixes always resolve as Desktop, also in the browser (found by reading the code) | CO-156 |
+
+Checks that need a person and were not done are listed in the same file.

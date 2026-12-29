@@ -60,6 +60,7 @@ At `4db70df8`, all 84 comparisons passed. All 65 catalog LFS pointers matched th
   brushes (`AccentFillColor*Brush` -> `SystemAccentColor*`) stay unresolved and state checks that
   differ only in accent brushes cannot pass (Slider's CommonStates). Owner: the suite (07-02) /
   CTRL-04; `range_fluent.rs` installs `FixedSystemSettings::light()` for its Slider state test.
+  status: acknowledged
 
 ## Found by 08-08 (FlipView, grouping, MCBP carry-over)
 
@@ -77,6 +78,7 @@ At `4db70df8`, all 84 comparisons passed. All 65 catalog LFS pointers matched th
 - **Pointer drag-and-drop reorder** (`ListViewBase_Partial_Reorder.cpp` `OnDragGesture`/
   `OnDragOver`/`OnDrop`, drop indicators, edge auto-scroll) needs a drag-and-drop service (v2
   TREE-10); `CanReorderItems` reorders through the keyboard and `reorder_items_to` meanwhile.
+  status: acknowledged
 
 ## Found by 08-19 (catalog)
 
@@ -104,6 +106,7 @@ worked around in markup except the loader rows, which use equivalent property-el
   selection is not visible; GridView items render clipped; TabView shows the tab strip but not
   the selected tab's content. [the owning control plans / 08-20 goldens will pin them]
 - **ProgressRing** keeps no Fluent style (AnimatedVisualPlayer, v2), as known.
+  status: acknowledged
 
 ## Found by 08-20 (catalog goldens)
 
@@ -126,6 +129,7 @@ already listed under 08-19 plus the new ones below. Thresholds were not changed.
 - **High contrast page background**: the Uno HighContrast reference paints the ScrollViewer/page
   background opaque `SystemColorWindowColor` black, while the Light/Dark references stay transparent;
   the Rust catalog renders transparent. [background brush resolution]
+  status: acknowledged
 
 ## Found by 08-21 (catalog accessibility pass)
 
@@ -142,6 +146,7 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `NavigationView::OnRepeaterGettingFocus` (NavigationView.cpp:2854) is not ported.
 - Fixed here: RepeatButton did not click from the keyboard (handlers did not chain to ButtonBase).
 - `cargo xtask image-diff --all` still fails on the catalog goldens (08-20); thresholds unchanged.
+  status: acknowledged
 
 ## Found by 08-24 (synthetic hover, pointer rows)
 
@@ -157,6 +162,7 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   `UNO_INPUT_FLAG_LEFT_BUTTON` only for the mouse, so a headless touch contact reports
   `IsLeftButtonPressed = false` and a `Thumb` (ToggleSwitch, Slider) ignores it; WinUI and the
   Win32 host report a touch contact as the first button. [uno-host-headless input.rs]
+  status: acknowledged
 
 ## Found by 08-36 (theme walk, A11Y-02)
 
@@ -194,6 +200,7 @@ Recorded as a ratchet in `apps/catalog/tests/catalog_a11y.rs` and in
   errors in `crates/uno-styling/src/framework_theming.rs` (`BUILT_IN_SYSTEM_BRUSHES` :488 and
   `SYSTEM_BRUSHES` :592). The three plan crates are clean with `--no-deps`. Owner: whichever plan
   next edits `framework_theming.rs` (08-44 / 08-49 / 08-58).
+  status: acknowledged
 
 ## Phase 8 gate at 08-49
 

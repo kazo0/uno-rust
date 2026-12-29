@@ -5,6 +5,10 @@ planted: 2026-12-22
 planted_during: Phase 10 (WebAssembly Host)
 trigger_when: when Phase 10 is complete and the next milestone is planned
 scope: large
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: dormant
 ---
 
 # SEED-261222-h7f: Next milestone - run on every platform (Linux, macOS, Android, iOS hosts) before the C# projection

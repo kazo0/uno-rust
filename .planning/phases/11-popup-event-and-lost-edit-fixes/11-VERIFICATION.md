@@ -37,6 +37,10 @@ human_verification:
   - test: "Look at the catalog shell in a wide and in a narrow window. The back arrow is above the menu button (wide) or beside it (narrow), and the pane items start 40 px lower than before Phase 11."
     expected: "It looks like a WinUI NavigationView. The arrow and the menu button are not drawn over each other"
     why_human: "Plan 11-16 changed the look of the shell, and no golden shows the shell"
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: human_needed
 ---
 
 # Phase 11: Popup, Event and Lost-Edit Fixes Verification Report
