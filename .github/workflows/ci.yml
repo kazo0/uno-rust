@@ -7,12 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       # 10-12: `regenerate` measures a new Linux browser reference set for review instead of
-      # checking the committed one. The input is empty on push and pull_request, so they always check.
+      # checking the committed one. The input is empty on push, pull_request and schedule, so they
+      # always check.
       browser_references:
         description: Linux browser references (regenerate = measure a new set for owner review)
         type: choice
         options: [none, regenerate]
         default: none
+  # The whole workflow, with the full picture comparison and the size check, on main.
+  schedule:
+    - cron: '23 5 * * *' # UTC; 00:23 for the owner
 
 permissions:
   contents: read
@@ -25,13 +29,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  size:
+  # `tests (<os>)` is a required-check name for main: do not change the job name.
+  tests:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os:
+          - windows-latest
+          - ubuntu-latest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150 # longest of the last 40 runs (2026-12-24): 110
+    # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
+    # these steps took at most 95 minutes.
+    timeout-minutes: 130
     # The test programs with debug info do not fit on the disk of the Linux runner. The dist
     # profile, which the size budget measures, does not use these settings.
     env:
@@ -104,9 +113,6 @@ jobs:
         if: always()
         run: df -h .
 
-      - name: Compiled Fluent theme and loader parity
-        run: cargo test -p uno-theme-fluent --features compiled
-
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
         run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8 --closed-phase phase9
@@ -132,6 +138,91 @@ jobs:
       - name: XAML compiler drift check
         run: cargo xtask xaml-check
 
+      # Per-file port-status report from the tracker step (present even when it fails).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: porting-${{ matrix.os }}
+          path: target/port-status/PORTING.json
+          if-no-files-found: warn
+
+  # The compiled Fluent theme has its own job, so that it runs beside `tests`.
+  # `tests-compiled (<os>)` is a required-check name for main: do not change the job name.
+  tests-compiled:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
+    # these steps took at most 30 minutes. The margin is larger because this job builds from nothing.
+    timeout-minutes: 60
+    # The test programs with debug info do not fit on the disk of the Linux runner. The dist
+    # profile, which the size budget measures, does not use these settings.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      # The job fills the disk of the runner (the linker dies with a bus error, or ENOSPC). The
+      # preinstalled Android SDK is the largest part that no job here uses.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android
+          df -h /
+
+      # fetch-skia.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
+      - name: Fetch and verify libSkiaSharp
+        shell: pwsh
+        run: ./tools/fetch-skia.ps1
+
+      - name: Compiled Fluent theme and loader parity
+        run: cargo test -p uno-theme-fluent --features compiled
+
+  # Each night and on manual dispatch only (owner decision 2026-12-29). It needs no Skia: the dist
+  # builds do not link it, and nothing runs the apps.
+  size:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
+    # these steps took at most 14 minutes. The margin is larger because this job builds from nothing.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install && rustup show
+
       - name: Check compiled catalog theme size and reachability
         run: cargo xtask size-report --check
 
@@ -148,14 +239,6 @@ jobs:
             echo "expected exit 1 (OVER BUDGET) from the canary build, got $code"
             exit 1
           fi
-
-      # Per-file port-status report from the tracker step (present even when it fails).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: porting-${{ matrix.os }}
-          path: target/port-status/PORTING.json
-          if-no-files-found: warn
 
       - name: Per-crate size report (informational)
         if: runner.os == 'Linux'
