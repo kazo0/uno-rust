@@ -1,38 +1,36 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 11
-current_phase_name: Popup, Event and Lost-Edit Fixes
-status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-stopped_at: The audit blockers and the six defects after them are fixed; human checks and the milestone close are open
-last_updated: "2026-12-27T04:14:31.277Z"
-last_activity: 2026-12-28
-last_activity_desc: Quick tasks 261228-g44, g46, g48, k81 and k83 fixed undo, the keys of text boxes and lists, the expand arrow and the XAML string forms
-state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
+status: completed
+stopped_at: Milestone v1.0 closed and archived; next is /gsd-new-milestone for v2.0
+last_updated: "2026-12-29T14:54:08.929Z"
+last_activity: 2026-12-29
+last_activity_desc: Milestone v1.0 completed and archived
+state_head: 9fa65ffcad8b26210c05ea154b6a206157ded44e
 progress:
   total_phases: 11
-  completed_phases: 10
+  completed_phases: 11
   total_plans: 293
   completed_plans: 293
-  percent: 91
+  percent: 100
+current_phase: 11
+current_phase_name: Popup, Event and Lost-Edit Fixes
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-25)
+See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Close the milestone audit gaps, then plan the platform hosts
+**Current focus:** Plan v2.0, every platform
 
 ## Current Position
 
-Phase: 11 (Popup, Event and Lost-Edit Fixes) — merged, human checks open
-Plan: 18 of 18
-Status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-Last activity: 2026-12-28 — quick tasks 261228-g44, 261228-g46 and 261228-g48 fixed four defects found while the audit blockers were fixed: undo in the TextBox, selection by arrow key in lists, the expand arrow with the runtime loader, XAML string forms; 261228-k81 and 261228-k83 fixed the Ctrl keys of text boxes (Ctrl+A replaced the text in a real window) and Home, End and the page keys in lists, with the ListBox that drew nothing when scrolled
-
-Progress: 293/293 plans ([█████████░] 91%).
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-29 — Milestone v1.0 completed and archived
 
 ## Performance Metrics
 
@@ -130,16 +128,9 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 10]: Known limits are listed in `phases/10-webassembly-host/deferred-items.md`. They include the empty TextBox context menu, the IME caret position and the secret exposure in `baseline/run.ps1`.
-- [Phase 2]: API model is generated from XamlOM at `1.6-stable` `14364e6c` (source-of-truth question closed); the WinUI pin vs FerroUI's newer `winui3/main` must still be chosen per control as controls are ported.
-- [Phase 3]: `apps/hello` does not link the object model yet; when it starts drawing, re-measure and record any size-budget change per `size-budget.toml`'s rule.
-- [Follow-up from Phase 2]: CI has no `pull_request` trigger and no job timeouts (`.github/workflows/ci.yml`, REVIEW WR-14, open).
-- [Follow-up from Phase 2]: Other non-blocking review items (IN-01..IN-06, WR-04..WR-15) are still `open` in `02-REVIEW-DISPOSITION.md`; triage them (several dispositions are stale after gap-closure plans 02-17..02-21).
-- [Follow-up from Phase 3]: Non-blocking review items are `open` in `03-REVIEW-DISPOSITION.md` (image-diff `--all` ignores `--policy`, result line omits the policy file, GL tolerance rests on one capture per scale; earlier bidi multi-paragraph order, WGL stencil bits, weak animated-GIF test).
-- [Phase 5]: The manipulation and inertia engine has no DirectManipulation off Windows and is a hidden dependency of every scrolling control.
-- [Phase 6]: The "zero unknowns" corpus gate only holds modulo deferred v2 (Tier 3) controls; the unknowns report is the work queue.
-- [Follow-up from Phase 1]: CR-01 in `baseline/run.ps1` (deferred by owner override) — the interrupted-traced-run path can mix two builds in one cell; fix before the next baseline measurement (01-VERIFICATION.md override 2, 01-REVIEW.md).
-- [Follow-up from Phase 1]: Uno 7 trimmed publishes stall in ILLink (dotnet/runtime #136766, fix PR #136767 open) — re-measure Gallery trimmed via `-p:BaselineILLinkPackVersion` once a fixed pack ships.
+- Everything that was open at the close of v1.0 is in `research/v1.0-CARRYOVER.md`: bugs, gaps, process items and the checks that need a person.
+- `baseline/run.ps1` can mix two builds in one cell (CR-01) and gives the caller's environment to upstream builds. Fix or retire it before the next baseline measurement.
+- Uno 7 trimmed publishes stall in ILLink (dotnet/runtime #136766). Measure Gallery again when a fixed pack ships.
 
 ### Quick Tasks Completed
 
@@ -231,6 +222,10 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-22T01:04:08.877Z
-Stopped at: Phase 10 complete — all phases complete
+Last session: 2026-12-29
+Stopped at: Milestone v1.0 closed and archived; next is /gsd-new-milestone for v2.0
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone
