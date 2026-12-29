@@ -15,7 +15,7 @@ use uno_base::Strong;
 use uno_gfx::{PathCommand, PathData, PointF};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex};
 use uno_meta::tables::{PROP_POLYGON_FILLRULE, PROP_POLYGON_POINTS, TYPE_POLYGON};
-use uno_props::{ClassVTable, DependencyObject, Value};
+use uno_props::{BaseSource, ClassVTable, DependencyObject, Value};
 use uno_types::{RectF, SizeF};
 
 use crate::geometry::{GeometryCollections, object_property};
@@ -38,8 +38,11 @@ pub(crate) static POLYGON_VTABLE: ClassVTable = ClassVTable {
 /// A new Polygon owns an empty `Points` collection (Uno `Polygon()`).
 fn create_polygon(type_index: TypeIndex) -> Strong<DependencyObject> {
     let shape = create_shape(type_index, &POLYGON_VTABLE);
+    // WinUI makes this collection on demand, as a default value that a Style Setter replaces. The
+    // level of the built-in style, which a shape does not have, is the one below a Style.
     // A fresh shape accepts its own collection.
-    let _ = shape.set_value(PropertyIndex(PROP_POLYGON_POINTS), Value::Object(PointCollection::create()));
+    let points = Value::Object(PointCollection::create());
+    let _ = shape.set_value_with_source(PropertyIndex(PROP_POLYGON_POINTS), points, BaseSource::BuiltInStyle);
     shape
 }
 

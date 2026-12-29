@@ -1871,8 +1871,7 @@ fn popup_key_down(control: &Strong<DependencyObject>, key: u32, modifiers: u32) 
             let next = match key {
                 VK_HOME => 0,
                 VK_END => count as i32 - 1,
-                VK_PAGE_UP => (current - 10).max(0),
-                _ => (current + 10).min(count as i32 - 1),
+                _ => selector::page_target(control, current, count as i32, key == VK_PAGE_DOWN).unwrap_or(current),
             };
             new_focused_index = Some(next as usize);
         }

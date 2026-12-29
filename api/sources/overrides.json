@@ -7921,6 +7921,34 @@
       "op": "set_content_property",
       "member": "Text",
       "reason": "XamlOM at 14364e6c declares [ContentProperty(\"Text\")] on MenuFlyoutItem (src/dxaml/xcp/tools/XCPTypesAutoGen/Modules/Controls/MenuFlyout.cs:122) and the WinUI IDL has the same (src/dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls2.idl:1886); the extractor does not carry content properties yet, so the XAML parser gets it from here (quick task 261227-vgf, XAML-01)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ListBox",
+      "op": "set_member",
+      "member": "SingleSelectionFollowsFocus",
+      "value": {
+        "name": "SingleSelectionFollowsFocus",
+        "value_type": "bool",
+        "default": "true",
+        "flags": [
+          "dp_handle_public"
+        ]
+      },
+      "reason": "WinUI sets the default in the constructor: CListBox::InitializeDefaults writes m_singleSelectionFollowsFocus = true at winui@14364e6c src/dxaml/xcp/core/core/elements/DefaultValues.cpp:54-57. tools/defaults-extract reads only the switch of CDependencyProperty::GetDefaultValue, which has no entry for this property, so defaults.json has none either and the generated value was false. The rest of the property is as XamlOM declares it (quick task 261228-g46, CTRL-02)."
+    },
+    {
+      "type": "Microsoft.UI.Xaml.Controls.ListViewBase",
+      "op": "set_member",
+      "member": "SingleSelectionFollowsFocus",
+      "value": {
+        "name": "SingleSelectionFollowsFocus",
+        "value_type": "bool",
+        "default": "true",
+        "flags": [
+          "dp_handle_public"
+        ]
+      },
+      "reason": "WinUI sets the default in the constructor: CListViewBase::InitializeDefaults writes m_singleSelectionFollowsFocus = true at winui@14364e6c src/dxaml/xcp/core/core/elements/DefaultValues.cpp:59-62. tools/defaults-extract reads only the switch of CDependencyProperty::GetDefaultValue, which has no entry for this property, so defaults.json has none either and the generated value was false. The rest of the property is as XamlOM declares it (quick task 261228-g46, CTRL-02)."
     }
   ]
 }

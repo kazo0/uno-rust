@@ -1604,3 +1604,21 @@ fn a_combo_box_that_is_disabled_or_collapsed_with_the_open_list_commits() {
         page.assert_custom("Six");
     }
 }
+
+/// A completion writes the text from code, which clears the history (D6 of 261228-g44).
+#[test]
+fn typed_text_can_be_undone_until_a_completion() {
+    let page = one_to_four();
+    page.focus_text_box();
+    page.type_text("Zebra");
+    TextBox::undo(&page.text_box());
+    page.idle();
+    assert_eq!(page.box_text(), "");
+    assert_eq!(ComboBox::text(&page.combo), "");
+    TextBox::redo(&page.text_box());
+    page.idle();
+    assert_eq!(page.box_text(), "Zebra");
+    page.retype("Tw");
+    assert_eq!(page.box_text(), "Two");
+    assert!(!TextBox::can_undo(&page.text_box()));
+}

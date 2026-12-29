@@ -1618,4 +1618,46 @@ mod given_animated_icon {
         drop(icon);
         assert!(weak.upgrade().is_none(), "the ancestor does not root the icon");
     }
+
+    thread_local! {
+        static MOVED: RefCell<Option<(Strong<DependencyObject>, Strong<DependencyObject>)>> = const { RefCell::new(None) };
+    }
+
+    /// Takes the icon out of its host and puts it back.
+    extern "C" fn move_the_icon(_: *mut c_void, _: &DependencyObject, _: &mut uno_element::RoutedEventArgs) {
+        let Some((host, icon)) = MOVED.with_borrow_mut(Option::take) else { return };
+        UIElementCollection::clear(&Panel::children(&host).expect("children")).expect("clear");
+        support::append_child(&host, &icon);
+    }
+
+    /// The first item of an `ItemsRepeater` leaves the tree and comes back while Loaded is raised.
+    /// Its Unloaded is queued, so it arrives after the Loaded of the same pass.
+    #[test]
+    fn an_icon_that_left_and_came_back_in_one_loaded_pass_still_follows_its_ancestor() {
+        let (panel, first, host, icon) = (StackPanel::create(), Border::create(), Grid::create(), AnimatedIcon::create());
+        AnimatedIcon::set_state(&host, "Normal").expect("State");
+        support::append_child(&host, &icon);
+        support::append_child(&panel, &first);
+        support::append_child(&panel, &host);
+        MOVED.set(Some((host.clone(), icon.clone())));
+        UIElement::add_handler(
+            &first,
+            uno_element::EventIndex(uno_meta::tables::EVENT_FRAMEWORKELEMENT_LOADED),
+            move_the_icon,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        let root = window(100.0, 100.0);
+        root.set_content(&panel);
+        for _ in 0..2 {
+            root.layout().expect("layout");
+            root.pump();
+        }
+        assert!(MOVED.with_borrow(Option::is_none), "the icon was moved");
+        assert_eq!(AnimatedIcon::get_state(&icon), "Normal");
+
+        AnimatedIcon::set_state(&host, "PointerOver").expect("State");
+        assert_eq!(AnimatedIcon::get_state(&icon), "PointerOver");
+    }
 }

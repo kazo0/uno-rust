@@ -71,6 +71,7 @@ const VK_END: u32 = 35;
 const VK_HOME: u32 = 36;
 const VK_LEFT: u32 = 37;
 const VK_RIGHT: u32 = 39;
+const VK_INSERT: u32 = 45;
 const VK_A: u32 = 0x41;
 const VK_C: u32 = 0x43;
 const MODIFIER_CONTROL: u32 = 1;
@@ -494,7 +495,8 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
     let ctrl = key_args.modifiers() & MODIFIER_CONTROL != 0;
     let shift = key_args.modifiers() & MODIFIER_SHIFT != 0;
     let handled = match key_args.key() {
-        VK_C if ctrl => {
+        key if !super::takes_edit_key(key, key_args.modifiers()) => false,
+        VK_C | VK_INSERT if ctrl => {
             copy_selection_to_clipboard(&block);
             true
         }

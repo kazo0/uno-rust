@@ -77,7 +77,7 @@ pub struct TypeInfo {
     pub fields: &'static [FieldInfo],
 }
 
-pub const API_FINGERPRINT: u64 = 0x6143dfaa10497716;
+pub const API_FINGERPRINT: u64 = 0x8fbd9ef82c341ad2;
 pub const ABI_VERSION: u32 = 1;
 
 pub const VALUE_KIND_F64: i32 = 1;
@@ -13705,7 +13705,7 @@ pub static TYPES: &[TypeInfo] = &[
         properties: &[
             PropInfo { id: 1574, name: "SelectedItems", value_kind: 7, value_type: 319, flags: 66, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1575, name: "SelectionMode", value_kind: 9, value_type: 434, flags: 8, target_type: 0, default: DefaultValue::Enum(0) },
-            PropInfo { id: 1576, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1576, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
         ],
         events: &[
         ],
@@ -13776,7 +13776,7 @@ pub static TYPES: &[TypeInfo] = &[
             PropInfo { id: 1595, name: "SelectedRanges", value_kind: 8, value_type: 0, flags: 2, target_type: 0, default: DefaultValue::Zero },
             PropInfo { id: 1596, name: "SelectionMode", value_kind: 9, value_type: 338, flags: 8, target_type: 0, default: DefaultValue::Enum(1) },
             PropInfo { id: 1597, name: "ShowsScrollingPlaceholders", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
-            PropInfo { id: 1598, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Zero },
+            PropInfo { id: 1598, name: "SingleSelectionFollowsFocus", value_kind: 5, value_type: 0, flags: 8, target_type: 0, default: DefaultValue::Bool(true) },
         ],
         events: &[
             EventInfo { id: 1599, name: "ChoosingGroupHeaderContainer", handler: "Windows.Foundation.TypedEventHandler", args_type: 230, routed: false },

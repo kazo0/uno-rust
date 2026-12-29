@@ -110,7 +110,7 @@
     },
     {
       "name": "When_UserInput_Undo_Redo",
-      "disposition": "n/a:the port's TextBox does not implement undo/redo (08-04 module header)"
+      "disposition": "ported"
     },
     {
       "name": "When_Using_Custom_ItemContainerStyle",

@@ -24,6 +24,8 @@
 //!
 //! 261227-vgf (CTRL-03, XAML-01) adds the items in `<NavigationViewItem.MenuItems>`.
 //!
+//! 261228-g48 (CTRL-03) adds the expand arrow of an item with children.
+//!
 //! Port of:
 //!   winui@14364e6c src/controls/dev/NavigationView/NavigationView.cpp
 //!   winui@14364e6c src/dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp
@@ -68,7 +70,7 @@ use uno_meta::tables::{
     EVENT_NAVIGATIONVIEW_SELECTIONCHANGED, PROP_BUTTON_FLYOUT, PROP_NAVIGATIONVIEW_AUTOSUGGESTBOX,
     PROP_NAVIGATIONVIEW_ISBACKBUTTONVISIBLE, PROP_NAVIGATIONVIEW_OVERFLOWLABELMODE, PROP_NAVIGATIONVIEW_PANECUSTOMCONTENT,
     PROP_NAVIGATIONVIEW_PANEDISPLAYMODE, PROP_NAVIGATIONVIEW_PANEFOOTER, PROP_NAVIGATIONVIEW_PANEHEADER,
-    PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, PROP_TEXTBLOCK_TEXT, TYPE_DATATEMPLATESELECTOR, TYPE_ITEMSREPEATER,
+    PROP_NAVIGATIONVIEW_ISPANETOGGLEBUTTONVISIBLE, PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE, PROP_TEXTBLOCK_TEXT, TYPE_DATATEMPLATESELECTOR, TYPE_ITEMSREPEATER,
     TYPE_NAVIGATIONVIEWITEM, TYPE_NAVIGATIONVIEWITEMSEPARATOR, EVENT_FRAMEWORKELEMENT_LOADED,
 };
 use uno_props::{ClassVTable, DependencyObject, StructValue, Value};
@@ -2948,4 +2950,36 @@ fn verify_closed_compact_visual_state() {
     });
     let state = presenter_state(&pane.container(0), "PaneAndTopLevelItemStates");
     assert_eq!(state.as_deref(), Some("ClosedCompactAndTopLevelItem"));
+}
+
+/// Ported from `VerifyExpandCollapseChevronVisibility`
+/// (winui@14364e6c src/controls/dev/NavigationView/NavigationView_ApiTests/NavigationViewTests.cs:1089).
+#[test]
+fn verify_expand_collapse_chevron_visibility() {
+    let children = collection(&[]);
+    let parent = new_item("ParentItem");
+    parent.set_value(PropertyIndex(PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE), Value::Object(children.clone())).expect("MenuItemsSource");
+    let mut pane = load_navigation_view(PANE_DISPLAY_MODE_LEFT, 1008.0, &[], |nav| {
+        ItemCollection::append(&NavigationView::menu_items(nav).expect("MenuItems"), Value::Object(parent.clone()));
+    });
+    let presenter = Control::get_template_child(&parent, "NavigationViewItemPresenter").expect("NavigationViewItemPresenter");
+    let chevron = Control::get_template_child(&presenter, "ExpandCollapseChevron").expect("ExpandCollapseChevron");
+    let mut check = |visible: bool, step: &str| {
+        pane.host.run_until_idle().expect("settle");
+        assert_eq!(is_visible(&chevron), visible, "{step}");
+    };
+    check(false, "no children");
+    ItemCollection::append(&children, text("Child 1"));
+    check(true, "a child in the source");
+    ItemCollection::clear(&children);
+    check(false, "an empty source");
+    ItemCollection::append(&children, text("Child 2"));
+    check(true, "a child in the source again");
+    parent.set_value(PropertyIndex(PROP_NAVIGATIONVIEWITEM_MENUITEMSSOURCE), Value::Null).expect("MenuItemsSource");
+    check(false, "no source");
+    let items = NavigationViewItem::menu_items(&parent).expect("MenuItems");
+    ItemCollection::append(&items, Value::Object(new_item("Child 3")));
+    check(true, "a child in MenuItems");
+    ItemCollection::clear(&items);
+    check(false, "MenuItems is empty");
 }

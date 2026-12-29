@@ -22,6 +22,8 @@
 //!   When_ScrollWheel, When_TouchMoveLessThanHalfItem_Then_DoNotFlip,
 //!   When_TouchMoveMoreThanHalfItem_Then_FlipOneItem, When_TouchFlick_Then_FlipOneItem
 //! - `Given_ItemsControl.cs` (08-08): When_CollectionViewSource, When_GroupedCollectionViewSource
+//! - `Given_ListViewBase.cs` (261228-g46): When_Horizontal_Keyboard_Navigation, When_Focus_Tab,
+//!   When_Focus_Shift_Tab
 //!
 //! 08-08 also covers FlipView navigation/peer, the ModernCollectionBasePanel ListViewBase
 //! carry-over (reorder, navigation targets, sticky headers, ContainerContentChanging) and
@@ -454,6 +456,7 @@ fn list_box_pointer_click_selects_item() {
 #[test]
 fn list_box_keyboard_arrows_move_focus_and_space_selects() {
     let (root, list) = list_box_with(3);
+    ListBox::set_single_selection_follows_focus(&list, false).expect("SingleSelectionFollowsFocus");
     let first = container_at(&list, 0);
     assert!(UIElement::focus(&first, FocusState::Keyboard));
     send(&root, &key_event(VK_SPACE, 0));
@@ -478,7 +481,6 @@ fn list_box_keyboard_arrows_move_focus_and_space_selects() {
 #[test]
 fn list_box_single_selection_follows_focus() {
     let (root, list) = list_box_with(3);
-    ListBox::set_single_selection_follows_focus(&list, true).expect("SingleSelectionFollowsFocus");
     assert!(UIElement::focus(&container_at(&list, 0), FocusState::Keyboard));
     send(&root, &key_event(VK_DOWN, 0));
     assert_eq!(Selector::selected_index(&list), 1);
@@ -1218,7 +1220,7 @@ mod flip_view {
         border
     }
 
-    fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+    pub(super) fn scroll_viewer_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
         let grid = Grid::create();
         let presenter = uno_element::ScrollContentPresenter::create();
         cx.register_name("ScrollContentPresenter", &presenter).expect("ScrollContentPresenter");
@@ -1709,32 +1711,21 @@ mod mcbp_list_view_base {
     #[test]
     fn navigation_targets_follow_the_arranged_containers() {
         let (_root, list) = list_view(5);
-        assert!(supports_key_navigation_action(KeyNavigationAction::Next));
-        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down, (0, 4)), (2, true));
-        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up, (0, 4)), (0, true));
+        assert!(supports_key_navigation_action(KeyNavigationAction::First));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Down), (2, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Up), (0, true));
         assert_eq!(
-            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up, (0, 4)),
+            get_target_index_from_navigation_action(&list, 0, KeyNavigationAction::Up),
             (0, false),
             "no wrap above the first item"
         );
         assert_eq!(
-            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right, (0, 4)),
+            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Right),
             (2, false),
             "a vertical list has nothing to the right"
         );
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First, (0, 4)), (0, true));
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last, (0, 4)), (4, true));
-        assert_eq!(
-            get_target_index_from_navigation_action(&list, 1, KeyNavigationAction::Next, (0, 2)),
-            (2, true),
-            "PageDown goes to the last visible item first"
-        );
-        assert_eq!(
-            get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Next, (0, 2)),
-            (4, true),
-            "then one page further"
-        );
-        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Previous, (2, 4)), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::First), (0, true));
+        assert_eq!(get_target_index_from_navigation_action(&list, 2, KeyNavigationAction::Last), (4, true));
     }
 
     #[test]
@@ -2015,5 +2006,457 @@ mod grouping {
             uno_element::virtualization::modern_collection_base_panel_sticky_headers::sticky_offset(&header),
             50.0
         );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Keyboard: the selection follows the focus (`SingleSelectionFollowsFocus`, 261228-g46).
+// ---------------------------------------------------------------------------------------------
+
+mod selection_follows_focus {
+    use super::*;
+    use uno_element::{
+        FindNextElementOptions, FocusManager, FocusNavigationDirection, ItemsStackPanel, ItemsWrapGrid,
+        Panel, UIElementCollection,
+    };
+    use uno_meta::tables::{
+        PROP_CONTROL_ISENABLED, PROP_CONTROL_TABNAVIGATION, PROP_ITEMSSTACKPANEL_ORIENTATION,
+        PROP_ITEMSWRAPGRID_ITEMWIDTH, PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS,
+        PROP_ITEMSWRAPGRID_ORIENTATION, PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS, PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS,
+    };
+
+    const VK_ENTER: u32 = 13;
+    const VK_LEFT: u32 = 37;
+    const VK_UP: u32 = 38;
+    const VK_RIGHT: u32 = 39;
+    const CTRL: u32 = VIRTUAL_KEY_MODIFIER_CONTROL;
+    const LISTS: [&str; 3] = ["box", "list", "grid"];
+    const LOCAL: i64 = 0;
+    const ONCE: i64 = 2;
+
+    fn set_tab_navigation(list: &DependencyObject, mode: i64) {
+        support::set_enum(list, PROP_CONTROL_TABNAVIGATION, mode);
+    }
+
+    fn set_follows(kind: &str, list: &DependencyObject, value: bool) {
+        list.set_value(PropertyIndex(follows_property(kind)), Value::Bool(value)).expect("SingleSelectionFollowsFocus");
+    }
+
+    fn follows_property(kind: &str) -> u32 {
+        if kind == "box" {
+            PROP_LISTBOX_SINGLESELECTIONFOLLOWSFOCUS
+        } else {
+            PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS
+        }
+    }
+
+    /// A list of `count` items in a vertical stacking panel, with the `TabNavigation` of the
+    /// default styles and a `SelectionChanged` recorder.
+    fn vertical(kind: &str, count: usize) -> (TestRoot, Strong<DependencyObject>) {
+        let (root, list) = match kind {
+            "box" => list_box_with(count),
+            "list" => list_view_like_with(kind, count, stack_panel_recipe, TypeIndex(TYPE_LISTVIEWITEM)),
+            _ => list_view_like_with(kind, count, stack_panel_recipe, TypeIndex(TYPE_GRIDVIEWITEM)),
+        };
+        set_tab_navigation(&list, ONCE);
+        UIElement::add_handler(
+            &list,
+            EventIndex(EVENT_SELECTOR_SELECTIONCHANGED),
+            record_selection,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        (root, list)
+    }
+
+    fn focus(list: &DependencyObject, index: u32) {
+        assert!(UIElement::focus(&container_at(list, index), FocusState::Keyboard), "focus item {index}");
+        support::drain_posted_work();
+        take_events();
+    }
+
+    fn disable(list: &DependencyObject, index: u32) {
+        container_at(list, index)
+            .set_value(PropertyIndex(PROP_CONTROL_ISENABLED), Value::Bool(false))
+            .expect("IsEnabled");
+    }
+
+    /// `(SelectedIndex, focused index)`.
+    fn state(root: &TestRoot, list: &DependencyObject) -> (i32, i32) {
+        let focused = FocusManager::get_focused_element(&root.content_root().xaml_root());
+        (Selector::selected_index(list), focused.map_or(-1, |item| ItemsControl::index_from_container(list, &item)))
+    }
+
+    /// Sends the key and returns whether it was handled.
+    fn press(root: &TestRoot, key: u32, modifiers: u32) -> bool {
+        let result = window_input(&root.content_root(), &key_event(key, modifiers)).expect("valid key");
+        support::drain_posted_work();
+        result.handled
+    }
+
+    #[test]
+    fn single_selection_follows_focus_is_true_by_default() {
+        for (kind, list) in [("box", ListBox::create()), ("list", ListView::create()), ("grid", GridView::create())] {
+            assert_eq!(list.get_value(PropertyIndex(follows_property(kind))), Value::Bool(true), "{kind}");
+        }
+    }
+
+    #[test]
+    fn arrow_home_and_end_select_and_focus() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 4);
+            focus(&list, 0);
+            assert!(press(&root, VK_DOWN, 0));
+            assert_eq!(state(&root, &list), (1, 1), "{kind} Down");
+            assert_eq!(take_events(), vec![(vec![text("item 1")], vec![])], "{kind}: one SelectionChanged");
+            press(&root, VK_UP, 0);
+            assert_eq!(state(&root, &list), (0, 0), "{kind} Up");
+            press(&root, VK_END, 0);
+            assert_eq!(state(&root, &list), (3, 3), "{kind} End");
+            press(&root, VK_HOME, 0);
+            assert_eq!(state(&root, &list), (0, 0), "{kind} Home");
+        }
+    }
+
+    #[test]
+    fn ctrl_moves_only_the_focus() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            Selector::set_selected_index(&list, 0).expect("SelectedIndex");
+            focus(&list, 0);
+            press(&root, VK_DOWN, CTRL);
+            assert_eq!(state(&root, &list), (0, 1), "{kind} Ctrl+Down");
+            press(&root, VK_DOWN, 0);
+            assert_eq!(state(&root, &list), (2, 2), "{kind} Down goes on from the focus");
+            press(&root, VK_END, CTRL);
+            assert_eq!(state(&root, &list), (2, 4), "{kind} Ctrl+End");
+            press(&root, VK_HOME, CTRL);
+            assert_eq!(state(&root, &list), (2, 0), "{kind} Ctrl+Home");
+        }
+    }
+
+    #[test]
+    fn follows_focus_false_moves_only_the_focus() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 3);
+            set_follows(kind, &list, false);
+            focus(&list, 0);
+            press(&root, VK_DOWN, 0);
+            assert_eq!(state(&root, &list), (-1, 1), "{kind} Down");
+            press(&root, VK_SPACE, 0);
+            assert_eq!(state(&root, &list), (1, 1), "{kind} Space");
+        }
+    }
+
+    #[test]
+    fn focus_by_code_selects_only_without_tab_navigation_once() {
+        // `ListViewBase::ItemFocused` (ListViewBase_Partial_Interaction.cpp:164-190); a ListBox
+        // has no such rule.
+        for (kind, mode, selected) in
+            [("box", ONCE, -1), ("list", ONCE, -1), ("grid", ONCE, -1), ("box", LOCAL, -1), ("list", LOCAL, 2), ("grid", LOCAL, 2)]
+        {
+            let (root, list) = vertical(kind, 4);
+            set_tab_navigation(&list, mode);
+            focus(&list, 2);
+            assert_eq!(state(&root, &list), (selected, 2), "{kind} TabNavigation {mode}");
+        }
+    }
+
+    #[test]
+    fn arrows_skip_disabled_items() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            disable(&list, 1);
+            focus(&list, 0);
+            press(&root, VK_DOWN, 0);
+            assert_eq!(state(&root, &list), (2, 2), "{kind} Down");
+            press(&root, VK_UP, 0);
+            assert_eq!(state(&root, &list), (0, 0), "{kind} Up");
+            press(&root, VK_DOWN, 0);
+            disable(&list, 3);
+            disable(&list, 4);
+            assert!(!press(&root, VK_DOWN, 0), "{kind}: nothing below takes the focus");
+            assert_eq!(state(&root, &list), (2, 2), "{kind}");
+        }
+    }
+
+    #[test]
+    fn arrows_across_the_panel_are_not_handled() {
+        for kind in ["box", "list"] {
+            let (root, list) = vertical(kind, 3);
+            focus(&list, 1);
+            for key in [VK_LEFT, VK_RIGHT] {
+                assert!(!press(&root, key, 0), "{kind} key {key}");
+                assert_eq!(state(&root, &list), (-1, 1), "{kind} key {key}");
+            }
+        }
+        let (root, list) = list_view_like_with("list", 3, horizontal_recipe, TypeIndex(TYPE_LISTVIEWITEM));
+        set_tab_navigation(&list, ONCE);
+        focus(&list, 1);
+        for key in [VK_UP, VK_DOWN] {
+            assert!(!press(&root, key, 0), "horizontal key {key}");
+            assert_eq!(state(&root, &list), (-1, 1), "horizontal key {key}");
+        }
+    }
+
+    fn horizontal_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+        let panel = ItemsStackPanel::create();
+        support::set_enum(&panel, PROP_ITEMSSTACKPANEL_ORIENTATION, 1);
+        panel
+    }
+
+    #[test]
+    fn none_multiple_and_extended_modes() {
+        for kind in LISTS {
+            // (SelectionMode, SelectedIndex after Down and after Ctrl+Down)
+            let modes: &[(i64, i32)] = if kind == "box" {
+                &[(SELECTION_MODE_MULTIPLE, -1), (SELECTION_MODE_EXTENDED, 1)]
+            } else {
+                &[
+                    (LIST_VIEW_SELECTION_MODE_NONE, -1),
+                    (LIST_VIEW_SELECTION_MODE_MULTIPLE, -1),
+                    (LIST_VIEW_SELECTION_MODE_EXTENDED, 1),
+                ]
+            };
+            for &(mode, selected) in modes {
+                let (root, list) = vertical(kind, 4);
+                if kind == "box" {
+                    ListBox::set_selection_mode(&list, mode).expect("SelectionMode");
+                } else {
+                    ListViewBase::set_selection_mode(&list, mode).expect("SelectionMode");
+                }
+                focus(&list, 0);
+                press(&root, VK_DOWN, 0);
+                assert_eq!(state(&root, &list), (selected, 1), "{kind} mode {mode} Down");
+                press(&root, VK_DOWN, CTRL);
+                assert_eq!(state(&root, &list), (selected, 2), "{kind} mode {mode} Ctrl+Down");
+            }
+        }
+    }
+
+    #[test]
+    fn arrows_raise_no_item_click() {
+        let (root, list) = vertical("list", 3);
+        ListViewBase::set_is_item_click_enabled(&list, true).expect("IsItemClickEnabled");
+        UIElement::add_handler(
+            &list,
+            EventIndex(EVENT_LISTVIEWBASE_ITEMCLICK),
+            record_item_click,
+            std::ptr::null_mut(),
+            None,
+            false,
+        );
+        focus(&list, 0);
+        take_item_clicks();
+        press(&root, VK_DOWN, 0);
+        assert_eq!(state(&root, &list), (1, 1));
+        assert!(take_item_clicks().is_empty(), "an arrow key is no click");
+        press(&root, VK_ENTER, 0);
+        assert_eq!(take_item_clicks(), vec![text("item 1")]);
+    }
+
+    #[test]
+    fn selection_by_code_moves_the_focus_inside_the_list() {
+        // `Selector::OnSelectionChanged` -> `SetFocusedItem` (Selector_Partial.cpp:976-995, 2369).
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            focus(&list, 0);
+            Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (3, 3), "{kind}");
+            press(&root, VK_DOWN, 0);
+            assert_eq!(state(&root, &list), (4, 4), "{kind} Down");
+        }
+    }
+
+    #[test]
+    fn selection_by_code_takes_no_focus_from_outside() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            Selector::set_selected_index(&list, 3).expect("SelectedIndex");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (3, -1), "{kind}");
+            assert!(FocusManager::get_focused_element(&root.content_root().xaml_root()).is_none(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_item_added_before_the_selection_moves_no_focus() {
+        for kind in LISTS {
+            let (root, list) = vertical(kind, 5);
+            Selector::set_selected_index(&list, 1).expect("SelectedIndex");
+            focus(&list, 1);
+            press(&root, VK_DOWN, CTRL);
+            press(&root, VK_DOWN, CTRL);
+            assert_eq!(state(&root, &list), (1, 3), "{kind}");
+            ItemCollection::insert_at(&ItemsControl::items(&list), 0, text("new")).expect("insert");
+            root.layout().expect("layout");
+            support::drain_posted_work();
+            assert_eq!(state(&root, &list), (2, 4), "{kind}: the same items have the selection and the focus");
+        }
+    }
+
+    /// A GridView with seven items in an ItemsWrapGrid of three columns.
+    fn wrapping_grid() -> (TestRoot, Strong<DependencyObject>) {
+        fn wrap_grid(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            let panel = ItemsWrapGrid::create();
+            support::set_enum(&panel, PROP_ITEMSWRAPGRID_ORIENTATION, 1);
+            support::set_f64(&panel, PROP_ITEMSWRAPGRID_ITEMWIDTH, 50.0);
+            panel
+                .set_value(PropertyIndex(PROP_ITEMSWRAPGRID_MAXIMUMROWSORCOLUMNS), Value::I32(3))
+                .expect("MaximumRowsOrColumns");
+            panel
+        }
+        let (root, list) = list_view_like_with("grid", 7, wrap_grid, TypeIndex(TYPE_GRIDVIEWITEM));
+        set_tab_navigation(&list, ONCE);
+        (root, list)
+    }
+
+    #[test]
+    fn grid_view_arrows_follow_the_rows() {
+        let (root, list) = wrapping_grid();
+        focus(&list, 1);
+        press(&root, VK_DOWN, 0);
+        assert_eq!(state(&root, &list), (4, 4), "the item below");
+        press(&root, VK_UP, 0);
+        assert_eq!(state(&root, &list), (1, 1), "the item above");
+        press(&root, VK_RIGHT, 0);
+        assert_eq!(state(&root, &list), (2, 2));
+        assert!(!press(&root, VK_RIGHT, 0), "the end of a row");
+        assert_eq!(state(&root, &list), (2, 2));
+        press(&root, VK_END, 0);
+        assert_eq!(state(&root, &list), (6, 6));
+        assert!(!press(&root, VK_RIGHT, 0), "the last item, in a row that is not full");
+        assert_eq!(state(&root, &list), (6, 6));
+    }
+
+    #[test]
+    fn a_list_box_scrolls_over_items_taller_than_itself() {
+        use uno_element::scrolling::ScrollViewer;
+        use uno_element::{ItemsPresenter, VirtualizingStackPanel};
+        use uno_meta::tables::{PROP_SCROLLVIEWER_EXTENTHEIGHT, TYPE_SCROLLVIEWER};
+
+        fn list_box_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            let viewer = ScrollViewer::create();
+            let factory = TemplateFactory::new(super::flip_view::scroll_viewer_template);
+            let template = ControlTemplate::create_for_target(TypeIndex(TYPE_SCROLLVIEWER), factory);
+            Control::set_template(&viewer, Some(&template)).expect("ScrollViewer template");
+            ContentControl::set_content(&viewer, Value::Object(ItemsPresenter::create())).expect("Content");
+            cx.register_name("ScrollViewer", &viewer).expect("ScrollViewer");
+            viewer
+        }
+        fn virtualizing_recipe(_cx: &mut TemplateContext) -> Strong<DependencyObject> {
+            VirtualizingStackPanel::create()
+        }
+
+        let root = window();
+        let list = ListBox::create();
+        let template = ControlTemplate::create_for_target(TypeIndex(TYPE_LISTBOX), TemplateFactory::new(list_box_template));
+        Control::set_template(&list, Some(&template)).expect("ListBox template");
+        let panel = ItemsPanelTemplate::create(TemplateFactory::new(virtualizing_recipe));
+        ItemsControl::set_items_panel(&list, Some(&panel)).expect("ItemsPanel");
+        for index in 0..20 {
+            let item = ListBoxItem::create();
+            support::set_f64(&item, PROP_FRAMEWORKELEMENT_HEIGHT, if index % 2 == 0 { 100.0 } else { 420.0 });
+            ItemCollection::append(&ItemsControl::items(&list), Value::Object(item));
+        }
+        let style = item_style(TypeIndex(TYPE_LISTBOXITEM), item_border_template);
+        ItemsControl::set_item_container_style(&list, Some(&style)).expect("ItemContainerStyle");
+        set_size(&list, 200.0, 300.0);
+        set_top_left(&list);
+        root.set_content(&list);
+        root.layout().expect("layout");
+
+        focus(&list, 0);
+        press(&root, VK_END, 0);
+        root.layout().expect("layout");
+        assert_eq!(state(&root, &list), (19, 19));
+        let viewer = Control::get_template_child(&list, "ScrollViewer").expect("ScrollViewer");
+        assert_eq!(viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(20.0), "one for each item");
+        let top = UIElement::transform_to_visual(&container_at(&list, 19), None).offset_y;
+        assert!((-120.5..=0.5).contains(&top), "the last item fills the list, its top is at {top}");
+        press(&root, VK_HOME, 0);
+        root.layout().expect("layout");
+        assert_eq!(state(&root, &list), (0, 0));
+        assert_eq!(viewer.get_value(PropertyIndex(PROP_SCROLLVIEWER_EXTENTHEIGHT)), Value::F64(20.0));
+        assert_eq!(UIElement::transform_to_visual(&container_at(&list, 0), None).offset_y, 0.0);
+    }
+
+    #[test]
+    fn grid_view_arrows_skip_disabled_items() {
+        let (root, list) = wrapping_grid();
+        disable(&list, 4);
+        focus(&list, 1);
+        press(&root, VK_DOWN, 0);
+        assert_eq!(state(&root, &list), (6, 6), "past the disabled item, to the last row");
+    }
+
+    #[test]
+    fn when_horizontal_keyboard_navigation() {
+        // Given_ListViewBase.cs: When_Horizontal_Keyboard_Navigation
+        let (root, sut) = list_view_like_with("list", 5, horizontal_recipe, TypeIndex(TYPE_LISTVIEWITEM));
+        Selector::set_selected_index(&sut, 1).expect("SelectedIndex");
+        assert!(UIElement::focus(&container_at(&sut, 1), FocusState::Pointer));
+        support::drain_posted_work();
+        assert_eq!(Selector::selected_index(&sut), 1);
+        press(&root, VK_RIGHT, 0);
+        press(&root, VK_RIGHT, 0);
+        assert_eq!(Selector::selected_index(&sut), 3);
+        press(&root, VK_LEFT, 0);
+        assert_eq!(Selector::selected_index(&sut), 2);
+    }
+
+    /// The body of `When_Focus_Tab` and `When_Focus_Shift_Tab`: a ListView with TabNavigation
+    /// Local and two items between two buttons. The upstream tests check only the focus; the
+    /// selection goes with it (`ListViewBase::ItemFocused`). Gives the focused item and SelectedIndex.
+    fn focus_tab(from: usize, direction: FocusNavigationDirection) -> (Option<usize>, i32) {
+        let root = window();
+        let stack = StackPanel::create();
+        let button = |content: &str| {
+            let button = uno_element::Button::create();
+            ContentControl::set_content(&button, text(content)).expect("Content");
+            button
+        };
+        let sut = ListView::create();
+        set_tab_navigation(&sut, LOCAL);
+        set_size(&sut, 200.0, 200.0);
+        ItemsControl::set_item_container_style(
+            &sut,
+            Some(&item_style(TypeIndex(TYPE_LISTVIEWITEM), item_border_template)),
+        )
+        .expect("ItemContainerStyle");
+        let items = ["item 1", "item 2"].map(|content| {
+            let item = ListViewItem::create();
+            ContentControl::set_content(&item, text(content)).expect("Content");
+            ItemCollection::append(&ItemsControl::items(&sut), Value::Object(item.clone()));
+            item
+        });
+        let children = Panel::children(&stack).expect("children");
+        for child in [button("Before"), sut.clone(), button("After")] {
+            UIElementCollection::append(&children, Value::Object(child)).expect("child");
+        }
+        root.set_content(&stack);
+        root.layout().expect("layout");
+
+        assert!(UIElement::focus(&items[from], FocusState::Keyboard));
+        support::drain_posted_work();
+        let options = FindNextElementOptions::with_search_root(stack);
+        assert!(FocusManager::try_move_focus_with_options(direction, FocusState::Keyboard, &options));
+        support::drain_posted_work();
+        let focused = FocusManager::get_focused_element(&root.content_root().xaml_root()).expect("focus");
+        (items.iter().position(|item| focused.ptr_eq(item)), Selector::selected_index(&sut))
+    }
+
+    #[test]
+    fn when_focus_tab() {
+        // Given_ListViewBase.cs: When_Focus_Tab
+        assert_eq!(focus_tab(0, FocusNavigationDirection::Next), (Some(1), 1), "the selection goes with the focus");
+    }
+
+    #[test]
+    fn when_focus_shift_tab() {
+        // Given_ListViewBase.cs: When_Focus_Shift_Tab
+        assert_eq!(focus_tab(1, FocusNavigationDirection::Previous), (Some(0), 0), "the selection goes with the focus");
     }
 }

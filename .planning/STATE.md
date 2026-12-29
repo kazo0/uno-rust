@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 current_phase: 11
 current_phase_name: Popup, Event and Lost-Edit Fixes
 status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-stopped_at: The blockers of the second milestone audit are fixed; human checks and the milestone close are open
+stopped_at: The audit blockers and the six defects after them are fixed; human checks and the milestone close are open
 last_updated: "2026-12-27T04:14:31.277Z"
 last_activity: 2026-12-28
-last_activity_desc: Second milestone audit; its six blockers, N7 and N8 fixed as quick tasks 261227-vgd, 261227-vgf and 261227-vgp
+last_activity_desc: Quick tasks 261228-g44, g46, g48, k81 and k83 fixed undo, the keys of text boxes and lists, the expand arrow and the XAML string forms
 state_head: c7d9da02e078fca99ae028cf1647bbd6f5c07715
 progress:
   total_phases: 11
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-25)
 Phase: 11 (Popup, Event and Lost-Edit Fixes) — merged, human checks open
 Plan: 18 of 18
 Status: Phase 11 executed (18 plans) and verified 6/6; human checks open
-Last activity: 2026-12-28 — quick tasks 261227-vgd, 261227-vgf and 261227-vgp fixed the six blockers of the second milestone audit, and N7 and N8
+Last activity: 2026-12-28 — quick tasks 261228-g44, 261228-g46 and 261228-g48 fixed four defects found while the audit blockers were fixed: undo in the TextBox, selection by arrow key in lists, the expand arrow with the runtime loader, XAML string forms; 261228-k81 and 261228-k83 fixed the Ctrl keys of text boxes (Ctrl+A replaced the text in a real window) and Home, End and the page keys in lists, with the ListBox that drew nothing when scrolled
 
 Progress: 293/293 plans ([█████████░] 91%).
 
@@ -195,6 +195,11 @@ None yet.
 | 261227-vgd | Draw lists without a height limit, paint the background of a Page, show the value of an editable ComboBox once | 2026-12-28 | 8ed06d14 | [261227-vgd-fix-audit-blockers-in-layout-and-paintin](./quick/261227-vgd-fix-audit-blockers-in-layout-and-paintin/) |
 | 261227-vgf | Let XAML fill CommandBar, RadialGradientBrush, geometries and NavigationViewItem.MenuItems | 2026-12-28 | 1b1a8f7d | [261227-vgf-fix-audit-blockers-in-xaml-commandbar-co](./quick/261227-vgf-fix-audit-blockers-in-xaml-commandbar-co/) |
 | 261227-vgp | Show the text commands in the context menu of TextBox, PasswordBox and TextBlock (undo left out, waits for the owner) | 2026-12-28 | 51a74c47 | [261227-vgp-show-the-text-commands-in-the-context-me](./quick/261227-vgp-show-the-text-commands-in-the-context-me/) |
+| 261228-g44 | Add undo and redo history to the TextBox | 2026-12-28 | fe08fba4 | [261228-g44-add-undo-and-redo-history-to-the-textbox](./quick/261228-g44-add-undo-and-redo-history-to-the-textbox/) |
+| 261228-g48 | Keep deferred NavigationViewItem parts in the runtime loader and accept XAML string forms | 2026-12-28 | 24f34c8e | [261228-g48-keep-deferred-navigationviewitem-parts-i](./quick/261228-g48-keep-deferred-navigationviewitem-parts-i/) |
+| 261228-g46 | Make selection follow focus in ListBox, ListView and GridView by default | 2026-12-28 | 7d828f5c | [261228-g46-make-selection-follow-focus-in-listbox-b](./quick/261228-g46-make-selection-follow-focus-in-listbox-b/) |
+| 261228-k81 | Take the Ctrl keys of text boxes only with Ctrl alone | 2026-12-28 | 05362dbf | [261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi](./quick/261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi/) |
+| 261228-k83 | Move focus and selection with Home, End and the page keys in scrolling lists | 2026-12-28 | 25829921 | [261228-k83-move-focus-and-selection-with-home-end-a](./quick/261228-k83-move-focus-and-selection-with-home-end-a/) |
 
 ### Roadmap Evolution
 

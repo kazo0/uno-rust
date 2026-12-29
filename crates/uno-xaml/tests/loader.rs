@@ -14,7 +14,7 @@ use uno_element::{
     Panel, RadialGradientBrush, TextBlock, UIElement, UIElementCollection,
 };
 use uno_element::buttons::HyperlinkButton;
-use uno_element::grid_definitions::RowDefinitionCollection;
+use uno_element::grid_definitions::{ColumnDefinition, ColumnDefinitionCollection, RowDefinition, RowDefinitionCollection};
 use uno_element::text_editing::TextBox;
 use uno_host::HostCallbacks;
 use uno_imaging::{PackagePath, install_package_provider};
@@ -30,7 +30,7 @@ use uno_meta::tables::{
 use uno_props::namescope;
 use uno_props::{DependencyObject, PropertyError, SolidColorBrush, StructValue, Value};
 use uno_styling::Application;
-use uno_types::{Color, Point};
+use uno_types::{Color, GridLength, GridUnitType, Point};
 use uno_xaml::{XamlError, XamlReader, resolve_uri};
 
 const PRESENTATION: &str = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -624,4 +624,95 @@ fn loaded_two_way_text_binding_writes_when_the_focus_is_lost() {
     assert!(UIElement::focus(&next, FocusState::Programmatic));
     queue.pump(0).expect("pump");
     assert_eq!(TextBlock::text(&shown), Value::Str("new".into()));
+}
+
+/// The points in a list of coordinates.
+fn points_of(numbers: &[f64]) -> Vec<Point> {
+    numbers.chunks(2).map(|pair| Point { x: pair[0], y: pair[1] }).collect()
+}
+
+/// Uno Given_XamlReader.When_DoubleCollection
+/// (uno@2644c82a6f src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Markup/Given_XamlReader.cs:28). The
+/// half that calls XamlBindingHelper.ConvertValue calls `convert_string_to_object`, which a
+/// binding uses too; the port has no XamlBindingHelper.
+#[test]
+fn when_double_collection() {
+    let rectangle = load(r#"<Rectangle NS StrokeDashArray="1,2" />"#);
+    let dashes = GeometryCollections::items(&object_in(&rectangle, PROP_SHAPE_STROKEDASHARRAY));
+    assert_eq!(dashes, [Value::F64(1.0), Value::F64(2.0)]);
+
+    let converted = uno_xaml::type_registry::convert_string_to_object("1,2", uno_meta::tables::TYPE_DOUBLECOLLECTION);
+    let Some(Value::Object(converted)) = converted else { panic!("no DoubleCollection") };
+    assert_eq!(GeometryCollections::items(&converted), [Value::F64(1.0), Value::F64(2.0)]);
+}
+
+/// Uno Given_XamlReader.When_PointCollection (the same file, line 110), with the same change.
+#[test]
+fn when_point_collection() {
+    let expected = points_of(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    let polygon = load(r#"<Polygon NS Points="0,1 2,3 4,5" />"#);
+    assert_eq!(GeometryCollections::points(&object_in(&polygon, PROP_POLYGON_POINTS)), expected);
+
+    let converted = uno_xaml::type_registry::convert_string_to_object("0,1 2,3 4,5", uno_meta::tables::TYPE_POINTCOLLECTION);
+    let Some(Value::Object(converted)) = converted else { panic!("no PointCollection") };
+    assert_eq!(GeometryCollections::points(&converted), expected);
+}
+
+#[test]
+fn every_property_of_type_point_collection_takes_text() {
+    for (name, property) in [
+        ("Polyline", PROP_POLYLINE_POINTS),
+        ("PolyLineSegment", PROP_POLYLINESEGMENT_POINTS),
+        ("PolyBezierSegment", uno_meta::tables::PROP_POLYBEZIERSEGMENT_POINTS),
+        ("PolyQuadraticBezierSegment", uno_meta::tables::PROP_POLYQUADRATICBEZIERSEGMENT_POINTS),
+    ] {
+        let shape = load(&format!(r#"<{name} NS Points="1,2 3 4"/>"#));
+        let points = GeometryCollections::points(&object_in(&shape, property));
+        assert_eq!(points, points_of(&[1.0, 2.0, 3.0, 4.0]), "{name}");
+    }
+}
+
+/// WinUI makes the collection of an unset StrokeDashArray on demand
+/// (winui@14364e6c src/dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Shapes.cs:99).
+#[test]
+fn stroke_dash_array_takes_items_without_a_collection() {
+    let rectangle = load("<Rectangle NS><Rectangle.StrokeDashArray><x:Double>2</x:Double><x:Double>1</x:Double></Rectangle.StrokeDashArray></Rectangle>");
+    let dashes = GeometryCollections::items(&object_in(&rectangle, PROP_SHAPE_STROKEDASHARRAY));
+    assert_eq!(dashes, [Value::F64(2.0), Value::F64(1.0)]);
+}
+
+/// The row heights and the column widths of `grid`.
+fn definitions(grid: &DependencyObject) -> [Vec<GridLength>; 2] {
+    let rows = Grid::row_definitions(grid);
+    let columns = Grid::column_definitions(grid);
+    [
+        (0..).map_while(|index| RowDefinitionCollection::get(&rows, index)).map(|row| RowDefinition::height(&row)).collect(),
+        (0..).map_while(|index| ColumnDefinitionCollection::get(&columns, index)).map(|column| ColumnDefinition::width(&column)).collect(),
+    ]
+}
+
+/// Uno Given_XamlReader.When_Grid_Uses_New_Succinct_Syntax
+/// (uno@2644c82a6f src/Uno.UI.UnitTests/Windows_UI_Xaml_Markup/XamlReaderTests/Given_XamlReader.cs:817),
+/// with the XAML of When_Grid_Uses_New_Succinct_Syntax.xamltest, and the column definitions of the
+/// WinUI sample (winui@14364e6c src/controls/dev/Breadcrumb/TestUI/BreadcrumbBarPage.xaml:88).
+#[test]
+fn when_grid_uses_new_succinct_syntax() {
+    let star = |value| GridLength { value, unit: GridUnitType::Star };
+    let pixel = |value| GridLength { value, unit: GridUnitType::Pixel };
+    let page = load(
+        r#"<Page NS Name="rootPage">
+          <Grid
+            x:Name="grid"
+            ColumnDefinitions="1*, 2*, Auto, *, 300"
+            RowDefinitions="1*, Auto, 25, 14, 20"
+            />
+        </Page>"#,
+    );
+    let grid = FrameworkElement::find_name(&page, "grid").expect("grid");
+    let [rows, columns] = definitions(&grid);
+    assert_eq!(rows, [star(1.0), GridLength::AUTO, pixel(25.0), pixel(14.0), pixel(20.0)]);
+    assert_eq!(columns, [star(1.0), star(2.0), GridLength::AUTO, star(1.0), pixel(300.0)]);
+
+    let grid = load(r#"<Grid NS ColumnDefinitions="*, 500px"><Grid.RowDefinitions>Auto,*</Grid.RowDefinitions></Grid>"#);
+    assert_eq!(definitions(&grid), [vec![GridLength::AUTO, star(1.0)], vec![star(1.0), pixel(500.0)]]);
 }

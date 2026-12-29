@@ -7,8 +7,10 @@
 //!   winui@14364e6c src/dxaml/xcp/components/input/lib/KeyboardUtility.cpp
 //!
 //! The table is a static `match` (binary-size rule: no startup registration and no runtime-built
-//! map). Characters come from winit's `KeyEvent::text` rather than Win32 `WM_CHAR`; the known
-//! differences (dead keys, Alt+numpad) are recorded in
+//! map). Characters come from winit's `KeyEvent::text_with_all_modifiers`, the content of `WM_CHAR`.
+//! `KeyEvent::text` leaves Ctrl out: it is "a" for Ctrl+A, where `WM_CHAR` is U+0001 and types
+//! nothing. For the right Alt key of a layout with AltGr, winit removes Ctrl and Alt from the
+//! modifiers. The known differences (dead keys, Alt+numpad) are recorded in
 //! `tracking/deviations/05-11-win32-keyboard-through-winit.md`.
 
 use uno_host::input_event::{

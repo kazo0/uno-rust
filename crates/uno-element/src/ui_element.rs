@@ -1999,7 +1999,7 @@ fn rect_f64(rect: RectF) -> uno_types::Rect {
 // LF_VIEWPORT_DIRTY paths, and queue order is registration order rather than tree order; port
 // the dirty flags if listener counts make the pass show up in profiles.
 pub(crate) fn effective_viewport_walk(
-    root: &crate::content_root::ContentRoot,
+    root: &crate::content_root::ContentRootState,
     arrange_rect: RectF,
     listeners: &[Strong<DependencyObject>],
 ) {

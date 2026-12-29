@@ -35,6 +35,8 @@ use uno_props::{DependencyObject, Value};
 
 const VK_TAB: u32 = 9;
 const VK_ENTER: u32 = 13;
+const VK_END: u32 = 35;
+const VK_HOME: u32 = 36;
 const VK_DOWN: u32 = 40;
 
 /// Frames rendered after each key (0.2 s on the fake clock), past every Fluent state transition.
@@ -194,6 +196,68 @@ fn shell_shift_tab_enters_menu_on_selected_item() {
     key(&mut host, VK_TAB);
     let after = focused(&host).expect("Tab from the shell menu keeps focus");
     assert!(!is_menu_item(&after), "Tab from the selected item leaves the shell menu, got {:?}", shell_tag(&after));
+}
+
+/// A walk with Tab through the Lists page changes no selection, and an arrow key goes on from the
+/// selected item (`SingleSelectionFollowsFocus`, 261228-g46).
+#[test]
+fn tab_through_the_lists_page_keeps_every_selection() {
+    use uno_element::FrameworkElement;
+    use uno_element::selectors::selector::Selector;
+
+    let mut host = show("Lists");
+    let page = shell::current_page().expect("Lists page");
+    let lists = ["SampleListBox", "SampleListView", "SampleGridView"]
+        .map(|name| FrameworkElement::find_name(&page, name).unwrap_or_else(|| panic!("no {name}")));
+    let selections = || lists.each_ref().map(|list| Selector::selected_index(list));
+    assert_eq!(selections(), [1, 0, 2]);
+
+    for list in &lists {
+        tab_until(&mut host, "a list", |now| is_within(now, list));
+        assert_eq!(selections(), [1, 0, 2]);
+    }
+    tab_until(&mut host, "the end of the page", |now| !is_within(now, &page));
+    assert_eq!(selections(), [1, 0, 2], "Tab through the page changes no selection");
+
+    tab_until(&mut host, "SampleListBox", |now| is_within(now, &lists[0]));
+    key(&mut host, VK_DOWN);
+    assert_eq!(selections(), [2, 0, 2], "Down goes on from the selected item");
+}
+
+/// End and Home in the lists of the Lists page move the focus, and in a list with a selection the
+/// selection, to the last and the first item, which the list then shows; the page keeps the list in
+/// view (261228-k83).
+#[test]
+fn home_and_end_reach_the_ends_of_the_lists() {
+    use uno_element::selectors::selector::Selector;
+    use uno_element::{FrameworkElement, ItemCollection, ItemsControl, UIElement};
+
+    // The top and the bottom in the window.
+    let span = |element: &Strong<DependencyObject>| {
+        let top = UIElement::transform_to_visual(element, None).offset_y;
+        (top, top + f64::from(UIElement::render_size(element).height))
+    };
+    let mut host = show("Lists");
+    let page = shell::current_page().expect("Lists page");
+    for (name, selects) in [("SampleListBox", true), ("GroupedListView", false)] {
+        let list = FrameworkElement::find_name(&page, name).unwrap_or_else(|| panic!("no {name}"));
+        let last = ItemCollection::size(&ItemsControl::items(&list)) as i32 - 1;
+        assert!(last > 0, "{name} has items");
+        tab_until(&mut host, name, |now| is_within(now, &list));
+        for (pressed, index) in [(VK_END, last), (VK_HOME, 0)] {
+            key(&mut host, pressed);
+            let item = ItemsControl::container_from_index(&list, index as u32).expect("container");
+            let now = focused(&host).expect("the key keeps the focus");
+            assert!(now.ptr_eq(&item), "{name} key {pressed}: the focus is on item {index}");
+            assert_eq!(Selector::selected_index(&list), if selects { index } else { -1 }, "{name} key {pressed}");
+            let ((top, bottom), (list_top, list_bottom)) = (span(&item), span(&list));
+            assert!(
+                top >= list_top - 0.5 && bottom <= list_bottom + 0.5,
+                "{name} key {pressed}: item {index} at {top}..{bottom} is in the list at {list_top}..{list_bottom}"
+            );
+            assert!(top >= 0.0 && bottom <= f64::from(shell::WINDOW.1), "{name}: item {index} is in the window");
+        }
+    }
 }
 
 // G13. Keep these routed pointer checks separate from the keyboard-only shell walks.

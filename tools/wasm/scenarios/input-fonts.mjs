@@ -23,8 +23,8 @@
 //             repeats each. A package copy with one corrupt font byte must not start; its page
 //             shows a message and calls nothing in the module again.
 //   page      raster at DPR 1: the page takes the keyboard before any click, the browser's context
-//             menu stays closed, Shift+Insert pastes once from the system clipboard, keys without a
-//             code and edits that arrive only as input reach the core once, committed IME text
+//             menu stays closed, Shift+Insert pastes once from the system clipboard, Shift+Delete
+//             cuts once to it, keys without a code and edits that arrive only as input reach the core once, committed IME text
 //             leaves the hidden textarea, and the DPR media query is well formed.
 //
 // Runs the Diagnostic package (tools/wasm/build.ps1 -Mode Diagnostic), rebuilt when stale. Input
@@ -555,7 +555,7 @@ function collector(report) {
 // expects nothing can prove its event arrived. `menus` holds `defaultPrevented` as `window` saw it.
 const RECORD = `(() => {
   const seen = window.__seen = { keys: [], dom: {}, menus: [], queries: [] };
-  for (const type of ['keydown', 'keyup', 'beforeinput', 'paste', 'copy'])
+  for (const type of ['keydown', 'keyup', 'beforeinput', 'paste', 'copy', 'cut'])
     window.addEventListener(type, (e) => { const k = type === 'beforeinput' ? e.inputType : type; seen.dom[k] = (seen.dom[k] ?? 0) + 1; }, true);
   window.addEventListener('contextmenu', (e) => seen.menus.push(e.defaultPrevented));
   const send = Module._uno_input_key;
@@ -632,6 +632,15 @@ async function runPage(ctx, report) {
     const s = await read();
     check('page.shift_insert.pastes_once', before.stats.copies > 0 && s.len === 4 && s.hash === fnv('abab')
       && s.stats.pastes - before.stats.pastes === 1 && seen.dom.paste === 1, `len=${s.len} pastes=${s.stats.pastes - before.stats.pastes} ${JSON.stringify(seen)}`);
+  });
+  await step('page.shift_delete.cuts_once', async () => {
+    await type('ab');
+    await press('KeyA', 'a', 65, 2);
+    const before = await read();
+    const seen = await during(() => press('Delete', 'Delete', 46, 8, ['cut']));
+    const s = await read();
+    check('page.shift_delete.cuts_once', s.len === 0 && s.stats.cuts - before.stats.cuts === 1 && seen.dom.cut === 1,
+      `len=${s.len} cuts=${s.stats.cuts - before.stats.cuts} ${JSON.stringify(seen)}`);
   });
   await step('page.ctrl_insert.copies_once', async () => {
     await type('ab');

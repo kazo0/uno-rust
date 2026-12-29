@@ -55,9 +55,10 @@ use std::ffi::c_void;
 use uno_base::Strong;
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
-    EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED, PROP_LISTVIEWBASE_CANDRAGITEMS,
-    PROP_LISTVIEWBASE_CANREORDERITEMS, PROP_LISTVIEWBASE_ISITEMCLICKENABLED,
-    PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED, PROP_LISTVIEWBASE_ISSWIPEENABLED,
+    EVENT_UIELEMENT_GETTINGFOCUS, EVENT_UIELEMENT_KEYDOWN, PROP_CONTROL_ISENABLED,
+    PROP_LISTVIEWBASE_CANDRAGITEMS, PROP_LISTVIEWBASE_CANREORDERITEMS,
+    PROP_LISTVIEWBASE_ISITEMCLICKENABLED, PROP_LISTVIEWBASE_ISMULTISELECTCHECKBOXENABLED,
+    PROP_LISTVIEWBASE_ISSWIPEENABLED,
     PROP_LISTVIEWBASE_SELECTEDITEMS, PROP_LISTVIEWBASE_SELECTIONMODE,
     PROP_LISTVIEWBASE_SINGLESELECTIONFOLLOWSFOCUS, TYPE_GRIDVIEW, TYPE_LISTVIEWBASE,
 };
@@ -134,6 +135,14 @@ pub(crate) fn create_list_view_base_derived(
         None,
         false,
     );
+    add_handler_record(
+        &control,
+        EventIndex(EVENT_UIELEMENT_GETTINGFOCUS),
+        selector::on_getting_focus as RoutedEventHandlerFn,
+        std::ptr::null_mut(),
+        None,
+        false,
+    );
     control
 }
 
@@ -165,12 +174,7 @@ fn clear_container(
     item: &Value,
 ) {
     ItemsControl::clear_container_for_item_override_default(control, container, item);
-    if is_selector_item(container) {
-        let _ = container.set_value(
-            PropertyIndex(uno_meta::tables::PROP_SELECTORITEM_ISSELECTED),
-            Value::Bool(false),
-        );
-    }
+    selector::clear_selector_container(control, container);
     container_content_changing::on_container_cleared(control, container, item);
 }
 
@@ -533,6 +537,7 @@ fn list_base_template(cx: &mut TemplateContext) -> Strong<DependencyObject> {
     }
 
     let scroll_viewer = ScrollViewer::create();
+    let _ = cx.register_name("ScrollViewer", &scroll_viewer);
     for property in [
         PROP_CONTROL_TABNAVIGATION,
         PROP_SCROLLVIEWER_HORIZONTALSCROLLMODE,

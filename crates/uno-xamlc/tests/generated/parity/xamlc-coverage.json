@@ -63,6 +63,13 @@
     "profile": "skia-desktop"
   },
   {
+    "class": "fixtures.StringCollections",
+    "conditional": [],
+    "file": "StringCollections.xaml",
+    "mode": "compiled",
+    "profile": "skia-desktop"
+  },
+  {
     "class": "fixtures.StringResources",
     "conditional": [],
     "file": "StringResources.xaml",

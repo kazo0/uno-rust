@@ -121,6 +121,17 @@ impl ObjectNode {
         })
     }
 
+    /// The text of an element that holds nothing else.
+    pub fn only_text(&self) -> Option<&str> {
+        match self.members.as_slice() {
+            [member] if member.implicit => match member.values.as_slice() {
+                [ValueNode::Text(text, _)] => Some(text),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// The local part of the element name (`Double` in `x:Double`).
     pub fn local_name(&self) -> &str {
         self.name.split_once(':').map_or(&self.name, |(_, local)| local)
@@ -406,6 +417,13 @@ pub(crate) fn build_value(node: &ObjectNode, env: &mut Env<'_>) -> Result<Value,
         return type_registry::convert_image_source(text)
             .map_err(|m| env.doc.error(node.pos, m));
     }
+    // `<PointCollection>0,0 10,10</PointCollection>`
+    if type_registry::takes_collection_text(ty)
+        && let Some(text) = node.only_text()
+    {
+        return type_registry::convert_string_to_object(text, ty.0)
+            .ok_or_else(|| env.doc.error(node.pos, format!("'{text}' is not a valid {}", node.name)));
+    }
     if matches!(ty.0, TYPE_CONTROLTEMPLATE | TYPE_DATATEMPLATE | TYPE_ITEMSPANELTEMPLATE) {
         return build_template(node, ty, env).map(Value::Object);
     }
@@ -674,6 +692,17 @@ fn apply_member(
             }
             return Ok(());
         }
+        // `<Grid ColumnDefinitions="*,Auto">` fills the collection of the Grid.
+        uno_meta::tables::PROP_GRID_ROWDEFINITIONS | uno_meta::tables::PROP_GRID_COLUMNDEFINITIONS
+            if metadata_api::is_assignable_from(TypeIndex(uno_meta::tables::TYPE_GRID), object.type_index())
+                && matches!(member.values.as_slice(), [ValueNode::Attribute(t, _) | ValueNode::Text(t, _)] if !t.trim_start().starts_with('{')) =>
+        {
+            let text = single_text(member, env)?;
+            return uno_element::Grid::append_definitions_from_string(object, prop, &text).map_err(|_| {
+                let name = metadata_api::property_info(prop).map(|p| p.name().to_owned()).unwrap_or_default();
+                env.doc.error(value_pos(&member.values[0]), format!("'{text}' is not a valid value for {name}"))
+            });
+        }
         PROP_SETTER_TARGET => {
             let text = single_text(member, env)?;
             return Setter::set_target(object, Some(Value::Str(text.as_str().into())))
@@ -822,13 +851,18 @@ fn with_file(mut error: XamlParseError, file: &str) -> XamlParseError {
 }
 
 /// Whether a collection member holds exactly one object that is itself the collection value
-/// (`<Border.Resources><ResourceDictionary/></Border.Resources>`).
+/// (`<Border.Resources><ResourceDictionary/></Border.Resources>`), or the text of the whole
+/// collection (`<Polygon.Points>0,0 10,10</Polygon.Points>`).
 fn single_value_assignable(prop: PropertyIndex, member: &MemberNode, env: &Env<'_>) -> bool {
-    let [ValueNode::Object(child)] = member.values.as_slice() else {
-        return false;
-    };
     let Some(info) = metadata_api::property_info(prop) else {
         return false;
+    };
+    let child = match member.values.as_slice() {
+        [ValueNode::Object(child)] => child,
+        [ValueNode::Attribute(..) | ValueNode::Text(..)] => {
+            return type_registry::takes_collection_text(TypeIndex(info.value_type()));
+        }
+        _ => return false,
     };
     let child_ty = child.ty.or_else(|| env.doc.resolve_type_name(&child.name));
     info.value_type() != 0
@@ -1097,11 +1131,41 @@ pub(crate) fn add_item(object: &Strong<DependencyObject>, prop: PropertyIndex, i
             &as_object(&item)?,
         )
         .map_err(|e| format!("{e:?}")),
-        _ => match object.get_value(prop) {
-            Value::Object(collection) => add_to_collection(&collection, &item),
-            _ => Err("the property has no collection to add to".to_owned()),
-        },
+        _ => {
+            let present = object.get_value(prop);
+            // `<Polygon.Points><StaticResource .../></Polygon.Points>` names the whole collection.
+            if let Value::Object(whole) = &item
+                && is_geometry_collection(whole.type_index())
+                && metadata_api::property_info(prop).is_some_and(|info| info.value_type() == whole.type_index().0)
+                && !matches!(&present, Value::Object(collection) if GeometryCollections::size(collection) > 0)
+            {
+                return object.set_value(prop, item).map_err(|e| format!("{e:?}"));
+            }
+            match present {
+                Value::Object(collection) => add_to_collection(&collection, &item),
+                // WinUI makes this collection on demand (`IsValueCreatedOnDemand`).
+                _ if prop.0 == uno_meta::tables::PROP_SHAPE_STROKEDASHARRAY => {
+                    let dashes = uno_element::DoubleCollection::create();
+                    add_to_collection(&dashes, &item)?;
+                    object.set_value(prop, Value::Object(dashes)).map_err(|e| format!("{e:?}"))
+                }
+                _ => Err("the property has no collection to add to".to_owned()),
+            }
+        }
     }
+}
+
+/// The collections whose items [`GeometryCollections`] holds.
+fn is_geometry_collection(ty: TypeIndex) -> bool {
+    [
+        uno_meta::tables::TYPE_PATHFIGURECOLLECTION,
+        uno_meta::tables::TYPE_PATHSEGMENTCOLLECTION,
+        uno_meta::tables::TYPE_GEOMETRYCOLLECTION,
+        uno_meta::tables::TYPE_POINTCOLLECTION,
+        uno_meta::tables::TYPE_DOUBLECOLLECTION,
+    ]
+    .into_iter()
+    .any(|base| metadata_api::is_assignable_from(TypeIndex(base), ty))
 }
 
 /// `IList.Add` on a collection object, through the collection's own API.
@@ -1121,16 +1185,7 @@ pub(crate) fn add_to_collection(collection: &Strong<DependencyObject>, item: &Va
         GradientStopCollection::append(collection, item).map(drop)
     } else if is(TYPE_TRANSFORMCOLLECTION) {
         TransformCollection::append(collection, item).map(drop)
-    } else if [
-        uno_meta::tables::TYPE_PATHFIGURECOLLECTION,
-        uno_meta::tables::TYPE_PATHSEGMENTCOLLECTION,
-        uno_meta::tables::TYPE_GEOMETRYCOLLECTION,
-        uno_meta::tables::TYPE_POINTCOLLECTION,
-        uno_meta::tables::TYPE_DOUBLECOLLECTION,
-    ]
-    .into_iter()
-    .any(is)
-    {
+    } else if is_geometry_collection(ty) {
         GeometryCollections::append(collection, item).map(drop)
     } else if is(TYPE_DEPENDENCYOBJECTCOLLECTION) {
         DependencyObjectCollection::append(collection, item).map(drop)

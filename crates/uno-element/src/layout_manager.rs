@@ -33,7 +33,7 @@ use uno_base::{Strong, Weak};
 use uno_props::DependencyObject;
 use uno_types::{RectF, Size, SizeF};
 
-use crate::content_root::ContentRoot;
+use crate::content_root::{ContentRoot, ContentRootState};
 use crate::event_manager::{has_handler, raise_direct_event};
 use crate::framework_element::FrameworkElement;
 use crate::layout_storage::LayoutStorage;
@@ -338,7 +338,7 @@ fn raise_layout_updated() {
 /// (`RaiseEffectiveViewportChangedEvents`, :638-666). The queue is moved out before any handler
 /// runs and no `LAYOUT` borrow is held across a handler (ADR 0003). Returns whether any event
 /// was raised.
-fn run_effective_viewport_pass(root: &ContentRoot, arrange_rect: RectF) -> bool {
+fn run_effective_viewport_pass(root: &ContentRootState, arrange_rect: RectF) -> bool {
     let listeners =
         LAYOUT.with(|layout| live_subscribers(&mut layout.borrow_mut().effective_viewport_listeners));
     if listeners.is_empty() {
@@ -383,6 +383,10 @@ fn clear_size_changed_queue() {
 ///
 /// Loaded events that wait for this layout are raised by the next frame or pump.
 pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
+    update_layout_of_root(root.state())
+}
+
+fn update_layout_of_root(root: &ContentRootState) -> Result<(), LayoutError> {
     layout_pass(root)?;
     if !is_in_layout() {
         crate::event_manager::schedule_waiting_loaded();
@@ -390,8 +394,17 @@ pub fn update_layout(root: &ContentRoot) -> Result<(), LayoutError> {
     Ok(())
 }
 
+/// `UIElement.UpdateLayout`: [`update_layout`] for the content root of `element`. Nothing happens
+/// outside of a live tree or while a layout is running.
+pub(crate) fn update_layout_of(element: &DependencyObject) {
+    if let Some(root) = crate::content_root::root_state_for_element(element) {
+        // A layout cycle is reported by the next frame, which runs the same pass.
+        let _ = update_layout_of_root(&root);
+    }
+}
+
 /// [`update_layout`] for the frame, which raises Loaded itself and needs no work item for it.
-pub(crate) fn layout_pass(root: &ContentRoot) -> Result<(), LayoutError> {
+pub(crate) fn layout_pass(root: &ContentRootState) -> Result<(), LayoutError> {
     let Some(content) = root.root_visual() else {
         // A root with no content still lays out open popups (a parentless popup opens against
         // its XamlRoot's origin).
@@ -411,7 +424,7 @@ pub(crate) fn layout_pass(root: &ContentRoot) -> Result<(), LayoutError> {
     let mut plugin_size_changed = root.previous_layout_size() != Some(size);
     if !plugin_size_changed
         && !UIElement::requires_layout(&content)
-        && !crate::popup_root::popups_require_layout(root.state())
+        && !crate::popup_root::popups_require_layout(root)
     {
         return Ok(());
     }
@@ -440,7 +453,7 @@ pub(crate) fn layout_pass(root: &ContentRoot) -> Result<(), LayoutError> {
             // Popup layer layout (`CPopupRoot::MeasureOverride`/`ArrangeOverride`, Popup.cpp:
             // 4043-4179): measures and arranges each open popup's child at the popup's offsets.
             crate::popup_root::layout(root);
-            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root.state())
+            if UIElement::requires_layout(&content) || crate::popup_root::popups_require_layout(root)
             {
                 continue;
             }

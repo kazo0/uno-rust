@@ -119,6 +119,7 @@ const VK_X: u32 = 88;
 
 /// `VirtualKeyModifiers` bits.
 const MODIFIER_CONTROL: u32 = 1;
+const MODIFIER_MENU: u32 = 2;
 const MODIFIER_SHIFT: u32 = 4;
 
 /// `Visibility.Visible` / `Visibility.Collapsed`.
@@ -912,12 +913,16 @@ extern "C" fn on_key_down(_ctx: *mut c_void, sender: &DependencyObject, args: &m
     let key = key_args.key();
     let modifiers = key_args.modifiers();
     let ctrl = modifiers & MODIFIER_CONTROL != 0;
+    let alt = modifiers & MODIFIER_MENU != 0;
     let shift = modifiers & MODIFIER_SHIFT != 0;
     let handled = match key {
+        _ if !super::takes_edit_key(key, modifiers) => false,
         VK_BACK => apply_model_op(&password_box, |model, pending, _| {
             *pending = None;
             if ctrl { model.delete_previous_word() } else { model.delete_previous_code_point() }
         }),
+        // Shift+Delete is a cut, and a password is never cut (Ctrl+X below).
+        VK_DELETE if shift && !alt => false,
         VK_DELETE => apply_model_op(&password_box, |model, pending, _| {
             *pending = None;
             if ctrl { model.delete_next_word() } else { model.delete_next_code_point() }

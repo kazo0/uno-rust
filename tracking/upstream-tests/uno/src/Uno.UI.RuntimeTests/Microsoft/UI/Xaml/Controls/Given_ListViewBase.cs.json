@@ -137,7 +137,7 @@
       "name": "When_Extended_Selection_SelectedIndex_Changed_Mixed"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Horizontal_Keyboard_Navigation"
     },
     {
@@ -193,7 +193,7 @@
       "name": "ListView_ObservableCollection_Creation_Count"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Arrow_keys_ListView_Only_Scrolled_As_Needed"
     },
     {
@@ -345,11 +345,11 @@
       "name": "When_Binding_and_Item_Removed"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Focus_Tab"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_Focus_Shift_Tab"
     },
     {
@@ -449,7 +449,7 @@
       "name": "When_SelectionChanged_Item_Is_BroughtIntoView_TabView"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_SelectionChanged_Without_Focus_Item_Is_Not_BroughtIntoView"
     },
     {
@@ -457,7 +457,7 @@
       "name": "When_SelectionChanged_After_Focus_Left_Item_Is_Not_BroughtIntoView"
     },
     {
-      "disposition": "n/a:needs the Uno XAML runtime-test harness (XamlReader templates/UITestHelper pages) or features outside the ported ListViewBase slice (grouping, drag/drop, incremental loading, real ScrollViewer templates)",
+      "disposition": "ported",
       "name": "When_SelectionChanged_With_Focus_Partially_Visible_Item_Is_Scrolled_Minimally"
     },
     {
