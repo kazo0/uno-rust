@@ -86,8 +86,9 @@ merged, however correct the code looks.
 ## The gates
 
 Every change passes the same gates CI runs
-([.github/workflows/ci.yml](.github/workflows/ci.yml)). Locally, the ones that
-matter for most contributions:
+([.github/workflows/ci.yml](.github/workflows/ci.yml)), except the size check, which
+runs each night on `main` and not on pull requests (locally: `cargo xtask size`).
+Locally, the ones that matter for most contributions:
 
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings   # zero warnings
