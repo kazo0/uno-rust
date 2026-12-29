@@ -47,7 +47,7 @@ created: "2026-12-29"
 | 12-07-02 | 07 | 2 | APP-16 | T-12-16, T-12-17 | A moved element does not disappear | unit | `cargo test -p uno-element --no-fail-fast`; `cargo clippy -p uno-element --all-targets -- -D warnings` | yes, cases new | pending |
 | 12-07-03 | 07 | 2 | APP-16 | T-12-15 | C status and last error; the frame ends | C ABI, goldens | `cargo test -p uno-capi --no-fail-fast`; `cargo clippy --workspace --all-targets -- -D warnings` | yes, cases new | pending |
 | 12-08-01 | 08 | 2 | TOOL-07 | T-12-18, T-12-19 | GitHub runners only; no skip | static, then the CI run | see the plan | yes | pending |
-| 12-08-02 | 08 | 2 | TOOL-07 | T-12-20 | Each check reports its own result | static, then the CI run | `node -e "const t=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); if(/\t/.test(t)\|\|!/^ +id: tests$/m.test(t)) process.exit(1)"` | yes | pending |
+| 12-08-02 | 08 | 2 | TOOL-07 | T-12-20 | Each check reports its own result | static, then the CI run | `node -e "const t=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); const n=t.split('\n').filter(l=>l.trim()==='id: tests').length; console.log(n); if(n!==1\|\|t.includes(String.fromCharCode(9))) process.exit(1)"` | yes | pending |
 | 12-09-01 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-22 | Only assert messages are copied | static | see the plan | no, Task 1 makes them | pending |
 | 12-09-02 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-21 | Only the owner decides | by a person | none: needs a person | — | pending |
 | 12-09-03 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-21 | Only a person records a check | by a person | none: needs a person | — | pending |

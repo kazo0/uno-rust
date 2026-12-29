@@ -95,14 +95,19 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 **Plans**: 9 plans
 
 Plans:
+**Wave 1**
 - [ ] 12-01-PLAN.md — The surface fails and the window shows its page in software (CO-68), tracer (wave 1)
 - [ ] 12-02-PLAN.md — Check of the Skia library at start, library for macOS and arm64 Linux (CO-74) (wave 1)
 - [ ] 12-03-PLAN.md — Checks for gradients and for all frames of an animated image (CO-77, CO-78) (wave 1)
 - [ ] 12-04-PLAN.md — Frame status of the core, two fixed sizes in the C contract (wave 1)
 - [ ] 12-05-PLAN.md — `image-diff --all` passes and stops only for the right reason (CO-140) (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 12-06-PLAN.md — GL once more, no GL configuration, close order, empty frame (CO-68, CO-69, CO-70, CO-72) (wave 2)
 - [ ] 12-07-PLAN.md — No visual inside itself (CO-87) (wave 2)
 - [ ] 12-08-PLAN.md — The test jobs on macOS and arm64 Linux (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 12-09-PLAN.md — Cause of the two Mac tests, decision and checks 1 and 5 by the owner (wave 3)
 
 ### Phase 13: Touch and Scrolling

@@ -651,15 +651,20 @@ Write down date, device and commit for each. Checks 1 and 5 record a good state,
 | A8 | The names of the functions cost about 7 KB | CO-74 | `size` job shows it; the reserve is 339 KB |
 | A9 | Win+Ctrl+Shift+B loses the GL context | Plan 09 | The check shows nothing; use the build with an injected fault |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Software after GL on real hardware.** Known: it works with Microsoft's software GL. Unclear: a real driver. Recommendation: build the cheap way, decide in plan 09.
+   **RESOLVED:** plan 12-06 builds it on the same window; plan 12-09, Task 3, point 4 is the check on a real GPU. A new window is the follow-up if it fails.
 2. **The two Mac tests.** Known: which tests, and that they are old failures. Unclear: the messages and causes. Recommendation: plan 08 collects, the owner decides in plan 09. Criterion 4 stays open until then.
+   **RESOLVED:** plan 12-08 adds the jobs; plan 12-09 writes down the causes (Task 1) and asks the owner (Task 2). The causes themselves are not known yet.
 3. **Limit for animated images.** The sum limit refuses some real GIFs (800 x 600 with 140 frames). Recommendation: take `MAX_IMAGE_PIXELS` for the sum, tell the owner in plan 09, and list "decode one frame at a time" as a new open item.
+   **RESOLVED:** plan 12-03 takes 128 Mi pixels for all frames together instead, so the 800 x 600 file still plays. Plan 12-09, Task 3, point 6 asks the owner about decoding one frame at a time.
 4. **Extra deliverables.** SUMMARY.md lists the input queue and the Android and iOS names under this phase, but no success criterion needs them. Recommendation: queue as optional plan 10, names to the phases of these hosts. Tell the owner if plan 10 is dropped.
+   **RESOLVED:** not planned. 12-CONTEXT.md defers the queue to phase 16 and the names to phases 29 and 31. The macOS name is in plan 12-02.
 
 5. **When the owner does checks 1 and 5.** SUMMARY.md says "By hand, first"; D-08 says "before host code moves", which is phase 15. This file puts them at the end of phase 12, because plan 06 changes how the window draws and an earlier check would
    have to be repeated. If the owner also wants a record from before plan 06, do both checks once more at the start; it costs only their time. Ask.
+   **RESOLVED:** plan 12-09, Task 3, on the final code commit of the phase. No plan has a check before 12-06.
 
 ## Environment Availability
 
