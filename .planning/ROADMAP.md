@@ -92,7 +92,18 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
   3. A gradient with too few positions, an animated image that is too large and a visual inside itself each give an error or a safe picture, and the app goes on drawing.
   4. CI runs the core tests on macOS and arm64 Linux and they pass; the cause of the two failing tests is written down, and no tolerance is wider without the owner.
   5. A person does check 1 (window and mouse) and check 5 (look of the catalog) on Windows, so that a good state is on record before the host code moves.
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+- [ ] 12-01-PLAN.md — The surface fails and the window shows its page in software (CO-68), tracer (wave 1)
+- [ ] 12-02-PLAN.md — Check of the Skia library at start, library for macOS and arm64 Linux (CO-74) (wave 1)
+- [ ] 12-03-PLAN.md — Checks for gradients and for all frames of an animated image (CO-77, CO-78) (wave 1)
+- [ ] 12-04-PLAN.md — Frame status of the core, two fixed sizes in the C contract (wave 1)
+- [ ] 12-05-PLAN.md — `image-diff --all` passes and stops only for the right reason (CO-140) (wave 1)
+- [ ] 12-06-PLAN.md — GL once more, no GL configuration, close order, empty frame (CO-68, CO-69, CO-70, CO-72) (wave 2)
+- [ ] 12-07-PLAN.md — No visual inside itself (CO-87) (wave 2)
+- [ ] 12-08-PLAN.md — The test jobs on macOS and arm64 Linux (wave 2)
+- [ ] 12-09-PLAN.md — Cause of the two Mac tests, decision and checks 1 and 5 by the owner (wave 3)
 
 ### Phase 13: Touch and Scrolling
 **Goal**: A finger scrolls every list by the right distance, a click can be taken back, and two fingers zoom.
@@ -404,7 +415,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 0/TBD | Not started | - |
+| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 0/9 | Not started | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |

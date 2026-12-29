@@ -55,4 +55,6 @@ does not move host code (phases 15 and 16) and adds no host for a new system.
 ## Deferred Ideas
 
 - One host driver and one frame scheduler: phase 15. Shared desktop loop: phase 16.
+- A queue for input that arrives while the core is busy: phase 16, which moves the window loop (HOST-04).
+- The names of the Skia library on Android and iOS: phases 29 and 31.
 </deferred>
