@@ -27,3 +27,10 @@ Android SDK first, and the `size` jobs build the test programs without debug inf
 **Deviation:** task 2 was added after the first try. With the cleanup alone, the runner still ran out of space.
 
 Commits: `c1bf372b`, `7478f79c`.
+
+## Self-Check: PASSED
+
+- Both jobs ended with success in CI run 52601107045 on `7478f79c`.
+- The change to `ci.yml` only adds lines: no test, limit, budget or measurement step changed.
+- The logs of both jobs show the free space before and after the cleanup.
+- Both commits exist.
