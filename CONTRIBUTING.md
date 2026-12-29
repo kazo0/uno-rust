@@ -112,9 +112,10 @@ that is a discussion, not a side effect. Same for the frozen provenance sidecars
 Planning lives in `.planning/` and is the source of truth for what is done and
 what is next:
 
-- [.planning/ROADMAP.md](.planning/ROADMAP.md) — the ten phases and their
-  success criteria
-- `.planning/phases/<phase>/` — reviewed plans and verification reports
+- [.planning/ROADMAP.md](.planning/ROADMAP.md) — the milestones, with the
+  phases of the current one and their success criteria
+- `.planning/phases/<phase>/` — reviewed plans and verification reports; those of a closed
+  milestone are in `.planning/milestones/`
 - `xtask port-status` — a per-file ledger of upstream porting coverage
 
 Good first contributions: port a not-yet-ported upstream test, close a fidelity

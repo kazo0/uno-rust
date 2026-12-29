@@ -191,6 +191,7 @@ None yet.
 | 261228-g46 | Make selection follow focus in ListBox, ListView and GridView by default | 2026-12-28 | 7d828f5c | [261228-g46-make-selection-follow-focus-in-listbox-b](./quick/261228-g46-make-selection-follow-focus-in-listbox-b/) |
 | 261228-k81 | Take the Ctrl keys of text boxes only with Ctrl alone | 2026-12-28 | 05362dbf | [261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi](./quick/261228-k81-take-the-ctrl-keys-of-text-boxes-only-wi/) |
 | 261228-k83 | Move focus and selection with Home, End and the page keys in scrolling lists | 2026-12-28 | 25829921 | [261228-k83-move-focus-and-selection-with-home-end-a](./quick/261228-k83-move-focus-and-selection-with-home-end-a/) |
+| 261229-cmo | Keep port-status and the plan gate working after a milestone is archived | 2026-12-29 | 76379f2e | [261229-cmo-keep-port-status-seeing-completed-plans](./quick/261229-cmo-keep-port-status-seeing-completed-plans/) |
 
 ### Roadmap Evolution
 
