@@ -12,9 +12,17 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 
 v1.0 shipped on 2026-12-29: the Rust core with all Tier 1 and Tier 2 controls, NavigationView and TabView, the Fluent theme and one control catalog on Windows and in the browser. Seven requirements are shipped only in part. See `MILESTONES.md`; the open points are in `research/v1.0-CARRYOVER.md`.
 
-## Next Milestone Goals
+## Current Milestone: v2.0 Every platform
 
-v2.0, every platform: first the fixes that v1.0 left open and that every new host would copy, then the code that hosts can share, then Linux and macOS, Android, and iOS, with support for screen readers.
+**Goal:** The same core and the same control catalog run on Linux, macOS, Android and iOS too, usable by touch, keyboard, input methods and screen readers.
+
+**Target features, in this order:**
+- The faults of v1.0 that every new host would copy: the gaps of phases 4, 5, 7 and 8, three memory and hang faults, and the touch faults
+- One shared host layer, taken out of the Windows host
+- A Linux host (X11 and Wayland) and a macOS host (Metal)
+- An Android host, then an iOS host (Metal shared with macOS)
+- Text input methods, clipboard, launcher, app data, theme and display information on every host
+- Screen reader support on every platform
 
 ## Requirements
 
@@ -135,4 +143,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-29 after v1.0 milestone*
+*Last updated: 2026-12-29, start of milestone v2.0*

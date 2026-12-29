@@ -1,6 +1,6 @@
 ---
 id: SEED-261222-h7f
-status: dormant
+status: active
 planted: 2026-12-22
 planted_during: Phase 10 (WebAssembly Host)
 trigger_when: when Phase 10 is complete and the next milestone is planned
@@ -43,6 +43,6 @@ Run short Android and iOS spikes at the start: neither has been tried.
 
 - `.planning/REQUIREMENTS.md` v2: APP-07 (Android), APP-08 (iOS), APP-09 (Linux), TREE-11 (IME), A11Y-03, PROJ-01. macOS has no requirement yet and needs one.
 - `.planning/PROJECT.md` "Platform order" lists Android / iOS / Linux; it needs updating to match these decisions.
-- `.planning/research/SUMMARY.md` "Later: Android, iOS, Linux Hosts, then Milestone Two (C# Projection)"
-- `.planning/research/STACK.md` windowing and hosting tables
+- `.planning/milestones/v1.0-research/SUMMARY.md` "Later: Android, iOS, Linux Hosts, then Milestone Two (C# Projection)"
+- `.planning/milestones/v1.0-research/STACK.md` windowing and hosting tables
 - `crates/uno-host-win32`, `crates/uno-host`, `crates/uno-host-wasm`
