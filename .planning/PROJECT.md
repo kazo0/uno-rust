@@ -124,6 +124,10 @@ Key facts that shape the work:
 | Platform hosts come before the C# projection, with screen readers in scope | C# apps need these hosts anyway | ✓ Decided — owner, 2026-12-22 |
 | Order of v2: fixes from v1.0, shared host code, Linux and macOS, Android, iOS | Every new host would copy the open faults; macOS and iOS share Metal | ✓ Decided — owner, 2026-12-29 |
 | v1.0 closed with gaps in phases 4, 5, 7 and 8 recorded as open | They do not block the hosts, and the first phase of v2 closes them | ✓ Decided — owner, 2026-12-29 |
+| AccessKit carries the accessibility tree to Windows, Linux, macOS, Android and iOS; the browser gets our own ARIA layer | One shared bridge instead of about 30,000 ported lines. It leaves out Scroll, Grid, ItemContainer and Drag on Windows | ✓ Decided — owner, 2026-12-29 |
+| Android host: a small part in plain Java without Gradle, and the pinned nightly compiler for Android builds | The on-screen keyboard, TalkBack and back need Java; the core has more thread-locals than Android allows on stable | ✓ Decided — owner, 2026-12-29 |
+| v2.0 builds run on the owner's own devices; stores, TestFlight and notarisation come later | Keeps signing and store work out of this milestone | ✓ Decided — owner, 2026-12-29 |
+| v2.0 has one resizable window, no iPad windows, file dialogs, drag and drop or Vulkan; typing in Japanese, Chinese and Korean; touch text selection; Uno's `Windows.*` extras stay | Recommended answers of `research/SUMMARY.md`, decisions 1, 2 and 7 to 12 | ✓ Decided — owner, 2026-12-29 |
 
 ## Evolution
 
