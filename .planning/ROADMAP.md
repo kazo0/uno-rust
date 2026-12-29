@@ -83,7 +83,8 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 **Carried over**: CO-68, CO-69, CO-70, CO-72, CO-74, CO-77, CO-78, CO-87, CO-140
 **Can run beside**: Phase 13, Phase 14
 **Own research**: No
-**Owner decides**: before the phase, which CI jobs must pass before a merge; at its end, what happens with the two tests that fail on the Mac
+**Decided**: build and core tests must pass on every system before a merge; the full picture comparison runs each night (owner, 2026-12-29)
+**Owner decides**: at its end, what happens with the two tests that fail on the Mac
 **Note**: If planning gives more than ten plans, the Mac and arm64 jobs, the two failing tests and CO-140 become a phase of their own.
 **Success Criteria** (what must be TRUE):
   1. When a test makes the GPU surface fail or takes it away, the catalog window shows its page again, on a new surface or in software, and one empty frame does not stop the next ones.

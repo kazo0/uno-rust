@@ -128,6 +128,8 @@ Key facts that shape the work:
 | Android host: a small part in plain Java without Gradle, and the pinned nightly compiler for Android builds | The on-screen keyboard, TalkBack and back need Java; the core has more thread-locals than Android allows on stable | ✓ Decided — owner, 2026-12-29 |
 | v2.0 builds run on the owner's own devices; stores, TestFlight and notarisation come later | Keeps signing and store work out of this milestone | ✓ Decided — owner, 2026-12-29 |
 | v2.0 has one resizable window, no iPad windows, file dialogs, drag and drop or Vulkan; typing in Japanese, Chinese and Korean; touch text selection; Uno's `Windows.*` extras stay | Recommended answers of `research/SUMMARY.md`, decisions 1, 2 and 7 to 12 | ✓ Decided — owner, 2026-12-29 |
+| Build and core tests must pass on every system before a merge; the full picture comparison and the size check run each night | The full test run did not stop a merge in v1.0, and the size check is too slow for every pull request | ✓ Decided — owner, 2026-12-29 |
+| The roadmap of v2.0 (phases 12 to 32) is approved | 21 phases, 54 requirements | ✓ Decided — owner, 2026-12-29 |
 
 ## Evolution
 

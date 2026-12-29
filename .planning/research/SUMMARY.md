@@ -410,7 +410,7 @@ The answer changes the number, order or size of phases, or is needed to write th
 | # | Question | Decide before | Recommended answer | If nothing is decided |
 |---|---|---|---|---|
 | 13 | Who does the hands-on checks (Narrator, Orca, VoiceOver, TalkBack, input methods), and may a phase wait for them? | 12 | The owner, with a short written list per phase. A host phase is not done without it | Phases close untested, as in v1.0 |
-| 14 | Which CI jobs must pass before a merge? (CO-132) | 12 | Build and core tests on every system. Full picture runs each night | New jobs can be red without anybody stopping |
+| 14 | Which CI jobs must pass before a merge? (CO-132) | 12 | Build and core tests on every system. Full picture runs each night. **Decided so by the owner, 2026-12-29** | New jobs can be red without anybody stopping |
 | 15 | The two failing tests on the Mac: fix, own reference value, or rewritten test? | end of 12 | Find the cause first, then decide on the evidence | Both tests stay red on the Mac. No tolerance changes |
 | 16 | How far does very large phone text scale? | 18 | Stop where WinUI stops. The limit still has to be looked up | Follow WinUI |
 | 17 | Approve the dependency set of `STACK.md`? | 19 for AccessKit, 21 for the Linux crates (51 through AT-SPI and D-Bus), 22 for `objc2`, 29 for `jni` | Approve as one set, behind Cargo features | The phase that needs a crate cannot start |
