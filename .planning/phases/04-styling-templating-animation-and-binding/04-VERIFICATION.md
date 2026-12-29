@@ -1,8 +1,9 @@
 ---
 phase: 04-styling-templating-animation-and-binding
-verified: 2026-12-18T06:30:00Z
-status: passed
-score: 6/6 must-haves verified
+verified: 2026-12-29T14:14:24Z
+revision: 7945ad94
+status: gaps_found
+score: 5/6 must-haves verified
 covered_files:
     - ".planning/phases/04-styling-templating-animation-and-binding/04-01-PLAN.md"
     - ".planning/phases/04-styling-templating-animation-and-binding/04-01-SUMMARY.md"
@@ -199,107 +200,172 @@ covered_files:
     - "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.Weak.cs.json"
     - "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/DependencyProperty/Given_DependencyProperty.cs.json"
     - "tracking/upstream-tests/uno/src/Uno.UI.UnitTests/Windows_UI_Xaml/Given_VisualTreeHelper_GetChild.cs.json"
-covered_digest: "v4:sha256:8aff722f3addb5d994a1afe1bdc31b302279f09ec00c6297486588799fedc1bd"
+covered_digest: "v4:sha256:e17a97b3493debcff6165487720b37bc4a1c10a1c7fab1750aceba7c5d00fe81"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 5/6
-  gaps_closed:
-    - "The phase's full-suite gate is green including `cargo xtask size` within the recorded budget (04-14 / 04-17). Owner extended G-01 to 4,013,056 (04-CONTEXT.md:147, commit 329a58d). Phase-4-only hello dist measures exactly 4,013,056, so `cargo xtask size` exits 0, and the size canary still fails (exit 1)"
+  previous_status: passed
+  previous_score: 6/6
+  previous_verified: 2026-12-18T06:30:00Z
+  what_changed: "Later phases changed 91 of the covered files between 329a58d and 7945ad94. Every phase test of that time still exists and passes, or has a named replacement"
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
-deferred:
-  - truth: "TwoWay UpdateSourceTrigger LostFocus behaves as the default until focus exists"
-    addressed_in: "Phase 5"
-    evidence: "Phase 5 goal covers pointer, keyboard, focus and IME input; boundary documented by test two_way_lost_focus_behaves_as_default_until_phase5 and deferred-items.md"
-  - truth: "PopupThemeTransition storyboard triggering (popups do not exist yet)"
-    addressed_in: "Phase 5"
-    evidence: "Phase 5 goal includes the popup engine; recorded boundary in plan 04-09 and deferred-items.md"
-  - truth: "ResourceDictionary Source XAML payload loading and the Fluent generic.xaml default-theme data"
-    addressed_in: "Phase 6"
-    evidence: "Phase 6 goal: 'Real WinUI XAML (the Fluent generic.xaml and the Themes templates) loads at runtime'; D-08 boundary recorded in plan 04-02"
-  - truth: "GroupStyle application to group headers and ItemsControl virtualization / full ItemsControl_Partial.cpp port"
-    addressed_in: "Phase 7"
-    evidence: "Phase 7 goal covers scrolling, virtualisation and navigation; boundaries recorded in plan 04-13 (owner-confirmed Open Question 6)"
+  missed_before: "SC3, last clause: the theme animations of the Fluent templates do not run. The code is the same as on 2026-12-18 (theme_animation_base.rs was last changed by c8df8e1f), so this is not a regression. The earlier reports passed the clause on tests that start the animations from Rust"
+gaps:
+  - truth: "SC3: the theme animations and transitions used by the Fluent templates run"
+    status: partial
+    reason: "A Storyboard refuses a theme animation as its child, so in both builds the templates load without it. No product code starts a theme animation; only tests do. The timing half of SC3 and the four layout transitions work"
+    artifacts:
+      - path: "crates/uno-element/src/theme_animation_base.rs"
+        issue: "A theme animation carries ThemeAnimationState and no TimelineState; begin and begin_by_name have no caller outside the tests"
+      - path: "crates/uno-anim/src/parallel_timeline.rs"
+        issue: "add_child (line 27) returns InvalidArgument for an object without TimelineState"
+      - path: "crates/uno-xaml/src/object_writer.rs"
+        issue: "Line 1124: the loader adds storyboard children through that function, so the child is reported and dropped"
+      - path: "crates/uno-theme-fluent/src/compiled/helpers.rs"
+        issue: "timeline() skips such a child without a report (written by crates/uno-xamlc/src/emit/resources.rs)"
+      - path: "crates/uno-element/src/simple_transitions.rs"
+        issue: "ContentThemeTransition::storyboards has no caller outside the tests; TabView and TreeView use this transition"
+    missing:
+      - "A storyboard that takes a theme animation as a child and asks it for its timelines at Begin, as WinUI does with GetDynamicTimelines"
+      - "ContentThemeTransition played when content changes, or a recorded decision that it stays out"
+      - "A test that loads a Fluent template and sees its theme animation change a value, for example ToolTip Opened and Closed"
+      - "Or an owner decision that accepts the clause as it is (see the override text in the report)"
+deferred: []
 advisory:
-  - finding: "04-REVIEW-GAP IN-04: size-budget.toml comment states '+209,920 bytes', which is the delta to the superseded 4,011,008 value, not to the previous max_bytes (+211,456). Still present after 329a58d"
+  - finding: "PopupThemeTransition is still not played by any popup. The report of 2026-12-18 deferred it to Phase 5, and no phase did it. No Fluent template in the corpus uses it"
     category: other
-    reason: "Comment accuracy only; no effect on the gate"
-    evidence_status: "none provided"
-  - finding: "Windows budget has zero headroom again (max_bytes = measured size). Any later Phase 4 fix merged without a size run re-reddens the gate, as happened after 04-17"
+    reason: "Plan 04-09 kept the trigger out of this phase on purpose, so no must-have of Phase 4 fails"
+    evidence_status: "code search: only activation.rs and simple_transitions.rs name it"
+  - finding: "N9 of the milestone audit: a control that is out of the tree during a switch to high contrast keeps old colours when it returns, and window content that is removed and set again after a theme change keeps the old theme"
     category: other
-    reason: "Owner chose exact-value pinning in both G-01 extensions; recorded so the next change runs `cargo xtask size`"
-    evidence_status: "none provided"
+    reason: "Known and recorded. SC2 speaks of live consumers, and these are not live when the theme changes"
+    evidence_status: "probe of the audit"
+  - finding: "An animated brush colour is lost when RequestedTheme changes on the animated element itself, or between it and the element with the state groups"
+    category: other
+    reason: "Known and recorded in 11 deferred-items.md (261227-f75). It comes back when the state is entered again"
+    evidence_status: "temporary test of 261227-f75"
 ---
 
 # Phase 4: Styling, Templating, Animation and Binding Verification Report
 
 **Phase Goal:** Controls can be styled, themed, templated, animated and bound the WinUI way: a ControlTemplate built from code changes visual state through the VisualStateManager, and a theme flip re-resolves every live `ThemeResource`.
-**Verified:** 2026-12-18T06:30:00Z
-**Status:** passed
-**Re-verification:** Yes. The only open gap was the size gate, and the owner has since raised the budget (G-01 extension 2, commit 329a58d).
+**Verified:** 2026-12-29T14:14:24Z at 7945ad94
+**Status:** gaps_found
+**Re-verification:** Yes. The covered files changed after the report of 2026-12-18, so it was stale.
+
+## Result
+
+Five of six truths hold on the current tree. **One part of SC3 does not: the theme animations written in the Fluent templates never run.** This is not a regression. It was already so on 2026-12-18, and the earlier reports missed it.
+
+Nothing else got worse. No build or test was run for this report. The test results come from the full gate on 25829921, and HEAD has the same code (`git diff 25829921 HEAD` is empty outside `.planning`).
+
+## The gap: theme animations in the Fluent templates
+
+SC3 ends with "the theme animations and transitions used by the Fluent templates run".
+
+- In a template, a theme animation is a child of a `Storyboard`. `add_child` accepts only objects that have a `TimelineState`. A theme animation has a `ThemeAnimationState` instead, so it is refused.
+- The runtime loader reports "Children: InvalidArgument" and goes on without the child. A compiled theme skips the child without a report.
+- The port starts a theme animation only through `ThemeAnimationBase::begin`, and only tests call that. The header of `theme_animation_base.rs` says that the hook in the storyboard is missing.
+- The tests did not show it. `theme_animations.rs` starts each animation from Rust, and `state_change.rs` builds its fade with `ThemeGenerator`.
+
+The default Fluent files (`PriorityDefault`) use 37 theme animations in nine files:
+
+| Control | Animation that does not run |
+|---|---|
+| ToolTip | Fade in and fade out |
+| ComboBox | Opening and closing of the drop-down |
+| ToggleSwitch | Slide of the knob |
+| ProgressBar | Move of the indicator and fade in |
+| ListViewItem, TabView | Drag, drop and multi-select effects |
+| TreeViewItem, SelectorBar, BreadcrumbBar | Not ported (later version) |
+
+What this means on screen was not looked at. The other animations of these templates are ordinary ones and are not affected.
+
+The two `ContentThemeTransition` entries (TabView, TreeView) do not play either: nothing outside the tests asks this transition for its storyboards. Entrance, AddDelete, Reposition and Reorder do run, from the layout pass.
+
+The defect was known in part: `07-.../deferred-items.md` (07-09), `08-52-SUMMARY.md`, and `tracking/deviations/07-09-sc1-tooltip-override.md`. That override covers Phase 7 SC1 for ToolTip only, and says that the loader defect stays open. The milestone audit does not list it.
+
+**To accept it instead of fixing it**, the owner can add this to the frontmatter:
+
+```yaml
+overrides:
+  - must_have: "SC3: the theme animations and transitions used by the Fluent templates run"
+    reason: "Theme animations run when started from code; inside a Storyboard they move to a later version"
+    accepted_by: "{name}"
+    accepted_at: "{ISO timestamp}"
+```
 
 ## Goal Achievement
 
 ### Observable Truths
 
-| #   | Truth | Status | Evidence |
-| --- | ----- | ------ | -------- |
-| 1 | SC1: merged, theme, lazy and x:Shared dictionaries resolve in WinUI order, including from inside a template; implicit and BasedOn styles; DefaultStyleKey registry | ✓ VERIFIED (regression check) | Phase 4 resolver, dictionary and style sources unchanged since the previous report. uno-styling suites green in this run |
-| 2 | SC2: a theme flip re-resolves every live ThemeResource, fires ActualThemeChanged, and leaves StaticResource unchanged | ✓ VERIFIED (regression check) | CR-01 fix (`theme_resource.rs` stores and unregisters `listener_token`) unchanged. `state_change` 6/6 green, including `theme_resource_setter_cycles_keep_actual_theme_listeners`. Last run's test against the pre-fix file showed this test catches the bug |
-| 3 | SC3: Storyboard timing, animation precedence, revert on Stop, theme animations | ✓ VERIFIED (regression check) | `storyboard` 34/34 green on Phase 4 code including quick-task 730c6a1 |
-| 4 | SC4: templated control, OnApplyTemplate, GetTemplateChild, TemplateSettings; GoToState with setters, storyboards, transitions and events; permissive and strict degradation; DataTemplateSelector | ✓ VERIFIED (regression check) | `layout_transitions` 20/20 (includes 910a67b), `strict_diagnostics` 8/8, `state_change` 6/6 green |
-| 5 | SC5: {Binding} paths, modes, converters, RelativeSource, Fallback/TargetNull, UpdateSourceTrigger, diagnostics | ✓ VERIFIED (regression check) | `binding_expression` 23/23 green |
-| 6 | Phase gate green, including `cargo xtask size` within budget (04-14 / 04-17) | ✓ VERIFIED (gap closed) | `size-budget.toml` Windows `max_bytes = 4013056`, with a dated measurement line and a second G-01 reason line. Matches 04-CONTEXT.md:147. Measured on Phase-4-only code: `actual=4013056 max=4013056 delta=+0`, exit 0. Canary: `actual=4275200 delta=+262144`, exit 1 |
+| # | Truth | Status | Evidence |
+|---|-------|--------|----------|
+| 1 | SC1: merged, theme, lazy and `x:Shared` dictionaries resolve in WinUI order, also from inside a template; implicit and `BasedOn` styles; `DefaultStyleKey` lookup | ✓ VERIFIED | `resource_dictionary` 33, `resource_resolver` 6, `style` 37, `default_style` 18, `high_contrast` 9 passed. `tracer_lookup_order_parent_chain_and_merged` and `definition_scope_resolves_template_member_and_not_unrelated_element` cover the order |
+| 2 | SC2: a theme flip re-resolves every live `ThemeResource`, fires `ActualThemeChanged`, and leaves `StaticResource` unchanged | ✓ VERIFIED | `theme_flip` 53, `theme_resource` 15, `state_change` 6 passed. `brush_and_template_consumers_recolor_on_element_flip`, `template_internal_theme_resources_recolor_on_app_flip`, `static_resource_unchanged_on_element_and_app_flips` and `theme_resource_setter_cycles_keep_actual_theme_listeners` are among them. Later phases extended the walk to storyboards, key frames and state groups. N9 is in the advisory list |
+| 3 | SC3: storyboard timing, animation precedence, revert on Stop; the theme animations and transitions of the Fluent templates run | ✗ FAILED (last clause) | The timing half holds: `storyboard` 39, `key_frames` 29, `easing` 21, `storyboard_frame` 10, `layout_transitions` 20 passed. The theme animations are dropped, see above |
+| 4 | SC4: templated control, `OnApplyTemplate`, `GetTemplateChild`, `TemplateSettings`; `GoToState` with setters, storyboards, transitions and events; missing parts and states; `DataTemplateSelector` | ✓ VERIFIED | `templates` 25, `visual_state_manager` 45, `strict_diagnostics` 8, `data_templates` 53 passed. `missing_part_strict_only_records_template_part_missing` and `missing_state_strict_records_visual_state_missing` cover the strict mode |
+| 5 | SC5: `{Binding}` paths, modes, converters, `RelativeSource`, `FallbackValue` and `TargetNullValue`, `UpdateSourceTrigger`, diagnostics | ✓ VERIFIED | `binding_expression` 26, `property_path` 44, `binder` 34, `bindable_object` 9, `diagnostics` 7 passed. `LostFocus` now waits for the focus |
+| 6 | The gate of the phase is green, with `cargo xtask size` within the budget | ✓ VERIFIED | 6,931,456 of 7,119,974 bytes. The canary still fails (335,770 bytes over). The budget is the measured size plus 5 %, an owner decision of 2026-12-22 that replaces the exact values of G-01 |
 
-**Score:** 6/6 truths verified (0 present, behavior-unverified)
+**Score:** 5/6 truths verified (0 present, behavior-unverified)
 
-### How Phase 4 was measured alone
+### Tests that no longer exist
 
-Phase 5 is running on main at the same time and adds its own size (main HEAD is about 4.2 MB). That growth is Phase 5's budget decision, not Phase 4's. To measure Phase 4 by itself, I used a scratch detached worktree:
+Of the 1,675 tests in the crates of this phase on 2026-12-18, four are gone. Each was replaced because a later phase finished the feature:
 
-- base `c66978a` (04-17 completion)
-- cherry-picked quick-task `910a67b` and `730c6a1`. These are the only Phase-4 code commits after c66978a that are not Phase 5 (`git log c66978a..HEAD`)
-- `size-budget.toml` taken from `329a58d`
+| Then | Now (passed) |
+|---|---|
+| `two_way_lost_focus_behaves_as_default_until_phase5` | `two_way_lost_focus_waits_while_the_target_has_focus`, `two_way_lost_focus_needs_a_ui_element` |
+| `source_ms_appx_uri_is_validated_and_load_is_phase6` | `source_ms_appx_uri_is_validated_and_loads_through_the_xaml_loader` |
+| `try_focus_async_completes_on_later_pump` | `try_focus_async_completes_synchronously` (deviation 08-27) |
+| `release_on_unload_drops_the_image_frames` | `release_on_unload_keeps_the_drawn_surface_and_opens_once` (deviation 07-23) |
 
-The diff against c66978a touches only `storyboard.rs`, `transition_target.rs`, `ui_element_collection.rs`, their tests, and `size-budget.toml`. I removed the worktree afterwards and did not modify the main working tree.
+### Items deferred on 2026-12-18
 
-### Deferred Items
-
-| # | Item | Addressed In | Evidence |
-|---|------|-------------|----------|
-| 1 | UpdateSourceTrigger LostFocus (waits on focus) | Phase 5 | Phase 5 goal covers focus/input; boundary test exists |
-| 2 | PopupThemeTransition triggering | Phase 5 | Phase 5 popup engine |
-| 3 | ResourceDictionary Source load; Fluent generic.xaml theme data | Phase 6 | Phase 6 goal names the Fluent generic.xaml loader |
-| 4 | GroupStyle group-header application; ItemsControl virtualization | Phase 7 | Phase 7 goal names virtualisation |
+| Item | State today |
+|---|---|
+| `UpdateSourceTrigger` LostFocus | Done (09-26) |
+| `ResourceDictionary.Source` and the Fluent theme | Done (Phase 6) |
+| Group headers of `GroupStyle`, virtualization | Done (Phases 7 and 8); `grouped_list_view_realizes_a_header_per_group` passed |
+| A popup plays `PopupThemeTransition` | Not done, in no later phase. See the advisory list |
 
 ### Advisory (New Scope, Unevidenced)
 
 | # | Finding | Category | Why Advisory |
 |---|---------|----------|--------------|
-| 1 | IN-04: the delta in the size-budget.toml comment is wrong (+209,920 vs +211,456) | other | Comment only; no effect on the gate |
-| 2 | The Windows budget is pinned to the measured size with zero headroom | other | Owner decision; any later Phase 4 change must re-run `cargo xtask size` |
+| 1 | No popup plays `PopupThemeTransition` | other | Left out on purpose by plan 04-09; the Fluent corpus does not use it |
+| 2 | N9: controls outside the tree keep old colours after a switch to high contrast, and removed window content keeps the old theme | other | Known; not live at the time of the switch |
+| 3 | An animated brush colour is lost when `RequestedTheme` changes on the animated element | other | Known; recorded by 261227-f75 |
 
-04-REVIEW-GAP IN-01..IN-03 are still `open` info items in 04-REVIEW-GAP-DISPOSITION.md. None of them blocks a must-have.
+The two advisories of 2026-12-18 about the size budget no longer apply.
 
 ### Required Artifacts
 
-| Artifact | Expected | Status | Details |
-| -------- | -------- | ------ | ------- |
-| `size-budget.toml` | Windows max_bytes at the owner-approved value, with a recorded reason | ✓ VERIFIED | `max_bytes = 4013056`. Measurement line dated 2026-12-18 and a "second G-01 extension" reason line. Linux 347448 unchanged |
-| `04-CONTEXT.md` | Owner decision recorded | ✓ VERIFIED | line 147 "G-01 extension 2 (2026-12-18)": 4,013,056, exact measured value, Phase 5 growth kept separate |
-| `crates/uno-styling/src/theme_resource.rs` | CR-01 fix | ✓ VERIFIED | unchanged; regression green |
-| `crates/uno-anim/src/storyboard.rs`, `crates/uno-element/src/ui_element_collection.rs`, `transition_target.rs` | quick-task fixes | ✓ VERIFIED | applied cleanly onto c66978a; suites green |
+All artifacts that the 18 plans name exist and are not stubs (checked with `verify.artifacts`; its one complaint is that `namescope/` is a directory).
+
+| Artifact | Status | Details |
+|---|---|---|
+| `crates/uno-element/src/theme_animation_base.rs`, `theme_animations.rs` | ⚠️ ORPHANED | Complete and tested, but no product code starts them |
+| `crates/uno-anim/src/*`, `crates/uno-styling/src/*`, `crates/uno-binding/src/*` | ✓ VERIFIED | In use, suites green |
+| `crates/uno-element/src/visual_state_manager.rs`, `layout_transition.rs`, `data_template.rs` | ✓ VERIFIED | In use, suites green |
+| `size-budget.toml` | ✓ VERIFIED | See truth 6 |
 
 ### Key Link Verification
 
-| From → To | Via | Status | Evidence |
-| --------- | --- | ------ | -------- |
-| size-budget.toml → tools/xtask | `cargo xtask size` reads the Windows max_bytes | ✓ WIRED | xtask reported `max=4013056` |
-| size-canary feature → size gate | canary pushes the build over budget | ✓ WIRED | canary run exits 1 at +262,144 |
+`verify.key-links` reports 0 for nearly all links because it looks for file paths in Rust code. A search for the module names found 32 of 38, and I read the other six.
 
-The other key links (theme_resource → theming, VSM → storyboard, binding_expression → dependency_object, ui_element_collection → transition_target, and the rest) were checked through the green crate suites below.
+| Link | Status | Evidence |
+|---|---|---|
+| `control.rs` to the state triggers | ✓ WIRED | `initialize_state_triggers` at control.rs:276 and 410 |
+| `property_path_listener.rs` to the observable vector | ✓ WIRED | Through `BindableObject`, as planned; `bindable_object` 9 passed |
+| Easing functions to the animations | ✓ WIRED | `double_animation.rs:24, 150` |
+| Template definition scope to the template | ✓ WIRED | `definition_scope_resolves_template_member_and_not_unrelated_element` passed |
+| `theme_animations.rs` to `CompositeTransform` | ✓ WIRED | Through `theme_generator.rs:35-42` |
+| `state_change.rs` to the VSM | ✓ WIRED | Through the re-export of `uno_element` |
+| Theme animation to `Storyboard.Children` | ✗ NOT_WIRED | The gap above |
 
 ### Data-Flow Trace (Level 4)
 
@@ -307,69 +373,50 @@ Not applicable. This phase has no artifacts that render dynamic data.
 
 ### Behavioral Spot-Checks
 
-| Behavior | Command | Result | Status |
-| -------- | ------- | ------ | ------ |
-| Size gate, Phase 4 code only, new budget | `cargo xtask size` (scratch worktree) | `actual=4013056 max=4013056 delta=+0`, exit 0 | ✓ PASS |
-| Size canary still trips | `cargo xtask size --features size-canary` | `actual=4275200 max=4013056 delta=+262144`, exit 1 | ✓ PASS (expected failure) |
-| Phase crate suites (run once) | `cargo test -p uno-styling -p uno-anim -p uno-binding -p uno-props -p uno-element -p uno-types --no-fail-fast` | exit 0; 72 `ok` result blocks; 1,309 passed, 0 failed | ✓ PASS |
-| Named suites from that run | storyboard / binding_expression / layout_transitions / state_change / strict_diagnostics | 34 / 23 / 20 / 6 / 8 passed | ✓ PASS |
+From the logs of the full gate on 25829921.
 
-Environment: rustc 1.100.1 from `$HOME/.cargo/bin`, with `UNO_SKIA_LIB` set to the cached libSkiaSharp 4.159.0 win32 DLL.
+| Behavior | Result | Status |
+|---|---|---|
+| Whole suite | 5,914 passed, 0 failed, 1 ignored (a doc example in `control_template.rs`) | ✓ PASS |
+| The six crates of this phase | 4,001 passed, 0 failed | ✓ PASS |
+| `port-status`, `stub-gate`, `core-purity`, `api-gen check`, `capi-header-check` | No violation | ✓ PASS |
+| `image-diff --all` | 84 goldens, 0 failed | ✓ PASS |
+| `cargo xtask size` and its canary | Within the budget; the canary fails as it should | ✓ PASS |
 
 ### Probe Execution
 
-This phase neither has nor declares any `scripts/*/tests/probe-*.sh` probes. SKIPPED.
+This phase has no `scripts/*/tests/probe-*.sh` probes. SKIPPED.
 
 ### Requirements Coverage
 
-The 18 plans declare 17 requirement IDs. REQUIREMENTS.md (lines 242-273) maps exactly these 17 to Phase 4, all marked Complete, so there are no orphans.
+The plans declare 17 requirement IDs. RES-05 is now mapped to Phase 11, which finished it; the other 16 are mapped to this phase. No ID is orphaned.
 
-| Requirement | Source Plan | Description | Status | Evidence |
-| ----------- | ----------- | ----------- | ------ | -------- |
-| RES-01 | 04-02 | ResourceDictionary merged/theme/lazy/x:Shared | ✓ SATISFIED | truth 1 |
-| RES-02 | 04-05, 04-14, 04-15 | StaticResource + live ThemeResource | ✓ SATISFIED | truth 2 |
-| RES-03 | 04-08 | Style / BasedOn / implicit / sealing | ✓ SATISFIED | truth 1 |
-| RES-04 | 04-08, 04-10 | DefaultStyleKey + generic registry | ✓ SATISFIED | truth 1 |
-| RES-05 | 04-05, 04-14, 04-15 | App theming, ActualTheme/Changed | ✓ SATISFIED | truth 2 |
-| TMPL-01..03 | 04-10 | ControlTemplate, parts, TemplateSettings | ✓ SATISFIED | truth 4 |
-| TMPL-04 | 04-11, 04-14 | VisualStateManager | ✓ SATISFIED | truth 4 |
-| TMPL-05 | 04-13 | DataTemplate/Selector/ItemsPanel | ✓ SATISFIED | truth 4 |
-| BIND-01 | 04-04, 04-07, 04-16 | {Binding} pipeline | ✓ SATISFIED | truth 5 |
-| BIND-02 | 04-04 | change notification | ✓ SATISFIED | bindable_object suite green |
-| BIND-04 | 04-07 | binding diagnostics | ✓ SATISFIED | diagnostics suite green |
-| ANIM-01 | 04-03, 04-16 | Storyboard/Timeline | ✓ SATISFIED | truth 3 |
-| ANIM-02 | 04-06 | animation types + easing | ✓ SATISFIED | truth 3 |
-| ANIM-03 | 04-09, 04-12, 04-14, 04-18 | theme animations + transitions | ✓ SATISFIED | truths 3 and 4 |
-| ANIM-04 | 04-03 | UI-thread animation seam | ✓ SATISFIED | dependent_seam suite green |
-
-### Prohibitions (gap-closure plans)
-
-| Prohibition | Tier | Disposition | Evidence |
-| ----------- | ---- | ----------- | -------- |
-| 04-17: MUST NOT set max_bytes above the approved value | judgment | verified | 4,013,056 = G-01 extension 2 value (04-CONTEXT.md:147), equal to the measured Phase-4-only size |
-| 04-17: MUST NOT trim hello | judgment | verified | 329a58d touches only size-budget.toml and 04-CONTEXT.md |
-| 04-17: MUST NOT change the Linux entry | judgment | verified | 347448 unchanged |
-| 04-15/16/18: no theming.rs API change, no weakened assertions, no new crates | judgment | verified (carried) | no Phase 4 source changes since the previous report other than those already checked |
+| Requirement | Status | Evidence |
+|---|---|---|
+| RES-01, RES-03, RES-04 | ✓ SATISFIED | truth 1 |
+| RES-02, RES-05 | ✓ SATISFIED | truth 2 |
+| TMPL-01 to TMPL-05 | ✓ SATISFIED | truth 4 |
+| BIND-01, BIND-02, BIND-04 | ✓ SATISFIED | truth 5 |
+| ANIM-01, ANIM-02, ANIM-04 | ✓ SATISFIED | truth 3, timing half; `dependent_seam` 6 passed |
+| ANIM-03 | ✗ BLOCKED | "Theme animations and transitions used by the Fluent templates": the transitions run from the layout pass, the theme animations do not. REQUIREMENTS.md still ticks it |
 
 ### Anti-Patterns Found
 
-| File | Line | Pattern | Severity | Impact |
-| ---- | ---- | ------- | -------- | ------ |
-| `size-budget.toml` | 11 | Wrong delta in comment (IN-04) | 📋 Advisory | Comment only |
+| File | Pattern | Severity | Impact |
+|---|---|---|---|
+| `crates/uno-theme-fluent/src/compiled/helpers.rs:439` | A child that cannot be added is skipped without a report | 🛑 Blocker (part of the gap) | A compiled app shows no sign that the animation is missing |
 
-The previous blocker (budget exceeded by 512 bytes) is resolved. 329a58d adds no debt markers.
+No `TBD`, `FIXME` or `XXX` marker in the covered source files.
 
 ### Human Verification Required
 
-None.
+None. The owner can choose between a fix and an override for the gap.
 
 ### Gaps Summary
 
-The last gap, the size gate, is closed. The owner recorded G-01 extension 2 in 04-CONTEXT.md and raised the Windows `max_bytes` to 4,013,056, with a dated rationale in `size-budget.toml`. Phase 4 code alone (04-17 tip plus the two quick-task fixes) measures exactly 4,013,056, so `cargo xtask size` passes with no headroom. The size canary still fails, so the gate still works. All Phase 4 crate suites pass on that tree: 1,309 tests, 0 failures. All 17 requirements are satisfied and every must-have is verified.
-
-Out of scope for this phase: `cargo xtask size` on main HEAD stays red because of Phase 5's concurrent growth (about 4.2 MB). Phase 5 must account for that before its own gate.
+One gap: the theme animations of the Fluent templates (SC3, ANIM-03) exist, but a storyboard does not take them, so they never run in an app. The rest of the phase holds: 4,001 tests in its six crates pass, and all tests of 2026-12-18 are still there or have a replacement.
 
 ---
 
-_Verified: 2026-12-18T06:30:00Z_
+_Verified: 2026-12-29T14:14:24Z_
 _Verifier: Claude (gsd-verifier)_

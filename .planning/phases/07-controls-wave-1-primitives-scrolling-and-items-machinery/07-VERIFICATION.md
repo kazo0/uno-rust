@@ -1,195 +1,167 @@
 ---
 phase: 07-controls-wave-1-primitives-scrolling-and-items-machinery
-verified: 2026-12-19T00:00:00Z
-status: passed
-score: 5/5 roadmap success criteria verified (SC1 via owner override for ToolTip); 189 plan truths checked against passing tests
+verified: 2026-12-29T14:17:29Z
+revision: 7945ad94
+status: gaps_found
+score: 4/5 roadmap success criteria verified (SC1 with the owner's override for ToolTip); SC2 is false for panels that scroll by item
 covered_files: [".planning/REQUIREMENTS.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-01-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-01-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-02-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-02-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-03-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-03-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-04-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-04-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-05-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-05-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-06-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-06-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-07-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-07-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-08-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-08-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-09-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-09-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-10-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-10-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-11-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-11-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-12-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-12-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-13-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-13-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-14-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-14-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-15-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-15-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-16-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-16-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-17-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-17-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-18-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-18-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-19-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-19-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-20-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-20-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-21-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-21-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-22-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-22-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-23-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-23-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-24-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-24-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-25-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-25-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-26-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-26-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-27-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-27-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-28-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-28-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-29-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-29-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-30-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-30-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-31-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-31-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-32-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-32-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-33-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-33-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-34-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-34-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-35-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-35-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-36-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-36-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-37-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-37-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-38-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-38-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-39-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-39-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-40-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-40-SUMMARY.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-41-PLAN.md",".planning/phases/07-controls-wave-1-primitives-scrolling-and-items-machinery/07-41-SUMMARY.md","baseline/stress-07.json","crates/uno-appmodel/tests/appmodel.rs","crates/uno-composition/src/composition_brush.rs","crates/uno-composition/src/composition_object.rs","crates/uno-composition/src/composition_shape.rs","crates/uno-composition/src/compositor.rs","crates/uno-composition/src/container_visual.rs","crates/uno-composition/src/lib.rs","crates/uno-composition/src/shape_visual.rs","crates/uno-composition/src/visual.rs","crates/uno-element/src/activation.rs","crates/uno-element/src/automation/access_key_string_builder.rs","crates/uno-element/src/automation/automation_event_sink.rs","crates/uno-element/src/automation/automation_peer.rs","crates/uno-element/src/automation/automation_properties.rs","crates/uno-element/src/automation/button_base_automation_peer.rs","crates/uno-element/src/automation/framework_element_automation_peer.rs","crates/uno-element/src/automation/mod.rs","crates/uno-element/src/automation/uia_pattern_provider.rs","crates/uno-element/src/border.rs","crates/uno-element/src/brush_paint.rs","crates/uno-element/src/button.rs","crates/uno-element/src/composition_target.rs","crates/uno-element/src/content_control.rs","crates/uno-element/src/content_presenter.rs","crates/uno-element/src/control.rs","crates/uno-element/src/data_template.rs","crates/uno-element/src/data_template_selector.rs","crates/uno-element/src/direct_manipulation.rs","crates/uno-element/src/direct_manipulation/direct_manipulation_collection.rs","crates/uno-element/src/documents/inline_ui_container.rs","crates/uno-element/src/documents/mod.rs","crates/uno-element/src/documents/text_highlighter.rs","crates/uno-element/src/documents/text_highlighter_collection.rs","crates/uno-element/src/event_manager.rs","crates/uno-element/src/focus_manager.rs","crates/uno-element/src/focus_properties.rs","crates/uno-element/src/focus_rect.rs","crates/uno-element/src/framework_element.rs","crates/uno-element/src/gesture_input.rs","crates/uno-element/src/hit_test.rs","crates/uno-element/src/icons/bitmap_icon.rs","crates/uno-element/src/icons/font_icon.rs","crates/uno-element/src/icons/icon_element.rs","crates/uno-element/src/icons/icon_source.rs","crates/uno-element/src/icons/icon_source_element.rs","crates/uno-element/src/icons/image_icon.rs","crates/uno-element/src/icons/mod.rs","crates/uno-element/src/icons/path_icon.rs","crates/uno-element/src/icons/symbol_icon.rs","crates/uno-element/src/image.rs","crates/uno-element/src/image/image_automation_peer.rs","crates/uno-element/src/image_brush.rs","crates/uno-element/src/inline.rs","crates/uno-element/src/inline_collection.rs","crates/uno-element/src/input_cursor.rs","crates/uno-element/src/input_manager.rs","crates/uno-element/src/items_control.rs","crates/uno-element/src/items_presenter.rs","crates/uno-element/src/layout_manager.rs","crates/uno-element/src/layout_storage.rs","crates/uno-element/src/lib.rs","crates/uno-element/src/live_tree.rs","crates/uno-element/src/navigation/frame.rs","crates/uno-element/src/navigation/mod.rs","crates/uno-element/src/navigation/navigation_cache.rs","crates/uno-element/src/navigation/navigation_history.rs","crates/uno-element/src/navigation/page_stack_entry.rs","crates/uno-element/src/navigation/page_stack_entry_tracker_collection.rs","crates/uno-element/src/observable_vector.rs","crates/uno-element/src/page.rs","crates/uno-element/src/panel.rs","crates/uno-element/src/pointer.rs","crates/uno-element/src/popup.rs","crates/uno-element/src/popup/popup_automation_peer.rs","crates/uno-element/src/popup_root.rs","crates/uno-element/src/popup_root/popup_root_automation_peer.rs","crates/uno-element/src/repeater/build_tree_scheduler.rs","crates/uno-element/src/repeater/children_in_tab_focus_order_iterable.rs","crates/uno-element/src/repeater/element_factory.rs","crates/uno-element/src/repeater/element_manager.rs","crates/uno-element/src/repeater/flow_layout.rs","crates/uno-element/src/repeater/flow_layout_algorithm.rs","crates/uno-element/src/repeater/flow_layout_state.rs","crates/uno-element/src/repeater/index_path.rs","crates/uno-element/src/repeater/index_range.rs","crates/uno-element/src/repeater/inspecting_data_source.rs","crates/uno-element/src/repeater/item_collection_transition.rs","crates/uno-element/src/repeater/item_collection_transition_completed_event_args.rs","crates/uno-element/src/repeater/item_collection_transition_progress.rs","crates/uno-element/src/repeater/item_collection_transition_provider.rs","crates/uno-element/src/repeater/item_template_wrapper.rs","crates/uno-element/src/repeater/items_repeater.rs","crates/uno-element/src/repeater/items_repeater_element_clearing_event_args.rs","crates/uno-element/src/repeater/items_repeater_element_index_changed_event_args.rs","crates/uno-element/src/repeater/items_repeater_element_prepared_event_args.rs","crates/uno-element/src/repeater/items_repeater_scroll_host.rs","crates/uno-element/src/repeater/items_source_view.rs","crates/uno-element/src/repeater/layout.rs","crates/uno-element/src/repeater/layout_context.rs","crates/uno-element/src/repeater/layout_context_adapter.rs","crates/uno-element/src/repeater/lined_flow_layout.rs","crates/uno-element/src/repeater/lined_flow_layout_item_aspect_ratios.rs","crates/uno-element/src/repeater/lined_flow_layout_item_collection_transition_provider.rs","crates/uno-element/src/repeater/lined_flow_layout_items_info_requested_event_args.rs","crates/uno-element/src/repeater/mod.rs","crates/uno-element/src/repeater/non_virtualizing_layout.rs","crates/uno-element/src/repeater/non_virtualizing_layout_context.rs","crates/uno-element/src/repeater/orientation_based_measures.rs","crates/uno-element/src/repeater/phaser.rs","crates/uno-element/src/repeater/recycle_pool.rs","crates/uno-element/src/repeater/recycle_pool_factory.rs","crates/uno-element/src/repeater/recycling_element_factory.rs","crates/uno-element/src/repeater/repeater_automation_peer.rs","crates/uno-element/src/repeater/repeater_layout_context.rs","crates/uno-element/src/repeater/select_template_event_args.rs","crates/uno-element/src/repeater/selected_items.rs","crates/uno-element/src/repeater/selection_model.rs","crates/uno-element/src/repeater/selection_model_children_requested_event_args.rs","crates/uno-element/src/repeater/selection_model_selection_changed_event_args.rs","crates/uno-element/src/repeater/selection_node.rs","crates/uno-element/src/repeater/selection_tree_helper.rs","crates/uno-element/src/repeater/stack_layout.rs","crates/uno-element/src/repeater/stack_layout_state.rs","crates/uno-element/src/repeater/transition_manager.rs","crates/uno-element/src/repeater/uniform_grid_layout.rs","crates/uno-element/src/repeater/uniform_grid_layout_state.rs","crates/uno-element/src/repeater/unique_id_element_pool.rs","crates/uno-element/src/repeater/view_manager.rs","crates/uno-element/src/repeater/viewport_manager_with_platform_features.rs","crates/uno-element/src/repeater/virtual_layout_context_adapter.rs","crates/uno-element/src/repeater/virtualization_info.rs","crates/uno-element/src/repeater/virtualizing_layout.rs","crates/uno-element/src/repeater/virtualizing_layout_context.rs","crates/uno-element/src/routed_event_args.rs","crates/uno-element/src/run.rs","crates/uno-element/src/scroll_content_presenter.rs","crates/uno-element/src/scrolling/mod.rs","crates/uno-element/src/scrolling/range_base.rs","crates/uno-element/src/scrolling/range_base_automation_peer.rs","crates/uno-element/src/scrolling/repeat_button.rs","crates/uno-element/src/scrolling/repeat_button_automation_peer.rs","crates/uno-element/src/scrolling/scroll_bar.rs","crates/uno-element/src/scrolling/scroll_bar_automation_peer.rs","crates/uno-element/src/scrolling/scroll_content_presenter_managed.rs","crates/uno-element/src/scrolling/scroll_fling_simulation.rs","crates/uno-element/src/scrolling/scroll_velocity_tracker.rs","crates/uno-element/src/scrolling/scroll_viewer.rs","crates/uno-element/src/scrolling/scroll_viewer_anchoring.rs","crates/uno-element/src/scrolling/scroll_viewer_automation_peer.rs","crates/uno-element/src/scrolling/scroll_viewer_focus.rs","crates/uno-element/src/scrolling/scroll_viewer_managed.rs","crates/uno-element/src/scrolling/scroll_viewer_mux_internal.rs","crates/uno-element/src/scrolling/scroll_viewer_scroll_chaining.rs","crates/uno-element/src/scrolling/scroll_viewer_snap_points.rs","crates/uno-element/src/scrolling/scroll_wheel_simulation.rs","crates/uno-element/src/scrolling/thumb.rs","crates/uno-element/src/scrolling/thumb_automation_peer.rs","crates/uno-element/src/shapes/shape.rs","crates/uno-element/src/stack_panel.rs","crates/uno-element/src/text_block.rs","crates/uno-element/src/text_block/text_adapter.rs","crates/uno-element/src/text_block/text_block_automation_peer.rs","crates/uno-element/src/text_block/text_range_adapter.rs","crates/uno-element/src/tool_tip.rs","crates/uno-element/src/tool_tip/tool_tip_automation_peer.rs","crates/uno-element/src/tool_tip_service.rs","crates/uno-element/src/ui_element.rs","crates/uno-element/src/ui_element_collection.rs","crates/uno-element/src/user_control.rs","crates/uno-element/src/virtualization/item_container_generator.rs","crates/uno-element/src/virtualization/items_stack_panel.rs","crates/uno-element/src/virtualization/items_wrap_grid.rs","crates/uno-element/src/virtualization/layout_strategy_base.rs","crates/uno-element/src/virtualization/mod.rs","crates/uno-element/src/virtualization/modern_collection_base_panel.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_cache_manager.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_collection_iterator.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_container_mapper.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_iicg2.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_iicm.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_items_lookup.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_layout_data_info_provider.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_snap_points.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_viewport_management.rs","crates/uno-element/src/virtualization/modern_collection_base_panel_window_management.rs","crates/uno-element/src/virtualization/oriented_virtualizing_panel.rs","crates/uno-element/src/virtualization/stacking_layout_strategy.rs","crates/uno-element/src/virtualization/stacking_layout_strategy_impl.rs","crates/uno-element/src/virtualization/virtualizing_panel.rs","crates/uno-element/src/virtualization/virtualizing_stack_panel.rs","crates/uno-element/src/virtualization/wrapping_layout_strategy.rs","crates/uno-element/src/virtualization/wrapping_layout_strategy_impl.rs","crates/uno-element/src/visual_state_manager.rs","crates/uno-element/src/visual_tree_helper.rs","crates/uno-element/src/xaml_composition_brush_base.rs","crates/uno-element/src/xaml_root.rs","crates/uno-element/src/xy_focus/mod.rs","crates/uno-element/src/xy_focus/tree_walker.rs","crates/uno-element/tests/activation.rs","crates/uno-element/tests/automation.rs","crates/uno-element/tests/bring_into_view.rs","crates/uno-element/tests/content_controls.rs","crates/uno-element/tests/direct_manipulation.rs","crates/uno-element/tests/effective_viewport.rs","crates/uno-element/tests/focus_visuals.rs","crates/uno-element/tests/frame_navigation.rs","crates/uno-element/tests/icons.rs","crates/uno-element/tests/image.rs","crates/uno-element/tests/image_release.rs","crates/uno-element/tests/input_rows.rs","crates/uno-element/tests/item_container_generator.rs","crates/uno-element/tests/item_transitions.rs","crates/uno-element/tests/items_repeater.rs","crates/uno-element/tests/items_repeater_scroll.rs","crates/uno-element/tests/items_wrap_grid.rs","crates/uno-element/tests/lined_flow_layout.rs","crates/uno-element/tests/panels_composition.rs","crates/uno-element/tests/panels_presenters.rs","crates/uno-element/tests/popup.rs","crates/uno-element/tests/rendering.rs","crates/uno-element/tests/repeater_layouts.rs","crates/uno-element/tests/scroll_bar.rs","crates/uno-element/tests/scroll_primitives.rs","crates/uno-element/tests/scroll_viewer.rs","crates/uno-element/tests/scroll_viewer_anchoring.rs","crates/uno-element/tests/scroll_viewer_snap_zoom.rs","crates/uno-element/tests/scroll_viewer_viewport.rs","crates/uno-element/tests/selection_model.rs","crates/uno-element/tests/shapes.rs","crates/uno-element/tests/support/mod.rs","crates/uno-element/tests/text_block.rs","crates/uno-element/tests/text_block_automation.rs","crates/uno-element/tests/tool_tip.rs","crates/uno-element/tests/transforms.rs","crates/uno-element/tests/tree.rs","crates/uno-element/tests/virtualizing_panels.rs","crates/uno-element/tests/virtualizing_stack_panel.rs","crates/uno-gfx-skia/src/skia_drawing_session.rs","crates/uno-host-headless/src/bin/stress.rs","crates/uno-host-headless/src/lib.rs","crates/uno-host-headless/src/stress_page.rs","crates/uno-host-headless/tests/stress_small.rs","crates/uno-host-win32/examples/stress_page.rs","crates/uno-imaging/src/asset_loader.rs","crates/uno-imaging/src/bitmap_image.rs","crates/uno-imaging/src/exif_orientation.rs","crates/uno-imaging/src/image_data.rs","crates/uno-imaging/src/image_source.rs","crates/uno-imaging/src/lib.rs","crates/uno-imaging/src/pending_image_releases.rs","crates/uno-imaging/tests/bitmap_image.rs","crates/uno-imaging/tests/support/mod.rs","crates/uno-meta/src/generated.rs","crates/uno-props/src/class_vtable.rs","crates/uno-props/src/lib.rs","crates/uno-props/src/property_system.rs","crates/uno-props/src/text_formatting.rs","crates/uno-text/src/lib.rs","crates/uno-text/src/unicode_text.rs","crates/uno-text/src/unicode_text_icu.rs","crates/uno-theme-fluent/tests/contract/Button.json","crates/uno-theme-fluent/tests/contract/ContentControl.json","crates/uno-theme-fluent/tests/contract/Frame.json","crates/uno-theme-fluent/tests/contract/RepeatButton.json","crates/uno-theme-fluent/tests/contract/ScrollBar.json","crates/uno-theme-fluent/tests/contract/ScrollViewer.json","crates/uno-theme-fluent/tests/contract/Thumb.json","crates/uno-theme-fluent/tests/contract/ToolTip.json","crates/uno-theme-fluent/tests/focus_visual_brushes.rs","crates/uno-theme-fluent/tests/template_contract.rs","crates/uno-xaml/src/object_writer.rs","tools/xtask/src/main.rs","tools/xtask/src/port_status.rs","tools/xtask/src/template_contract.rs"]
-covered_digest: "v4:sha256:faa95b5962deb6c532ad80a7dcca20fae4997ac51ecb45e4f8e309dc69ee790a"
+covered_digest: "v4:sha256:4b9031ebcb426b12981c892454e71c3fb8bf5d048d0aaaeea6f12a88e7bf9fa6"
 behavior_unverified: 0
 overrides_applied: 1
-deferred:
-  - truth: "ContentPresenter with Content=\"{Binding Text}\" in a ControlTemplate does not loop (Given_ContentPresenter.When_ContentPresenter_ContentBindingNonPath)"
-    addressed_in: "Phase 8"
-    evidence: "Tracker row is awaiting:phase8 in tracking/upstream-tests/.../Given_ContentPresenter.cs.json:53; port-status --closed-phase phase8 fails until it is ported. 07-03-SUMMARY.md:217 reports a UI-thread hang (missing ContentPresenter.cpp:80-89 m_bInOnApplyTemplate guard). Security T-07-04 is open, medium, non-blocking."
-  - truth: "EffectiveViewport divides by the ScrollViewer's visual zoom"
-    addressed_in: "Phase 8"
-    evidence: "2 rows parked awaiting:phase8 (deferred-items.md, 07-30); the Phase 8 tracker gate covers them."
-human_verification:
-  - test: "Run `cargo run -p uno-host-win32 --example stress_page -- --layout <items-stack-panel|repeater-stack|repeater-uniform-grid|repeater-flow>` and scroll through each 100,000-item page"
-    expected: "Rows draw correctly, no blank gaps or duplicated rows while scrolling, the scroll bar tracks position, recycled containers show the right item text"
-    why_human: "Visual look only. Headless correctness is gated by stress_small.rs; the example builds (checked) but its rendering needs eyes (D-10, 07-VALIDATION Manual-Only)."
-  - test: "Decide whether SC1 holds for ToolTip: its contract (contract/ToolTip.json) lists no states because the XAML loader rejects a *ThemeAnimation as a Storyboard child (`Children: InvalidArgument`), so the Fluent ToolTip OpenStates storyboards (Opened/Closed fade) load empty"
-    expected: "Either accept the exception (add an override) or give the loader/uno-anim defect an owning plan in a later phase so the ToolTip contract can list Opened/Closed"
-    why_human: "SC1 asks that every state GoToState requests is checked on the real Themes XAML. ToolTip's are not, and no later roadmap phase names this defect (deferred-items.md 07-09 names only an owning crate). Applies to any Fluent template whose storyboards hold a theme animation."
-  - test: "Decide on the 7 tracker rows dispositioned `n/a` for behaviour that is simply not ported: ViewManager focus pinning (UpdateFocusedElement/MoveFocusFromClearedIndex/FindFocusCandidate, 6 rows) and FrameworkElement.DataContextChanged not raised (1 row)"
-    expected: "Re-tag to an owning plan (e.g. awaiting:phase8:<reason>) so port-status tracks them, or record an accepted override. Also correct view_manager.rs:53-55, whose header still says focus pinning 'lands ... (07-30)'"
-    why_human: "These are not 'not applicable' — WinUI has the behaviour and the port lacks it (grep: no focus pinning in repeater/view_manager.rs; no DataContextChanged raise anywhere). With `n/a` no gate will ever surface them again. A focused ItemsRepeater item scrolled out of view is recycled and focus is lost (CTRL-04 keyboard/focus behaviour)."
+overrides:
+  - must_have: "Every Tier 1 control passes the data-driven template-contract suite on the real Themes XAML (ToolTip: every state GoToState requests exists)"
+    reason: "contract/ToolTip.json lists no states, because the XAML loader rejects a *ThemeAnimation as a Storyboard child. For ToolTip only: tracking/deviations/07-09-sc1-tooltip-override.md"
+    accepted_by: "Steve Bilogan"
+    accepted_at: "2026-12-19"
+re_verification:
+  previous_status: passed
+  previous_score: "5/5 (2026-12-19, commit c99792c8)"
+  why: "Stale: 122 of the 358 covered files changed after the report"
+  gaps_closed:
+    - "Deferred item 1: ContentPresenter with a {Binding} content no longer hangs (08-30, when_content_presenter_content_binding_non_path)"
+    - "The 7 tracker rows that the owner sent back (6 for focus pinning, 1 for DataContextChanged) are ported (08-34, 11-07)"
+    - "Audit N1: a virtualizing panel in unlimited space has a finite size (261227-vgd)"
+    - "Audit N2: a Page paints its Background (261227-vgd)"
+  gaps_remaining: []
+  regressions: []
+  found_now:
+    - "SC2: touch and the scroll bar buttons move a panel that counts items by pixels. The code was the same on 2026-12-19; the earlier report missed it"
+gaps:
+  - truth: "A ScrollViewer scrolls by wheel, drag, keyboard and touch inertia; ScrollBar, Thumb and RepeatButton behave"
+    status: partial
+    reason: "True for content that scrolls by pixels. False when the panel counts items (VirtualizingStackPanel, the default panel of the Fluent ListBox and FlipView): a touch pan, its inertia and a click on the arrows or the track of the scroll bar add pixels to an offset that counts items. An arrow moves 16 items, where WinUI calls IScrollInfo.LineDown. Known in part: 11 deferred-items.md, row 261228-k83, names the ListBox. Found by reading, not by a run."
+    artifacts:
+      - path: "crates/uno-element/src/scrolling/scroll_content_presenter_managed.rs"
+        issue: "dm_on_delta (993-1030), dm_on_inertia_starting (1115-1125) and start_fling have no branch for an IScrollInfo provider; apply_offsets (447) gives the result to the provider as an item offset"
+      - path: "crates/uno-element/src/scrolling/scroll_viewer.rs"
+        issue: "on_scroll_bar_scrolled (1058-1100) adds 16 or the height in pixels; scroll_in_direction (1277), used by the keys, has the branch that is missing here"
+    missing:
+      - "Convert the touch and fling distance with ovp::translate_*_pixel_delta_to_offset"
+      - "Call line_up/line_down/page_up/page_down of the provider for the scroll bar buttons"
+      - "Tests of a ListBox and a FlipView with a VirtualizingStackPanel: touch pan, flick, arrow and track"
+known_open:
+  - item: "EffectiveViewport does not divide by the visual zoom, and does not follow Clip or RenderTransform"
+    note: "Phase 8 was to port the 2 zoom rows. It moved them, and 10 viewport rows of FrameworkElement, to awaiting:v2. No phase owns them. SC2 speaks of the ported tests, and those pass, so this does not decide SC2"
+  - item: "The XAML loader rejects a *ThemeAnimation as a Storyboard child"
+    note: "Covered by the owner's override for ToolTip. Still open in 08-52-SUMMARY"
 ---
 
 # Phase 7: Controls Wave 1 - Primitives, Scrolling and Items Machinery Verification Report
 
 **Phase Goal:** Tier 1 primitives, scrolling, virtualisation, navigation and the automation peer tree are ported, each control shipping its peer, TemplateSettings, exact part names, GoToState call sites and upstream tests in the same pass.
-**Verified:** 2026-12-19
-**Status:** human_needed
-**Re-verification:** No (initial verification)
+**Verified:** 2026-12-29T14:17:29Z, code at 7945ad94
+**Status:** gaps_found
+**Re-verification:** Yes, a regression check before v1.0 is closed
 
-## Commands run by the verifier (own process, HEAD 13575f6, clean crates/ tree)
+## Result
 
-| Command | Result |
-|---------|--------|
-| `cargo test --workspace --no-fail-fast` (run once, log saved) | EXIT 0: 3,487 passed, 0 failed, 1 ignored. The ignored item is a ```` ```ignore ```` doc example in `control_template.rs:13`, added before Phase 7 (`e2bbefa`), not a test |
-| `cargo xtask port-status --check --test-log <log> --closed-phase phase7` | exit 0 |
-| `cargo xtask template-contract --check` | `contracts valid`, exit 0 |
-| `cargo xtask stub-gate` | exit 0 |
-| `cargo xtask core-purity` | exit 0 |
-| `cargo xtask capi-header-check` | `ok`, exit 0 |
-| `cargo run -p api-gen -- check` | exit 0 |
-| `cargo build -p uno-host-win32 --example stress_page` | builds |
-| `grep todo!/unimplemented!/#[ignore]` over crates and tools | none |
-| Phase 7 diff (`d81c129..HEAD`): added lines with TBD/FIXME/XXX/TODO/HACK | none |
+Nothing that worked on 2026-12-19 has broken. Four of the five criteria hold.
+
+**SC2 does not hold in full.** A ScrollViewer around a panel that counts items goes much too far by touch and by the buttons of its scroll bar. The ListBox and the FlipView of the Fluent theme have such a panel. The fault is older than the earlier report, which did not see it: until quick task 261228-k83 a scrolled ListBox drew nothing.
+
+## Evidence used
+
+No build and no test ran for this check. The test results are those of the full gate on 25829921, which has the same code as 7945ad94.
+
+| Evidence | Result |
+|----------|--------|
+| Default test suite | 5,914 passed, 0 failed, 1 ignored (the doc example in `control_template.rs`, not a test) |
+| Compiled XAML: catalog and Fluent suites | 0 failed |
+| `port-status --check`, `template-contract --check`, `stub-gate`, `core-purity`, `capi-header-check`, `api-gen check` | no error in the logs |
+| Tests named in the earlier report | all 20 full names are in the log and pass |
+| Covered files | all 358 exist; 122 changed since c99792c8 |
 
 ## Goal Achievement
 
-### Observable Truths (ROADMAP success criteria)
+### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Every Tier 1 control passes the data-driven template-contract suite on the real Themes XAML (parts exist, every state GoToState requests exists, setter targets change value), with its peer, TemplateSettings and ported upstream tests, and zero stubs or ignored tests | ? UNCERTAIN | The suite (`crates/uno-theme-fluent/tests/template_contract.rs`, 983 lines) finds every `contract/*.json`, applies the real Fluent or generic style and checks parts, states and setters. 5 tests pass. Contracts: ScrollBar (16 parts/9 states), ScrollViewer (5/5), Thumb (3/3), RepeatButton (1/4), Frame, ContentControl, ToolTip, Button. Each state left out has a cited reason: the template has no such group, or the state is empty or changes nothing at time zero. **Exception: ToolTip lists 0 states** because the loader drops `*ThemeAnimation` Storyboard children, so the Fluent Opened/Closed storyboards are empty (needs a human decision). Image, shapes, icons, Page, Border and Viewbox have no template in WinUI, so they have no contract (recorded in their SUMMARYs). Stub gate is clean and the full suite has 0 ignored tests. |
-| 2 | ScrollViewer scrolls by wheel, drag, keyboard and touch inertia, applies snap points and chaining, honours BringIntoView, raises EffectiveViewport changes; ScrollBar, Thumb, RepeatButton behave | ✓ VERIFIED | All of these pass in the full run, with input sent through `window_input`. `scroll_viewer.rs` (57): `tracer_wheel_notch_scrolls_content...`, `tracer_touch_drag_scrolls_and_flick_coasts_to_the_extent` (read: drag offset 100, then a fling coasts to the extent on pump time), `keyboard_end_page_down_and_home`, `when_arrow_keys_pressed`, `when_shift_mouse_wheel_then_scroll_horizontally`. `scroll_viewer_snap_zoom.rs` (30): `tracer_mandatory_snap_settles_drag_on_child_boundary` plus the zoom rows. `scroll_viewer_anchoring.rs` (40): `when_inner_reaches_boundary_then_residual_chains_to_outer`, `when_touch_scroll_down_then_chain`. `scroll_viewer_viewport.rs` (40), `bring_into_view.rs` (5), `effective_viewport.rs` (5), `scroll_bar.rs` (14), `scroll_primitives.rs` (21), `direct_manipulation.rs` (7). |
-| 3 | 100k-item stress page in ItemsStackPanel and ItemsRepeater (Stack/UniformGrid/Flow) materialises only visible containers, recycles on scroll, records memory and frame time | ✓ VERIFIED | `crates/uno-host-headless/src/stress_page.rs` builds all four pages, each with a real DataTemplate (Border plus a bound TextBlock) inside a ScrollViewer. `tests/stress_small.rs` (4 pass) sweeps 2,000 items. It checks that every frame has at most viewport + cache realised, and that fewer than 2x the window bound distinct containers are ever seen, so containers are recycled. `baseline/stress-07.json` covers the 4 layouts at 100,000 items and records peak bytes, live containers (43–167), live objects and frame p50/p95/max. The record is informational (D-12). The Win32 visual check is left for a human. |
-| 4 | Frame navigates forward and back between Pages with back stack and NavigationCacheMode as upstream tests specify | ✓ VERIFIED | `frame_navigation.rs` (34 pass): `when_back_stack_then_go_back`, `when_navigating_between_pages`, `when_required_cache_reuses_page`, `when_enabled_cache_is_bounded_by_cache_size_with_lru`, `when_disabling_cache_mode_uncaches_page`, `when_navigation_state_round_trips`, `when_set_navigation_state_rejects_malformed_state`, plus the WR-01/WR-05 regressions. `navigation/frame.rs` (1,006 lines) calls `activate_type`. |
-| 5 | Peer tree walkable from window root, exposes Scroll, Grid, Window, Text patterns where Tier 1 controls support them, reads `AutomationProperties.*` | ✓ VERIFIED | `window_root_children(&ContentRoot)` (`framework_element_automation_peer.rs:226`). `tracer_window_root_walk_reaches_content_and_popup_peers` passed when I re-ran it alone. Scroll: `scroll_viewer_automation_peer_exposes_scroll_pattern` (read: percent/view size, SetScrollPercent moves the offset, invalid arguments are rejected). Window: `tracer_open_popup_peer_has_window_pattern_whose_close_closes_it`. Text: `text_block_automation.rs` (17). Grid: declared and dispatched, returns null because no Tier 1 control implements it, as D-04 allows. AutomationProperties: `automation_properties_round_trip`, `framework_element_peer_name_precedence`, `when_properties_are_unset_then_win_ui_defaults_are_returned`. |
+| 1 | Every Tier 1 control passes the template-contract suite, with peer, TemplateSettings and ported tests, no stubs, no ignored tests | PASSED (override) | `template_contract.rs` 13 passed, now with the loader and with the compiled theme. The parts and states of the 8 Tier 1 contracts are the same in number as before (ScrollBar 16/9, ScrollViewer 5/5, Thumb 3/3, RepeatButton 1/4). ToolTip still lists 0 states: the owner's override of 2026-12-19 |
+| 2 | ScrollViewer scrolls by wheel, drag, keyboard and touch inertia, with snap points, chaining, BringIntoView and EffectiveViewport; ScrollBar, Thumb and RepeatButton behave | ✗ FAILED (partial) | Right for content in pixels: `scroll_viewer.rs` 60, `scroll_viewer_snap_zoom.rs` 32, `scroll_viewer_anchoring.rs` 40, `scroll_viewer_viewport.rs` 41, `bring_into_view.rs` 5, `effective_viewport.rs` 5, `scroll_bar.rs` 14, `scroll_primitives.rs` 27, `direct_manipulation.rs` 7, `scroll_indicators.rs` 23. **Wrong for panels that count items, see below** |
+| 3 | The 100,000-item page in ItemsStackPanel and ItemsRepeater makes only the visible containers, recycles them and records memory and frame time | ✓ VERIFIED | `stress_small.rs` 4 passed, one for each layout. `baseline/stress-07.json` and both stress pages have not changed |
+| 4 | Frame goes forward and back with back stack and NavigationCacheMode | ✓ VERIFIED | `frame_navigation.rs` 41 passed (34 before). Since then Frame also moves the focus out of the old page (08-29). Page stores its generated component and paints its background |
+| 5 | The peer tree can be walked from the window root, with Scroll, Grid, Window and Text patterns and AutomationProperties | ✓ VERIFIED | `automation.rs` 72, `text_block_automation.rs` 17, `automation_popups.rs` 10, among them `tracer_window_root_walk_reaches_content_and_popup_peers`. No Tier 1 control implements Grid, as D-04 allows |
 
-**Score:** 4/5 roadmap SCs verified, 1 uncertain (0 present-but-behaviour-unverified)
+**Score:** 4/5 truths verified (0 present, behavior-unverified)
 
-### Plan must-haves (189 truths across 41 plans)
+### SC2: what fails
 
-I checked each plan's truths against the test targets its `<automated>` commands name (07-VALIDATION.md map). All of those targets pass in the single full run, and the counts appear in the spot-check table. For the scroll, stress, navigation and automation tracers I read the test bodies and confirmed that real input or real collections drive them and that they assert outcomes. Re-entrancy and borrow invariants ("no RefCell borrow held across callbacks") are covered by the plans' named tests, which passed; I did not audit them line by line. The 07-REVIEW coverage note says most of `repeater/`, `virtualization/`, `automation/` and `direct_manipulation.rs` was pattern-scanned only.
+A panel of the type OrientedVirtualizingPanel gives its extent, its viewport and its offset as a number of items. `apply_offsets` hands every new offset to the panel as it is. So each input has to turn pixels into items first.
 
-Truths that do not hold as written:
-- **07-09 / SC1:** "ToolTip ... Opened/Closed visual-state transitions ... Fluent default style passing the suite". The style passes, but with no states listed (see human item 2).
-- **07-08/07-33 header claim** (view_manager.rs:53-55): focus pinning "lands ... (07-30)". 07-30 marked those rows `n/a` instead (see human item 3).
+| Input | Turned into items? | Where |
+|-------|--------------------|-------|
+| Wheel | Yes | `pointer_wheel_scroll` calls `mouse_wheel_*` of the panel |
+| Keys | Yes | `scroll_in_direction`, `scroll_viewer.rs:1277-1318` |
+| Dragging the thumb | Not needed | The value of the bar counts items already |
+| Touch pan and inertia | **No** | `scroll_content_presenter_managed.rs:993-1030`, `1115-1125` and `start_fling` |
+| Arrows and track of the bar | **No** | `scroll_viewer.rs:1075-1078`: offset plus 16, or plus the height in pixels |
 
-### Deferred Items
+- **Effect:** a pan of 20 px moves a ListBox by 20 items, a click on the arrow by 16.
+- **WinUI:** `ScrollViewer::HandleVerticalScroll` calls `LineDown` and `PageDown` of IScrollInfo (`ScrollViewer_Partial.cpp:3104-3156` at the pin 14364e6c). The port has both functions in `oriented_virtualizing_panel.rs` but does not call them here.
+- **Why no test shows it:** the touch and scroll bar tests use content in pixels. The one touch test of a ListBox only holds the finger on an item.
+- **Certainty:** by reading the whole path, from the input to the panel. A test would take a few lines and should be the first step of the fix.
+- ItemsStackPanel, ItemsWrapGrid and ItemsRepeater scroll by pixels and are not affected.
 
-| # | Item | Addressed In | Evidence |
-|---|------|-------------|----------|
-| 1 | ContentPresenter `Content="{Binding Text}"` loops forever (UI-thread hang) | Phase 8 | `awaiting:phase8` tracker row; the Phase 8 closed-phase gate forces it. Missing WinUI `m_bInOnApplyTemplate` guard. |
-| 2 | EffectiveViewport ignores ScrollViewer zoom | Phase 8 | 2 `awaiting:phase8` rows |
+The effect on the FlipView is in the report of Phase 8 (SC4). One fix closes both.
 
-### Required Artifacts
+### Changed files, by area
 
-`verify.artifacts` passed for 40 of 41 plans (all declared artifacts exist and are substantive). 07-12's `tracking/upstream-tests/**` failed only because the tool treats a glob as a file path. The directory exists and the port-status gate reads it.
+| Area | What changed | The truth still holds? |
+|------|--------------|------------------------|
+| `virtualization/` | Groups, sticky headers, page keys, offset limit in unlimited space, start index after a jump | Yes: `virtualizing_panels.rs` 29, `virtualizing_stack_panel.rs` 11, `items_wrap_grid.rs` 12, `item_container_generator.rs` 16 |
+| `repeater/` | Focus pinning, changes by a handler during layout, `x:Phase` | Yes: `items_repeater.rs` 44, `items_repeater_scroll.rs` 58, `repeater_layouts.rs` 40, `lined_flow_layout.rs` 38 |
+| `scrolling/` | Scroll bar indicator states, limits of RangeBase, page keys | Yes, apart from the gap above |
+| `tool_tip*.rs`, `popup*.rs` | Theme, position, reopening | Yes: `tool_tip.rs` 75, `popup.rs` 65 |
+| `navigation/`, `page.rs` | Focus, background, component | Yes: `frame_navigation.rs` 41, `a_page_paints_its_background`, `only_a_page_paints_its_background` |
+| `icons/`, shapes, image, TextBlock | Additions | Yes: `icons.rs` 48, `shapes.rs` 55, `image.rs` 38, `text_block.rs` 71 |
 
-| Family | Files / lines | Status |
-|--------|---------------|--------|
-| `uno-element/src/automation/` | 8 / 2,501 | ✓ |
-| `uno-element/src/scrolling/` | 21 / 7,849 | ✓ |
-| `uno-element/src/virtualization/` | 23 / 12,520 | ✓ |
-| `uno-element/src/repeater/` | 57 / 22,000 (lined_flow_layout.rs 4,678) | ✓ |
-| `uno-element/src/navigation/` | 6 / 2,420 | ✓ |
-| `uno-element/src/icons/`, `documents/` | 9 / 1,853; 4 / 520 | ✓ |
-| `uno-theme-fluent/tests/contract/*.json` | 8 contracts | ✓ (ToolTip without states) |
-| `baseline/stress-07.json`, `uno-host-headless/src/{stress_page.rs,bin/stress.rs}`, `uno-host-win32/examples/stress_page.rs` | present | ✓ |
-| 16 `tracking/deviations/07-*.md` incl. `07-06-no-scroll-presenter.md` | present | ✓ |
+### Required Artifacts and Key Links
 
-### Key Link Verification
-
-`verify.key-links` reports 0/N for every plan except 07-11, which passes 1/1. This is a limitation of the tool: it looks for file-path strings, and Rust links modules through `crate::` paths. I checked the links by hand:
-
-| From | To | Via | Status |
-|------|----|-----|--------|
-| activation.rs `find_vtable` | 7 family `vtables()` slices | `search_vtables(crate::automation::vtables() ...)` activation.rs:308-314 | WIRED |
-| class_vtable.rs | peer creation | `on_create_automation_peer` slot (class_vtable.rs:254) + `find_` walker | WIRED |
-| navigation/frame.rs | activation | `activate_type` (4 uses) | WIRED |
-| scroll_content_presenter_managed.rs | direct_manipulation | 8 refs; chaining via `scroll_content_presenter_managed` | WIRED |
-| viewport_manager_with_platform_features.rs | EffectiveViewport | 24 refs | WIRED |
-| build_tree_scheduler.rs / phaser.rs | phased-work hook / Rendering | 8 / 11 refs | WIRED |
-| items_repeater.rs | item_template_wrapper | 5 refs | WIRED |
-| lined_flow_layout.rs | DispatcherQueueTimer | 9 refs | WIRED |
-| MCBP container mapper | generator host | via `iicg2`, `cache_manager` modules | WIRED |
-
-### Data-Flow Trace (Level 4)
-
-| Artifact | Data | Source | Real data | Status |
-|----------|------|--------|-----------|--------|
-| stress pages | item text per container | `ItemCollection`/ItemsSource of 100k ints, bound `{Binding}` via DataTemplate | yes | ✓ FLOWING |
-| ScrollViewer automation peer | scroll percent/view size | live ScrollViewer offsets/extent | yes (SetScrollPercent moves VerticalOffset to 400 in test) | ✓ FLOWING |
+All artifacts of the earlier report exist. I looked up its key links again in the code (activation tables, peer slot, Frame to `activate_type`, presenter to direct manipulation, repeater to EffectiveViewport, template wrapper, build-tree scheduler and timers, container mapper): all are still there. No tracker row awaits Phase 7 or Phase 8 any more.
 
 ### Behavioral Spot-Checks
 
-| Behavior | Command | Result | Status |
-|----------|---------|--------|--------|
-| Window-root peer walk | `cargo test -p uno-element --test automation tracer_window_root_walk_reaches_content_and_popup_peers` | 1 passed | ✓ PASS |
-| Stress example builds | `cargo build -p uno-host-win32 --example stress_page` | Finished | ✓ PASS |
-| Per-target counts (from the single full run) | scroll_viewer 57, snap_zoom 30, anchoring 40, viewport 40, frame_navigation 34, automation 70, text_block_automation 17, virtualizing_panels 25, items_wrap_grid 9, virtualizing_stack_panel 10, items_repeater 37, items_repeater_scroll 57, repeater_layouts 40, lined_flow_layout 38, selection_model 33, item_transitions 9, item_container_generator 16, stress_small 4, template_contract 5, image_release 47, icons 36, popup 58, tool_tip 53 | all ok | ✓ PASS |
-
-### Probe Execution
-
-Step 7c: no `scripts/*/tests/probe-*.sh` is declared or present for this phase. The phase's gates are the xtask commands above, and all of them exit 0.
+Taken from the log of the full gate: the counts in the tables above. No command ran in this check, by order of the brief.
 
 ### Requirements Coverage
 
-| Requirement | Source Plans | Description | Status | Evidence |
-|-------------|-------------|-------------|--------|----------|
-| CTRL-01 | 15 plans | Tier 1 primitives | ✓ SATISFIED | content controls, shapes/image, Frame/Page, scroll family, Popup/ToolTip, icons, panels, TextBlock all ported and tested |
-| CTRL-04 | 15 plans | Peer, TemplateSettings, parts, GoToState, keyboard/pointer/focus, tests same pass | ? NEEDS HUMAN | Contracts and peers are present. ToolTip has no states, and ItemsRepeater focus pinning is not ported but is marked `n/a` |
-| LAYT-03 | 7 plans | ItemsStackPanel, ItemsWrapGrid, VirtualizingStackPanel, ItemContainerGenerator | ✓ SATISFIED | virtualization/ (12.5k lines), the 4 test targets above, stress_small |
-| LAYT-04 | 13 plans | ItemsRepeater, Layout, Stack/UniformGrid/Flow, ElementFactory, RecyclePool | ✓ SATISFIED | repeater/ (22k lines), plus LinedFlowLayout, SelectionModel and transitions per D-08a |
-| LAYT-05 | 10 plans | ScrollViewer + ScrollBar, snap, chaining, BringIntoView, EffectiveViewport | ✓ SATISFIED | SC2 evidence. The ScrollPresenter exclusion is recorded (D-19, REQUIREMENTS.md:51 note, `07-06-no-scroll-presenter.md`) |
-| A11Y-01 | 8 plans | Peer tree, 10 patterns, AutomationProperties | ✓ SATISFIED | SC5 evidence; 10 pattern dispatch in uia_pattern_provider.rs |
-| APP-02 | 1 plan | Frame/Page navigation, back stack, NavigationCacheMode | ✓ SATISFIED | SC4 evidence |
-
-No orphaned requirements. REQUIREMENTS.md maps exactly these 7 IDs to Phase 7, and every one appears in some plan's `requirements`.
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| CTRL-01 | ✗ PARTIAL | N2 is fixed. ScrollViewer and ScrollBar have the gap of SC2 |
+| CTRL-04 | ✓ SATISFIED | Contracts, peers and tests; focus pinning is ported now. ToolTip states by override |
+| LAYT-03 | ✓ SATISFIED | N1 is fixed: `unlimited_space_gives_the_size_of_the_items`, `a_list_box_scrolls_over_items_taller_than_itself` |
+| LAYT-04 | ✓ SATISFIED | `repeater/` and its tests |
+| LAYT-05 | ✗ PARTIAL | SC2. ScrollPresenter is left out by decision (D-19) |
+| A11Y-01 | ✓ SATISFIED | SC5 |
+| APP-02 | ✓ SATISFIED | SC4 |
 
 ### Anti-Patterns Found
 
-| File | Line | Pattern | Severity | Impact |
-|------|------|---------|----------|--------|
-| crates/uno-element/src/repeater/view_manager.rs | 53-55 | Header says focus pinning lands in 07-30. It was not ported, and its rows were marked `n/a` | ⚠️ Warning | Stale claim. Missing WinUI behaviour has no tracker owner |
-| tracking/upstream-tests (7 rows) | — | `n/a` used for "not ported" (focus pinning ×6, DataContextChanged ×1) | ⚠️ Warning | Hides missing behaviour from port-status |
-| crates/uno-theme-fluent/tests/contract/ToolTip.json | — | `states: []` because of the loader defect | ⚠️ Warning | SC1 is unproven for ToolTip. Fluent ToolTip fade storyboards are empty |
-| crates/uno-element/src/scrolling/range_base.rs | 100 | `ponytail:` residual WR-02 (same-control re-write skips coercion) | ℹ️ Info | Documented in the review disposition |
-| baseline/stress-07.json | — | 100k frame p50 is 85–95 ms (ItemsStackPanel, UniformGrid, Flow) and 24 ms (StackLayout), with only 43–167 live containers | ℹ️ Info | Not gated (D-12). Per-frame cost looks like it grows with item count. Worth a look before the baseline comparison |
-| 07-REVIEW | — | IN-01, IN-02 open | ℹ️ Info | Accepted as info |
+| Where | Pattern | Severity |
+|-------|---------|----------|
+| `repeater/view_manager.rs`, header | Still says "Deferred: phasing (`m_phaser`, 07-30)", although `phaser.rs` is in use | Info |
+| `contract/ToolTip.json` | `states: []` | Info, by override |
 
-### Human Verification Required
+The stub gate is clean.
 
-### 1. Win32 stress page visual check
+### Human Verification
 
-**Test:** `cargo run -p uno-host-win32 --example stress_page -- --layout repeater-flow`, then repeat with `items-stack-panel`, `repeater-stack` and `repeater-uniform-grid`. Scroll through the whole list.
-**Expected:** Items render with the right text, with no gaps, overlaps or stale rows, and the scroll bar tracks the position.
-**Why human:** This is a visual check only. Headless correctness is already gated.
+The owner did the visual check of the Win32 stress page on 2026-12-19 (07-UAT, 3 of 3 passed). It was not repeated on today's code. No other point of this phase needs a person.
 
-### 2. SC1 for ToolTip: accept or assign an owner
-
-**Test:** Look at `contract/ToolTip.json` notes and deferred-items.md "Found during 07-09".
-**Expected:** Add an override to accept the exception, or schedule the loader fix so ThemeAnimations are accepted as Storyboard children, then list Opened/Closed in the contract.
-**Why human:** No later roadmap phase names this defect, so it is a scope decision.
-
-### 3. `n/a` dispositions for unported behaviour
-
-**Test:** Look at the 6 ViewManager focus-pinning rows, the 1 DataContextChanged row, and the view_manager.rs:53-55 header.
-**Expected:** Re-tag the rows to an owning plan, or record an accepted override.
-**Why human:** This decides whether missing WinUI behaviour may leave the tracker. As things stand, no gate will catch it.
+**Unverified prohibitions, human review recommended.** The plans of this phase list MUST NOT statements that are marked `unverified`. The earlier report did not mention them. This check did not go through them.
 
 ### Gaps Summary
 
-There are no blocking gaps. All five roadmap success criteria have real code and passing behavioural tests. The full workspace suite is green (3,487 passed, 0 failed), and all six phase gates exit 0. Three items need an owner decision rather than code:
-
-1. ToolTip's contract cannot assert its states because of a XAML-loader and theme-animation defect that no later phase owns.
-2. Seven tracker rows use `n/a` for WinUI behaviour that was simply not ported: ItemsRepeater focus pinning and DataContextChanged.
-3. The Win32 stress page needs a visual check.
-
-The ContentPresenter binding hang and the EffectiveViewport zoom rows are tracked as `awaiting:phase8` and will be forced by the Phase 8 tracker gate.
-
----
-
-_Verified: 2026-12-19_
-_Verifier: Claude (gsd-verifier)_
+One gap: input in pixels for panels that count items (SC2, LAYT-05, CTRL-01). It is a small fix in two functions, with tests. The owner can also accept it as an exception for v1.0; nobody has done so yet.
 
 ## Owner decisions (2026-12-19, 07-UAT.md, 3/3 pass)
 
-1. **Win32 stress page visual check:** pass. The example rendered black because its rows are black text with no background on a black clear and it did not redraw continuously; fixed in `crates/uno-host-win32/examples/stress_page.rs` (commit 060727b: white backdrop, continuous redraw, `--capture PATH`). The headless stress page is unchanged. Note: the stress page's ScrollViewer template has no ScrollBar parts, so there is no scroll bar to observe.
-2. **SC1 for ToolTip:** exception accepted by the owner — `tracking/deviations/07-09-sc1-tooltip-override.md`. The XAML loader's rejection of a `*ThemeAnimation` Storyboard child remains open (`deferred-items.md`, Found during 07-09).
-3. **`n/a` rows for unported behaviour:** re-tagged to `awaiting:phase8` (6 ViewManager focus-pinning rows in `ViewManagerTests.mux.cs.json` and `RepeaterTests.mux.cs.json`; 1 `FrameworkElement.DataContextChanged` row in `Given_ItemsRepeater.cs.json`); stale header claim in `crates/uno-element/src/repeater/view_manager.rs:52-55` corrected. `cargo xtask port-status --check` exits 0.
+1. **Win32 stress page:** passed, after a fix of the example (commit 060727b). Its ScrollViewer template has no scroll bar.
+2. **SC1 for ToolTip:** exception accepted, `tracking/deviations/07-09-sc1-tooltip-override.md`.
+3. **Rows marked `n/a` for behaviour that was not ported:** sent back to Phase 8. All 7 are ported now.
+
+---
+
+_Verified: 2026-12-29T14:17:29Z_
+_Verifier: Claude (gsd-verifier)_
