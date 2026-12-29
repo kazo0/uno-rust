@@ -41,6 +41,15 @@ jobs:
           lfs: true
           persist-credentials: false
 
+      # The job fills the disk of the runner (the linker dies with a bus error, or ENOSPC). The
+      # preinstalled Android SDK is the largest part that no job here uses.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android
+          df -h /
+
       # fetch-skia.ps1 verifies the libSkiaSharp package signature with `dotnet nuget verify`.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -614,6 +623,14 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+
+      # The job fills the disk of the runner (the linker dies with a bus error, or ENOSPC). The
+      # preinstalled Android SDK is the largest part that no job here uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android
+          df -h /
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
