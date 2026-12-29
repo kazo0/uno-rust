@@ -52,5 +52,5 @@ A11Y-03 under [08-18](08-18-a11y-scope.md).
 | Clipped AutoSuggestBox Search placeholder at 200% | 08-52 corrected the grid column width. The placeholder fits and the old exception was removed there. |
 | Shift+Tab entered the last menu item | 08-34 ported `OnRepeaterGettingFocus`. 08-49 compares the full cycle by object identity. |
 
-The [08-49 summary](../../.planning/phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-49-SUMMARY.md)
+The [08-49 summary](../../.planning/milestones/v1.0-phases/08-controls-wave-2-interactive-controls-and-the-catalog/08-49-SUMMARY.md)
 lists the 29 remaining Phase 8 close notes and their scope.

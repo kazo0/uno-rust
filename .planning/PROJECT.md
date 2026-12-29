@@ -2,11 +2,19 @@
 
 ## What This Is
 
-A Rust port of Uno Platform's UI framework: a native core that implements WinUI's object model, built from Microsoft's WinUI 3 C++ sources with Uno's C# as the reference implementation, and running on Skia Desktop first and WebAssembly second. A C# projection over the same core is the second front end (milestone two), so cross-platform apps can be written in Rust or in C# against one native core.
+A Rust port of Uno Platform's UI framework: a native core that implements WinUI's object model, built from Microsoft's WinUI 3 C++ sources with Uno's C# as the reference implementation, and running today on Windows and in the browser. Linux, macOS, Android and iOS come next (v2). A C# projection over the same core is the second front end (the milestone after that), so cross-platform apps can be written in Rust or in C# against one native core.
 
 ## Core Value
 
 **WinUI behavioural fidelity.** The port behaves like WinUI/Uno — same object model, same template parts, same visual states, same layout results — verified by ported upstream tests and a control catalog. Size and speed are claims to be earned later against a measured baseline, not the measure of this milestone.
+
+## Current State
+
+v1.0 shipped on 2026-12-29: the Rust core with all Tier 1 and Tier 2 controls, NavigationView and TabView, the Fluent theme and one control catalog on Windows and in the browser. Seven requirements are shipped only in part. See `MILESTONES.md`; the open points are in `research/v1.0-CARRYOVER.md`.
+
+## Next Milestone Goals
+
+v2.0, every platform: first the fixes that v1.0 left open and that every new host would copy, then the code that hosts can share, then Linux and macOS, Android, and iOS, with support for screen readers.
 
 ## Requirements
 
@@ -23,14 +31,17 @@ A Rust port of Uno Platform's UI framework: a native core that implements WinUI'
 - ✓ The same core and the same control catalog run on Skia Desktop and in the browser from a Rust-owned wasm module: one Skia, a requestAnimationFrame frame source, no threads; browser images match approved per-backend browser references; size and load times recorded in CI beside the Phase 1 baseline without a claim; the staticlib links into a .NET app in CI (APP-06, TOOL-03) — Phase 10
 - ✓ A build-time XAML compiler shares one front end with the loader and turns the catalog into Rust with `x:Bind`, events and themes linked by use; its images match the loader build (XAML-05, XAML-06, BIND-03) — Phase 9
 
+- ✓ Styles, resources, themes, templates, visual states, storyboards and `{Binding}` (RES-01..05, TMPL-01..05, BIND-01, BIND-02, BIND-04, ANIM-01, ANIM-02, ANIM-04) — v1.0, Phase 4
+- ✓ Pointer, touch, keyboard, focus, gestures, popups, Win32 input methods and the complete host contract (TREE-04, TREE-05, TREE-07..09, ABI-05) — v1.0, Phases 5 and 11
+- ✓ NavigationView and TabView, and light, dark and high contrast with text scale (CTRL-03, A11Y-02) — v1.0, Phases 8 and 11
+- ✓ WinUI's object model in Rust with controls ported file by file with their tests, and one C ABI with an API model for both front ends — v1.0
+
 ### Active
 
-- [ ] A Rust framework implements WinUI's object model: class model, property system, logical/visual tree, routed events, styling and resources, layout. (Class model, property system, trees and routed events shipped in Phase 2; layout shipped in Phase 3; styling and resources shipped in Phases 4 and 6.)
-- [ ] Controls ported from WinUI's C++ sources, one upstream file to one Rust file, with the upstream unit tests ported alongside. (Tier 1 controls and the items/scroll machinery shipped in Phase 7; Tier 2 controls, NavigationView and TabView remain — Phase 8.)
-- [ ] The core exposes a stable, language-neutral C ABI with an API model (stable IDs, fingerprint, generated bindings) used by both front ends. (Handles, IDs, model and bindings shipped in Phase 2; subclassable bases, host metadata provider and the pump-driven host contract remain — ABI-02, ABI-04, ABI-05.)
-- [ ] Hosts exist for Skia Desktop and WASM; Android, iOS and Linux follow. (Win32 shipped in Phase 3 and WASM in Phase 10.)
-- [ ] `Uno.UWP` / `Uno.WinRT` (the non-UI `Windows.*` APIs) are ported.
-- [ ] Milestone two: a C# projection lets C# apps run on the same core on all five platforms.
+- [ ] The parts of v1.0 requirements that are still missing (ANIM-03, TREE-06, LAYT-05, CTRL-01, CTRL-02, XAML-03)
+- [ ] Hosts for Linux, macOS, Android and iOS, with text input, clipboard and screen readers
+- [ ] The `Windows.*` services on every host. (A subset shipped in v1.0.)
+- [ ] After v2: a C# projection lets C# apps run on the same core on all platforms
 
 ### Out of Scope
 
@@ -58,10 +69,10 @@ Key facts that shape the work:
 
 ## Constraints
 
-- **Language:** Rust. C# exists only in the milestone-two projection.
+- **Language:** Rust. C# exists only in the later projection.
 - **Source of truth:** WinUI 3's C++ (MIT), with Uno's C# as the guide for behaviour and edge cases. One upstream file to one Rust file, upstream tests ported with the code, nothing stubbed with `todo!()`.
-- **Platform order:** Skia Desktop → WebAssembly → Android / iOS / Linux.
-- **Repository:** separate code repo (path TBD, proposed `X:\src\uno-rust`); planning artifacts stay in this directory. Planning docs are local to this handoff folder.
+- **Platform order:** Windows and WebAssembly (shipped) → Linux and macOS → Android → iOS, all before the C# projection.
+- **Repository:** `X:\src\uno-rust`, GitHub `kazo0/uno-rust` (public). The planning files live in the same repo.
 - **FerroUI is reference only** — method, API-model shape, C ABI design, WinUI-port docs. Not its code, not its object model, not its delivery rules.
 - **Skia binding: decided** — the `libSkiaSharp` C API behind a `uno-skia` wrapper (ADR 0001, SPIKE-01: 1,120 call sites, 372 members, 0 unexported among Uno's reached paint calls; Verdict GO). `skia-safe` 0.159.0 stays the recorded fallback.
 - **WASM linking: proven** — a Rust `staticlib` links into a .NET 11 browser-wasm app from a clean machine (SPIKE-02, ADR 0002; dotnet/runtime #132858 does not reproduce), and a Rust host draws Skia frames on `wasm32-unknown-emscripten` (SPIKE-03).
@@ -72,14 +83,14 @@ Key facts that shape the work:
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| New Rust framework on WinUI's object model, not FerroUI | The C# projection needs WinUI's cross-language machinery; Avalonia's model is the mismatch §9.3 warns about. C++ is the source of truth, so FerroUI's Rust controls are second-hand. | — Pending |
-| C# projection in scope, built in milestone two | It buys compatibility, not size: .NET stays in the process. Rust-only apps deliver the size goal; the projection keeps C# apps alive. | — Pending |
-| WinUI 3 C++ as source of truth | It is the original, MIT-licensed, and the best reference for behaviour; Uno's C# guides the translation. | — Pending |
-| Scope: `Uno.UI` + composition + hosts + XAML generator + `Uno.UWP`/`Uno.WinRT` + runtime XAML loader | These are the framework itself. Toolkit/Themes/Extensions ride on the projection; Hot Reload is managed-code tooling. | — Pending |
-| Skia Desktop first, WASM second | Desktop gives the fastest debug loop; WASM is the primary target and the strongest size story. | — Pending |
+| New Rust framework on WinUI's object model, not FerroUI | The C# projection needs WinUI's cross-language machinery; Avalonia's model is the mismatch §9.3 warns about. C++ is the source of truth, so FerroUI's Rust controls are second-hand. | ✓ Good — v1.0 |
+| C# projection in scope, built in milestone two | It buys compatibility, not size: .NET stays in the process. Rust-only apps deliver the size goal; the projection keeps C# apps alive. | — Pending; after the platform hosts (owner, 2026-12-22) |
+| WinUI 3 C++ as source of truth | It is the original, MIT-licensed, and the best reference for behaviour; Uno's C# guides the translation. | ✓ Good — v1.0 |
+| Scope: `Uno.UI` + composition + hosts + XAML generator + `Uno.UWP`/`Uno.WinRT` + runtime XAML loader | These are the framework itself. Toolkit/Themes/Extensions ride on the projection; Hot Reload is managed-code tooling. | ✓ Good — v1.0 |
+| Skia Desktop first, WASM second | Desktop gives the fastest debug loop; WASM is the primary target and the strongest size story. | ✓ Good — v1.0 |
 | Dual front end, one core: .NET hosts C# apps, Rust hosts Rust apps | C# apps need .NET to own the process on every platform; Rust apps need no .NET. One C ABI serves both. | — Pending |
-| Core value is WinUI behavioural fidelity | The port's value is behaving like Uno/WinUI. Size and speed get measured against a baseline later. | — Pending |
-| FerroUI used as method and reference only | Its porting guide, tracking tooling, API model and C ABI shape are proven; its object model is not the one the projection needs. | — Pending |
+| Core value is WinUI behavioural fidelity | The port's value is behaving like Uno/WinUI. Size and speed get measured against a baseline later. | ✓ Good — v1.0 |
+| FerroUI used as method and reference only | Its porting guide, tracking tooling, API model and C ABI shape are proven; its object model is not the one the projection needs. | ✓ Good — v1.0 |
 | Skia binding: the `libSkiaSharp` C API behind `uno-skia` | Only route sharing one Skia instance with SkiaSharp; SPIKE-01 found 0 unexported members among Uno's paint calls | ✓ Decided — ADR 0001, Phase 1 |
 | Milestone-one WASM includes .NET-hosted linking | SPIKE-02 proved the clean-machine link both directions; #132858 does not reproduce | ✓ Proven — ADR 0002, Phase 1 |
 | Object storage: the ADR-0003 design | Re-entrancy torture test passes with zero "already borrowed" panics; cross-language cycles freed via the tracker hook | ✓ Proven — ADR 0003, Phase 1 |
@@ -93,7 +104,7 @@ Key facts that shape the work:
 | Property validation runs in a `ClassVTable::validate_set` slot before the store mutation | `on_property_changed` runs after the write and cannot refuse it | ✓ Decided — Phase 2 (02-17) |
 | Loaded/Unloaded ordering follows WinUI's C++ (`EnterImpl`, `Tick`), not a simplified registration order | Behavioural fidelity; WinUI raises Loaded children-first with Unloaded drained before Loaded | ✓ Decided — Phase 2 (02-13) |
 | A ported upstream test counts only when its mapped Rust test exists, asserts something, and passes in the same run | Stops name-only coverage of the kind FerroUI reports | ✓ Decided — Phase 2 (02-01, 02-20) |
-| `apps/hello` does not link the object model in Phase 2; the size budget stays at 108544 | Nothing draws yet; revisit when hello draws in Phase 3 | — Pending (Phase 3) |
+| `apps/hello` does not link the object model in Phase 2; the size budget stays at 108544 | Nothing draws yet; revisit when hello draws in Phase 3 | ✓ Superseded — it draws since Phase 3, the budget follows the measured size |
 | Fluent theme is a vendored 114-file corpus; SC2 is scoped to it and every unknown XAML name is attributed to a phase or deferred-v2 | The full upstream corpus is far larger; the gate (`cargo xtask corpus-unknowns --check`) keeps the scope honest | ✓ Decided — Phase 6, G-06-01 owner override (`tracking/deviations/06-11-sc2-scope-override.md`) |
 | `roxmltree =0.21.3` is the only new crate added by Phase 6 | XAML parsing needs source positions; owner-approved 2026-12-18 | ✓ Decided — Phase 6 (`TOOLCHAIN.md`) |
 | Windows size budget raised to the measured size (`max_bytes = 4290048`) after attributing growth to toolset (0) and Phase 6 code (27,648) | Measure first, then raise; no trimming in the gap plan | ✓ Decided — Phase 6, G-06-03 |
@@ -102,6 +113,9 @@ Key facts that shape the work:
 | ToolTip's contract lists no visual states until the XAML loader accepts `*ThemeAnimation` as a Storyboard child; SC1 exception accepted for ToolTip only | Loader defect is real and stays open; no later phase owns it, owner accepted the exception 2026-12-19 | ✓ Accepted — Phase 7, `tracking/deviations/07-09-sc1-tooltip-override.md` |
 | Unported repeater focus pinning (6 rows) and `FrameworkElement.DataContextChanged` (1 row) are tracked `awaiting:phase8` rather than `n/a` | `n/a` hid real missing WinUI behaviour from port-status; owner decided 2026-12-19 | ✓ Decided — Phase 7, 07-UAT test 3 |
 | The Win32 stress page example draws the page on a white backdrop and redraws continuously; the measured headless page is unchanged | Rows are black text with no background on a black clear; the example is a visual check only | ✓ Decided — Phase 7, commit 060727b |
+| Platform hosts come before the C# projection, with screen readers in scope | C# apps need these hosts anyway | ✓ Decided — owner, 2026-12-22 |
+| Order of v2: fixes from v1.0, shared host code, Linux and macOS, Android, iOS | Every new host would copy the open faults; macOS and iOS share Metal | ✓ Decided — owner, 2026-12-29 |
+| v1.0 closed with gaps in phases 4, 5, 7 and 8 recorded as open | They do not block the hosts, and the first phase of v2 closes them | ✓ Decided — owner, 2026-12-29 |
 
 ## Evolution
 
@@ -121,4 +135,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-26 after Phase 9*
+*Last updated: 2026-12-29 after v1.0 milestone*

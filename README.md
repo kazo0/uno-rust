@@ -2,9 +2,9 @@
 
 A Rust port of Uno Platform's UI framework: a native core that implements WinUI's
 object model, built from Microsoft's WinUI 3 C++ sources (MIT) with Uno's C# as
-the behavioural guide. It renders with Skia on Windows desktop today and is being
-taught to run in the browser on WebAssembly. In milestone two, a C# projection
-over the same core will let the same apps be written in C#.
+the behavioural guide. It renders with Skia on Windows desktop and, through
+WebAssembly, in the browser. Linux, macOS, Android and iOS come next. After that, a C#
+projection over the same core will let the same apps be written in C#.
 
 **The measure of success is behavioural fidelity**: the port behaves like
 WinUI/Uno — same object model, same template parts, same visual states, same
@@ -13,12 +13,14 @@ compared pixel-for-pixel against Uno's own output.
 
 ## Status
 
-Phases 1–9 of 10 are complete and verified (December 2026). Phase 10, the
-WebAssembly host, is in progress. Today the repo delivers:
+Version 1.0 closed in December 2026: the Rust core, the controls and one control
+catalog on Windows and in the browser. Seven requirements shipped only in part; the
+open points are listed in [v1.0-CARRYOVER.md](.planning/research/v1.0-CARRYOVER.md).
+Today the repo delivers:
 
 | | |
 |---|---|
-| **4,734 tests** | heavily ported from WinUI's and Uno's own suites, all passing |
+| **5,900+ tests** | heavily ported from WinUI's and Uno's own suites, all passing |
 | **84/84 golden images** | catalog pages match references captured from Uno, at multiple scales, themes and High Contrast |
 | **Real Fluent theme** | Uno's Fluent XAML ported and rendered, with a theme-trimming compiler (494 KB saved, measured) |
 | **Two XAML back ends** | runtime loader and ahead-of-time compiler produce byte-identical renders (65/65 goldens) |
@@ -36,7 +38,7 @@ C ABI; Skia is the only renderer.
 ├────────────────────────────────────────────────────────────┤
 │ hosts (own the event loop)                                 │
 │   uno-host-win32 (winit, Windows) · uno-host-headless      │
-│   (CI + goldens) · uno-host-wasm (Phase 10, browser)       │
+│   (CI + goldens) · uno-host-wasm (browser)                 │
 ├────────────────────────────────────────────────────────────┤
 │ C ABI seam: uno-capi + api-gen                             │
 │   property-bag + handle surface, generational IDs,         │
@@ -68,8 +70,9 @@ small:
 - **core → host**: `wake(ctx)` (thread-safe "call me on the UI thread") and
   `request_frame(ctx)`.
 
-This shape is why the same core can run under Win32 today, a browser tab in
-Phase 10, and iOS/Android later — none of which allow a run-your-own-loop core.
+This shape is why the same core runs under Win32 and in a browser tab today, and can
+run on Linux, macOS, Android and iOS later. Browsers and phones do not let a core run
+its own loop.
 
 ### Wire discipline
 
@@ -138,12 +141,13 @@ Every claim reduces to a gate that runs in CI
 
 ## Roadmap
 
-Planning lives in `.planning/` ([ROADMAP.md](.planning/ROADMAP.md)): ten phases,
-each with reviewed plans and a goal-backward verification report. Phases 1–9
-(spikes/baseline, object model, layout/text/pixels, styling/templating/binding,
+Planning lives in `.planning/` ([ROADMAP.md](.planning/ROADMAP.md)): each phase
+has reviewed plans and a goal-backward verification report. Version 1.0 (11 phases:
+spikes/baseline, object model, layout/text/pixels, styling/templating/binding,
 input/focus, XAML loader + Fluent, controls waves 1–2, XAML compiler/theme
-trimming) are complete; Phase 10 brings the same core and catalog to the browser
-with one statically-linked Skia on WebGL2.
+trimming, the browser host, and fixes) is archived in
+[.planning/milestones/](.planning/milestones/). Version 2.0 comes next: the open points
+of 1.0, then Linux and macOS, Android, and iOS. A C# projection follows after that.
 
 ## Contributing
 

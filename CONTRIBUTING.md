@@ -112,9 +112,10 @@ that is a discussion, not a side effect. Same for the frozen provenance sidecars
 Planning lives in `.planning/` and is the source of truth for what is done and
 what is next:
 
-- [.planning/ROADMAP.md](.planning/ROADMAP.md) — the ten phases and their
-  success criteria
-- `.planning/phases/<phase>/` — reviewed plans and verification reports
+- [.planning/ROADMAP.md](.planning/ROADMAP.md) — the milestones, with the
+  phases of the current one and their success criteria
+- `.planning/phases/<phase>/` — reviewed plans and verification reports; those of a closed
+  milestone are in `.planning/milestones/`
 - `xtask port-status` — a per-file ledger of upstream porting coverage
 
 Good first contributions: port a not-yet-ported upstream test, close a fidelity
@@ -196,7 +197,8 @@ Write the plan by hand:
 3. Commit it in the same PR as the code.
 
 A `SUMMARY.md` is optional for the gate. If you add one with `status: complete`, it
-needs a `## Self-Check: PASSED` heading that covers the whole plan.
+needs a `## Self-Check: PASSED` heading that covers the whole plan. A summary that only
+moves, without a change, is not judged again.
 
 ### Naming the plan in the PR
 

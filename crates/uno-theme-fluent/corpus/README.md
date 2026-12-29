@@ -2,7 +2,7 @@
 
 This directory is data, not code. `build.rs` embeds every `.xaml` file here as a
 `&'static str` table and generates the merged `themeresources.xaml` from it (RES-06,
-D-01..D-03 in `.planning/phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-CONTEXT.md`).
+D-01..D-03 in `.planning/milestones/v1.0-phases/06-xaml-loader-fluent-theme-and-readiness-gate/06-CONTEXT.md`).
 
 ## Uno FluentTheme (`DensityStyles/`, `Resources/`)
 

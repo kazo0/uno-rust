@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "gl-capture-diff-gpu: hello --gl capture on a real GPU passes image-diff against the Uno combined-basic golden"
 created: 2026-12-17T00:00:00Z
 updated: 2026-12-17T00:00:00Z
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: diagnosed
 ---
 
 ## Current Focus

@@ -3,6 +3,10 @@ status: diagnosed
 trigger: "gl-backend-render-target-null: GL context is used (not the software fallback) and the capture passes against the Uno golden"
 created: 2026-12-16T00:00:00Z
 updated: 2026-12-16T00:00:00Z
+audit_acknowledged:
+  milestone: v1.0
+  at: 2026-12-29
+  status: diagnosed
 ---
 
 ## Current Focus
