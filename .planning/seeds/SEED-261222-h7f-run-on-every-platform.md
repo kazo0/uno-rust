@@ -1,6 +1,6 @@
 ---
 id: SEED-261222-h7f
-status: active
+status: implemented
 planted: 2026-12-22
 planted_during: Phase 10 (WebAssembly Host)
 trigger_when: when Phase 10 is complete and the next milestone is planned

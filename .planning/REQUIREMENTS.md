@@ -123,10 +123,93 @@ The exclusions of v1.0 stay. New ones:
 
 ## Traceability
 
-Filled by the roadmap.
+Which phase closes which requirement. Each requirement has exactly one phase.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| APP-15 | Phase 12 | Pending |
+| APP-16 | Phase 12 | Pending |
+| TOOL-07 | Phase 12 | Pending |
+| LAYT-05 | Phase 13 | Pending |
+| CTRL-01 | Phase 13 | Pending |
+| TREE-13 | Phase 13 | Pending |
+| TREE-14 | Phase 13 | Pending |
+| CTRL-02 | Phase 14 | Pending |
+| TREE-06 | Phase 14 | Pending |
+| ANIM-03 | Phase 14 | Pending |
+| XAML-03 | Phase 14 | Pending |
+| TREE-15 | Phase 14 | Pending |
+| HOST-01 | Phase 15 | Pending |
+| HOST-02 | Phase 15 | Pending |
+| HOST-03 | Phase 15 | Pending |
+| HOST-04 | Phase 16 | Pending |
+| TREE-16 | Phase 17 | Pending |
+| TREE-17 | Phase 17 | Pending |
+| TREE-18 | Phase 17 | Pending |
+| TREE-19 | Phase 17 | Pending |
+| APP-17 | Phase 18 | Pending |
+| APP-18 | Phase 18 | Pending |
+| APP-19 | Phase 18 | Pending |
+| APP-20 | Phase 18 | Pending |
+| REND-06 | Phase 18 | Pending |
+| A11Y-04 | Phase 19 | Pending |
+| A11Y-05 | Phase 19 | Pending |
+| APP-09 | Phase 20 | Pending |
+| TREE-20 | Phase 21 | Pending |
+| APP-21 | Phase 21 | Pending |
+| A11Y-06 | Phase 21 | Pending |
+| APP-14 | Phase 22 | Pending |
+| TREE-21 | Phase 23 | Pending |
+| APP-22 | Phase 23 | Pending |
+| A11Y-07 | Phase 23 | Pending |
+| APP-13 | Phase 24 | Pending |
+| A11Y-08 | Phase 24 | Pending |
+| CTRL-06 | Phase 25 | Pending |
+| CTRL-07 | Phase 25 | Pending |
+| TREE-22 | Phase 26 | Pending |
+| LAYT-12 | Phase 26 | Pending |
+| LAYT-13 | Phase 26 | Pending |
+| APP-23 | Phase 26 | Pending |
+| TREE-23 | Phase 27 | Pending |
+| CTRL-08 | Phase 27 | Pending |
+| OBJM-10 | Phase 28 | Pending |
+| APP-07 | Phase 29 | Pending |
+| TREE-24 | Phase 30 | Pending |
+| APP-24 | Phase 30 | Pending |
+| A11Y-09 | Phase 30 | Pending |
+| APP-08 | Phase 31 | Pending |
+| TREE-25 | Phase 32 | Pending |
+| APP-25 | Phase 32 | Pending |
+| A11Y-10 | Phase 32 | Pending |
+
+**Coverage:**
+- v2.0 requirements: 54 total
+- Mapped to phases: 54
+- Unmapped: 0
+
+| Phase | Requirements |
+|-------|--------------|
+| Phase 12 | 3 |
+| Phase 13 | 4 |
+| Phase 14 | 5 |
+| Phase 15 | 3 |
+| Phase 16 | 1 |
+| Phase 17 | 4 |
+| Phase 18 | 5 |
+| Phase 19 | 2 |
+| Phase 20 | 1 |
+| Phase 21 | 3 |
+| Phase 22 | 1 |
+| Phase 23 | 3 |
+| Phase 24 | 2 |
+| Phase 25 | 2 |
+| Phase 26 | 4 |
+| Phase 27 | 2 |
+| Phase 28 | 1 |
+| Phase 29 | 1 |
+| Phase 30 | 3 |
+| Phase 31 | 1 |
+| Phase 32 | 3 |
 
 ---
 *Requirements defined: 2026-12-29*

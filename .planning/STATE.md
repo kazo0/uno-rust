@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 status: planning
-last_updated: "2026-12-29T14:58:13.409Z"
+last_updated: "2026-12-29T19:39:27.000Z"
 last_activity: 2026-12-29
 progress:
-  total_phases: 0
+  total_phases: 21
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,15 +20,16 @@ milestone_name: Every platform
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** WinUI behavioural fidelity - the port behaves like WinUI/Uno, verified by ported upstream tests and a control catalog.
-**Current focus:** Plan v2.0, every platform
+**Current focus:** Phase 12, Drawing Faults, Start Faults and Mac CI
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-29 — Milestone v2.0 started
+Phase: 12 of 32 (Drawing Faults, Start Faults and Mac CI)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-29 — Roadmap of v2.0 written, phases 12 to 32
 
+Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
 
 ## Performance Metrics
 
@@ -194,6 +195,7 @@ None yet.
 ### Roadmap Evolution
 
 - Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
+- Phases 12 to 32 added: milestone v2.0, Every platform
 
 ## Deferred Items
 
@@ -222,9 +224,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-29
-Stopped at: Milestone v1.0 closed and archived; next is /gsd-new-milestone for v2.0
+Stopped at: Roadmap of v2.0 written; next is /gsd-plan-phase 12
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Plan the first phase of v2.0 with `/gsd-plan-phase 12`
