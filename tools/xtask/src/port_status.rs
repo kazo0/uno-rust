@@ -685,25 +685,37 @@ fn is_ok(log: &BTreeMap<String, String>, name: &str) -> bool {
     log.get(name).is_some_and(|s| s == "ok")
 }
 
-/// Plan ids with a `<id>-SUMMARY.md` under `.planning/phases/*` (for example `02-13`).
-/// A missing `.planning/phases` directory yields an empty set.
+/// Plan ids with a `<id>-SUMMARY.md` (for example `02-13`) under `.planning/phases/*` or, for a
+/// closed milestone, under `.planning/milestones/<version>-phases/*`. A missing directory adds
+/// nothing.
 fn completed_plan_ids(root: &Path) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
-    let Ok(phases) = fs::read_dir(root.join(".planning/phases")) else {
-        return ids;
-    };
-    for dir in phases.filter_map(|e| e.ok().map(|e| e.path())) {
-        if !dir.is_dir() {
-            continue;
-        }
-        let Ok(files) = fs::read_dir(&dir) else {
+    let mut parents = vec![root.join(".planning/phases")];
+    if let Ok(milestones) = fs::read_dir(root.join(".planning/milestones")) {
+        parents.extend(
+            milestones
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().ends_with("-phases"))
+                .map(|e| e.path()),
+        );
+    }
+    for parent in parents {
+        let Ok(phases) = fs::read_dir(parent) else {
             continue;
         };
-        for file in files.filter_map(|e| e.ok().map(|e| e.path())) {
-            if let Some(name) = file.file_name().and_then(|n| n.to_str())
-                && let Some(id) = name.strip_suffix("-SUMMARY.md")
-            {
-                ids.insert(id.to_string());
+        for dir in phases.filter_map(|e| e.ok().map(|e| e.path())) {
+            if !dir.is_dir() {
+                continue;
+            }
+            let Ok(files) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for file in files.filter_map(|e| e.ok().map(|e| e.path())) {
+                if let Some(name) = file.file_name().and_then(|n| n.to_str())
+                    && let Some(id) = name.strip_suffix("-SUMMARY.md")
+                {
+                    ids.insert(id.to_string());
+                }
             }
         }
     }
@@ -1844,10 +1856,10 @@ public class Given_Foo
         assert!(err.contains("--closed-phase"), "{err}");
     }
 
-    #[test]
-    fn awaiting_a_completed_plan_is_a_violation() {
-        let root = fixture(
-            "awaiting-completed",
+    /// Rows that await plan 02-13, whose SUMMARY is at `summary`, plan 02-99 and phase 4.
+    fn completed_plan_fixture(name: &str, summary: &str) -> PathBuf {
+        fixture(
+            name,
             &[
                 ("api/model/uno-api.json", MODEL_EMPTY),
                 ("crates/demo/Cargo.toml", CRATE_TOML),
@@ -1867,11 +1879,16 @@ public class Given_Foo
                         ],
                     ),
                 ),
-                (
-                    ".planning/phases/02-x/02-13-SUMMARY.md",
-                    "---\nstatus: complete\n---\n",
-                ),
+                (summary, "---\nstatus: complete\n---\n"),
             ],
+        )
+    }
+
+    #[test]
+    fn awaiting_a_completed_plan_is_a_violation() {
+        let root = completed_plan_fixture(
+            "awaiting-completed",
+            ".planning/phases/02-x/02-13-SUMMARY.md",
         );
         let report = check(&root, "");
         assert_eq!(report.violations.len(), 1, "{:?}", report.violations);
@@ -1880,6 +1897,17 @@ public class Given_Foo
             "{:?}",
             report.violations
         );
+    }
+
+    #[test]
+    fn awaiting_a_plan_of_a_closed_milestone_is_a_violation() {
+        let root = completed_plan_fixture(
+            "awaiting-archived",
+            ".planning/milestones/v1.0-phases/02-x/02-13-SUMMARY.md",
+        );
+        let v = check(&root, "").violations;
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!(v[0].contains("02-13"), "{v:?}");
     }
 
     #[test]
