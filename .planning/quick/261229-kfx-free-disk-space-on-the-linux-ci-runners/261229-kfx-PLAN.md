@@ -26,4 +26,8 @@ ended with a bus error while it wrote the large test programs. `wasm-upstream` f
 the free space, removes the preinstalled Android SDK (`/usr/local/lib/android`), which no job uses, and prints the free
 space again. Change nothing else.
 
+**Task 2** (added after CI run 52599283904, where the runner of `size (ubuntu-latest)` itself stopped with "No space left on
+device" although task 1 had run): build the test programs of the `size` job without debug info and without incremental
+files, as the local full gate does. Print the free space after the tests. The `dist` profile and the budgets stay as they are.
+
 **Check:** the file is valid YAML; both jobs pass in CI on the pull request.
