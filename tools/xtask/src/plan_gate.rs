@@ -10,7 +10,8 @@
 //! and the root `LICENSE` and `NOTICE`. A commit label such as `docs(...)` never exempts.
 //!
 //! Independently, every added or edited `.planning/**/*SUMMARY.md` whose frontmatter says
-//! `status: complete` needs a `Self-Check: PASSED` heading for the whole plan.
+//! `status: complete` needs a `Self-Check: PASSED` heading for the whole plan. One that only
+//! moves, without a change, is not judged again.
 //!
 //! Reads commits only, never the working tree.
 //!
@@ -41,7 +42,7 @@ struct Input {
     commits: Vec<Commit>,
     /// Every path under `.planning/` in the head tree.
     planning: Vec<String>,
-    /// Path and text of each added or edited SUMMARY.
+    /// Path and text of each added or edited SUMMARY, without those that only moved.
     summaries: Vec<(String, String)>,
 }
 
@@ -148,13 +149,34 @@ fn collect(root: &Path, base: &str, head: &str) -> Result<Input, String> {
             &head,
         ],
     )?);
+    // Closing a milestone moves its summaries to `.planning/milestones/`, and some are older than
+    // the self-check rule. Only exact renames from one summary path to another are left out: an
+    // edited or copied summary is judged.
+    let moved = nul_list(&git(
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--find-renames=100%",
+            "--diff-filter=R",
+            merge_base.trim(),
+            &head,
+            "--",
+            ".planning/*SUMMARY.md",
+        ],
+    )?);
     let mut changed = Vec::new();
     let mut summaries = Vec::new();
     for entry in diff.chunks(2) {
         let [status, path] = entry else {
             return Err(format!("unexpected git diff output: {entry:?}"));
         };
-        if status != "D" && path.starts_with(".planning/") && path.ends_with("SUMMARY.md") {
+        if status != "D"
+            && path.starts_with(".planning/")
+            && path.ends_with("SUMMARY.md")
+            && !moved.contains(path)
+        {
             let text = git(root, &["show", &format!("{head}:{path}")])?;
             summaries.push((path.clone(), text));
         }
@@ -297,6 +319,8 @@ fn is_plan_id(s: &str) -> bool {
 }
 
 /// `.planning/phases/<dir>/<id>-PLAN.md` or `.planning/quick/<id>-<slug>/<id>-PLAN.md`.
+/// The plans of a closed milestone, under `.planning/milestones/`, do not resolve on purpose:
+/// new code must not cite them.
 fn is_plan_file(path: &str, id: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     let [".planning", kind, dir, file] = parts[..] else {
@@ -648,6 +672,49 @@ mod tests {
             "",
         ] {
             assert_eq!(summary_findings(text), 0, "{text:?}");
+        }
+    }
+
+    /// On a real repo, because `evaluate` alone never sees the diff.
+    #[test]
+    fn moved_summary_is_judged_only_when_edited() {
+        let root =
+            std::env::temp_dir().join(format!("xtask-plan-gate-{}-moved", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let phases = root.join(".planning/phases");
+        let archive = root.join(".planning/milestones/v1.0-phases");
+        std::fs::create_dir_all(phases.join("10-x")).unwrap();
+        std::fs::create_dir_all(phases.join("09-y")).unwrap();
+        std::fs::create_dir_all(&archive).unwrap();
+        // Complete, without a self-check, and different for each plan.
+        let text = |id: &str| format!("---\nplan: {id}\nstatus: complete\n---\n\n# Plan {id}\n");
+        let commit_all = || {
+            git(&root, &["add", "-A"]).unwrap();
+            let user = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"];
+            git(&root, &[&user[..], &["commit", "-q", "-m", "x"]].concat()).unwrap();
+        };
+
+        git(&root, &["init", "-q"]).unwrap();
+        for (path, id) in [
+            ("10-x/10-11-SUMMARY.md", "10-11"),
+            ("10-x/10-12-SUMMARY.md", "10-12"),
+            ("09-y/09-01-SUMMARY.md", "09-01"),
+        ] {
+            std::fs::write(phases.join(path), text(id)).unwrap();
+        }
+        commit_all();
+
+        std::fs::rename(phases.join("10-x"), archive.join("10-x")).unwrap();
+        let edited = text("10-12") + "One more line.\n";
+        std::fs::write(archive.join("10-x/10-12-SUMMARY.md"), edited).unwrap();
+        std::fs::write(phases.join("09-y/09-02-SUMMARY.md"), text("09-01")).unwrap();
+        commit_all();
+
+        let input = collect(&root, "HEAD~1", "HEAD").unwrap();
+        let findings = evaluate(&input);
+        assert_eq!(findings.len(), 2, "{findings:#?}");
+        for id in ["10-12", "09-02"] {
+            assert!(findings.iter().any(|f| f.contains(id)), "{id}: {findings:#?}");
         }
     }
 
