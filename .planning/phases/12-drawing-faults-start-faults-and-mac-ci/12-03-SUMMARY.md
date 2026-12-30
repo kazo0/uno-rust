@@ -105,7 +105,7 @@ Red, `4 passed; 3 failed`. The four values are linear, radial, radial with a mov
 | two colours, three positions | `[None, None, None, None]` |
 | no colours | `[Some(NullHandle("sk_shader")), Some(NullHandle("sk_shader")), Some(NullHandle("sk_shader")), None]` |
 
-The case with one position passes a part of a longer array, so the red run read past the list but not past memory of the test. The two cases for lists that are right (equal numbers; no positions) were green before and after.
+The case with one position passes a part of a longer array, so for the linear and the two centred radial calls the red run read past the list but not past memory of the test. With a moved origin the factory copies the positions first, so there the red run did read past a heap buffer of one value, unnoticed: the fault of CO-77 itself. The two cases for lists that are right (equal numbers; no positions) were green before and after.
 
 ### Task 2
 
@@ -115,7 +115,7 @@ Red:
 |---|---|
 | `too_large_animation_is_rejected_by_the_sum_of_its_frames` | 1024 x 1024 with 129 frames: `Ok(())` |
 | `too_large_animation_file_is_rejected_from_the_header` | a GIF of 129 frames: `Ok((1024, 1024, 129))` |
-| `decode_pixel_width_too_large_for_all_frames_raises_image_failed` | `ImageOpened` was raised once; the test program took 16.15 s and held about 512 MB of scaled frames |
+| `decode_pixel_width_too_large_for_all_frames_raises_image_failed` | `ImageOpened` was raised once; the test program took 16.15 s. The scaled frames come to about 512 MB by calculation; the memory was not measured |
 
 The last one uses `animated.gif` (480 x 480). The test works out the smallest width over the limit from the number of frames in the file.
 
