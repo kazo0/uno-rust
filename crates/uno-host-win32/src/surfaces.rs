@@ -181,12 +181,7 @@ pub fn create_gl_window(
     let (window, config) = DisplayBuilder::new()
         .with_window_attributes(Some(attrs))
         .build(el, template, |configs| {
-            // Uno's legacy ChoosePixelFormat never returns a multisample format
-            // (Win32GraphicsContext.cs:91-131), so pick the fewest samples; Skia rejects a
-            // GL_SAMPLES above its RGBA8 max (G-03-1).
-            configs
-                .min_by_key(|config| config.num_samples())
-                .expect("a GL config exists")
+            pick_config(configs, |config| config.num_samples()).expect("a GL config exists")
         })
         .map_err(|e| format!("GL display: {e}"))?;
     let window = window.ok_or("GL display did not create a window")?;
@@ -233,6 +228,13 @@ pub fn create_gl_window(
             surface,
         },
     ))
+}
+
+/// The configuration with the fewest samples, the first of equals. Uno's legacy ChoosePixelFormat
+/// never returns a multisample format (Win32GraphicsContext.cs:91-131); Skia rejects a GL_SAMPLES
+/// above its RGBA8 max (G-03-1).
+fn pick_config<C>(configs: impl Iterator<Item = C>, samples: impl Fn(&C) -> u8) -> Option<C> {
+    Some(configs.min_by_key(samples).expect("a GL config exists"))
 }
 
 /// Reads `GL_VERSION` from the current GL context.
@@ -395,4 +397,25 @@ fn query_gl_state(display: &Display) -> (u32, i32, i32) {
         samples.max(0),
         stencil_bits.max(0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_config_of_nothing_is_none() {
+        assert_eq!(pick_config(std::iter::empty::<u8>(), |samples| *samples), None);
+    }
+
+    #[test]
+    fn pick_config_takes_the_fewest_samples() {
+        assert_eq!(pick_config([8, 0, 4].into_iter(), |samples| *samples), Some(0));
+    }
+
+    #[test]
+    fn pick_config_takes_the_first_of_equals() {
+        let configs = [("a", 4), ("b", 2), ("c", 2)];
+        assert_eq!(pick_config(configs.into_iter(), |config| config.1), Some(("b", 2)));
+    }
 }
