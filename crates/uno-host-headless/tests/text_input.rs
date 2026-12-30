@@ -13,6 +13,8 @@ use uno_host_headless::{HeadlessHost, ServiceCall};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{PROP_TEXTELEMENT_TEXTDECORATIONS, TYPE_UNDERLINE};
 use uno_props::Value;
+use uno_text::{TextParagraphProperties, TextRunProperties, UnicodeText};
+use uno_types::SizeF;
 
 fn setup() -> (HeadlessHost, SampleEdit) {
     let mut host = HeadlessHost::new(200.0, 100.0, 1.0).expect("headless host");
@@ -63,6 +65,21 @@ fn assert_caret_moved_right(host: &HeadlessHost) {
         last.1
     );
     assert!(last.3 > 0.0 && last.4 > 0.0, "the caret rectangle has a size");
+}
+
+/// The advance of `text` in the font of `SampleEdit`, from the text engine and not from pixels.
+fn sample_advance(text: &str) -> f64 {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let run = TextRunProperties {
+        font_family: Some("Noto Sans".to_owned()),
+        font_size: 16.0,
+        ..TextRunProperties::default()
+    };
+    let mut layout = UnicodeText::new(&units, run, TextParagraphProperties::default());
+    let available = SizeF { width: 200.0, height: 100.0 };
+    uno_text::with_font_source(|source| layout.measure(source, available, None))
+        .expect("the headless host installs the committed fonts");
+    f64::from(layout.lines()[0].width)
 }
 
 fn ink_bounds(pixels: &[u8], width: u32, height: u32) -> (u32, u32) {
@@ -240,16 +257,18 @@ fn composition_underline_golden() {
         max_y_b > max_y_ab,
         "the underline is drawn below the glyph bottoms ({max_y_ab} -> {max_y_b})"
     );
-    let mut underline_left = u32::MAX;
-    for x in 0..200 {
-        if pixels[((max_y_b * 200 + x) * 4 + 3) as usize] != 0 {
-            underline_left = underline_left.min(x);
-        }
-    }
-    assert!(
-        underline_left > max_x_ab,
-        "the underline is present under the composition run only (left {underline_left}, ab ends {max_x_ab})"
-    );
+    // The underline covers exactly the advance of "cd": a rectangle inks every pixel column it
+    // touches. The ink of "ab" says nothing about it, because font smoothing can widen a letter.
+    let block_left = UIElement::transform_to_visual(&block, None).offset_x;
+    let start = block_left + sample_advance("ab");
+    let end = block_left + sample_advance("abcd");
+    let columns: Vec<u32> = (0..200)
+        .filter(|x| (max_y_ab + 1..=max_y_b).any(|y| pixels[((y * 200 + x) * 4 + 3) as usize] != 0))
+        .collect();
+    let (first, last) = (columns[0], columns[columns.len() - 1]);
+    let numbers = format!("the run is {start:.3} to {end:.3}, the underline has ink in columns {first} to {last}");
+    assert_eq!(first, start.floor() as u32, "the underline starts with the composition run: {numbers}");
+    assert_eq!(last, end.ceil() as u32 - 1, "the underline ends with the composition run: {numbers}");
 
     // Golden candidate following the headless host conventions.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
