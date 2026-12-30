@@ -15,6 +15,9 @@ use uno_gfx::{
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
 
+#[path = "../../uno-imaging/tests/support/animated_files.rs"]
+mod animated_files;
+
 const JPG: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.jpg");
 const WEBP: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.webp");
 const GIF: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.gif");
@@ -165,10 +168,11 @@ fn one_frame_is_decoded_onto_its_base_only() {
 
     let decode = |index: u32, base: Option<u32>| {
         let base = base.map(|base| (base, pictures[base as usize].as_ref()));
-        frames.decode_frame(index, base).map(|picture| picture.read_pixels())
+        let expected = pictures.get(index as usize).map(|picture| picture.read_pixels());
+        frames.decode_frame(index, base).map(|picture| Some(picture.read_pixels()) == expected)
     };
-    assert_eq!(decode(5, Some(4)), Ok(pictures[5].read_pixels()));
-    assert_eq!(decode(0, Some(4)), Ok(pictures[0].read_pixels()), "frame 0 ignores a base");
+    assert_eq!(decode(5, Some(4)), Ok(true));
+    assert_eq!(decode(0, Some(4)), Ok(true), "frame 0 ignores a base");
     assert_eq!(decode(5, None), Err(GfxError::Decode), "no base");
     assert_eq!(decode(5, Some(3)), Err(GfxError::Decode), "older than the needed frame");
     assert_eq!(decode(5, Some(5)), Err(GfxError::Decode), "the frame itself");
@@ -185,6 +189,19 @@ fn one_frame_is_decoded_onto_its_base_only() {
         Some(GfxError::Decode),
         "another size"
     );
+}
+
+/// Frames 3 to 5 of the file are "restore previous" and stand on frame 2, and so does frame 6.
+#[test]
+fn a_restore_previous_frame_is_no_base() {
+    let bytes = animated_files::gif_with_rows_of_restore_previous();
+    let frames = factory().create_image_decoder().decode(&bytes).expect("the GIF decodes");
+    assert_eq!(frames.rule(5), Some(FrameRule { required: Some(2), restore_previous: true }));
+    assert_eq!(frames.rule(6), Some(FrameRule { required: Some(2), restore_previous: false }));
+    let second = frames.decode_frame(2, None).expect("frame 2");
+    let fifth = frames.decode_frame(5, Some((2, second.as_ref()))).expect("frame 5");
+    assert!(frames.decode_frame(6, Some((2, second.as_ref()))).is_ok());
+    assert_eq!(frames.decode_frame(6, Some((5, fifth.as_ref()))).err(), Some(GfxError::Decode));
 }
 
 /// The rules come from a file: a frame that needs itself, a later frame or one that is taken away

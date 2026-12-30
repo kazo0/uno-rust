@@ -1,0 +1,256 @@
+//! The player of animated images gives the pixels that the loop over all frames gave (phase 12.1,
+//! D-06), with one decode for each frame change and at most two pictures (D-02, D-10).
+
+#[path = "support/all_frames.rs"]
+mod all_frames;
+#[path = "support/animated_files.rs"]
+mod animated_files;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::{Arc, Weak};
+
+use all_frames::AllFrames;
+use animated_files::Random;
+use uno_gfx::{DrawingFactory, FrameDecoder, FrameRule, GfxError, Image, ImageFrames};
+use uno_gfx_skia::SkiaDrawingFactory;
+use uno_imaging::WicAnimatedGifDecoder;
+
+const ANIMATED_GIF: &[u8] = include_bytes!("../../../tests/assets/package/Assets/Formats/animated.gif");
+const ANIMATED_WEBP: &[u8] = include_bytes!("../../../tests/assets/package/Assets/Formats/animated.webp");
+
+/// What the player asked the decoder for.
+#[derive(Default)]
+struct Log {
+    decodes: Cell<usize>,
+    pictures: RefCell<Vec<Weak<dyn Image>>>,
+}
+
+/// Passes each call on to the frames of the Skia decoder and logs those that gave a picture.
+struct CountingFrames {
+    frames: ImageFrames,
+    log: Rc<Log>,
+}
+
+impl FrameDecoder for CountingFrames {
+    fn decode_frame(&self, index: u32, base: Option<(u32, &dyn Image)>) -> Result<Arc<dyn Image>, GfxError> {
+        let picture = self.frames.decode_frame(index, base)?;
+        self.log.decodes.set(self.log.decodes.get() + 1);
+        self.log.pictures.borrow_mut().push(Arc::downgrade(&picture));
+        Ok(picture)
+    }
+}
+
+/// How many of the pictures still live. The dead ones are forgotten.
+fn living(pictures: &mut Vec<Weak<dyn Image>>) -> usize {
+    pictures.retain(|picture| picture.strong_count() > 0);
+    pictures.len()
+}
+
+/// An opened file and the pictures that its frames must have.
+struct File {
+    name: String,
+    frames: ImageFrames,
+    log: Rc<Log>,
+    reference: AllFrames,
+}
+
+/// Opens files with the Skia decoder and with the reference.
+struct Opener {
+    factory: SkiaDrawingFactory,
+    skia: uno_skia_sys::SkiaSharp,
+}
+
+impl Opener {
+    fn new() -> Self {
+        Self {
+            factory: SkiaDrawingFactory::load_default().expect("libSkiaSharp loads"),
+            skia: all_frames::load_skia(),
+        }
+    }
+
+    /// Opens `bytes`. The reference has to be what the decoder gives for all frames.
+    fn open(&self, name: String, bytes: &[u8]) -> File {
+        let frames = self.factory.create_image_decoder().decode(bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let reference = all_frames::all_frames(&self.skia, bytes).unwrap_or_else(|| panic!("{name}: no reference"));
+        assert!(frames.len() > 1, "{name} is animated");
+        assert_eq!(frames.durations_ms(), reference.durations_ms, "{name}: the durations");
+        assert_eq!(frames.frames().len(), reference.frames.len(), "{name}: the number of frames");
+        for (index, (picture, expected)) in frames.frames().iter().zip(&reference.frames).enumerate() {
+            assert_eq!((picture.width(), picture.height()), (reference.width, reference.height), "{name}");
+            assert!(picture.read_pixels() == *expected, "{name}: frame {index} of the decoder and of the reference");
+        }
+
+        let log = Rc::new(Log::default());
+        let rules: Vec<FrameRule> = (0..frames.len() as u32).filter_map(|index| frames.rule(index)).collect();
+        let counting = CountingFrames { frames, log: Rc::clone(&log) };
+        let frames = ImageFrames::new(
+            counting.frames.frames().to_vec(),
+            counting.frames.durations_ms().to_vec(),
+            counting.frames.loop_count(),
+        )
+        .with_decoder(rules, Box::new(counting))
+        .expect("the rules of the file");
+        File { name, frames, log, reference }
+    }
+}
+
+/// Shows all frames of `file` three times in order, then jumps 300 times. Each picture must be the
+/// one of the reference, scaled to `target`.
+fn play(file: &File, target: Option<(u32, u32)>) {
+    let (name, reference) = (&file.name, &file.reference);
+    let scaled: Option<Vec<Vec<u8>>> = target.map(|(width, height)| {
+        let scale = |frame: &Vec<u8>| all_frames::scale_image(frame, reference.width, reference.height, width, height);
+        reference.frames.iter().map(scale).collect()
+    });
+    let expected = scaled.as_ref().unwrap_or(&reference.frames);
+    let size = target.unwrap_or((reference.width, reference.height));
+
+    let count = expected.len();
+    let mut random = Random::new(12);
+    let in_order = (0..3 * count).map(|step| step % count);
+    let jumps = (0..300).map(|_| random.below(count as u32) as usize);
+
+    let mut player = WicAnimatedGifDecoder::new(target);
+    let mut copies: Vec<Weak<dyn Image>> = Vec::new();
+    let mut before = count - 1;
+    for (step, index) in in_order.chain(jumps).enumerate() {
+        let decodes = file.log.decodes.get();
+        let picture = player
+            .decode_frame(&file.frames, index as u32)
+            .unwrap_or_else(|error| panic!("{name}, step {step}: frame {index} after {before}: {error}"));
+        let decodes = file.log.decodes.get() - decodes;
+        assert_eq!((picture.width(), picture.height()), size, "{name}");
+        assert!(
+            picture.read_pixels() == expected[index],
+            "{name}, step {step}: frame {index} after {before} has other pixels, target {target:?}"
+        );
+        if target.is_some() && !copies.iter().any(|copy| std::ptr::addr_eq(copy.as_ptr(), Arc::as_ptr(&picture))) {
+            copies.push(Arc::downgrade(&picture));
+        }
+        drop(picture);
+
+        let missed = (index + count - before) % count;
+        if step < 3 * count {
+            assert_eq!(decodes, 1, "{name}, step {step}: decodes for frame {index} after {before}");
+        } else {
+            assert!(decodes <= missed, "{name}, step {step}: {decodes} decodes for frame {index} after {before}");
+        }
+        assert!(living(&mut file.log.pictures.borrow_mut()) <= 2, "{name}, step {step}: a current and a saved picture");
+        assert!(living(&mut copies) <= 1, "{name}, step {step}: one scaled copy");
+        before = index;
+    }
+}
+
+/// Plays `file` as it is, smaller and larger.
+fn play_scaled_too(file: &File) {
+    let (width, height) = (file.reference.width, file.reference.height);
+    for target in [None, Some((width / 2, height / 3)), Some((width + 5, height + 3))] {
+        play(file, target);
+    }
+}
+
+#[test]
+fn animated_gif_has_the_same_pixels() {
+    play(&Opener::new().open("animated.gif".into(), ANIMATED_GIF), None);
+}
+
+#[test]
+fn animated_webp_has_the_same_pixels() {
+    play(&Opener::new().open("animated.webp".into(), ANIMATED_WEBP), None);
+}
+
+#[test]
+fn each_disposal_has_the_same_pixels() {
+    let opener = Opener::new();
+    for disposal in 0..4 {
+        let file = opener.open(format!("GIF with disposal {disposal}"), &animated_files::gif_with_disposal(disposal));
+        assert!(file.frames.rule(1).is_some_and(|rule| rule.required == Some(0)), "disposal {disposal}");
+        play_scaled_too(&file);
+    }
+}
+
+/// Here a lost saved picture costs decodes: after a row of "restore previous" frames the next one is
+/// drawn onto the picture from before the row.
+#[test]
+fn rows_of_restore_previous_frames_have_the_same_pixels() {
+    let file = Opener::new().open("restore previous".into(), &animated_files::gif_with_rows_of_restore_previous());
+    let required: Vec<Option<u32>> =
+        (0..12).map(|index| file.frames.rule(index).and_then(|rule| rule.required)).collect();
+    let (two, six, nine) = (Some(2), Some(6), Some(9));
+    assert_eq!(required, [None, None, None, two, two, two, two, six, six, six, nine, nine]);
+    for index in 0..12 {
+        let restore = animated_files::RESTORE_PREVIOUS_FRAMES.contains(&index);
+        assert_eq!(file.frames.rule(index).map(|rule| rule.restore_previous), Some(restore), "frame {index}");
+    }
+    play_scaled_too(&file);
+}
+
+#[test]
+fn a_webp_with_an_older_base_has_the_same_pixels() {
+    let file = Opener::new().open("WebP".into(), &animated_files::webp_with_an_older_base());
+    let required: Vec<Option<u32>> = (0..5).map(|index| file.frames.rule(index).and_then(|rule| rule.required)).collect();
+    assert_eq!(required, [None, Some(0), Some(0), Some(2), Some(3)]);
+    play_scaled_too(&file);
+}
+
+fn play_random_gifs(seeds: std::ops::Range<u64>) {
+    let opener = Opener::new();
+    for seed in seeds {
+        play_scaled_too(&opener.open(format!("random GIF {seed}"), &animated_files::random_gif(seed)));
+    }
+}
+
+// The 200 random GIFs are four tests, so that they run at the same time.
+#[test]
+fn random_gifs_have_the_same_pixels_1() {
+    play_random_gifs(0..50);
+}
+
+#[test]
+fn random_gifs_have_the_same_pixels_2() {
+    play_random_gifs(50..100);
+}
+
+#[test]
+fn random_gifs_have_the_same_pixels_3() {
+    play_random_gifs(100..150);
+}
+
+#[test]
+fn random_gifs_have_the_same_pixels_4() {
+    play_random_gifs(150..200);
+}
+
+#[test]
+fn random_webps_have_the_same_pixels() {
+    let opener = Opener::new();
+    for seed in 0..50 {
+        play_scaled_too(&opener.open(format!("random WebP {seed}"), &animated_files::random_webp(seed)));
+    }
+}
+
+/// A file that ends inside its last frame: the frames before it are as in the whole file.
+#[test]
+fn a_file_that_ends_inside_its_last_frame_plays_the_others() {
+    let opener = Opener::new();
+    for (name, bytes, cut) in [
+        ("GIF", animated_files::gif_with_disposal(animated_files::DISPOSE_NONE), 40),
+        ("restore previous", animated_files::gif_with_rows_of_restore_previous(), 100),
+        ("WebP", animated_files::webp_with_an_older_base(), 6),
+    ] {
+        let whole = opener.open(name.into(), &bytes);
+        let file = opener.open(format!("cut {name}"), &bytes[..bytes.len() - cut]);
+        let last = whole.reference.frames.len() - 1;
+        assert!(file.frames.len() >= last, "{name}: {} frames", file.frames.len());
+        let mut player = WicAnimatedGifDecoder::new(None);
+        for step in 0..3 * file.frames.len() {
+            let index = step % file.frames.len();
+            let picture = player.decode_frame(&file.frames, index as u32);
+            if index < last {
+                let picture = picture.unwrap_or_else(|error| panic!("{name}, step {step}: {error}"));
+                assert!(picture.read_pixels() == whole.reference.frames[index], "{name}: frame {index}");
+            }
+        }
+    }
+}
