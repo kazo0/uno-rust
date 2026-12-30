@@ -13,16 +13,18 @@
 //! A comparison whose exclusions leave no pixel to compare also fails.
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
-//! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
+//! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar. A sidecar
+//! without its picture fails.
 //! A candidate that is missing, not a picture, or the reference itself fails, and the run goes on. So does
 //! a candidate under `target/` that is older than `UNO_ORACLE_STARTED` (milliseconds since 1970); without
-//! that variable one line says that the age was not checked.
+//! that variable one line says that the age was not checked. A candidate outside `target/` is a committed file:
+//! its line says `not rendered in this run`, and the last line counts it apart.
 //! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
 //! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
 //! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance, and with
-//! `--all` a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
+//! `--all` a missing reference, or a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -418,12 +420,13 @@ fn all(
     print: Print,
 ) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
-    let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
+    // A picture or its sidecar is enough to name a reference, so one that is lost is not left out.
+    let goldens: BTreeSet<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "png"))
+        .filter(|p| p.extension().is_some_and(|x| x == "png" || x == "json"))
+        .map(|p| p.with_extension("png"))
         .collect();
-    goldens.sort();
     if goldens.is_empty() {
         print(format!(
             "image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass"
@@ -436,7 +439,18 @@ fn all(
         ));
     }
     let mut failed = 0;
+    // Compared with a committed file, which says nothing about the current code: all, and those that failed.
+    let (mut stored, mut stored_failed) = (0, 0);
     for reference in &goldens {
+        if !reference.is_file() {
+            print(format!(
+                "IMAGE-DIFF ref={} REFERENCE missing policy={} RESULT=FAIL",
+                reference.display(),
+                policy.name
+            ));
+            failed += 1;
+            continue;
+        }
         let r = decode(reference)?;
         let sidecar = reference.with_extension("json");
         let text = std::fs::read_to_string(&sidecar);
@@ -485,18 +499,35 @@ fn all(
             policy,
             &default_diff_path(root, reference),
         )?;
-        print(line);
-        failed += usize::from(!pass);
+        if cand.canonicalize().is_ok_and(|path| in_target(root, &path)) {
+            print(line);
+            failed += usize::from(!pass);
+        } else {
+            print(format!("{line} (not rendered in this run)"));
+            stored += 1;
+            stored_failed += usize::from(!pass);
+        }
     }
-    print(format!(
+    let mut last = format!(
         "image-diff --all: {} golden(s), {failed} failed",
-        goldens.len()
-    ));
-    Ok(if failed == 0 {
+        goldens.len() - stored
+    );
+    if stored > 0 {
+        last += &format!("; {stored} more not rendered in this run, {stored_failed} failed");
+    }
+    print(last);
+    Ok(if failed + stored_failed == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     })
+}
+
+/// Whether the canonical `path` is under `target/`, where a run renders its candidates.
+fn in_target(root: &Path, path: &Path) -> bool {
+    root.join("target")
+        .canonicalize()
+        .is_ok_and(|target| path.starts_with(target))
 }
 
 /// Reads a candidate of `--all`. An error is a FAIL of this candidate: it is missing, not a picture, the
@@ -513,11 +544,7 @@ fn decode_candidate(
     if reference.canonicalize().is_ok_and(|r| r == path) {
         return Err(format!("{} is the reference itself", cand.display()));
     }
-    let in_target = root
-        .join("target")
-        .canonicalize()
-        .is_ok_and(|target| path.starts_with(target));
-    if let Some(started) = started.filter(|_| in_target) {
+    if let Some(started) = started.filter(|_| in_target(root, &path)) {
         let time = path.metadata().and_then(|m| m.modified()).map_err(io)?;
         let time = time
             .duration_since(std::time::UNIX_EPOCH)
@@ -1340,6 +1367,26 @@ mod tests {
     }
 
     #[test]
+    fn image_diff_all_fails_for_a_sidecar_without_its_picture() {
+        let root = all_root("lost", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+        }
+        std::fs::remove_file(root.join(GOLDEN_DIR).join("a.png")).unwrap();
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        let line = line_of(&out, "a");
+        assert!(line.contains("REFERENCE missing"), "{line}");
+        assert!(line.ends_with("RESULT=FAIL"), "{line}");
+        assert!(line_of(&out, "b").contains("RESULT=PASS"), "{out:?}");
+        assert_eq!(
+            out.last().unwrap(),
+            "image-diff --all: 2 golden(s), 1 failed"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn image_diff_all_stops_at_a_broken_reference_or_sidecar() {
         let root = all_root("broken", &["a"]);
         // The candidate is missing too: the broken reference decides.
@@ -1387,6 +1434,29 @@ mod tests {
         let (result, out) = lines_since(&root, &["--all"], Some("1800000000000"));
         assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
         assert!(line_of(&out, "a").contains("RESULT=PASS"), "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_counts_a_picture_that_the_run_did_not_render_apart() {
+        let root = all_root("stored", &["a", "b"]);
+        write_png(&root, "target/a.png", 200);
+        write_png(&root, "committed.png", 200);
+        write_sidecar(&root, "b", "committed.png");
+        let last = |out: &[String]| out.last().unwrap().clone();
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(!line_of(&out, "a").contains("not rendered"), "{out:?}");
+        assert!(line_of(&out, "b").ends_with(" (not rendered in this run)"), "{out:?}");
+        assert_eq!(
+            last(&out),
+            "image-diff --all: 1 golden(s), 0 failed; 1 more not rendered in this run, 0 failed"
+        );
+        write_png(&root, "committed.png", 0);
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        assert!(line_of(&out, "b").contains("RESULT=FAIL"), "{out:?}");
+        assert!(last(&out).ends_with("1 more not rendered in this run, 1 failed"), "{out:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

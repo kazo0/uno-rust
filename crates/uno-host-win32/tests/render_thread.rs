@@ -211,7 +211,7 @@ fn replay_clears_to_the_job_background() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::from_argb(255, 0, 0, 0),
-        snapshot,
+        snapshot: snapshot.into(),
     });
     assert_eq!(
         events.recv_timeout(Duration::from_secs(10)).unwrap(),
@@ -232,7 +232,7 @@ fn render_thread_replays_off_thread() {
         thread.submit(RenderJob {
             frame_id: 1,
             background: uno_types::Color::default(),
-            snapshot,
+            snapshot: snapshot.into(),
         }),
         SubmitOutcome::Submitted
     );
@@ -289,7 +289,7 @@ fn resize_applies_on_render_thread() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: first,
+        snapshot: first.into(),
     });
     assert_eq!(
         events
@@ -300,7 +300,7 @@ fn resize_applies_on_render_thread() {
     thread.submit(RenderJob {
         frame_id: 2,
         background: uno_types::Color::default(),
-        snapshot: second,
+        snapshot: second.into(),
     });
     assert_eq!(
         events
@@ -337,7 +337,7 @@ fn replay_panic_is_reported() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: panicking,
+        snapshot: panicking.into(),
     });
     match events
         .recv_timeout(Duration::from_secs(10))
@@ -355,7 +355,7 @@ fn replay_panic_is_reported() {
     thread.submit(RenderJob {
         frame_id: 2,
         background: uno_types::Color::default(),
-        snapshot: good,
+        snapshot: good.into(),
     });
     assert_eq!(
         events
@@ -381,14 +381,14 @@ fn one_frame_in_flight() {
     thread.submit(RenderJob {
         frame_id: 1,
         background: uno_types::Color::default(),
-        snapshot: first,
+        snapshot: first.into(),
     });
     gate.wait_until_entered();
     assert_eq!(
         thread.submit(RenderJob {
             frame_id: 2,
             background: uno_types::Color::default(),
-            snapshot: second,
+            snapshot: second.into(),
         }),
         SubmitOutcome::Held,
         "a submit before Presented is held, not dropped"
@@ -474,7 +474,7 @@ impl RenderTarget for FaultyTarget {
     }
 
     fn encode_png(&self) -> Result<Vec<u8>, String> {
-        Err("capture is not used in these tests".to_string())
+        Ok(b"png".to_vec())
     }
 
     fn take_pixels(&mut self) -> Option<FramePixels> {
@@ -486,7 +486,7 @@ fn submit_empty(thread: &RenderThread, frame_id: u64) {
     let outcome = thread.submit(RenderJob {
         frame_id,
         background: uno_types::Color::default(),
-        snapshot: FrameSnapshot { items: Vec::new(), damage: Vec::new(), size_px: (8, 8), scale: 1.0 },
+        snapshot: FrameSnapshot { items: Vec::new(), damage: Vec::new(), size_px: (8, 8), scale: 1.0 }.into(),
     });
     assert_eq!(outcome, SubmitOutcome::Submitted, "frame {frame_id}");
 }
@@ -544,6 +544,26 @@ fn present_failure_is_one_event_and_the_next_job_runs() {
     assert_eq!(run_frame(&thread, &events, 3), RenderEvent::Presented { frame_id: 3 });
     drop(thread);
     assert_eq!(events.try_iter().count(), 0, "one event per job");
+}
+
+#[test]
+fn a_capture_that_fails_does_not_stop_the_present() {
+    let (thread, events) = spawn_bare();
+    let pixels = FramePixels { width: 1, height: 1, rgba: vec![1, 2, 3, 255] };
+    let frames = [Frame::Good, Frame::Fails, Frame::Good].into();
+    FaultyTarget { frames, pixels: Some(pixels), ..Default::default() }.attach_to(&thread);
+    let missing = std::env::temp_dir().join(format!("no-directory-{}", std::process::id())).join("x.png");
+
+    thread.capture_next(missing.clone());
+    match run_frame(&thread, &events, 1) {
+        RenderEvent::PresentedWithoutCapture { frame_id: 1, message } => assert!(message.contains("x.png"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(thread.take_pixels().is_some(), "the pixels still reach the window");
+
+    thread.capture_next(missing);
+    assert_failed(run_frame(&thread, &events, 2), "surface lost (injected)");
+    assert_eq!(run_frame(&thread, &events, 3), RenderEvent::Presented { frame_id: 3 });
 }
 
 #[test]

@@ -49,6 +49,9 @@ use crate::wndproc_hook;
 /// Per-frame information the host passes to the embedder's frame callback.
 #[derive(Clone, Copy, Debug)]
 pub struct FrameInfo {
+    /// The number that the frame gets when it is presented, from 1. The next call has the same
+    /// number when this frame is not presented, because it was empty or its surface failed.
+    pub frame: u64,
     /// Host clock in nanoseconds, relative to host start.
     pub now_ns: u64,
     /// Window client size in physical pixels.
@@ -57,7 +60,8 @@ pub struct FrameInfo {
     pub scale: f32,
 }
 
-/// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed.
+/// Embedder frame callback: build and commit a snapshot, or return `None` when nothing changed. The
+/// host keeps the last snapshot, so `None` is right also when it has made the surface again.
 pub type FrameCallback<A> = fn(&mut A, FrameInfo) -> Option<FrameSnapshot>;
 
 /// Embedder input callback: deliver one host input event to the app's element tree. `window` is
@@ -104,7 +108,7 @@ pub struct HostConfig {
     pub max_frames: Option<u64>,
     /// Write the last replayed frame as PNG from the render thread.
     pub capture_path: Option<PathBuf>,
-    /// Also write the `N`th presented frame (from 1) as PNG to the path.
+    /// Also write the presented frame with this number ([`FrameInfo::frame`]) as PNG to the path.
     pub capture_at: Option<(u64, PathBuf)>,
     /// Use the GL context instead of the software softbuffer context.
     pub gl: bool,
@@ -229,9 +233,13 @@ struct Core {
     /// Empty frames and failures since the last presented frame.
     failures: u32,
     next_frame_id: u64,
+    /// The last picture of the app, for a new surface when nothing changed.
+    last_snapshot: Option<Arc<FrameSnapshot>>,
     presented: u64,
     last_present_ns: Option<u64>,
     failed: Option<String>,
+    /// The last error of a capture file, so that a run prints it once and not for each frame.
+    capture_error: Option<String>,
     modifiers: ModifiersState,
     pressed_keys: PressedKeys,
 }
@@ -277,6 +285,16 @@ const RETRY_MAX_NS: u64 = 1_000_000_000;
 /// most 1 s. So a fault that stays does not keep a processor core busy or fill the log.
 fn retry_delay(failures: u32) -> u64 {
     (RETRY_FIRST_NS << failures.saturating_sub(1).min(6)).min(RETRY_MAX_NS)
+}
+
+/// Empty frames in a row that end a run with `max_frames`. With the pauses of [`retry_delay`] number
+/// 20 comes 14 s after the first one: an app that starts slowly has its first picture by then.
+const MAX_EMPTY_FRAMES: u32 = 20;
+
+/// The last picture of the app for the window as it is now. The layout is that of the last picture:
+/// where the window has grown it shows the background, until the app draws again.
+fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
+    FrameSnapshot { size_px: info.size_px, scale: info.scale, ..last.clone() }
 }
 
 fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
@@ -504,49 +522,47 @@ impl Core {
         Ok(())
     }
 
-    fn redraw(&mut self) {
+    /// `true` when the run is over.
+    fn redraw(&mut self) -> bool {
         // One frame in flight: the UI thread does not commit the next snapshot before Presented.
         // A redraw request that arrives meanwhile is remembered and re-requested on Presented.
         if self.in_flight {
             self.redraw_pending = true;
-            return;
+            return false;
         }
         if self.surface.is_none() {
             // Software failed. Other requests do not shorten the pause; the pump ends it.
-            if self.retry_at_ns.is_none() {
-                self.change_surface(Step::Software);
-            }
-            return;
+            return self.retry_at_ns.is_none() && self.change_surface(Step::Software);
         }
         let Some(window) = &self.window else {
-            return;
+            return false;
         };
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
             // Minimized (zero size): skip commits and resume when a non-zero size returns.
-            return;
+            return false;
         }
         let info = FrameInfo {
+            frame: self.presented + 1,
             now_ns: self.now_ns(),
             size_px: (size.width, size.height),
             scale: window.scale_factor() as f32,
         };
         let pending = std::mem::take(&mut self.redraw_pending);
         let snapshot = self.app.frame(info).filter(|s| s.size_px.0 != 0 && s.size_px.1 != 0);
+        // A new surface is empty, also when nothing changed for the app.
+        let last = self.last_snapshot.as_ref().filter(|_| self.surface_frames == 0);
+        let snapshot = snapshot.or_else(|| last.map(|last| repeated(last, info))).map(Arc::new);
         let Some(snapshot) = snapshot else {
-            // No picture means "nothing changed", so only a run that wants the next frame anyway,
-            // or a redraw that waited for this one, asks again.
-            if pending || self.config.continuous {
-                self.retry_later();
-            }
-            return;
+            return self.empty_frame(pending);
         };
+        self.last_snapshot = Some(Arc::clone(&snapshot));
         self.next_frame_id += 1;
         let Some(render) = &self.render else {
-            return;
+            return false;
         };
         if let Some((frame, path)) = &self.config.capture_at
-            && *frame == self.presented + 1
+            && *frame == info.frame
         {
             render.capture_next(path.clone());
         }
@@ -558,15 +574,52 @@ impl Core {
         let _ = render.submit(job);
         self.in_flight = true;
         self.retry_at_ns = None;
+        false
+    }
+
+    /// The app gave no picture; `pending`: a redraw had waited for this frame. `true` when the run
+    /// is over.
+    fn empty_frame(&mut self, pending: bool) -> bool {
+        // No picture means "nothing changed", so only a run that wants the next frame anyway,
+        // or a redraw that waited for this one, asks again. A frame inside the pause does not
+        // count, or a mouse that moves would use up the tries.
+        if !(pending || self.config.continuous) || self.retry_at_ns.is_some() {
+            return false;
+        }
+        self.retry_later();
+        if self.config.max_frames.is_none() || self.failures < MAX_EMPTY_FRAMES {
+            return false;
+        }
+        self.failed = Some(format!("the app gave no picture, {MAX_EMPTY_FRAMES} times in a row"));
+        true
     }
 
     /// The render thread is done with the job. `true` when the run is over.
     fn on_render_event(&mut self, event: RenderEvent) -> bool {
         let shown = match event {
             RenderEvent::Presented { frame_id } => self.show_pixels().map(|()| frame_id),
+            RenderEvent::PresentedWithoutCapture { frame_id, message } => {
+                let shown = self.show_pixels().map(|()| frame_id);
+                let over = self.finish_frame(shown);
+                return self.capture_failed(message) || over;
+            }
             RenderEvent::Failed { message } => Err(message),
         };
         self.finish_frame(shown)
+    }
+
+    /// A capture file is not written: no fault of the surface, but a run with `max_frames` ends with
+    /// it, because such a run is for its result. `true` when the run is over.
+    fn capture_failed(&mut self, message: String) -> bool {
+        if self.capture_error.as_ref() != Some(&message) {
+            eprintln!("capture failed: {message}");
+        }
+        let over = self.config.max_frames.is_some();
+        if over && self.failed.is_none() {
+            self.failed = Some(message.clone());
+        }
+        self.capture_error = Some(message);
+        over
     }
 
     /// Software: copies the pixels of the render thread to the window. GL has presented itself.
@@ -766,7 +819,10 @@ impl ApplicationHandler<HostEvent> for Handler {
                 with_core(|core| core.on_keyboard_input(&event));
             }
             WindowEvent::RedrawRequested => {
-                with_core(|core| core.redraw());
+                let over = with_core(|core| core.redraw()).unwrap_or(false);
+                if over {
+                    el.exit();
+                }
             }
             _ => {}
         }
@@ -1140,9 +1196,11 @@ pub fn run_with_input<A: 'static>(
         retry_at_ns: None,
         failures: 0,
         next_frame_id: 0,
+        last_snapshot: None,
         presented: 0,
         last_present_ns: None,
         failed: None,
+        capture_error: None,
         modifiers: ModifiersState::empty(),
         pressed_keys: PressedKeys::new(),
     };
@@ -1179,6 +1237,7 @@ mod tests {
     //! one loop per process.
 
     use super::*;
+    use uno_composition::SnapshotItem;
     use uno_element::text_editing::TextBox;
     use uno_element::{FocusState, UIElement};
     use uno_host::input_event::InputKind;
@@ -1342,12 +1401,24 @@ mod tests {
             retry_at_ns: None,
             failures: 0,
             next_frame_id: 0,
+            last_snapshot: None,
             presented: 0,
             last_present_ns: None,
             failed: None,
+            capture_error: None,
             modifiers: ModifiersState::empty(),
             pressed_keys: PressedKeys::new(),
         }
+    }
+
+    #[test]
+    fn a_repeated_picture_has_the_size_of_the_window() {
+        let push = SnapshotItem::Push { matrix: uno_gfx::IDENTITY_4X4, clip: None, opacity: 1.0 };
+        let items = vec![push, SnapshotItem::Pop];
+        let last = FrameSnapshot { items, damage: Vec::new(), size_px: (640, 480), scale: 1.0 };
+        let again = repeated(&last, FrameInfo { frame: 2, now_ns: 0, size_px: (1200, 900), scale: 1.5 });
+        assert_eq!((again.size_px, again.scale), ((1200, 900), 1.5));
+        assert_eq!(again.items.len(), 2);
     }
 
     /// `show_pixels` hands an error of `present_rgba` to `finish_frame`, like the message of a job.
@@ -1370,6 +1441,36 @@ mod tests {
     }
 
     #[test]
+    fn empty_frames_in_a_row_end_only_a_bounded_run() {
+        for bounded in [None, Some(3)] {
+            let mut core = core_without_window(bounded);
+            core.config.continuous = true;
+            let mut waited = 0;
+            for _ in 1..MAX_EMPTY_FRAMES {
+                assert!(!core.empty_frame(false));
+                assert!(!core.empty_frame(false), "another request in the pause does not count");
+                waited += retry_delay(core.failures);
+                core.retry_at_ns = None; // As the pump does at the end of the pause.
+            }
+            assert_eq!(waited / MS, 14_008, "the time that the comment of the limit names");
+            assert_eq!(core.empty_frame(false), bounded.is_some());
+            assert_eq!(core.failed.is_some(), bounded.is_some());
+        }
+    }
+
+    #[test]
+    fn a_presented_frame_starts_the_count_of_empty_frames_again() {
+        let mut core = core_without_window(Some(3));
+        core.config.continuous = true;
+        for _ in 1..MAX_EMPTY_FRAMES {
+            assert!(!core.empty_frame(false));
+            core.retry_at_ns = None;
+        }
+        assert!(!core.finish_frame(Ok(1)));
+        assert!(!core.empty_frame(false));
+    }
+
+    #[test]
     fn next_step_is_the_same_for_a_failed_copy_and_a_failed_job() {
         for bounded in [None, Some(60)] {
             let mut copy = core_without_window(bounded);
@@ -1380,6 +1481,20 @@ mod tests {
             assert_eq!(job.on_render_event(RenderEvent::Failed { message }), over);
             assert_eq!((copy.failures, &copy.failed), (job.failures, &job.failed));
             assert_eq!(copy.failed.is_some(), over);
+        }
+    }
+
+    #[test]
+    fn a_capture_that_fails_is_no_fault_of_the_surface() {
+        for bounded in [None, Some(60)] {
+            let mut core = core_without_window(bounded);
+            core.surface = Some(SurfaceState::Gl);
+            core.gl_attempts = 1;
+            let event = RenderEvent::PresentedWithoutCapture { frame_id: 1, message: "write x.png".to_string() };
+            assert_eq!(core.on_render_event(event), bounded.is_some());
+            assert_eq!((core.presented, core.surface_frames, core.failures, core.gl_attempts), (1, 1, 0, 1));
+            assert!(matches!(core.surface, Some(SurfaceState::Gl)));
+            assert_eq!(core.failed.as_deref(), bounded.map(|_| "write x.png"));
         }
     }
 

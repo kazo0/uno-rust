@@ -110,7 +110,6 @@ mod window {
         root: uno_base::Strong<uno_props::DependencyObject>,
         shared: uno_base::Strong<uno_props::DependencyObject>,
         owners: [uno_base::Strong<uno_props::DependencyObject>; 2],
-        frame: u64,
         recolor_at: Option<u64>,
         failure: Rc<RefCell<Option<String>>>,
     }
@@ -149,8 +148,8 @@ mod window {
     }
 
     fn frame(app: &mut App, info: FrameInfo) -> Option<FrameSnapshot> {
-        app.frame += 1;
-        let recolor = app.recolor_at == Some(app.frame);
+        // Once: when this frame is lost, the next call has its number again.
+        let recolor = app.recolor_at.take_if(|at| *at == info.frame).is_some();
         let before = recolor.then(|| {
             let elements = elements(app);
             Before {
@@ -220,7 +219,7 @@ mod window {
         let failure = Rc::new(RefCell::new(None));
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
-        run_with_input(
+        let run = run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 let (root, shared, owners) = scene::combined_scene();
@@ -235,7 +234,6 @@ mod window {
                     root,
                     shared,
                     owners,
-                    frame: 0,
                     recolor_at,
                     failure: app_failure,
                 })
@@ -243,10 +241,60 @@ mod window {
             frame,
             Some(app_input),
             config,
-        )?;
-        match failure.borrow_mut().take() {
-            Some(error) => Err(error),
-            None => Ok(()),
+        );
+        outcome(run, failure.take())
+    }
+
+    /// The result of the program: an error that the frame callback stored is the reason why the run
+    /// failed, so both are shown.
+    fn outcome(run: Result<(), String>, stored: Option<String>) -> Result<(), String> {
+        match (run, stored) {
+            (Err(run), Some(stored)) => Err(format!("{run}: {stored}")),
+            (Ok(()), Some(stored)) => Err(stored),
+            (run, None) => run,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{App, ElementHost, ElementHostOptions, FrameInfo, frame, live, outcome, scene};
+        use uno_meta::metadata_api::PropertyIndex;
+        use uno_meta::tables::PROP_SOLIDCOLORBRUSH_COLOR;
+
+        /// The colour changes with the frame that is presented as number N, and only once.
+        #[test]
+        fn the_colour_changes_with_the_frame_and_not_with_the_call() {
+            // Its dispatcher queue finishes the images of the scene.
+            let _queue = uno_host_headless::HeadlessHost::new(1.0, 1.0, 1.0).expect("queue");
+            let options = ElementHostOptions {
+                committed_fonts: true,
+                package_root: Some(uno_host_headless::default_package_root()),
+            };
+            let host = ElementHost::new(&options).expect("host");
+            let (root, shared, owners) = scene::combined_scene();
+            host.set_content(root.clone()).expect("content");
+            let failure = Default::default();
+            let mut app = App { host, root, shared, owners, recolor_at: Some(2), failure };
+            let colour = |brush: &uno_props::DependencyObject| {
+                format!("{:?}", brush.get_value(PropertyIndex(PROP_SOLIDCOLORBRUSH_COLOR)))
+            };
+            let changed = colour(&scene::solid(live::RECOLOR));
+            // Frame 1 fails once in the render thread, and so does frame 2.
+            for (number, expected) in [(1, false), (1, false), (2, true), (2, true), (3, true)] {
+                let info = FrameInfo { frame: number, now_ns: 0, size_px: (320, 240), scale: 1.0 };
+                assert!(frame(&mut app, info).is_some());
+                assert_eq!(*app.failure.borrow(), None, "frame {number}");
+                assert_eq!(colour(&app.shared) == changed, expected, "frame {number}");
+            }
+        }
+
+        #[test]
+        fn an_error_of_the_frame_callback_is_shown_also_when_the_run_failed() {
+            let (run, stored) = (|| Err("no picture".to_string()), || Some("layout cycle".to_string()));
+            assert_eq!(outcome(run(), stored()), Err("no picture: layout cycle".to_string()));
+            assert_eq!(outcome(Ok(()), stored()), Err("layout cycle".to_string()));
+            assert_eq!(outcome(run(), None), run());
+            assert_eq!(outcome(Ok(()), None), Ok(()));
         }
     }
 }

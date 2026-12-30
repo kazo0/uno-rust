@@ -26,13 +26,16 @@ pub struct RenderJob {
     pub frame_id: u64,
     /// The root visual background resolved by the UI thread.
     pub background: uno_types::Color,
-    pub snapshot: FrameSnapshot,
+    /// Shared, because the host keeps it for the next surface.
+    pub snapshot: Arc<FrameSnapshot>,
 }
 
 /// Completion reported back to the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenderEvent {
     Presented { frame_id: u64 },
+    /// The frame is presented, but its capture file is not written. The target is good.
+    PresentedWithoutCapture { frame_id: u64, message: String },
     Failed { message: String },
 }
 
@@ -262,8 +265,12 @@ fn render_loop(
             Err(message) => Err(message.clone()),
         };
         let event = match outcome {
-            Ok(()) => RenderEvent::Presented {
+            Ok(None) => RenderEvent::Presented {
                 frame_id: job.frame_id,
+            },
+            Ok(Some(message)) => RenderEvent::PresentedWithoutCapture {
+                frame_id: job.frame_id,
+                message,
             },
             Err(message) => RenderEvent::Failed { message },
         };
@@ -302,26 +309,31 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|payload| Err(panic_message(payload)))
 }
 
+/// `Err` is a fault of the target. `Ok(Some(_))`: the frame is presented, and why a capture is missing.
 fn run_job(
     target: &mut dyn RenderTarget,
     job: &RenderJob,
     captures: [Option<&Path>; 2],
     pixels: &Mutex<Option<FramePixels>>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let (width, height) = job.snapshot.size_px;
     target.resize(width, height)?;
     let uno_types::Color { a, r, g, b } = job.background;
     target.replay(&job.snapshot, u32::from_be_bytes([a, r, g, b]))?;
+    let mut capture_error = None;
     for path in captures.into_iter().flatten() {
-        let png = target.encode_png()?;
-        std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display()))?;
+        let written = target
+            .encode_png()
+            .map_err(|e| format!("encode {}: {e}", path.display()))
+            .and_then(|png| std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display())));
+        capture_error = capture_error.or(written.err());
     }
     target.present()?;
     if let Some(frame) = target.take_pixels() {
         *pixels.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
     }
     target.after_present();
-    Ok(())
+    Ok(capture_error)
 }
 
 fn panic_message(payload: Box<dyn Any + Send>) -> String {
