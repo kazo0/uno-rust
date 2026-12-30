@@ -45,6 +45,7 @@ before and after the change is byte-identical, and it is dark, as Windows is.
 | `cargo test -p catalog --no-fail-fast` | 95 passed, 0 failed, and all 8 cases of `surface_loss_win32` ok |
 | clippy for the three crates, `-D warnings` | no warnings |
 | plan gate | 0 findings |
+| `hello --committed-fonts` against `combined-basic-100.png` | 1 of 70,236 pixels differs, PASS |
 
 **Not measured:** a real window on a PC with high contrast on. The test covers it with given values.
 
@@ -58,7 +59,8 @@ before and after the change is byte-identical, and it is dark, as Windows is.
 - **Not read from Windows:** animations on or off and hiding of scroll bars (fixed defaults that no host changes), the blink of
   the caret (fixed at 530 ms) and `UISettings.AnimationsEnabled` (always true). The colours and the text scale of `UISettings`
   come from the same settings as the drawing, so they are fixed too.
-- **Not checked:** whether Skia's own text code reads the font smoothing settings of Windows.
+- **Not checked:** whether Skia's own text code uses the gamma or contrast of the ClearType settings. The kind of smoothing is
+  fixed in `skia_font.rs`.
 
 Commits: `b26b83b3` (plan), `9d00eb91` (fix and test).
 

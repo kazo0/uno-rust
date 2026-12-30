@@ -839,7 +839,7 @@ impl ApplicationHandler<HostEvent> for Handler {
 /// Reads the OS theme, high contrast, palette and text scale and applies them through the
 /// shared host path (`uno_host_headless::apply_system_settings`, D-04): once at init and again
 /// after every `WM_SETTINGCHANGE` (A11Y-02). The host crate may read OS state, the core never
-/// does (D-02). Does nothing while [`ignore_platform_settings`] holds.
+/// does (D-02). Applies nothing while [`ignore_platform_settings`] holds.
 fn apply_platform_system_settings() {
     apply_settings(read_platform_system_settings(), read_platform_text_percent());
 }
