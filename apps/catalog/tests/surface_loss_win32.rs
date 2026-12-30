@@ -53,7 +53,7 @@ mod window {
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLR_INVALID, DIB_RGB_COLORS, GetDC, GetPixel, ReleaseDC,
         SetDIBitsToDevice,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GWLP_WNDPROC, GetWindowLongPtrW, IsWindow};
 
     use crate::{settings, shell};
 
@@ -88,10 +88,18 @@ mod window {
         stderr: &'static [&'static str],
         /// The frame callback gives no picture for the calls in [`EMPTY`].
         empty_frames: bool,
+        /// Looks at what the run left behind.
+        check: fn() -> Result<(), String>,
     }
 
-    const SCENARIO: Scenario =
-        Scenario { name: "", gl_target: None, attempts: &[], stderr: &[], empty_frames: false };
+    const SCENARIO: Scenario = Scenario {
+        name: "",
+        gl_target: None,
+        attempts: &[],
+        stderr: &[],
+        empty_frames: false,
+        check: || Ok(()),
+    };
 
     const LOST: &str = "GL surface lost (frame 4 refused (injected)); making it again";
     const SOFTWARE: &str =
@@ -119,7 +127,14 @@ mod window {
             stderr: &[LOST],
             ..SCENARIO
         },
-        Scenario { name: "empty_frames", empty_frames: true, ..SCENARIO },
+        Scenario { name: "empty_frames", empty_frames: true, check: check_pauses, ..SCENARIO },
+        Scenario {
+            name: "close_order",
+            gl_target: Some(close_order),
+            attempts: &[1],
+            check: check_close_order,
+            ..SCENARIO
+        },
     ];
 
     /// The attempt numbers the hook was called with, in this process.
@@ -146,8 +161,35 @@ mod window {
         if attempt == 1 {
             Ok(Box::new(FailAt { inner: Box::new(RasterTarget::new()?), frame: 0, at: LOST_AT }))
         } else {
-            Ok(Box::new(WindowTarget(RasterTarget::new()?)))
+            Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: false }))
         }
+    }
+
+    /// Shows the page and notes the window procedure, also in its drop.
+    fn close_order(attempt: u32, _real: Target) -> Target {
+        ATTEMPTS.lock().unwrap().push(attempt);
+        Ok(Box::new(WindowTarget { raster: RasterTarget::new()?, note: true }))
+    }
+
+    /// The window procedure during the last present, and in the drop of the target; 0 when there is
+    /// no window any more. winit destroys the window later in any case, so a window that is still
+    /// there proves nothing: the hook of the host shows whether the host has let go of it.
+    static PROC_AT_PRESENT: AtomicIsize = AtomicIsize::new(0);
+    static PROC_AT_DROP: AtomicIsize = AtomicIsize::new(0);
+
+    fn window_procedure() -> isize {
+        let hwnd = HWND_OF_RUN.load(Ordering::Relaxed) as HWND;
+        // SAFETY: both only read, and give 0 for a window that does not exist.
+        unsafe { if IsWindow(hwnd) == 0 { 0 } else { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) } }
+    }
+
+    fn check_close_order() -> Result<(), String> {
+        let [present, dropped] = [&PROC_AT_PRESENT, &PROC_AT_DROP].map(|it| it.load(Ordering::Relaxed));
+        println!("window procedure at present {present:#x}, at drop {dropped:#x}");
+        if present == 0 || present != dropped {
+            return Err("the host let go of the window before the target was dropped".to_string());
+        }
+        Ok(())
     }
 
     /// Hands everything to `inner`; the present number `at` fails.
@@ -181,17 +223,32 @@ mod window {
 
     /// Stands in for GL, which CI does not have: draws with Skia raster and puts the pixels into
     /// the window itself, on the render thread.
-    struct WindowTarget(RasterTarget);
+    struct WindowTarget {
+        raster: RasterTarget,
+        /// Note the window procedure (see [`close_order`]).
+        note: bool,
+    }
+
+    impl Drop for WindowTarget {
+        fn drop(&mut self) {
+            if self.note {
+                PROC_AT_DROP.store(window_procedure(), Ordering::Relaxed);
+            }
+        }
+    }
 
     impl RenderTarget for WindowTarget {
         fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
-            self.0.resize(width, height)
+            self.raster.resize(width, height)
         }
         fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
-            self.0.replay(snapshot, background)
+            self.raster.replay(snapshot, background)
         }
         fn present(&mut self) -> Result<(), String> {
-            let mut pixels = self.0.take_pixels().ok_or("no pixels")?;
+            if self.note {
+                PROC_AT_PRESENT.store(window_procedure(), Ordering::Relaxed);
+            }
+            let mut pixels = self.raster.take_pixels().ok_or("no pixels")?;
             for pixel in pixels.rgba.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2); // A DIB is BGRA.
             }
@@ -232,10 +289,10 @@ mod window {
             if lines == 0 { Err("SetDIBitsToDevice copied nothing".to_string()) } else { Ok(()) }
         }
         fn after_present(&mut self) {
-            self.0.after_present();
+            self.raster.after_present();
         }
         fn encode_png(&self) -> Result<Vec<u8>, String> {
-            self.0.encode_png()
+            self.raster.encode_png()
         }
     }
 
@@ -379,16 +436,15 @@ mod window {
         if attempts != scenario.attempts {
             return Err(format!("attempts {attempts:?}, expected {:?}", scenario.attempts));
         }
-        if scenario.empty_frames {
-            check_pauses(&CALLS.lock().unwrap())?;
-        }
+        (scenario.check)()?;
         let png = png.map_err(|e| format!("read the capture: {e}"))?;
         let reading = reading.borrow_mut().take().ok_or("the window was not read")?;
         compare(&reading, &png)
     }
 
     /// The call after an empty frame comes, and not at once.
-    fn check_pauses(calls: &[(Instant, u32)]) -> Result<(), String> {
+    fn check_pauses() -> Result<(), String> {
+        let calls = CALLS.lock().unwrap();
         for call in EMPTY {
             let index = call as usize; // Of the call after it: calls count from 1.
             let [(empty, inputs), (next, inputs_then)] = calls[index - 1..=index] else {
