@@ -809,8 +809,8 @@ impl Image {
         create_image(TypeIndex(TYPE_IMAGE))
     }
 
-    /// The decoded frames the image currently draws (`None` before open, after a failure, or
-    /// once its source released them).
+    /// The still picture or the opened animated file that the image draws (`None` before open, after a
+    /// failure, or once its source released it).
     pub fn frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
         image
             .class_data::<ImageState, _>(|data| data.current.as_ref().and_then(|surface| surface.frames()))

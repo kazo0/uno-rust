@@ -337,8 +337,9 @@ impl BitmapImage {
         }
     }
 
-    /// The decoded frames, or `None` before a successful load, after a failure or once
-    /// released.
+    /// The still picture or the opened animated file, or `None` before a successful load, after a
+    /// failure or once released. The frames of an animated file have its own size, also with
+    /// `DecodePixelWidth` ([`ImageSurface::first_picture`] has the drawn one).
     pub fn image_frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
         with_core(image, |core| core.image_data.surface().and_then(|surface| surface.frames()))
             .flatten()
