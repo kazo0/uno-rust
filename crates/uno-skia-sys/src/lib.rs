@@ -29,6 +29,7 @@ pub use ffi::*;
 
 /// Loads libSkiaSharp from `path` and resolves every `sk_*`/`gr_*` symbol the headers declare.
 /// Symbols the binary does not export stay `Err` in the table; calling one panics.
+/// The caller checks that the library has what it calls (`SkiaLibrary::load` in uno-gfx-skia).
 #[cfg(feature = "dynamic")]
 pub fn load(path: impl AsRef<std::ffi::OsStr>) -> Result<SkiaSharp, libloading::Error> {
     // SAFETY: loading runs the library's initialisers; libSkiaSharp has no unsound ones.
@@ -52,6 +53,8 @@ pub fn locate_library() -> Result<std::path::PathBuf, String> {
         .join(".cache/nuget")
         .join(if cfg!(windows) {
             "skiasharp.nativeassets.win32.4.159.0/libSkiaSharp.dll"
+        } else if cfg!(target_os = "macos") {
+            "skiasharp.nativeassets.macos.4.159.0/libSkiaSharp.dylib"
         } else {
             "skiasharp.nativeassets.linux.4.159.0/libSkiaSharp.so"
         });
