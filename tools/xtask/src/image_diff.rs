@@ -1138,4 +1138,110 @@ mod tests {
         std::fs::remove_file(golden.join("g.json")).unwrap();
         assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
     }
+
+    /// A root with the default policy (nothing may differ), `loose.toml` (everything may), and one
+    /// reference per name. Each sidecar names `target/<name>.png`, which does not exist yet.
+    fn all_root(tag: &str, names: &[&str]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("xtask-all-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(GOLDEN_DIR)).unwrap();
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        for (file, t, f) in [(POLICY_FILE, 0, 0), ("loose.toml", 255, 1)] {
+            let text = format!("channel_threshold = {t}\nmax_diff_fraction = {f}\n");
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        for name in names {
+            write_png(&root, &format!("{GOLDEN_DIR}/{name}.png"), 200);
+            write_sidecar(&root, name, &format!("target/{name}.png"));
+        }
+        root
+    }
+
+    fn write_png(root: &Path, file: &str, value: u8) {
+        encode(&root.join(file), 2, 2, &[value; 16]).unwrap();
+    }
+
+    fn write_sidecar(root: &Path, name: &str, candidate: &str) {
+        let text = SIDECAR
+            .replace("spikes/s01-skia-capi/evidence/scene.png", candidate)
+            .replace(r#""exclude""#, r#""_x""#);
+        std::fs::write(root.join(GOLDEN_DIR).join(format!("{name}.json")), text).unwrap();
+    }
+
+    /// Runs `image-diff` and returns its result and its lines.
+    fn lines(root: &Path, args: &[&str]) -> (Result<ExitCode, String>, Vec<String>) {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let mut lines = Vec::new();
+        let result = run_with(&args, root, &mut |line| lines.push(line));
+        (result, lines)
+    }
+
+    fn line_of<'a>(lines: &'a [String], name: &str) -> &'a str {
+        let file = format!("{name}.png");
+        let mut found = lines
+            .iter()
+            .filter(|l| l.starts_with("IMAGE-DIFF ") && l.contains(&file));
+        let line = found.next().unwrap_or_else(|| panic!("{name}: {lines:?}"));
+        assert!(found.next().is_none(), "one line for {name}: {lines:?}");
+        line
+    }
+
+    #[test]
+    fn image_diff_all_uses_and_names_the_policy() {
+        let root = all_root("policy", &["a"]);
+        write_png(&root, "target/a.png", 0);
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        assert!(line_of(&out, "a").contains(&format!(" policy={POLICY_FILE} RESULT=FAIL")));
+        let (result, out) = lines(&root, &["--all", "--measure", "--policy", "loose.toml"]);
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(line_of(&out, "a").contains(" policy=loose.toml RESULT=PASS"));
+        assert!(out.iter().any(|l| l.starts_with("MEASURE ")), "{out:?}");
+        // Pair mode prints the same part, and `differing=` stays before it (catalog.mjs).
+        let reference = format!("{GOLDEN_DIR}/a.png");
+        let (_, out) = lines(&root, &["target/a.png", &reference, "--policy", "loose.toml"]);
+        let (_, rest) = out[0].split_once(" differing=4/4 ").expect(&out[0]);
+        assert!(rest.contains(" policy=loose.toml RESULT=PASS"), "{rest}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_refuses_unknown_arguments() {
+        let root = all_root("args", &["a"]);
+        write_png(&root, "target/a.png", 200);
+        for wrong in ["--unknown", "--out", "--only=a", "extra.png"] {
+            let error = lines(&root, &["--all", wrong]).0.unwrap_err();
+            assert!(error.contains(wrong), "{error}");
+        }
+        assert!(lines(&root, &["--all", "--policy"]).0.is_err());
+        assert!(lines(&root, &["--all", "--policy", "no.toml"]).0.is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_goes_on_after_a_missing_picture() {
+        let root = all_root("missing", &["a", "b", "c"]);
+        std::fs::write(root.join("target/b.png"), "not a picture").unwrap();
+        write_png(&root, "target/c.png", 200);
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        assert!(line_of(&out, "a").ends_with("RESULT=FAIL"), "{out:?}");
+        assert!(line_of(&out, "b").ends_with("RESULT=FAIL"), "{out:?}");
+        assert!(line_of(&out, "c").contains("RESULT=PASS"), "{out:?}");
+        assert_eq!(out.last().unwrap(), "image-diff --all: 3 golden(s), 2 failed");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_stops_at_a_broken_reference_or_sidecar() {
+        let root = all_root("broken", &["a"]);
+        // The candidate is missing too: the broken reference decides.
+        std::fs::write(root.join(GOLDEN_DIR).join("a.png"), "not a picture").unwrap();
+        let error = lines(&root, &["--all"]).0.unwrap_err();
+        assert!(error.contains(GOLDEN_DIR), "{error}");
+        write_png(&root, &format!("{GOLDEN_DIR}/a.png"), 200);
+        std::fs::write(root.join(GOLDEN_DIR).join("a.json"), "{ \"scene\": ").unwrap();
+        let error = lines(&root, &["--all"]).0.unwrap_err();
+        assert!(error.contains("a.json"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
