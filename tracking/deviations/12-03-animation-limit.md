@@ -1,0 +1,5 @@
+kind: behaviour
+files: crates/uno-gfx/src/image_encoder_decoder.rs
+upstream: winui@14364e6c src/dxaml/xcp/components/imaging/WicAnimatedGifDecoder.cpp:61-191
+reason: An animated image whose frames together have more than 128 Mi pixels (512 MB at 4 bytes per pixel, MAX_ANIMATION_PIXELS) raises ImageFailed, for example 1920 x 1080 with more than 64 frames. The limit holds for the size of the file and for the size asked for with DecodePixelWidth or DecodePixelHeight. WinUI has no such limit: WicAnimatedGifDecoder::DecodeFrame composes one frame at a time into one bitmap and never holds them all. The port keeps all frames in memory as Uno does (uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs), and Uno has no limit either, so a small file could ask for up to 256 GB. Decoding one frame at a time removes the limit.
+evidence: crates/uno-gfx-skia/tests/images.rs too_large_animation_is_rejected_by_the_sum_of_its_frames and too_large_animation_file_is_rejected_from_the_header; crates/uno-imaging/tests/bitmap_image.rs decode_pixel_width_too_large_for_all_frames_raises_image_failed

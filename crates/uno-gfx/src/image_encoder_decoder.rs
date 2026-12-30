@@ -33,13 +33,17 @@ pub fn check_image_caps(width: u32, height: u32, frames: u32) -> Result<(), GfxE
     if frames > MAX_GIF_FRAMES {
         return Err(GfxError::TooLarge);
     }
+    // Cannot overflow: the tests above keep the product at 2^36 or less.
+    if u64::from(width) * u64::from(height) * u64::from(frames) > MAX_ANIMATION_PIXELS {
+        return Err(GfxError::TooLarge);
+    }
     Ok(())
 }
 
 pub trait ImageEncoderDecoder {
     /// Decodes encoded bytes (PNG/JPEG/WebP/GIF/...) into one or more frames. Returns
     /// `GfxError::Decode` when the bytes cannot be decoded and `GfxError::TooLarge` when the header
-    /// exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES`.
+    /// exceeds `MAX_IMAGE_PIXELS`, `MAX_GIF_FRAMES` or `MAX_ANIMATION_PIXELS`.
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError>;
 
     /// Reads the header only: `(width, height, frame_count)`, applying the same caps as `decode`.

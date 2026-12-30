@@ -77,7 +77,7 @@ pub enum GfxError {
     PngEncode,
     /// Image bytes could not be decoded (malformed, empty or zero-dimension).
     Decode,
-    /// The image header exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES` (T-03-09).
+    /// The image header exceeds `MAX_IMAGE_PIXELS`, `MAX_GIF_FRAMES` or `MAX_ANIMATION_PIXELS` (T-03-09).
     TooLarge,
     /// A gradient has no colours, or its number of positions is neither zero nor its number of colours.
     InvalidGradient,
