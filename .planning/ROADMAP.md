@@ -52,7 +52,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 
 </details>
 
-- [ ] **Phase 12: Drawing Faults, Start Faults and Mac CI** - The window never stays blank, and the core is tested on macOS and arm64
+- [x] **Phase 12: Drawing Faults, Start Faults and Mac CI** - The window never stays blank, and the core is tested on macOS and arm64 (completed 2026-12-30)
 - [ ] **Phase 12.1: Animated Images One Frame at a Time** - An animated image holds one picture in memory, as in WinUI, and has no limit on its length
 - [ ] **Phase 13: Touch and Scrolling** - A finger scrolls by pixels, a click can be taken back, two fingers zoom
 - [ ] **Phase 14: Text, Keys and Theme Animations** - The caret, accelerators, access keys, theme animations and XAML prefixes work as in WinUI
@@ -93,7 +93,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
   3. A gradient with too few positions, an animated image that is too large and a visual inside itself each give an error or a safe picture, and the app goes on drawing.
   4. CI runs the core tests on macOS and arm64 Linux and they pass; the cause of the two failing tests is written down, and no tolerance is wider without the owner.
   5. A person does check 1 (window and mouse) and check 5 (look of the catalog) on Windows, so that a good state is on record before the host code moves.
-**Plans**: 9/10 plans executed
+**Plans**: 10/10 plans complete
 
 Plans:
 **Wave 1**
@@ -112,7 +112,7 @@ Plans:
 - [x] 12-10-PLAN.md — The two fixes for macOS: Skia's native colour type, the underline against the text advance (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 12-09-PLAN.md — Record of the two Mac tests, checks 1 and 5 by the owner (wave 4)
+- [x] 12-09-PLAN.md — Record of the two Mac tests, checks 1 and 5 by the owner (wave 4)
 
 ### Phase 12.1: Animated Images One Frame at a Time (INSERTED)
 **Goal**: An animated image is decoded one frame at a time, as WinUI does, so its memory does not grow with its length.
@@ -443,7 +443,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 9/10 | In Progress | - |
+| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
 | 12.1. Animated Images One Frame at a Time | v2.0 | 0/TBD | Not started | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |

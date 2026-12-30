@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Every platform
-current_phase: 12
-current_phase_name: Drawing Faults, Start Faults and Mac CI
-status: executing
-stopped_at: Phase 12 verified (human_needed); the owner checks of 12-09 are open
-last_updated: "2026-12-30T01:39:22.872Z"
+current_phase: "12.1"
+current_phase_name: Animated Images One Frame at a Time
+status: planning
+stopped_at: Phase 12 complete, ready to plan Phase 12.1
+last_updated: "2026-12-30T15:32:44.557Z"
 last_activity: 2026-12-30
-last_activity_desc: Phase 12 verified without gaps, hands-on checks open
-state_head: b6580307c7e7ee8e83dcfd28a83e7d056f121804
+last_activity_desc: Phase 12 complete, transitioned to Phase 12.1
+state_head: 62eb3785cb246e14bc5667a43e547ae1bc8d4e06
 progress:
   total_phases: 22
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 10
-  completed_plans: 9
-  percent: 0
+  completed_plans: 10
+  percent: 5
 ---
 
 # Project State
@@ -29,17 +29,17 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 ## Current Position
 
-Phase: 12 (Drawing Faults, Start Faults and Mac CI) — EXECUTING
-Plan: 9 of 10 done; 12-09 waits for the checks by the owner (12-OWNER-CHECKS.md)
-Status: Executing
-Last activity: 2026-12-30 — Phase 12 verified without gaps, hands-on checks open
+Phase: 12.1 — Animated Images One Frame at a Time
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-30 — Phase 12 complete, transitioned to Phase 12.1
 
-Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
+Progress: [█░░░░░░░░░] 5% (1 of 22 phases)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 293
+- Total plans completed: 290
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
 | 09 | 16 | - | - |
 | 10 | 13 | - | - |
 | 11 | 18 | - | - |
+| 12 | 10 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -232,7 +233,7 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-29
-Stopped at: Roadmap of v2.0 written; next is /gsd-plan-phase 12
+Stopped at: Phase 12 complete, ready to plan Phase 12.1
 Resume file: None
 
 ## Operator Next Steps
