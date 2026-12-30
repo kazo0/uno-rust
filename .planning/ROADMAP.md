@@ -129,7 +129,23 @@ Plans:
   3. Two Images with the same source and different start times both play, and neither decodes from the first frame again for each tick.
   4. `MAX_ANIMATION_PIXELS` and its deviation record are gone; the limit for a single picture stays.
   5. The time that one frame of a large image takes on the UI thread is measured and written down, with a decision about decoding in the background.
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+**Wave 1**
+- [ ] 12.1-01-PLAN.md — One frame at a time from the file to the `Image`, tracer; the old loop as reference for the pixels (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 12.1-02-PLAN.md — The list of all frames goes: scaling, release, brushes, two Images (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 12.1-03-PLAN.md — Missed frames, a bad frame while playing, four deviation records (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 12.1-04-PLAN.md — Two limits go, 1920 x 1080 with 100 frames, frame time on Windows, faster scaling (CO-78) (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 12.1-05-PLAN.md — Frame time in a browser, decision, checks by the owner (wave 5)
 
 ### Phase 13: Touch and Scrolling
 **Goal**: A finger scrolls every list by the right distance, a click can be taken back, and two fingers zoom.
@@ -444,7 +460,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
-| 12.1. Animated Images One Frame at a Time | v2.0 | 0/TBD | Not started | - |
+| 12.1. Animated Images One Frame at a Time | v2.0 | 0/5 | Not started | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
