@@ -22,6 +22,12 @@ use uno_gfx::ImageFrames;
 /// `SkiaImageDecoder.cs:94`; the GIF/browser minimum).
 pub const MIN_FRAME_DURATION_MS: u32 = 100;
 
+/// How long a frame is shown at least, for each pixel that a change has to touch. That is every pixel
+/// of the picture, also when the frame is one pixel in a file of 2 KB: 0.8 to 2.8 ns for each on the PC
+/// where it was measured. So such a file leaves the UI thread time for the app
+/// (`tracking/deviations/12.1-large-frame-time.md`). For 1920 x 1080 it is 8.3 ms.
+pub const MIN_NS_PER_PIXEL: u64 = 4;
+
 /// How many missed frames a playing image catches up. After more of them, for example when the page
 /// was in a background tab, it goes on with the next frame. Without a limit one tick would decode
 /// everything that was missed, up to the whole file, and frames that take longer to decode than they are
@@ -56,6 +62,16 @@ impl AnimatedFrames {
     /// Builds the timing from a decoded [`ImageFrames`].
     pub fn from_image_frames(frames: &ImageFrames) -> Self {
         Self::new(frames.durations_ms(), frames.loop_count())
+    }
+
+    /// The timing of an image whose change of the frame touches `pixels` pixels: no frame is shorter
+    /// than [`MIN_NS_PER_PIXEL`] for each of them.
+    pub fn for_pixels(mut self, pixels: u64) -> Self {
+        let shortest = pixels.saturating_mul(MIN_NS_PER_PIXEL);
+        for duration in &mut self.durations_ns {
+            *duration = shortest.max(*duration);
+        }
+        self
     }
 
     /// Per-frame durations in nanoseconds (after the zero-duration minimum is applied).

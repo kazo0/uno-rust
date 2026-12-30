@@ -56,6 +56,8 @@ const CUT_GIF: &str = "Generated/cut.gif";
 const HELD_GIF: &str = "Held/animated.gif";
 /// `long_large_gif`: 1920 x 1080, 100 frames.
 const LONG_GIF: &str = "Generated/long.gif";
+/// 3000 x 2000 with four frames of 20 ms, each of them 1 x 1 pixel.
+const LARGE_CANVAS_GIF: &str = "Generated/large-canvas.gif";
 /// The size of the window: room for two images side by side.
 const SIZE: (u32, u32) = (970, 490);
 
@@ -183,6 +185,16 @@ fn file(path: &str) -> std::io::Result<Vec<u8>> {
             Ok(bytes)
         }
         LONG_GIF => Ok(long_large_gif()),
+        LARGE_CANVAS_GIF => {
+            let frame = |x| GifFrame {
+                rect: [x, 0, 1, 1],
+                disposal: DISPOSE_NONE,
+                delay: 2,
+                transparent: None,
+                pixels: vec![1],
+            };
+            Ok(animated_files::gif(3_000, 2_000, &[0, 1, 2, 3].map(frame)))
+        }
         OTHER_GIF | HELD_GIF => asset(ANIMATED_GIF),
         CUT_GIF => asset(ANIMATED_GIF).map(|mut bytes| {
             bytes.truncate(bytes.len() - 4_000);
@@ -537,6 +549,26 @@ fn a_long_large_animation_plays() {
         assert!(drawn.read_pixels() == wanted.read_pixels(), "the window has other pixels at step {step}");
     }
     assert_eq!(most, 2, "a picture was saved below the frames that are \"restore previous\"");
+}
+
+/// Each change costs the time for the whole canvas, however small the file and its frames are. So these
+/// frames of 20 ms stay for 4 ns for each of the 6,000,000 pixels, and a late one is not made up for by
+/// a shorter one.
+#[test]
+fn a_large_canvas_changes_less_often() {
+    install_host();
+    let root = support::TestRoot::new(SizeF { width: 100.0, height: 100.0 }, 1.0);
+    let image = image_of(&bitmap(LARGE_CANVAS_GIF, None));
+    root.set_content(&image);
+    root.layout().expect("layout");
+    root.pump();
+    for step in 1..=5 {
+        assert_eq!(next_wake(), Some(step * 24_000_000), "the end of step {step}");
+        root.pump_at(step * 24_000_000);
+        assert_eq!(Image::frame_index(&image), step as usize % 4);
+    }
+    root.pump_at(6 * 24_000_000 + 10_000_000);
+    assert_eq!((Image::frame_index(&image), next_wake()), (2, Some(7 * 24_000_000)), "10 ms late");
 }
 
 /// Shows `first`, and `second` in the middle of a later frame of the first.

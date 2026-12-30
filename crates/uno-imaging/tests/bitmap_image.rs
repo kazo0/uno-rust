@@ -8,8 +8,8 @@
 mod animated_files;
 mod support;
 
-use animated_files::Random;
-use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageSource};
+use animated_files::{DISPOSE_NONE, GifFrame, Random};
+use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageSource, set_enable_bitmap_image_cache};
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
     PROP_BITMAPIMAGE_DECODEPIXELTYPE, PROP_BITMAPIMAGE_DECODEPIXELWIDTH,
@@ -212,6 +212,47 @@ fn an_animated_image_counts_one_picture_and_the_file() {
         assert_eq!(surface.size(), (side as u32, side as u32));
         assert_eq!(surface.decoded_byte_count(), side as u64 * side as u64 * 4 + file, "{side} pixels wide");
     }
+}
+
+/// How long the frames of a GIF with two frames of 1 x 1 pixel are shown.
+fn shown_for(canvas: (u16, u16), decode_width: Option<i32>, delays: [u16; 2]) -> Vec<u64> {
+    support::reset();
+    let frame = |delay| GifFrame {
+        rect: [0, 0, 1, 1],
+        disposal: DISPOSE_NONE,
+        delay,
+        transparent: None,
+        pixels: vec![1],
+    };
+    support::serve_bytes("Assets/canvas.gif", animated_files::gif(canvas.0, canvas.1, &delays.map(frame)));
+    let image = BitmapImage::create();
+    if let Some(width) = decode_width {
+        image
+            .set_value(PropertyIndex(PROP_BITMAPIMAGE_DECODEPIXELWIDTH), Value::I32(width))
+            .expect("DecodePixelWidth is writable");
+    }
+    support::attach_handlers(&image);
+    BitmapImage::set_uri_source(&image, Some(Uri::parse("ms-appx:///Assets/canvas.gif").expect("valid uri")));
+    assert_eq!((support::opened(), support::failed().len()), (1, 0));
+    let data = BitmapImage::image_data(&image);
+    data.surface().and_then(|surface| surface.timing()).expect("a timing").durations_ns().to_vec()
+}
+
+/// A small file can have a huge canvas, and a small width can make a tall picture. Each change of the
+/// frame then costs the time for all pixels, so the frames stay for 4 ns for each pixel of the larger
+/// picture. The times of usual files stay as they are.
+#[test]
+fn a_frame_is_shown_for_4_ns_a_pixel_at_least() {
+    support::install_skia_decoder();
+    set_enable_bitmap_image_cache(false); // each case has the same URI
+    let shown = |canvas, decode_width| shown_for(canvas, decode_width, [1, 2]);
+    assert_eq!(shown((1_920, 1_080), None), [10 * MS, 20 * MS], "8.3 ms");
+    assert_eq!(shown((1_920, 1_080), Some(960)), [10 * MS, 20 * MS], "the file is the larger one");
+    assert_eq!(shown((4_096, 4_096), None), [67_108_864; 2]);
+    assert_eq!(shown((4_096, 4_096), Some(100)), [67_108_864; 2], "the file is the larger one");
+    assert_eq!(shown((1, 1_600), None), [10 * MS, 20 * MS]);
+    assert_eq!(shown((1, 1_600), Some(200)), [256 * MS; 2], "drawn at 200 x 320000");
+    assert_eq!(shown_for((4_096, 4_096), None, [7, 6]), [70 * MS, 67_108_864], "a longer frame keeps its time");
 }
 
 /// WR-04 regression: one decode dimension scaled by an extreme (untrusted) aspect ratio is held

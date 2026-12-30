@@ -61,7 +61,7 @@ use std::sync::Arc;
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
 use uno_gfx::{DrawingFactory, DrawingSession, GfxError, ImageFrames, ImageSampling, PointF, RectF};
-use uno_imaging::{AnimatedFrames, BitmapImage, FrameClock, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
+use uno_imaging::{BitmapImage, FrameClock, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGE_IMAGEFAILED, EVENT_IMAGE_IMAGEOPENED, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -422,9 +422,9 @@ fn process_pending(image: &DependencyObject) {
 fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     let animation = surface
         .as_ref()
-        .and_then(|surface| Some((surface.target(), surface.frames()?)))
+        .and_then(|surface| Some((surface, surface.frames()?)))
         .filter(|(_, frames)| frames.len() > 1)
-        .and_then(|(target, frames)| start_animation(image, &frames, target));
+        .and_then(|(surface, frames)| start_animation(image, surface, &frames));
     image.class_data_mut::<ImageState, _>(|data| {
         data.current = surface;
         data.frame_index = 0;
@@ -433,22 +433,22 @@ fn set_current(image: &DependencyObject, surface: Option<Rc<ImageSurface>>) {
     UIElement::invalidate_render(image);
 }
 
-/// Starts to play `frames`, scaled to `target`. `None` without a dispatcher queue: the image then
+/// Starts to play the `frames` of `surface`. `None` without a dispatcher queue: the image then
 /// shows the first picture of its surface.
 fn start_animation(
     image: &DependencyObject,
+    surface: &ImageSurface,
     frames: &ImageFrames,
-    target: Option<(u32, u32)>,
 ) -> Option<Animation> {
     let queue = DispatcherQueue::get_for_current_thread()?;
     let now = queue.now_ns()?;
-    let timing = AnimatedFrames::from_image_frames(frames);
+    let timing = surface.timing()?;
     let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
     let timer = DispatcherQueueTimer::new();
     let first = timing.durations_ns().first().copied().unwrap_or(0);
     timer.set_interval(ticks(first)).ok()?;
     timer.start().ok()?;
-    let mut player = WicAnimatedGifDecoder::new(target);
+    let mut player = WicAnimatedGifDecoder::new(surface.target());
     let picture = player.decode_frame(frames, 0).ok()?;
     let id = new_link(&weak);
     timer.add_tick(animation_tick, link_ctx(id));
