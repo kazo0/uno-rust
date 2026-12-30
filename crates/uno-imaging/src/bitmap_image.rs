@@ -877,7 +877,7 @@ fn decode_frames(
     let (Ok(dst_width), Ok(dst_height)) = (u32::try_from(dst_width), u32::try_from(dst_height)) else {
         return Err(GfxError::TooLarge);
     };
-    uno_gfx::check_image_caps(dst_width, dst_height)?;
+    uno_gfx::check_image_caps(dst_width, dst_height, frames.len() > 1)?;
     if frames.len() > 1 {
         return Ok((frames, Some((dst_width, dst_height))));
     }

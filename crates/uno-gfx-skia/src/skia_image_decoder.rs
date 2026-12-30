@@ -46,7 +46,7 @@ impl SkiaImageDecoder {
         }
         // FrameInfo can be zero for single-frame images; a valid codec always has at least one frame.
         let frames = codec.frame_count().max(1) as u32;
-        check_image_caps(width as u32, height as u32)?;
+        check_image_caps(width as u32, height as u32, frames > 1)?;
         Ok((width as u32, height as u32, frames))
     }
 }
