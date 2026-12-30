@@ -28,6 +28,8 @@ use std::process::ExitCode;
 
 pub const POLICY_FILE: &str = "image-diff-policy.toml";
 const GOLDEN_DIR: &str = "tests/golden";
+/// Start of the run in milliseconds since 1970; CI sets it before the first render.
+const STARTED_VAR: &str = "UNO_ORACLE_STARTED";
 /// Largest accepted side, checked before allocating (T-01-26).
 const MAX_SIDE: u32 = 8192;
 /// Every sidecar must carry these (D-11 provenance); `--all` exits 1 naming the first missing one.
@@ -100,10 +102,18 @@ impl Outcome {
 type Print<'a> = &'a mut dyn FnMut(String);
 
 pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
-    run_with(args, root, &mut |line| println!("{line}"))
+    let started = std::env::var_os(STARTED_VAR).map(|v| v.to_string_lossy().into_owned());
+    run_with(args, root, started.as_deref(), &mut |line| {
+        println!("{line}")
+    })
 }
 
-fn run_with(args: &[String], root: &Path, print: Print) -> Result<ExitCode, String> {
+fn run_with(
+    args: &[String],
+    root: &Path,
+    _started: Option<&str>,
+    print: Print,
+) -> Result<ExitCode, String> {
     let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
     let dirs = args.first().is_some_and(|a| a == "--compare-dirs");
     let every = args.first().is_some_and(|a| a == "--all");
@@ -1206,9 +1216,17 @@ mod tests {
 
     /// Runs `image-diff` and returns its result and its lines.
     fn lines(root: &Path, args: &[&str]) -> (Result<ExitCode, String>, Vec<String>) {
+        lines_since(root, args, None)
+    }
+
+    fn lines_since(
+        root: &Path,
+        args: &[&str],
+        started: Option<&str>,
+    ) -> (Result<ExitCode, String>, Vec<String>) {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let mut lines = Vec::new();
-        let result = run_with(&args, root, &mut |line| lines.push(line));
+        let result = run_with(&args, root, started, &mut |line| lines.push(line));
         (result, lines)
     }
 
@@ -1285,6 +1303,82 @@ mod tests {
         std::fs::write(root.join(GOLDEN_DIR).join("a.json"), "{ \"scene\": ").unwrap();
         let error = lines(&root, &["--all"]).0.unwrap_err();
         assert!(error.contains("a.json"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Sets the time of a file to `ms` milliseconds since 1970.
+    fn set_time(file: &Path, ms: u64) {
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(time).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_fails_on_a_picture_from_before_the_start() {
+        let root = all_root("old", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+        }
+        set_time(&root.join("target/a.png"), 1_700_000_000_000);
+        let (result, out) = lines_since(&root, &["--all"], Some("1700000000001"));
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        let line = line_of(&out, "a");
+        assert!(line.contains(" old ") && line.ends_with("RESULT=FAIL"));
+        assert!(line_of(&out, "b").contains("RESULT=PASS"), "{out:?}");
+        let (result, out) = lines_since(&root, &["--all"], Some("1700000000000"));
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(!out.iter().any(|l| l.contains(STARTED_VAR)), "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_checks_the_age_only_under_target() {
+        let root = all_root("checkout", &["a"]);
+        write_png(&root, "committed.png", 200);
+        set_time(&root.join("committed.png"), 1_700_000_000_000);
+        write_sidecar(&root, "a", "committed.png");
+        let (result, out) = lines_since(&root, &["--all"], Some("1800000000000"));
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(line_of(&out, "a").contains("RESULT=PASS"), "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_says_once_that_the_age_was_not_checked() {
+        let root = all_root("nostart", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+            set_time(&root.join(format!("target/{name}.png")), 1);
+        }
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        let said = out.iter().filter(|l| l.contains(STARTED_VAR)).count();
+        assert_eq!(said, 1, "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_refuses_a_start_time_that_is_not_a_number() {
+        let root = all_root("badstart", &["a"]);
+        write_png(&root, "target/a.png", 200);
+        for wrong in ["", "today", "-1", "1.5"] {
+            let error = lines_since(&root, &["--all"], Some(wrong)).0.unwrap_err();
+            assert!(error.contains(STARTED_VAR), "{error}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_fails_when_the_candidate_is_the_reference() {
+        let root = all_root("same", &["a"]);
+        write_sidecar(&root, "a", "target/../tests/golden/a.png");
+        for started in [None, Some("0")] {
+            let (result, out) = lines_since(&root, &["--all"], started);
+            assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+            let line = line_of(&out, "a");
+            assert!(line.contains("is the reference itself"), "{line}");
+            assert!(line.ends_with("RESULT=FAIL"), "{line}");
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 }
