@@ -48,6 +48,13 @@ did not change a Windows setting.
   measured.
 - **Display scale:** it still sets the size of the picture, as `12-OWNER-CHECKS.md` says.
 
+## Checked on a second PC (2026-12-30)
+
+Windows text size 113 %, display scale 150 %, `hello --gl --committed-fonts` against `combined-basic-150.png`:
+
+- Without the change 2,547 of 157,932 pixels differ (1.6127 %), FAIL.
+- With the change 28 pixels differ (0.0177 %), PASS. The capture is byte-identical to one at 100 % text size.
+
 Commits: `0037820e` (plan), `8eae4294` (fix and test).
 
 ## Self-Check: PASSED
