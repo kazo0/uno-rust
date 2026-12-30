@@ -282,6 +282,10 @@ fn retry_delay(failures: u32) -> u64 {
     (RETRY_FIRST_NS << failures.saturating_sub(1).min(6)).min(RETRY_MAX_NS)
 }
 
+/// Empty frames in a row that end a run with `max_frames`. With the pauses of [`retry_delay`] number
+/// 20 comes 14 s after the first one: an app that starts slowly has its first picture by then.
+const MAX_EMPTY_FRAMES: u32 = 20;
+
 /// The last picture of the app for the window as it is now. The layout is that of the last picture:
 /// where the window has grown it shows the background, until the app draws again.
 fn repeated(last: &FrameSnapshot, info: FrameInfo) -> FrameSnapshot {
@@ -513,27 +517,25 @@ impl Core {
         Ok(())
     }
 
-    fn redraw(&mut self) {
+    /// `true` when the run is over.
+    fn redraw(&mut self) -> bool {
         // One frame in flight: the UI thread does not commit the next snapshot before Presented.
         // A redraw request that arrives meanwhile is remembered and re-requested on Presented.
         if self.in_flight {
             self.redraw_pending = true;
-            return;
+            return false;
         }
         if self.surface.is_none() {
             // Software failed. Other requests do not shorten the pause; the pump ends it.
-            if self.retry_at_ns.is_none() {
-                self.change_surface(Step::Software);
-            }
-            return;
+            return self.retry_at_ns.is_none() && self.change_surface(Step::Software);
         }
         let Some(window) = &self.window else {
-            return;
+            return false;
         };
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
             // Minimized (zero size): skip commits and resume when a non-zero size returns.
-            return;
+            return false;
         }
         let info = FrameInfo {
             now_ns: self.now_ns(),
@@ -546,17 +548,12 @@ impl Core {
         let last = self.last_snapshot.as_ref().filter(|_| self.surface_frames == 0);
         let snapshot = snapshot.or_else(|| last.map(|last| repeated(last, info))).map(Arc::new);
         let Some(snapshot) = snapshot else {
-            // No picture means "nothing changed", so only a run that wants the next frame anyway,
-            // or a redraw that waited for this one, asks again.
-            if pending || self.config.continuous {
-                self.retry_later();
-            }
-            return;
+            return self.empty_frame(pending);
         };
         self.last_snapshot = Some(Arc::clone(&snapshot));
         self.next_frame_id += 1;
         let Some(render) = &self.render else {
-            return;
+            return false;
         };
         if let Some((frame, path)) = &self.config.capture_at
             && *frame == self.presented + 1
@@ -571,6 +568,24 @@ impl Core {
         let _ = render.submit(job);
         self.in_flight = true;
         self.retry_at_ns = None;
+        false
+    }
+
+    /// The app gave no picture; `pending`: a redraw had waited for this frame. `true` when the run
+    /// is over.
+    fn empty_frame(&mut self, pending: bool) -> bool {
+        // No picture means "nothing changed", so only a run that wants the next frame anyway,
+        // or a redraw that waited for this one, asks again. A frame inside the pause does not
+        // count, or a mouse that moves would use up the tries.
+        if !(pending || self.config.continuous) || self.retry_at_ns.is_some() {
+            return false;
+        }
+        self.retry_later();
+        if self.config.max_frames.is_none() || self.failures < MAX_EMPTY_FRAMES {
+            return false;
+        }
+        self.failed = Some(format!("the app gave no picture, {MAX_EMPTY_FRAMES} times in a row"));
+        true
     }
 
     /// The render thread is done with the job. `true` when the run is over.
@@ -779,7 +794,10 @@ impl ApplicationHandler<HostEvent> for Handler {
                 with_core(|core| core.on_keyboard_input(&event));
             }
             WindowEvent::RedrawRequested => {
-                with_core(|core| core.redraw());
+                let over = with_core(|core| core.redraw()).unwrap_or(false);
+                if over {
+                    el.exit();
+                }
             }
             _ => {}
         }
@@ -1393,6 +1411,36 @@ mod tests {
 
         assert!(!core.finish_frame(Ok(1)));
         assert_eq!((core.presented, core.failures), (1, 0), "a presented frame ends the pauses");
+    }
+
+    #[test]
+    fn empty_frames_in_a_row_end_only_a_bounded_run() {
+        for bounded in [None, Some(3)] {
+            let mut core = core_without_window(bounded);
+            core.config.continuous = true;
+            let mut waited = 0;
+            for _ in 1..MAX_EMPTY_FRAMES {
+                assert!(!core.empty_frame(false));
+                assert!(!core.empty_frame(false), "another request in the pause does not count");
+                waited += retry_delay(core.failures);
+                core.retry_at_ns = None; // As the pump does at the end of the pause.
+            }
+            assert_eq!(waited / MS, 14_008, "the time that the comment of the limit names");
+            assert_eq!(core.empty_frame(false), bounded.is_some());
+            assert_eq!(core.failed.is_some(), bounded.is_some());
+        }
+    }
+
+    #[test]
+    fn a_presented_frame_starts_the_count_of_empty_frames_again() {
+        let mut core = core_without_window(Some(3));
+        core.config.continuous = true;
+        for _ in 1..MAX_EMPTY_FRAMES {
+            assert!(!core.empty_frame(false));
+            core.retry_at_ns = None;
+        }
+        assert!(!core.finish_frame(Ok(1)));
+        assert!(!core.empty_frame(false));
     }
 
     #[test]

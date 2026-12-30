@@ -220,7 +220,7 @@ mod window {
         let failure = Rc::new(RefCell::new(None));
         let app_failure = failure.clone();
         let recolor_at = options.recolor_at;
-        run_with_input(
+        let run = run_with_input(
             move || {
                 let host = ElementHost::new(&element_options)?;
                 let (root, shared, owners) = scene::combined_scene();
@@ -243,10 +243,31 @@ mod window {
             frame,
             Some(app_input),
             config,
-        )?;
-        match failure.borrow_mut().take() {
-            Some(error) => Err(error),
-            None => Ok(()),
+        );
+        outcome(run, failure.take())
+    }
+
+    /// The result of the program: an error that the frame callback stored is the reason why the run
+    /// failed, so both are shown.
+    fn outcome(run: Result<(), String>, stored: Option<String>) -> Result<(), String> {
+        match (run, stored) {
+            (Err(run), Some(stored)) => Err(format!("{run}: {stored}")),
+            (Ok(()), Some(stored)) => Err(stored),
+            (run, None) => run,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::outcome;
+
+        #[test]
+        fn an_error_of_the_frame_callback_is_shown_also_when_the_run_failed() {
+            let (run, stored) = (|| Err("no picture".to_string()), || Some("layout cycle".to_string()));
+            assert_eq!(outcome(run(), stored()), Err("no picture: layout cycle".to_string()));
+            assert_eq!(outcome(Ok(()), stored()), Err("layout cycle".to_string()));
+            assert_eq!(outcome(run(), None), run());
+            assert_eq!(outcome(Ok(()), None), Ok(()));
         }
     }
 }

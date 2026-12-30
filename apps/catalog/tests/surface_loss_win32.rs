@@ -94,6 +94,8 @@ mod window {
         continuous: bool,
         /// The window is only read, and compared with the capture, from [`READ_FROM`] frames on.
         max_frames: u64,
+        /// The run ends with an error that begins with this; empty: it ends well.
+        error: &'static str,
         /// For a person: the window stays open until it is closed, and nothing reads its pixels.
         by_hand: bool,
         /// Looks at what the run left behind.
@@ -108,6 +110,7 @@ mod window {
         empty: |_| false,
         continuous: true,
         max_frames: MAX_FRAMES,
+        error: "",
         by_hand: false,
         check: || Ok(()),
     };
@@ -139,6 +142,8 @@ mod window {
             ..SCENARIO
         },
         Scenario { name: "empty_frames", empty: |call| EMPTY.contains(&call), check: check_pauses, ..SCENARIO },
+        // Takes 14 s, the time that the host gives an app to start.
+        Scenario { name: "no_picture", empty: |_| true, error: "the app gave no picture", ..SCENARIO },
         // The one picture went to the GL surface; the app does not give it again to the next one.
         Scenario {
             name: "nothing_changed",
@@ -514,7 +519,16 @@ mod window {
         );
         let png = std::fs::read(&capture);
         let _ = std::fs::remove_file(&capture);
-        result?;
+        match result {
+            Err(error) if !scenario.error.is_empty() && error.starts_with(scenario.error) => {
+                println!("the run ended with: {error}");
+                return Ok(());
+            }
+            Ok(()) if !scenario.error.is_empty() => {
+                return Err(format!("the run ended well, expected the error {:?}", scenario.error));
+            }
+            result => result?,
+        }
         let attempts = ATTEMPTS.lock().unwrap().clone();
         if attempts != scenario.attempts {
             return Err(format!("attempts {attempts:?}, expected {:?}", scenario.attempts));

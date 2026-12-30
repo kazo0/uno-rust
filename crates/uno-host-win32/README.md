@@ -55,6 +55,10 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the
   time has come, so it also comes while Windows runs its own loop during a resize. No thread sleeps.
   After a failure other redraw requests do not shorten the pause; after an empty frame they do.
+- **Errors that end a run with `max_frames`.** Software that fails ends it at once. 20 empty frames in
+  a row end it after 14 s, the sum of the pauses; a frame that another request makes during a pause
+  does not count. `run` returns the error. A run that is not `continuous` rests after an empty frame
+  instead, because there it means that nothing changed.
 - **`HostConfig::gl_target`.** The injection point for tests and for the check on a real GPU: a
   plain `fn` that gets the attempt number (from 1) and the real result of the GL creation on the
   render thread, and returns what takes its place. It has an effect only with `gl`, and only the
