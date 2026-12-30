@@ -87,6 +87,12 @@ impl<A> FrameApp for AppAdapter<A> {
     }
 }
 
+/// Injection point for the GL target, for tests and for the check on a real GPU: called on the
+/// render thread with the attempt number (from 1) and the real result of the GL creation; what it
+/// returns takes the place of that result.
+pub type GlTargetHook =
+    fn(u32, Result<Box<dyn RenderTarget>, String>) -> Result<Box<dyn RenderTarget>, String>;
+
 /// Host configuration for [`run`].
 #[derive(Clone, Debug)]
 pub struct HostConfig {
@@ -101,6 +107,8 @@ pub struct HostConfig {
     pub capture_at: Option<(u64, PathBuf)>,
     /// Use the GL context instead of the software softbuffer context.
     pub gl: bool,
+    /// Replaces the result of the GL creation (see [`GlTargetHook`]). Only used with `gl`.
+    pub gl_target: Option<GlTargetHook>,
     /// Print per-frame present timestamps (host clock) like SPIKE-04's pump log.
     pub log_presents: bool,
     /// Request the next frame as soon as one presents (the render target paces it), so the scene
@@ -118,6 +126,7 @@ impl Default for HostConfig {
             capture_path: None,
             capture_at: None,
             gl: false,
+            gl_target: None,
             log_presents: false,
             continuous: false,
         }
@@ -308,13 +317,18 @@ impl Core {
         let window = if self.config.gl {
             match create_gl_window(el, attrs.clone(), self.config.width, self.config.height) {
                 Ok((window, parts)) => {
-                    gl_parts = Some(parts);
+                    gl_parts = Some(Ok(parts));
                     window
                 }
                 Err(error) => {
-                    eprintln!(
-                        "GL context unavailable ({error}); falling back to the software context"
-                    );
+                    if self.config.gl_target.is_some() {
+                        // The hook sees the real result, on the render thread.
+                        gl_parts = Some(Err(error));
+                    } else {
+                        eprintln!(
+                            "GL context unavailable ({error}); falling back to the software context"
+                        );
+                    }
                     el.create_window(attrs)
                         .map_err(|e| format!("create window: {e}"))?
                 }
@@ -330,10 +344,17 @@ impl Core {
             SurfaceState::Software(SoftwareSurface::new(window.clone())?)
         };
         let capture = self.config.capture_path.clone();
+        let hook = self.config.gl_target;
         let render = if let Some(parts) = gl_parts {
             RenderThread::spawn(
                 Box::new(move || {
-                    GlSurface::new(parts).map(|target| Box::new(target) as Box<dyn RenderTarget>)
+                    let target = parts
+                        .and_then(GlSurface::new)
+                        .map(|target| Box::new(target) as Box<dyn RenderTarget>);
+                    match hook {
+                        Some(hook) => hook(1, target),
+                        None => target,
+                    }
                 }),
                 notify_render,
                 self.proxy_ctx,
