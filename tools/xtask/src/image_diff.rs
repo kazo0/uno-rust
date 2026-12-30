@@ -2,23 +2,27 @@
 //!
 //! ```text
 //! cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure]
-//! cargo xtask image-diff --all [--measure]
+//! cargo xtask image-diff --all [--policy file.toml] [--measure]
 //! cargo xtask image-diff --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]
 //! ```
 //!
 //! A pixel differs when any RGBA channel's absolute difference is strictly greater than
 //! `channel_threshold` (T); the comparison fails when differing / compared pixels exceeds
 //! `max_diff_fraction` (F). Both come from `image-diff-policy.toml` (D-12), or from `--policy file.toml`
-//! in pair mode; a GPU-backend capture is compared with `--policy image-diff-policy-gl.toml` (G-03-4).
+//! in every mode; the result lines name the file. A GPU-backend capture is compared with `--policy image-diff-policy-gl.toml` (G-03-4).
 //! A comparison whose exclusions leave no pixel to compare also fails.
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
 //! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
+//! A candidate that is missing, not a picture, or the reference itself fails, and the run goes on. So does
+//! a candidate under `target/` that is older than `UNO_ORACLE_STARTED` (milliseconds since 1970); without
+//! that variable one line says that the age was not checked.
 //! In pair mode, a reference with a sibling sidecar (`<reference>.json`) keeps its exclusions.
 //! Directory mode compares compiled renders with loader renders. It requires matching, nonempty
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
-//! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance), 3 usage or I/O error.
+//! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance, and with
+//! `--all` a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,6 +30,8 @@ use std::process::ExitCode;
 
 pub const POLICY_FILE: &str = "image-diff-policy.toml";
 const GOLDEN_DIR: &str = "tests/golden";
+/// Start of the run in milliseconds since 1970; CI sets it before the first render.
+const STARTED_VAR: &str = "UNO_ORACLE_STARTED";
 /// Largest accepted side, checked before allocating (T-01-26).
 const MAX_SIDE: u32 = 8192;
 /// Every sidecar must carry these (D-11 provenance); `--all` exits 1 naming the first missing one.
@@ -48,6 +54,12 @@ pub const PROVENANCE_KEYS: [&str; 12] = [
 pub struct Policy {
     pub channel_threshold: u8,
     pub max_diff_fraction: f64,
+}
+
+/// A policy and the name of its file, for the result lines.
+struct PolicyFile {
+    name: String,
+    policy: Policy,
 }
 
 pub struct Image {
@@ -88,18 +100,30 @@ impl Outcome {
     }
 }
 
+/// Where the lines of a run go: stdout, or a list in the tests.
+type Print<'a> = &'a mut dyn FnMut(String);
+
 pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
-    if args.first().map(String::as_str) == Some("--all") {
-        let policy = load_policy_file(&root.join(POLICY_FILE))?;
-        return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
-    }
+    let started = std::env::var_os(STARTED_VAR).map(|v| v.to_string_lossy().into_owned());
+    run_with(args, root, started.as_deref(), &mut |line| {
+        println!("{line}")
+    })
+}
+
+fn run_with(
+    args: &[String],
+    root: &Path,
+    started: Option<&str>,
+    print: Print,
+) -> Result<ExitCode, String> {
     let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
     let dirs = args.first().is_some_and(|a| a == "--compare-dirs");
+    let every = args.first().is_some_and(|a| a == "--all");
     let mut prefix = "";
-    let mut it = args[usize::from(dirs)..].iter();
+    let mut it = args[usize::from(dirs || every)..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--out" if !dirs => {
+            "--out" if !dirs && !every => {
                 out = Some(PathBuf::from(it.next().ok_or("`--out` needs a value")?))
             }
             "--policy" => {
@@ -112,24 +136,33 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
                     return Err("`--only=` needs a file name prefix".into());
                 }
             }
-            s if s.starts_with("--") => return Err(format!("unknown argument `{s}`")),
+            s if every || s.starts_with("--") => return Err(format!("unknown argument `{s}`")),
             s => pos.push(PathBuf::from(s)),
         }
     }
     let policy =
-        load_policy_file(&root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))))?;
+        &load_policy_file(&root.join(policy_file.unwrap_or_else(|| PathBuf::from(POLICY_FILE))))?;
+    if every {
+        let started = started
+            .map(|s| {
+                s.parse::<u64>()
+                    .map_err(|_| format!("{STARTED_VAR} `{s}` is not a number of milliseconds"))
+            })
+            .transpose()?;
+        return all(root, policy, measure_flag, started, print);
+    }
     let [cand, reference] = pos.as_slice() else {
-        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all | --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]".into());
+        return Err("usage: cargo xtask image-diff <candidate.png> <reference.png> [--out diff.png] [--policy file.toml] [--measure] | --all [--policy file.toml] [--measure] | --compare-dirs <candidates> <references> [--only=prefix] [--policy file.toml]".into());
     };
     let (cand, reference) = (root.join(cand), root.join(reference));
     if dirs {
-        return compare_dirs(root, &cand, &reference, prefix, policy);
+        return compare_dirs(root, &cand, &reference, prefix, policy, print);
     }
     let out = out
         .map(|o| root.join(o))
         .unwrap_or_else(|| default_diff_path(root, &reference));
     Ok(
-        if compare_files(&cand, &reference, policy, &out, measure_flag)? {
+        if compare_files(&cand, &reference, policy, &out, measure_flag, print)? {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
@@ -157,20 +190,23 @@ fn compare_dirs(
     cand: &Path,
     refs: &Path,
     prefix: &str,
-    policy: Policy,
+    policy: &PolicyFile,
+    print: Print,
 ) -> Result<ExitCode, String> {
     if !cand.is_dir() || !refs.is_dir() || cand.canonicalize().ok() == refs.canonicalize().ok() {
-        println!(
+        print(format!(
             "IMAGE-DIFF need two distinct directories: {} {} RESULT=FAIL",
             cand.display(),
             refs.display()
-        );
+        ));
         return Ok(ExitCode::FAILURE);
     }
     let candidates = png_names(cand, prefix)?;
     let references = png_names(refs, prefix)?;
     if candidates.is_empty() && references.is_empty() {
-        println!("IMAGE-DIFF no matches for {prefix}*.png RESULT=FAIL");
+        print(format!(
+            "IMAGE-DIFF no matches for {prefix}*.png RESULT=FAIL"
+        ));
         return Ok(ExitCode::FAILURE);
     }
     let output = root.join("target/image-diff-compiled");
@@ -182,12 +218,19 @@ fn compare_dirs(
             } else {
                 "candidate"
             };
-            println!("IMAGE-DIFF {name} missing {missing} RESULT=FAIL");
+            print(format!("IMAGE-DIFF {name} missing {missing} RESULT=FAIL"));
             pass = false;
             continue;
         }
         let out = output.join(name).with_extension("diff.png");
-        pass &= compare_files(&cand.join(name), &refs.join(name), policy, &out, false)?;
+        pass &= compare_files(
+            &cand.join(name),
+            &refs.join(name),
+            policy,
+            &out,
+            false,
+            print,
+        )?;
     }
     Ok(if pass {
         ExitCode::SUCCESS
@@ -199,9 +242,10 @@ fn compare_dirs(
 fn compare_files(
     cand: &Path,
     reference: &Path,
-    policy: Policy,
+    policy: &PolicyFile,
     out: &Path,
     measure_flag: bool,
+    print: Print,
 ) -> Result<bool, String> {
     let c = decode(cand)?;
     let r = decode(reference)?;
@@ -214,9 +258,11 @@ fn compare_files(
         .map_err(|e| format!("{}: {e}", reference.with_extension("json").display()))?
         .unwrap_or_default();
     if measure_flag && let Some(text) = measure(&c, &r, &exclude) {
-        print!("{text}");
+        print(text.trim_end().into());
     }
-    diff_pair(cand, &c, reference, &r, &exclude, policy, out)
+    let (pass, line) = diff_pair(cand, &c, reference, &r, &exclude, policy, out)?;
+    print(line);
+    Ok(pass)
 }
 
 fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
@@ -228,37 +274,38 @@ fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
         .join(format!("{stem}.diff.png"))
 }
 
-/// Diffs one pair, writes the diff image and prints the summary line. `Ok(false)` on FAIL or SIZE MISMATCH.
+/// Diffs one pair, writes the diff image and returns the summary line. `false` on FAIL or SIZE MISMATCH.
 fn diff_pair(
     cand_path: &Path,
     c: &Image,
     ref_path: &Path,
     r: &Image,
     exclude: &[Rect],
-    policy: Policy,
+    policy: &PolicyFile,
     out: &Path,
-) -> Result<bool, String> {
+) -> Result<(bool, String), String> {
     let names = format!("cand={} ref={}", cand_path.display(), ref_path.display());
-    let Some((outcome, diff)) = compare(c, r, exclude, policy) else {
-        println!(
-            "IMAGE-DIFF {names} SIZE MISMATCH candidate {}x{} reference {}x{} RESULT=FAIL",
+    let PolicyFile { name, policy } = policy;
+    let Some((outcome, diff)) = compare(c, r, exclude, *policy) else {
+        let line = format!(
+            "IMAGE-DIFF {names} SIZE MISMATCH candidate {}x{} reference {}x{} policy={name} RESULT=FAIL",
             c.width, c.height, r.width, r.height
         );
-        return Ok(false);
+        return Ok((false, line));
     };
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     encode(out, r.width, r.height, &diff)?;
     if outcome.compared == 0 {
-        println!(
-            "IMAGE-DIFF {names} every pixel is excluded, nothing was compared RESULT=FAIL diff={}",
+        let line = format!(
+            "IMAGE-DIFF {names} every pixel is excluded, nothing was compared policy={name} RESULT=FAIL diff={}",
             out.display()
         );
-        return Ok(false);
+        return Ok((false, line));
     }
-    println!(
-        "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} RESULT={} diff={}",
+    let line = format!(
+        "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} policy={name} RESULT={} diff={}",
         outcome.differing,
         outcome.compared,
         outcome.percent(),
@@ -267,7 +314,7 @@ fn diff_pair(
         if outcome.pass { "PASS" } else { "FAIL" },
         out.display()
     );
-    Ok(outcome.pass)
+    Ok((outcome.pass, line))
 }
 
 /// Compares two RGBA8 images. `None` when the dimensions differ. Returns the outcome and the diff image.
@@ -363,7 +410,13 @@ pub fn measure(c: &Image, r: &Image, exclude: &[Rect]) -> Option<String> {
     Some(s)
 }
 
-fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, String> {
+fn all(
+    root: &Path,
+    policy: &PolicyFile,
+    measure_flag: bool,
+    started: Option<u64>,
+    print: Print,
+) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
     let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -372,13 +425,25 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
         .collect();
     goldens.sort();
     if goldens.is_empty() {
-        println!("image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass");
+        print(format!(
+            "image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass"
+        ));
         return Ok(ExitCode::from(1));
+    }
+    if started.is_none() {
+        print(format!(
+            "image-diff --all: {STARTED_VAR} is not set, the age of the candidates was not checked"
+        ));
     }
     let mut failed = 0;
     for reference in &goldens {
+        let r = decode(reference)?;
         let sidecar = reference.with_extension("json");
-        let checked = std::fs::read_to_string(&sidecar)
+        let text = std::fs::read_to_string(&sidecar);
+        if let Ok(text) = &text {
+            Json::parse(text).map_err(|e| format!("{}: {e}", sidecar.display()))?;
+        }
+        let checked = text
             .map_err(|e| format!("missing sidecar {}: {e}", sidecar.display()))
             .and_then(|text| {
                 check_sidecar(&text).map_err(|e| format!("{}: {e}", sidecar.display()))
@@ -386,20 +451,32 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
         let side = match checked {
             Ok(s) => s,
             Err(e) => {
-                println!(
-                    "IMAGE-DIFF ref={} PROVENANCE {e} RESULT=FAIL",
-                    reference.display()
-                );
+                print(format!(
+                    "IMAGE-DIFF ref={} PROVENANCE {e} policy={} RESULT=FAIL",
+                    reference.display(),
+                    policy.name
+                ));
                 failed += 1;
                 continue;
             }
         };
         let cand = root.join(&side.candidate);
-        let (c, r) = (decode(&cand)?, decode(reference)?);
+        let c = match decode_candidate(root, &cand, reference, started) {
+            Ok(c) => c,
+            Err(e) => {
+                print(format!(
+                    "IMAGE-DIFF ref={} CANDIDATE {e} policy={} RESULT=FAIL",
+                    reference.display(),
+                    policy.name
+                ));
+                failed += 1;
+                continue;
+            }
+        };
         if measure_flag && let Some(text) = measure(&c, &r, &side.exclude) {
-            print!("{text}");
+            print(text.trim_end().into());
         }
-        let pass = diff_pair(
+        let (pass, line) = diff_pair(
             &cand,
             &c,
             reference,
@@ -408,17 +485,51 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
             policy,
             &default_diff_path(root, reference),
         )?;
+        print(line);
         failed += usize::from(!pass);
     }
-    println!(
+    print(format!(
         "image-diff --all: {} golden(s), {failed} failed",
         goldens.len()
-    );
+    ));
     Ok(if failed == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     })
+}
+
+/// Reads a candidate of `--all`. An error is a FAIL of this candidate: it is missing, not a picture, the
+/// reference itself, or a file under `target/` from before the start of the run. The time of a file outside
+/// `target/` is not checked, because a checkout sets it.
+fn decode_candidate(
+    root: &Path,
+    cand: &Path,
+    reference: &Path,
+    started: Option<u64>,
+) -> Result<Image, String> {
+    let io = |e: std::io::Error| format!("{}: {e}", cand.display());
+    let path = cand.canonicalize().map_err(io)?;
+    if reference.canonicalize().is_ok_and(|r| r == path) {
+        return Err(format!("{} is the reference itself", cand.display()));
+    }
+    let in_target = root
+        .join("target")
+        .canonicalize()
+        .is_ok_and(|target| path.starts_with(target));
+    if let Some(started) = started.filter(|_| in_target) {
+        let time = path.metadata().and_then(|m| m.modified()).map_err(io)?;
+        let time = time
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        if time < u128::from(started) {
+            return Err(format!(
+                "{} is an old picture: written at {time}, the run started at {started}",
+                cand.display()
+            ));
+        }
+    }
+    decode(cand)
 }
 
 #[derive(Debug)]
@@ -503,10 +614,15 @@ pub fn check_sidecar(text: &str) -> Result<Sidecar, String> {
 }
 
 /// Reads and parses one policy file; errors name the file actually read.
-fn load_policy_file(path: &Path) -> Result<Policy, String> {
+fn load_policy_file(path: &Path) -> Result<PolicyFile, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    load_policy(&text).map_err(|e| format!("{}: {e}", path.display()))
+    let policy = load_policy(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    Ok(PolicyFile {
+        name: name.to_string_lossy().into_owned(),
+        policy,
+    })
 }
 
 /// Reads `channel_threshold` and `max_diff_fraction` (flat `key = value` lines, `#` comments).
@@ -777,6 +893,31 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `all` and `diff_pair` in the form that the older tests call.
+    fn all(root: &Path, policy: Policy, measure: bool) -> Result<ExitCode, String> {
+        super::all(root, &named(policy), measure, None, &mut |_| {})
+    }
+
+    fn named(policy: Policy) -> PolicyFile {
+        PolicyFile {
+            name: "test.toml".into(),
+            policy,
+        }
+    }
+
+    fn diff_pair(
+        cand_path: &Path,
+        c: &Image,
+        ref_path: &Path,
+        r: &Image,
+        exclude: &[Rect],
+        policy: Policy,
+        out: &Path,
+    ) -> Result<bool, String> {
+        super::diff_pair(cand_path, c, ref_path, r, exclude, &named(policy), out)
+            .map(|(pass, _)| pass)
+    }
 
     const P: Policy = Policy {
         channel_threshold: 8,
@@ -1090,5 +1231,201 @@ mod tests {
         assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
         std::fs::remove_file(golden.join("g.json")).unwrap();
         assert_eq!(all(&root, P, false).unwrap(), ExitCode::from(1));
+    }
+
+    /// A root with the default policy (nothing may differ), `loose.toml` (everything may), and one
+    /// reference per name. Each sidecar names `target/<name>.png`, which does not exist yet.
+    fn all_root(tag: &str, names: &[&str]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("xtask-all-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(GOLDEN_DIR)).unwrap();
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        for (file, t, f) in [(POLICY_FILE, 0, 0), ("loose.toml", 255, 1)] {
+            let text = format!("channel_threshold = {t}\nmax_diff_fraction = {f}\n");
+            std::fs::write(root.join(file), text).unwrap();
+        }
+        for name in names {
+            write_png(&root, &format!("{GOLDEN_DIR}/{name}.png"), 200);
+            write_sidecar(&root, name, &format!("target/{name}.png"));
+        }
+        root
+    }
+
+    fn write_png(root: &Path, file: &str, value: u8) {
+        encode(&root.join(file), 2, 2, &[value; 16]).unwrap();
+    }
+
+    fn write_sidecar(root: &Path, name: &str, candidate: &str) {
+        let text = SIDECAR
+            .replace("spikes/s01-skia-capi/evidence/scene.png", candidate)
+            .replace(r#""exclude""#, r#""_x""#);
+        std::fs::write(root.join(GOLDEN_DIR).join(format!("{name}.json")), text).unwrap();
+    }
+
+    /// Runs `image-diff` and returns its result and its lines.
+    fn lines(root: &Path, args: &[&str]) -> (Result<ExitCode, String>, Vec<String>) {
+        lines_since(root, args, None)
+    }
+
+    fn lines_since(
+        root: &Path,
+        args: &[&str],
+        started: Option<&str>,
+    ) -> (Result<ExitCode, String>, Vec<String>) {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let mut lines = Vec::new();
+        let result = run_with(&args, root, started, &mut |line| lines.push(line));
+        (result, lines)
+    }
+
+    fn line_of<'a>(lines: &'a [String], name: &str) -> &'a str {
+        let file = format!("{name}.png");
+        let mut found = lines
+            .iter()
+            .filter(|l| l.starts_with("IMAGE-DIFF ") && l.contains(&file));
+        let line = found.next().unwrap_or_else(|| panic!("{name}: {lines:?}"));
+        assert!(found.next().is_none(), "one line for {name}: {lines:?}");
+        line
+    }
+
+    #[test]
+    fn image_diff_all_uses_and_names_the_policy() {
+        let root = all_root("policy", &["a"]);
+        write_png(&root, "target/a.png", 0);
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        assert!(line_of(&out, "a").contains(&format!(" policy={POLICY_FILE} RESULT=FAIL")));
+        let (result, out) = lines(&root, &["--all", "--measure", "--policy", "loose.toml"]);
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(line_of(&out, "a").contains(" policy=loose.toml RESULT=PASS"));
+        assert!(out.iter().any(|l| l.starts_with("MEASURE ")), "{out:?}");
+        // Pair mode prints the same part, and `differing=` stays before it (catalog.mjs).
+        let reference = format!("{GOLDEN_DIR}/a.png");
+        let (_, out) = lines(
+            &root,
+            &["target/a.png", &reference, "--policy", "loose.toml"],
+        );
+        let (_, rest) = out[0].split_once(" differing=0/4 ").expect(&out[0]);
+        assert!(rest.contains(" policy=loose.toml RESULT=PASS"), "{rest}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_refuses_unknown_arguments() {
+        let root = all_root("args", &["a"]);
+        write_png(&root, "target/a.png", 200);
+        for wrong in ["--unknown", "--out", "--only=a", "extra.png"] {
+            let error = lines(&root, &["--all", wrong]).0.unwrap_err();
+            assert!(error.contains(wrong), "{error}");
+        }
+        assert!(lines(&root, &["--all", "--policy"]).0.is_err());
+        assert!(lines(&root, &["--all", "--policy", "no.toml"]).0.is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_goes_on_after_a_missing_picture() {
+        let root = all_root("missing", &["a", "b", "c"]);
+        std::fs::write(root.join("target/b.png"), "not a picture").unwrap();
+        write_png(&root, "target/c.png", 200);
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        assert!(line_of(&out, "a").ends_with("RESULT=FAIL"), "{out:?}");
+        assert!(line_of(&out, "b").ends_with("RESULT=FAIL"), "{out:?}");
+        assert!(line_of(&out, "c").contains("RESULT=PASS"), "{out:?}");
+        assert_eq!(
+            out.last().unwrap(),
+            "image-diff --all: 3 golden(s), 2 failed"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_stops_at_a_broken_reference_or_sidecar() {
+        let root = all_root("broken", &["a"]);
+        // The candidate is missing too: the broken reference decides.
+        std::fs::write(root.join(GOLDEN_DIR).join("a.png"), "not a picture").unwrap();
+        let error = lines(&root, &["--all"]).0.unwrap_err();
+        assert!(error.contains(GOLDEN_DIR), "{error}");
+        write_png(&root, &format!("{GOLDEN_DIR}/a.png"), 200);
+        std::fs::write(root.join(GOLDEN_DIR).join("a.json"), "{ \"scene\": ").unwrap();
+        let error = lines(&root, &["--all"]).0.unwrap_err();
+        assert!(error.contains("a.json"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Sets the time of a file to `ms` milliseconds since 1970.
+    fn set_time(file: &Path, ms: u64) {
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(time).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_fails_on_a_picture_from_before_the_start() {
+        let root = all_root("old", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+        }
+        set_time(&root.join("target/a.png"), 1_700_000_000_000);
+        let (result, out) = lines_since(&root, &["--all"], Some("1700000000001"));
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        let line = line_of(&out, "a");
+        assert!(line.contains(" old ") && line.ends_with("RESULT=FAIL"));
+        assert!(line_of(&out, "b").contains("RESULT=PASS"), "{out:?}");
+        let (result, out) = lines_since(&root, &["--all"], Some("1700000000000"));
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(!out.iter().any(|l| l.contains(STARTED_VAR)), "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_checks_the_age_only_under_target() {
+        let root = all_root("checkout", &["a"]);
+        write_png(&root, "committed.png", 200);
+        set_time(&root.join("committed.png"), 1_700_000_000_000);
+        write_sidecar(&root, "a", "committed.png");
+        let (result, out) = lines_since(&root, &["--all"], Some("1800000000000"));
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        assert!(line_of(&out, "a").contains("RESULT=PASS"), "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_says_once_that_the_age_was_not_checked() {
+        let root = all_root("nostart", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+            set_time(&root.join(format!("target/{name}.png")), 1);
+        }
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::SUCCESS), "{out:?}");
+        let said = out.iter().filter(|l| l.contains(STARTED_VAR)).count();
+        assert_eq!(said, 1, "{out:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_refuses_a_start_time_that_is_not_a_number() {
+        let root = all_root("badstart", &["a"]);
+        write_png(&root, "target/a.png", 200);
+        for wrong in ["", "today", "-1", "1.5"] {
+            let error = lines_since(&root, &["--all"], Some(wrong)).0.unwrap_err();
+            assert!(error.contains(STARTED_VAR), "{error}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_fails_when_the_candidate_is_the_reference() {
+        let root = all_root("same", &["a"]);
+        write_sidecar(&root, "a", "target/../tests/golden/a.png");
+        for started in [None, Some("0")] {
+            let (result, out) = lines_since(&root, &["--all"], started);
+            assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+            let line = line_of(&out, "a");
+            assert!(line.contains("is the reference itself"), "{line}");
+            assert!(line.ends_with("RESULT=FAIL"), "{line}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
