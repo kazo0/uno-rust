@@ -1029,8 +1029,8 @@ fn neighbours(src: usize, dst: u32, places: std::ops::Range<u32>) -> impl Iterat
     })
 }
 
-/// `value.round().clamp(0.0, 255.0) as u8` for a value from 0 to 255, or less than half away from that.
-/// `round` is a call into the C library for each byte and three times as slow.
+/// `value.round().clamp(0.0, 255.0) as u8` for a value from 0 to 255, give or take the error of the last
+/// digit. `round` is a call into the C library for each byte, which is slow.
 fn to_byte(value: f64) -> u8 {
     // From here on a number has no digits after the point, so the sum is rounded to a whole number,
     // which its lowest bits are. In the middle between two it takes the even one, `round` the larger.

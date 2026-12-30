@@ -106,7 +106,8 @@ mod app {
         let file = file.ok_or("which file? `cargo run --release -p uno-imaging --example frame_time` makes two")?;
         let bytes = std::fs::read(&file).map_err(|error| format!("{file}: {error}"))?;
         config.title = format!("uno-host-win32 animated image: {file}");
-        let surface = if config.gl { "GL" } else { "software" };
+        // The host says on the error output when it falls back to the software surface.
+        let surface = if config.gl { "GL asked for" } else { "software" };
 
         let measured = Rc::new(RefCell::new(Measured::default()));
         let shared = Rc::clone(&measured);
