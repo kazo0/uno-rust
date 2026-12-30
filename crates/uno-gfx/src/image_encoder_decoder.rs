@@ -16,6 +16,11 @@ pub const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
 /// Applied to every multi-frame codec (GIF/APNG/WebP); named for GIF per the phase plan.
 pub const MAX_GIF_FRAMES: u32 = 1024;
 
+/// Largest number of pixels accepted for all frames of an animated image together: 512 MB at 4 bytes
+/// per pixel (CO-78). It is twice `MAX_IMAGE_PIXELS`, so that a file of 800 x 600 with 140 frames plays.
+// ponytail: all frames stay in memory; decode one at a time when real files are refused.
+pub const MAX_ANIMATION_PIXELS: u64 = 128 * 1024 * 1024;
+
 /// Rejects zero-dimension/zero-frame headers and decompression bombs from the header size alone,
 /// before the backend allocates any pixel buffer (T-03-09).
 pub fn check_image_caps(width: u32, height: u32, frames: u32) -> Result<(), GfxError> {
@@ -28,13 +33,17 @@ pub fn check_image_caps(width: u32, height: u32, frames: u32) -> Result<(), GfxE
     if frames > MAX_GIF_FRAMES {
         return Err(GfxError::TooLarge);
     }
+    // Cannot overflow: the tests above keep the product at 2^36 or less.
+    if u64::from(width) * u64::from(height) * u64::from(frames) > MAX_ANIMATION_PIXELS {
+        return Err(GfxError::TooLarge);
+    }
     Ok(())
 }
 
 pub trait ImageEncoderDecoder {
     /// Decodes encoded bytes (PNG/JPEG/WebP/GIF/...) into one or more frames. Returns
     /// `GfxError::Decode` when the bytes cannot be decoded and `GfxError::TooLarge` when the header
-    /// exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES`.
+    /// exceeds `MAX_IMAGE_PIXELS`, `MAX_GIF_FRAMES` or `MAX_ANIMATION_PIXELS`.
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError>;
 
     /// Reads the header only: `(width, height, frame_count)`, applying the same caps as `decode`.
