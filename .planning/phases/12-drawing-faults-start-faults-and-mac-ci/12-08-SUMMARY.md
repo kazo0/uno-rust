@@ -28,7 +28,7 @@ key-files:
 key-decisions:
   - "No choice was open: the plan names the runners, the limits and the condition"
 requirements-completed: []
-duration: not measured
+duration: 1 min (from the first edit to the first summary commit)
 completed: 2026-12-29
 ---
 
@@ -51,7 +51,7 @@ TOOL-07 stays open until CI has run and the owner has decided about the two know
 - **Task 2:** the condition is on `Port status check`, `Catalog build`, `Catalog pages and accessibility suites`, `Automation peer patterns and high contrast`, `api-gen drift check` and `XAML compiler drift check`. They still do not run when an earlier step such as Clippy failed, because `Tests` is then skipped.
 - **Windows and Linux x64:** the only change is the one of Task 2: after a failed test the six checks run too. The job stays red.
 
-**GNU tools:** I read the shell commands of both jobs. They use `df -h`, `tee`, `set -o pipefail`, `rustup` and `cargo`, which macOS has. `sudo rm -rf` runs on Linux only. The xtask gates that these jobs call start only `cargo` and `git`.
+**GNU tools:** I read the shell commands of both jobs. They use `df -h`, `tee`, `set -o pipefail`, `rustup` and `cargo`, which macOS has. `sudo rm -rf` runs on Linux only. The xtask gates that these jobs call start only `cargo`, `git` and `rustc`.
 
 ## The step `Port status check` on macOS
 
@@ -85,8 +85,8 @@ None in the workflow file. The summary corrects the plan's expectation about `Po
 - Does GitHub accept the file, and do both runner names exist for this repository? If `ubuntu-26.04-arm` gives trouble, the plan names `ubuntu-24.04-arm`.
 - Disk (14 GB) and time (130 and 60 minutes) on both systems. On macOS no step frees disk space.
 - `tools/fetch-skia.ps1` on a real Mac, and `dotnet nuget verify` on arm64 Linux.
-- Clippy, the gates and all tests on arm64 Linux were never run there.
-- Does the ellipse test fail on arm64 Linux? `12-MAC-FINDINGS.md` puts the cause in the macOS build of Skia, so it should pass.
+- Clippy, the gates and the tests were never run on arm64 Linux. If a step before `Tests` fails, `Tests` and the six checks are skipped, and the log has no test messages for plan 12-09.
+- Does the ellipse test fail on arm64 Linux? `12-MAC-FINDINGS.md` puts the cause in the native colour order of the macOS build of Skia. The order of the arm64 Linux library was not measured, so only the run can tell.
 - The two known tests ran on the Mac with SkiaSharp 4.158.1. CI uses 4.159.0.
 
 ## Known Stubs
