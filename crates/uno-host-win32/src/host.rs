@@ -42,7 +42,7 @@ use crate::element_host::{ElementHost, ElementHostOptions};
 use crate::host_services;
 use crate::key_map::{self, PressedKeys};
 use crate::render_thread::{RenderEvent, RenderJob, RenderTarget, RenderThread};
-use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_window};
+use crate::surfaces::{GlSurface, RasterTarget, SoftwareSurface, create_gl_parts};
 use crate::wndproc_hook;
 
 /// Per-frame information the host passes to the embedder's frame callback.
@@ -313,29 +313,16 @@ impl Core {
             .with_title(self.config.title.clone())
             .with_inner_size(LogicalSize::new(self.config.width as f64, self.config.height as f64))
             .with_position(PhysicalPosition::new(120, 120));
-        let mut gl_parts = None;
-        let window = if self.config.gl {
-            match create_gl_window(el, attrs.clone(), self.config.width, self.config.height) {
-                Ok((window, parts)) => {
-                    gl_parts = Some(Ok(parts));
-                    window
-                }
-                Err(error) => {
-                    if self.config.gl_target.is_some() {
-                        // The hook sees the real result, on the render thread.
-                        gl_parts = Some(Err(error));
-                    } else {
-                        eprintln!(
-                            "GL context unavailable ({error}); falling back to the software context"
-                        );
-                    }
-                    el.create_window(attrs)
-                        .map_err(|e| format!("create window: {e}"))?
-                }
+        let window = el.create_window(attrs).map_err(|e| format!("create window: {e}"))?;
+        let gl_parts = match self.config.gl.then(|| create_gl_parts(&window, None)) {
+            Some(Ok((parts, _config))) => Some(Ok(parts)),
+            // The hook sees the real result, on the render thread.
+            Some(Err(error)) if self.config.gl_target.is_some() => Some(Err(error)),
+            Some(Err(error)) => {
+                eprintln!("GL context unavailable ({error}); falling back to the software context");
+                None
             }
-        } else {
-            el.create_window(attrs)
-                .map_err(|e| format!("create window: {e}"))?
+            None => None,
         };
         let window = Rc::new(window);
         REDRAW_WINDOW.with(|cell| *cell.borrow_mut() = Some(window.clone()));
