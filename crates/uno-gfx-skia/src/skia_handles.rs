@@ -1370,4 +1370,30 @@ mod tests {
         }
         println!("DESKTOP_LIBRARY_LOAD_REJECTED");
     }
+
+    /// A loadable library that is not Skia is refused when it loads, with its path and the
+    /// missing functions, and not by a panic in a frame (CO-74).
+    #[test]
+    fn foreign_library_is_refused() {
+        let foreign = if cfg!(windows) {
+            "kernel32.dll"
+        } else if cfg!(target_os = "macos") {
+            "libSystem.dylib"
+        } else {
+            "libc.so.6"
+        };
+        match SkiaLibrary::load(foreign) {
+            Ok(_) => panic!("{foreign} was accepted as libSkiaSharp"),
+            Err(GfxError::LibraryLoad(message)) => {
+                assert!(
+                    message.contains(&format!(
+                        "{foreign}: missing sk_version_get_milestone, sk_version_get_increment, "
+                    )),
+                    "{message}"
+                );
+                assert!(message.contains("sk_canvas_draw_path"), "{message}");
+            }
+            Err(other) => panic!("expected GfxError::LibraryLoad, got {other:?}"),
+        }
+    }
 }
