@@ -6,12 +6,12 @@ current_phase: 12
 current_phase_name: Drawing Faults, Start Faults and Mac CI
 status: executing
 stopped_at: Roadmap of v2.0 written; next is /gsd-plan-phase 12
-last_updated: "2026-12-29T23:57:06.908Z"
+last_updated: "2026-12-30T01:39:22.872Z"
 last_activity: 2026-12-29
 last_activity_desc: Roadmap of v2.0 written, phases 12 to 32
-state_head: aaf1624e5d646fc0eb590e16c4cf49b34da40ee0
+state_head: b6580307c7e7ee8e83dcfd28a83e7d056f121804
 progress:
-  total_phases: 21
+  total_phases: 22
   completed_phases: 0
   total_plans: 10
   completed_plans: 8
@@ -203,6 +203,7 @@ None yet.
 
 - Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
 - Phases 12 to 32 added: milestone v2.0, Every platform
+- Phase 12.1 inserted after Phase 12: Animated images one frame at a time (owner, 2026-12-29)
 
 ## Deferred Items
 

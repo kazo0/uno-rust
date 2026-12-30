@@ -6,7 +6,7 @@
     {
       "number": "12",
       "name": "Drawing Faults, Start Faults and Mac CI",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "13",
@@ -112,7 +112,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 1 of 21 · 0% · executing"
+    "reason": "Phase 1 of 22 · 0% · executing"
   },
-  "updated_at": "2026-12-29T23:57:06.950Z"
+  "updated_at": "2026-12-30T01:39:22.431Z"
 }

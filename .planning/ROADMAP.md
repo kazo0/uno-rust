@@ -53,6 +53,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 </details>
 
 - [ ] **Phase 12: Drawing Faults, Start Faults and Mac CI** - The window never stays blank, and the core is tested on macOS and arm64
+- [ ] **Phase 12.1: Animated Images One Frame at a Time** - An animated image holds one picture in memory, as in WinUI, and has no limit on its length
 - [ ] **Phase 13: Touch and Scrolling** - A finger scrolls by pixels, a click can be taken back, two fingers zoom
 - [ ] **Phase 14: Text, Keys and Theme Animations** - The caret, accelerators, access keys, theme animations and XAML prefixes work as in WinUI
 - [ ] **Phase 15: One Host Driver** - Windows, browser and headless run on one driver with one frame scheduler
@@ -112,6 +113,23 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 12-09-PLAN.md — Record of the two Mac tests, checks 1 and 5 by the owner (wave 4)
+
+### Phase 12.1: Animated Images One Frame at a Time (INSERTED)
+**Goal**: An animated image is decoded one frame at a time, as WinUI does, so its memory does not grow with its length.
+**Depends on**: Phase 12
+**Requirements**: LAYT-14
+**Carried over**: the rest of CO-78
+**Can run beside**: Phase 13, Phase 14
+**Own research**: No
+**Decided**: decode on the UI thread and measure it; decoding in the background, as WinUI does, comes only if the measurement calls for it (owner, 2026-12-29). The limit of 512 MB for all frames together (`MAX_ANIMATION_PIXELS`) stays until this phase is done.
+**Upstream**: WinUI `src/dxaml/xcp/components/imaging/WicAnimatedGifDecoder.cpp` and `AsyncImageDecoder.cpp`. Uno decodes all frames at load and keeps them.
+**Success Criteria** (what must be TRUE):
+  1. An animated image of 1920 x 1080 with 100 frames plays. It holds the current picture and at most one saved picture for each element that shows it, and not all frames.
+  2. Each frame of the animated test images has the same pixels as before, also with `DecodePixelWidth`, with frames that go back to an earlier picture, after skipped frames and after a loop.
+  3. Two Images with the same source and different start times both play, and neither decodes from the first frame again for each tick.
+  4. `MAX_ANIMATION_PIXELS` and its deviation record are gone; the limit for a single picture stays.
+  5. The time that one frame of a large image takes on the UI thread is measured and written down, with a decision about decoding in the background.
+**Plans**: TBD
 
 ### Phase 13: Touch and Scrolling
 **Goal**: A finger scrolls every list by the right distance, a click can be taken back, and two fingers zoom.
@@ -424,6 +442,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 8/10 | In Progress | - |
+| 12.1. Animated Images One Frame at a Time | v2.0 | 0/TBD | Not started | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
