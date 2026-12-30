@@ -129,14 +129,14 @@ Plans:
   3. Two Images with the same source and different start times both play, and neither decodes from the first frame again for each tick.
   4. `MAX_ANIMATION_PIXELS` and its deviation record are gone; the limit for a single picture stays.
   5. The time that one frame of a large image takes on the UI thread is measured and written down, with a decision about decoding in the background.
-**Plans**: 1/6 plans executed
+**Plans**: 2/6 plans executed
 
 Plans:
 **Wave 1**
 - [x] 12.1-01-PLAN.md — One frame at a time from the file to the `Image`, tracer; the old loop as reference for the pixels (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 12.1-06-PLAN.md — Callers that need only the first picture ask for it (wave 2)
+- [x] 12.1-06-PLAN.md — Callers that need only the first picture ask for it (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 12.1-02-PLAN.md — The list of all frames goes: scaling, release, brushes, two Images (wave 3)
@@ -463,7 +463,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 10/10 | Complete    | 2026-12-30 |
-| 12.1. Animated Images One Frame at a Time | v2.0 | 1/6 | In Progress | - |
+| 12.1. Animated Images One Frame at a Time | v2.0 | 2/6 | In Progress | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |
