@@ -51,7 +51,7 @@ TOOL-07 stays open until CI has run and the owner has decided about the two know
 - **Task 2:** the condition is on `Port status check`, `Catalog build`, `Catalog pages and accessibility suites`, `Automation peer patterns and high contrast`, `api-gen drift check` and `XAML compiler drift check`. They still do not run when an earlier step such as Clippy failed, because `Tests` is then skipped.
 - **Windows and Linux x64:** the only change is the one of Task 2: after a failed test the six checks run too. The job stays red.
 
-**GNU tools:** I read the shell commands of both jobs. They use `df -h`, `tee`, `set -o pipefail`, `rustup` and `cargo`, which macOS has. `sudo rm -rf` runs on Linux only. The xtask gates that these jobs call start only `cargo`, `git` and `rustc`.
+**GNU tools:** I read the shell commands of both jobs. They use `df -h`, `tee`, `set -o pipefail`, `rustup` and `cargo`, which macOS has. `sudo rm -rf` runs on Linux only. The xtask gates that these jobs call start only `cargo` and `git` (`rustc` is started only by the size commands, which are not in these jobs).
 
 ## The step `Port status check` on macOS
 
