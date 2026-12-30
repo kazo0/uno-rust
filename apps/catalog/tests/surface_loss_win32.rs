@@ -5,6 +5,9 @@
 //!
 //! One process has one event loop, which needs the main thread. So this target has no test
 //! harness: without arguments `main` starts itself once per scenario, with `--scenario <name>`.
+//!
+//! `--scenario driver` and `--scenario driver-again` are for a person at a machine with a GPU; the
+//! default run does not start them.
 
 #[cfg(windows)]
 #[path = "../src/pages.rs"]
@@ -88,6 +91,8 @@ mod window {
         stderr: &'static [&'static str],
         /// The frame callback gives no picture for the calls in [`EMPTY`].
         empty_frames: bool,
+        /// For a person: the window stays open until it is closed, and nothing reads its pixels.
+        by_hand: bool,
         /// Looks at what the run left behind.
         check: fn() -> Result<(), String>,
     }
@@ -98,6 +103,7 @@ mod window {
         attempts: &[],
         stderr: &[],
         empty_frames: false,
+        by_hand: false,
         check: || Ok(()),
     };
 
@@ -133,6 +139,25 @@ mod window {
             gl_target: Some(close_order),
             attempts: &[1],
             check: check_close_order,
+            ..SCENARIO
+        },
+    ];
+
+    const BY_HAND: &[Scenario] = &[
+        Scenario {
+            name: "driver",
+            gl_target: Some(driver),
+            attempts: &[1, 2],
+            by_hand: true,
+            check: check_driver,
+            ..SCENARIO
+        },
+        Scenario {
+            name: "driver-again",
+            gl_target: Some(driver_again),
+            attempts: &[1, 2],
+            by_hand: true,
+            check: check_driver,
             ..SCENARIO
         },
     ];
@@ -190,6 +215,41 @@ mod window {
             return Err("the host let go of the window before the target was dropped".to_string());
         }
         Ok(())
+    }
+
+    /// The present of the real GL target that fails: about two seconds at 60 Hz.
+    const DRIVER_LOST_AT: u32 = 120;
+    /// Why the driver did not give the second GL target.
+    static SECOND_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+    /// GL of the driver, then software although the driver gave a second target.
+    fn driver(attempt: u32, real: Target) -> Target {
+        let target = driver_again(attempt, real)?;
+        if attempt == 1 { Ok(target) } else { Err("surface refused (injected)".to_string()) }
+    }
+
+    /// GL of the driver, then GL of the driver once more.
+    fn driver_again(attempt: u32, real: Target) -> Target {
+        ATTEMPTS.lock().unwrap().push(attempt);
+        match real {
+            Ok(inner) if attempt == 1 => Ok(Box::new(FailAt { inner, frame: 0, at: DRIVER_LOST_AT })),
+            Ok(target) => Ok(target),
+            Err(error) if attempt == 1 => {
+                eprintln!("There is no GPU here ({error}). This run proves nothing.");
+                std::process::exit(1);
+            }
+            Err(error) => {
+                *SECOND_ERROR.lock().unwrap() = Some(error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    fn check_driver() -> Result<(), String> {
+        match SECOND_ERROR.lock().unwrap().take() {
+            Some(error) => Err(format!("the driver gave no second GL surface: {error}")),
+            None => Ok(()),
+        }
     }
 
     /// Hands everything to `inner`; the present number `at` fails.
@@ -304,6 +364,7 @@ mod window {
         let name = args.get(flag + 1).map_or("", String::as_str);
         let result = SCENARIOS
             .iter()
+            .chain(BY_HAND)
             .find(|scenario| scenario.name == name)
             .ok_or_else(|| format!("unknown scenario {name:?}"))
             .and_then(run_scenario);
@@ -401,11 +462,17 @@ mod window {
             height: WINDOW.1,
             gl: scenario.gl_target.is_some(),
             gl_target: scenario.gl_target,
-            max_frames: Some(MAX_FRAMES),
-            capture_path: Some(capture.clone()),
+            max_frames: (!scenario.by_hand).then_some(MAX_FRAMES),
+            capture_path: (!scenario.by_hand).then(|| capture.clone()),
             continuous: true,
             ..HostConfig::default()
         };
+        if scenario.by_hand {
+            println!(
+                "The driver draws the page. After {DRIVER_LOST_AT} frames the surface is lost and the page must \
+                 stay, also when you change the size of the window. Close the window to end."
+            );
+        }
         let app_reading = Rc::clone(&reading);
         let empty_frames = scenario.empty_frames;
         let result = run_with_input(
@@ -437,6 +504,9 @@ mod window {
             return Err(format!("attempts {attempts:?}, expected {:?}", scenario.attempts));
         }
         (scenario.check)()?;
+        if scenario.by_hand {
+            return Ok(());
+        }
         let png = png.map_err(|e| format!("read the capture: {e}"))?;
         let reading = reading.borrow_mut().take().ok_or("the window was not read")?;
         compare(&reading, &png)

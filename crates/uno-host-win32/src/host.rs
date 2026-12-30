@@ -1151,9 +1151,12 @@ pub fn run_with_input<A: 'static>(
     let run_result = event_loop
         .run_app(&mut handler)
         .map_err(|e| format!("run app: {e}"));
-    let core = CORE
+    let mut core = CORE
         .with(|cell| cell.borrow_mut().take())
         .expect("host core");
+    // First, also after an error of the loop: this waits until the render thread has dropped its
+    // target, which draws into the window (Uno: StopRenderThread before DestroyWindow).
+    drop(core.render.take());
     REDRAW_WINDOW.with(|cell| cell.borrow_mut().take());
     if let Some(hwnd) = core.hwnd {
         // SAFETY: hwnd was installed by this host on this thread; a destroyed window is a no-op.
