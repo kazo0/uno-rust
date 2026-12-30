@@ -370,6 +370,8 @@ fn frame_at_zero_duration_uses_100ms_minimum() {
     // Uno SkiaImageDecoder.cs:94 clamps zero-duration frames to 100 ms.
     let frames = AnimatedFrames::new(&[0, 100], None);
     assert_eq!(frames.durations_ns(), &[100 * MS, 100 * MS]);
+    // Only those: WinUI shows a frame of 10 ms for 100 ms too (12.1-03-short-frames.md).
+    assert_eq!(AnimatedFrames::new(&[10, 100], None).durations_ns(), &[10 * MS, 100 * MS]);
     assert_eq!(frames.frame_at(99 * MS), 0);
     assert_eq!(frames.frame_at(100 * MS), 1);
 }
