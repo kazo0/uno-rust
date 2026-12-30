@@ -200,6 +200,7 @@ dependencies = [
  "uno-theme-fluent",
  "uno-types",
  "uno-xaml",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

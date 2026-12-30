@@ -212,10 +212,10 @@ mod window {
                 .zip(options.capture_before.as_ref())
                 .map(|(frame, path)| (frame - 1, PathBuf::from(path))),
             gl: options.gl,
-            log_presents: false,
             // ponytail: redraws every presented frame (paced by the render target); switch to
             // dirty-driven frame requests when the core reports render invalidation to the host.
             continuous: true,
+            ..HostConfig::default()
         };
         let failure = Rc::new(RefCell::new(None));
         let app_failure = failure.clone();

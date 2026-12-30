@@ -13,18 +13,33 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   the core keeps pumping during the Windows modal move/size loop (winit #3272). On
   `RedrawRequested` the host calls the embedder's frame callback, commits a `FrameSnapshot` and
   submits it to the render thread.
-- **Render thread.** Owns the surface and the Skia context for its lifetime and replays the
-  snapshot there (`frame_snapshot::replay`). It is created with `RenderThread::spawn`; the target
-  is constructed on the render thread so GPU state never crosses threads (PITFALLS 11, T-03-25).
+- **Render thread.** Owns the target (surface and Skia context) and replays the snapshot there
+  (`frame_snapshot::replay`). `RenderThread::spawn` starts it without a target, and it lives until
+  the host drops it, longer than any target. `attach` hands over a function that makes the next
+  target on the render thread, so GPU state never crosses threads (PITFALLS 11, T-03-25).
+  `detach` returns once the target is dropped there; the host calls it when no job is in flight,
+  before it gives the window to the next surface.
 - **Hand-off.** `RenderThread` holds `Mutex<Slot>` + `Condvar`. Only `FrameSnapshot` (plain data
   plus `Arc<dyn RenderRecord>`) crosses threads; `snapshot_is_send` pins that at compile time.
 - **One frame in flight.** The UI thread does not commit the next snapshot before
   `RenderEvent::Presented` arrives through the `EventLoopProxy`. A submit that arrives while a
   frame is in flight is held (newest wins) and rendered after `Presented`, matching Uno's
   re-enqueue flag; a redraw requested meanwhile is remembered and re-requested on `Presented`.
-- **Failure reporting.** Each frame runs inside `catch_unwind` on the render thread. A replay
-  panic or error is reported as `RenderEvent::Failed { message }` and the thread stays alive for
-  the next job (T-03-24). Nothing unwinds across FFI.
+- **Failure reporting.** Each job that the thread takes gives one event, `Presented` or
+  `Failed { message }`. The creation, the frame and the drop of a target run inside `catch_unwind`,
+  so an error or a panic there does not end the thread (T-03-24, CO-68). A creation that failed
+  sends no event of its own: its message is the `Failed` event of the jobs until the next
+  `attach`. Nothing unwinds across FFI. (The `dist` profile aborts on a panic, so faults that can
+  happen are errors, not panics.)
+- **Fall back to software.** A GL target that cannot be made, or that fails before it has presented
+  a frame, is detached, and the host draws in software on the same window. It prints
+  `GL context unavailable (...); falling back to the software context`, so such a run is never
+  taken for a GPU run. A run with `max_frames` goes on; it ends with an error when software fails.
+- **`HostConfig::gl_target`.** The injection point for tests and for the check on a real GPU: a
+  plain `fn` that gets the attempt number (from 1) and the real result of the GL creation on the
+  render thread, and returns what takes its place. It has an effect only with `gl`, and only the
+  program itself can set it. `apps/catalog/tests/surface_loss_win32.rs` uses it and reads the
+  pixels of the real window, because a capture is right even when the window stays blank.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
   target before replay (T-03-26). The UI thread never resizes the GL surface.
 
