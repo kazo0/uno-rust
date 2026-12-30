@@ -21,32 +21,18 @@ pub(crate) type SkiaDispatch = uno_skia_sys::SkiaSharp;
 #[cfg(target_os = "emscripten")]
 pub(crate) use linked::SkiaDispatch;
 
-/// Zero-sized adapter over the statically linked libSkiaSharp C API. Only the functions this
-/// crate actually calls are forwarded (no symbol table), so the linker can strip the rest of the
-/// archive.
-#[cfg(target_os = "emscripten")]
-mod linked {
-    use uno_skia_sys as sys;
-
-    pub(crate) struct SkiaDispatch;
-
-    macro_rules! forward {
-        ($(fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {
-            #[allow(non_snake_case)]
-            impl SkiaDispatch {
-                $(
-                    #[inline]
-                    #[allow(clippy::too_many_arguments)]
-                    pub(crate) unsafe fn $name(&self $(, $arg: $ty)*) $(-> $ret)? {
-                        // SAFETY: forwards to the statically linked libSkiaSharp C API.
-                        unsafe { sys::$name($($arg),*) }
-                    }
-                )*
-            }
-        };
-    }
-
-    forward! {
+/// Every C function this crate calls, once: the browser forwards them to the static bindings, and
+/// the desktop checks at load that the library has them. The version functions come first, so that
+/// a library without them is reported by them. `allow(dead_code)` marks what only the desktop calls.
+macro_rules! skia_functions {
+    ($apply:ident) => {
+        $apply! {
+        #[allow(dead_code)]
+        fn sk_version_get_milestone() -> ::std::os::raw::c_int;
+        #[allow(dead_code)]
+        fn sk_version_get_increment() -> ::std::os::raw::c_int;
+        #[allow(dead_code)]
+        fn gr_glinterface_assemble_interface(ctx: *mut ::std::os::raw::c_void, get: sys::gr_gl_get_proc) -> *const sys::gr_glinterface_t;
         fn gr_backendrendertarget_delete(rendertarget: *mut sys::gr_backendrendertarget_t);
         fn gr_backendrendertarget_new_gl(width: ::std::os::raw::c_int, height: ::std::os::raw::c_int, samples: ::std::os::raw::c_int, stencils: ::std::os::raw::c_int, glInfo: *const sys::gr_gl_framebufferinfo_t) -> *mut sys::gr_backendrendertarget_t;
         fn gr_direct_context_abandon_context(context: *mut sys::gr_direct_context_t);
@@ -230,12 +216,75 @@ mod linked {
         fn sk_typeface_get_variation_design_position(typeface: *const sys::sk_typeface_t, coordinates: *mut sys::sk_fontarguments_variation_position_coordinate_t, coordinateCount: ::std::os::raw::c_int) -> ::std::os::raw::c_int;
         fn sk_typeface_unichar_to_glyph(typeface: *const sys::sk_typeface_t, unichar: i32) -> u16;
         fn sk_typeface_unref(typeface: *mut sys::sk_typeface_t);
+        }
+    };
+}
+
+/// Zero-sized adapter over the statically linked libSkiaSharp C API. Only the functions this
+/// crate actually calls are forwarded (no symbol table), so the linker can strip the rest of the
+/// archive.
+#[cfg(target_os = "emscripten")]
+mod linked {
+    use uno_skia_sys as sys;
+
+    pub(crate) struct SkiaDispatch;
+
+    macro_rules! forward {
+        ($($(#[$attr:meta])* fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {
+            #[allow(non_snake_case)]
+            impl SkiaDispatch {
+                $(
+                    #[inline]
+                    $(#[$attr])*
+                    #[allow(clippy::too_many_arguments)]
+                    pub(crate) unsafe fn $name(&self $(, $arg: $ty)*) $(-> $ret)? {
+                        // SAFETY: forwards to the statically linked libSkiaSharp C API.
+                        unsafe { sys::$name($($arg),*) }
+                    }
+                )*
+            }
+        };
     }
+
+    skia_functions!(forward);
 }
 
 /// Cull bounds for picture recording and fill-path conversion: large enough to encompass any
 /// recorded content (matches Uno's `SafeEdge = SK_MaxS32FitsInFloat / 4 - 1`).
 pub(crate) const SAFE_EDGE: f32 = 2147483520.0 / 4.0 - 1.0;
+
+/// Milestone and increment of the libSkiaSharp that the bindings are for: package version 4.159.0.
+/// Change it together with the version in `tools/fetch-skia.ps1` and `uno_skia_sys::locate_library`.
+#[cfg(not(target_os = "emscripten"))]
+const EXPECTED_VERSION: (i32, i32) = (159, 0);
+
+/// The names in `skia_functions` that the library does not export. Calling one would panic.
+#[cfg(not(target_os = "emscripten"))]
+fn missing_functions(sk: &SkiaDispatch) -> Vec<&'static str> {
+    macro_rules! missing {
+        ($($(#[$attr:meta])* fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {
+            [$((stringify!($name), sk.$name.is_err())),*]
+        };
+    }
+    let functions = skia_functions!(missing);
+    functions.iter().filter(|(_, missing)| *missing).map(|(name, _)| *name).collect()
+}
+
+/// Whether a library with this version (`None`: it cannot tell) and these missing functions is the
+/// one the bindings are for; the error says what is wrong with it.
+#[cfg(not(target_os = "emscripten"))]
+fn check_library(version: Option<(i32, i32)>, missing: &[&str]) -> Result<(), String> {
+    match version {
+        Some((milestone, increment)) if (milestone, increment) != EXPECTED_VERSION => {
+            let (expected, expected_increment) = EXPECTED_VERSION;
+            Err(format!(
+                "version {milestone}.{increment}, expected {expected}.{expected_increment}"
+            ))
+        }
+        _ if missing.is_empty() => Ok(()),
+        _ => Err(format!("missing {}", missing.join(", "))),
+    }
+}
 
 /// The loaded libSkiaSharp C-API dispatch, shared by every handle and session.
 pub(crate) struct SkiaLibrary {
@@ -246,8 +295,16 @@ impl SkiaLibrary {
     #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn load(path: impl AsRef<OsStr>) -> Result<Arc<Self>, GfxError> {
         let path = path.as_ref();
-        let sk = sys::load(path)
-            .map_err(|e| GfxError::LibraryLoad(format!("{}: {e}", path.to_string_lossy())))?;
+        let error = |e: String| GfxError::LibraryLoad(format!("{}: {e}", path.to_string_lossy()));
+        let sk = sys::load(path).map_err(|e| error(e.to_string()))?;
+        let missing = missing_functions(&sk);
+        let version = if sk.sk_version_get_milestone.is_ok() && sk.sk_version_get_increment.is_ok() {
+            // SAFETY: both functions are in the table; they take nothing and return a constant.
+            Some(unsafe { (sk.sk_version_get_milestone(), sk.sk_version_get_increment()) })
+        } else {
+            None
+        };
+        check_library(version, &missing).map_err(error)?;
         Ok(Arc::new(Self { sk }))
     }
 
@@ -1340,7 +1397,7 @@ pub(crate) fn layer_alpha_paint(lib: &Arc<SkiaLibrary>, alpha: f32) -> Result<Sk
 mod tests {
     use uno_gfx::GfxError;
 
-    use super::SkiaLibrary;
+    use super::{SkiaLibrary, check_library};
 
     /// An explicit nonexistent path must fail with `LibraryLoad` even when a valid default
     /// library is available: no silent fallback to the default (T-10-22).
@@ -1395,5 +1452,26 @@ mod tests {
             }
             Err(other) => panic!("expected GfxError::LibraryLoad, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn library_check_names_the_fault() {
+        assert_eq!(check_library(Some((159, 0)), &[]), Ok(()));
+        assert_eq!(
+            check_library(Some((158, 0)), &[]),
+            Err("version 158.0, expected 159.0".into())
+        );
+        assert_eq!(
+            check_library(Some((159, 1)), &[]),
+            Err("version 159.1, expected 159.0".into())
+        );
+        assert_eq!(
+            check_library(Some((159, 0)), &["sk_canvas_a", "sk_canvas_b"]),
+            Err("missing sk_canvas_a, sk_canvas_b".into())
+        );
+        assert_eq!(
+            check_library(None, &["sk_version_get_milestone", "sk_canvas_a"]),
+            Err("missing sk_version_get_milestone, sk_canvas_a".into())
+        );
     }
 }
