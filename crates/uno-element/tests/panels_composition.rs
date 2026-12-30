@@ -20,11 +20,11 @@ use std::collections::HashMap;
 
 use uno_base::Strong;
 use uno_composition::{
-    Compositor, LayoutClip, SnapshotItem,
+    Compositor, ContainerVisual, LayoutClip, SnapshotItem,
 };
 use uno_element::{
     Border, Canvas, ColumnDefinition, ColumnDefinitionCollection, Ellipse, Grid, Panel,
-    TextBlock, UIElement, UIElementCollection, XamlCompositionBrushBase, composition_target,
+    RenderTargetBitmap, TextBlock, UIElement, UIElementCollection, XamlCompositionBrushBase, composition_target,
 };
 use uno_gfx::DrawingFactory;
 use uno_gfx_skia::SkiaDrawingFactory;
@@ -851,11 +851,11 @@ fn when_shape_visual_view_box_then_children_not_scaled() {
         let green_brush = compositor.create_color_brush_with_color(GREEN);
         green.set_brush(Some(&green_brush.as_brush()));
 
-        root.children().insert_at_top(shape_visual.as_visual());
+        root.children().insert_at_top(shape_visual.as_visual()).expect("insert");
         if green_as_child {
-            shape_visual.as_container().children().insert_at_top(green.as_visual());
+            shape_visual.as_container().children().insert_at_top(green.as_visual()).expect("insert");
         } else {
-            root.children().insert_at_top(green.as_visual());
+            root.children().insert_at_top(green.as_visual()).expect("insert");
         }
         let pixels = render_composition(&compositor, root.as_visual(), 100, 100);
         // The red 10x10 square scales 2x to 20x20 at the top-left.
@@ -865,6 +865,137 @@ fn when_shape_visual_view_box_then_children_not_scaled() {
         shots.push(pixels);
     }
     assert_eq!(shots[0], shots[1], "the child and sibling renderings are identical");
+}
+
+// --- Plan 12-07: elements that move in the tree -------------------------------------------------
+
+fn container_of(element: &DependencyObject) -> ContainerVisual {
+    ContainerVisual::try_from_object(&UIElement::visual(element).composition_object())
+        .expect("container visual")
+}
+
+fn detach(parent: &Strong<DependencyObject>, child: &Strong<DependencyObject>) {
+    let children = Panel::children(parent).expect("panel children");
+    assert!(UIElementCollection::remove(&children, &Value::Object(child.clone())));
+}
+
+/// Asserts that each parent shows exactly these children, in this order, and is their parent.
+fn assert_shown(tree: &[(&Strong<DependencyObject>, &[&Strong<DependencyObject>])]) {
+    for (index, (parent, children)) in tree.iter().enumerate() {
+        let parent = container_of(parent);
+        let shown = parent.children().to_vec();
+        assert_eq!(shown.len(), children.len(), "the number of children of parent {index}");
+        for (visual, child) in shown.iter().zip(*children) {
+            let child = container_of(child);
+            assert!(visual.same_object(&child), "the order in parent {index}");
+            assert!(child.parent().is_some_and(|visual| visual.same_object(&parent)));
+        }
+    }
+}
+
+/// A 100x20 window with a red and a blue 20x20 box in two canvases, 50 apart.
+struct Move {
+    root: support::TestRoot,
+    factory: SkiaDrawingFactory,
+    panels: [Strong<DependencyObject>; 2],
+    boxes: [Strong<DependencyObject>; 2],
+}
+
+impl Move {
+    fn new() -> Move {
+        let (root, factory) = new_root(100.0, 20.0, 1.0);
+        let content = Canvas::create();
+        let panels = [Canvas::create(), Canvas::create()];
+        let boxes = [fixed_border(20.0, 20.0, RED), fixed_border(20.0, 20.0, BLUE)];
+        for (panel, child) in panels.iter().zip(&boxes) {
+            append(&content, panel);
+            append(panel, child);
+        }
+        set(&panels[1], PROP_CANVAS_LEFT, Value::F64(50.0));
+        root.set_content(&content);
+        let scene = Move { root, factory, panels, boxes };
+        scene.assert_painted([RED, BLUE]);
+        scene
+    }
+
+    /// The colours at the left edges of the two canvases in the next frame.
+    fn assert_painted(&self, expected: [u32; 2]) {
+        let pixels = render(&self.root, &self.factory, 100, 20);
+        for (x, argb) in [10, 60].into_iter().zip(expected) {
+            let actual = pixel(&pixels, 100, x, 10);
+            assert!(is_color(actual, argb, 1), "at {x}: {actual:?} is not {argb:#010x}");
+        }
+    }
+}
+
+/// The first panel of the tree is synchronised first, so with `from` 0 the old parent has let the
+/// child go already, and with `from` 1 it still shows it when the new parent wants it.
+#[test]
+fn an_element_that_moves_to_another_panel_shows_there_only() {
+    for (from, painted) in [(0, [TRANSPARENT, RED]), (1, [BLUE, TRANSPARENT])] {
+        let scene = Move::new();
+        let to = 1 - from;
+        let [first, second] = [&scene.boxes[to], &scene.boxes[from]];
+        detach(&scene.panels[from], second);
+        append(&scene.panels[to], second);
+        scene.assert_painted(painted);
+        assert_shown(&[(&scene.panels[from], &[]), (&scene.panels[to], &[first, second])]);
+    }
+}
+
+#[test]
+fn two_panels_that_swap_their_children_both_show_the_right_one() {
+    let scene = Move::new();
+    let ([a, b], [red, blue]) = (&scene.panels, &scene.boxes);
+    detach(a, red);
+    detach(b, blue);
+    append(a, blue);
+    append(b, red);
+    scene.assert_painted([BLUE, RED]);
+    assert_shown(&[(a, &[blue]), (b, &[red])]);
+
+    // The next frame inserts nothing: only an insert or a removal sets this flag, and only
+    // reading the render order clears it.
+    let containers = [a, b].map(|panel| container_of(panel));
+    for container in &containers {
+        let _ = container.children_in_render_order();
+    }
+    scene.assert_painted([BLUE, RED]);
+    for container in &containers {
+        assert!(!container.is_children_render_order_dirty(), "a child was inserted again");
+    }
+}
+
+/// A panel and its child change places, and a capture of the new parent comes before the next
+/// frame. The capture synchronises only that parent, which still hangs under its new child.
+#[test]
+fn a_capture_of_an_element_that_changed_places_with_its_parent() {
+    let (root, factory) = new_root(40.0, 40.0, 1.0);
+    let content = Canvas::create();
+    let [outer, inner] = [(40.0, RED), (20.0, BLUE)].map(|(size, argb)| {
+        let panel = Canvas::create();
+        set(&panel, PROP_FRAMEWORKELEMENT_WIDTH, Value::F64(size));
+        set(&panel, PROP_FRAMEWORKELEMENT_HEIGHT, Value::F64(size));
+        set(&panel, PROP_PANEL_BACKGROUND, Value::Object(solid(argb)));
+        panel
+    });
+    append(&content, &outer);
+    append(&outer, &inner);
+    root.set_content(&content);
+    render(&root, &factory, 40, 40);
+    assert_shown(&[(&content, &[&outer]), (&outer, &[&inner])]);
+
+    detach(&content, &outer);
+    detach(&outer, &inner);
+    append(&content, &inner);
+    append(&inner, &outer);
+    let mut bitmap = RenderTargetBitmap::new(&factory);
+    let _ = bitmap.render_to_size_async(&inner, 20, 20).expect("capture");
+    assert_shown(&[(&inner, &[&outer]), (&outer, &[])]);
+
+    let pixels = render(&root, &factory, 40, 40);
+    assert!(is_color(pixel(&pixels, 40, 10, 10), RED, 1), "the new child covers its parent");
+    assert_shown(&[(&content, &[&inner]), (&inner, &[&outer]), (&outer, &[])]);
 }
 
 // --- Task 3: Panel border painting, nine-grid brush child visual, rotated focus visual ---------

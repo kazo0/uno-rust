@@ -511,8 +511,12 @@ pub fn update_overlay(root: &ContentRoot) -> Option<ContainerVisual> {
         );
         outer.as_visual().set_transform_matrix(&transform);
         inner.as_visual().set_transform_matrix(&transform);
-        container.children().insert_at_top(outer.as_visual());
-        container.children().insert_at_top(inner.as_visual());
+        let children = container.children();
+        for rectangle in [outer.as_visual(), inner.as_visual()] {
+            // Both are new, so nothing refuses them.
+            let inserted = children.insert_at_top(rectangle);
+            debug_assert!(inserted.is_ok(), "focus rectangle: {inserted:?}");
+        }
     }
     overlay.set_applied(desired);
     desired.map(|_| container)

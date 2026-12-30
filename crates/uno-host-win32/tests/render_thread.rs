@@ -191,7 +191,7 @@ fn snapshot_with_sprite(factory: &SkiaDrawingFactory, size_px: (u32, u32)) -> Fr
     sprite.set_size(8.0, 8.0);
     let brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
     compositor.commit(&root, factory, size_px, 1.0)
 }
 

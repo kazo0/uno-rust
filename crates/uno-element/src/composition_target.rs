@@ -551,11 +551,45 @@ fn reconcile_children(parent: &Visual, desired: &[Visual]) -> Option<Vec<usize>>
     }
     collection.remove_all();
     for child in desired {
-        collection.insert_at_top(child);
+        let inserted = collection.insert_at_top(child).or_else(|_| {
+            detach_moved(child, parent);
+            collection.insert_at_top(child)
+        });
+        // A release build leaves the child out.
+        debug_assert!(
+            inserted.is_ok(),
+            "visual {:#x} into {:#x}: {inserted:?}",
+            visual_address(child),
+            visual_address(parent),
+        );
     }
     let mut before: Vec<usize> = current.iter().map(visual_address).collect();
     before.sort_unstable();
     Some(before)
+}
+
+/// Cuts the links of the last frame that keep `parent` from showing `child`: an element that moved
+/// may hang on its old parent until that one is synchronised, and it may still show an ancestor
+/// of its new parent. A link that is still wanted comes back: the child is new in `parent`, so
+/// the walk synchronises its whole subtree.
+fn detach_moved(child: &Visual, parent: &Visual) {
+    let container = |visual: &Visual| ContainerVisual::try_from_object(&visual.composition_object());
+    let Some(child) = container(child) else {
+        return;
+    };
+    // Twice in the list of one parent is not a move.
+    if let Some(old) = child.parent().filter(|old| !old.same_object(parent)) {
+        old.children().remove(&child);
+    }
+    let mut below = container(parent);
+    while let Some(visual) = below {
+        let above = visual.parent();
+        if above.as_ref().is_some_and(|above| above.same_object(&child)) {
+            child.children().remove(&visual);
+            return;
+        }
+        below = above;
+    }
 }
 
 fn visual_address(visual: &Visual) -> usize {

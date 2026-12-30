@@ -39,7 +39,7 @@ fn sprite_visual_commits_and_replays() {
     sprite.set_size(8.0, 8.0);
     let brush = compositor.create_color_brush_with_color(0xFF00_00FF);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let snapshot = compositor.commit(&root, &factory, (32, 32), 1.0);
     let mut target = factory.create_software_target(32, 32).expect("target");
@@ -82,7 +82,7 @@ fn deep_visual_tree_commits_and_releases_without_stack_overflow() {
             let mut current = root.clone();
             for _ in 0..10_000 {
                 let child = compositor.create_container_visual();
-                current.children().insert_at_top(&child);
+                current.children().insert_at_top(&child).expect("insert");
                 current = child;
             }
             let snapshot = compositor.commit(&root, &factory, (32, 32), 1.0);

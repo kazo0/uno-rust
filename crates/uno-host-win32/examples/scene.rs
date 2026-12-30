@@ -27,7 +27,7 @@ mod app {
             sprite.set_size(96.0, 96.0);
             let brush = compositor.create_color_brush_with_color(0xFF2D_7FF2);
             sprite.set_brush(Some(&brush.as_brush()));
-            root.children().insert_at_top(&sprite);
+            root.children().insert_at_top(&sprite).expect("insert");
             Ok(Self {
                 compositor,
                 root,
