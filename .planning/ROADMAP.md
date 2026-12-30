@@ -53,6 +53,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 </details>
 
 - [ ] **Phase 12: Drawing Faults, Start Faults and Mac CI** - The window never stays blank, and the core is tested on macOS and arm64
+- [ ] **Phase 12.1: Animated Images One Frame at a Time** - An animated image holds one picture in memory, as in WinUI, and has no limit on its length
 - [ ] **Phase 13: Touch and Scrolling** - A finger scrolls by pixels, a click can be taken back, two fingers zoom
 - [ ] **Phase 14: Text, Keys and Theme Animations** - The caret, accelerators, access keys, theme animations and XAML prefixes work as in WinUI
 - [ ] **Phase 15: One Host Driver** - Windows, browser and headless run on one driver with one frame scheduler
@@ -84,7 +85,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 **Can run beside**: Phase 13, Phase 14
 **Own research**: No
 **Decided**: build and core tests must pass on every system before a merge; the full picture comparison runs each night (owner, 2026-12-29)
-**Owner decides**: at its end, what happens with the two tests that fail on the Mac
+**Decided**: the two tests that fail on the Mac are repaired by correcting the cause or the test, in plan 12-10 (owner, 2026-12-29)
 **Note**: If planning gives more than ten plans, the Mac and arm64 jobs, the two failing tests and CO-140 become a phase of their own.
 **Success Criteria** (what must be TRUE):
   1. When a test makes the GPU surface fail or takes it away, the catalog window shows its page again, on a new surface or in software, and one empty frame does not stop the next ones.
@@ -92,6 +93,42 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
   3. A gradient with too few positions, an animated image that is too large and a visual inside itself each give an error or a safe picture, and the app goes on drawing.
   4. CI runs the core tests on macOS and arm64 Linux and they pass; the cause of the two failing tests is written down, and no tolerance is wider without the owner.
   5. A person does check 1 (window and mouse) and check 5 (look of the catalog) on Windows, so that a good state is on record before the host code moves.
+**Plans**: 9/10 plans executed
+
+Plans:
+**Wave 1**
+- [x] 12-01-PLAN.md — The surface fails and the window shows its page in software (CO-68), tracer (wave 1)
+- [x] 12-02-PLAN.md — Check of the Skia library at start, library for macOS and arm64 Linux (CO-74) (wave 1)
+- [x] 12-03-PLAN.md — Checks for gradients and for all frames of an animated image (CO-77, CO-78) (wave 1)
+- [x] 12-04-PLAN.md — Frame status of the core, two fixed sizes in the C contract (wave 1)
+- [x] 12-05-PLAN.md — `image-diff --all` passes and stops only for the right reason (CO-140) (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 12-06-PLAN.md — GL once more, no GL configuration, close order, empty frame (CO-68, CO-69, CO-70, CO-72) (wave 2)
+- [x] 12-07-PLAN.md — No visual inside itself (CO-87) (wave 2)
+- [x] 12-08-PLAN.md — The test jobs on macOS and arm64 Linux (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 12-10-PLAN.md — The two fixes for macOS: Skia's native colour type, the underline against the text advance (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 12-09-PLAN.md — Record of the two Mac tests, checks 1 and 5 by the owner (wave 4)
+
+### Phase 12.1: Animated Images One Frame at a Time (INSERTED)
+**Goal**: An animated image is decoded one frame at a time, as WinUI does, so its memory does not grow with its length.
+**Depends on**: Phase 12
+**Requirements**: LAYT-14
+**Carried over**: the rest of CO-78
+**Can run beside**: Phase 13, Phase 14
+**Own research**: No
+**Decided**: decode on the UI thread and measure it; decoding in the background, as WinUI does, comes only if the measurement calls for it (owner, 2026-12-29). The limit of 512 MB for all frames together (`MAX_ANIMATION_PIXELS`) stays until this phase is done.
+**Upstream**: WinUI `src/dxaml/xcp/components/imaging/WicAnimatedGifDecoder.cpp` and `AsyncImageDecoder.cpp`. Uno decodes all frames at load and keeps them.
+**Success Criteria** (what must be TRUE):
+  1. An animated image of 1920 x 1080 with 100 frames plays. It holds the current picture and at most one saved picture for each element that shows it, and not all frames.
+  2. Each frame of the animated test images has the same pixels as before, also with `DecodePixelWidth`, with frames that go back to an earlier picture, after skipped frames and after a loop.
+  3. Two Images with the same source and different start times both play, and neither decodes from the first frame again for each tick.
+  4. `MAX_ANIMATION_PIXELS` and its deviation record are gone; the limit for a single picture stays.
+  5. The time that one frame of a large image takes on the UI thread is measured and written down, with a decision about decoding in the background.
 **Plans**: TBD
 
 ### Phase 13: Touch and Scrolling
@@ -129,6 +166,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 **Depends on**: Phase 12, Phase 14
 **Requirements**: HOST-01, HOST-02, HOST-03
 **Carried over**: CO-54, CO-63, CO-65, CO-66, CO-71, CO-73, CO-161
+**From phase 12** (12-VERIFICATION.md): in a run that does not draw continuously, a failed first frame is asked for again; and the host asks the driver whether the GL context was reset, not only Skia and SwapBuffers
 **Can run beside**: Phase 13, Phase 25, Phase 28
 **Own research**: No
 **Success Criteria** (what must be TRUE):
@@ -404,7 +442,8 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 0/TBD | Not started | - |
+| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 9/10 | In Progress | - |
+| 12.1. Animated Images One Frame at a Time | v2.0 | 0/TBD | Not started | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |

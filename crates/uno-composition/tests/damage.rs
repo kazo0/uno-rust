@@ -55,7 +55,7 @@ fn color_change_damages_only_that_sprite() {
     sprite.set_size(8.0, 8.0);
     let brush = magenta(&compositor);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (32, 32), 1.0);
     compositor.reset_recorded_visual_count();
@@ -86,7 +86,7 @@ fn move_damages_old_and_new_bounds() {
     sprite.set_size(8.0, 8.0);
     let brush = magenta(&compositor);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (32, 32), 1.0);
     compositor.reset_recorded_visual_count();
@@ -113,7 +113,7 @@ fn container_opacity_change_damages_subtree() {
     child.set_size(8.0, 8.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&child);
+    root.children().insert_at_top(&child).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (32, 32), 1.0);
     compositor.reset_recorded_visual_count();
@@ -146,7 +146,7 @@ fn no_change_reports_empty_damage() {
     sprite.set_size(8.0, 8.0);
     let brush = magenta(&compositor);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (32, 32), 1.0);
     compositor.reset_recorded_visual_count();
@@ -169,7 +169,7 @@ fn damage_is_in_device_pixels_and_clamped() {
     sprite.set_size(8.0, 8.0);
     let brush = magenta(&compositor);
     sprite.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&sprite);
+    root.children().insert_at_top(&sprite).expect("insert");
     let snapshot = compositor.commit(&root, &factory, (32, 32), 2.0);
     assert_eq!(
         snapshot.damage,
@@ -189,7 +189,7 @@ fn damage_is_in_device_pixels_and_clamped() {
     edge.set_offset(12.0, 12.0, 0.0);
     edge.set_size(8.0, 8.0);
     edge.set_brush(Some(&brush.as_brush()));
-    root2.children().insert_at_top(&edge);
+    root2.children().insert_at_top(&edge).expect("insert");
     let snapshot2 = compositor.commit(&root2, &factory, (32, 32), 2.0);
     assert_eq!(
         snapshot2.damage,
@@ -216,7 +216,7 @@ fn when_ancestor_clip_grows_then_revealed_region_is_damaged() {
     child.set_size(100.0, 100.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&child);
+    root.children().insert_at_top(&child).expect("insert");
 
     let small = compositor.create_rectangle_clip();
     small.set_left(0.0);
@@ -260,7 +260,7 @@ fn when_clip_shape_changes_within_same_bounds_then_it_is_damaged() {
     child.set_size(100.0, 100.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    root.children().insert_at_top(&child);
+    root.children().insert_at_top(&child).expect("insert");
 
     let square = compositor.create_rectangle_clip();
     square.set_left(0.0);
@@ -299,12 +299,12 @@ fn when_visual_stops_moving_then_damage_falls_silent() {
     root.set_size(200.0, 200.0);
     let mover = compositor.create_container_visual();
     mover.set_size(200.0, 200.0);
-    root.children().insert_at_top(&mover);
+    root.children().insert_at_top(&mover).expect("insert");
     let child = compositor.create_sprite_visual();
     child.set_size(100.0, 50.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    mover.children().insert_at_top(&child);
+    mover.children().insert_at_top(&child).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
 
@@ -378,7 +378,7 @@ fn when_shape_visual_moves_then_damage_covers_its_shapes() {
     root.set_size(200.0, 200.0);
     let mover = compositor.create_container_visual();
     mover.set_size(200.0, 200.0);
-    root.children().insert_at_top(&mover);
+    root.children().insert_at_top(&mover).expect("insert");
 
     let shape_visual = compositor.create_shape_visual();
     shape_visual.set_size(160.0, 60.0);
@@ -390,7 +390,7 @@ fn when_shape_visual_moves_then_damage_covers_its_shapes() {
     let brush = magenta(&compositor);
     shape.set_fill_brush(Some(&brush.as_brush()));
     shape_visual.shapes().add(&shape);
-    mover.children().insert_at_top(&shape_visual);
+    mover.children().insert_at_top(&shape_visual).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
     mover.set_offset(0.0, 100.0, 0.0);
@@ -420,14 +420,14 @@ fn when_many_visuals_move_then_collapsed_damage_is_a_superset() {
     root.set_size(200.0, 200.0);
     let mover = compositor.create_container_visual();
     mover.set_size(200.0, 200.0);
-    root.children().insert_at_top(&mover);
+    root.children().insert_at_top(&mover).expect("insert");
     let brush = magenta(&compositor);
     for i in 0..8 {
         let item = compositor.create_sprite_visual();
         item.set_size(100.0, 20.0);
         item.set_offset(0.0, i as f32 * 20.0, 0.0);
         item.set_brush(Some(&brush.as_brush()));
-        mover.children().insert_at_top(&item);
+        mover.children().insert_at_top(&item).expect("insert");
     }
 
     let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
@@ -462,13 +462,13 @@ fn when_container_is_hidden_then_its_descendants_are_damaged() {
     root.set_size(200.0, 200.0);
     let container = compositor.create_container_visual();
     container.set_size(200.0, 200.0);
-    root.children().insert_at_top(&container);
+    root.children().insert_at_top(&container).expect("insert");
     let child = compositor.create_sprite_visual();
     child.set_size(50.0, 50.0);
     child.set_offset(100.0, 100.0, 0.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    container.children().insert_at_top(&child);
+    container.children().insert_at_top(&child).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
     container.set_is_visible(false);
@@ -495,7 +495,7 @@ fn when_visual_is_translated_then_it_keeps_its_recording_and_damages_both_positi
         sprite.set_size(100.0, 50.0);
         let brush = magenta(&compositor);
         sprite.set_brush(Some(&brush.as_brush()));
-        root.children().insert_at_top(&sprite);
+        root.children().insert_at_top(&sprite).expect("insert");
 
         let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
         compositor.reset_recorded_visual_count();
@@ -535,12 +535,12 @@ fn when_visual_with_content_path_moves_then_both_positions_are_damaged() {
     root.set_size(200.0, 200.0);
     let mover = compositor.create_container_visual();
     mover.set_size(200.0, 200.0);
-    root.children().insert_at_top(&mover);
+    root.children().insert_at_top(&mover).expect("insert");
     let child = compositor.create_sprite_visual();
     child.set_size(100.0, 50.0);
     let brush = magenta(&compositor);
     child.set_brush(Some(&brush.as_brush()));
-    mover.children().insert_at_top(&child);
+    mover.children().insert_at_top(&child).expect("insert");
 
     let _first = compositor.commit(&root, &factory, (200, 200), 1.0);
     compositor.reset_recorded_visual_count();
@@ -595,7 +595,7 @@ fn shape_scene() -> ShapeScene {
     let brush = magenta(&compositor);
     shape.set_fill_brush(Some(&brush.as_brush()));
     shape_visual.shapes().add(&shape);
-    root.children().insert_at_top(&shape_visual);
+    root.children().insert_at_top(&shape_visual).expect("insert");
     ShapeScene {
         compositor,
         root,

@@ -13,18 +13,63 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
   the core keeps pumping during the Windows modal move/size loop (winit #3272). On
   `RedrawRequested` the host calls the embedder's frame callback, commits a `FrameSnapshot` and
   submits it to the render thread.
-- **Render thread.** Owns the surface and the Skia context for its lifetime and replays the
-  snapshot there (`frame_snapshot::replay`). It is created with `RenderThread::spawn`; the target
-  is constructed on the render thread so GPU state never crosses threads (PITFALLS 11, T-03-25).
+- **Render thread.** Owns the target (surface and Skia context) and replays the snapshot there
+  (`frame_snapshot::replay`). `RenderThread::spawn` starts it without a target, and it lives until
+  the host drops it, longer than any target. `attach` hands over a function that makes the next
+  target on the render thread, so GPU state never crosses threads (PITFALLS 11, T-03-25).
+  `detach` returns once the target is dropped there; the host calls it when no job is in flight,
+  before it gives the window to the next surface.
 - **Hand-off.** `RenderThread` holds `Mutex<Slot>` + `Condvar`. Only `FrameSnapshot` (plain data
   plus `Arc<dyn RenderRecord>`) crosses threads; `snapshot_is_send` pins that at compile time.
 - **One frame in flight.** The UI thread does not commit the next snapshot before
   `RenderEvent::Presented` arrives through the `EventLoopProxy`. A submit that arrives while a
   frame is in flight is held (newest wins) and rendered after `Presented`, matching Uno's
   re-enqueue flag; a redraw requested meanwhile is remembered and re-requested on `Presented`.
-- **Failure reporting.** Each frame runs inside `catch_unwind` on the render thread. A replay
-  panic or error is reported as `RenderEvent::Failed { message }` and the thread stays alive for
-  the next job (T-03-24). Nothing unwinds across FFI.
+- **Failure reporting.** Each job that the thread takes gives one event: `Presented`,
+  `PresentedWithoutCapture { message }` or `Failed { message }`. The creation, the frame and the
+  drop of a target run inside `catch_unwind`, so an error or a panic there does not end the
+  thread (T-03-24, CO-68). A creation that failed sends no event of its own: its message is the `Failed` event of the jobs until the next
+  `attach`. Nothing unwinds across FFI. (The `dist` profile aborts on a panic, so faults that can
+  happen are errors, not panics.)
+- **The walk over the surfaces.** One rule (`next_step`) serves the start and each fault. The host
+  detaches the old target, makes the next surface for the same window and attaches it:
+
+  | Surface now | Fault | Next |
+  |---|---|---|
+  | GL that has not presented | cannot be made, or a job fails | software |
+  | GL that has presented | a job fails | GL once more, with the same configuration |
+  | GL that was made again | cannot be made, or a job fails before 60 presented frames | software |
+  | GL that was made again | a job fails after 60 presented frames | GL once more |
+  | software | a job fails, or the copy to the window fails | software again after a pause; a run with `max_frames` ends with the error |
+
+  A step to software prints `GL context unavailable (...); falling back to the software context`, so
+  such a run is never taken for a GPU run. A GL surface that is made again prints
+  `GL surface lost (...); making it again`. What Uno does:
+  `tracking/deviations/12-06-lost-surface.md`.
+- **A new surface is never blank because nothing changed.** The host shares the last snapshot with
+  the job (`Arc`, no copy). When the frame callback gives `None` and the surface has presented
+  nothing yet, the host draws that snapshot again, with the size and scale that the window has now.
+  Its layout is the old one: where the window has grown it shows the background until the app draws.
+- **Pause before a retry.** 16 ms, doubled after each fault in a row up to 1 s; a presented frame
+  ends it. It holds for software that fails, and for a frame callback that gives no picture in a
+  `continuous` run or when a redraw had waited for it. `Core::pump` asks for the redraw when the
+  time has come, so it also comes while Windows runs its own loop during a resize. No thread sleeps.
+  After a failure other redraw requests do not shorten the pause; after an empty frame they do.
+- **The number of a frame** (`FrameInfo::frame`) counts presented frames, and `capture_at` uses the
+  same number. After an empty frame or a lost one the next call has the same number again.
+- **A capture file that cannot be written** is not a fault of the surface: the frame is presented,
+  the surface stays, and the host prints `capture failed: ...` once.
+- **Errors that end a run with `max_frames`.** Software that fails ends it at once, and so does a
+  capture that fails. 20 empty frames in a row end it after 14 s, the sum of the pauses; a frame
+  that another request makes during a pause does not count. `run` returns the error. A run that is
+  not `continuous` rests after an empty frame instead, because there it means that nothing changed.
+- **`HostConfig::gl_target`.** The injection point for tests and for the check on a real GPU: a
+  plain `fn` that gets the attempt number (from 1) and the real result of the GL creation on the
+  render thread, and returns what takes its place. It has an effect only with `gl`, and only the
+  program itself can set it. `apps/catalog/tests/surface_loss_win32.rs` uses it and reads the
+  pixels of the real window, because a capture is right even when the window stays blank.
+- **Closing.** The host first drops the render thread, which waits until the target is dropped. Only
+  then it removes its window hook and lets go of the window.
 - **Resize.** The size travels in the snapshot (`size_px`); only the render thread resizes its
   target before replay (T-03-26). The UI thread never resizes the GL surface.
 
@@ -49,9 +94,10 @@ display-driven frame pacing. The core creates no thread and reads no clock; only
 
 ## RESEARCH assumption A4 outcome
 
-- **glutin:** the WGL context is created on the UI thread (where the window lives, using
-  `glutin-winit`'s `DisplayBuilder` to pick the config), checked for OpenGL >= 2.0, detached, and
-  made current on the render thread. glutin's WGL `NotCurrentContext` and `Surface` are `Send`,
+- **glutin:** the WGL context is created on the UI thread (where the window lives),
+  checked for OpenGL >= 2.0, detached, and made current on the render thread. winit makes the
+  window, and `create_gl_parts` makes the GL parts for it (`pick_config`: the fewest samples), so
+  GL can be made again, and software draws in the same window when no configuration fits. glutin's WGL `NotCurrentContext` and `Surface` are `Send`,
   so only they move; the `Display` stays alive inside `GlSurface` for the proc-address loader.
 - **softbuffer:** `softbuffer::Surface` and `Buffer` are `!Send` (the public types carry a
   `PhantomData<Cell<()>>`), so they stay on the UI thread. The render thread owns only the Skia
@@ -132,6 +178,22 @@ cargo xtask image-diff target/w32-gl-150.png tests/golden/combined-basic-150.png
 The CPU tolerance in `image-diff-policy.toml` is unchanged and still gates CI. This machine's
 RDP session exposes only Microsoft GDI Generic OpenGL 1.1, where `--gl` falls back to software;
 CI runners lack GL too (RESEARCH Pitfall 7).
+
+## A lost surface on a real GPU
+
+The window test runs without a GPU and injects its faults. Two more scenarios are for a person at a
+machine with a GPU. The driver draws the catalog, the surface is lost after 120 frames, and the
+window stays open until you close it:
+
+```bash
+# Then software draws in the window that the driver has used.
+cargo test -p catalog --test surface_loss_win32 -- --scenario driver
+# Then the driver draws again.
+cargo test -p catalog --test surface_loss_win32 -- --scenario driver-again
+```
+
+The page must stay in the window, also when its size changes. Without OpenGL 2.0 both scenarios end
+at once with an error and prove nothing.
 
 ## Deferred
 

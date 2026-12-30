@@ -1,16 +1,21 @@
 ---
 gsd_state_version: "1.0"
-status: planning
-last_updated: "2026-12-29T19:39:27.000Z"
-last_activity: 2026-12-29
-progress:
-  total_phases: 21
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
 milestone: v2.0
 milestone_name: Every platform
+current_phase: 12
+current_phase_name: Drawing Faults, Start Faults and Mac CI
+status: executing
+stopped_at: Phase 12 verified (human_needed); the owner checks of 12-09 are open
+last_updated: "2026-12-30T01:39:22.872Z"
+last_activity: 2026-12-30
+last_activity_desc: Phase 12 verified without gaps, hands-on checks open
+state_head: b6580307c7e7ee8e83dcfd28a83e7d056f121804
+progress:
+  total_phases: 22
+  completed_phases: 0
+  total_plans: 10
+  completed_plans: 9
+  percent: 0
 ---
 
 # Project State
@@ -24,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 ## Current Position
 
-Phase: 12 of 32 (Drawing Faults, Start Faults and Mac CI)
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-29 — Roadmap of v2.0 written, phases 12 to 32
+Phase: 12 (Drawing Faults, Start Faults and Mac CI) — EXECUTING
+Plan: 9 of 10 done; 12-09 waits for the checks by the owner (12-OWNER-CHECKS.md)
+Status: Executing
+Last activity: 2026-12-30 — Phase 12 verified without gaps, hands-on checks open
 
 Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
 
@@ -192,11 +197,13 @@ None yet.
 | 261228-k83 | Move focus and selection with Home, End and the page keys in scrolling lists | 2026-12-28 | 25829921 | [261228-k83-move-focus-and-selection-with-home-end-a](./quick/261228-k83-move-focus-and-selection-with-home-end-a/) |
 | 261229-cmo | Keep port-status and the plan gate working after a milestone is archived | 2026-12-29 | 76379f2e | [261229-cmo-keep-port-status-seeing-completed-plans](./quick/261229-cmo-keep-port-status-seeing-completed-plans/) |
 | 261229-kfx | Free disk space on the Linux CI runners | 2026-12-29 | 7478f79c | [261229-kfx-free-disk-space-on-the-linux-ci-runners](./quick/261229-kfx-free-disk-space-on-the-linux-ci-runners/) |
+| 261229-owo | Split the CI tests from the size check; full CI each night | 2026-12-29 | 94337c1d | [261229-owo-split-tests-from-the-size-job-and-run-th](./quick/261229-owo-split-tests-from-the-size-job-and-run-th/) |
 
 ### Roadmap Evolution
 
 - Phase 11 added: Popup, event and lost-edit fixes from the milestone audit
 - Phases 12 to 32 added: milestone v2.0, Every platform
+- Phase 12.1 inserted after Phase 12: Animated images one frame at a time (owner, 2026-12-29)
 
 ## Deferred Items
 

@@ -53,3 +53,15 @@ uno-gfx-skia.workspace = true
 uno-host-win32.workspace = true
 uno-composition.workspace = true
 
+# The window test reads pixels of its own window (12-01); the crate is in the workspace already.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The event loop needs the main thread, which the test harness does not give.
+[[test]]
+name = "surface_loss_win32"
+harness = false

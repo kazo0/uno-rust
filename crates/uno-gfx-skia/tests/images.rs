@@ -7,8 +7,8 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 
 use uno_gfx::{
-    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageSampling, RectF, MAX_GIF_FRAMES,
-    MAX_IMAGE_PIXELS,
+    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageSampling, RectF,
+    MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
@@ -172,26 +172,59 @@ fn too_large_header_is_rejected_before_allocation() {
     // A synthetic image header claiming a 30000x30000 screen (900 Mpx, over MAX_IMAGE_PIXELS) is
     // rejected by decode_header from the header alone, before any pixel allocation (T-03-09).
     let decoder = factory().create_image_decoder();
-    let header = synthetic_gif_header(30_000, 30_000);
+    let header = synthetic_gif_header(30_000, 30_000, 1);
     assert_eq!(decoder.decode_header(&header), Err(GfxError::TooLarge));
 }
 
-/// A minimal GIF89a header claiming a `width` x `height` logical screen with one 1x1 frame
-/// descriptor and no real pixel data — enough for sk_codec to read the header.
-fn synthetic_gif_header(width: u16, height: u16) -> Vec<u8> {
+/// CO-78: all frames of an animation are held in memory, so the limit counts them together.
+#[test]
+fn too_large_animation_is_rejected_by_the_sum_of_its_frames() {
+    assert_eq!(MAX_ANIMATION_PIXELS, 128 * 1024 * 1024);
+    assert_eq!(check_image_caps(1024, 1024, 128), Ok(()), "equal to the limit");
+    assert_eq!(check_image_caps(1024, 1024, 129), Err(GfxError::TooLarge));
+    assert_eq!(check_image_caps(800, 600, 140), Ok(()));
+    assert_eq!(
+        check_image_caps(u32::MAX, u32::MAX, MAX_GIF_FRAMES),
+        Err(GfxError::TooLarge),
+        "no overflow"
+    );
+}
+
+/// The same limit for a file: the error comes from the header, before a frame is decoded.
+#[test]
+fn too_large_animation_file_is_rejected_from_the_header() {
+    let decoder = factory().create_image_decoder();
+    for (width, height, frames) in [(1024, 1024, 128), (800, 600, 140)] {
+        let accepted = synthetic_gif_header(width, height, frames);
+        assert_eq!(
+            decoder.decode_header(&accepted),
+            Ok((width.into(), height.into(), frames as u32))
+        );
+    }
+    let refused = synthetic_gif_header(1024, 1024, 129);
+    assert_eq!(decoder.decode_header(&refused), Err(GfxError::TooLarge));
+    assert_eq!(decoder.decode(&refused).err(), Some(GfxError::TooLarge));
+}
+
+/// A minimal GIF89a header claiming a `width` x `height` logical screen with `frames` 1x1 frame
+/// descriptors and no real pixel data — enough for sk_codec to read the header.
+fn synthetic_gif_header(width: u16, height: u16, frames: usize) -> Vec<u8> {
     let mut gif = Vec::new();
     gif.extend_from_slice(b"GIF89a");
     gif.extend_from_slice(&width.to_le_bytes());
     gif.extend_from_slice(&height.to_le_bytes());
     gif.extend_from_slice(&[0x00, 0x00, 0x00]); // no global colour table, bg 0, aspect 0
-    // Image descriptor: 1x1 frame at (0,0), no local colour table.
-    gif.push(0x2C);
-    gif.extend_from_slice(&[0, 0, 0, 0]);
-    gif.extend_from_slice(&1u16.to_le_bytes());
-    gif.extend_from_slice(&1u16.to_le_bytes());
-    gif.push(0x00);
-    // LZW min code size 2, one sub-block of 2 bytes, block terminator, trailer.
-    gif.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00, 0x3B]);
+    for _ in 0..frames {
+        // Image descriptor: 1x1 frame at (0,0), no local colour table.
+        gif.push(0x2C);
+        gif.extend_from_slice(&[0, 0, 0, 0]);
+        gif.extend_from_slice(&1u16.to_le_bytes());
+        gif.extend_from_slice(&1u16.to_le_bytes());
+        gif.push(0x00);
+        // LZW min code size 2, one sub-block of 2 bytes, block terminator.
+        gif.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00]);
+    }
+    gif.push(0x3B); // trailer
     gif
 }
 

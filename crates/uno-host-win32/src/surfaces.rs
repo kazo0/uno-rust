@@ -8,23 +8,21 @@ use std::ffi::{CStr, c_char, c_void};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use glutin::config::{ConfigTemplateBuilder, GlConfig as _};
+use glutin::config::{Config, ConfigTemplateBuilder, GlConfig as _};
 use glutin::context::{
     ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext as _,
     PossiblyCurrentContext, PossiblyCurrentGlContext as _,
 };
-use glutin::display::{Display, GetGlDisplay as _, GlDisplay as _};
+use glutin::display::{Display, DisplayApiPreference, GetGlDisplay as _, GlDisplay as _};
 use glutin::surface::{
     GlSurface as _, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface,
 };
-use glutin_winit::DisplayBuilder;
-use raw_window_handle::HasWindowHandle;
+use raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
 use uno_composition::FrameSnapshot;
 use uno_composition::frame_snapshot::replay as replay_snapshot;
 use uno_gfx::{DrawingFactory, GlRenderTarget, SoftwareRenderTarget};
 use uno_gfx_skia::{SkiaDrawingFactory, SkiaGlTarget};
-use winit::event_loop::ActiveEventLoop;
-use winit::window::{Window, WindowAttributes};
+use winit::window::Window;
 
 use crate::render_pacer::RenderPacer;
 use crate::render_thread::{FramePixels, RenderTarget};
@@ -169,40 +167,49 @@ pub struct GlWindowParts {
     surface: Surface<WindowSurface>,
 }
 
-/// Creates the window and the glutin config/context/window surface on the UI thread. On WGL
-/// `DisplayBuilder` creates the window itself so it can pick a pixel format compatible with it.
-pub fn create_gl_window(
-    el: &ActiveEventLoop,
-    attrs: WindowAttributes,
-    width: u32,
-    height: u32,
-) -> Result<(Window, GlWindowParts), String> {
-    let template = ConfigTemplateBuilder::new().with_alpha_size(8);
-    let (window, config) = DisplayBuilder::new()
-        .with_window_attributes(Some(attrs))
-        .build(el, template, |configs| {
-            // Uno's legacy ChoosePixelFormat never returns a multisample format
-            // (Win32GraphicsContext.cs:91-131), so pick the fewest samples; Skia rejects a
-            // GL_SAMPLES above its RGBA8 max (G-03-1).
-            configs
-                .min_by_key(|config| config.num_samples())
-                .expect("a GL config exists")
-        })
-        .map_err(|e| format!("GL display: {e}"))?;
-    let window = window.ok_or("GL display did not create a window")?;
-    let display = config.display();
+/// Makes the GL parts for a window that exists already, on the UI thread; for the start and for
+/// the second attempt. A window takes one pixel format in its life, so the second attempt passes
+/// the configuration of the first one as `known`.
+pub fn create_gl_parts(
+    window: &Window,
+    known: Option<&Config>,
+) -> Result<(GlWindowParts, Config), String> {
     let raw_window_handle = window
         .window_handle()
         .map_err(|e| format!("window handle: {e}"))?
         .as_raw();
+    let config = match known {
+        Some(config) => config.clone(),
+        None => {
+            let display_handle = window
+                .display_handle()
+                .map_err(|e| format!("display handle: {e}"))?
+                .as_raw();
+            let preference = DisplayApiPreference::WglThenEgl(Some(raw_window_handle));
+            // SAFETY: both handles are those of the live window.
+            let display = unsafe { Display::new(display_handle, preference) }
+                .map_err(|e| format!("GL display: {e}"))?;
+            let template = ConfigTemplateBuilder::new()
+                .with_alpha_size(8)
+                .compatible_with_native_window(raw_window_handle)
+                .build();
+            // SAFETY: the template names the live window.
+            let configs = unsafe { display.find_configs(template) }
+                .map_err(|e| format!("GL configurations: {e}"))?;
+            pick_config(configs, |config| config.num_samples())
+                .ok_or("no GL configuration fits")?
+        }
+    };
+    let display = config.display();
     let context_attrs = ContextAttributesBuilder::new().build(Some(raw_window_handle));
     // SAFETY: the raw handle is the live window the display was created for.
     let context = unsafe { display.create_context(&config, &context_attrs) }
         .map_err(|e| format!("GL context: {e}"))?;
+    let size = window.inner_size();
     let surface_attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
         raw_window_handle,
-        NonZeroU32::new(width.max(1)).expect("non-zero width"),
-        NonZeroU32::new(height.max(1)).expect("non-zero height"),
+        NonZeroU32::new(size.width).unwrap_or(NonZeroU32::MIN),
+        NonZeroU32::new(size.height).unwrap_or(NonZeroU32::MIN),
     );
     // SAFETY: same live window handle; the surface stays tied to the window's lifetime.
     let surface = unsafe { display.create_window_surface(&config, &surface_attrs) }
@@ -225,14 +232,19 @@ pub fn create_gl_window(
     let context = current
         .make_not_current()
         .map_err(|e| format!("detach GL context: {e}"))?;
-    Ok((
-        window,
-        GlWindowParts {
-            display,
-            context,
-            surface,
-        },
-    ))
+    let parts = GlWindowParts {
+        display,
+        context,
+        surface,
+    };
+    Ok((parts, config))
+}
+
+/// The configuration with the fewest samples, the first of equals. Uno's legacy ChoosePixelFormat
+/// never returns a multisample format (Win32GraphicsContext.cs:91-131); Skia rejects a GL_SAMPLES
+/// above its RGBA8 max (G-03-1).
+fn pick_config<C>(configs: impl Iterator<Item = C>, samples: impl Fn(&C) -> u8) -> Option<C> {
+    configs.min_by_key(samples)
 }
 
 /// Reads `GL_VERSION` from the current GL context.
@@ -303,7 +315,7 @@ impl GlSurface {
         // to DwmFlush pacing instead of failing the context (Uno logs a warning and continues).
         let pacer = match surface.set_swap_interval(
             &context,
-            SwapInterval::Wait(NonZeroU32::new(1).expect("non-zero interval")),
+            SwapInterval::Wait(NonZeroU32::MIN),
         ) {
             Ok(()) => None,
             Err(error) => {
@@ -340,16 +352,19 @@ impl RenderTarget for GlSurface {
     }
 
     fn replay(&mut self, snapshot: &FrameSnapshot, background: u32) -> Result<(), String> {
-        let session = self
-            .gl
-            .begin(
-                self.width,
-                self.height,
-                self.framebuffer,
-                self.samples,
-                self.stencil_bits,
-            )
-            .map_err(|e| e.to_string())?;
+        let session = match self.gl.begin(
+            self.width,
+            self.height,
+            self.framebuffer,
+            self.samples,
+            self.stencil_bits,
+        ) {
+            Ok(session) => session,
+            Err(error) => {
+                self.gl.abandon();
+                return Err(error.to_string());
+            }
+        };
         session.clear(background);
         replay_snapshot(snapshot, session);
         self.gl.flush();
@@ -357,9 +372,11 @@ impl RenderTarget for GlSurface {
     }
 
     fn present(&mut self) -> Result<(), String> {
-        self.surface
-            .swap_buffers(&self.context)
-            .map_err(|e| format!("swap buffers: {e}"))
+        self.surface.swap_buffers(&self.context).map_err(|e| {
+            // The context may be lost: Skia must not call into it when the target is dropped.
+            self.gl.abandon();
+            format!("swap buffers: {e}")
+        })
     }
 
     fn after_present(&mut self) {
@@ -395,4 +412,25 @@ fn query_gl_state(display: &Display) -> (u32, i32, i32) {
         samples.max(0),
         stencil_bits.max(0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_config_of_nothing_is_none() {
+        assert_eq!(pick_config(std::iter::empty::<u8>(), |samples| *samples), None);
+    }
+
+    #[test]
+    fn pick_config_takes_the_fewest_samples() {
+        assert_eq!(pick_config([8, 0, 4].into_iter(), |samples| *samples), Some(0));
+    }
+
+    #[test]
+    fn pick_config_takes_the_first_of_equals() {
+        let configs = [("a", 4), ("b", 2), ("c", 2)];
+        assert_eq!(pick_config(configs.into_iter(), |config| config.1), Some(("b", 2)));
+    }
 }

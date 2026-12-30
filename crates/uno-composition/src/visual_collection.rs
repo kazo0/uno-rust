@@ -12,12 +12,16 @@ use uno_base::Strong;
 use crate::composition_object::{CompositionObject, KindData};
 use crate::visual::Visual;
 
-/// Errors from `VisualCollection` sibling-relative inserts.
+/// Errors from the inserts of a `VisualCollection`. A refused insert changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisualCollectionError {
     /// The sibling passed to `InsertAbove`/`InsertBelow` is not in this collection
     /// (Uno's `ArgumentException("The sibling is not in this collection.")`).
     SiblingNotInCollection,
+    /// The child has a parent. Remove it there first.
+    AlreadyParented,
+    /// The child is the owner of the collection or one of the owner's ancestors.
+    Cycle,
 }
 
 impl fmt::Display for VisualCollectionError {
@@ -25,6 +29,12 @@ impl fmt::Display for VisualCollectionError {
         match self {
             VisualCollectionError::SiblingNotInCollection => {
                 write!(f, "the sibling is not in this collection")
+            }
+            VisualCollectionError::AlreadyParented => {
+                write!(f, "the visual already has a parent; remove it there first")
+            }
+            VisualCollectionError::Cycle => {
+                write!(f, "a visual cannot be put into itself or into one of its descendants")
             }
         }
     }
@@ -85,14 +95,13 @@ impl VisualCollection {
     }
 
     /// Inserts at the top of the list (rendered last, above every sibling).
-    pub fn insert_at_top(&self, child: &Visual) {
-        let index = self.count();
-        self.insert_at(index, child);
+    pub fn insert_at_top(&self, child: &Visual) -> Result<(), VisualCollectionError> {
+        self.insert_at(self.count(), child)
     }
 
     /// Inserts at the bottom of the list (rendered first, below every sibling).
-    pub fn insert_at_bottom(&self, child: &Visual) {
-        self.insert_at(0, child);
+    pub fn insert_at_bottom(&self, child: &Visual) -> Result<(), VisualCollectionError> {
+        self.insert_at(0, child)
     }
 
     /// Inserts directly above `sibling` (later in the list, rendered after it).
@@ -100,8 +109,7 @@ impl VisualCollection {
         let index = self
             .index_of(sibling)
             .ok_or(VisualCollectionError::SiblingNotInCollection)?;
-        self.insert_at(index + 1, new_child);
-        Ok(())
+        self.insert_at(index + 1, new_child)
     }
 
     /// Inserts directly below `sibling` (earlier in the list, rendered before it).
@@ -109,17 +117,44 @@ impl VisualCollection {
         let index = self
             .index_of(sibling)
             .ok_or(VisualCollectionError::SiblingNotInCollection)?;
-        self.insert_at(index, new_child);
-        Ok(())
+        self.insert_at(index, new_child)
     }
 
-    fn insert_at(&self, index: usize, child: &Visual) {
+    /// WinUI refuses a visual that is already parented with `E_INVALIDARG`
+    /// (winui@14364e6c src/dxaml/xcp/components/comptree/HWCompNodeWinRT.cpp:3525-3527, a comment
+    /// about its caller); Uno has no check. A cycle would make a commit run without end.
+    fn check_insert(&self, child: &Visual) -> Result<(), VisualCollectionError> {
+        let parent_of = |visual: &Visual| {
+            let parent = visual.with_data(|v| v.parent.clone())?;
+            parent.upgrade().map(Visual::from_object)
+        };
+        // Only the owner itself and a visual with children can be above the owner.
+        let owner = Visual::from_object(self.owner.clone());
+        if child.same_object(&owner) || child.with_data(|v| !v.children.is_empty()) {
+            let mut above = Some(owner);
+            while let Some(visual) = above {
+                if visual.same_object(child) {
+                    return Err(VisualCollectionError::Cycle);
+                }
+                above = parent_of(&visual);
+            }
+        }
+        // Only one parent is stored, so with two the walk above could miss a cycle.
+        match parent_of(child) {
+            Some(_) => Err(VisualCollectionError::AlreadyParented),
+            None => Ok(()),
+        }
+    }
+
+    fn insert_at(&self, index: usize, child: &Visual) -> Result<(), VisualCollectionError> {
+        self.check_insert(child)?;
         self.with_owner_mut(|v| {
             v.children.insert(index, child.object.clone());
             v.children_order_dirty = true;
             v.dirty_transform = true;
         });
         self.attach(child);
+        Ok(())
     }
 
     /// Removes `child`; returns true when it was in this collection.

@@ -26,13 +26,16 @@ pub struct RenderJob {
     pub frame_id: u64,
     /// The root visual background resolved by the UI thread.
     pub background: uno_types::Color,
-    pub snapshot: FrameSnapshot,
+    /// Shared, because the host keeps it for the next surface.
+    pub snapshot: Arc<FrameSnapshot>,
 }
 
 /// Completion reported back to the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenderEvent {
     Presented { frame_id: u64 },
+    /// The frame is presented, but its capture file is not written. The target is good.
+    PresentedWithoutCapture { frame_id: u64, message: String },
     Failed { message: String },
 }
 
@@ -45,7 +48,8 @@ pub enum SubmitOutcome {
     Held,
 }
 
-/// The surface/context the render thread owns for its lifetime.
+/// The surface/context the render thread owns from [`RenderThread::attach`] to
+/// [`RenderThread::detach`].
 pub trait RenderTarget {
     /// Resizes the target for the snapshot's `size_px` before replay.
     fn resize(&mut self, width: u32, height: u32) -> Result<(), String>;
@@ -66,7 +70,12 @@ pub trait RenderTarget {
 /// Host notifier called from the render thread; `fn`-pointer + ctx (no boxed closures).
 pub type NotifyFn = fn(usize, RenderEvent);
 
-/// The host-owned render thread. The UI thread commits snapshots and submits them; the render
+/// Makes a target; it runs on the render thread, so GPU state is created and lives there only
+/// (T-03-25).
+pub type CreateTarget = Box<dyn FnOnce() -> Result<Box<dyn RenderTarget>, String> + Send>;
+
+/// The host-owned render thread. It outlives its target: the host attaches a target, and after a
+/// fault detaches it and attaches the next one. The UI thread commits snapshots and submits them; the render
 /// thread waits on a condvar, replays and presents, and notifies the host of the outcome.
 pub struct RenderThread {
     slot: Arc<(Mutex<Slot>, Condvar)>,
@@ -75,6 +84,10 @@ pub struct RenderThread {
 }
 
 struct Slot {
+    /// The next target, handed over by `attach`.
+    attach: Option<CreateTarget>,
+    /// Set by `detach`; the render thread clears it once the target is dropped.
+    detaching: bool,
     pending: Option<RenderJob>,
     /// One-shot PNG capture of the next job taken (`--capture-before`).
     capture_next: Option<PathBuf>,
@@ -83,16 +96,12 @@ struct Slot {
 }
 
 impl RenderThread {
-    /// Starts the render thread. `create_target` runs on the render thread itself, so GPU state
-    /// is created and lives there only (T-03-25).
-    pub fn spawn(
-        create_target: Box<dyn FnOnce() -> Result<Box<dyn RenderTarget>, String> + Send>,
-        notify: NotifyFn,
-        notify_ctx: usize,
-        capture_path: Option<PathBuf>,
-    ) -> RenderThread {
+    /// Starts the render thread without a target (see [`RenderThread::attach`]).
+    pub fn spawn(notify: NotifyFn, notify_ctx: usize, capture_path: Option<PathBuf>) -> RenderThread {
         let slot = Arc::new((
             Mutex::new(Slot {
+                attach: None,
+                detaching: false,
                 pending: None,
                 capture_next: None,
                 in_flight: false,
@@ -109,7 +118,6 @@ impl RenderThread {
                 render_loop(
                     thread_slot,
                     thread_pixels,
-                    create_target,
                     notify,
                     notify_ctx,
                     capture_path,
@@ -123,7 +131,31 @@ impl RenderThread {
         }
     }
 
-    /// Hands `job` to the render thread. When a frame is already in flight the newest job is
+    /// Hands the next target to the render thread, which drops the present one and then runs
+    /// `create`. An error or a panic of `create` is not an event of its own: it is the `Failed` event of
+    /// each job until the next `attach`.
+    pub fn attach(&self, create: CreateTarget) {
+        let (lock, condvar) = &*self.slot;
+        lock.lock().unwrap_or_else(|e| e.into_inner()).attach = Some(create);
+        condvar.notify_all();
+    }
+
+    /// Returns when the present target is dropped, on the render thread. A target that is not
+    /// made yet is not made any more. Call it with no job in flight: it waits for a job that the
+    /// thread has taken.
+    pub fn detach(&self) {
+        let (lock, condvar) = &*self.slot;
+        let mut slot = lock.lock().unwrap_or_else(|e| e.into_inner());
+        slot.attach = None;
+        slot.detaching = true;
+        condvar.notify_all();
+        while slot.detaching {
+            slot = condvar.wait(slot).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    /// Hands `job` to the render thread. Each job that the thread takes gives one event, also
+    /// without a target. When a frame is already in flight the newest job is
     /// held (replacing any older waiting job) and rendered after the in-flight frame, matching
     /// Uno's re-enqueue flag; it is never silently dropped.
     pub fn submit(&self, job: RenderJob) -> SubmitOutcome {
@@ -134,7 +166,7 @@ impl RenderThread {
             SubmitOutcome::Held
         } else {
             slot.pending = Some(job);
-            condvar.notify_one();
+            condvar.notify_all();
             SubmitOutcome::Submitted
         }
     }
@@ -166,52 +198,81 @@ impl Drop for RenderThread {
     }
 }
 
+enum Work {
+    Attach(CreateTarget),
+    Detach,
+    Job(RenderJob, Option<PathBuf>),
+}
+
+/// Waits for the next thing to do; `None` when the thread is to end. A change of the target comes
+/// before the waiting job.
+fn next_work(slot: &(Mutex<Slot>, Condvar)) -> Option<Work> {
+    let (lock, condvar) = slot;
+    let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        if state.stop {
+            return None;
+        }
+        if state.detaching {
+            return Some(Work::Detach);
+        }
+        if let Some(create) = state.attach.take() {
+            return Some(Work::Attach(create));
+        }
+        if let Some(job) = state.pending.take() {
+            state.in_flight = true;
+            return Some(Work::Job(job, state.capture_next.take()));
+        }
+        state = condvar.wait(state).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
 fn render_loop(
     slot: Arc<(Mutex<Slot>, Condvar)>,
     pixels: Arc<Mutex<Option<FramePixels>>>,
-    create_target: Box<dyn FnOnce() -> Result<Box<dyn RenderTarget>, String> + Send>,
     notify: NotifyFn,
     notify_ctx: usize,
     capture_path: Option<PathBuf>,
 ) {
-    let mut target = match create_target() {
-        Ok(target) => target,
-        Err(message) => {
-            notify(notify_ctx, RenderEvent::Failed { message });
-            return;
-        }
-    };
-    loop {
-        let (job, capture_once) = {
-            let (lock, condvar) = &*slot;
-            let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
-            while state.pending.is_none() && !state.stop {
-                state = condvar.wait(state).unwrap_or_else(|e| e.into_inner());
+    let mut target: Target = no_target();
+    while let Some(work) = next_work(&slot) {
+        let (job, capture_once) = match work {
+            Work::Attach(create) => {
+                // The old target goes first: two of them cannot share one window.
+                release(&mut target);
+                *pixels.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                target = guarded(create);
+                continue;
             }
-            if state.stop {
-                return;
+            Work::Detach => {
+                release(&mut target);
+                let (lock, condvar) = &*slot;
+                lock.lock().unwrap_or_else(|e| e.into_inner()).detaching = false;
+                condvar.notify_all();
+                continue;
             }
-            state.in_flight = true;
-            let job = state.pending.take().expect("pending job");
-            (job, state.capture_next.take())
+            Work::Job(job, capture_once) => (job, capture_once),
         };
-        // T-03-24: a replay panic is caught per frame and reported; nothing unwinds the thread.
-        let outcome = catch_unwind(AssertUnwindSafe(|| {
-            run_job(
-                target.as_mut(),
-                &job,
-                [capture_once.as_deref(), capture_path.as_deref()],
-                &pixels,
-            )
-        }));
+        let outcome = match &mut target {
+            Ok(target) => guarded(|| {
+                run_job(
+                    target.as_mut(),
+                    &job,
+                    [capture_once.as_deref(), capture_path.as_deref()],
+                    &pixels,
+                )
+            }),
+            Err(message) => Err(message.clone()),
+        };
         let event = match outcome {
-            Ok(Ok(())) => RenderEvent::Presented {
+            Ok(None) => RenderEvent::Presented {
                 frame_id: job.frame_id,
             },
-            Ok(Err(message)) => RenderEvent::Failed { message },
-            Err(payload) => RenderEvent::Failed {
-                message: panic_message(payload),
+            Ok(Some(message)) => RenderEvent::PresentedWithoutCapture {
+                frame_id: job.frame_id,
+                message,
             },
+            Err(message) => RenderEvent::Failed { message },
         };
         {
             let (lock, _) = &*slot;
@@ -220,28 +281,59 @@ fn render_loop(
         }
         notify(notify_ctx, event);
     }
+    release(&mut target);
 }
 
+/// The target, or why there is none: the message of each job until the next `attach`.
+type Target = Result<Box<dyn RenderTarget>, String>;
+
+fn no_target() -> Target {
+    Err("the render thread has no target".to_string())
+}
+
+/// Drops the target. A panic in the drop is kept as the reason why there is none.
+fn release(target: &mut Target) {
+    let old = std::mem::replace(target, no_target());
+    let dropped = guarded(|| {
+        drop(old);
+        Ok(())
+    });
+    if let Err(message) = dropped {
+        *target = Err(message);
+    }
+}
+
+/// T-03-24, T-12-01: code of a target (creation, frame, drop) runs in here, so a panic becomes a
+/// message and nothing unwinds the thread.
+fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|payload| Err(panic_message(payload)))
+}
+
+/// `Err` is a fault of the target. `Ok(Some(_))`: the frame is presented, and why a capture is missing.
 fn run_job(
     target: &mut dyn RenderTarget,
     job: &RenderJob,
     captures: [Option<&Path>; 2],
     pixels: &Mutex<Option<FramePixels>>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let (width, height) = job.snapshot.size_px;
     target.resize(width, height)?;
     let uno_types::Color { a, r, g, b } = job.background;
     target.replay(&job.snapshot, u32::from_be_bytes([a, r, g, b]))?;
+    let mut capture_error = None;
     for path in captures.into_iter().flatten() {
-        let png = target.encode_png()?;
-        std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display()))?;
+        let written = target
+            .encode_png()
+            .map_err(|e| format!("encode {}: {e}", path.display()))
+            .and_then(|png| std::fs::write(path, png).map_err(|e| format!("write {}: {e}", path.display())));
+        capture_error = capture_error.or(written.err());
     }
     target.present()?;
     if let Some(frame) = target.take_pixels() {
         *pixels.lock().unwrap_or_else(|e| e.into_inner()) = Some(frame);
     }
     target.after_present();
-    Ok(())
+    Ok(capture_error)
 }
 
 fn panic_message(payload: Box<dyn Any + Send>) -> String {

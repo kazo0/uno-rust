@@ -308,16 +308,16 @@ impl BrowserHost {
     pub fn drain(&mut self, now_ms: f64) -> Result<DrainResult, HostError> {
         let now = self.advance(now_ms)?;
         let pump = self.dispatcher.pump(now)?;
-        let dirty = pump.needs_frame || needs_another_frame(&self.root, now);
+        let status = composition_target::frame_status(&self.root, now);
+        let dirty = pump.needs_frame || status.again;
         if dirty {
             raise_signals(SIGNAL_FRAME);
         }
-        // An animation that is due ticks in the frame requested above. As a delay of 0 it would
-        // make the page queue drain after drain until that frame runs.
-        let next_tick_ns = uno_anim::time_manager::next_tick_ns().filter(|&deadline| deadline > now);
+        // An animation that is due ticks in the frame requested above, so `wake_at_ns` leaves it
+        // out. As a delay of 0 it would make the page queue drain after drain until that frame runs.
         Ok(DrainResult {
             dirty,
-            delay_ms: delay_ms(pump.next_wake_ns.into_iter().chain(next_tick_ns).min(), now),
+            delay_ms: delay_ms(pump.next_wake_ns.into_iter().chain(status.wake_at_ns).min(), now),
         })
     }
 
@@ -360,7 +360,7 @@ impl BrowserHost {
         if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
             raise_signals(SIGNAL_WAKE);
         }
-        if needs_another_frame(&self.root, now) {
+        if composition_target::frame_status(&self.root, now).again {
             raise_signals(SIGNAL_FRAME);
         }
         Ok(self.frames)
@@ -562,18 +562,6 @@ impl BrowserHost {
         self.now_ns += CASE_INPUT_STEP_NS;
         window_input(&self.root, &event).map(|_| ()).map_err(|e| HostError::Input(e.to_string()))
     }
-}
-
-/// Whether the content needs a frame at `now_ns` without new input: a visual changed or the last
-/// frame left work over (`frame_requested`), a Rendering handler exists, layout is pending, a
-/// storyboard tick is due or a brush transition is still running. Win32 redraws continuously
-/// instead. A tick that is due later is a deadline [`BrowserHost::drain`] returns to the page.
-fn needs_another_frame(root: &ContentRoot, now_ns: u64) -> bool {
-    uno_props::visual_sync::frame_requested()
-        || composition_target::has_rendering_handlers()
-        || !composition_target::layout_is_clean(root)
-        || uno_anim::time_manager::next_tick_ns().is_some_and(|deadline| deadline <= now_ns)
-        || uno_element::simple_transitions::has_active_brush_transitions()
 }
 
 /// Reports a surface fallback once on stderr (the page's console).

@@ -5,7 +5,7 @@
 use uno_base::live_objects;
 use uno_capi::*;
 use uno_meta::tables::{
-    PROP_COMPOSITIONCOLORBRUSH_COLOR, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE,
+    PROP_BORDER_CHILD, PROP_COMPOSITIONCOLORBRUSH_COLOR, PROP_COMPOSITIONGRADIENTBRUSH_MAPPINGMODE,
     PROP_COMPOSITIONLINEARGRADIENTBRUSH_STARTPOINT, PROP_SPRITEVISUAL_BRUSH, PROP_UIELEMENT_OPACITY,
     PROP_VISUAL_OPACITY, PROP_VISUAL_SIZE, TYPE_BORDER, TYPE_CANVAS, TYPE_COMPOSITIONCOLORBRUSH,
     TYPE_COMPOSITIONLINEARGRADIENTBRUSH, TYPE_COMPOSITIONOBJECT, TYPE_CONTAINERVISUAL,
@@ -180,6 +180,90 @@ fn visual_children_insert_at_top_remove_and_count() {
     assert_eq!(uno_release(container), UNO_OK);
     assert_eq!(uno_release(compositor), UNO_OK);
     assert_eq!(live_objects(), baseline);
+}
+
+/// Both inserts of `child` into `container` are refused with `message` as the last error.
+fn assert_insert_refused(container: u64, child: u64, message: &str) {
+    let count = child_count(container);
+    for insert in [uno_visual_children_insert_at_top, uno_visual_children_insert_at_bottom] {
+        // A failure of another kind, so that the message is not one of an earlier insert.
+        assert_eq!(uno_visual_children_remove(0, 0), UNO_ERR_STALE_HANDLE);
+        assert_eq!(insert(container, child), UNO_ERR_INVALID_ARGUMENT);
+        assert_eq!(last_error(), message);
+        assert_eq!(child_count(container), count);
+    }
+}
+
+const CYCLE: &str = "a visual cannot be put into itself or into one of its descendants";
+const PARENTED: &str = "the visual already has a parent; remove it there first";
+
+#[test]
+fn visual_children_insert_refuses_a_cycle_and_a_second_parent() {
+    init();
+    let baseline = live_objects();
+    let compositor = create_compositor();
+    let [outer, inner, other] =
+        [(); 3].map(|()| create_composition(compositor, TYPE_CONTAINERVISUAL));
+    assert_eq!(uno_visual_children_insert_at_top(outer, inner), UNO_OK);
+
+    assert_insert_refused(outer, outer, CYCLE);
+    assert_insert_refused(inner, outer, CYCLE);
+    assert_insert_refused(other, inner, PARENTED);
+    assert_insert_refused(outer, inner, PARENTED);
+    assert_eq!([outer, inner, other].map(child_count), [1, 0, 0]);
+
+    assert_eq!(uno_visual_children_remove(outer, inner), UNO_OK);
+    assert_eq!(uno_visual_children_insert_at_bottom(other, inner), UNO_OK);
+    assert_eq!([outer, inner, other].map(child_count), [0, 0, 1]);
+
+    for handle in [outer, inner, other, compositor] {
+        assert_eq!(uno_release(handle), UNO_OK);
+    }
+    assert_eq!(live_objects(), baseline);
+}
+
+/// The same with the visuals of the elements that a window shows. Its next frame ends.
+#[test]
+fn visual_children_insert_refuses_a_cycle_of_element_visuals_and_the_frame_ends() {
+    init();
+    let mut window = 0u64;
+    // SAFETY: `window` is a valid out pointer.
+    assert_eq!(unsafe { uno_window_create(100.0, 100.0, 1.0, &mut window) }, UNO_OK);
+    let [content, child] = [(); 2].map(|()| {
+        let mut border = 0u64;
+        // SAFETY: `border` is a valid out pointer.
+        assert_eq!(unsafe { uno_create(TYPE_BORDER, &mut border) }, UNO_OK);
+        border
+    });
+    assert_eq!(uno_set_object(content, PROP_BORDER_CHILD, child), UNO_OK);
+    assert_eq!(uno_window_set_content(window, content), UNO_OK);
+    let frame = |now_ns: u64| {
+        let mut needs_frame = 0i32;
+        // SAFETY: `needs_frame` is a valid out pointer.
+        assert_eq!(unsafe { uno_window_frame(window, now_ns, &mut needs_frame) }, UNO_OK);
+    };
+    frame(0);
+
+    let [content_visual, child_visual] = [content, child].map(|element| {
+        let mut visual = 0u64;
+        // SAFETY: `visual` is a valid out pointer.
+        assert_eq!(unsafe { uno_element_get_visual(element, &mut visual) }, UNO_OK);
+        visual
+    });
+    let compositor = create_compositor();
+    let container = create_composition(compositor, TYPE_CONTAINERVISUAL);
+    let objects = live_objects();
+    assert_insert_refused(content_visual, content_visual, CYCLE);
+    assert_insert_refused(child_visual, content_visual, CYCLE);
+    assert_insert_refused(container, child_visual, PARENTED);
+    assert_eq!(live_objects(), objects);
+    frame(16_000_000);
+    assert_eq!([content_visual, child_visual, container].map(child_count), [1, 0, 0]);
+
+    assert_eq!(uno_window_destroy(window), UNO_OK);
+    for handle in [container, compositor, content_visual, child_visual, content, child] {
+        assert_eq!(uno_release(handle), UNO_OK);
+    }
 }
 
 #[test]

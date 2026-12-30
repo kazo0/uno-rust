@@ -52,7 +52,7 @@ pub use graphics_context::{
 };
 pub use image::{EdgeExtend, Image, ImageSampling};
 pub use image_encoder_decoder::{
-    ImageEncoderDecoder, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
+    ImageEncoderDecoder, MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
 };
 pub use image_frames::ImageFrames;
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
@@ -77,8 +77,10 @@ pub enum GfxError {
     PngEncode,
     /// Image bytes could not be decoded (malformed, empty or zero-dimension).
     Decode,
-    /// The image header exceeds `MAX_IMAGE_PIXELS` or `MAX_GIF_FRAMES` (T-03-09).
+    /// The image header exceeds `MAX_IMAGE_PIXELS`, `MAX_GIF_FRAMES` or `MAX_ANIMATION_PIXELS` (T-03-09).
     TooLarge,
+    /// A gradient has no colours, or its number of positions is neither zero nor its number of colours.
+    InvalidGradient,
 }
 
 impl fmt::Display for GfxError {
@@ -92,6 +94,9 @@ impl fmt::Display for GfxError {
             GfxError::PngEncode => write!(f, "sk_pngencoder_encode failed"),
             GfxError::Decode => write!(f, "image could not be decoded"),
             GfxError::TooLarge => write!(f, "image header exceeds the decode caps"),
+            GfxError::InvalidGradient => {
+                write!(f, "a gradient needs colours, and one position for each colour or none at all")
+            }
         }
     }
 }

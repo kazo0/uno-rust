@@ -46,6 +46,14 @@ pub const HOST_SERVICES_V1_SIZE: u32 = (std::mem::offset_of!(HostServices, get_h
 pub const HOST_SERVICES_SIZE: u32 = std::mem::size_of::<HostServices>() as u32;
 const _: () = assert!(HOST_SERVICES_V1_SIZE < HOST_SERVICES_SIZE);
 
+/// Size of the table through the last Phase 6 entry, `display_information`. A table of at least
+/// this size carries all Phase 6 entries, however long [`HostServices`] is by now.
+const HOST_SERVICES_PHASE6_SIZE: u32 = (std::mem::offset_of!(HostServices, display_information)
+    + std::mem::size_of::<Option<extern "C" fn(*mut c_void, u64, *mut DisplayInfo) -> u32>>()) as u32;
+// Fails when a field is added. Whoever adds one removes this assertion and keeps the constant: it
+// is what an older host sends. The new entry needs a size and a check of its own.
+const _: () = assert!(HOST_SERVICES_PHASE6_SIZE == HOST_SERVICES_SIZE);
+
 /// Receives a UTF-8 string from the host: `sink_ctx` is the value the core passed, `ptr`/`len`
 /// the bytes. The core copies the bytes before returning; invalid UTF-8 is dropped.
 pub type StrSink = extern "C" fn(sink_ctx: *mut c_void, ptr: *const u8, len: usize);
@@ -307,7 +315,7 @@ extern "C" fn collect_string(sink_ctx: *mut c_void, ptr: *const u8, len: usize) 
 /// The installed table when it is large enough to carry the Phase 6 entries; a first-version
 /// table (from a host built before them) reads them as absent.
 fn current_phase6() -> Option<HostServices> {
-    current().filter(|services| services.size >= HOST_SERVICES_SIZE)
+    current().filter(|services| services.size >= HOST_SERVICES_PHASE6_SIZE)
 }
 
 /// Calls a sink-style entry and returns the bytes the host delivered when it returned 1.
@@ -652,6 +660,25 @@ mod tests {
         assert_eq!(read_file("C:/data/app/LocalState/missing"), None);
         let info = display_information(1).expect("display info");
         assert_eq!((info.screen_width_raw_pixels, info.logical_dpi, info.current_orientation), (2560, 144.0, 1));
+        uninstall();
+    }
+
+    /// The size a host built with the Phase 6 header sends. A literal, so that a field added to
+    /// the table cannot move it.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_table_of_the_phase6_size_keeps_its_entries() {
+        uninstall();
+        let table = HostServices {
+            size: 104,
+            display_information: Some(host_display),
+            ..HostServices::EMPTY
+        };
+        assert_eq!(install(table), Ok(()));
+        assert_eq!(HOST_SERVICES_PHASE6_SIZE, 104);
+        assert!(display_information(1).is_some());
+        assert_eq!(install(HostServices { size: 103, ..table }), Ok(()));
+        assert_eq!(display_information(1), None, "the last entry is not complete");
         uninstall();
     }
 

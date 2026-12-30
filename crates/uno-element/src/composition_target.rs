@@ -145,11 +145,11 @@ pub(crate) fn shared_compositor() -> Compositor {
 /// -> first tick of the new timelines -> visual sync. Each layout after the first one runs only if
 /// a handler or phased work ran before it.
 ///
-/// Returns whether another frame is needed: an animation that is running or waits for a later
-/// time (`next_tick_ns`; not one that is paused, holds its end value or is suspended off the live
-/// tree), a running brush transition, layout or visual sync left over, a key tip change, a
-/// throttled pointer replay or a visual it changed, a Rendering subscriber or remaining phased
-/// work.
+/// Returns whether another frame is needed, now or later ([`frame_status`] says which): an
+/// animation that is running or waits for a later time (`next_tick_ns`; not one that is paused,
+/// holds its end value or is suspended off the live tree), a running brush transition, layout or
+/// visual sync left over, a key tip change, a throttled pointer replay or a visual it changed, a
+/// Rendering subscriber or remaining phased work.
 /// `frame` calls this before recording render-dirty elements and committing; the C ABI's
 /// `uno_window_frame` calls it directly (ABI-05, tick/layout/sync only, no drawing).
 ///
@@ -222,12 +222,8 @@ pub fn prepare_frame(root: &ContentRoot, now_ns: u64) -> Result<bool, LayoutErro
     if replay_pending || sync_remains || key_tips_changed || phased_work_remains {
         request_frame();
     }
-    // A Rendering subscriber keeps frames flowing (`RequestAdditionalFrame(PerFrameCallback)`).
-    Ok(frame_requested()
-        || crate::simple_transitions::has_active_brush_transitions()
-        || uno_anim::time_manager::next_tick_ns().is_some()
-        || !layout_is_clean(root)
-        || has_rendering_handlers())
+    let status = frame_status(root, now_ns);
+    Ok(status.again || status.wake_at_ns.is_some())
 }
 
 /// Runs one frame of the `CompositionTarget` pipeline on `root`:
@@ -266,6 +262,31 @@ pub fn frame(
     let snapshot = compositor.commit(container.as_visual(), factory, size_px, scale);
     root.set_recorded_visual_count(compositor.recorded_visual_count());
     Ok(snapshot)
+}
+
+/// When a host has to call [`frame`] again if no new input arrives. Both fields empty: the tree is
+/// at rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameStatus {
+    /// A frame is needed now.
+    pub again: bool,
+    /// The host time (after the `now_ns` asked about) at which a waiting animation needs a frame.
+    /// It is set beside `again` too.
+    pub wake_at_ns: Option<u64>,
+}
+
+/// When `root` needs its next frame, seen from the host time `now_ns`. Reads state and changes
+/// nothing. A host asks after [`frame`], because recording and committing can ask for more.
+pub fn frame_status(root: &ContentRoot, now_ns: u64) -> FrameStatus {
+    let next_tick_ns = uno_anim::time_manager::next_tick_ns();
+    // A visual changed or the last frame left work over; a Rendering subscriber keeps frames
+    // flowing (`RequestAdditionalFrame(PerFrameCallback)`).
+    let again = frame_requested()
+        || has_rendering_handlers()
+        || !layout_is_clean(root)
+        || next_tick_ns.is_some_and(|deadline| deadline <= now_ns)
+        || crate::simple_transitions::has_active_brush_transitions();
+    FrameStatus { again, wake_at_ns: next_tick_ns.filter(|&deadline| deadline > now_ns) }
 }
 
 /// Whether the content root's tree has no pending layout work (`CLayoutManager::UpdateLayout`
@@ -530,11 +551,45 @@ fn reconcile_children(parent: &Visual, desired: &[Visual]) -> Option<Vec<usize>>
     }
     collection.remove_all();
     for child in desired {
-        collection.insert_at_top(child);
+        let inserted = collection.insert_at_top(child).or_else(|_| {
+            detach_moved(child, parent);
+            collection.insert_at_top(child)
+        });
+        // A release build leaves the child out.
+        debug_assert!(
+            inserted.is_ok(),
+            "visual {:#x} into {:#x}: {inserted:?}",
+            visual_address(child),
+            visual_address(parent),
+        );
     }
     let mut before: Vec<usize> = current.iter().map(visual_address).collect();
     before.sort_unstable();
     Some(before)
+}
+
+/// Cuts the links of the last frame that keep `parent` from showing `child`: an element that moved
+/// may hang on its old parent until that one is synchronised, and it may still show an ancestor
+/// of its new parent. A link that is still wanted comes back: the child is new in `parent`, so
+/// the walk synchronises its whole subtree.
+fn detach_moved(child: &Visual, parent: &Visual) {
+    let container = |visual: &Visual| ContainerVisual::try_from_object(&visual.composition_object());
+    let Some(child) = container(child) else {
+        return;
+    };
+    // Twice in the list of one parent is not a move.
+    if let Some(old) = child.parent().filter(|old| !old.same_object(parent)) {
+        old.children().remove(&child);
+    }
+    let mut below = container(parent);
+    while let Some(visual) = below {
+        let above = visual.parent();
+        if above.as_ref().is_some_and(|above| above.same_object(&child)) {
+            child.children().remove(&visual);
+            return;
+        }
+        below = above;
+    }
 }
 
 fn visual_address(visual: &Visual) -> usize {

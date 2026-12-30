@@ -40,6 +40,7 @@ fn scale_factor_change_relayouts_at_the_new_scale() {
     host.set_content(Border::create()).expect("content");
     let first = host
         .frame(FrameInfo {
+            frame: 1,
             now_ns: 0,
             size_px: (320, 240),
             scale: 1.0,
@@ -56,6 +57,7 @@ fn scale_factor_change_relayouts_at_the_new_scale() {
 
     let second = host
         .frame(FrameInfo {
+            frame: 1,
             now_ns: 16_666_667,
             size_px: (480, 360),
             scale: 1.5,
@@ -88,6 +90,7 @@ fn resize_and_scale_events_through_input_update_the_root() {
     .expect("element host");
     host.set_content(Border::create()).expect("content");
     host.frame(FrameInfo {
+        frame: 1,
         now_ns: 0,
         size_px: (320, 240),
         scale: 1.0,
@@ -113,6 +116,7 @@ fn resize_and_scale_events_through_input_update_the_root() {
 
     let snapshot = host
         .frame(FrameInfo {
+            frame: 1,
             now_ns: 16_666_667,
             size_px: (1200, 800),
             scale: 2.0,
@@ -160,6 +164,6 @@ fn a_pump_before_the_first_frame_raises_nothing_and_loaded_sees_the_window_size(
 
     queue.pump(0).expect("pump");
     assert_eq!(EVENTS.take(), []);
-    host.frame(FrameInfo { now_ns: 0, size_px: (320, 240), scale: 1.0 }).expect("frame");
+    host.frame(FrameInfo { frame: 1, now_ns: 0, size_px: (320, 240), scale: 1.0 }).expect("frame");
     assert_eq!(EVENTS.take(), [("Loading", Value::F64(0.0)), ("Loaded", Value::F64(320.0))]);
 }

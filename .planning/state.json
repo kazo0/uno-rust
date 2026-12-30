@@ -1,12 +1,118 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v2.0",
-  "phases": [],
+  "milestone": "v2.0 — Every platform",
+  "phases": [
+    {
+      "number": "12",
+      "name": "Drawing Faults, Start Faults and Mac CI",
+      "status": "in_progress"
+    },
+    {
+      "number": "13",
+      "name": "Touch and Scrolling",
+      "status": "pending"
+    },
+    {
+      "number": "14",
+      "name": "Text, Keys and Theme Animations",
+      "status": "pending"
+    },
+    {
+      "number": "15",
+      "name": "One Host Driver",
+      "status": "pending"
+    },
+    {
+      "number": "16",
+      "name": "Shared Desktop Loop",
+      "status": "pending"
+    },
+    {
+      "number": "17",
+      "name": "Text Contract, Keys and Precise Scrolling",
+      "status": "pending"
+    },
+    {
+      "number": "18",
+      "name": "System Settings, Services and Fonts",
+      "status": "pending"
+    },
+    {
+      "number": "19",
+      "name": "Screen Reader Core and Windows Bridge",
+      "status": "pending"
+    },
+    {
+      "number": "20",
+      "name": "Linux Window, Drawing and Input",
+      "status": "pending"
+    },
+    {
+      "number": "21",
+      "name": "Linux Typing, Services and Orca",
+      "status": "pending"
+    },
+    {
+      "number": "22",
+      "name": "macOS Window with Metal",
+      "status": "pending"
+    },
+    {
+      "number": "23",
+      "name": "macOS Typing, Services and VoiceOver",
+      "status": "pending"
+    },
+    {
+      "number": "24",
+      "name": "Browser Services and ARIA",
+      "status": "pending"
+    },
+    {
+      "number": "25",
+      "name": "Phone Width and Long Lists",
+      "status": "pending"
+    },
+    {
+      "number": "26",
+      "name": "Phone Behaviour in the Core",
+      "status": "pending"
+    },
+    {
+      "number": "27",
+      "name": "Touch Editing and Popups",
+      "status": "pending"
+    },
+    {
+      "number": "28",
+      "name": "App Faults That End or Hang the App",
+      "status": "pending"
+    },
+    {
+      "number": "29",
+      "name": "Android Host",
+      "status": "pending"
+    },
+    {
+      "number": "30",
+      "name": "Android Typing, Services and TalkBack",
+      "status": "pending"
+    },
+    {
+      "number": "31",
+      "name": "iOS Host",
+      "status": "pending"
+    },
+    {
+      "number": "32",
+      "name": "iOS Typing, Services and VoiceOver",
+      "status": "pending"
+    }
+  ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 22 · 0% · executing"
   },
-  "updated_at": "2026-12-29T14:58:13.418Z"
+  "updated_at": "2026-12-30T01:39:22.431Z"
 }
