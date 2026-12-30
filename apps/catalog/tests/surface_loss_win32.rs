@@ -532,7 +532,7 @@ mod window {
                 })
             },
             frame,
-            Some(count_input),
+            Some(if scenario.by_hand { input } else { count_input }),
             config,
         );
         let png = std::fs::read(&capture);
@@ -591,6 +591,13 @@ mod window {
         Ok(())
     }
 
+    /// For a person: the page gets the events, as in the catalog itself.
+    fn input(app: &mut App, window: u64, event: &InputEvent<'_>) -> Result<InputResult, String> {
+        app.host.set_host_window(window);
+        app.host.input(event)
+    }
+
+    /// The page does not get the events, so that a mouse over the window cannot change the picture.
     fn count_input(_: &mut App, _: u64, _: &InputEvent<'_>) -> Result<InputResult, String> {
         INPUTS.fetch_add(1, Ordering::Relaxed);
         Ok(InputResult::default())

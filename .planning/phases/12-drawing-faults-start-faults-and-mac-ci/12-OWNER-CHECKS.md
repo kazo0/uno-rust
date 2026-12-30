@@ -1,6 +1,9 @@
 # Checks by the owner on Windows
 
-**Commit to check:** `bc44b1a0`, branch `phase-12/planning`. It is the last commit of phase 12 that changes code.
+**Commit to check:** `bc44b1a0`, branch `phase-12/planning`. It is the last commit of phase 12 that changes the program.
+`fdac4e3a` came later and changes only a test, the window of point 4. **Point 4 needs `fdac4e3a` or later.**
+
+**Status:** all five points are done, see "Results".
 
 Five points. Do them **at the machine itself**, on a PC with a real graphics card. Remote desktop has no graphics driver, so points 3 to 5 prove
 nothing there.
@@ -18,7 +21,8 @@ git diff --stat bc44b1a0 HEAD -- . ':!.planning' ':!.github'
 pwsh -File tools/fetch-skia.ps1
 ```
 
-- The `git diff` line must print nothing. Then the code is that of `bc44b1a0`, also when newer notes are on the branch.
+- The `git diff` line must print nothing. Then the code is that of `bc44b1a0`, also when newer notes are on the branch. From `fdac4e3a` on it
+  prints one file, `apps/catalog/tests/surface_loss_win32.rs`; that is right too.
 - The last line downloads the Skia library and prints its path. It needs the .NET SDK.
 - The first `cargo run` builds everything and takes a while.
 
@@ -60,8 +64,7 @@ function Set-AppTheme($light) {
 try { 1..10 | ForEach-Object { Start-Sleep 3; Set-AppTheme (($old + $_) % 2) } } finally { Set-AppTheme $old }
 ```
 
-The script as a whole has not been run yet; its parts have, except the change of the theme. If the catalog does not change its theme, say so in the
-result.
+If the catalog does not change its theme, say so in the result.
 
 Expected: the open dialog, flyout, menu and tooltip take each theme at once, without a flash of the old colours.
 
@@ -85,7 +88,11 @@ Expected:
 
 ## 3. Drawing with the graphics card
 
-Set the display scale of Windows to **100 %** first. The picture has the size of the real window.
+Set two things in Windows first:
+
+- The display scale to **100 %**. The picture has the size of the real window.
+- The text size to **100 %** (Settings, Accessibility, Text size). `--committed-fonts` does not switch the text size off. With another text size the
+  text differs from the reference, and a `FAIL` says nothing about the graphics card.
 
 ```powershell
 cargo run -p hello -- --gl --frames 3 --committed-fonts --capture target/w32-gl-100.png
@@ -96,8 +103,11 @@ Expected: the second command prints a line with `RESULT=PASS`.
 
 - If the first command prints `GL context unavailable (...); falling back to the software context`, the point is **not done**, even with `PASS`.
 - At a scale of 150 %, compare with `tests/golden/combined-basic-150.png`. At any other scale the result is `SIZE MISMATCH`, which says nothing.
+  The text size must be 100 % here too.
 
 ## 4. Software after the graphics card, in the same window
+
+This needs commit `fdac4e3a` or later. Before it, the test window did not pass the input on to the page, so no click could work.
 
 ```powershell
 cargo test -p catalog --test surface_loss_win32 -- --scenario driver
@@ -141,15 +151,48 @@ Expected: the page comes back and the mouse works. Look at the PowerShell window
 
 Result is one of: ok, not ok (with what you saw), not done.
 
+The owner gave the answers on 2026-12-30. "Carbon" is a Windows laptop with its main monitor at 2560x1600 and 150 %, used at the machine itself. It
+has an Intel Iris Xe (driver 32.0.101.7088) and an NVIDIA RTX 3050 Ti Laptop. The program loaded the OpenGL driver of Intel.
+
 | Point | Result | Date | Device and graphics card | Commit |
 |---|---|---|---|---|
-| 1. Window and mouse | TO FILL | TO FILL | TO FILL | TO FILL |
-| 2. Look of the catalog | TO FILL | TO FILL | TO FILL | TO FILL |
-| 3. Drawing with the graphics card | TO FILL | TO FILL | TO FILL | TO FILL |
-| 4. Software after the graphics card | TO FILL | TO FILL | TO FILL | TO FILL |
-| 5. A real loss | TO FILL | TO FILL | TO FILL | TO FILL |
+| 1. Window and mouse | ok | 2026-12-30 | Carbon, Intel Iris Xe | `9c3fab9d` |
+| 2. Look of the catalog | ok | 2026-12-30 | Carbon, Intel Iris Xe | `9c3fab9d` |
+| 3. Drawing with the graphics card | ok, `PASS` at 150 % (run by an agent) | 2026-12-30 | Carbon, Intel Iris Xe | `9c3fab9d` |
+| 4. Software after the graphics card | ok, second try | 2026-12-30 | Carbon, Intel Iris Xe | `9c3fab9d` with the change of `fdac4e3a` |
+| 5. A real loss | ok, surface not lost | 2026-12-30 | Carbon, Intel Iris Xe | `9c3fab9d` |
 
-If a check leads to a change of the code, points 1 and 2 are done again on the new commit.
+The program of `9c3fab9d` is that of `bc44b1a0`: the `git diff` line of the preparation prints nothing between the two.
+
+**Points 1 and 2.** The owner: "check 1 and 2 are good". They gave no details.
+
+**Point 3.** An agent ran the commands on Carbon, and the comparison tool gave the result. The reference was `combined-basic-150.png`.
+
+| Windows text size | Pixels that differ, of 157,932 | Limit | Result |
+|---|---|---|---|
+| 114 %, two runs | 2,501 (1.5836 %) | 0.07 % | `FAIL` |
+| 100 %, set by the owner | 28 (0.0177 %) | 0.07 % | `PASS` |
+
+In the failed runs, 2,473 of the pixels were in one line of text. The good run printed no line about the software context. 28 is also the number that
+`image-diff-policy-gl.toml` has from 2026-12-17 for this scale and this graphics driver, before plan 12-02. So the new GL interface function of plan
+12-02 works on this driver and stays.
+
+**Point 4.**
+
+- `driver`, first try. The owner: "page was visible but no clicks worked". The cause was the test window, not the program. It counted the input events
+  and never gave them to the page, so no click could work there, with or without a lost surface. `fdac4e3a` repairs the test. It was applied on Carbon
+  as a patch on top of `9c3fab9d`.
+- `driver`, second try. The owner: "good now". Exit code 0, and the two expected lines.
+- `driver-again`. The owner: "good". Exit code 0, and only the line that ends with `making it again`.
+
+**Point 5.** The owner: "looks good". There was no line `GL surface lost` and no fall back to software, so the program noticed no loss.
+
+- Windows logged three `LiveKernelEvent` reports (codes 1a8 and 1b8). They fit the key press, but they do not prove that the driver restarted.
+- **So nobody has seen a real loss of the surface by the driver yet.** What the program does after a loss is proven only with the loss that the test
+  causes on purpose: point 4, and the automatic scenarios of `surface_loss_win32`, which run without a graphics card.
+
+If a check leads to a change of the code, points 1 and 2 are done again on the new commit. **That is not needed here:** the only change is in the test
+file `surface_loss_win32.rs`, which is not part of the catalog program. The program that the owner looked at is the same one that `fdac4e3a` has.
 
 ## Decided already, nothing to do
 
