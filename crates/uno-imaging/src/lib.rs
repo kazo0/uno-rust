@@ -30,7 +30,7 @@ pub mod package_provider;
 pub mod pending_image_releases;
 pub mod wic_animated_gif_decoder;
 
-pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
+pub use animated_frames::{AnimatedFrames, FrameClock, MAX_MISSED_FRAMES, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
     AssetLoadFn, AssetLoader, LoadError, complete_load, display_scale, install_asset_loader,
     install_image_decoder, request_asset, request_path, set_display_scale, take_asset_result,

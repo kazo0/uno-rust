@@ -41,6 +41,8 @@ use uno_types::{RectF, SizeF};
 const ANIMATED_GIF: &str = "Assets/Formats/animated.gif";
 /// `animated_files::gif_with_rows_of_restore_previous`: 26 x 22, 12 frames.
 const RESTORE_PREVIOUS_GIF: &str = "Generated/restore-previous.gif";
+/// The same file, played twice and then no more.
+const TWICE_GIF: &str = "Generated/twice.gif";
 /// The size of the window: room for two images side by side.
 const SIZE: (u32, u32) = (970, 490);
 
@@ -120,10 +122,19 @@ impl ImageEncoderDecoder for CountingDecoder {
 
 /// A file of `tests/assets/package`, or a generated one.
 fn file(path: &str) -> std::io::Result<Vec<u8>> {
-    if path == RESTORE_PREVIOUS_GIF {
-        return Ok(animated_files::gif_with_rows_of_restore_previous());
+    let restore_previous = animated_files::gif_with_rows_of_restore_previous;
+    match path {
+        RESTORE_PREVIOUS_GIF => Ok(restore_previous()),
+        TWICE_GIF => {
+            let mut bytes = restore_previous();
+            let name = b"NETSCAPE2.0";
+            let after = bytes.windows(name.len()).position(|part| part == name).expect("a loop count") + name.len();
+            // The block has 3 bytes: 1, and how often the file repeats after the first play.
+            bytes[after + 2..after + 4].copy_from_slice(&[1, 0]);
+            Ok(bytes)
+        }
+        _ => std::fs::read(support::repo_root().join("tests/assets/package").join(path)),
     }
-    std::fs::read(support::repo_root().join("tests/assets/package").join(path))
 }
 
 extern "C" fn package_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8, _len: usize) {
@@ -276,18 +287,38 @@ impl Window {
     }
 
     fn change_after(&self, time: u64) -> u64 {
+        self.players.iter().map(|player| self.change_of(player, time)).min().expect("an Image")
+    }
+
+    /// When the frame that `player` has at `time` ends.
+    fn change_of(&self, player: &Player, time: u64) -> u64 {
         let durations = self.timing.durations_ns();
-        let next = |player: &Player| {
-            let mut left = (time - player.start) % durations.iter().sum::<u64>();
-            for &duration in durations {
-                if left < duration {
-                    return time + duration - left;
-                }
-                left -= duration;
+        let mut left = (time - player.start) % durations.iter().sum::<u64>();
+        for &duration in durations {
+            if left < duration {
+                return time + duration - left;
             }
-            unreachable!("the time is inside one of the frames")
-        };
-        self.players.iter().map(next).min().expect("an Image")
+            left -= duration;
+        }
+        unreachable!("the time is inside one of the frames")
+    }
+
+    /// Moves the clock to `time` after a pause in which each `Image` missed more than four frames: its
+    /// next frame begins now, and `check` expects the frames that follow from there.
+    fn resume_at(&mut self, time: u64) -> usize {
+        let later: Vec<u64> = self
+            .players
+            .iter()
+            .map(|player| {
+                let fifth = (0..5).fold(self.now, |change, _| self.change_of(player, change));
+                assert!(fifth <= time, "five frames were missed at least");
+                time - self.change_of(player, self.now)
+            })
+            .collect();
+        for (player, later) in self.players.iter_mut().zip(later) {
+            player.start += later;
+        }
+        self.advance_to(time)
     }
 
     /// Moves the clock to `time`, records the window again and checks what it shows. Returns the
@@ -481,6 +512,65 @@ fn a_late_tick_decodes_at_most_the_missed_frames() {
     }
     assert_eq!(late_by_three_frames(&mut window, [false, false]), 6, "three for each Image");
     assert!(living() <= 4);
+}
+
+const HOUR: u64 = 3_600_000_000_000;
+
+/// After a long pause each `Image` goes on with its next frame, for one decode, however long it was.
+#[test]
+fn after_a_long_pause_the_next_frame_is_shown() {
+    let source = bitmap(ANIMATED_GIF, None);
+    let mut window = window_with_two(ANIMATED_GIF, &source, &source);
+    let ten_frames = (0..20).fold(window.now, |time, _| window.change_after(time)) - window.now;
+    for pause in [ten_frames, HOUR] {
+        window.advance_to(window.next_change());
+        assert_eq!(window.resume_at(window.now + pause), 2, "one decode for each Image");
+        // The frame is shown as long as any other time.
+        assert_eq!(window.advance_to(window.next_change() - 1), 0);
+        for _ in 0..3 {
+            window.advance_to(window.next_change());
+        }
+    }
+    both_play(window);
+}
+
+/// The border between the two rules: four missed frames are caught up, five are not.
+#[test]
+fn four_missed_frames_are_caught_up_and_five_are_not() {
+    let mut window = Window::new(ANIMATED_GIF, None);
+    window.show(&bitmap(ANIMATED_GIF, None));
+    for _ in 0..20 {
+        let fifth = |window: &Window| (0..5).fold(window.now, |time, _| window.change_after(time));
+        let decodes = window.advance_to(fifth(&window) - 1);
+        assert!((1..=4).contains(&decodes), "{decodes} decodes to catch up");
+        assert_eq!(window.resume_at(fifth(&window)), 1);
+    }
+}
+
+/// The file has 24 frames to show. A pause that goes far past its end, with `left` frame changes left.
+#[test]
+fn a_finite_animation_ends_on_its_last_frame_after_a_pause() {
+    for left in [23, 5, 4, 1, 0] {
+        let mut window = Window::new(TWICE_GIF, None);
+        assert_eq!((window.expected.len(), window.timing.loop_count()), (12, Some(1)));
+        window.show(&bitmap(TWICE_GIF, None));
+        for _ in left..23 {
+            window.advance_to(window.next_change());
+        }
+        let later = window.now + HOUR;
+        if left > 4 {
+            assert_eq!(window.resume_at(later), 1, "{left} changes left");
+            for _ in 1..left {
+                assert_eq!(window.advance_to(window.next_change()), 1, "{left} changes left");
+            }
+            assert_eq!(window.advance_to(window.next_change()), 0, "the last frame ends");
+        } else {
+            window.advance_to(later);
+        }
+        assert_eq!(Image::frame_index(&window.players[0].image), 11, "{left} changes left");
+        let queue = DispatcherQueue::get_for_current_thread().expect("the queue of the window");
+        assert_eq!(queue.next_wake(), None, "no timer is left, {left} changes left");
+    }
 }
 
 /// A brush shows frame 0, which the playing `Image` has taken: it is decoded once more and kept.
