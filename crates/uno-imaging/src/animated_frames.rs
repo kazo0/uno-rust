@@ -147,7 +147,7 @@ pub struct FrameClock {
 
 #[derive(Clone, Copy, Debug)]
 struct Position {
-    frame: usize,
+    frame: u32,
     /// The host time at which the frame ends.
     ends_ns: u64,
     /// The plays after this one; `None` for an endless animation.
@@ -171,7 +171,7 @@ impl FrameClock {
     ///
     /// Up to [`MAX_MISSED_FRAMES`] frame changes are caught up, and the ends of the frames stay as they
     /// were. After more of them the next frame begins now, also when the animation would be over.
-    pub fn advance(&mut self, now_ns: u64) -> (usize, Option<u64>) {
+    pub fn advance(&mut self, now_ns: u64) -> (u32, Option<u64>) {
         let mut position = self.position;
         for _ in 0..=MAX_MISSED_FRAMES {
             if now_ns < position.ends_ns {
@@ -199,7 +199,7 @@ impl FrameClock {
 
     /// The frame after `position`, shown from `starts_ns`; `None` after the last frame of the last play.
     fn after(&self, position: Position, starts_ns: u64) -> Option<Position> {
-        let (frame, plays_left) = if position.frame + 1 < self.timing.len() {
+        let (frame, plays_left) = if position.frame as usize + 1 < self.timing.len() {
             (position.frame + 1, position.plays_left)
         } else {
             let plays_left = match position.plays_left {
@@ -208,7 +208,7 @@ impl FrameClock {
             };
             (0, plays_left)
         };
-        let duration = *self.timing.durations_ns.get(frame)?;
+        let duration = *self.timing.durations_ns.get(frame as usize)?;
         Some(Position { frame, ends_ns: starts_ns.saturating_add(duration), plays_left })
     }
 }

@@ -409,7 +409,7 @@ fn frame_clock_gives_frame_at_without_a_long_pause() {
             let left = changes.get(passed).map(|change| change - now);
             assert_eq!(
                 clock.advance(now),
-                (timing.frame_at(now - start), left),
+                (timing.frame_at(now - start) as u32, left),
                 "seed {seed}, {durations:?}, {loop_count:?}, {now} ns after a start at {start} ns"
             );
             if left.is_none() || (loop_count.is_none() && passed + 5 >= changes.len()) {
@@ -455,7 +455,7 @@ fn frame_clock_ends_after_a_long_pause() {
         if left > 4 {
             for frame in 9 - left..9 {
                 let duration = timing.durations_ns()[frame % 3];
-                assert_eq!(clock.advance(now), (frame % 3, Some(duration)), "{left} changes left");
+                assert_eq!(clock.advance(now), ((frame % 3) as u32, Some(duration)), "{left} changes left");
                 now += duration;
             }
         }
@@ -473,7 +473,7 @@ fn frame_clock_does_not_overflow() {
         // Together the 5,000 frames last longer than the clock can count.
         let mut clock = FrameClock::new(timing.clone(), 0);
         for step in 1..4_000u64 {
-            assert_eq!(clock.advance(step * longest), (step as usize, Some(longest)));
+            assert_eq!(clock.advance(step * longest), (step as u32, Some(longest)));
         }
         let start = u64::MAX - 3 * longest;
         let mut clock = FrameClock::new(timing, start);

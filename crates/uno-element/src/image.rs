@@ -169,7 +169,7 @@ struct ImageState {
     current: Option<Rc<ImageSurface>>,
     /// The source version `ImageOpened` was raised for (Uno `_imageOpenedVersion`).
     image_opened_version: Option<u64>,
-    frame_index: usize,
+    frame_index: u32,
     /// The layout-rounded drawn size (`_imageSprite.Size`).
     sprite: SizeF,
     animation: Option<Animation>,
@@ -523,8 +523,7 @@ fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
     let (frame, left) = animation.clock.advance(now);
     let changed = frame != state.frame_index;
     if changed {
-        let index = u32::try_from(frame).map_err(|_| GfxError::Decode)?;
-        let picture = animation.player.decode_frame(&frames, index);
+        let picture = animation.player.decode_frame(&frames, frame);
         if picture.is_err() {
             let _ = animation.timer.stop();
         }
@@ -868,7 +867,7 @@ impl Image {
 
     /// The index of the frame the image draws (0 for a still image).
     pub fn frame_index(image: &DependencyObject) -> usize {
-        image.class_data::<ImageState, _>(|data| data.frame_index).unwrap_or(0)
+        image.class_data::<ImageState, _>(|data| data.frame_index as usize).unwrap_or(0)
     }
 
     /// The layout-rounded size the image is drawn at.
