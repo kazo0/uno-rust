@@ -91,6 +91,7 @@ impl DrawingFactory for SkiaDrawingFactory {
         tile_mode: GradientTileMode,
         local_matrix: &Matrix3x2,
     ) -> Result<Arc<dyn Shader>, GfxError> {
+        check_gradient(colors, color_positions)?;
         let points = [sk_point(start.x, start.y), sk_point(end.x, end.y)];
         let positions = if color_positions.is_empty() {
             null()
@@ -123,6 +124,7 @@ impl DrawingFactory for SkiaDrawingFactory {
         tile_mode: GradientTileMode,
         local_matrix: &Matrix3x2,
     ) -> Result<Arc<dyn Shader>, GfxError> {
+        check_gradient(colors, color_positions)?;
         let raw = radial_gradient(
             &self.lib,
             center,
@@ -235,6 +237,14 @@ impl DrawingFactory for SkiaDrawingFactory {
             Ok(Arc::new(filter))
         }
     }
+}
+
+/// Skia takes one count for both lists, so a shorter list of positions would be read past its end.
+fn check_gradient(colors: &[Color], color_positions: &[f32]) -> Result<(), GfxError> {
+    if colors.is_empty() || !(color_positions.is_empty() || color_positions.len() == colors.len()) {
+        return Err(GfxError::InvalidGradient);
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

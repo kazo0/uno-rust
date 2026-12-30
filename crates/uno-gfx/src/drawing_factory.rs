@@ -30,6 +30,9 @@ pub trait DrawingFactory {
     ) -> Result<Box<dyn SoftwareRenderTarget>, GfxError>;
 
     /// Creates a linear-gradient shader in the current coordinate space.
+    ///
+    /// `color_positions` has one position for each colour, or is empty for evenly spaced colours.
+    /// Any other number of positions, or no colours, is `GfxError::InvalidGradient`.
     fn create_linear_gradient_shader(
         &self,
         start: PointF,
@@ -40,7 +43,8 @@ pub trait DrawingFactory {
         local_matrix: &Matrix3x2,
     ) -> Result<Arc<dyn Shader>, GfxError>;
 
-    /// Creates a radial-gradient shader with per-axis radius and a possibly-offset origin.
+    /// Creates a radial-gradient shader with per-axis radius and a possibly-offset origin. The rule
+    /// for `colors` and `color_positions` is that of `create_linear_gradient_shader`.
     #[allow(clippy::too_many_arguments)]
     fn create_radial_gradient_shader(
         &self,
