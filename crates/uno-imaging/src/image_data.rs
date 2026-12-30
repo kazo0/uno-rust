@@ -59,7 +59,7 @@ impl ImageSurface {
             width,
             height,
             largest_picture,
-            byte_count: u64::from(width) * u64::from(height) * 4 + file,
+            byte_count: largest_picture * 4 + file,
         }))
     }
 
@@ -106,7 +106,8 @@ impl ImageSurface {
     }
 
     /// Uno `DecodedByteCount`: 4 bytes per pixel of one picture (the port draws the pictures
-    /// themselves, so there is no separate texture to count), and the file of an animated image.
+    /// themselves, so there is no separate texture to count), and the file of an animated image. That one
+    /// holds the picture of the load at the size of the file or the drawn one, so the larger one counts.
     pub fn decoded_byte_count(&self) -> u64 {
         self.byte_count
     }

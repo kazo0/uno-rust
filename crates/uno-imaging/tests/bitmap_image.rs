@@ -189,15 +189,16 @@ fn decode_pixel_width_scales_height_by_aspect_ratio() {
     assert_eq!(first.height(), expected_h as u32);
 }
 
-/// An animated image counts one picture at its size and the file, however many frames it has. The size
-/// is the scaled one.
+/// An animated image counts one picture and the file, however many frames it has. With `DecodePixelWidth`
+/// it still holds the picture of the load at the size of the file (480 x 480), until somebody shows it.
+/// So the larger one of the two pictures counts.
 #[test]
 fn an_animated_image_counts_one_picture_and_the_file() {
     let file = std::fs::read(support::images_root().join("animated.gif")).expect("fixture").len() as u64;
     support::install_skia_decoder();
     support::reset();
     support::auto_serve(Some(support::images_root()));
-    for (decode_width, side) in [(None, 480), (Some(60), 60)] {
+    for (decode_width, side, largest) in [(None, 480, 480), (Some(60), 60, 480), (Some(600), 600, 600)] {
         let image = BitmapImage::create();
         if let Some(width) = decode_width {
             image
@@ -210,7 +211,9 @@ fn an_animated_image_counts_one_picture_and_the_file() {
         let data = BitmapImage::image_data(&image);
         let surface = data.surface().expect("a surface");
         assert_eq!(surface.size(), (side as u32, side as u32));
-        assert_eq!(surface.decoded_byte_count(), side as u64 * side as u64 * 4 + file, "{side} pixels wide");
+        let held = surface.frames().and_then(|frames| frames.first_picture().ok()).expect("the picture of the load");
+        assert_eq!((held.width(), held.height()), (480, 480));
+        assert_eq!(surface.decoded_byte_count(), largest * largest * 4 + file, "{side} pixels wide");
     }
 }
 
