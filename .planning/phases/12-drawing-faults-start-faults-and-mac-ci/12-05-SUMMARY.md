@@ -59,7 +59,7 @@ status: complete
 
 **`image-diff --all` compares every reference with the policy it is given, and fails on missing, old and identical candidate files (CO-140).**
 
-TOOL-07 is not complete: plans 03, 08 and 09 also carry it.
+TOOL-07 is not complete: plans 02, 08 and 09 also carry it.
 
 ## Task Commits
 
