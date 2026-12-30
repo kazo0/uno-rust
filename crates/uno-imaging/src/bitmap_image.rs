@@ -47,7 +47,6 @@ use uno_meta::tables::{
 use uno_props::{ClassVTable, DependencyObject, Value};
 use uno_types::Uri;
 
-use crate::animated_frames::AnimatedFrames;
 use crate::asset_loader::{self, LoadError, LoadOwner, PendingRequest};
 use crate::exif_orientation;
 use crate::image_data::{ImageData, ImageSurface};
@@ -364,13 +363,6 @@ impl BitmapImage {
     pub fn image_frames(image: &DependencyObject) -> Option<Rc<ImageFrames>> {
         with_core(image, |core| core.image_data.surface().and_then(|surface| surface.frames()))
             .flatten()
-    }
-
-    /// The frame displayed at `elapsed_ns` since the source opened (0 before a load or for a
-    /// still image); timing is the decoded frames' durations and loop count.
-    pub fn frame_at(image: &DependencyObject, elapsed_ns: u64) -> usize {
-        Self::image_frames(image)
-            .map_or(0, |frames| AnimatedFrames::from_image_frames(&frames).frame_at(elapsed_ns))
     }
 
     /// Registers an `ImageOpened` handler; returns the token that removes it.

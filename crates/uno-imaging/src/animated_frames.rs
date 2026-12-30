@@ -6,12 +6,11 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 //!   winui@14364e6c src/dxaml/xcp/components/imaging/AsyncImageDecoder.cpp
 //!
-//! The core reads no clock (D-18): the host passes the elapsed time (in nanoseconds) and
-//! [`AnimatedFrames::frame_at`] maps it to a frame index from the durations `sk_codec`
-//! reported. Zero-duration frames use the 100 ms minimum Uno and browsers apply
-//! (`SkiaImageDecoder.cs:94`: `durations[i] = duration > 0 ? duration : 100`). `loop_count` is
-//! `None` for an infinite animation, or `Some(n)` for `n` repeats after the first play
-//! (`Some(0)` plays once); after the last allowed play the final frame stays.
+//! The core reads no clock (D-18): the host passes its time (in nanoseconds), and the durations
+//! `sk_codec` reported say which frame is shown. Zero-duration frames use the 100 ms minimum Uno
+//! and browsers apply (`SkiaImageDecoder.cs:94`: `durations[i] = duration > 0 ? duration : 100`).
+//! `loop_count` is `None` for an infinite animation, or `Some(n)` for `n` repeats after the first
+//! play (`Some(0)` plays once); after the last allowed play the final frame stays.
 //!
 //! [`FrameClock`] is the clock of an image that plays. As WinUI's `SharedState` it knows the frame,
 //! when that ends and the plays that are left, so a step does not add up the durations of the file.
@@ -94,7 +93,8 @@ impl AnimatedFrames {
         self.durations_ns.is_empty()
     }
 
-    /// The frame displayed at `elapsed_ns` since the animation started.
+    /// The frame that belongs to `elapsed_ns` since the animation started. An `Image` has a
+    /// [`FrameClock`], which differs after a long pause; this is what its tests compare it with.
     ///
     /// A frame's interval is half-open: at the exact sum of the earlier durations the next
     /// frame is shown. After the last frame the animation loops per the loop count; once a
