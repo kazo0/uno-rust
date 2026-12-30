@@ -37,9 +37,12 @@ jobs:
         os:
           - windows-latest
           - ubuntu-latest
+          - macos-26
+          - ubuntu-26.04-arm
     runs-on: ${{ matrix.os }}
     # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
-    # these steps took at most 95 minutes.
+    # these steps took at most 95 minutes. Those runs were on Windows and Linux x64; there is no
+    # measurement for macOS and arm64 Linux yet.
     timeout-minutes: 130
     # The test programs with debug info do not fit on the disk of the Linux runner. The dist
     # profile, which the size budget measures, does not use these settings.
@@ -155,9 +158,12 @@ jobs:
         os:
           - windows-latest
           - ubuntu-latest
+          - macos-26
+          - ubuntu-26.04-arm
     runs-on: ${{ matrix.os }}
     # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
     # these steps took at most 30 minutes. The margin is larger because this job builds from nothing.
+    # Those runs were on Windows and Linux x64; there is no measurement for macOS and arm64 Linux yet.
     timeout-minutes: 60
     # The test programs with debug info do not fit on the disk of the Linux runner. The dist
     # profile, which the size budget measures, does not use these settings.
