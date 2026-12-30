@@ -79,6 +79,7 @@ macro_rules! skia_functions {
         fn sk_colorfilter_new_luma_color() -> *mut sys::sk_colorfilter_t;
         fn sk_colorfilter_new_mode(c: sys::sk_color_t, mode: sys::sk_blendmode_t) -> *mut sys::sk_colorfilter_t;
         fn sk_colorfilter_unref(filter: *mut sys::sk_colorfilter_t);
+        fn sk_colortype_get_default_8888() -> sys::sk_colortype_t;
         fn sk_data_get_bytes(arg1: *const sys::sk_data_t) -> *const u8;
         fn sk_data_get_size(arg1: *const sys::sk_data_t) -> usize;
         fn sk_data_new_with_copy(src: *const ::std::os::raw::c_void, length: usize) -> *mut sys::sk_data_t;
