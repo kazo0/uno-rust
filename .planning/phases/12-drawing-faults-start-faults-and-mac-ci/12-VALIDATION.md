@@ -48,10 +48,11 @@ created: "2026-12-29"
 | 12-07-03 | 07 | 2 | APP-16 | T-12-15 | C status and last error; the frame ends | C ABI, goldens | `cargo test -p uno-capi --no-fail-fast`; `cargo clippy --workspace --all-targets -- -D warnings` | yes, cases new | pending |
 | 12-08-01 | 08 | 2 | TOOL-07 | T-12-18, T-12-19 | GitHub runners only; no skip | static, then the CI run | see the plan | yes | pending |
 | 12-08-02 | 08 | 2 | TOOL-07 | T-12-20 | Each check reports its own result | static, then the CI run | `node -e "const t=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); const n=t.split('\n').filter(l=>l.trim()==='id: tests').length; console.log(n); if(n!==1\|\|t.includes(String.fromCharCode(9))) process.exit(1)"` | yes | pending |
-| 12-09-01 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-22 | Only assert messages are copied | static | see the plan | no, Task 1 makes them | pending |
-| 12-09-02 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-21 | Only the owner decides | by a person | none: needs a person | — | pending |
-| 12-09-03 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-21 | Only a person records a check | by a person | none: needs a person | — | pending |
-| 12-09-04 | 09 | 3 | APP-15, APP-16, TOOL-07 | T-12-21 | Nothing recorded that was not done | static | see the plan | no, Task 1 makes them | pending |
+| 12-09-01 | 09 | 4 | APP-15, APP-16, TOOL-07 | T-12-22 | Only assert messages are copied | static | see the plan | no, Task 1 makes them | pending |
+| 12-09-02 | 09 | 4 | APP-15, APP-16, TOOL-07 | T-12-21 | Only a person records a check | by a person | none: needs a person | — | pending |
+| 12-09-03 | 09 | 4 | APP-15, APP-16, TOOL-07 | T-12-21 | Nothing recorded that was not done | static | see the plan | no, Task 1 makes them | pending |
+| 12-10-01 | 10 | 3 | TOOL-07 | T-12-23, T-12-24 | Every readout keeps its byte order; pictures on Windows are byte-identical | unit, goldens, browser | `cargo test -p uno-gfx-skia -p uno-skia-sys --no-fail-fast`; `node tools/wasm/test.mjs catalog --case pairs --timeout-ms 3600000`; the rest in the plan | yes, cases new | pending |
+| 12-10-02 | 10 | 3 | TOOL-07 | T-12-25 | The underline is exact at both ends | unit | `cargo test -p uno-host-headless --test text_input` | yes, one case changed | pending |
 
 ## Wave 0 Requirements
 

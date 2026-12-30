@@ -84,7 +84,7 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
 **Can run beside**: Phase 13, Phase 14
 **Own research**: No
 **Decided**: build and core tests must pass on every system before a merge; the full picture comparison runs each night (owner, 2026-12-29)
-**Owner decides**: at its end, what happens with the two tests that fail on the Mac
+**Decided**: the two tests that fail on the Mac are repaired by correcting the cause or the test, in plan 12-10 (owner, 2026-12-29)
 **Note**: If planning gives more than ten plans, the Mac and arm64 jobs, the two failing tests and CO-140 become a phase of their own.
 **Success Criteria** (what must be TRUE):
   1. When a test makes the GPU surface fail or takes it away, the catalog window shows its page again, on a new surface or in software, and one empty frame does not stop the next ones.
@@ -92,23 +92,26 @@ Full details: [milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md). What was
   3. A gradient with too few positions, an animated image that is too large and a visual inside itself each give an error or a safe picture, and the app goes on drawing.
   4. CI runs the core tests on macOS and arm64 Linux and they pass; the cause of the two failing tests is written down, and no tolerance is wider without the owner.
   5. A person does check 1 (window and mouse) and check 5 (look of the catalog) on Windows, so that a good state is on record before the host code moves.
-**Plans**: 9 plans
+**Plans**: 8/10 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 12-01-PLAN.md — The surface fails and the window shows its page in software (CO-68), tracer (wave 1)
-- [ ] 12-02-PLAN.md — Check of the Skia library at start, library for macOS and arm64 Linux (CO-74) (wave 1)
-- [ ] 12-03-PLAN.md — Checks for gradients and for all frames of an animated image (CO-77, CO-78) (wave 1)
-- [ ] 12-04-PLAN.md — Frame status of the core, two fixed sizes in the C contract (wave 1)
-- [ ] 12-05-PLAN.md — `image-diff --all` passes and stops only for the right reason (CO-140) (wave 1)
+- [x] 12-01-PLAN.md — The surface fails and the window shows its page in software (CO-68), tracer (wave 1)
+- [x] 12-02-PLAN.md — Check of the Skia library at start, library for macOS and arm64 Linux (CO-74) (wave 1)
+- [x] 12-03-PLAN.md — Checks for gradients and for all frames of an animated image (CO-77, CO-78) (wave 1)
+- [x] 12-04-PLAN.md — Frame status of the core, two fixed sizes in the C contract (wave 1)
+- [x] 12-05-PLAN.md — `image-diff --all` passes and stops only for the right reason (CO-140) (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 12-06-PLAN.md — GL once more, no GL configuration, close order, empty frame (CO-68, CO-69, CO-70, CO-72) (wave 2)
-- [ ] 12-07-PLAN.md — No visual inside itself (CO-87) (wave 2)
-- [ ] 12-08-PLAN.md — The test jobs on macOS and arm64 Linux (wave 2)
+- [x] 12-06-PLAN.md — GL once more, no GL configuration, close order, empty frame (CO-68, CO-69, CO-70, CO-72) (wave 2)
+- [x] 12-07-PLAN.md — No visual inside itself (CO-87) (wave 2)
+- [x] 12-08-PLAN.md — The test jobs on macOS and arm64 Linux (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 12-09-PLAN.md — Cause of the two Mac tests, decision and checks 1 and 5 by the owner (wave 3)
+- [ ] 12-10-PLAN.md — The two fixes for macOS: Skia's native colour type, the underline against the text advance (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 12-09-PLAN.md — Record of the two Mac tests, checks 1 and 5 by the owner (wave 4)
 
 ### Phase 13: Touch and Scrolling
 **Goal**: A finger scrolls every list by the right distance, a click can be taken back, and two fingers zoom.
@@ -420,7 +423,7 @@ Phases run in the order of their numbers. "Can run beside" says which ones may r
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 0/9 | Not started | - |
+| 12. Drawing Faults, Start Faults and Mac CI | v2.0 | 8/10 | In Progress | - |
 | 13. Touch and Scrolling | v2.0 | 0/TBD | Not started | - |
 | 14. Text, Keys and Theme Animations | v2.0 | 0/TBD | Not started | - |
 | 15. One Host Driver | v2.0 | 0/TBD | Not started | - |

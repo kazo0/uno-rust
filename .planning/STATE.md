@@ -13,8 +13,8 @@ state_head: aaf1624e5d646fc0eb590e16c4cf49b34da40ee0
 progress:
   total_phases: 21
   completed_phases: 0
-  total_plans: 9
-  completed_plans: 0
+  total_plans: 10
+  completed_plans: 8
   percent: 0
 ---
 
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 
 ## Current Position
 
-Phase: 12 (Drawing Faults, Start Faults and Mac CI) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
+Phase: 12 (Drawing Faults, Start Faults and Mac CI) — EXECUTING
+Plan: 8 of 10 done; next 12-10, then 12-09
+Status: Executing
 Last activity: 2026-12-29 — Roadmap of v2.0 written, phases 12 to 32
 
 Progress: [░░░░░░░░░░] 0% (0 of 21 phases)
