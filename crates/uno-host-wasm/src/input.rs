@@ -346,10 +346,10 @@ impl BrowserHost {
         // into a single rAF. Window activation alone changes nothing visible here, so it only
         // follows the tree.
         // ponytail: one frame per routed event. The core now reports the visuals it changed
-        // (`needs_another_frame`), so asking only then would save the frame of an event that
+        // (`frame_status`), so asking only then would save the frame of an event that
         // changes nothing; that needs a check of what input changes without a mark.
         let activation = matches!(event.kind, InputKind::Activated | InputKind::Deactivated);
-        if !activation || crate::needs_another_frame(&self.root, now) {
+        if !activation || uno_element::frame_status(&self.root, now).again {
             raise_signals(SIGNAL_FRAME);
         }
         if self.dispatcher.next_wake().is_some_and(|deadline| deadline <= now) {
