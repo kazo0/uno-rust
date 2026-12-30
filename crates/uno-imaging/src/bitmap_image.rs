@@ -24,7 +24,8 @@
 //! URI loads go through Uno's bitmap cache unless it is disabled or `CreateOptions` has
 //! `IgnoreImageCache`: one load per key (URI, decode size, display scale) is shared by every
 //! source opening it, its result is the cache's (never released by a source) and a failed load is
-//! evicted. A stream (`set_source`) is decoded on the UI thread from a posted work item when the
+//! evicted, as is a file with a later frame that cannot be decoded (`fail_playback`). A stream
+//! (`set_source`) is decoded on the UI thread from a posted work item when the
 //! source opens; Uno decodes it on a worker thread and applies it from a dispatched continuation.
 
 use std::any::Any;
@@ -274,6 +275,26 @@ impl BitmapImage {
     /// its pixels until the source is opened again for it.
     pub fn dispose(image: &Strong<DependencyObject>) {
         image_source::dispose(image);
+    }
+
+    /// WinUI `CBitmapImage::OnDownloadImageAvailableImpl` for a frame that failed: a later frame of the
+    /// animated `surface` cannot be decoded, so the source has an error in place of it, with
+    /// `ImageFailed` and a pixel size of 0. The bitmap cache loads the file again for the next source.
+    ///
+    /// An `Image` that plays the surface calls this. Nothing happens when the source has another surface
+    /// by now, or none: another `Image` was first, or the source was changed. The event runs code of the
+    /// app, so the caller borrows no data of an object.
+    pub fn fail_playback(source: &Strong<DependencyObject>, surface: &Rc<ImageSurface>) {
+        let open = with_core(source, |core| Some((core.begin_failed_open(surface)?, core.source_version)));
+        let Some((token, version)) = open.flatten() else {
+            return;
+        };
+        CACHE.with(|cache| {
+            cache.borrow_mut().retain(|(_, entry)| {
+                !entry.borrow().result.as_ref().is_some_and(|data| data.same_surface(Some(surface)))
+            });
+        });
+        finish(source, token, version, error_data("image could not be decoded"));
     }
 
     /// Uno `IsOpened`: whether the source holds decoded data.

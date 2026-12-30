@@ -431,7 +431,8 @@ fn ticks(ns: u64) -> i64 {
 }
 
 /// Shows the frame that is due at the host time `now` and sets the timer to its end. Returns whether
-/// the frame changed. When it cannot be decoded, the image keeps the frame it shows.
+/// the frame changed. When it cannot be decoded, the image keeps the frame it shows and the timer
+/// stops.
 fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
     let Some(animation) = &mut state.animation else {
         return Ok(false);
@@ -445,7 +446,11 @@ fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
     let changed = frame != state.frame_index;
     if changed {
         let index = u32::try_from(frame).map_err(|_| GfxError::Decode)?;
-        animation.picture = animation.player.decode_frame(&frames, index)?;
+        let picture = animation.player.decode_frame(&frames, index);
+        if picture.is_err() {
+            let _ = animation.timer.stop();
+        }
+        animation.picture = picture?;
         state.frame_index = frame;
     }
     let _ = match left {
@@ -456,7 +461,9 @@ fn show_due_frame(state: &mut ImageState, now: u64) -> Result<bool, GfxError> {
 }
 
 /// Uno `AnimatedImageFrameProvider.OnTimerCallback`: show the frame for the current host time and
-/// re-arm the timer for the end of that frame (or stop once a finite loop count is played out).
+/// re-arm the timer for the end of that frame (or stop once a finite loop count is played out). When
+/// the frame cannot be decoded, the source has failed, as in WinUI: the error comes back to each image
+/// that shows the source, for the next measure.
 extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(image) = image_for(ctx) else {
         return;
@@ -464,19 +471,16 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some(now) = DispatcherQueue::get_for_current_thread().and_then(|queue| queue.now_ns()) else {
         return;
     };
-    let shown = image
-        .class_data_mut::<ImageState, _>(|state| {
-            let shown = show_due_frame(state, now);
-            if shown.is_err()
-                && let Some(animation) = &state.animation
-            {
-                let _ = animation.timer.stop();
+    let step = image.class_data_mut::<ImageState, _>(|state| (show_due_frame(state, now), state.current.clone()));
+    match step {
+        Some((Ok(true), _)) => UIElement::invalidate_render(&image),
+        // The borrow has ended: the event of the source may change the image. So this comes last.
+        Some((Err(_), Some(surface))) => {
+            if let Some(source) = source_of(&image) {
+                BitmapImage::fail_playback(&source, &surface);
             }
-            shown
-        })
-        .unwrap_or(Ok(false));
-    if shown == Ok(true) {
-        UIElement::invalidate_render(&image);
+        }
+        _ => {}
     }
 }
 

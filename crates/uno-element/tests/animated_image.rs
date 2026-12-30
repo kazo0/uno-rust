@@ -17,7 +17,8 @@ use std::sync::{Arc, Weak};
 use uno_base::Strong;
 use uno_dispatch::DispatcherQueue;
 use uno_element::{
-    Border, ContentRoot, Image, ImageBrush, Panel, StackPanel, UIElement, UIElementCollection, composition_target,
+    Border, ContentRoot, Image, ImageBrush, Panel, RoutedEventArgs, StackPanel, UIElement, UIElementCollection,
+    composition_target,
 };
 use uno_gfx::{
     DrawingFactory, FrameDecoder, GfxError, Image as GfxImage, ImageEncoderDecoder, ImageFrames, ImageSampling,
@@ -25,8 +26,8 @@ use uno_gfx::{
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_host::HostCallbacks;
 use uno_imaging::{
-    AnimatedFrames, AssetLoader, BitmapImage, LoadError, WicAnimatedGifDecoder, complete_load, install_asset_loader,
-    install_image_decoder, set_display_scale, set_enable_bitmap_image_cache,
+    AnimatedFrames, AssetLoader, BitmapImage, ImageFailedEventArgs, LoadError, WicAnimatedGifDecoder, complete_load,
+    install_asset_loader, install_image_decoder, set_display_scale, set_enable_bitmap_image_cache,
 };
 use uno_meta::metadata_api::PropertyIndex;
 use uno_meta::tables::{
@@ -43,8 +44,17 @@ const ANIMATED_GIF: &str = "Assets/Formats/animated.gif";
 const RESTORE_PREVIOUS_GIF: &str = "Generated/restore-previous.gif";
 /// The same file, played twice and then no more.
 const TWICE_GIF: &str = "Generated/twice.gif";
+/// `ANIMATED_GIF` under another name.
+const OTHER_GIF: &str = "Generated/other.gif";
+/// The first 32 frames of `ANIMATED_GIF`: the file ends inside the last of them.
+const CUT_GIF: &str = "Generated/cut.gif";
+/// `ANIMATED_GIF`, but the load waits for `complete_held_load`.
+const HELD_GIF: &str = "Held/animated.gif";
 /// The size of the window: room for two images side by side.
 const SIZE: (u32, u32) = (970, 490);
+
+/// Who raises the event, and what its handler does then.
+type Action = (&'static str, Box<dyn FnOnce()>);
 
 thread_local! {
     /// Frames decoded one at a time on this test thread. The decode at load is not one of them.
@@ -54,6 +64,13 @@ thread_local! {
     /// Animated files that were opened, and those that are still open.
     static OPENED: Cell<usize> = const { Cell::new(0) };
     static OPEN: Cell<usize> = const { Cell::new(0) };
+    /// The frame that cannot be decoded.
+    static BAD_FRAME: Cell<Option<u32>> = const { Cell::new(None) };
+    static HELD_LOAD: Cell<Option<u64>> = const { Cell::new(None) };
+    /// The `ImageFailed` events: who raised it, and the number that `watch` gave to it.
+    static FAILED: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
+    /// Runs once, in the handler of the next `ImageFailed` of this kind.
+    static ON_FAILED: RefCell<Option<Action>> = const { RefCell::new(None) };
 }
 
 fn add(count: &'static std::thread::LocalKey<Cell<usize>>, change: isize) {
@@ -73,11 +90,15 @@ fn living() -> usize {
     PICTURES.with(|pictures| pictures.borrow().iter().filter(|picture| picture.strong_count() > 0).count())
 }
 
-/// Passes each call on to the frames of the Skia decoder and counts those that gave a picture.
+/// Passes each call on to the frames of the Skia decoder and counts those that gave a picture. The bad
+/// frame gives an error.
 struct CountingFrames(ImageFrames);
 
 impl FrameDecoder for CountingFrames {
     fn decode_frame(&self, index: u32, base: Option<(u32, &dyn GfxImage)>) -> Result<Arc<dyn GfxImage>, GfxError> {
+        if BAD_FRAME.get() == Some(index) {
+            return Err(GfxError::Decode);
+        }
         let picture = self.0.decode_frame(index, base)?;
         add(&DECODES, 1);
         track(&picture);
@@ -107,6 +128,9 @@ struct CountingDecoder(Box<dyn ImageEncoderDecoder>);
 
 impl ImageEncoderDecoder for CountingDecoder {
     fn decode(&self, bytes: &[u8]) -> Result<ImageFrames, GfxError> {
+        if BAD_FRAME.get() == Some(0) {
+            return Err(GfxError::Decode); // the load decodes the first frame
+        }
         let frames = self.0.decode(bytes)?;
         if frames.len() > 1 { counted(frames) } else { Ok(frames) }
     }
@@ -123,6 +147,7 @@ impl ImageEncoderDecoder for CountingDecoder {
 /// A file of `tests/assets/package`, or a generated one.
 fn file(path: &str) -> std::io::Result<Vec<u8>> {
     let restore_previous = animated_files::gif_with_rows_of_restore_previous;
+    let asset = |path| std::fs::read(support::repo_root().join("tests/assets/package").join(path));
     match path {
         RESTORE_PREVIOUS_GIF => Ok(restore_previous()),
         TWICE_GIF => {
@@ -133,7 +158,12 @@ fn file(path: &str) -> std::io::Result<Vec<u8>> {
             bytes[after + 2..after + 4].copy_from_slice(&[1, 0]);
             Ok(bytes)
         }
-        _ => std::fs::read(support::repo_root().join("tests/assets/package").join(path)),
+        OTHER_GIF | HELD_GIF => asset(ANIMATED_GIF),
+        CUT_GIF => asset(ANIMATED_GIF).map(|mut bytes| {
+            bytes.truncate(bytes.len() - 4_000);
+            bytes
+        }),
+        _ => asset(path),
     }
 }
 
@@ -141,12 +171,21 @@ extern "C" fn package_loader(_ctx: *mut c_void, request_id: u64, _ptr: *const u8
     let Some(path) = uno_imaging::request_path(request_id) else {
         return;
     };
+    if path.as_str().starts_with("Held/") {
+        HELD_LOAD.set(Some(request_id));
+        return;
+    }
     let result = match file(path.as_str()) {
         Ok(bytes) => Ok(Arc::from(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(LoadError::NotFound),
         Err(error) => Err(LoadError::Io(error.to_string())),
     };
     complete_load(request_id, result);
+}
+
+fn complete_held_load() {
+    let request = HELD_LOAD.take().expect("a load that waits");
+    complete_load(request, Ok(Arc::from(file(HELD_GIF).expect("the file"))));
 }
 
 /// Installs the package loader and the counting decoder on this thread.
@@ -274,6 +313,25 @@ impl Window {
         self.settle();
         self.players.push(Player { image, start: self.now });
         self.check();
+    }
+
+    /// Whether nothing is drawn in the window.
+    fn is_blank(&self) -> bool {
+        let blank = self.factory.create_software_target(SIZE.0, SIZE.1).expect("software target");
+        self.render() == blank.read_pixels()
+    }
+
+    /// Lets the `Image`s play until the first one is to change to its frame `index`, and gives the time
+    /// of that change.
+    fn play_until(&mut self, index: usize) -> u64 {
+        for _ in 0..200 {
+            let time = self.change_of(&self.players[0], self.now);
+            if self.due(&self.players[0], time) == index {
+                return time;
+            }
+            self.advance_to(self.next_change());
+        }
+        panic!("frame {index} does not come");
     }
 
     /// The frame that is due for `player` at `time`.
@@ -632,6 +690,271 @@ fn an_image_that_comes_back_plays_again() {
             assert_eq!(living(), 1);
         }
     }
+}
+
+fn failed(who: &'static str, ctx: *mut c_void) {
+    FAILED.with(|failed| failed.borrow_mut().push((who, ctx.addr())));
+    let action = ON_FAILED.with(|on_failed| on_failed.borrow_mut().take_if(|(whose, _)| *whose == who));
+    if let Some((_, action)) = action {
+        action();
+    }
+}
+
+extern "C" fn source_failed(ctx: *mut c_void, _: &DependencyObject, _: &ImageFailedEventArgs) {
+    failed("source", ctx);
+}
+
+extern "C" fn image_failed(ctx: *mut c_void, _: &DependencyObject, _: &mut RoutedEventArgs) {
+    failed("Image", ctx);
+}
+
+/// Forgets what other files of the same test left, and logs `ImageFailed` of the sources and of the
+/// `Image`s of the window.
+fn watch(sources: &[&Strong<DependencyObject>], window: &Window) {
+    FAILED.with(|failed| failed.borrow_mut().clear());
+    for (number, source) in sources.iter().enumerate() {
+        let number = std::ptr::without_provenance_mut(number);
+        BitmapImage::add_image_failed_handler(source, source_failed, number, None);
+    }
+    for (number, player) in window.players.iter().enumerate() {
+        let number = std::ptr::without_provenance_mut(number);
+        UIElement::add_handler(&player.image, Image::IMAGE_FAILED, image_failed, number, None, false);
+    }
+}
+
+fn on_failed(who: &'static str, action: impl FnOnce() + 'static) {
+    ON_FAILED.with(|on_failed| *on_failed.borrow_mut() = Some((who, Box::new(action))));
+}
+
+fn failures() -> Vec<(&'static str, usize)> {
+    FAILED.with(|failed| failed.borrow().clone())
+}
+
+/// After the failure: the `Image`s show nothing, no picture and no file is left, and nothing more
+/// happens.
+fn ends_with(window: &mut Window, sources: &[&Strong<DependencyObject>], expected: &[(&'static str, usize)]) {
+    assert_eq!(failures(), expected);
+    assert!(window.is_blank(), "nothing is drawn");
+    assert!(window.players.iter().all(|player| Image::current_surface(&player.image).is_none()));
+    for source in sources {
+        assert_eq!((BitmapImage::pixel_width(source), BitmapImage::pixel_height(source)), (0, 0));
+    }
+    assert_eq!((living(), decodes()), (0, 0), "living pictures, decodes since the failure");
+    window.now += HOUR;
+    window.settle();
+    assert_eq!((OPEN.get(), decodes()), (0, 0), "open files, decodes since the failure");
+    assert_eq!(failures(), expected, "no event comes later");
+    let queue = DispatcherQueue::get_for_current_thread().expect("the queue of the window");
+    assert_eq!(queue.next_wake(), None, "no timer is left");
+}
+
+/// Both `Image`s are to show frame 3 in one pass of the dispatcher.
+#[test]
+fn a_bad_frame_raises_image_failed_once() {
+    for cached in [true, false] {
+        set_enable_bitmap_image_cache(cached);
+        BAD_FRAME.set(Some(3));
+        let source = bitmap(ANIMATED_GIF, None);
+        let mut window = Window::new(ANIMATED_GIF, None);
+        window.show(&source);
+        window.show(&source);
+        watch(&[&source], &window);
+        window.now = window.play_until(3);
+        DECODES.set(0);
+        window.root.pump_at(window.now);
+        assert_eq!(failures(), [("source", 0)], "after the tick");
+        window.settle();
+        ends_with(&mut window, &[&source], &[("source", 0), ("Image", 0), ("Image", 1)]);
+    }
+}
+
+/// The second `Image` has its own bad tick before the error reached it.
+#[test]
+fn an_image_that_fails_after_another_one_raises_nothing_more() {
+    BAD_FRAME.set(Some(3));
+    let source = bitmap(ANIMATED_GIF, None);
+    let mut window = Window::new(ANIMATED_GIF, None);
+    window.show(&source);
+    window.advance_to(window.next_change() / 2);
+    window.show(&source);
+    watch(&[&source], &window);
+    window.now = window.play_until(3);
+    window.root.pump_at(window.now);
+    assert_eq!(failures(), [("source", 0)]);
+    window.now = window.change_of(&window.players[1], window.now);
+    assert_eq!(window.due(&window.players[1], window.now), 3);
+    DECODES.set(0);
+    window.root.pump_at(window.now);
+    assert_eq!(failures(), [("source", 0)], "the source has failed already");
+    window.settle();
+    ends_with(&mut window, &[&source], &[("source", 0), ("Image", 0), ("Image", 1)]);
+}
+
+/// Two sources of one URI share the opened file, and each of them fails. After that the bitmap cache
+/// does not have the file any longer.
+#[test]
+fn a_bad_frame_takes_the_file_out_of_the_cache() {
+    BAD_FRAME.set(Some(3));
+    let (first, second) = (bitmap(ANIMATED_GIF, None), bitmap(ANIMATED_GIF, None));
+    let mut window = Window::new(ANIMATED_GIF, None);
+    window.show(&first);
+    window.show(&second);
+    assert_eq!(OPENED.get(), 1, "one opened file");
+    watch(&[&first, &second], &window);
+    window.now = window.play_until(3);
+    DECODES.set(0);
+    window.root.pump_at(window.now);
+    window.settle();
+    ends_with(&mut window, &[&first, &second], &[("source", 0), ("source", 1), ("Image", 0), ("Image", 1)]);
+
+    BAD_FRAME.set(None);
+    window.players.clear();
+    window.show(&bitmap(ANIMATED_GIF, None));
+    assert_eq!(OPENED.get(), 2, "the file is loaded again");
+    for _ in 0..5 {
+        assert_eq!(window.advance_to(window.next_change()), 1);
+    }
+}
+
+/// A handler can give another image to the source that failed, or to the `Image`. The `Image` raises its
+/// event while it is measured, so the file it gets there arrives later, as from the hosts.
+#[test]
+fn a_handler_of_image_failed_can_set_a_new_source() {
+    for (cached, way) in [true, false].into_iter().flat_map(|cached| (0..3).map(move |way| (cached, way))) {
+        set_enable_bitmap_image_cache(cached);
+        BAD_FRAME.set(Some(3));
+        let source = bitmap(OTHER_GIF, None);
+        let mut window = Window::new(ANIMATED_GIF, None);
+        window.show(&source);
+        watch(&[&source], &window);
+        let image = window.players[0].image.clone();
+        let same_source = source.clone();
+        on_failed(if way == 2 { "Image" } else { "source" }, move || {
+            BAD_FRAME.set(None);
+            if way == 0 {
+                BitmapImage::set_uri_source_from_string(&same_source, Some(&format!("ms-appx:///{ANIMATED_GIF}")));
+            } else {
+                let source = Value::Object(bitmap(if way == 1 { ANIMATED_GIF } else { HELD_GIF }, None));
+                image.set_value(PropertyIndex(PROP_IMAGE_SOURCE), source).expect("Source");
+            }
+        });
+        window.now = window.play_until(3);
+        window.root.pump_at(window.now);
+        window.settle();
+        if way == 2 {
+            assert!(window.is_blank(), "the new file is on the way");
+            complete_held_load();
+            window.settle();
+        }
+        window.players[0].start = window.now;
+        window.check();
+        for _ in 0..5 {
+            assert_eq!(window.advance_to(window.next_change()), 1, "the new image plays, way {way}");
+        }
+        let expected: &[_] = if way == 2 { &[("source", 0), ("Image", 0)] } else { &[("source", 0)] };
+        assert_eq!(failures(), expected, "way {way}");
+    }
+}
+
+/// The source counts as opening until it has the error: an `Image` that comes back in the handler does
+/// not make it load the file again, and gets the error.
+#[test]
+fn a_handler_of_image_failed_can_put_the_image_back() {
+    for cached in [true, false] {
+        set_enable_bitmap_image_cache(cached);
+        BAD_FRAME.set(Some(3));
+        let source = bitmap(ANIMATED_GIF, None);
+        let mut window = Window::new(ANIMATED_GIF, None);
+        window.show(&source);
+        watch(&[&source], &window);
+        let opened = OPENED.get();
+        let children = Panel::children(&window.row).expect("children");
+        let image = Value::Object(window.players[0].image.clone());
+        on_failed("source", move || {
+            UIElementCollection::remove_at(&children, 0).expect("remove");
+            UIElementCollection::append(&children, image).expect("append");
+        });
+        window.now = window.play_until(3);
+        DECODES.set(0);
+        window.root.pump_at(window.now);
+        window.settle();
+        assert_eq!(OPENED.get(), opened, "the file is not opened again");
+        ends_with(&mut window, &[&source], &[("source", 0), ("Image", 0)]);
+    }
+}
+
+/// The source got another URI and its load is on the way: the bad frame of the old file is nobody's
+/// failure. The `Image` keeps the last picture until the new one comes.
+#[test]
+fn a_bad_frame_of_a_replaced_file_raises_nothing() {
+    for cached in [true, false] {
+        set_enable_bitmap_image_cache(cached);
+        BAD_FRAME.set(Some(3));
+        let source = bitmap(ANIMATED_GIF, None);
+        let mut window = Window::new(ANIMATED_GIF, None);
+        window.show(&source);
+        watch(&[&source], &window);
+        let time = window.play_until(3);
+        BitmapImage::set_uri_source_from_string(&source, Some(&format!("ms-appx:///{HELD_GIF}")));
+        window.settle();
+        window.check();
+        let shown = window.render();
+        for later in [0, HOUR] {
+            window.now = time + later;
+            window.root.pump_at(window.now);
+            UIElement::invalidate_render(&window.players[0].image);
+            window.settle();
+            assert!(window.render() == shown, "the last picture stays");
+        }
+
+        BAD_FRAME.set(None);
+        complete_held_load();
+        window.settle();
+        window.players[0].start = window.now;
+        window.check();
+        assert_eq!(window.advance_to(window.next_change()), 1, "the new image plays");
+        assert_eq!(failures(), []);
+    }
+}
+
+/// The first frame is decoded at load, and again at the loop.
+#[test]
+fn a_bad_first_frame_raises_image_failed() {
+    set_enable_bitmap_image_cache(false);
+    let source = bitmap(ANIMATED_GIF, None);
+    let mut window = Window::new(ANIMATED_GIF, None);
+    window.players.push(Player { image: image_of(&source), start: 0 });
+    watch(&[&source], &window);
+    BAD_FRAME.set(Some(0));
+    support::append_child(&window.row, &window.players[0].image);
+    window.settle();
+    ends_with(&mut window, &[&source], &[("source", 0), ("Image", 0)]);
+
+    BAD_FRAME.set(None);
+    window.players.clear();
+    let source = bitmap(ANIMATED_GIF, None);
+    window.show(&source);
+    watch(&[&source], &window);
+    BAD_FRAME.set(Some(0));
+    window.now = window.play_until(0);
+    DECODES.set(0);
+    window.root.pump_at(window.now);
+    window.settle();
+    ends_with(&mut window, &[&source], &[("source", 0), ("Image", 0)]);
+}
+
+/// A file that ends inside a frame is not a failure: the frame has what is there.
+#[test]
+fn a_cut_file_plays_without_an_event() {
+    let source = bitmap(CUT_GIF, None);
+    let mut window = Window::new(CUT_GIF, None);
+    assert_eq!(window.expected.len(), 32, "the cut frame counts");
+    window.show(&source);
+    watch(&[&source], &window);
+    for _ in 0..70 {
+        assert_eq!(window.advance_to(window.next_change()), 1);
+    }
+    assert_eq!(failures(), []);
 }
 
 extern "C" fn no_wake(_: *mut c_void) {}
