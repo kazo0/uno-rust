@@ -320,13 +320,15 @@ async function withTimeout(promise, ms, what) {
 const profiles = new Set();
 
 // Launches a disposable headless Chrome and returns a CDP session on its blank page. The caller
-// must call `dispose()`.
-async function launchBrowser(resources) {
+// must call `dispose()`. With `visible` a person sees the window, and the page has the window's size;
+// `closed` resolves when the page is gone.
+async function launchBrowser(resources, { visible = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'uno-cdp-'));
   profiles.add(profile);
   resources.push(() => { removeFolder(profile); profiles.delete(profile); });
   const chrome = track(spawn(chromePath(), [
-    '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    // Without the feature a window behind another one counts as hidden, and a hidden page does nothing.
+    visible ? '--disable-features=CalculateNativeWinOcclusion' : '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--window-size=1100,800',
     // GPU-less Linux (CI): Chrome 137+ gives WebGL no context unless SwiftShader is opted into,
@@ -354,6 +356,7 @@ async function launchBrowser(resources) {
   const version = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   resources.unshift(() => { try { ws.close(); } catch { /* closed */ } });
+  const closed = new Promise((resolveClosed) => { ws.onclose = resolveClosed; });
   const pending = new Map();
   const events = [];
   let nextId = 0;
@@ -404,7 +407,7 @@ async function launchBrowser(resources) {
   // A 1100 x 800 CSS px viewport at DPR 1, so the whole 1024 x 720 host is inside it (headless
   // --window-size leaves a 705 px tall viewport, which clips the host's bottom rows from
   // screenshots). Scenarios that need another DPR override this again.
-  await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  if (!visible) await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Target.setDiscoverTargets', { discover: true });
   // Headless Chrome produces BeginFrames (and so rAF) only while something consumes frames.
   ws.addEventListener('message', (e) => {
@@ -413,7 +416,7 @@ async function launchBrowser(resources) {
       ws.send(JSON.stringify({ id: ++nextId, method: 'Page.screencastFrameAck', params: { sessionId: msg.params.sessionId } }));
     }
   });
-  return { send, evaluate, waitFor, errors, consoleLines, events, version, profile };
+  return { send, evaluate, waitFor, errors, consoleLines, events, version, profile, closed };
 }
 
 // ---------------------------------------------------------------------------------------------

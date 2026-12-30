@@ -30,6 +30,13 @@
 //   report       Validates every raw result from the catalog and upstream runs, recomputes totals,
 //                medians and min/max, and writes JSON and Markdown beside byte-identical copies of
 //                baseline/results.json and BASELINE.md (10-06-3).
+//   animated     The time of one frame of an animated image of 1920 x 1080 on the page's thread
+//                (12.1-05): the Diagnostic package with the two files that
+//                `cargo run --release -p uno-imaging --example frame_time` makes, the same table as
+//                that program, then five seconds of playing for each file and backend. A time over the
+//                limit is a result, not a failure. Run it with nothing else running.
+//   animated-view  For a person: worst.gif plays in a visible window until the window is closed, or
+//                until five seconds before the time limit.
 //
 // No performance claim is published: the report records measurements against the Phase 1 baseline
 // and states no ranking, budget or comparison (SC4).
@@ -40,7 +47,7 @@ import { dirname, join } from 'node:path';
 import { cpus } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 
-const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report'];
+const CASES = ['samples', 'catalog', 'provenance', 'upstream', 'completeness', 'report', 'animated', 'animated-view'];
 const DEFAULT_CASES = ['samples', 'provenance', 'completeness'];
 const BACKENDS = ['raster', 'webgl'];
 // The owner-approved measurement-only deviation for the pinned upstream publications (10-06,
@@ -52,6 +59,11 @@ const WAIT_MS = 15_000;
 const NAV_MS = 60_000;
 const COLORS_MIN = 16;      // the live shell's blank rule (10-05 `live`)
 const IDLE_S = 4;          // quiet window after the interaction (F2)
+// The two files, sizes, steps and limit of crates/uno-imaging/examples/frame_time.rs.
+const ANIMATED = {
+  dir: 'target/animated-bench', files: ['worst.gif', 'photo.webp'], width: 1920, height: 1080, frames: 10,
+  scaled: [[0, 0], [960, 540], [1280, 720]], warmUp: 10, steps: 100, group: 25, limitMs: 16.7, playMs: 5000,
+};
 // The report's required series: catalog cold/isolated per backend (five samples), one warm repeat
 // per backend, and one cold series per pinned upstream app.
 export const REQUIRED_SERIES = [
@@ -1223,12 +1235,163 @@ function caseReport(ctx, report) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// animated and animated-view (12.1-05)
+// ---------------------------------------------------------------------------------------------
+
+// Serves a copy of the package together with the two files.
+async function serveAnimated(ctx) {
+  const dir = join(ctx.evidence, 'animated-page');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  ctx.resources.push(() => rmSync(dir, { recursive: true, force: true }));
+  const files = ctx.pkg.manifest.files.map((f) => f.path);
+  for (const name of files) copyFileSync(join(ctx.pkg.dir, name), join(dir, name));
+  for (const name of ANIMATED.files) copyFileSync(join(ctx.repo, ANIMATED.dir, name), join(dir, name));
+  const { server, port } = await ctx.serve(dir, [...files, ...ANIMATED.files]);
+  ctx.resources.unshift(() => server.close());
+  return port;
+}
+
+async function loadAnimatedPage(browser, port, backend) {
+  await browser.send('Page.navigate', { url: `http://127.0.0.1:${port}/?backend=${backend}` }, NAV_MS);
+  await browser.waitFor('typeof unoHost !== "undefined" && unoHost.started', `${backend} page`, NAV_MS);
+}
+
+// Puts one file on the page and waits until it is open.
+async function openAnimated(browser, name) {
+  await browser.evaluate(`(async () => {
+    const file = new Uint8Array(await (await fetch(${JSON.stringify(name)})).arrayBuffer());
+    const at = Module._uno_diag_animation_buffer(file.length) >>> 0;
+    if (!at) throw new Error('no buffer for ' + file.length + ' bytes');
+    Module.HEAPU8.set(file, at); // read after the call: the heap can have grown
+    if (Module._uno_diag_animation_open() !== 0) throw new Error('not opened');
+    unoHost.dispatchSignals();
+  })()`);
+  await browser.waitFor('Module._uno_diag_animation_step(0, 0, 0) === 0', `${name} to open`);
+}
+
+// The time of each step in ms. The steps of one evaluation run without a break.
+async function timeSteps(browser, width, height) {
+  const times = [];
+  for (let from = 0; from < ANIMATED.warmUp + ANIMATED.steps; from += ANIMATED.group) {
+    const to = Math.min(from + ANIMATED.group, ANIMATED.warmUp + ANIMATED.steps);
+    times.push(...await browser.evaluate(`(() => {
+      const times = [];
+      for (let i = ${from}; i < ${to}; i++) {
+        const start = performance.now();
+        const result = Module._uno_diag_animation_step(i % ${ANIMATED.frames}, ${width}, ${height});
+        times.push(performance.now() - start);
+        if (result !== 0) throw new Error('step ' + i + ' failed');
+      }
+      return times;
+    })()`));
+  }
+  return times.slice(ANIMATED.warmUp);
+}
+
+const medianAndHighest = (times) => {
+  const sorted = [...times].sort((a, b) => a - b);
+  return { count: sorted.length, median: sorted[sorted.length >> 1], highest: sorted[sorted.length - 1] };
+};
+
+async function caseAnimated(ctx, report) {
+  const port = await serveAnimated(ctx);
+  const browser = await ctx.launchBrowser(ctx.resources);
+  await loadAnimatedPage(browser, port, 'raster');
+  const steps = [];
+  for (const name of ANIMATED.files) {
+    await openAnimated(browser, name);
+    if (name === ANIMATED.files[0]) {
+      const refused = await browser.evaluate(`[Module._uno_diag_animation_buffer(0), Module._uno_diag_animation_buffer(64 * 1024 * 1024 + 1),
+        Module._uno_diag_animation_open(), Module._uno_diag_animation_step(${ANIMATED.frames}, 0, 0),
+        Module._uno_diag_animation_step(0, 960, 0), Module._uno_diag_animation_step(0, 4097, 1)]`);
+      report.check('animated.bad_arguments_refused', refused.join() === '0,0,-1,-1,-1,-1', refused.join());
+    }
+    // As for a hidden page, so that the Image of the page does not play between the steps.
+    await browser.evaluate('unoHost.onVisibility(false), true');
+    for (const [width, height] of ANIMATED.scaled) {
+      const times = medianAndHighest(await timeSteps(browser, width, height));
+      steps.push({ file: name, size: `${width || ANIMATED.width} x ${height || ANIMATED.height}`, ...times });
+    }
+    await browser.evaluate('unoHost.onVisibility(true), true');
+  }
+  const playing = [];
+  let renderer = '';
+  // Headless Chrome draws steadily only while something takes its frames.
+  await browser.send('Page.startScreencast', { format: 'jpeg', everyNthFrame: 1 });
+  for (const backend of BACKENDS) {
+    await loadAnimatedPage(browser, port, backend);
+    for (const name of ANIMATED.files) {
+      await openAnimated(browser, name);
+      const from = await browser.evaluate('unoHost.presented');
+      await browser.waitFor(`unoHost.presented > ${from + 1}`, `${name} to play`);
+      // The page's clock, not the time that the callback gets: that one is the refresh, also for a late frame.
+      const played = await browser.evaluate(`new Promise((done) => {
+        const frames = [], pictures = []; const hooks = unoHost.surface.hooks; const end = performance.now() + ${ANIMATED.playMs};
+        hooks.afterFrame = () => pictures.push(performance.now());
+        const next = () => {
+          frames.push(performance.now());
+          if (performance.now() < end) { requestAnimationFrame(next); return; }
+          hooks.afterFrame = null;
+          done({ frames, pictures });
+        };
+        requestAnimationFrame(next);
+      })`);
+      const between = (times) => medianAndHighest(times.slice(1).map((t, i) => t - times[i]));
+      const info = await browser.evaluate('unoHost.surface.info()');
+      report.check(`animated.${backend}.${name}.backend`, info.backend === BACKENDS.indexOf(backend) + 1, `backend=${info.backend}`);
+      renderer = info.gl.renderer ?? renderer;
+      playing.push({ file: name, backend, frames: between(played.frames), pictures: between(played.pictures) });
+    }
+  }
+  const ms = (time) => time.toFixed(1);
+  const table = [
+    `${browser.version.Browser}, ${runnerName().trim()}, WebGL: ${renderer}, commit ${ctx.pkg.manifest.revision}`,
+    `${ANIMATED.steps} frames of ${ANIMATED.width} x ${ANIMATED.height} after ${ANIMATED.warmUp}; the limit is ${ANIMATED.limitMs} ms for the median`, '',
+    '| File | Shown at | Median ms | Highest ms | Limit |', '|---|---|---|---|---|',
+    ...steps.map((r) => `| ${r.file} | ${r.size} | ${ms(r.median)} | ${ms(r.highest)} | ${r.median > ANIMATED.limitMs ? 'OVER' : 'UNDER'} |`), '',
+    `${ANIMATED.playMs / 1000} s of playing; the files have a new picture every 20 ms:`, '',
+    '| File | Backend | Between two animation frames: median ms | Highest ms | Between two shown pictures: median ms | Highest ms | Pictures |',
+    '|---|---|---|---|---|---|---|',
+    ...playing.map((r) => `| ${r.file} | ${r.backend} | ${ms(r.frames.median)} | ${ms(r.frames.highest)} | ${ms(r.pictures.median)} | ${ms(r.pictures.highest)} | ${r.pictures.count + 1} |`), '',
+  ].join('\n');
+  console.log(table);
+  writeFileSync(join(ctx.evidence, 'animated.md'), table);
+  report.fact('animated', { browser: browser.version.Browser, runner: runnerName(), renderer, steps, playing });
+  const valid = (r) => finite(r.median) && finite(r.highest) && r.median > 0;
+  report.check('animated.all_rows', steps.length === ANIMATED.files.length * ANIMATED.scaled.length
+    && steps.every((r) => r.count >= ANIMATED.steps && valid(r)), `rows=${steps.length} steps=${steps.map((r) => r.count).join()}`);
+  report.check('animated.played', playing.length === ANIMATED.files.length * BACKENDS.length
+    && playing.every((r) => valid(r.frames) && valid(r.pictures)), playing.map((r) => r.pictures.count + 1).join());
+  report.check('animated.no_console_errors', browser.errors().length === 0, browser.errors().join(' | '));
+}
+
+async function caseAnimatedView(ctx, report) {
+  const end = Date.now() + ctx.opts.timeoutMs - 5000;
+  const port = await serveAnimated(ctx);
+  const browser = await ctx.launchBrowser(ctx.resources, { visible: true });
+  await loadAnimatedPage(browser, port, 'raster');
+  await openAnimated(browser, ANIMATED.files[0]);
+  report.check('animated-view.opened', browser.errors().length === 0, browser.errors().join(' | '));
+  console.log(`${ANIMATED.files[0]} plays in ${browser.version.Browser}. Close the window to end.`);
+  const why = await Promise.race([browser.closed.then(() => 'the window was closed'), sleep(end - Date.now()).then(() => 'the time was over')]);
+  report.check('animated-view.ended', true, why);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------------------------
 
 export async function prepare(ctx) {
   const cases = ctx.case ? [ctx.case] : DEFAULT_CASES;
   for (const c of cases) if (!CASES.includes(c)) throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
+  if (cases.some((c) => c.startsWith('animated'))) {
+    for (const name of ANIMATED.files) {
+      const path = `${ANIMATED.dir}/${name}`;
+      if (!existsSync(join(ctx.repo, path))) throw new Error(`${path} is missing; make it with: cargo run --release -p uno-imaging --example frame_time`);
+    }
+    ctx.pkg = await ctx.packageFor('Diagnostic');
+  }
   if (cases.includes('catalog')) ctx.pkg = await ctx.packageFor('Release');
 }
 
@@ -1244,6 +1407,8 @@ export async function run(ctx) {
     else if (c === 'upstream') await caseUpstream(ctx, report);
     else if (c === 'completeness') caseCompleteness(ctx, report);
     else if (c === 'report') caseReport(ctx, report);
+    else if (c === 'animated') await caseAnimated(ctx, report);
+    else if (c === 'animated-view') await caseAnimatedView(ctx, report);
     else throw new Error(`unknown measure case ${c}; expected ${CASES.join(', ')}`);
   }
 }
