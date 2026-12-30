@@ -90,8 +90,6 @@ APP-16 is not complete: CO-77 and CO-78 belong to plan 12-03, which was not merg
 | 2 | `1d85ffd3` | `reconcile_children` detaches a moved visual; the inserts in `focus_rect.rs` check their result |
 | 3 | `06c0f015` | the C functions, the example and the render thread test |
 
-Tests and fix of a task are in one commit. The failing runs below were made before each fix.
-
 ## How the tests failed first
 
 For tasks 1 and 3 the new signatures were in place without the guard or the mapping, so the tests failed on their assertions. No test hung.
@@ -109,6 +107,9 @@ For tasks 1 and 3 the new signatures were in place without the guard or the mapp
 
 `insert_refuses_no_visual_that_lost_its_parent` and `insert_refuses_an_unknown_sibling_before_a_cycle` passed before the fix. They guard
 what must stay.
+
+The last check of the swap test, that the next frame inserts nothing, was tried on its own: with the early return of `reconcile_children`
+for an unchanged list switched off, the test fails with `a child was inserted again`. The change was taken back.
 
 The three tests of task 2 were not run on the code before this plan. They show that the guard alone would have broken moves in the core,
 not that moves were broken before.
@@ -161,6 +162,7 @@ uno-host-win32.
    `Given_ContainerVisual.When_Child_Removed_TotalMatrix_Updated`, which puts the child into the second parent without a removal. WinUI
    refuses that, so the test removes the child first. The comment of the test says so (D-07).
 4. **The text about refusals is in a normal comment** above the two C functions, because their doc comments are in the C header.
+5. **Tests and fix of a task are in one commit**, not in two. The failing runs above were made before each fix.
 
 No file outside the plan was changed.
 
