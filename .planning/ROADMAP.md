@@ -166,6 +166,7 @@ Plans:
 **Depends on**: Phase 12, Phase 14
 **Requirements**: HOST-01, HOST-02, HOST-03
 **Carried over**: CO-54, CO-63, CO-65, CO-66, CO-71, CO-73, CO-161
+**From phase 12** (12-VERIFICATION.md): in a run that does not draw continuously, a failed first frame is asked for again; and the host asks the driver whether the GL context was reset, not only Skia and SwapBuffers
 **Can run beside**: Phase 13, Phase 25, Phase 28
 **Own research**: No
 **Success Criteria** (what must be TRUE):

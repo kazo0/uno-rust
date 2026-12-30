@@ -118,8 +118,7 @@ jobs:
         run: df -h .
 
       # The six checks from here on also run when the step `Tests` failed, and the job stays red.
-      # Two known tests fail on macOS; without this condition the results of these checks would be
-      # missing there.
+      # Without this condition one failing test would hide their results.
 
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check

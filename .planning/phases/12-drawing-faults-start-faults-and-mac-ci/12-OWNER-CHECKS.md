@@ -14,7 +14,7 @@ git fetch origin
 git checkout phase-12/planning
 git pull --ff-only
 git lfs pull
-git diff --stat bc44b1a0 HEAD -- . ':!.planning'
+git diff --stat bc44b1a0 HEAD -- . ':!.planning' ':!.github'
 pwsh -File tools/fetch-skia.ps1
 ```
 
