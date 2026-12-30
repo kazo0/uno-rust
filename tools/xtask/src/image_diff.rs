@@ -13,7 +13,8 @@
 //! A comparison whose exclusions leave no pixel to compare also fails.
 //! The diff image is always
 //! written: the reference in grey at half intensity, differing pixels pure red, excluded rects blue.
-//! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar.
+//! `--all` diffs every `tests/golden/*.png` against the `candidate` named in its provenance sidecar. A sidecar
+//! without its picture fails.
 //! A candidate that is missing, not a picture, or the reference itself fails, and the run goes on. So does
 //! a candidate under `target/` that is older than `UNO_ORACLE_STARTED` (milliseconds since 1970); without
 //! that variable one line says that the age was not checked.
@@ -22,7 +23,7 @@
 //! sets of PNG names and writes diffs separately from the Uno comparisons.
 //!
 //! Exit codes: 0 pass, 1 fail (differences, nothing compared, SIZE MISMATCH, missing provenance, and with
-//! `--all` a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
+//! `--all` a missing reference, or a missing, old or identical candidate file), 3 usage or I/O error (with `--all` also a broken reference or sidecar).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -418,12 +419,13 @@ fn all(
     print: Print,
 ) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
-    let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
+    // A picture or its sidecar is enough to name a reference, so one that is lost is not left out.
+    let goldens: BTreeSet<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "png"))
+        .filter(|p| p.extension().is_some_and(|x| x == "png" || x == "json"))
+        .map(|p| p.with_extension("png"))
         .collect();
-    goldens.sort();
     if goldens.is_empty() {
         print(format!(
             "image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass"
@@ -437,6 +439,15 @@ fn all(
     }
     let mut failed = 0;
     for reference in &goldens {
+        if !reference.is_file() {
+            print(format!(
+                "IMAGE-DIFF ref={} REFERENCE missing policy={} RESULT=FAIL",
+                reference.display(),
+                policy.name
+            ));
+            failed += 1;
+            continue;
+        }
         let r = decode(reference)?;
         let sidecar = reference.with_extension("json");
         let text = std::fs::read_to_string(&sidecar);
@@ -1335,6 +1346,26 @@ mod tests {
         assert_eq!(
             out.last().unwrap(),
             "image-diff --all: 3 golden(s), 2 failed"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn image_diff_all_fails_for_a_sidecar_without_its_picture() {
+        let root = all_root("lost", &["a", "b"]);
+        for name in ["a", "b"] {
+            write_png(&root, &format!("target/{name}.png"), 200);
+        }
+        std::fs::remove_file(root.join(GOLDEN_DIR).join("a.png")).unwrap();
+        let (result, out) = lines(&root, &["--all"]);
+        assert_eq!(result, Ok(ExitCode::from(1)), "{out:?}");
+        let line = line_of(&out, "a");
+        assert!(line.contains("REFERENCE missing"), "{line}");
+        assert!(line.ends_with("RESULT=FAIL"), "{line}");
+        assert!(line_of(&out, "b").contains("RESULT=PASS"), "{out:?}");
+        assert_eq!(
+            out.last().unwrap(),
+            "image-diff --all: 2 golden(s), 1 failed"
         );
         std::fs::remove_dir_all(root).unwrap();
     }
