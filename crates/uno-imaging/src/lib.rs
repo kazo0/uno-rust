@@ -28,6 +28,7 @@ pub mod ms_appdata;
 pub mod ms_appx;
 pub mod package_provider;
 pub mod pending_image_releases;
+pub mod wic_animated_gif_decoder;
 
 pub use animated_frames::{AnimatedFrames, MIN_FRAME_DURATION_MS};
 pub use asset_loader::{
@@ -51,3 +52,4 @@ pub use ms_appx::{
 pub use package_provider::{
     PackageBytesFn, PackageLookupFn, install_package_bytes_provider, install_package_provider,
 };
+pub use wic_animated_gif_decoder::WicAnimatedGifDecoder;

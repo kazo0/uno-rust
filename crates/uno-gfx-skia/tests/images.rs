@@ -6,12 +6,17 @@
 //!   uno@2644c82a6f src/Uno.UI.Composition.Drawing/ImageFrames.cs
 //!   uno@2644c82a6f src/Uno.UI.Composition.Skia/Composition/Uno/Drawing/SkiaImageDecoder.cs
 
+use std::sync::Arc;
+
 use uno_gfx::{
-    check_image_caps, DrawingFactory, EdgeExtend, GfxError, ImageSampling, RectF,
-    MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
+    check_image_caps, DrawingFactory, EdgeExtend, FrameDecoder, FrameRule, GfxError, Image,
+    ImageFrames, ImageSampling, RectF, MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS,
 };
 use uno_gfx_skia::SkiaDrawingFactory;
 use uno_skia_sys as sys;
+
+#[path = "../../uno-imaging/tests/support/animated_files.rs"]
+mod animated_files;
 
 const JPG: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.jpg");
 const WEBP: &[u8] = include_bytes!("../../../tests/assets/images/uno-overalls.webp");
@@ -144,6 +149,89 @@ fn animated_frames_decode_with_sk_codec_durations() {
         out
     };
     assert_eq!(frames.durations_ms(), reported.as_slice());
+}
+
+/// Frames 1 to 32 of animated.gif each need the one before. A call without a usable base is refused:
+/// Skia would decode all earlier frames inside this one call, and nobody would see it.
+#[test]
+fn one_frame_is_decoded_onto_its_base_only() {
+    let factory = factory();
+    let frames = factory.create_image_decoder().decode(ANIMATED_GIF).expect("animated.gif decodes");
+    assert_eq!(frames.len(), 33);
+    let mut pictures: Vec<Arc<dyn Image>> = vec![frames.decode_frame(0, None).expect("frame 0")];
+    for index in 1..33 {
+        let rule = FrameRule { required: Some(index - 1), restore_previous: false };
+        assert_eq!(frames.rule(index), Some(rule), "frame {index}");
+        let base = pictures[index as usize - 1].as_ref();
+        pictures.push(frames.decode_frame(index, Some((index - 1, base))).expect("a frame on its base"));
+    }
+
+    let decode = |index: u32, base: Option<u32>| {
+        let base = base.map(|base| (base, pictures[base as usize].as_ref()));
+        let expected = pictures.get(index as usize).map(|picture| picture.read_pixels());
+        frames.decode_frame(index, base).map(|picture| Some(picture.read_pixels()) == expected)
+    };
+    assert_eq!(decode(5, Some(4)), Ok(true));
+    assert_eq!(decode(0, Some(4)), Ok(true), "frame 0 ignores a base");
+    assert_eq!(decode(5, None), Err(GfxError::Decode), "no base");
+    assert_eq!(decode(5, Some(3)), Err(GfxError::Decode), "older than the needed frame");
+    assert_eq!(decode(5, Some(5)), Err(GfxError::Decode), "the frame itself");
+    assert_eq!(decode(5, Some(6)), Err(GfxError::Decode), "a later frame");
+    assert_eq!(decode(33, None), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(decode(33, Some(32)), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(decode(u32::MAX, None), Err(GfxError::Decode), "past the last frame");
+    assert_eq!(frames.rule(33), None);
+
+    let (_, small) = nine_slice_source();
+    let small = small.first_picture().expect("a still picture");
+    assert_eq!(
+        frames.decode_frame(5, Some((4, small.as_ref()))).err(),
+        Some(GfxError::Decode),
+        "another size"
+    );
+}
+
+/// Frames 3 to 5 of the file are "restore previous" and stand on frame 2, and so does frame 6.
+#[test]
+fn a_restore_previous_frame_is_no_base() {
+    let bytes = animated_files::gif_with_rows_of_restore_previous();
+    let frames = factory().create_image_decoder().decode(&bytes).expect("the GIF decodes");
+    assert_eq!(frames.rule(5), Some(FrameRule { required: Some(2), restore_previous: true }));
+    assert_eq!(frames.rule(6), Some(FrameRule { required: Some(2), restore_previous: false }));
+    let second = frames.decode_frame(2, None).expect("frame 2");
+    let fifth = frames.decode_frame(5, Some((2, second.as_ref()))).expect("frame 5");
+    assert!(frames.decode_frame(6, Some((2, second.as_ref()))).is_ok());
+    assert_eq!(frames.decode_frame(6, Some((5, fifth.as_ref()))).err(), Some(GfxError::Decode));
+}
+
+/// The rules come from a file: a frame that needs itself, a later frame or one that is taken away
+/// again would never end or have no base.
+#[test]
+fn with_decoder_refuses_rules_that_cannot_be_followed() {
+    struct NoFrames;
+    impl FrameDecoder for NoFrames {
+        fn decode_frame(&self, _: u32, _: Option<(u32, &dyn Image)>) -> Result<Arc<dyn Image>, GfxError> {
+            Err(GfxError::Decode)
+        }
+    }
+    let (_, still) = nine_slice_source();
+    let picture = still.first_picture().expect("a still picture");
+    let with_rules = |rules: &[(Option<u32>, bool)]| {
+        let rules = rules
+            .iter()
+            .map(|&(required, restore_previous)| FrameRule { required, restore_previous })
+            .collect();
+        ImageFrames::new(vec![picture.clone(); 3], vec![100; 3], None)
+            .with_decoder(rules, Box::new(NoFrames))
+            .map(|frames| frames.len())
+    };
+    assert_eq!(with_rules(&[(None, false), (Some(0), true), (Some(0), false)]), Ok(3));
+    let refused = Err(GfxError::Decode);
+    assert_eq!(with_rules(&[(Some(0), false), (None, false), (None, false)]), refused, "itself");
+    assert_eq!(with_rules(&[(None, false), (Some(2), false), (None, false)]), refused, "a later one");
+    assert_eq!(with_rules(&[(None, false), (None, true), (Some(1), false)]), refused, "restore previous");
+    assert_eq!(with_rules(&[(None, false), (None, false)]), refused, "too few rules");
+    assert_eq!(with_rules(&[(None, false); 4]), refused, "too many rules");
 }
 
 #[test]

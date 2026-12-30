@@ -34,7 +34,8 @@
 //! A multi-frame source animates on a `DispatcherQueueTimer`: each tick reads the host time of the
 //! current pump (`DispatcherQueue::now_ns`), maps the elapsed time to a frame
 //! (`AnimatedFrames::frame_at`) and re-arms the timer for the next frame boundary. No clock is
-//! read here (D-18); the headless host advances a fake clock.
+//! read here (D-18); the headless host advances a fake clock. The tick decodes the frame it shows
+//! (`WicAnimatedGifDecoder`).
 //!
 //! `NineGrid` draws a nine-slice (WinUI `CImageBase` nine-grid rendering); Uno's Skia `Image`
 //! does not implement it (`[NotImplemented("__SKIA__")]`).
@@ -46,11 +47,12 @@ mod image_automation_peer;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use uno_base::{Strong, Weak};
 use uno_dispatch::{DispatcherQueue, DispatcherQueueTimer};
-use uno_gfx::{DrawingFactory, DrawingSession, ImageFrames, ImageSampling, PointF, RectF};
-use uno_imaging::{AnimatedFrames, BitmapImage, ImageData, ImageSurface, Subscription};
+use uno_gfx::{DrawingFactory, DrawingSession, GfxError, ImageFrames, ImageSampling, PointF, RectF};
+use uno_imaging::{AnimatedFrames, BitmapImage, ImageData, ImageSurface, Subscription, WicAnimatedGifDecoder};
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, is_assignable_from};
 use uno_meta::tables::{
     EVENT_IMAGE_IMAGEFAILED, EVENT_IMAGE_IMAGEOPENED, PROP_FRAMEWORKELEMENT_HEIGHT,
@@ -112,6 +114,10 @@ struct Animation {
     timer: DispatcherQueueTimer,
     /// The tick handler's link id, released with the animation.
     link: u64,
+    player: WicAnimatedGifDecoder,
+    /// The picture that is shown; `None` for frames that cannot be decoded one at a time, which are
+    /// drawn from the list.
+    picture: Option<Arc<dyn uno_gfx::Image>>,
 }
 
 impl Drop for Animation {
@@ -397,6 +403,11 @@ fn start_animation(image: &DependencyObject, frames: &ImageFrames) -> Option<Ani
     let start_ns = queue.now_ns()?;
     let timing = AnimatedFrames::from_image_frames(frames);
     let weak = image.class_data::<ImageState, _>(|data| data.self_weak.clone())?;
+    let mut player = WicAnimatedGifDecoder::new(None);
+    let picture = match frames.rule(0) {
+        Some(_) => Some(player.decode_frame(frames, 0).ok()?),
+        None => None,
+    };
     let timer = DispatcherQueueTimer::new();
     let first = timing.durations_ns().first().copied().unwrap_or(0);
     timer.set_interval(ticks(first)).ok()?;
@@ -408,7 +419,26 @@ fn start_animation(image: &DependencyObject, frames: &ImageFrames) -> Option<Ani
         start_ns,
         timer,
         link: id,
+        player,
+        picture,
     })
+}
+
+/// Makes frame `index` the shown one and returns whether that changed something. When it cannot be
+/// decoded, the image keeps the frame it shows.
+fn show_frame(state: &mut ImageState, index: usize) -> Result<bool, GfxError> {
+    if state.frame_index == index {
+        return Ok(false);
+    }
+    if let Some(animation) = &mut state.animation
+        && animation.picture.is_some()
+    {
+        let frames = state.current.as_ref().and_then(|surface| surface.frames()).ok_or(GfxError::Decode)?;
+        let frame = u32::try_from(index).map_err(|_| GfxError::Decode)?;
+        animation.picture = Some(animation.player.decode_frame(&frames, frame)?);
+    }
+    state.frame_index = index;
+    Ok(true)
 }
 
 fn ticks(ns: u64) -> i64 {
@@ -436,16 +466,14 @@ extern "C" fn animation_tick(ctx: *mut c_void) {
     let Some((frame, next)) = step else {
         return;
     };
-    let changed = image
-        .class_data_mut::<ImageState, _>(|data| {
-            let changed = data.frame_index != frame;
-            data.frame_index = frame;
-            changed
-        })
-        .unwrap_or(false);
-    if changed {
+    let shown = image
+        .class_data_mut::<ImageState, _>(|data| show_frame(data, frame))
+        .unwrap_or(Ok(false));
+    if shown == Ok(true) {
         UIElement::invalidate_render(&image);
     }
+    // A frame that cannot be decoded ends the animation.
+    let next = next.filter(|_| shown.is_ok());
     image.class_data::<ImageState, _>(|data| {
         if let Some(animation) = &data.animation {
             match next {
@@ -667,16 +695,17 @@ fn nine_grid(image: &DependencyObject) -> Thickness {
 /// with the `Image`'s scale `TransformMatrix`: a linear-sampled `DrawImage` under a scale), or a
 /// nine-slice when `NineGrid` is set.
 fn image_record(element: &DependencyObject, session: &mut dyn DrawingSession, factory: &dyn DrawingFactory) {
-    let Some((frames, index, sprite)) = element
+    let Some((frame, sprite)) = element
         .class_data::<ImageState, _>(|data| {
             let frames = data.current.as_ref().and_then(|surface| surface.frames())?;
-            Some((frames, data.frame_index, data.sprite))
+            let playing = data.animation.as_ref().and_then(|animation| animation.picture.as_ref());
+            let frame = playing
+                .or_else(|| frames.frames().get(data.frame_index))
+                .or_else(|| frames.frames().first())?;
+            Some((Arc::clone(frame), data.sprite))
         })
         .flatten()
     else {
-        return;
-    };
-    let Some(frame) = frames.frames().get(index).or_else(|| frames.frames().first()) else {
         return;
     };
     let (pixel_w, pixel_h) = (frame.width() as f32, frame.height() as f32);

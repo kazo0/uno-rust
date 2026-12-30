@@ -54,7 +54,7 @@ pub use image::{EdgeExtend, Image, ImageSampling};
 pub use image_encoder_decoder::{
     ImageEncoderDecoder, MAX_ANIMATION_PIXELS, MAX_GIF_FRAMES, MAX_IMAGE_PIXELS, check_image_caps,
 };
-pub use image_frames::ImageFrames;
+pub use image_frames::{FrameDecoder, FrameRule, ImageFrames};
 pub use path_builder::{PathBuilder, PrimitiveGeometryBuilder};
 pub use path_data::{PathCommand, PathData};
 pub use render_record::RenderRecord;

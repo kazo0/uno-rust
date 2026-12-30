@@ -934,7 +934,7 @@ fn compute_target_dimensions(
 /// A bitmap produced in-process: EXIF-oriented frames, or frames scaled when
 /// `DecodePixelWidth`/`DecodePixelHeight` request a size other than the codec's native one
 /// (BGRA8888 premultiplied, as `Image::copy_pixels`).
-struct PixelImage {
+pub(crate) struct PixelImage {
     width: u32,
     height: u32,
     pixels: Vec<u8>,
@@ -963,7 +963,7 @@ impl Image for PixelImage {
 /// Uno resamples with Skia's Catmull-Rom cubic (`SkiaImageDecoder.ScaleToTargetIfNeeded`); the
 /// `uno-gfx` decoder trait has no target-size entry point yet, so the scale happens here in
 /// pure Rust. Pixel sizes match Uno exactly; resampling filter quality differs slightly.
-fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImage {
+pub(crate) fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImage {
     let src_width = source.width() as usize;
     let src_height = source.height() as usize;
     let src = source.read_pixels();
