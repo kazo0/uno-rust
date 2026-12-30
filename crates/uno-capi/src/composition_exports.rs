@@ -14,7 +14,7 @@ use uno_composition::{
     CompositionGradientExtendMode, CompositionLinearGradientBrush, CompositionMappingMode,
     CompositionObject, CompositionRadialGradientBrush, CompositionShape, CompositionSpriteShape,
     CompositionStrokeCap, CompositionStrokeLineJoin, Compositor, ContainerVisual, InsetClip,
-    RectangleClip, SpriteVisual, Visual,
+    RectangleClip, SpriteVisual, Visual, VisualCollectionError,
 };
 use uno_meta::metadata_api::{PropertyIndex, TypeIndex, declaring_type, is_assignable_from};
 use uno_meta::tables::{
@@ -165,6 +165,10 @@ fn geometric_clip_of(object: &Strong<CompositionObject>) -> Result<CompositionGe
 }
 
 fn map_composition_error(error: CompositionError) -> i32 {
+    fail(UNO_ERR_INVALID_ARGUMENT, error.to_string())
+}
+
+fn map_insert_error(error: VisualCollectionError) -> i32 {
     fail(UNO_ERR_INVALID_ARGUMENT, error.to_string())
 }
 
@@ -1180,6 +1184,10 @@ fn container_and_child(
     Ok((container, child))
 }
 
+// The two inserts below refuse a child that has a parent (remove it there first), and one that is
+// the container or an ancestor of it: `UNO_ERR_INVALID_ARGUMENT`, and nothing changes. This is not
+// in the doc comments because those are part of the published C header.
+
 /// Inserts `child` at the top of `container`'s children (rendered last, above every sibling).
 #[unsafe(no_mangle)]
 pub extern "C" fn uno_visual_children_insert_at_top(container: u64, child: u64) -> i32 {
@@ -1187,8 +1195,7 @@ pub extern "C" fn uno_visual_children_insert_at_top(container: u64, child: u64) 
         let run = || -> Result<(), i32> {
             require_ui_thread()?;
             let (container, child) = container_and_child(container, child)?;
-            container.children().insert_at_top(&child);
-            Ok(())
+            container.children().insert_at_top(&child).map_err(map_insert_error)
         };
         finish(run())
     })
@@ -1201,8 +1208,7 @@ pub extern "C" fn uno_visual_children_insert_at_bottom(container: u64, child: u6
         let run = || -> Result<(), i32> {
             require_ui_thread()?;
             let (container, child) = container_and_child(container, child)?;
-            container.children().insert_at_bottom(&child);
-            Ok(())
+            container.children().insert_at_bottom(&child).map_err(map_insert_error)
         };
         finish(run())
     })
