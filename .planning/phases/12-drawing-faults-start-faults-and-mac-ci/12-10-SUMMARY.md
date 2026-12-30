@@ -16,8 +16,8 @@ actuals:
   tokens: 2800
   tasks: 2
   commits: 2
-  plan_head_before: 8f440524
-  plan_head_after: 0aa743f9
+  plan_head_before: 8f440524c86f071958c7c780d209bd5959a8281f
+  plan_head_after: 0aa743f9a73a8869fa7078d244b46d5c1c4cbf4e
 tech-stack:
   added: []
   patterns:
@@ -33,6 +33,7 @@ key-decisions:
   - "The browser keeps BGRA for now. This is not approved: it waits for the owner"
   - "The start of the underline is 18.8125 and not 18.816, because the text engine rounds each letter to 512 units"
 requirements-completed: []
+duration: about 20 min (second executor only)
 completed: 2026-12-29
 ---
 
@@ -147,4 +148,4 @@ TOOL-07 stays open until CI has run.
 ## Self-Check: PASSED
 
 - The changed files and both commits exist.
-- Every verify command of both tasks passes on `0aa743f9`.
+- Every verify command of both tasks passes on the tree of `0aa743f9`.
