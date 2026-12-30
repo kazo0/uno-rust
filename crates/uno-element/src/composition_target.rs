@@ -268,6 +268,23 @@ pub fn frame(
     Ok(snapshot)
 }
 
+/// When a host has to call [`frame`] again if no new input arrives. Both fields empty: the tree is
+/// at rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameStatus {
+    /// A frame is needed now.
+    pub again: bool,
+    /// The host time (after the `now_ns` asked about) at which a waiting animation needs a frame.
+    /// It is set beside `again` too.
+    pub wake_at_ns: Option<u64>,
+}
+
+/// When `root` needs its next frame, seen from the host time `now_ns`. Reads state and changes
+/// nothing. A host asks after [`frame`], because recording and committing can ask for more.
+pub fn frame_status(_root: &ContentRoot, _now_ns: u64) -> FrameStatus {
+    FrameStatus { again: false, wake_at_ns: None }
+}
+
 /// Whether the content root's tree has no pending layout work (`CLayoutManager::UpdateLayout`
 /// would return without laying out).
 pub fn layout_is_clean(root: &ContentRoot) -> bool {

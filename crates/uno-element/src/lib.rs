@@ -182,7 +182,7 @@ pub use brush_paint::{
 };
 pub use canvas::Canvas;
 pub use composite_transform::CompositeTransform;
-pub use composition_target::{frame, layout_is_clean, prepare_frame};
+pub use composition_target::{FrameStatus, frame, frame_status, layout_is_clean, prepare_frame};
 pub use content_root::ContentRoot;
 pub use window::Window;
 pub use content_control::{ContentControl, ContentControlOverrides, OnContentPropertyChangedFn};
