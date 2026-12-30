@@ -970,32 +970,44 @@ impl Image for PixelImage {
 /// Uno resamples with Skia's Catmull-Rom cubic (`SkiaImageDecoder.ScaleToTargetIfNeeded`); the
 /// `uno-gfx` decoder trait has no target-size entry point yet, so the scale happens here in
 /// pure Rust. Pixel sizes match Uno exactly; resampling filter quality differs slightly.
+///
+/// An animated image is scaled at each frame change, so this has to be fast: each step is the same as
+/// for a single pixel, but the columns are computed once and a source row is blended once.
 pub(crate) fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -> PixelImage {
+    /// A wide picture is scaled in strips, so that the numbers of a row stay small beside its pixels.
+    const STRIP: u32 = 2048;
     let src_width = source.width() as usize;
-    let src_height = source.height() as usize;
-    let src = source.read_pixels();
+    let src_pixels = source.read_pixels();
+    let (src, _) = src_pixels.as_chunks::<4>();
     let mut pixels = vec![0u8; dst_width as usize * dst_height as usize * 4];
-    let x_ratio = src_width as f64 / dst_width as f64;
-    let y_ratio = src_height as f64 / dst_height as f64;
-    for y in 0..dst_height as usize {
-        let sy = ((y as f64 + 0.5) * y_ratio - 0.5).clamp(0.0, (src_height - 1) as f64);
-        let y0 = sy.floor() as usize;
-        let y1 = (y0 + 1).min(src_height - 1);
-        let fy = sy - y0 as f64;
-        for x in 0..dst_width as usize {
-            let sx = ((x as f64 + 0.5) * x_ratio - 0.5).clamp(0.0, (src_width - 1) as f64);
-            let x0 = sx.floor() as usize;
-            let x1 = (x0 + 1).min(src_width - 1);
-            let fx = sx - x0 as f64;
-            let index = (y * dst_width as usize + x) * 4;
-            for channel in 0..4 {
-                let p00 = f64::from(src[(y0 * src_width + x0) * 4 + channel]);
-                let p10 = f64::from(src[(y0 * src_width + x1) * 4 + channel]);
-                let p01 = f64::from(src[(y1 * src_width + x0) * 4 + channel]);
-                let p11 = f64::from(src[(y1 * src_width + x1) * 4 + channel]);
-                let top = p00 + (p10 - p00) * fx;
-                let bottom = p01 + (p11 - p01) * fx;
-                pixels[index + channel] = (top + (bottom - top) * fy).round().clamp(0.0, 255.0) as u8;
+    let (dst, _) = pixels.as_chunks_mut::<4>();
+    for left in (0..dst_width).step_by(STRIP as usize) {
+        let columns: Vec<_> =
+            neighbours(src_width, dst_width, left..dst_width.min(left.saturating_add(STRIP))).collect();
+        let blend_columns = |row: usize, blended: &mut Vec<[f64; 4]>| {
+            let row = &src[row * src_width..][..src_width];
+            blended.clear();
+            blended.extend(columns.iter().map(|&(x0, x1, fx)| {
+                let (p0, p1) = (row[x0].map(f64::from), row[x1].map(f64::from));
+                std::array::from_fn(|channel| p0[channel] + (p1[channel] - p0[channel]) * fx)
+            }));
+        };
+        // The two source rows around the target row, each with its number.
+        let mut top = (usize::MAX, Vec::with_capacity(columns.len()));
+        let mut bottom = (usize::MAX, Vec::with_capacity(columns.len()));
+        let rows = neighbours(source.height() as usize, dst_height, 0..dst_height);
+        for (row, (y0, y1, fy)) in dst.chunks_exact_mut(dst_width as usize).zip(rows) {
+            if bottom.0 == y0 {
+                std::mem::swap(&mut top, &mut bottom);
+            }
+            for (held, wanted) in [(&mut top, y0), (&mut bottom, y1)] {
+                if held.0 != wanted {
+                    blend_columns(wanted, &mut held.1);
+                    held.0 = wanted;
+                }
+            }
+            for ((pixel, top), bottom) in row[left as usize..].iter_mut().zip(&top.1).zip(&bottom.1) {
+                *pixel = std::array::from_fn(|channel| to_byte(top[channel] + (bottom[channel] - top[channel]) * fy));
             }
         }
     }
@@ -1004,6 +1016,27 @@ pub(crate) fn scale_image(source: &dyn Image, dst_width: u32, dst_height: u32) -
         height: dst_height,
         pixels,
     }
+}
+
+/// For each of the `places` out of `dst`: the two of `src` that it lies between, and how far it is
+/// from the first.
+fn neighbours(src: usize, dst: u32, places: std::ops::Range<u32>) -> impl Iterator<Item = (usize, usize, f64)> {
+    let ratio = src as f64 / f64::from(dst);
+    places.map(move |place| {
+        let at = ((f64::from(place) + 0.5) * ratio - 0.5).clamp(0.0, (src - 1) as f64);
+        let first = at.floor() as usize;
+        (first, (first + 1).min(src - 1), at - first as f64)
+    })
+}
+
+/// `value.round().clamp(0.0, 255.0) as u8` for a value from 0 to 255, or less than half away from that.
+/// `round` is a call into the C library for each byte and three times as slow.
+fn to_byte(value: f64) -> u8 {
+    // From here on a number has no digits after the point, so the sum is rounded to a whole number,
+    // which its lowest bits are. In the middle between two it takes the even one, `round` the larger.
+    const WHOLE: f64 = (1u64 << 52) as f64;
+    let sum = value + WHOLE;
+    (sum.to_bits() as u8).wrapping_add(u8::from(value - (sum - WHOLE) == 0.5))
 }
 
 fn raise_image_opened(image: &DependencyObject) {
