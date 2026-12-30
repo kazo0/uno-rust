@@ -88,10 +88,17 @@ impl Outcome {
     }
 }
 
+/// Where the lines of a run go: stdout, or a list in the tests.
+type Print<'a> = &'a mut dyn FnMut(String);
+
 pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
+    run_with(args, root, &mut |line| println!("{line}"))
+}
+
+fn run_with(args: &[String], root: &Path, print: Print) -> Result<ExitCode, String> {
     if args.first().map(String::as_str) == Some("--all") {
         let policy = load_policy_file(&root.join(POLICY_FILE))?;
-        return all(root, policy, args[1..].iter().any(|a| a == "--measure"));
+        return all(root, policy, args[1..].iter().any(|a| a == "--measure"), print);
     }
     let (mut pos, mut out, mut measure_flag, mut policy_file) = (Vec::new(), None, false, None);
     let dirs = args.first().is_some_and(|a| a == "--compare-dirs");
@@ -123,13 +130,13 @@ pub fn run(args: &[String], root: &Path) -> Result<ExitCode, String> {
     };
     let (cand, reference) = (root.join(cand), root.join(reference));
     if dirs {
-        return compare_dirs(root, &cand, &reference, prefix, policy);
+        return compare_dirs(root, &cand, &reference, prefix, policy, print);
     }
     let out = out
         .map(|o| root.join(o))
         .unwrap_or_else(|| default_diff_path(root, &reference));
     Ok(
-        if compare_files(&cand, &reference, policy, &out, measure_flag)? {
+        if compare_files(&cand, &reference, policy, &out, measure_flag, print)? {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
@@ -158,19 +165,22 @@ fn compare_dirs(
     refs: &Path,
     prefix: &str,
     policy: Policy,
+    print: Print,
 ) -> Result<ExitCode, String> {
     if !cand.is_dir() || !refs.is_dir() || cand.canonicalize().ok() == refs.canonicalize().ok() {
-        println!(
+        print(format!(
             "IMAGE-DIFF need two distinct directories: {} {} RESULT=FAIL",
             cand.display(),
             refs.display()
-        );
+        ));
         return Ok(ExitCode::FAILURE);
     }
     let candidates = png_names(cand, prefix)?;
     let references = png_names(refs, prefix)?;
     if candidates.is_empty() && references.is_empty() {
-        println!("IMAGE-DIFF no matches for {prefix}*.png RESULT=FAIL");
+        print(format!(
+            "IMAGE-DIFF no matches for {prefix}*.png RESULT=FAIL"
+        ));
         return Ok(ExitCode::FAILURE);
     }
     let output = root.join("target/image-diff-compiled");
@@ -182,12 +192,21 @@ fn compare_dirs(
             } else {
                 "candidate"
             };
-            println!("IMAGE-DIFF {name} missing {missing} RESULT=FAIL");
+            print(format!(
+                "IMAGE-DIFF {name} missing {missing} RESULT=FAIL"
+            ));
             pass = false;
             continue;
         }
         let out = output.join(name).with_extension("diff.png");
-        pass &= compare_files(&cand.join(name), &refs.join(name), policy, &out, false)?;
+        pass &= compare_files(
+            &cand.join(name),
+            &refs.join(name),
+            policy,
+            &out,
+            false,
+            print,
+        )?;
     }
     Ok(if pass {
         ExitCode::SUCCESS
@@ -202,6 +221,7 @@ fn compare_files(
     policy: Policy,
     out: &Path,
     measure_flag: bool,
+    print: Print,
 ) -> Result<bool, String> {
     let c = decode(cand)?;
     let r = decode(reference)?;
@@ -214,9 +234,11 @@ fn compare_files(
         .map_err(|e| format!("{}: {e}", reference.with_extension("json").display()))?
         .unwrap_or_default();
     if measure_flag && let Some(text) = measure(&c, &r, &exclude) {
-        print!("{text}");
+        print(text.trim_end().into());
     }
-    diff_pair(cand, &c, reference, &r, &exclude, policy, out)
+    let (pass, line) = diff_pair(cand, &c, reference, &r, &exclude, policy, out)?;
+    print(line);
+    Ok(pass)
 }
 
 fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
@@ -228,7 +250,7 @@ fn default_diff_path(root: &Path, reference: &Path) -> PathBuf {
         .join(format!("{stem}.diff.png"))
 }
 
-/// Diffs one pair, writes the diff image and prints the summary line. `Ok(false)` on FAIL or SIZE MISMATCH.
+/// Diffs one pair, writes the diff image and returns the summary line. `false` on FAIL or SIZE MISMATCH.
 fn diff_pair(
     cand_path: &Path,
     c: &Image,
@@ -237,27 +259,27 @@ fn diff_pair(
     exclude: &[Rect],
     policy: Policy,
     out: &Path,
-) -> Result<bool, String> {
+) -> Result<(bool, String), String> {
     let names = format!("cand={} ref={}", cand_path.display(), ref_path.display());
     let Some((outcome, diff)) = compare(c, r, exclude, policy) else {
-        println!(
+        let line = format!(
             "IMAGE-DIFF {names} SIZE MISMATCH candidate {}x{} reference {}x{} RESULT=FAIL",
             c.width, c.height, r.width, r.height
         );
-        return Ok(false);
+        return Ok((false, line));
     };
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     encode(out, r.width, r.height, &diff)?;
     if outcome.compared == 0 {
-        println!(
+        let line = format!(
             "IMAGE-DIFF {names} every pixel is excluded, nothing was compared RESULT=FAIL diff={}",
             out.display()
         );
-        return Ok(false);
+        return Ok((false, line));
     }
-    println!(
+    let line = format!(
         "IMAGE-DIFF {names} differing={}/{} ({:.4}%) T={} F={} RESULT={} diff={}",
         outcome.differing,
         outcome.compared,
@@ -267,7 +289,7 @@ fn diff_pair(
         if outcome.pass { "PASS" } else { "FAIL" },
         out.display()
     );
-    Ok(outcome.pass)
+    Ok((outcome.pass, line))
 }
 
 /// Compares two RGBA8 images. `None` when the dimensions differ. Returns the outcome and the diff image.
@@ -363,7 +385,12 @@ pub fn measure(c: &Image, r: &Image, exclude: &[Rect]) -> Option<String> {
     Some(s)
 }
 
-fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, String> {
+fn all(
+    root: &Path,
+    policy: Policy,
+    measure_flag: bool,
+    print: Print,
+) -> Result<ExitCode, String> {
     let dir = root.join(GOLDEN_DIR);
     let mut goldens: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -372,7 +399,9 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
         .collect();
     goldens.sort();
     if goldens.is_empty() {
-        println!("image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass");
+        print(format!(
+            "image-diff --all: no goldens in {GOLDEN_DIR}; refusing to pass"
+        ));
         return Ok(ExitCode::from(1));
     }
     let mut failed = 0;
@@ -386,10 +415,10 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
         let side = match checked {
             Ok(s) => s,
             Err(e) => {
-                println!(
+                print(format!(
                     "IMAGE-DIFF ref={} PROVENANCE {e} RESULT=FAIL",
                     reference.display()
-                );
+                ));
                 failed += 1;
                 continue;
             }
@@ -397,9 +426,9 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
         let cand = root.join(&side.candidate);
         let (c, r) = (decode(&cand)?, decode(reference)?);
         if measure_flag && let Some(text) = measure(&c, &r, &side.exclude) {
-            print!("{text}");
+            print(text.trim_end().into());
         }
-        let pass = diff_pair(
+        let (pass, line) = diff_pair(
             &cand,
             &c,
             reference,
@@ -408,12 +437,13 @@ fn all(root: &Path, policy: Policy, measure_flag: bool) -> Result<ExitCode, Stri
             policy,
             &default_diff_path(root, reference),
         )?;
+        print(line);
         failed += usize::from(!pass);
     }
-    println!(
+    print(format!(
         "image-diff --all: {} golden(s), {failed} failed",
         goldens.len()
-    );
+    ));
     Ok(if failed == 0 {
         ExitCode::SUCCESS
     } else {
@@ -777,6 +807,23 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `all` and `diff_pair` in the form that the older tests call.
+    fn all(root: &Path, policy: Policy, measure: bool) -> Result<ExitCode, String> {
+        super::all(root, policy, measure, &mut |_| {})
+    }
+
+    fn diff_pair(
+        cand_path: &Path,
+        c: &Image,
+        ref_path: &Path,
+        r: &Image,
+        exclude: &[Rect],
+        policy: Policy,
+        out: &Path,
+    ) -> Result<bool, String> {
+        super::diff_pair(cand_path, c, ref_path, r, exclude, policy, out).map(|(pass, _)| pass)
+    }
 
     const P: Policy = Policy {
         channel_threshold: 8,
