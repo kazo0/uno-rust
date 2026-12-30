@@ -64,9 +64,9 @@ fn sk_codec_info_size(bytes: &[u8]) -> (u32, u32) {
 fn assert_decodes_with_header_size(bytes: &[u8]) {
     let decoder = factory().create_image_decoder();
     let frames = decoder.decode(bytes).expect("fixture decodes");
-    assert_eq!(frames.frames().len(), 1, "still image has one frame");
+    assert_eq!(frames.len(), 1, "still image has one frame");
     let (expected_w, expected_h) = sk_codec_info_size(bytes);
-    let frame = &frames.frames()[0];
+    let frame = frames.first_picture().expect("first picture");
     assert_eq!(frame.width(), expected_w, "width equals sk_codec_get_info");
     assert_eq!(frame.height(), expected_h, "height equals sk_codec_get_info");
     let mut pixels = vec![0u8; (expected_w * expected_h * 4) as usize];
@@ -105,8 +105,8 @@ fn png_roundtrip_matches_pixels() {
 
     let decoder = factory.create_image_decoder();
     let frames = decoder.decode(&png).expect("encoded PNG decodes");
-    assert_eq!(frames.frames().len(), 1);
-    let frame = &frames.frames()[0];
+    assert_eq!(frames.len(), 1);
+    let frame = frames.first_picture().expect("first picture");
     assert_eq!((frame.width(), frame.height()), (4, 4));
     let mut pixels = vec![0u8; 4 * 4 * 4];
     frame.copy_pixels(&mut pixels);
@@ -123,8 +123,8 @@ fn png_roundtrip_matches_pixels() {
 fn animated_frames_decode_with_sk_codec_durations() {
     let decoder = factory().create_image_decoder();
     let frames = decoder.decode(ANIMATED_GIF).expect("animated.gif decodes");
-    assert!(frames.frames().len() > 1, "animated.gif has multiple frames");
-    assert_eq!(frames.durations_ms().len(), frames.frames().len());
+    assert!(frames.len() > 1, "animated.gif has multiple frames");
+    assert_eq!(frames.durations_ms().len(), frames.len());
 
     // Compare durations against what sk_codec reports per frame (Uno clamps zero durations to 100 ms).
     let path = uno_skia_sys::locate_library().expect("libSkiaSharp");
@@ -336,7 +336,8 @@ fn nine_slice_source() -> (SkiaDrawingFactory, uno_gfx::ImageFrames) {
 #[test]
 fn nine_slice_hollow_leaves_center_transparent() {
     let (factory, frames) = nine_slice_source();
-    let image = frames.frames()[0].as_ref();
+    let image = frames.first_picture().expect("first picture");
+    let image = image.as_ref();
     let center = rect(8.0, 8.0, 8.0, 8.0);
     let dst = rect(0.0, 0.0, 24.0, 24.0);
 
@@ -365,7 +366,8 @@ fn nine_slice_hollow_leaves_center_transparent() {
 #[test]
 fn draw_image_and_tiled_blit_pixels() {
     let (factory, frames) = nine_slice_source();
-    let image = frames.frames()[0].as_ref();
+    let image = frames.first_picture().expect("first picture");
+    let image = image.as_ref();
 
     let mut target = factory.create_software_target(48, 24).expect("target");
     {

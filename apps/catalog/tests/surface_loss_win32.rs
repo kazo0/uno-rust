@@ -656,7 +656,7 @@ mod window {
         let factory = SkiaDrawingFactory::load_default().map_err(|e| e.to_string())?;
         let frames =
             factory.create_image_decoder().decode(png).map_err(|e| format!("decode the capture: {e}"))?;
-        let image = &frames.frames()[0];
+        let image = frames.first_picture().map_err(|e| format!("picture of the capture: {e}"))?;
         let size = (image.width(), image.height());
         if reading.size != size {
             return Err(format!("the window has {:?} pixels, the capture {size:?}", reading.size));
