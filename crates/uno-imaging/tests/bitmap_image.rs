@@ -254,7 +254,7 @@ fn a_frame_is_shown_for_4_ns_a_pixel_at_least() {
     assert_eq!(shown((4_096, 4_096), None), [67_108_864; 2]);
     assert_eq!(shown((4_096, 4_096), Some(100)), [67_108_864; 2], "the file is the larger one");
     assert_eq!(shown((1, 1_600), None), [10 * MS, 20 * MS]);
-    assert_eq!(shown((1, 1_600), Some(200)), [256 * MS; 2], "drawn at 200 x 320000");
+    assert_eq!(shown((1, 1_600), Some(100)), [64 * MS; 2], "drawn at 100 x 160000");
     assert_eq!(shown_for((4_096, 4_096), None, [7, 6]), [70 * MS, 67_108_864], "a longer frame keeps its time");
 }
 
@@ -284,11 +284,11 @@ fn decode_pixel_width_with_extreme_aspect_ratio_raises_image_failed() {
 }
 
 /// LAYT-14: the scaled size is limited for one picture too, not for all frames together. All 33 frames of
-/// `animated.gif` together have more than 128 Mi pixels at a width of 2017, and 8192 x 8192 is the largest single picture.
+/// `animated.gif` together have more than 128 Mi pixels at a width of 2017, and 4096 x 4096 is the largest picture of an animation.
 #[test]
 fn decode_pixel_width_of_an_animated_image_is_limited_for_one_picture() {
     support::install_skia_decoder();
-    for (side, opens) in [(2_017, true), (8_192, true), (8_193, false)] {
+    for (side, opens) in [(2_017, true), (4_096, true), (4_097, false)] {
         support::reset();
         support::auto_serve(Some(support::images_root()));
         let image = BitmapImage::create();
