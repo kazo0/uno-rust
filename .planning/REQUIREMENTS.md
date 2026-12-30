@@ -105,7 +105,7 @@ Known, not in this milestone.
 - **APP-28**: Several windows on Linux and macOS, and iPad windows.
 - **APP-03** rest: Vulkan. (CO-162)
 - **TREE-10** drag and drop, **TREE-12** text services on Windows.
-- **LAYT-14**: The right-to-left faults CO-58 to CO-61. Arabic and Hebrew are shown, as today.
+- **LAYT-15**: The right-to-left faults CO-58 to CO-61. Arabic and Hebrew are shown, as today.
 - **CTRL-05** other controls, **LAYT-11**, **ANIM-05**, **REND-04**, **REND-05**, **APP-10**, **APP-11**, **APP-12**: as described in `milestones/v1.0-REQUIREMENTS.md`.
 - The other 99 carry-over items, sorted in `research/FEATURES.md`, "Can wait".
 

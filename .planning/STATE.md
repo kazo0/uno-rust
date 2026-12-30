@@ -238,4 +238,4 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Plan the first phase of v2.0 with `/gsd-plan-phase 12`
+- Plan phase 12.1 with `/gsd-plan-phase 12.1`
