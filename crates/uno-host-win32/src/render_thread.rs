@@ -129,7 +129,7 @@ impl RenderThread {
     }
 
     /// Hands the next target to the render thread, which drops the present one and then runs
-    /// `create`. An error of `create` is not an event of its own: it is the `Failed` event of
+    /// `create`. An error or a panic of `create` is not an event of its own: it is the `Failed` event of
     /// each job until the next `attach`.
     pub fn attach(&self, create: CreateTarget) {
         let (lock, condvar) = &*self.slot;
@@ -231,20 +231,18 @@ fn render_loop(
     notify_ctx: usize,
     capture_path: Option<PathBuf>,
 ) {
-    let no_target = || Err("the render thread has no target".to_string());
-    // The target, or why there is none.
-    let mut target: Result<Box<dyn RenderTarget>, String> = no_target();
+    let mut target: Target = no_target();
     while let Some(work) = next_work(&slot) {
         let (job, capture_once) = match work {
             Work::Attach(create) => {
                 // The old target goes first: two of them cannot share one window.
-                drop(std::mem::replace(&mut target, no_target()));
+                release(&mut target);
                 *pixels.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                target = create();
+                target = guarded(create);
                 continue;
             }
             Work::Detach => {
-                target = no_target();
+                release(&mut target);
                 let (lock, condvar) = &*slot;
                 lock.lock().unwrap_or_else(|e| e.into_inner()).detaching = false;
                 condvar.notify_all();
@@ -252,17 +250,15 @@ fn render_loop(
             }
             Work::Job(job, capture_once) => (job, capture_once),
         };
-        // T-03-24: a replay panic is caught per frame and reported; nothing unwinds the thread.
         let outcome = match &mut target {
-            Ok(target) => catch_unwind(AssertUnwindSafe(|| {
+            Ok(target) => guarded(|| {
                 run_job(
                     target.as_mut(),
                     &job,
                     [capture_once.as_deref(), capture_path.as_deref()],
                     &pixels,
                 )
-            }))
-            .unwrap_or_else(|payload| Err(panic_message(payload))),
+            }),
             Err(message) => Err(message.clone()),
         };
         let event = match outcome {
@@ -278,6 +274,32 @@ fn render_loop(
         }
         notify(notify_ctx, event);
     }
+    release(&mut target);
+}
+
+/// The target, or why there is none: the message of each job until the next `attach`.
+type Target = Result<Box<dyn RenderTarget>, String>;
+
+fn no_target() -> Target {
+    Err("the render thread has no target".to_string())
+}
+
+/// Drops the target. A panic in the drop is kept as the reason why there is none.
+fn release(target: &mut Target) {
+    let old = std::mem::replace(target, no_target());
+    let dropped = guarded(|| {
+        drop(old);
+        Ok(())
+    });
+    if let Err(message) = dropped {
+        *target = Err(message);
+    }
+}
+
+/// T-03-24, T-12-01: code of a target (creation, frame, drop) runs in here, so a panic becomes a
+/// message and nothing unwinds the thread.
+fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|payload| Err(panic_message(payload)))
 }
 
 fn run_job(
