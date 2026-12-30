@@ -37,9 +37,12 @@ jobs:
         os:
           - windows-latest
           - ubuntu-latest
+          - macos-26
+          - ubuntu-26.04-arm
     runs-on: ${{ matrix.os }}
     # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
-    # these steps took at most 95 minutes.
+    # these steps took at most 95 minutes. Those runs were on Windows and Linux x64; there is no
+    # measurement for macOS and arm64 Linux yet.
     timeout-minutes: 130
     # The test programs with debug info do not fit on the disk of the Linux runner. The dist
     # profile, which the size budget measures, does not use these settings.
@@ -105,6 +108,7 @@ jobs:
 
       # One test run feeds both this step's failure and the tracker below.
       - name: Tests
+        id: tests
         run: |
           set -o pipefail
           cargo test --workspace --no-fail-fast 2>&1 | tee target/test.log
@@ -113,29 +117,39 @@ jobs:
         if: always()
         run: df -h .
 
+      # The six checks from here on also run when the step `Tests` failed, and the job stays red.
+      # Two known tests fail on macOS; without this condition the results of these checks would be
+      # missing there.
+
       # TOOL-02/D-10: port tracker gate against the captured test log (no upstream clones).
       - name: Port status check
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo xtask port-status --check --test-log target/test.log --closed-phase phase1 --closed-phase phase2 --closed-phase phase3 --closed-phase phase4 --closed-phase phase5 --closed-phase phase6 --closed-phase phase7 --closed-phase phase8 --closed-phase phase9
 
       # SC2/A11Y-02 (08-21): the control catalog builds, every family page loads with its Fluent
       # template contract, and the keyboard-only / focus-visual / theme / text-scale pass and the
       # cross-family automation peer suite run as named gates (also part of the workspace run).
       - name: Catalog build
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo build -p catalog
 
       - name: Catalog pages and accessibility suites
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo test -p catalog --test catalog_pages --test catalog_a11y --test catalog_live_win32
 
       - name: Automation peer patterns and high contrast
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: |
           cargo test -p uno-element --test automation_tier2
           cargo test -p uno-styling --test high_contrast
 
       # Generated API outputs must not drift from api/model/uno-api.json.
       - name: api-gen drift check
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo run -p api-gen -- check
 
       - name: XAML compiler drift check
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: cargo xtask xaml-check
 
       # Per-file port-status report from the tracker step (present even when it fails).
@@ -155,9 +169,12 @@ jobs:
         os:
           - windows-latest
           - ubuntu-latest
+          - macos-26
+          - ubuntu-26.04-arm
     runs-on: ${{ matrix.os }}
     # Estimate from before the first run (2026-12-29): in the last 40 runs of the old `size` job,
     # these steps took at most 30 minutes. The margin is larger because this job builds from nothing.
+    # Those runs were on Windows and Linux x64; there is no measurement for macOS and arm64 Linux yet.
     timeout-minutes: 60
     # The test programs with debug info do not fit on the disk of the Linux runner. The dist
     # profile, which the size budget measures, does not use these settings.
